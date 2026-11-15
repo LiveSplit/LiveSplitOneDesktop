@@ -49,7 +49,8 @@ bitflags::bitflags! {
 
 /// The excerpt of a field's value an input method may read: text around the
 /// selection, excluding the composition, with the caret and the selection's
-/// other end as UTF-8 byte offsets into the excerpt.
+/// other end as UTF-8 byte offsets into the excerpt, and where the excerpt
+/// starts in the field's text (without a composition's replaced selection).
 ///
 /// Input methods use it to continue words, offer suggestions, reconvert text
 /// and delete exactly what they mean to (`Ime::DeleteSurrounding`). Secret
@@ -60,6 +61,12 @@ pub struct ImeSurrounding {
     text: String,
     cursor: usize,
     anchor: usize,
+    /// Where the excerpt starts in the field's text. Backends pass it to the
+    /// input method's side and back unchanged, so a request computed against
+    /// an excerpt of a long value can be placed even after the field has
+    /// moved its excerpt: in a repetitive value, excerpts at different places
+    /// can be equal.
+    offset: usize,
 }
 
 impl ImeSurrounding {
@@ -67,23 +74,16 @@ impl ImeSurrounding {
     /// message to 4000 bytes, and winit requires the excerpt to be shorter.
     pub const MAX_BYTES: usize = 3999;
 
-    /// An excerpt of `text` around the selection from `anchor` to `cursor`
-    /// (byte offsets on character boundaries), at most [`Self::MAX_BYTES`]
-    /// long. A longer value is cut to a window centered on the selection, at
-    /// character boundaries, as Chromium does on Wayland; a selection longer
-    /// than the limit shares nothing, since the input method could not place
-    /// the caret. Only the portable engine's fields share text this way;
+    /// An excerpt of `text` without the bytes in `gap` (character
+    /// boundaries), such as the selection a composition replaces, around the
+    /// selection from `anchor` to `cursor` (offsets into the text without the
+    /// gap, on character boundaries), at most [`Self::MAX_BYTES`] long. A
+    /// longer text is cut to a window centered on the selection, at character
+    /// boundaries, as Chromium does on Wayland; a selection longer than the
+    /// limit shares nothing, since the input method could not place the
+    /// caret. Only the excerpt is copied, so a long value costs no more than
+    /// a short one. Only the portable engine's fields share text this way;
     /// native fields (macOS) are the input method's client themselves.
-    #[cfg(any(not(native_text), test))]
-    pub(crate) fn around_selection(text: &str, anchor: usize, cursor: usize) -> Self {
-        Self::around_selection_without(text, 0..0, anchor, cursor)
-    }
-
-    /// Like [`Self::around_selection`], for `text` without the bytes in
-    /// `gap` (character boundaries), such as the selection a composition
-    /// replaces. `anchor` and `cursor` are offsets into the text without the
-    /// gap. Only the excerpt is copied, so a long value costs no more than a
-    /// short one.
     #[cfg(any(not(native_text), test))]
     pub(crate) fn around_selection_without(
         text: &str,
@@ -97,15 +97,8 @@ impl ImeSurrounding {
             return Self::default();
         }
 
-        // Offsets without the gap map to the text by skipping the gap.
-        let len = text.len() - gap.len();
-        let is_boundary = |offset: usize| {
-            text.is_char_boundary(if offset <= gap.start {
-                offset
-            } else {
-                offset + gap.len()
-            })
-        };
+        let text = Gapped { text, gap };
+        let len = text.len();
         let window = if len <= Self::MAX_BYTES {
             0..len
         } else {
@@ -115,39 +108,56 @@ impl ImeSurrounding {
             // Shrink inwards to character boundaries, which keeps the window
             // within the limit and the selection inside it.
             let mut window_start = first;
-            while !is_boundary(window_start) {
+            while !text.is_char_boundary(window_start) {
                 window_start += 1;
             }
             let mut window_end = first + Self::MAX_BYTES;
-            while !is_boundary(window_end) {
+            while !text.is_char_boundary(window_end) {
                 window_end -= 1;
             }
             window_start..window_end
         };
 
+        let [before_gap, after_gap] = text.parts(window.clone());
         let mut excerpt = String::with_capacity(window.len());
-        if window.start < gap.start {
-            excerpt.push_str(&text[window.start..window.end.min(gap.start)]);
-        }
-        if window.end > gap.start {
-            let after = window.start.max(gap.start) + gap.len()..window.end + gap.len();
-            excerpt.push_str(&text[after]);
-        }
+        excerpt.push_str(before_gap);
+        excerpt.push_str(after_gap);
 
         Self {
             text: excerpt,
             cursor: cursor - window.start,
             anchor: anchor - window.start,
+            offset: window.start,
         }
     }
 
-    /// An excerpt as a backend received it, or None if a position is not a
-    /// character boundary within the text.
-    pub fn new(text: String, cursor: usize, anchor: usize) -> Option<Self> {
+    /// Whether this excerpt is the part of `text` without `gap` that starts
+    /// at its offset, that is, whether the text it was taken from is still
+    /// there. Compares at most the excerpt's length, without allocating.
+    #[cfg(not(native_text))]
+    pub(crate) fn is_excerpt_of(&self, text: &str, gap: std::ops::Range<usize>) -> bool {
+        let text = Gapped { text, gap };
+        let end = self.offset + self.text.len();
+
+        if end > text.len() {
+            return false;
+        }
+
+        let [before_gap, after_gap] = text.parts(self.offset..end);
+        // The parts are as long as the excerpt together.
+        let (head, tail) = self.text.as_bytes().split_at(before_gap.len());
+        head == before_gap.as_bytes() && tail == after_gap.as_bytes()
+    }
+
+    /// An excerpt as a backend received it, starting at `offset` in the
+    /// field's text, or None if a position is not a character boundary
+    /// within the text.
+    pub fn new(text: String, cursor: usize, anchor: usize, offset: usize) -> Option<Self> {
         (text.is_char_boundary(cursor) && text.is_char_boundary(anchor)).then_some(Self {
             text,
             cursor,
             anchor,
+            offset,
         })
     }
 
@@ -161,6 +171,59 @@ impl ImeSurrounding {
 
     pub fn anchor(&self) -> usize {
         self.anchor
+    }
+
+    /// Where the excerpt starts in the field's text.
+    pub fn offset(&self) -> usize {
+        self.offset
+    }
+
+    /// An excerpt of `text` without a gap (see
+    /// [`Self::around_selection_without`]).
+    #[cfg(test)]
+    pub(crate) fn around_selection(text: &str, anchor: usize, cursor: usize) -> Self {
+        Self::around_selection_without(text, 0..0, anchor, cursor)
+    }
+}
+
+/// A text without the bytes in `gap` (character boundaries), such as the
+/// selection a composition replaces, addressed by offsets into the text
+/// without the gap.
+#[cfg(any(not(native_text), test))]
+struct Gapped<'a> {
+    text: &'a str,
+    gap: std::ops::Range<usize>,
+}
+
+#[cfg(any(not(native_text), test))]
+impl Gapped<'_> {
+    fn len(&self) -> usize {
+        self.text.len() - self.gap.len()
+    }
+
+    fn is_char_boundary(&self, offset: usize) -> bool {
+        self.text.is_char_boundary(if offset <= self.gap.start {
+            offset
+        } else {
+            offset + self.gap.len()
+        })
+    }
+
+    /// The parts of `range` (character boundaries within the text without
+    /// the gap) before and after the gap.
+    fn parts(&self, range: std::ops::Range<usize>) -> [&str; 2] {
+        let gap = &self.gap;
+        let before = if range.start < gap.start {
+            &self.text[range.start..range.end.min(gap.start)]
+        } else {
+            ""
+        };
+        let after = if range.end > gap.start {
+            &self.text[range.start.max(gap.start) + gap.len()..range.end + gap.len()]
+        } else {
+            ""
+        };
+        [before, after]
     }
 }
 

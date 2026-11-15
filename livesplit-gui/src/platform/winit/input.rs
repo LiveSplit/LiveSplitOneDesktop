@@ -121,8 +121,12 @@ pub(crate) fn ime(event: event::Ime) -> Ime {
             after_bytes,
             // winit validated the positions, so the conversion keeps them.
             surrounding: surrounding_text.and_then(|surrounding| {
-                let (cursor, anchor) = (surrounding.cursor(), surrounding.anchor());
-                ImeSurrounding::new(surrounding.into_text(), cursor, anchor)
+                let (cursor, anchor, offset) = (
+                    surrounding.cursor(),
+                    surrounding.anchor(),
+                    surrounding.offset(),
+                );
+                ImeSurrounding::new(surrounding.into_text(), cursor, anchor, offset)
             }),
         },
         event::Ime::Disabled => Ime::Disabled,
@@ -179,7 +183,8 @@ pub(crate) fn ime_request(request: ImeRequest) -> window::ImeRequest {
 }
 
 /// An excerpt is always shorter than winit's limit and ends on character
-/// boundaries (`ImeSurrounding::around_selection`), so the conversion holds.
+/// boundaries (`ImeSurrounding::around_selection_without`), so the conversion
+/// holds.
 fn surrounding_text(surrounding: &ImeSurrounding) -> window::ImeSurroundingText {
     window::ImeSurroundingText::new(
         surrounding.text().to_owned(),
@@ -187,6 +192,9 @@ fn surrounding_text(surrounding: &ImeSurrounding) -> window::ImeSurroundingText 
         surrounding.anchor(),
     )
     .expect("excerpts fit winit's surrounding-text limits")
+    // winit passes the offset back with deletions computed against the
+    // excerpt (see `ImeSurrounding`).
+    .with_offset(surrounding.offset())
 }
 
 pub(crate) fn ime_request_error(error: window::ImeRequestError) -> ImeRequestError {
@@ -314,5 +322,24 @@ mod tests {
             assert!(data.cursor_area.is_some());
             assert_eq!(data.hint_and_purpose.is_some(), hint.is_some());
         }
+    }
+
+    #[test]
+    fn an_excerpts_offset_goes_to_winit_and_comes_back_with_a_deletion() {
+        // An excerpt of a long value starts past its beginning.
+        let value = "a".repeat(5000);
+        let excerpt = ImeSurrounding::around_selection(&value, 5000, 5000);
+        assert_ne!(excerpt.offset(), 0);
+        let shared = surrounding_text(&excerpt);
+        assert_eq!(shared.offset(), excerpt.offset());
+
+        let Ime::DeleteSurrounding { surrounding, .. } = ime(event::Ime::DeleteSurrounding {
+            before_bytes: 1,
+            after_bytes: 0,
+            surrounding_text: Some(shared),
+        }) else {
+            panic!("a deletion stays a deletion");
+        };
+        assert_eq!(surrounding, Some(excerpt));
     }
 }

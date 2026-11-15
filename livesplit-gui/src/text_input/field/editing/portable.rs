@@ -318,21 +318,30 @@ impl TextInput {
             return ImeSurrounding::default();
         }
 
+        let view = self.ime_view();
+        ImeSurrounding::around_selection_without(&self.text, view.gap, view.anchor, view.cursor)
+    }
+
+    /// The text the input method may know, as the value without `gap`, with
+    /// the selection's ends in it. A composition replaces the selection, and
+    /// surrounding text excludes the composition (text-input-v3), so the
+    /// selected text is not part of it either: the caret sits where the
+    /// selection began.
+    fn ime_view(&self) -> ImeView {
         if self.editing.preedit.is_none() {
-            return ImeSurrounding::around_selection(&self.text, self.anchor, self.caret);
+            return ImeView {
+                gap: 0..0,
+                anchor: self.anchor,
+                cursor: self.caret,
+            };
         }
 
-        // A composition replaces the selection, and the excerpt excludes the
-        // composition (text-input-v3's surrounding text), so the selected
-        // text is not part of it either: the caret sits where the selection
-        // began.
         let selection = self.selection_range();
-        ImeSurrounding::around_selection_without(
-            &self.text,
-            selection.clone(),
-            selection.start,
-            selection.start,
-        )
+        ImeView {
+            gap: selection.clone(),
+            anchor: selection.start,
+            cursor: selection.start,
+        }
     }
 
     /// Delete `before` bytes before and `after` bytes after the selection in
@@ -344,19 +353,24 @@ impl TextInput {
     /// The caret may have moved since the input method saw the excerpt, so
     /// the counts are not applied around the current selection. As in
     /// Chromium's Wayland input method (`DeleteSurroundingTextInRange`), the
-    /// request becomes a range of the excerpt, which must still cover the
-    /// current selection; it then deletes that range and the selection
-    /// (Chromium's `ExtendSelectionAndDelete`). Sharing "abcdef" with the
-    /// caret at the end and moving it to "abcd|ef" before a request for two
-    /// bytes before the caret arrives deletes "ef", the text the input method
-    /// meant. Unlike Chromium, which takes the excerpt's offsets on trust,
-    /// the excerpt must also be the field's current one: offsets into text
-    /// that changed since point at other characters.
+    /// request becomes a range of the field's text, through the excerpt's
+    /// offset, which must still cover the current selection; it then deletes
+    /// that range and the selection (Chromium's `ExtendSelectionAndDelete`).
+    /// Sharing "abcdef" with the caret at the end and moving it to "abcd|ef"
+    /// before a request for two bytes before the caret arrives deletes "ef",
+    /// the text the input method meant.
+    ///
+    /// Unlike Chromium, which takes the excerpt's offsets on trust, the
+    /// excerpt's text must still be where its offset says: offsets into text
+    /// that changed since point at other characters. The excerpt need not be
+    /// the one the field would share now. A long value's excerpt moves with
+    /// the caret, and the input method's view follows its own edits, such as
+    /// an earlier deletion the field has applied but not yet shared.
     ///
     /// Returns whether text changed, or why the request cannot apply: the
-    /// excerpt must be current, the range must stay within it, cover the
-    /// selection and end on character boundaries, and a secret never shared
-    /// its text, so a request cannot refer to it.
+    /// excerpt's text must still be in place, the range must stay within it,
+    /// cover the selection and end on character boundaries, and a secret
+    /// never shared its text, so a request cannot refer to it.
     pub(crate) fn delete_surrounding(
         &mut self,
         before: usize,
@@ -367,27 +381,28 @@ impl TextInput {
             return Err("the field shares no surrounding text");
         }
 
-        let current = self.ime_surrounding();
+        let view = self.ime_view();
 
-        if seen.text() != current.text() {
+        if !seen.is_excerpt_of(&self.text, view.gap.clone()) {
             return Err("the text changed since the input method saw it");
         }
 
-        let edges = |excerpt: &ImeSurrounding| {
-            (
-                excerpt.cursor().min(excerpt.anchor()),
-                excerpt.cursor().max(excerpt.anchor()),
-            )
-        };
-        let (seen_start, seen_end) = edges(seen);
-        let (current_start, current_end) = edges(&current);
-        let start = seen_start
+        // The request as a range of the text without the gap, and the
+        // current selection in the same terms.
+        let start = seen
+            .cursor()
+            .min(seen.anchor())
             .checked_sub(before)
             .ok_or("the range leaves the text")?;
-        let end = seen_end
+        let end = seen
+            .cursor()
+            .max(seen.anchor())
             .checked_add(after)
             .filter(|&end| end <= seen.text().len())
             .ok_or("the range leaves the text")?;
+        let (start, end) = (seen.offset() + start, seen.offset() + end);
+        let (current_start, current_end) =
+            (view.anchor.min(view.cursor), view.anchor.max(view.cursor));
 
         if start > current_start || end < current_end {
             return Err("the range no longer covers the selection");
@@ -712,6 +727,14 @@ enum WordDirection {
     Forward,
 }
 
+/// The text an input method may know of a value: the value without `gap`,
+/// with the selection's ends in that text (see `TextInput::ime_view`).
+struct ImeView {
+    gap: Range<usize>,
+    anchor: usize,
+    cursor: usize,
+}
+
 #[cfg(test)]
 mod tests {
     //! Pure whole-value edit history; input routing and layout are tested above
@@ -763,7 +786,7 @@ mod tests {
 
     #[test]
     fn a_late_deletion_removes_what_the_input_method_saw() {
-        let shared = |text: &str, caret| ImeSurrounding::new(text.into(), caret, caret).unwrap();
+        let shared = |text: &str, caret| ImeSurrounding::new(text.into(), caret, caret, 0).unwrap();
 
         // The input method saw "abcdef" with the caret at the end; the caret
         // has moved to "abcd|ef" since. Its request still means "ef".
@@ -796,6 +819,51 @@ mod tests {
     }
 
     #[test]
+    fn a_long_values_excerpt_is_placed_by_its_offset() {
+        // In a repetitive value, the excerpts around 3000 and 3002 are equal
+        // apart from where they start. A late request against the first means
+        // the "b" before 3000, which no longer touches the caret at 3002.
+        let value = "ab".repeat(4000);
+        let mut input = TextInput::new(value.clone(), false);
+        input.set_caret(3000, false);
+        let seen = input.ime_surrounding();
+        input.set_caret(3002, false);
+        assert_eq!(seen.text(), input.ime_surrounding().text());
+        assert!(input.delete_surrounding(1, 0, &seen).is_err());
+        assert_eq!(input.text(), value);
+    }
+
+    #[test]
+    fn consecutive_deletions_follow_the_input_methods_view() {
+        // The caret at the end of 5000 bytes, and two deletions of the byte
+        // before it before the field shares its text again: the input method
+        // knows 3999 bytes, then the same excerpt one byte shorter.
+        let mut input = TextInput::new("a".repeat(5000), false);
+        input.set_caret(5000, false);
+        let first = input.ime_surrounding();
+        assert_eq!(first.text().len(), 3999);
+        assert_eq!(input.delete_surrounding(1, 0, &first), Ok(true));
+
+        let second = ImeSurrounding::new("a".repeat(3998), 3998, 3998, first.offset()).unwrap();
+        assert_eq!(input.delete_surrounding(1, 0, &second), Ok(true));
+        assert_eq!(input.text().len(), 4998);
+    }
+
+    #[test]
+    fn a_deletion_during_a_composition_counts_without_the_replaced_selection() {
+        // "cd" is selected and replaced by a composition: the input method
+        // knows "ab|ef" and deletes the "b" before the caret.
+        let mut input = TextInput::new("abcdef".into(), false);
+        input.set_selection(2, 4);
+        input.set_preedit("X".into(), None);
+        let seen = input.ime_surrounding();
+        assert_eq!((seen.text(), seen.cursor()), ("abef", 2));
+        assert_eq!(input.delete_surrounding(1, 0, &seen), Ok(true));
+        assert_eq!(input.text(), "aef");
+        assert!(input.has_active_preedit());
+    }
+
+    #[test]
     fn secrets_share_no_surrounding_text_even_while_revealed() {
         let mut input = TextInput::new("hunter2".into(), false);
         assert_eq!(input.ime_surrounding().text(), "hunter2");
@@ -804,7 +872,7 @@ mod tests {
         for visible in [false, true] {
             input.set_secret_visible(visible);
             assert_eq!(input.ime_surrounding(), Default::default());
-            let seen = ImeSurrounding::new("hunter2".into(), 7, 7).unwrap();
+            let seen = ImeSurrounding::new("hunter2".into(), 7, 7, 0).unwrap();
             assert!(input.delete_surrounding(1, 0, &seen).is_err());
             assert_eq!(input.text(), "hunter2");
         }
