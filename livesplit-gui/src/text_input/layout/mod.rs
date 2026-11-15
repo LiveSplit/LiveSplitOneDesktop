@@ -17,7 +17,10 @@ pub use navigation::TextInputHit;
 use crate::{
     ImeCursorArea,
     graphics::{Point, Rect, text::Paragraph},
-    text_input::{TextInput, TextInputSpinDirection, geometry::caret_rect_for_display},
+    text_input::{
+        TextInput, TextInputSpinDirection,
+        geometry::{CaretPosition, caret_rect_for_display},
+    },
 };
 
 // Keep leading outside the fallback caret's rectangle when a shaped glyph box is
@@ -189,7 +192,10 @@ impl TextInputLayout {
             caret_rect_for_display(
                 &self.paragraph,
                 &display_text,
-                input.display_caret()?,
+                CaretPosition {
+                    offset: input.display_caret()?,
+                    affinity: input.caret_affinity(),
+                },
                 self.line_height * FALLBACK_CARET_LINE_FRACTION,
                 self.caret_width,
             )

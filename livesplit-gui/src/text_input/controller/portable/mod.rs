@@ -200,9 +200,9 @@ impl TextInputController {
             && hit.hit.text_index <= selection.end;
 
         if !clicked_in_selection {
-            fields[hit.field_index]
-                .input
-                .set_caret(hit.hit.text_index, false);
+            let input = &mut fields[hit.field_index].input;
+            input.set_caret(hit.hit.text_index, false);
+            input.set_caret_affinity(hit.hit.affinity);
         }
 
         self.focused_context_menu_state(fields)
@@ -536,6 +536,7 @@ impl TextInputController {
             }
         } else {
             input.set_caret(hit.hit.text_index, extend_existing);
+            input.set_caret_affinity(hit.hit.affinity);
             Selection::Characters {
                 anchor: input.anchor(),
             }
@@ -569,6 +570,7 @@ impl TextInputController {
         };
 
         let input = &mut fields[drag_state.field_index].input;
+        let by_characters = matches!(drag_state.selection, Selection::Characters { .. });
         let (anchor, focus) = match drag_state.selection {
             Selection::Characters { anchor } => (anchor, hit.hit.text_index),
             Selection::Units {
@@ -577,6 +579,11 @@ impl TextInputController {
             } => drag_by_units(initial, Self::unit_at(input, granularity, hit.hit)),
         };
         input.set_selection(anchor, focus);
+
+        if by_characters {
+            input.set_caret_affinity(hit.hit.affinity);
+        }
+
         true
     }
 

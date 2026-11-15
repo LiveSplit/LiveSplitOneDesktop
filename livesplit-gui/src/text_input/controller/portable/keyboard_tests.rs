@@ -405,6 +405,48 @@ abcdefgh"
 }
 
 #[test]
+fn the_end_of_a_soft_wrapped_line_stays_on_that_line() {
+    use crate::graphics::{Point, text::Affinity};
+
+    // One long word wraps mid-word, so the first line ends exactly where the
+    // second starts: one offset, two caret positions.
+    let mut field = TextInputField::new((), "x".repeat(200), true);
+    let none = ModifiersState::empty();
+    field.input.set_caret(0, false);
+    let first_line = layout(&mut field.input)
+        .caret_rect(&field.input)
+        .expect("a focused field has a caret");
+
+    assert!(press(&mut field, none, NamedKey::End));
+    let wrap = field.input.display_caret().expect("a caret");
+    assert!(wrap > 0 && wrap < 200, "the value wraps");
+    assert_eq!(field.input.caret_affinity(), Affinity::Upstream);
+    let caret = layout(&mut field.input).caret_rect(&field.input).unwrap();
+    assert_eq!(caret.top, first_line.top, "End stays on the first line");
+    assert!(caret.left > first_line.left);
+
+    // Home and Down start from the first line, not the second.
+    assert!(press(&mut field, none, NamedKey::Home));
+    assert_eq!(field.input.display_caret(), Some(0));
+    assert!(press(&mut field, none, NamedKey::End));
+    assert!(press(&mut field, none, NamedKey::ArrowDown));
+    let below = field.input.display_caret().unwrap();
+    assert!(
+        below > wrap && below <= 2 * wrap,
+        "Down reaches the second line"
+    );
+
+    // Clicking right of the first line's end puts the caret there too.
+    field.input.set_caret(0, false);
+    let layout = layout(&mut field.input);
+    let hit = layout.hit_test(
+        &field.input,
+        Point::new(first_line.left + 1000.0, first_line.center_y()),
+    );
+    assert_eq!((hit.text_index, hit.affinity), (wrap, Affinity::Upstream));
+}
+
+#[test]
 fn visual_line_boundaries_without_a_layout_do_not_become_document_moves() {
     let mut field = TextInputField::new((), "first\nsecond\nthird".into(), true);
 

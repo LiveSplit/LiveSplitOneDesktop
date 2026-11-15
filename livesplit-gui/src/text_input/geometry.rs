@@ -7,7 +7,7 @@
 use crate::{
     graphics::{
         Rect,
-        text::{Paragraph, RectHeightStyle, RectWidthStyle, TextBox, TextDirection},
+        text::{Affinity, Paragraph, RectHeightStyle, RectWidthStyle, TextBox, TextDirection},
     },
     text_input::{
         TextInputSingleLineAlign,
@@ -42,6 +42,26 @@ pub(crate) fn secret_text_origin_y(paragraph: &mut Paragraph, text_bounds: Rect)
         })
 }
 
+/// A caret position in a paragraph's displayed text: a UTF-8 offset and,
+/// where that offset is both the end of one visual line and the start of the
+/// next (a soft wrap), which of the two the caret belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CaretPosition {
+    pub offset: usize,
+    pub affinity: Affinity,
+}
+
+impl CaretPosition {
+    /// A position at the start of the line its offset begins, the usual
+    /// side wherever no layout-aware placement chose another.
+    pub(crate) fn downstream(offset: usize) -> Self {
+        Self {
+            offset,
+            affinity: Affinity::Downstream,
+        }
+    }
+}
+
 /// Where a caret before the character in `text_box` stands: the box's left
 /// edge in a left-to-right run, its right edge in a right-to-left one.
 fn leading_edge(text_box: &TextBox) -> f32 {
@@ -59,49 +79,62 @@ fn trailing_edge(text_box: &TextBox) -> f32 {
     }
 }
 
-/// The caret at `display_index`: before the character that starts there, or
-/// after the one that ends there at a line's or the text's end. A character's
+/// The caret at `caret`: before the character that
+/// starts there, or after the one that ends there at a line's or the text's
+/// end, or at a soft wrap with upstream affinity. A character's
 /// leading and trailing edges follow its run's direction, so a caret inside
 /// right-to-left text stands where that text is read from, not mirrored.
 pub(crate) fn caret_rect_for_display(
     paragraph: &Paragraph,
     display_text: &str,
-    display_index: usize,
+    caret: CaretPosition,
     fallback_height: f32,
     caret_width: f32,
 ) -> Rect {
-    if display_index < display_text.len() {
-        let next = next_grapheme_boundary(display_text, display_index);
+    let CaretPosition {
+        offset: display_index,
+        affinity,
+    } = caret;
+    let box_rect = |text_box: &TextBox, x: f32| {
+        Rect::from_xywh(
+            x,
+            text_box.rect.top,
+            caret_width,
+            text_box.rect.height().max(fallback_height),
+        )
+    };
+    let before_next = || {
+        if display_index >= display_text.len() {
+            return None;
+        }
 
+        let next = next_grapheme_boundary(display_text, display_index);
         let rects = paragraph.get_rects_for_range(
             utf8_range_to_utf16(display_text, display_index..next),
             RectHeightStyle::Tight,
             RectWidthStyle::Tight,
         );
-
-        if let Some(text_box) = rects.first() {
-            return Rect::from_xywh(
-                leading_edge(text_box),
-                text_box.rect.top,
-                caret_width,
-                text_box.rect.height().max(fallback_height),
-            );
+        rects
+            .first()
+            .map(|text_box| box_rect(text_box, leading_edge(text_box)))
+    };
+    let after_previous = || {
+        if display_index == 0 {
+            return None;
         }
-    }
 
-    if display_index > 0 {
         let previous = previous_grapheme_boundary(display_text, display_index);
 
         if &display_text[previous..display_index] == "\n"
             && let Some(previous_line) = paragraph.get_line_number_at(previous)
             && let Some(line_metrics) = paragraph.get_line_metrics_at(previous_line + 1)
         {
-            return Rect::from_xywh(
+            return Some(Rect::from_xywh(
                 line_metrics.left as f32,
                 (line_metrics.baseline - line_metrics.ascent) as f32,
                 caret_width,
                 line_metrics.height.max(fallback_height as f64) as f32,
-            );
+            ));
         }
 
         let rects = paragraph.get_rects_for_range(
@@ -109,18 +142,19 @@ pub(crate) fn caret_rect_for_display(
             RectHeightStyle::Tight,
             RectWidthStyle::Tight,
         );
+        rects
+            .last()
+            .map(|text_box| box_rect(text_box, trailing_edge(text_box)))
+    };
 
-        if let Some(text_box) = rects.last() {
-            return Rect::from_xywh(
-                trailing_edge(text_box),
-                text_box.rect.top,
-                caret_width,
-                text_box.rect.height().max(fallback_height),
-            );
-        }
-    }
-
-    Rect::from_xywh(0.0, 0.0, caret_width, fallback_height)
+    // Downstream, the caret stands before the next character; upstream, at
+    // a soft wrap, after the previous one at the end of the earlier line.
+    // Either falls back to the other at the text's ends.
+    let rect = match affinity {
+        Affinity::Downstream => before_next().or_else(after_previous),
+        Affinity::Upstream => after_previous().or_else(before_next),
+    };
+    rect.unwrap_or_else(|| Rect::from_xywh(0.0, 0.0, caret_width, fallback_height))
 }
 
 fn is_single_grapheme_range(text: &str, range: &Range<usize>) -> bool {
@@ -136,7 +170,7 @@ pub(crate) fn caret_rect_for_range(
     display_text: &str,
     preedit_range: Option<Range<usize>>,
     active_range: Option<Range<usize>>,
-    display_index: usize,
+    caret: CaretPosition,
     fallback_height: f32,
     caret_width: f32,
 ) -> Rect {
@@ -162,13 +196,7 @@ pub(crate) fn caret_rect_for_range(
         }
     }
 
-    caret_rect_for_display(
-        paragraph,
-        display_text,
-        display_index,
-        fallback_height,
-        caret_width,
-    )
+    caret_rect_for_display(paragraph, display_text, caret, fallback_height, caret_width)
 }
 
 pub(crate) fn aligned_single_line_text_x(
@@ -224,7 +252,10 @@ mod tests {
             FontMgr, ParagraphBuilder, ParagraphStyle, RectHeightStyle, RectWidthStyle,
             TextDirection, TextStyle,
         },
-        text_input::{geometry::caret_rect_for_display, text::utf8_range_to_utf16},
+        text_input::{
+            geometry::{CaretPosition, caret_rect_for_display},
+            text::utf8_range_to_utf16,
+        },
     };
 
     #[test]
@@ -257,14 +288,16 @@ mod tests {
         );
 
         // Before BET, after ALEF: between the two letters, not left of BET.
-        let caret = caret_rect_for_display(&paragraph, text, 3, 10.0, 1.0);
+        let caret =
+            caret_rect_for_display(&paragraph, text, CaretPosition::downstream(3), 10.0, 1.0);
         assert!((caret.left - bet.rect.right).abs() < 0.5);
         assert!((caret.left - bet.rect.left).abs() > 1.0);
 
         // After the last Hebrew letter, before "b": GIMEL's trailing edge is
         // its left side, next to "a".
         let gimel = letter(5..7);
-        let caret = caret_rect_for_display(&paragraph, text, 7, 10.0, 1.0);
+        let caret =
+            caret_rect_for_display(&paragraph, text, CaretPosition::downstream(7), 10.0, 1.0);
         let b = letter(7..8);
         assert!(
             (caret.left - b.rect.left).abs() < 0.5,

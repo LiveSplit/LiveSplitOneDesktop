@@ -16,9 +16,9 @@ use crate::{
     text_input::{
         TextInput, TextInputLayout, TextInputProps, TextInputStatusMark, TextInputStyle,
         geometry::{
-            LABEL_TO_TEXT_GAP, align_secret_editing_rect, aligned_single_line_text_x,
-            caret_rect_for_display, caret_rect_for_range, offset_rect, sanitized_paragraph_width,
-            secret_text_origin_y, snap_caret_rect_horizontally,
+            CaretPosition, LABEL_TO_TEXT_GAP, align_secret_editing_rect,
+            aligned_single_line_text_x, caret_rect_for_display, caret_rect_for_range, offset_rect,
+            sanitized_paragraph_width, secret_text_origin_y, snap_caret_rect_horizontally,
         },
         layout::{TextInputContentLayout, TextInputControlsLayout, TextInputSpinButtonLayout},
         paragraph::{build_paragraph, make_text_style},
@@ -465,7 +465,10 @@ fn position_text(
             &text.display_text,
             text.preedit_display_range.clone(),
             text.preedit_cursor_range.clone(),
-            display_caret,
+            CaretPosition {
+                offset: display_caret,
+                affinity: input.caret_affinity(),
+            },
             style.line_height(),
             style.caret_width,
         );
@@ -580,7 +583,7 @@ fn prepare_text_paint(
             let caret_rect = caret_rect_for_display(
                 &text.paragraph,
                 &text.display_text,
-                text.display_text.len(),
+                CaretPosition::downstream(text.display_text.len()),
                 style.line_height(),
                 style.caret_width,
             );
@@ -612,7 +615,10 @@ fn prepare_caret(
             &text.display_text,
             text.preedit_display_range.clone(),
             text.preedit_cursor_range.clone(),
-            display_caret,
+            CaretPosition {
+                offset: display_caret,
+                affinity: input.caret_affinity(),
+            },
             style.line_height(),
             style.caret_width,
         );

@@ -1,16 +1,21 @@
 //! Caret navigation and hit testing on the retained paragraph, for the
 //! portable editing engine.
 //!
-//! Maps pointer positions to text indices and moves the caret by lines, line boundaries and pages, preserving the preferred column. A
-//! native text editor does all of this itself, so this module is compiled only
-//! with the portable engine (see `text_input::controller`).
+//! Maps pointer positions to text indices and moves the caret by lines, line
+//! boundaries and pages, preserving the preferred column and the caret's
+//! affinity at soft wraps. A native text editor does all of this itself, so
+//! this module is compiled only with the portable engine (see
+//! `text_input::controller`).
 
 use crate::{
-    graphics::{Point, Rect, text::LineMetrics},
+    graphics::{
+        Point, Rect,
+        text::{Affinity, LineMetrics},
+    },
     platform::input,
     text_input::{
         TextInput, TextInputLayout,
-        geometry::caret_rect_for_display,
+        geometry::{CaretPosition, caret_rect_for_display},
         layout::FALLBACK_CARET_LINE_FRACTION,
         text::{hit_offsets, previous_grapheme_boundary, utf16_to_utf8},
     },
@@ -32,6 +37,7 @@ impl TextInputLayout {
 
         TextInputHit {
             text_index: input.display_to_text_index(offsets.caret),
+            affinity: hit.affinity,
             character: input.display_to_text_index(offsets.character),
         }
     }
@@ -53,14 +59,17 @@ impl TextInputLayout {
             caret_rect_for_display(
                 &self.paragraph,
                 &display_text,
-                display_index,
+                CaretPosition {
+                    offset: display_index,
+                    affinity: input.caret_affinity(),
+                },
                 self.line_height * FALLBACK_CARET_LINE_FRACTION,
                 self.caret_width,
             )
             .left
         });
         let target_line = if input.is_multiline() {
-            self.line_at(&display_text, display_index)
+            self.line_at(&display_text, display_index, input.caret_affinity())
                 .and_then(|line| line.checked_add_signed(direction as isize))
                 .and_then(|line| self.paragraph.get_line_metrics_at(line))
         } else {
@@ -112,7 +121,10 @@ impl TextInputLayout {
         let caret = caret_rect_for_display(
             &self.paragraph,
             &display_text,
-            input.display_caret().unwrap_or(0),
+            CaretPosition {
+                offset: input.display_caret().unwrap_or(0),
+                affinity: input.caret_affinity(),
+            },
             self.line_height * FALLBACK_CARET_LINE_FRACTION,
             self.caret_width,
         );
@@ -124,7 +136,11 @@ impl TextInputLayout {
             return false;
         }
 
-        let Some(line) = self.line_at(&display_text, input.display_caret().unwrap_or(0)) else {
+        let Some(line) = self.line_at(
+            &display_text,
+            input.display_caret().unwrap_or(0),
+            input.caret_affinity(),
+        ) else {
             return false;
         };
 
@@ -239,6 +255,9 @@ impl TextInputLayout {
         let anchor = if extend { input.anchor() } else { target_index };
         input.set_selection(anchor, target_index);
         input.set_preferred_x(Some(point.x));
+        // Right of a wrapped line's end, the hit is upstream: the caret stays
+        // at the end of that line rather than the start of the next.
+        input.set_caret_affinity(hit.affinity);
     }
 
     pub fn move_to_line_boundary(
@@ -247,17 +266,31 @@ impl TextInputLayout {
         to_start: bool,
         extend: bool,
     ) -> bool {
-        let Some(target_index) = self.line_boundary(input, to_start) else {
+        let Some((target_index, affinity)) = self.line_boundary_position(input, to_start) else {
             return false;
         };
         let anchor = if extend { input.anchor() } else { target_index };
         input.set_selection(anchor, target_index);
+        input.set_caret_affinity(affinity);
         true
     }
 
     // The caret can sit just beyond the final glyph. Reuse the preceding
     // grapheme's line when the paragraph has no direct entry for that boundary.
-    fn line_at(&self, display_text: &str, index: usize) -> Option<usize> {
+    // With upstream affinity, a caret at a soft wrap belongs to the earlier
+    // line, whose last character precedes it; after a line break it still
+    // starts the next line.
+    fn line_at(&self, display_text: &str, index: usize, affinity: Affinity) -> Option<usize> {
+        if affinity == Affinity::Upstream && index > 0 {
+            let previous = previous_grapheme_boundary(display_text, index);
+
+            if &display_text[previous..index] != "\n"
+                && let Some(line) = self.paragraph.get_line_number_at(previous)
+            {
+                return Some(line);
+            }
+        }
+
         self.paragraph.get_line_number_at(index).or_else(|| {
             if index > 0 {
                 self.paragraph
@@ -272,26 +305,39 @@ impl TextInputLayout {
 
     /// Resolve one shaped line endpoint without changing selection or history.
     pub(crate) fn line_boundary(&self, input: &TextInput, to_start: bool) -> Option<usize> {
+        self.line_boundary_position(input, to_start)
+            .map(|(index, _)| index)
+    }
+
+    /// A line endpoint and the caret's affinity there. A soft-wrapped line
+    /// without trailing whitespace ends where the next one starts, so its end
+    /// is upstream to stay on this line.
+    fn line_boundary_position(
+        &self,
+        input: &TextInput,
+        to_start: bool,
+    ) -> Option<(usize, Affinity)> {
         let display_text = input.display_text();
         let display_index = input.display_caret().unwrap_or(0);
-        let current_line = self.line_at(&display_text, display_index);
-        let current_line = current_line?;
-
+        let current_line = self.line_at(&display_text, display_index, input.caret_affinity())?;
         let line_metrics = self.paragraph.get_line_metrics_at(current_line)?;
 
-        let target_display_index = if to_start {
-            utf16_to_utf8(&display_text, line_metrics.start_index)
+        let (target, affinity) = if to_start {
+            (line_metrics.start_index, Affinity::Downstream)
+        } else if line_metrics.hard_break {
+            (line_metrics.end_index, Affinity::Downstream)
         } else {
-            let line_end = if line_metrics.hard_break {
-                line_metrics.end_index
+            let end = line_metrics.end_excluding_whitespaces;
+            let affinity = if end == line_metrics.end_index {
+                Affinity::Upstream
             } else {
-                line_metrics.end_excluding_whitespaces
+                Affinity::Downstream
             };
-
-            utf16_to_utf8(&display_text, line_end)
+            (end, affinity)
         };
+        let target_display_index = utf16_to_utf8(&display_text, target);
 
-        Some(input.display_to_text_index(target_display_index))
+        Some((input.display_to_text_index(target_display_index), affinity))
     }
 }
 
@@ -299,6 +345,9 @@ impl TextInputLayout {
 pub struct TextInputHit {
     /// Where a caret placed at the pointer goes.
     pub text_index: usize,
+    /// Which line that caret belongs to at a soft wrap (upstream right of a
+    /// wrapped line's end).
+    pub affinity: Affinity,
     /// Where the character under the pointer starts, which word selection
     /// picks the word by (see `text::hit_offsets`).
     pub character: usize,

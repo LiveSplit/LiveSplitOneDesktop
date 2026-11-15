@@ -1,7 +1,7 @@
 //! A native text editor keeps the editing state: the model holds only the
 //! value and selection the editor commits.
 
-use crate::text_input::TextInput;
+use crate::{graphics::text::Affinity, text_input::TextInput};
 use std::ops::Range;
 
 /// Holds nothing: composition, the caret column and undo history live in the
@@ -27,6 +27,12 @@ impl Editing {
 }
 
 impl TextInput {
+    /// The native editor draws and moves its own caret, so the shared layout
+    /// code sees the default side.
+    pub(crate) fn caret_affinity(&self) -> Affinity {
+        Affinity::Downstream
+    }
+
     /// Replace `range` and place the caret after the replacement. The native
     /// editor keeps its own undo history, so nothing is recorded here.
     pub(crate) fn replace_range(&mut self, range: Range<usize>, replacement: &str) {

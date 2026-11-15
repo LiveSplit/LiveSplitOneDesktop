@@ -5,7 +5,7 @@
 use crate::{
     graphics::{Point, Rect},
     markdown::selection::Position,
-    text_input::{caret_rect_for_display, hit_offsets, utf16_to_utf8},
+    text_input::{CaretPosition, caret_rect_for_display, hit_offsets, utf16_to_utf8},
     widgets::markdown::{selection::State, shape::Shape},
 };
 use accesskit::NodeId;
@@ -112,7 +112,15 @@ impl State {
 
         // A read-only navigation anchor is one logical pixel wide; its height
         // follows the shaped line rather than a second independent font metric.
-        let rect = caret_rect_for_display(&shape.paragraph, text, position.offset, 1.0, 1.0);
+        // Markdown positions carry no affinity yet: a caret at a soft wrap
+        // shows at the next line's start.
+        let rect = caret_rect_for_display(
+            &shape.paragraph,
+            text,
+            CaretPosition::downstream(position.offset),
+            1.0,
+            1.0,
+        );
         layout.caret.set(Some((position.offset, rect)));
         Some(rect.with_offset(layout.origin))
     }

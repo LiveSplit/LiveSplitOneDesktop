@@ -2,6 +2,7 @@
 //! composition shown in the field and the undo history of the model's edits.
 
 use crate::{
+    graphics::text::Affinity,
     input::ImeSurrounding,
     platform::words::POLICY,
     text_input::{
@@ -25,6 +26,13 @@ pub(crate) struct Editing {
     /// Logical x of the column a run of vertical caret movements keeps, or
     /// None until a vertical movement sets it.
     preferred_x: Option<f32>,
+    /// Which line the caret belongs to where its offset is both the end of
+    /// one visual line and the start of the next, at a soft wrap: upstream
+    /// is the end of the earlier line. Layout-aware placement (a click, a
+    /// vertical or page movement, End) sets it; any other selection change
+    /// or edit resets it to downstream together with the column, since only
+    /// the layout knows where lines wrap.
+    caret_affinity: Affinity,
     /// Word analysis of the value, kept across caret movements so that
     /// repeated word movements and drags do not segment the text again.
     words: words::Cache,
@@ -42,6 +50,7 @@ impl Editing {
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             preferred_x: None,
+            caret_affinity: Affinity::Downstream,
             words: words::Cache::default(),
             surrounding: RefCell::new(None),
         }
@@ -55,9 +64,11 @@ impl Editing {
         self.preedit = None;
     }
 
-    /// The selection changed by other means than a vertical movement.
+    /// The selection changed by other means than a vertical movement: the
+    /// column and the caret's affinity no longer apply.
     pub(crate) fn forget_column(&mut self) {
         self.preferred_x = None;
+        self.caret_affinity = Affinity::Downstream;
     }
 
     /// The next edit starts its own undo step rather than extending the last.
@@ -127,6 +138,17 @@ impl TextInput {
 
     pub(crate) fn set_preferred_x(&mut self, preferred_x: Option<f32>) {
         self.editing.preferred_x = preferred_x;
+    }
+
+    /// Which line the caret belongs to at a soft wrap (see `Editing`).
+    pub(crate) fn caret_affinity(&self) -> Affinity {
+        self.editing.caret_affinity
+    }
+
+    /// Set after placing the caret with the layout, which knows where lines
+    /// wrap. The next other selection change or edit resets it.
+    pub(crate) fn set_caret_affinity(&mut self, affinity: Affinity) {
+        self.editing.caret_affinity = affinity;
     }
 
     pub fn move_left(&mut self, extend: bool) {

@@ -36,7 +36,7 @@ pub use field::{
     TextInputSpinButtons, TextInputSpinDirection, TextInputStatus, TextInputStatusMark,
     TextInputStyle, TextInputSuggestion,
 };
-pub(crate) use geometry::caret_rect_for_display;
+pub(crate) use geometry::{CaretPosition, caret_rect_for_display};
 #[cfg(not(native_text))]
 pub use layout::TextInputHit;
 pub use layout::TextInputLayout;
