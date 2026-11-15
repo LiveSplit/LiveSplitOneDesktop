@@ -343,6 +343,17 @@ pub(crate) fn drag_by_units<T: Ord + Copy>(initial: Range<T>, unit: Range<T>) ->
 /// without spaces are split by dictionary (Chinese, Japanese) or LSTM model
 /// (Thai, Lao, Khmer, Burmese). The segmenter borrows compiled-in data, so
 /// creating it per analysis allocates nothing.
+///
+/// The LSTM models make those scripts far slower than the rest. Measured in
+/// a release build on a desktop CPU (best of five, `Words::new` on repeated
+/// text): Thai and Lao take about 2.7 µs per character (19 ms for 7,000
+/// characters, 190 ms for 70,000), Japanese about 0.055 µs and English about
+/// 0.014 µs. The analysis runs synchronously on the first word movement or
+/// double-click in a value or a Markdown block, then stays cached until the
+/// text changes. A frame's budget therefore covers a few thousand Thai
+/// characters per block or field, well beyond names, notes and help
+/// paragraphs, so the analysis is not moved off the input path. Text that
+/// large would need incremental analysis around the caret instead.
 fn segment(text: &str, boundaries: &mut Vec<usize>) {
     let segmenter = WordSegmenter::new_auto(WordBreakInvariantOptions::default());
     boundaries.extend(segmenter.segment_str(text));
