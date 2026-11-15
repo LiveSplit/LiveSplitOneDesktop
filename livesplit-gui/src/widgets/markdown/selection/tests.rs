@@ -450,6 +450,33 @@ fn a_line_wrapped_at_a_space_ends_before_it_in_read_only_text() {
 }
 
 #[test]
+fn moving_down_leaves_a_code_block_ending_in_a_line_break() {
+    use crate::text_input::Movement;
+
+    // The code block's text ends in a line break, which opens an empty last
+    // line: Down reaches it, then the paragraph after the block.
+    let mut state = laid_out("```\nx\n```\n\nafter");
+    assert_eq!(state.index.body(0), "x\n");
+    let mut focus = Position::default();
+
+    for _ in 0..2 {
+        focus = moved(&mut state, focus, Movement::Down);
+    }
+
+    assert_eq!(focus.block, 1);
+
+    // Paragraph and page movement from the block also end.
+    assert_eq!(
+        moved(&mut state, Position::default(), Movement::ParagraphDown).block,
+        1
+    );
+    assert_eq!(
+        moved(&mut state, Position::default(), Movement::PageDown).block,
+        1
+    );
+}
+
+#[test]
 fn a_page_moves_whole_lines_within_seven_eighths_of_the_view() {
     use crate::{graphics::Rect, text_input::Movement};
 

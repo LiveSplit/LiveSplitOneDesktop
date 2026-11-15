@@ -540,6 +540,40 @@ next"
 }
 
 #[test]
+fn the_empty_line_after_a_final_line_break_is_a_line_of_its_own() {
+    let (control, shift) = (ModifiersState::CONTROL, ModifiersState::SHIFT);
+
+    // At the end, after the final line break, the caret is on the empty last
+    // line: Ctrl+Up reaches the previous paragraph, not the one before it.
+    let mut field = TextInputField::new((), "a\nb\n".into(), true);
+    field.input.set_caret(4, false);
+    assert!(press(&mut field, control, NamedKey::ArrowUp));
+    assert_eq!(field.input.display_caret(), Some(2));
+
+    field.input.set_caret(4, false);
+    assert!(press(&mut field, control | shift, NamedKey::ArrowUp));
+    assert_eq!(
+        (field.input.anchor(), field.input.display_caret()),
+        (4, Some(2))
+    );
+
+    // Up from there goes to the line above, and Down from "b" to the end.
+    field.input.set_caret(4, false);
+    assert!(press(
+        &mut field,
+        ModifiersState::empty(),
+        NamedKey::ArrowUp
+    ));
+    assert_eq!(field.input.display_caret(), Some(2));
+    assert!(press(
+        &mut field,
+        ModifiersState::empty(),
+        NamedKey::ArrowDown
+    ));
+    assert_eq!(field.input.display_caret(), Some(4));
+}
+
+#[test]
 fn paging_from_a_selection_starts_at_its_edge_in_that_direction() {
     let mut field = TextInputField::new(
         (),

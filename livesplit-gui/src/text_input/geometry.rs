@@ -175,7 +175,9 @@ pub(crate) fn caret_rect_for_display(
 /// affinity, a caret at a soft wrap belongs to the earlier line, whose last
 /// character precedes it; after a line break it still starts the next line.
 /// A caret just beyond the final glyph, where the paragraph has no direct
-/// entry for that boundary, is on the preceding grapheme's line.
+/// entry for that boundary, is on the preceding grapheme's line, unless that
+/// grapheme is a line break: then the caret is on the empty line the break
+/// opens, where `caret_rect_for_display` draws it.
 pub(crate) fn line_at(
     paragraph: &Paragraph,
     display_text: &str,
@@ -194,12 +196,26 @@ pub(crate) fn line_at(
     }
 
     paragraph.get_line_number_at(index).or_else(|| {
-        if index > 0 {
-            paragraph.get_line_number_at(previous_grapheme_boundary(display_text, index))
-        } else {
-            paragraph
+        if index == 0 {
+            return paragraph
                 .get_line_metrics_at(0)
-                .map(|metrics| metrics.line_number)
+                .map(|metrics| metrics.line_number);
+        }
+
+        let previous = previous_grapheme_boundary(display_text, index);
+        let line = paragraph.get_line_number_at(previous)?;
+
+        // Both renderers lay out an empty last line after a final line
+        // break. Resolving the end to the break's own line instead put the
+        // caret one line above where it is drawn, so moving up skipped a
+        // line, and moving down from there returned to the same end forever.
+        if &display_text[previous..index]
+            == "
+" && line + 1 < paragraph.line_number()
+        {
+            Some(line + 1)
+        } else {
+            Some(line)
         }
     })
 }
