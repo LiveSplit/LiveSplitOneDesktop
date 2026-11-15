@@ -28,13 +28,16 @@
 //! dictionaries (`รถไฟฟ้า` is one word there, three here). Neither Unicode's
 //! default rules (one word per ideograph or Thai letter, 36 of 45) nor
 //! Windows' `SelectableWordsSegmenter` (no segmenter for most UI languages,
-//! Korean split into syllables, 21 to 33) came close. Segmentation does not depend on the UI
-//! language, as in ICU, so every platform and language behaves the same.
+//! Korean split into syllables, 21 to 33) came close. Segmentation does not
+//! depend on the UI language, as in ICU, so every platform and language
+//! behaves the same.
 //!
-//! On macOS only custom text (selectable Markdown) uses this; native fields
-//! leave words to AppKit. The intended direction is that all macOS text
-//! becomes AppKit text, after which this module is not needed there (see the
-//! TODO at the `icu_segmenter` dependency).
+//! On macOS, native fields leave ordinary editing (moving, selecting and
+//! deleting by words) to AppKit. This module still serves custom text
+//! (selectable Markdown) and accepting inline completions by word, which the
+//! application draws over the native field. The intended direction is that
+//! all macOS text becomes AppKit text (see the TODO at the `icu_segmenter`
+//! dependency).
 
 // Only the portable field engine analyzes a changing value repeatedly; native
 // fields (macOS) segment their text themselves.
