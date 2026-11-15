@@ -301,15 +301,25 @@ pub(crate) fn drag_by_units<T: Ord + Copy>(initial: Range<T>, unit: Range<T>) ->
 /// creating it per analysis allocates nothing.
 ///
 /// The LSTM models make those scripts far slower than the rest. Measured in
-/// a release build on a desktop CPU (best of five, `Words::new` on repeated
-/// text): Thai and Lao take about 2.7 µs per character (19 ms for 7,000
+/// a release build on a desktop CPU (best of five warm runs of `Words::new`
+/// on repeated text, allocations included, the first call's data loading
+/// not): Thai and Lao take about 2.7 µs per character (19 ms for 7,000
 /// characters, 190 ms for 70,000), Japanese about 0.055 µs and English about
 /// 0.014 µs. The analysis runs synchronously on the first word movement or
-/// double-click in a value or a Markdown block, then stays cached until the
-/// text changes. A frame's budget therefore covers a few thousand Thai
-/// characters per block or field, well beyond names, notes and help
-/// paragraphs, so the analysis is not moved off the input path. Text that
-/// large would need incremental analysis around the caret instead.
+/// double-click in a value or a Markdown block. A Markdown block's analysis
+/// stays until the document changes; a field's is redone for the whole value
+/// after every edit, so typing and moving or deleting by words alternately
+/// pays it each time.
+///
+/// So a Thai field or block of a few thousand characters costs about a frame
+/// per analysis, and longer ones stall input visibly: speedrun.com rules are
+/// shown as Markdown without a limit on a block's length, and a long
+/// paragraph or code block of Thai text there takes tens of milliseconds on
+/// the first word movement or double-click in it. That is accepted for now,
+/// since such text is rare in names and notes. Avoiding it would need
+/// analysis limited to the text around the caret, or updated incrementally
+/// after an edit, rather than moving the same work off the input path, where
+/// the answer is needed at once.
 fn segment(text: &str, boundaries: &mut Vec<usize>) {
     let segmenter = WordSegmenter::new_auto(WordBreakInvariantOptions::default());
     boundaries.extend(segmenter.segment_str(text));

@@ -48,8 +48,9 @@ tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "sync"] }
 # TODO: On macOS, native fields already leave ordinary editing to AppKit, but
 # this is still needed there for custom text such as selectable Markdown, for
 # accepting an inline completion by character or word (Right, Option+Right),
-# and for the grapheme units that text blocks and Markdown report to
-# accessibility. The goal there is that all text becomes real AppKit text,
+# for the grapheme units that text blocks and Markdown report to
+# accessibility, and for the caret and input-method geometry the application
+# still computes for native fields (`text_input::geometry`). The goal there is that all text becomes real AppKit text,
 # which segments, selects, completes and reports itself. Once none of these
 # remain, this dependency can move to the Windows and Linux targets and its
 # data leaves the macOS build.

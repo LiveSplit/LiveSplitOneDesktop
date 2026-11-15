@@ -16,8 +16,8 @@ pub(crate) struct Cache {
 
 impl Cache {
     /// The analysis of `text`. Comparing the copy costs one pass over the text
-    /// without allocating, which is far cheaper than a native provider call;
-    /// a changed text is analyzed again into the existing allocations.
+    /// without allocating, which is far cheaper than segmenting it again; a
+    /// changed text is analyzed again into the existing allocations.
     pub fn get(&mut self, text: &str) -> &Words {
         if self.text != text {
             self.text.clear();

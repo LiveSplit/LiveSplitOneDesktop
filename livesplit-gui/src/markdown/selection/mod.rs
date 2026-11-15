@@ -69,8 +69,9 @@ impl Selection {
 pub(crate) struct Index {
     blocks: Vec<String>,
     /// Each block's word analysis, made on first use: most documents are
-    /// never navigated by words, and a native provider call per block would
-    /// slow down opening them.
+    /// never navigated by words, and segmenting every block (an LSTM model
+    /// for Thai and similar scripts; see `words`) would slow down opening
+    /// them.
     words: Vec<OnceLock<Words>>,
     empty: bool,
 }

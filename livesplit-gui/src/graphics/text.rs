@@ -3,8 +3,9 @@
 //! Plain values used to configure and query paragraphs (alignment, decoration,
 //! font style, hit-test results, line metrics) are defined here; fonts, styles
 //! and paragraphs are backend resources re-exported from the selected backend.
-//! Word boundaries are not a paragraph query: editing semantics come from the
-//! platform's text services (`crate::words`), independently of the renderer.
+//! Word boundaries are not a paragraph query: editing finds them in the text
+//! itself with the shared ICU4X analysis in `crate::words`, under each
+//! platform's movement policy, independently of the renderer.
 //!
 //! Paragraph offsets follow the Skia paragraph API the GUI was written against,
 //! and callers convert explicitly: range queries ([`Paragraph::get_rects_for_range`]),
