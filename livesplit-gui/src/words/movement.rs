@@ -218,7 +218,9 @@ pub(crate) fn next(
 /// character (grapheme cluster rules GB9 and GB9a), so stopping before it
 /// would split that character, and deleting a word up to it would leave the
 /// mark behind. Blink canonicalizes the scan's result to a whole character;
-/// here the stop moves past such marks.
+/// here the stop moves past such marks. After a tab or another control
+/// character the marks form a character of their own (GB4), so the stop stays
+/// before them.
 ///
 /// One pass from the text's end serves all candidates: a run of whitespace
 /// has a candidate at each character, and scanning forward from each would
@@ -239,11 +241,23 @@ fn skip_whitespace(text: &str, candidates: &mut [Candidate]) {
         )
     };
 
+    // Grapheme cluster rule GB4 breaks after a control, CR or LF whatever
+    // follows, so a mark after a tab is a character of its own.
+    let joins_marks = |character: char| {
+        !matches!(
+            clusters.get(character),
+            GraphemeClusterBreak::Control | GraphemeClusterBreak::CR | GraphemeClusterBreak::LF
+        )
+    };
+
     let mut characters = text.char_indices().rev().peekable();
-    // The nearest stop at or after the characters passed so far, and the end
-    // of the run of marks starting at the last character passed.
+    // The nearest stop at or after the characters passed so far; the end of
+    // the run of marks starting at the last character passed; and, while the
+    // stop is the start of such a run, its end, until the character before it
+    // decides whether the run belongs to that character.
     let mut stop = None;
     let mut marks_end = text.len();
+    let mut stop_marks_end = None;
 
     for candidate in candidates.iter_mut().rev() {
         while let Some(&(index, character)) = characters.peek()
@@ -254,7 +268,14 @@ fn skip_whitespace(text: &str, candidates: &mut [Candidate]) {
             }
 
             if !skippable(character) {
-                stop = Some(if extends(character) { marks_end } else { index });
+                stop = Some(index);
+                stop_marks_end = extends(character).then_some(marks_end);
+            } else if let Some(end) = stop_marks_end.take()
+                && joins_marks(character)
+            {
+                // The marks extend this whitespace character: the stop moves
+                // past them rather than into it.
+                stop = Some(end);
             }
 
             characters.next();

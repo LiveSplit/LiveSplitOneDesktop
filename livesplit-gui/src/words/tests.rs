@@ -289,6 +289,15 @@ fn windows_skips_a_mark_that_joins_the_last_space() {
     let words = Words::new(text);
     assert_eq!(words.next(0, WINDOWS), 4);
     assert_eq!(words.next(0, UNIX), 1);
+
+    // After a tab the mark is a character of its own (GB4): the stop comes
+    // before it, and Ctrl+Delete leaves it.
+    let words = Words::new("a\t\u{301}b");
+    assert_eq!(words.next(0, WINDOWS), 2);
+
+    // Several marks after a space all join it.
+    let words = Words::new("a \u{301}\u{302}b");
+    assert_eq!(words.next(0, WINDOWS), 6);
 }
 
 #[test]
