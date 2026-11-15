@@ -464,3 +464,51 @@ fn a_page_moves_whole_lines_within_seven_eighths_of_the_view() {
         .center_y();
     assert!(beyond - start > view * 0.875);
 }
+
+#[test]
+fn a_selection_from_outside_starts_a_new_column() {
+    use crate::text_input::Movement;
+
+    let mut state = laid_out("abcdef\n\nabcdef");
+
+    // Down from the fifth column keeps that column for the run.
+    let below = moved(
+        &mut state,
+        Position {
+            block: 0,
+            offset: 5,
+        },
+        Movement::Down,
+    );
+    assert_eq!(
+        below,
+        Position {
+            block: 1,
+            offset: 5
+        }
+    );
+
+    // An assistive technology then selects near the start of the first
+    // block: Down continues from there, not from the kept column.
+    let mut content = Column::<()>::new();
+    let chosen = Position {
+        block: 0,
+        offset: 1,
+    };
+    let update = state.select_from_outside::<()>(chosen, chosen);
+    assert!(update.scroll_request.is_some(), "the new focus is revealed");
+    state.command(
+        &mut content,
+        EditCommand::Move {
+            movement: Movement::Down,
+            extend: false,
+        },
+    );
+    assert_eq!(
+        state.view.selection.get().focus,
+        Position {
+            block: 1,
+            offset: 1
+        }
+    );
+}

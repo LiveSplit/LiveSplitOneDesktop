@@ -10,7 +10,7 @@ use crate::{
     platform::input,
     text_input::editing::Availability,
     widgets::{
-        Column, Event, PopupMenuEntry, PopupMenuHandle, Update, Widget,
+        Column, Event, PopupMenuEntry, PopupMenuHandle, ScrollRequest, Update, Widget,
         markdown::selection::{Drag, State},
         open_popup_menu,
     },
@@ -119,6 +119,23 @@ impl State {
         };
 
         self.view.selection.replace(selection) != selection
+    }
+
+    /// Select from `anchor` to `focus` for a request from outside the
+    /// document's own keyboard and pointer handling, such as an assistive
+    /// technology's. A following Up or Down starts from the new focus's own
+    /// column rather than the one an earlier run of vertical movements kept,
+    /// and the new focus is revealed as after keyboard movement.
+    pub fn select_from_outside<T>(&mut self, anchor: Position, focus: Position) -> Update<T> {
+        self.preferred_x = None;
+        self.reveal = true;
+        self.select(anchor, focus);
+        Update {
+            scroll_request: self
+                .focus_caret()
+                .map(|rect| ScrollRequest::ByAndReveal { delta: 0.0, rect }),
+            ..Update::redraw()
+        }
     }
 
     pub fn select_all(&mut self) -> bool {

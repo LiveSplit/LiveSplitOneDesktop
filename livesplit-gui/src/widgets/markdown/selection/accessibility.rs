@@ -5,7 +5,7 @@
 use crate::{
     AccessibilityBuilder,
     accessibility::rect_to_accesskit,
-    markdown::selection::{Position, Selection},
+    markdown::selection::Position,
     text_input::graphemes,
     widgets::{
         Column, Update, Widget,
@@ -126,8 +126,7 @@ impl State {
                 {
                     content.clear_focus();
                     self.focus();
-                    self.view.selection.set(Selection { anchor, focus });
-                    return Update::redraw();
+                    return self.select_from_outside(anchor, focus);
                 }
 
                 Update::none()
