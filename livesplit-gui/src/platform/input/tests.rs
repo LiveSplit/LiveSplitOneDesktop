@@ -421,12 +421,15 @@ fn shared_editing_policy_keeps_control_word_movement_and_existing_redo() {
 
 #[test]
 fn context_menu_bindings_are_platform_owned_and_require_exact_modifiers() {
-    for bits in 0..16 {
+    // AltGr, which the Win32 backend reports instead of Control and Alt,
+    // counts as a modifier too: AltGr+Menu and AltGr+Shift+F10 open nothing.
+    for bits in 0..32 {
         let modifiers = [
             ModifiersState::SHIFT,
             ModifiersState::CONTROL,
             ModifiersState::ALT,
             ModifiersState::META,
+            ModifiersState::ALT_GRAPH,
         ]
         .into_iter()
         .enumerate()
@@ -495,6 +498,12 @@ fn context_menu_requests_use_each_platforms_transition_without_auto_repeat() {
                 };
 
                 assert_eq!(input::context_menu_requested(&event, modifiers), selected);
+
+                // With AltGr held as well, no transition requests a menu.
+                let alt_graph = modifiers | ModifiersState::ALT_GRAPH;
+                assert!(!windows::context_menu_requested(&event, alt_graph));
+                assert!(!linux::context_menu_requested(&event, alt_graph));
+                assert!(!macos::context_menu_requested(&event, alt_graph));
             }
         }
     }
