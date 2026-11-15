@@ -463,6 +463,37 @@ mod tests {
     }
 
     #[test]
+    fn lines_follow_each_other_and_end_before_their_line_breaks() {
+        // Each line starts where the one before it ends, its break included,
+        // and a line's end index stops before the break that ends it, on
+        // every renderer: (start, end, end with the break) per line.
+        let fonts = FontContext::new(FontMgr::new());
+
+        for (text, lines) in [
+            ("a\nb\n", &[(0, 1, 2), (2, 3, 4), (4, 4, 4)][..]),
+            ("a\nb", &[(0, 1, 2), (2, 3, 3)]),
+            ("a\n", &[(0, 1, 2), (2, 2, 2)]),
+            ("\n", &[(0, 0, 1), (1, 1, 1)]),
+            ("a\r\nb\r\n", &[(0, 1, 3), (3, 4, 6), (6, 6, 6)]),
+            ("a\u{2028}b\u{2028}", &[(0, 1, 2), (2, 3, 4), (4, 4, 4)]),
+            ("ab\n\n", &[(0, 2, 3), (3, 3, 4), (4, 4, 4)]),
+        ] {
+            let paragraph = paragraph(&fonts, "Fira Sans", 14.0, text);
+            let actual: Vec<_> = paragraph
+                .get_line_metrics()
+                .iter()
+                .map(|line| (line.start_index, line.end_index, line.end_including_newline))
+                .collect();
+            assert_eq!(actual, lines, "{text:?}");
+
+            // Line by line, as navigation reads them, the same.
+            for (number, line) in paragraph.get_line_metrics().iter().enumerate() {
+                assert_eq!(paragraph.get_line_metrics_at(number).as_ref(), Some(line));
+            }
+        }
+    }
+
+    #[test]
     fn line_metric_indices_are_utf16_while_line_lookup_takes_utf8() {
         // "é" is two UTF-8 bytes but one UTF-16 unit, so the units differ on
         // the second line. Text navigation converts each accordingly.

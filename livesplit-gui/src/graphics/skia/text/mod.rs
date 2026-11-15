@@ -454,7 +454,8 @@ impl ParagraphBuilder {
     /// The unshaped paragraph; call [`Paragraph::layout`] before querying or
     /// painting it.
     pub fn build(&mut self) -> Paragraph {
-        Paragraph(self.native.build())
+        let breaks = hard_break_ends(self.native.get_text());
+        Paragraph(self.native.build(), breaks)
     }
 }
 
@@ -478,7 +479,41 @@ fn with_locale(style: &sk_text::TextStyle, locale: &str) -> sk_text::TextStyle {
 /// Offsets: range queries, hit tests and [`LineMetrics`] use UTF-16 code
 /// units; [`Paragraph::get_line_number_at`] takes UTF-8 bytes
 /// (see [`crate::graphics::text`]).
-pub struct Paragraph(sk_text::Paragraph);
+pub struct Paragraph(sk_text::Paragraph, Vec<BreakEnd>);
+
+/// Where a hard line break ends in a paragraph's text and how many UTF-16
+/// units it takes, ascending (see `hard_break_ends`).
+#[derive(Clone, Copy)]
+struct BreakEnd {
+    end: usize,
+    len: usize,
+}
+
+/// The hard line breaks of `text` as SkParagraph recognizes them: CR LF as
+/// one break, and each of LF, CR, VT, FF, NEL, LINE SEPARATOR and PARAGRAPH
+/// SEPARATOR alone. Text without breaks allocates nothing.
+fn hard_break_ends(text: &str) -> Vec<BreakEnd> {
+    let mut breaks = Vec::new();
+    let mut utf16 = 0;
+    let mut characters = text.chars().peekable();
+
+    while let Some(character) = characters.next() {
+        utf16 += character.len_utf16();
+
+        let len = match character {
+            '\r' if characters.peek() == Some(&'\n') => {
+                characters.next();
+                utf16 += 1;
+                2
+            }
+            '\n' | '\r' | '\u{B}' | '\u{C}' | '\u{85}' | '\u{2028}' | '\u{2029}' => 1,
+            _ => continue,
+        };
+        breaks.push(BreakEnd { end: utf16, len });
+    }
+
+    breaks
+}
 
 impl Paragraph {
     /// Shape and break lines to fit `width`.
@@ -570,13 +605,59 @@ impl Paragraph {
     }
 
     pub fn get_line_metrics(&self) -> Vec<LineMetrics> {
-        self.0.get_line_metrics().iter().map(line_metrics).collect()
+        let mut previous_end = 0;
+
+        self.0
+            .get_line_metrics()
+            .iter()
+            .map(|metrics| {
+                let metrics = self.line_metrics(metrics, previous_end);
+                previous_end = metrics.end_including_newline;
+                metrics
+            })
+            .collect()
     }
 
     pub fn get_line_metrics_at(&self, line_number: usize) -> Option<LineMetrics> {
+        let previous_end = match line_number.checked_sub(1) {
+            Some(previous) => self.0.get_line_metrics_at(previous)?.end_including_newline,
+            None => 0,
+        };
+
         self.0
             .get_line_metrics_at(line_number)
-            .map(|metrics| line_metrics(&metrics))
+            .map(|metrics| self.line_metrics(&metrics, previous_end))
+    }
+
+    /// SkParagraph's metrics of a line, whose predecessor ends (including its
+    /// line break) at `previous_end`, corrected where they disagree with the
+    /// text: a line ended by a line break can report its end index past the
+    /// break (4 for "b\n" in "a\nb\n", 6 for "b\r\n" in "a\r\nb\r\n"), and
+    /// the empty last line after a final break starts at the break instead of
+    /// after it. Lines follow each other without gaps, and a line's end index
+    /// excludes the break that ends it, as Direct2D reports them; caret line
+    /// lookup and Home and End rely on both.
+    fn line_metrics(&self, metrics: &sk_text::LineMetrics<'_>, previous_end: usize) -> LineMetrics {
+        let mut metrics = line_metrics(metrics);
+        metrics.start_index = metrics.start_index.max(previous_end);
+
+        let ending_break = self
+            .1
+            .binary_search_by_key(&metrics.end_including_newline, |line_break| line_break.end)
+            .ok()
+            .map(|index| self.1[index]);
+
+        if let Some(line_break) = ending_break
+            && line_break.end - line_break.len >= metrics.start_index
+        {
+            metrics.end_index = line_break.end - line_break.len;
+        }
+
+        metrics.end_index = metrics.end_index.max(metrics.start_index);
+        metrics.end_excluding_whitespaces = metrics
+            .end_excluding_whitespaces
+            .clamp(metrics.start_index, metrics.end_index);
+        metrics
     }
 
     /// The number of lines.
