@@ -137,6 +137,22 @@ pub(crate) fn edit_shortcut(key: Key<&str>, modifiers: ModifiersState) -> Option
 /// Fallback navigation keeps Command endpoints distinct from Option words.
 /// Home/End/Page keys express scrolling only; applying them to an input must not
 /// move its caret. AppKit selectors take precedence when native interpretation ran.
+/// The share of the visible height a page moves: Chromium's
+/// `kMinFractionToStepWhenPaging` (`cc/input/scroll_utils.h`).
+const PAGE_STEP_FRACTION: f32 = 0.875;
+
+/// Logical pixels: on macOS Chromium keeps at most this much of the last
+/// page visible (`kMaxOverlapBetweenPages`), so tall views page further.
+const MAX_PAGE_OVERLAP: f32 = 40.0;
+
+/// The distance caret movement by page covers in custom text, as Chromium's
+/// `ScrollUtils::CalculatePageStep` computes it on macOS. Native fields page
+/// themselves.
+pub(crate) fn caret_page_distance(viewport_height: f32) -> f32 {
+    let height = viewport_height.max(0.0);
+    (height * PAGE_STEP_FRACTION).max(height - MAX_PAGE_OVERLAP)
+}
+
 pub(crate) fn named_edit_command(key: NamedKey, modifiers: ModifiersState) -> Option<EditCommand> {
     let primary = modifiers & !ModifiersState::SHIFT;
     const PLAIN: ModifiersState = ModifiersState::empty();
@@ -329,6 +345,16 @@ mod tests {
         ] {
             assert_eq!(edit_shortcut(Key::Character(key), modifiers), None);
         }
+    }
+
+    #[test]
+    fn pages_keep_at_most_forty_points_of_the_last_page() {
+        use crate::platform::input::macos::caret_page_distance;
+
+        // Short views keep an eighth; tall ones only the overlap limit.
+        assert_eq!(caret_page_distance(160.0), 140.0);
+        assert_eq!(caret_page_distance(800.0), 760.0);
+        assert_eq!(caret_page_distance(0.0), 0.0);
     }
 
     #[test]

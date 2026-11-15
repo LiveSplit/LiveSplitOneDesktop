@@ -11,7 +11,9 @@ use crate::{
     },
     text_input::{
         TextInputSingleLineAlign,
-        text::{next_grapheme_boundary, previous_grapheme_boundary, utf8_range_to_utf16},
+        text::{
+            next_grapheme_boundary, previous_grapheme_boundary, utf8_range_to_utf16, utf16_to_utf8,
+        },
     },
 };
 use std::ops::Range;
@@ -155,6 +157,67 @@ pub(crate) fn caret_rect_for_display(
         Affinity::Upstream => after_previous().or_else(before_next),
     };
     rect.unwrap_or_else(|| Rect::from_xywh(0.0, 0.0, caret_width, fallback_height))
+}
+
+/// The line of `paragraph` the caret at `caret` is on. With upstream
+/// affinity, a caret at a soft wrap belongs to the earlier line, whose last
+/// character precedes it; after a line break it still starts the next line.
+/// A caret just beyond the final glyph, where the paragraph has no direct
+/// entry for that boundary, is on the preceding grapheme's line.
+pub(crate) fn line_at(
+    paragraph: &Paragraph,
+    display_text: &str,
+    caret: CaretPosition,
+) -> Option<usize> {
+    let index = caret.offset;
+
+    if caret.affinity == Affinity::Upstream && index > 0 {
+        let previous = previous_grapheme_boundary(display_text, index);
+
+        if &display_text[previous..index] != "\n"
+            && let Some(line) = paragraph.get_line_number_at(previous)
+        {
+            return Some(line);
+        }
+    }
+
+    paragraph.get_line_number_at(index).or_else(|| {
+        if index > 0 {
+            paragraph.get_line_number_at(previous_grapheme_boundary(display_text, index))
+        } else {
+            paragraph
+                .get_line_metrics_at(0)
+                .map(|metrics| metrics.line_number)
+        }
+    })
+}
+
+/// The caret at the start or end of `line`, Blink's logical line boundary.
+/// A line ending in a hard break ends before the break; a soft-wrapped line
+/// ends before its trailing whitespace, and where it has none it ends where
+/// the next line starts, so the caret is upstream to stay on this line.
+pub(crate) fn line_edge(
+    paragraph: &Paragraph,
+    display_text: &str,
+    line: usize,
+    end: bool,
+) -> Option<CaretPosition> {
+    let metrics = paragraph.get_line_metrics_at(line)?;
+
+    let (index, affinity) = if !end {
+        (metrics.start_index, Affinity::Downstream)
+    } else if metrics.hard_break {
+        (metrics.end_index, Affinity::Downstream)
+    } else if metrics.end_excluding_whitespaces == metrics.end_index {
+        (metrics.end_index, Affinity::Upstream)
+    } else {
+        (metrics.end_excluding_whitespaces, Affinity::Downstream)
+    };
+
+    Some(CaretPosition {
+        offset: utf16_to_utf8(display_text, index),
+        affinity,
+    })
 }
 
 fn is_single_grapheme_range(text: &str, range: &Range<usize>) -> bool {

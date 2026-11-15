@@ -72,6 +72,8 @@ pub use control::dialog_key_action;
 pub(crate) use control::{caret_page_distance, edit_shortcut};
 pub use dialog::DialogKeyAction;
 #[cfg(target_os = "macos")]
+pub(crate) use macos::caret_page_distance;
+#[cfg(target_os = "macos")]
 pub use macos::dialog_key_action;
 
 #[cfg(target_os = "macos")]

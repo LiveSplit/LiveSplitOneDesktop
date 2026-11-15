@@ -14,7 +14,7 @@ mod tests;
 
 use crate::{
     PopupCommandProducer, PopupSourceId, RichClipboard, diagnostics,
-    graphics::{Point, Rect},
+    graphics::{Point, Rect, text::Affinity},
     input::ModifiersState,
     markdown::{
         Document,
@@ -29,7 +29,7 @@ use std::{
     time::Instant,
 };
 
-pub(crate) use geometry::BlockLayout;
+pub(crate) use geometry::{BlockLayout, Hit};
 pub(crate) use paint::Paint;
 
 /// Localized names supplied by the document's owner, never chosen by the widget.
@@ -69,7 +69,7 @@ struct Press {
     block: usize,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Granularity {
     Character,
     Word,
@@ -118,6 +118,10 @@ pub(crate) struct State {
     pub rect: Rect,
     reveal: bool,
     preferred_x: Option<f32>,
+    /// Which line the selection's focus belongs to at a soft wrap. Keyboard
+    /// line movement and clicks set it after selecting; any other selection
+    /// change resets it (see `select`).
+    affinity: Affinity,
     viewport: Option<Rect>,
 }
 
@@ -153,6 +157,7 @@ impl State {
             rect: Rect::new_empty(),
             reveal: false,
             preferred_x: None,
+            affinity: Affinity::Downstream,
             viewport: None,
         }
     }

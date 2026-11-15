@@ -15,9 +15,9 @@ use crate::{
     platform::input,
     text_input::{
         TextInput, TextInputLayout,
-        geometry::{CaretPosition, caret_rect_for_display},
+        geometry::{CaretPosition, caret_rect_for_display, line_at, line_edge},
         layout::FALLBACK_CARET_LINE_FRACTION,
-        text::{hit_offsets, previous_grapheme_boundary, utf16_to_utf8},
+        text::{hit_offsets, utf16_to_utf8},
     },
 };
 
@@ -69,9 +69,16 @@ impl TextInputLayout {
             .left
         });
         let target_line = if input.is_multiline() {
-            self.line_at(&display_text, display_index, input.caret_affinity())
-                .and_then(|line| line.checked_add_signed(direction as isize))
-                .and_then(|line| self.paragraph.get_line_metrics_at(line))
+            line_at(
+                &self.paragraph,
+                &display_text,
+                CaretPosition {
+                    offset: display_index,
+                    affinity: input.caret_affinity(),
+                },
+            )
+            .and_then(|line| line.checked_add_signed(direction as isize))
+            .and_then(|line| self.paragraph.get_line_metrics_at(line))
         } else {
             None
         };
@@ -184,10 +191,13 @@ impl TextInputLayout {
             return false;
         }
 
-        let Some(line) = self.line_at(
+        let Some(line) = line_at(
+            &self.paragraph,
             &display_text,
-            input.display_caret().unwrap_or(0),
-            input.caret_affinity(),
+            CaretPosition {
+                offset: input.display_caret().unwrap_or(0),
+                affinity: input.caret_affinity(),
+            },
         ) else {
             return false;
         };
@@ -323,69 +333,28 @@ impl TextInputLayout {
         true
     }
 
-    // The caret can sit just beyond the final glyph. Reuse the preceding
-    // grapheme's line when the paragraph has no direct entry for that boundary.
-    // With upstream affinity, a caret at a soft wrap belongs to the earlier
-    // line, whose last character precedes it; after a line break it still
-    // starts the next line.
-    fn line_at(&self, display_text: &str, index: usize, affinity: Affinity) -> Option<usize> {
-        if affinity == Affinity::Upstream && index > 0 {
-            let previous = previous_grapheme_boundary(display_text, index);
-
-            if &display_text[previous..index] != "\n"
-                && let Some(line) = self.paragraph.get_line_number_at(previous)
-            {
-                return Some(line);
-            }
-        }
-
-        self.paragraph.get_line_number_at(index).or_else(|| {
-            if index > 0 {
-                self.paragraph
-                    .get_line_number_at(previous_grapheme_boundary(display_text, index))
-            } else {
-                self.paragraph
-                    .get_line_metrics_at(0)
-                    .map(|metrics| metrics.line_number)
-            }
-        })
-    }
-
     /// Resolve one shaped line endpoint without changing selection or history.
     pub(crate) fn line_boundary(&self, input: &TextInput, to_start: bool) -> Option<usize> {
         self.line_boundary_position(input, to_start)
             .map(|(index, _)| index)
     }
 
-    /// A line endpoint and the caret's affinity there. A soft-wrapped line
-    /// without trailing whitespace ends where the next one starts, so its end
-    /// is upstream to stay on this line.
+    /// A line endpoint and the caret's affinity there (see
+    /// `geometry::line_edge`).
     fn line_boundary_position(
         &self,
         input: &TextInput,
         to_start: bool,
     ) -> Option<(usize, Affinity)> {
         let display_text = input.display_text();
-        let display_index = input.display_caret().unwrap_or(0);
-        let current_line = self.line_at(&display_text, display_index, input.caret_affinity())?;
-        let line_metrics = self.paragraph.get_line_metrics_at(current_line)?;
-
-        let (target, affinity) = if to_start {
-            (line_metrics.start_index, Affinity::Downstream)
-        } else if line_metrics.hard_break {
-            (line_metrics.end_index, Affinity::Downstream)
-        } else {
-            let end = line_metrics.end_excluding_whitespaces;
-            let affinity = if end == line_metrics.end_index {
-                Affinity::Upstream
-            } else {
-                Affinity::Downstream
-            };
-            (end, affinity)
+        let caret = CaretPosition {
+            offset: input.display_caret().unwrap_or(0),
+            affinity: input.caret_affinity(),
         };
-        let target_display_index = utf16_to_utf8(&display_text, target);
+        let line = line_at(&self.paragraph, &display_text, caret)?;
+        let edge = line_edge(&self.paragraph, &display_text, line, !to_start)?;
 
-        Some((input.display_to_text_index(target_display_index), affinity))
+        Some((input.display_to_text_index(edge.offset), edge.affinity))
     }
 }
 

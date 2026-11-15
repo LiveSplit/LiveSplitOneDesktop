@@ -359,3 +359,108 @@ fn read_only_commands_offer_rich_copy_but_cannot_change_the_document() {
     state.command(&mut content, EditCommand::Copy);
     assert_eq!(copies.borrow().len(), 1);
 }
+
+/// Move the document's focus by `movement` from a collapsed selection at
+/// `from`, returning the new focus.
+#[track_caller]
+fn moved(state: &mut State, from: Position, movement: crate::text_input::Movement) -> Position {
+    let mut content = Column::<()>::new();
+    state.select(from, from);
+    state.command(
+        &mut content,
+        EditCommand::Move {
+            movement,
+            extend: false,
+        },
+    );
+    state.view.selection.get().focus
+}
+
+#[test]
+fn up_and_down_follow_laid_out_lines_across_blocks_and_reach_the_ends() {
+    use crate::text_input::Movement;
+
+    let mut state = laid_out("abcdef\n\nabcdef");
+    let in_first = Position {
+        block: 0,
+        offset: 3,
+    };
+
+    // Equal text, so the column lands on the same offset in the next block.
+    let below = moved(&mut state, in_first, Movement::Down);
+    assert_eq!(
+        below,
+        Position {
+            block: 1,
+            offset: 3
+        }
+    );
+    assert_eq!(moved(&mut state, below, Movement::Up), in_first);
+
+    // Past the first and last lines: the document's start and end.
+    assert_eq!(
+        moved(&mut state, in_first, Movement::Up),
+        Position::default()
+    );
+    assert_eq!(moved(&mut state, below, Movement::Down), state.index.end());
+}
+
+#[test]
+fn the_end_of_a_wrapped_line_stays_on_it_for_the_next_vertical_move() {
+    use crate::text_input::Movement;
+
+    // One long word wraps mid-word in the 300-pixel column.
+    let source = format!("{}\n\nafter", "x".repeat(200));
+    let mut state = laid_out(&source);
+    let end = moved(&mut state, Position::default(), Movement::LineEnd);
+    assert!(
+        end.offset > 0 && end.offset < 200,
+        "the first line ends inside the word"
+    );
+
+    // Down from the first line's end reaches the second line, not the third.
+    let mut content = Column::<()>::new();
+    state.command(
+        &mut content,
+        EditCommand::Move {
+            movement: Movement::Down,
+            extend: false,
+        },
+    );
+    let below = state.view.selection.get().focus;
+    assert_eq!(below.block, 0);
+    assert!(below.offset > end.offset && below.offset <= 2 * end.offset);
+
+    // Ctrl+Down passes the rest of the wrapped paragraph into the next one.
+    let next = moved(&mut state, Position::default(), Movement::ParagraphDown);
+    assert_eq!(next.block, 1);
+}
+
+#[test]
+fn a_page_moves_whole_lines_within_seven_eighths_of_the_view() {
+    use crate::{graphics::Rect, text_input::Movement};
+
+    let source = (0..20)
+        .map(|line| format!("line {line}"))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let mut state = laid_out(&source);
+    let view = 100.0;
+    state.set_viewport(Rect::from_wh(300.0, view));
+    let start = state.caret(Position::default()).unwrap().center_y();
+
+    let paged = moved(&mut state, Position::default(), Movement::PageDown);
+    let travelled = state.caret(paged).unwrap().center_y() - start;
+    assert!(paged.block > 0);
+    assert!(travelled <= view * 0.875, "{travelled}");
+
+    // The next line would have been further than a page.
+    let beyond = state
+        .caret(Position {
+            block: paged.block + 1,
+            offset: 0,
+        })
+        .unwrap()
+        .center_y();
+    assert!(beyond - start > view * 0.875);
+}

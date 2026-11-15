@@ -9,7 +9,7 @@ use crate::{
     platform::words::POLICY,
     widgets::{
         Column, Event, ScrollRequest, Update, Widget,
-        markdown::selection::{Drag, Granularity, Press, State},
+        markdown::selection::{Drag, Granularity, Hit, Press, State},
     },
     words::drag_by_units,
 };
@@ -26,7 +26,12 @@ impl State {
         settings: ClickSettings,
         now: Instant,
     ) -> bool {
-        let Some((position, character)) = self.hit_with_character(point) else {
+        let Some(Hit {
+            caret: position,
+            affinity,
+            character,
+        }) = self.hit(point)
+        else {
             return false;
         };
         let count = self
@@ -70,6 +75,12 @@ impl State {
         };
 
         self.select(anchor, focus);
+
+        // A click right of a wrapped line's end stays on that line.
+        if count == 1 {
+            self.affinity = affinity;
+        }
+
         self.drag = Some(if extend || count > 1 {
             Drag::Selection {
                 initial: Selection { anchor, focus },
@@ -98,7 +109,12 @@ impl State {
         };
         let initial = *initial;
         let granularity = *granularity;
-        let Some((position, character)) = self.hit_with_character(point) else {
+        let Some(Hit {
+            caret: position,
+            affinity,
+            character,
+        }) = self.hit(point)
+        else {
             return false;
         };
         let (start, end) = initial.ordered();
@@ -108,7 +124,13 @@ impl State {
             Granularity::Word => drag_by_units(start..end, self.index.word_unit_at(character)),
             Granularity::Paragraph => drag_by_units(start..end, self.index.paragraph_at(position)),
         };
-        self.select(anchor, focus)
+        let changed = self.select(anchor, focus);
+
+        if granularity == Granularity::Character {
+            self.affinity = affinity;
+        }
+
+        changed
     }
 
     pub fn drag_to<T>(&mut self, content: &mut Column<T>, point: Point) -> Option<Update<T>> {
@@ -140,7 +162,7 @@ impl State {
     fn drag_update<T>(&self, changed: bool) -> Update<T> {
         let mut update = Update::redraw_if(changed);
         update.scroll_request = self
-            .caret(self.view.selection.get().focus)
+            .focus_caret()
             .map(|rect| ScrollRequest::ByAndReveal { delta: 0.0, rect });
         update
     }

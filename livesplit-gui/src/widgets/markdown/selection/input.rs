@@ -4,7 +4,7 @@
 
 use crate::{
     EditingContext, FrameRequest, PopupValue, Window,
-    graphics::{Point, Rect},
+    graphics::{Point, Rect, text::Affinity},
     input::{CursorIcon, ElementState, MouseButton},
     markdown::selection::{Position, Selection},
     platform::input,
@@ -56,7 +56,7 @@ impl State {
 
     pub fn focused_rect(&self) -> Option<Rect> {
         (self.reveal && self.view.focused.get())
-            .then(|| self.caret(self.view.selection.get().focus))
+            .then(|| self.focus_caret())
             .flatten()
     }
 
@@ -109,7 +109,10 @@ impl State {
         }
     }
 
+    /// Select from `anchor` to `focus`, whose affinity is downstream until
+    /// the caller sets another.
     pub fn select(&mut self, anchor: Position, focus: Position) -> bool {
+        self.affinity = Affinity::Downstream;
         let selection = Selection {
             anchor: self.index.clamp(anchor),
             focus: self.index.clamp(focus),

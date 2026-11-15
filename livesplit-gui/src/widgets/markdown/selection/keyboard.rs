@@ -2,9 +2,9 @@
 //! Uses platform-translated editing intentions; mutation commands are inert.
 
 use crate::{
-    graphics::Point,
+    graphics::text::Affinity,
     markdown::selection::Position,
-    platform::words::POLICY,
+    platform::{input, words::POLICY},
     text_input::{EditCommand, Movement},
     widgets::{Column, ScrollRequest, Update, Widget, markdown::selection::State},
 };
@@ -44,106 +44,17 @@ impl State {
                 self.focus();
                 self.reveal = true;
                 let selection = self.view.selection.get();
-                let position = selection.focus;
 
-                if !matches!(
-                    movement,
-                    Movement::Up
-                        | Movement::UpOrStart
-                        | Movement::Down
-                        | Movement::DownOrEnd
-                        | Movement::PageUp
-                        | Movement::PageDown
-                ) {
+                if !keeps_column(movement) {
                     self.preferred_x = None;
                 }
 
-                let next = match movement {
-                    Movement::Left | Movement::Right => {
-                        self.preferred_x = None;
-                        let backwards = movement == Movement::Left;
-
-                        if !extend && !selection.is_empty() {
-                            let (start, end) = selection.ordered();
-
-                            if backwards { start } else { end }
-                        } else {
-                            self.index.step(position, backwards)
-                        }
-                    }
-                    // Words move from the focus even across an existing range,
-                    // like the fields' portable engine (see `move_word_left`).
-                    Movement::WordLeft | Movement::WordRight => {
-                        self.preferred_x = None;
-                        let target =
-                            self.index
-                                .step_word(position, movement == Movement::WordLeft, POLICY);
-
-                        if extend {
-                            POLICY.extended_focus(selection.anchor, position, target)
-                        } else {
-                            target
-                        }
-                    }
-                    Movement::DocumentStart => Position::default(),
-                    Movement::DocumentEnd => self.index.end(),
-                    Movement::ParagraphStart => Position {
-                        offset: 0,
-                        ..position
-                    },
-                    Movement::ParagraphEnd => Position {
-                        offset: self.index.body(position.block).len(),
-                        ..position
-                    },
-                    // Moving through a block's lines into the adjacent one
-                    // is left to the block layout's line traversal.
-                    Movement::ParagraphBackward | Movement::ParagraphUp => Position {
-                        block: position.block.saturating_sub(1),
-                        offset: 0,
-                    },
-                    Movement::ParagraphForward | Movement::ParagraphDown => Position {
-                        block: (position.block + 1).min(self.index.end().block),
-                        offset: 0,
-                    },
-                    Movement::LineStart | Movement::LineEnd => {
-                        self.line_edge(position, movement == Movement::LineEnd)
-                    }
-                    Movement::Up
-                    | Movement::UpOrStart
-                    | Movement::Down
-                    | Movement::DownOrEnd
-                    | Movement::PageUp
-                    | Movement::PageDown => {
-                        if let Some(caret) = self.caret(position) {
-                            let x = *self.preferred_x.get_or_insert(caret.left);
-
-                            let backwards = matches!(
-                                movement,
-                                Movement::Up | Movement::UpOrStart | Movement::PageUp
-                            );
-
-                            let distance =
-                                if matches!(movement, Movement::PageUp | Movement::PageDown) {
-                                    self.viewport.unwrap_or(self.rect).height()
-                                } else {
-                                    caret.height()
-                                };
-
-                            self.hit(Point::new(
-                                x,
-                                caret.center_y() + if backwards { -distance } else { distance },
-                            ))
-                            .unwrap_or(position)
-                        } else {
-                            position
-                        }
-                    }
-                };
-
+                let (next, affinity) = self.destination(movement, extend);
                 self.select(if extend { selection.anchor } else { next }, next);
+                self.affinity = affinity;
                 Update {
                     scroll_request: self
-                        .caret(next)
+                        .focus_caret()
                         .map(|rect| ScrollRequest::ByAndReveal { delta: 0.0, rect }),
                     ..Update::redraw()
                 }
@@ -152,5 +63,153 @@ impl State {
             // model has no editing/history API, including from native menus.
             _ => Update::none(),
         }
+    }
+}
+
+/// Vertical movements keep the column of a run of them.
+fn keeps_column(movement: Movement) -> bool {
+    matches!(
+        movement,
+        Movement::Up
+            | Movement::UpOrStart
+            | Movement::Down
+            | Movement::DownOrEnd
+            | Movement::PageUp
+            | Movement::PageDown
+            | Movement::ParagraphUp
+            | Movement::ParagraphDown
+    )
+}
+
+impl State {
+    /// Where `movement` takes the selection's focus, and the focus's
+    /// affinity there.
+    fn destination(&mut self, movement: Movement, extend: bool) -> (Position, Affinity) {
+        let selection = self.view.selection.get();
+        let position = selection.focus;
+        let downstream = |position| (position, Affinity::Downstream);
+
+        match movement {
+            Movement::Left | Movement::Right => {
+                let backwards = movement == Movement::Left;
+
+                downstream(if !extend && !selection.is_empty() {
+                    let (start, end) = selection.ordered();
+
+                    if backwards { start } else { end }
+                } else {
+                    self.index.step(position, backwards)
+                })
+            }
+            // Words move from the focus even across an existing range, like
+            // the fields' portable engine (see `move_word_left`).
+            Movement::WordLeft | Movement::WordRight => {
+                let target = self
+                    .index
+                    .step_word(position, movement == Movement::WordLeft, POLICY);
+
+                downstream(if extend {
+                    POLICY.extended_focus(selection.anchor, position, target)
+                } else {
+                    target
+                })
+            }
+            Movement::DocumentStart => downstream(Position::default()),
+            Movement::DocumentEnd => downstream(self.index.end()),
+            Movement::ParagraphStart => downstream(Position {
+                offset: 0,
+                ..position
+            }),
+            Movement::ParagraphEnd => downstream(Position {
+                offset: self.index.body(position.block).len(),
+                ..position
+            }),
+            // AppKit's paragraph stepping: to the block's start or end, and
+            // from there to the adjacent block's.
+            Movement::ParagraphBackward => downstream(Position {
+                block: if position.offset == 0 {
+                    position.block.saturating_sub(1)
+                } else {
+                    position.block
+                },
+                offset: 0,
+            }),
+            Movement::ParagraphForward => {
+                let end = self.index.end().block;
+                let block = if position.offset == self.index.body(position.block).len() {
+                    (position.block + 1).min(end)
+                } else {
+                    position.block
+                };
+
+                downstream(Position {
+                    block,
+                    offset: self.index.body(block).len(),
+                })
+            }
+            Movement::LineStart | Movement::LineEnd => {
+                self.line_edge(position, self.affinity, movement == Movement::LineEnd)
+            }
+            Movement::Up
+            | Movement::UpOrStart
+            | Movement::Down
+            | Movement::DownOrEnd
+            | Movement::PageUp
+            | Movement::PageDown
+            | Movement::ParagraphUp
+            | Movement::ParagraphDown => self.vertical_destination(movement, extend),
+        }
+    }
+
+    /// Line, page and paragraph movement through the laid-out lines, keeping
+    /// the column. Past the document's first or last line the caret reaches
+    /// its start or end, as in the fields.
+    fn vertical_destination(&mut self, movement: Movement, extend: bool) -> (Position, Affinity) {
+        let selection = self.view.selection.get();
+        let down = matches!(
+            movement,
+            Movement::Down | Movement::DownOrEnd | Movement::PageDown | Movement::ParagraphDown
+        );
+        let paging = matches!(movement, Movement::PageUp | Movement::PageDown);
+
+        // Paging from a selection without extending it starts at its edge in
+        // that direction, as in Chromium; everything else starts at the focus.
+        let (origin, affinity) = if paging && !extend && !selection.is_empty() {
+            let (start, end) = selection.ordered();
+            (if down { end } else { start }, Affinity::Downstream)
+        } else {
+            (selection.focus, self.affinity)
+        };
+
+        let Some(caret) = self.caret_with(origin, affinity) else {
+            return (selection.focus, self.affinity);
+        };
+        let x = *self.preferred_x.get_or_insert(caret.left);
+
+        let step = match movement {
+            Movement::PageUp | Movement::PageDown => {
+                let height = self.viewport.unwrap_or(self.rect).height();
+                self.page_step(
+                    origin,
+                    affinity,
+                    x,
+                    down,
+                    input::caret_page_distance(height),
+                )
+            }
+            Movement::ParagraphUp | Movement::ParagraphDown => {
+                self.paragraph_step(origin, affinity, x, down)
+            }
+            _ => self.line_step(origin, affinity, x, down),
+        };
+
+        step.unwrap_or_else(|| {
+            let edge = if down {
+                self.index.end()
+            } else {
+                Position::default()
+            };
+            (edge, Affinity::Downstream)
+        })
     }
 }
