@@ -97,6 +97,12 @@ pub(crate) struct HitOffsets {
     /// before the reported position, so that character is the one under the
     /// pointer.
     pub character: usize,
+    /// Which line the caret belongs to at a soft wrap: the hit's affinity,
+    /// unless the position was inside a character and rounded down to its
+    /// start. That start is not the boundary the renderer meant, so the
+    /// caret stands before the character there (downstream) rather than
+    /// after the one before it.
+    pub affinity: Affinity,
 }
 
 /// Convert a paragraph hit on `text`. The character's side is resolved in
@@ -117,10 +123,16 @@ pub(crate) fn hit_offsets(text: &str, hit: PositionWithAffinity) -> HitOffsets {
     };
     let character = walk_to_utf16(text, (0, 0), character_unit);
     let caret = walk_to_utf16(text, character, position);
+    let affinity = if caret.1 == position {
+        hit.affinity
+    } else {
+        Affinity::Downstream
+    };
 
     HitOffsets {
         caret: caret.0,
         character: character.0,
+        affinity,
     }
 }
 
@@ -305,6 +317,25 @@ mod tests {
         assert_eq!(hit(6, Affinity::Upstream), 6);
         assert_eq!(hit(6, Affinity::Downstream), text.len());
         assert_eq!(hit(0, Affinity::Upstream), 0);
+    }
+
+    #[test]
+    fn a_hit_rounded_out_of_a_surrogate_pair_stands_before_its_character() {
+        // Skia can report a position inside a supplementary letter's
+        // surrogate pair. The caret rounds down to the letter's start, and
+        // must stand before it rather than after the space before it.
+        let text = "x \u{1E900}\u{1E901}";
+        let offsets = |position, affinity| {
+            let offsets = hit_offsets(text, PositionWithAffinity { position, affinity });
+            (offsets.caret, offsets.affinity)
+        };
+
+        assert_eq!(offsets(3, Affinity::Upstream), (2, Affinity::Downstream));
+        assert_eq!(offsets(3, Affinity::Downstream), (2, Affinity::Downstream));
+
+        // At a real boundary the hit's own affinity stands.
+        assert_eq!(offsets(4, Affinity::Upstream), (6, Affinity::Upstream));
+        assert_eq!(offsets(2, Affinity::Upstream), (2, Affinity::Upstream));
     }
 
     #[test]

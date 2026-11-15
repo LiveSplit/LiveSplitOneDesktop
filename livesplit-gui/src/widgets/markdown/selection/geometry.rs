@@ -79,7 +79,7 @@ impl State {
                 block,
                 offset: offsets.caret,
             },
-            affinity: hit.affinity,
+            affinity: offsets.affinity,
             character: Position {
                 block,
                 offset: offsets.character,
@@ -322,7 +322,7 @@ impl State {
                 block: line.block,
                 offset: offsets.caret,
             },
-            hit.affinity,
+            offsets.affinity,
         ))
     }
 

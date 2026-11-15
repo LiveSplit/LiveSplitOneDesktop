@@ -527,6 +527,9 @@ impl TextInput {
     pub fn set_preedit(&mut self, text: String, cursor: Option<(usize, usize)>) {
         if !text.is_empty() || self.editing.preedit.is_some() {
             self.bump_revision();
+            // The composition moves the caret within new text: an earlier
+            // vertical column or soft-wrap side no longer describes it.
+            self.editing.forget_column();
         }
 
         if text.is_empty() {

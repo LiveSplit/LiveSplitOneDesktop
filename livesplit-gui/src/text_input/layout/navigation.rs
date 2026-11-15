@@ -17,7 +17,7 @@ use crate::{
         TextInput, TextInputLayout,
         geometry::{CaretPosition, WrapSpace, caret_rect_for_display, line_at, line_edge},
         layout::FALLBACK_CARET_LINE_FRACTION,
-        text::{hit_offsets, utf8_range_to_utf16, utf16_to_utf8},
+        text::{hit_offsets, utf8_range_to_utf16},
     },
 };
 
@@ -37,7 +37,7 @@ impl TextInputLayout {
 
         TextInputHit {
             text_index: input.display_to_text_index(offsets.caret),
-            affinity: hit.affinity,
+            affinity: offsets.affinity,
             character: input.display_to_text_index(offsets.character),
         }
     }
@@ -84,11 +84,11 @@ impl TextInputLayout {
         };
 
         let Some(target_metrics) = target_line else {
-            let before = (input.anchor(), input.display_caret());
+            let before = caret_state(input);
             let edge = if direction < 0 { 0 } else { input.text().len() };
             input.set_selection(if extend { input.anchor() } else { edge }, edge);
             input.set_preferred_x(Some(preferred_x));
-            return before != (input.anchor(), input.display_caret());
+            return before != caret_state(input);
         };
 
         let line_top = target_metrics.baseline - target_metrics.ascent;
@@ -117,7 +117,7 @@ impl TextInputLayout {
         backwards: bool,
         extend: bool,
     ) -> bool {
-        let before = (input.anchor(), input.display_caret());
+        let before = caret_state(input);
         let display_text = input.display_text();
         let caret = CaretPosition {
             offset: input.display_caret().unwrap_or(0),
@@ -168,7 +168,7 @@ impl TextInputLayout {
             input.set_preferred_x(Some(preferred_x));
         }
 
-        before != (input.anchor(), input.display_caret())
+        before != caret_state(input)
     }
 
     /// Move by the backend's visible page extent, retaining the preferred horizontal
@@ -186,7 +186,7 @@ impl TextInputLayout {
             return false;
         }
 
-        let before = (input.anchor(), input.display_caret());
+        let before = caret_state(input);
 
         // Paging from a selection without extending it starts at its start
         // for PageUp and its end for PageDown, as in Chromium
@@ -207,7 +207,7 @@ impl TextInputLayout {
         if !input.is_multiline() || input.is_secret_masked() {
             let target = if upwards { 0 } else { input.text().len() };
             input.set_selection(if extend { input.anchor() } else { target }, target);
-            return before != (input.anchor(), input.display_caret());
+            return before != caret_state(input);
         }
 
         let display_text = input.display_text();
@@ -258,7 +258,7 @@ impl TextInputLayout {
             input.set_preferred_x(Some(preferred_x));
         }
 
-        before != (input.anchor(), input.display_caret())
+        before != caret_state(input)
     }
 
     fn line_center(metrics: &LineMetrics) -> f64 {
@@ -346,9 +346,11 @@ impl TextInputLayout {
         point: Point,
         extend: bool,
     ) {
-        let hit = self.paragraph.get_glyph_position_at_coordinate(point);
-        let target_display_index = utf16_to_utf8(display_text, hit.position as usize);
-        let target_index = input.display_to_text_index(target_display_index);
+        let hit = hit_offsets(
+            display_text,
+            self.paragraph.get_glyph_position_at_coordinate(point),
+        );
+        let target_index = input.display_to_text_index(hit.caret);
         let anchor = if extend { input.anchor() } else { target_index };
         input.set_selection(anchor, target_index);
         input.set_preferred_x(Some(point.x));
@@ -402,6 +404,18 @@ impl TextInputLayout {
 
         Some((input.display_to_text_index(edge.offset), edge.affinity))
     }
+}
+
+/// What a movement can change about the caret: the selection's ends and
+/// which line the caret belongs to at a soft wrap. A move that only switches
+/// lines at the same offset changes where the caret is drawn and revealed,
+/// so it counts as a change.
+fn caret_state(input: &TextInput) -> (usize, Option<usize>, Affinity) {
+    (
+        input.anchor(),
+        input.display_caret(),
+        input.caret_affinity(),
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -645,6 +659,28 @@ mod tests {
             Some(viewport)
         ));
         assert_eq!(field.input.display_caret(), Some(index(5)));
+    }
+
+    #[test]
+    fn a_page_that_only_changes_the_caret_s_line_is_a_change() {
+        use crate::graphics::text::Affinity;
+
+        // A mid-word wrap: one offset ends the first line and starts the
+        // second. With a page one line tall and a column right of the first
+        // line's end, PageUp from the second line's start lands on the same
+        // offset at the first line's end. Nothing but the side changes, which
+        // still moves the caret and must be redrawn and revealed.
+        let (mut field, layout) = fixture("x".repeat(300), true);
+        let wrap = layout.paragraph.get_line_metrics_at(1).unwrap().start_index;
+        field.input.set_caret(wrap, false);
+        field.input.set_preferred_x(Some(f32::MAX / 2.0));
+        let spacing = layout.paragraph.get_line_metrics_at(1).unwrap().baseline
+            - layout.paragraph.get_line_metrics_at(0).unwrap().baseline;
+        let one_line = Rect::from_wh(WIDTH as f32, spacing as f32);
+
+        assert!(layout.move_page(&mut field.input, true, false, Some(one_line)));
+        assert_eq!(field.input.display_caret(), Some(wrap));
+        assert_eq!(field.input.caret_affinity(), Affinity::Upstream);
     }
 
     #[test]

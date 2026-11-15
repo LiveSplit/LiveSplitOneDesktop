@@ -509,6 +509,23 @@ fn a_caret_after_hanging_spaces_stays_inside_the_field() {
 }
 
 #[test]
+fn a_composition_places_its_caret_without_the_earlier_wrap_side() {
+    use crate::graphics::text::Affinity;
+
+    // End leaves the caret upstream at a mid-word wrap; a composition then
+    // moves the caret through new text, which that side does not describe.
+    let mut field = TextInputField::new((), "x".repeat(200), true);
+    field.input.set_caret(0, false);
+    assert!(press(&mut field, ModifiersState::empty(), NamedKey::End));
+    assert_eq!(field.input.caret_affinity(), Affinity::Upstream);
+    field.input.set_preferred_x(Some(50.0));
+
+    field.input.set_preedit("yy".into(), Some((1, 1)));
+    assert_eq!(field.input.caret_affinity(), Affinity::Downstream);
+    assert_eq!(field.input.preferred_x(), None);
+}
+
+#[test]
 fn paragraph_movement_crosses_all_lines_of_a_wrapped_paragraph() {
     let control = ModifiersState::CONTROL;
     let long = "x".repeat(200);
