@@ -513,6 +513,39 @@ fn paragraph_movement_lands_where_line_steps_through_the_block_would() {
 }
 
 #[test]
+fn a_line_separator_ending_a_paragraph_opens_a_line_of_its_own() {
+    use crate::text_input::Movement;
+
+    // A paragraph ending in a line separator has an empty last line, as one
+    // ending in LF does: Down reaches it, then the next paragraph, and
+    // paragraph and page movement end.
+    let mut state = laid_out("x\u{2028}\n\nafter");
+    assert!(state.index.body(0).ends_with('\u{2028}'));
+    let mut focus = Position::default();
+
+    for _ in 0..2 {
+        focus = moved(&mut state, focus, Movement::Down);
+    }
+
+    assert_eq!(focus.block, 1);
+    assert_eq!(
+        moved(&mut state, Position::default(), Movement::ParagraphDown).block,
+        1
+    );
+    assert_eq!(
+        moved(&mut state, Position::default(), Movement::PageDown).block,
+        1
+    );
+
+    // Home on that empty line stays on it.
+    let end = Position {
+        block: 0,
+        offset: state.index.body(0).len(),
+    };
+    assert_eq!(moved(&mut state, end, Movement::LineStart), end);
+}
+
+#[test]
 fn a_page_moves_whole_lines_within_seven_eighths_of_the_view() {
     use crate::{graphics::Rect, text_input::Movement};
 

@@ -128,12 +128,8 @@ pub(crate) fn caret_rect_for_display(
 
         let previous = previous_grapheme_boundary(display_text, display_index);
 
-        // After a line break the caret starts the next line. A masked value
-        // shows a circle for the break, which ends no line.
-        if &display_text[previous..display_index] == "\n"
-            && let Some(line) =
-                line_containing(paragraph, utf8_to_utf16(display_text, display_index))
-            && line_containing(paragraph, utf8_to_utf16(display_text, previous)) != Some(line)
+        // After a hard line break the caret starts the next line.
+        if let Some(line) = line_after_break(paragraph, utf8_to_utf16(display_text, display_index))
             && let Some(line_metrics) = paragraph.get_line_metrics_at(line)
         {
             return Some(Rect::from_xywh(
@@ -186,27 +182,52 @@ pub(crate) fn text_right_limit(paragraph: &Paragraph) -> f32 {
 }
 
 /// The line of `paragraph` the caret at `caret` is on. With upstream
-/// affinity, a caret at a soft wrap belongs to the earlier line, whose last
-/// character precedes it; after a line break it still starts the next line.
-/// A caret at the end of the text is on the last line, which after a final
+/// affinity, a caret at a soft wrap belongs to the earlier line, where that
+/// line ends; after a hard line break it starts the next line either way. A
+/// caret at the end of the text is on the last line, which after a final
 /// line break is the empty line the break opens, where
 /// `caret_rect_for_display` draws it.
+///
+/// Whether a line ends in a hard break comes from the layout, not from the
+/// text: the renderer knows every break it recognizes (CR LF and the Unicode
+/// line and paragraph separators as well as LF), and a masked value's circles
+/// break nothing even where the value has a line break.
 pub(crate) fn line_at(
     paragraph: &Paragraph,
     display_text: &str,
     caret: CaretPosition,
 ) -> Option<usize> {
-    let mut index = caret.offset;
+    let utf16 = utf8_to_utf16(display_text, caret.offset);
+    let line = line_containing(paragraph, utf16)?;
 
-    if caret.affinity == Affinity::Upstream && index > 0 {
-        let previous = previous_grapheme_boundary(display_text, index);
-
-        if &display_text[previous..index] != "\n" {
-            index = previous;
-        }
+    if caret.affinity == Affinity::Upstream
+        && let Some(previous) = line.checked_sub(1)
+        && paragraph
+            .get_line_metrics_at(line)
+            .is_some_and(|metrics| metrics.start_index == utf16)
+        && paragraph
+            .get_line_metrics_at(previous)
+            .is_some_and(|metrics| !metrics.hard_break)
+    {
+        return Some(previous);
     }
 
-    line_containing(paragraph, utf8_to_utf16(display_text, index))
+    Some(line)
+}
+
+/// The line a caret at the UTF-16 offset `utf16` starts because a hard line
+/// break ends just before it, if one does and a line follows it.
+fn line_after_break(paragraph: &Paragraph, utf16: usize) -> Option<usize> {
+    let before = line_containing(paragraph, utf16.checked_sub(1)?)?;
+    let metrics = paragraph.get_line_metrics_at(before)?;
+
+    // The last line also counts as hard broken; only a line that ends in
+    // break characters, right before the caret, opens another.
+    (metrics.hard_break
+        && metrics.end_including_newline == utf16
+        && metrics.end_index < metrics.end_including_newline)
+        .then_some(before + 1)
+        .filter(|&line| line < paragraph.line_number())
 }
 
 /// The line containing the UTF-16 offset `utf16`: the first one ending

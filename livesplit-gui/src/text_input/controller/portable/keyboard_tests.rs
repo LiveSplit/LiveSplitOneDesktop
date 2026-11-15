@@ -627,6 +627,78 @@ fn a_masked_value_moves_by_the_lines_its_mask_wraps_into() {
 }
 
 #[test]
+fn every_kind_of_line_break_opens_a_line_of_its_own() {
+    let (none, shift) = (ModifiersState::empty(), ModifiersState::SHIFT);
+
+    // CR LF and the line separator end lines like LF: from the end, after
+    // the final break, Up reaches the previous line's start. (Fields count
+    // only LF as a paragraph break, so this is line movement, not Ctrl+Up.)
+    for (text, previous) in [("a\r\nb\r\n", 3), ("a\u{2028}b\u{2028}", 4)] {
+        let mut field = TextInputField::new((), text.into(), true);
+        field.input.set_caret(text.len(), false);
+        assert!(press(&mut field, none, NamedKey::ArrowUp), "{text:?}");
+        assert_eq!(field.input.display_caret(), Some(previous), "{text:?}");
+    }
+
+    // Home on the empty line after the final break stays there, with or
+    // without Shift, and End on the line before it stops before the break.
+    let mut field = TextInputField::new((), "a\nb\n".into(), true);
+    field.input.set_caret(4, false);
+    press(&mut field, none, NamedKey::Home);
+    assert_eq!(field.input.display_caret(), Some(4));
+    press(&mut field, shift, NamedKey::Home);
+    assert_eq!(field.input.selection_range(), 4..4);
+    field.input.set_caret(2, false);
+    assert!(press(&mut field, none, NamedKey::End));
+    assert_eq!(field.input.display_caret(), Some(3));
+}
+
+#[test]
+fn a_masked_line_break_at_a_soft_wrap_breaks_nothing() {
+    use crate::graphics::text::Affinity;
+
+    // The mask draws the value's line break as a circle. Where that circle
+    // ends the first wrapped line, End stays on that line, and Home and Down
+    // start from it, as for any other character there.
+    let none = ModifiersState::empty();
+    let first_line_end = |text: String| {
+        let mut field = TextInputField::new((), text, true);
+        field.input.set_secret(true);
+        field.input.set_caret(0, false);
+        assert!(press(&mut field, none, NamedKey::End));
+        field.input.display_caret().unwrap()
+    };
+    let probe = first_line_end("x".repeat(400));
+    let text = format!("{}\n{}", "x".repeat(probe - 1), "x".repeat(400));
+    assert_eq!(
+        first_line_end(text.clone()),
+        probe,
+        "the circles wrap alike"
+    );
+    let mut field = TextInputField::new((), text, true);
+    field.input.set_secret(true);
+    field.input.set_caret(0, false);
+    let first_line = layout(&mut field.input).caret_rect(&field.input).unwrap();
+    assert!(press(&mut field, none, NamedKey::End));
+    assert_eq!(
+        (field.input.display_caret(), field.input.caret_affinity()),
+        (Some(probe), Affinity::Upstream)
+    );
+    let end = layout(&mut field.input).caret_rect(&field.input).unwrap();
+    assert_eq!(end.top, first_line.top, "drawn on the first line");
+
+    assert!(press(&mut field, none, NamedKey::Home));
+    assert_eq!(field.input.display_caret(), Some(0));
+    assert!(press(&mut field, none, NamedKey::End));
+    assert!(press(&mut field, none, NamedKey::ArrowDown));
+    let below = field.input.display_caret().unwrap();
+    assert!(
+        below > probe && below <= 2 * probe + 1,
+        "the second line: {below}"
+    );
+}
+
+#[test]
 fn paging_from_a_selection_starts_at_its_edge_in_that_direction() {
     let mut field = TextInputField::new(
         (),
