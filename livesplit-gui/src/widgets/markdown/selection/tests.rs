@@ -546,6 +546,49 @@ fn a_line_separator_ending_a_paragraph_opens_a_line_of_its_own() {
 }
 
 #[test]
+fn vertical_movement_passes_a_block_without_lines() {
+    use crate::text_input::Movement;
+
+    // Skia lays a thematic break out without lines (Direct2D gives it one
+    // empty line, which movement visits like any other). Down, PageDown and
+    // Ctrl+Down from the paragraph above it continue below it, at the
+    // column, rather than giving up and jumping to the document's end.
+    let source = format!("a\n\n---\n\n{}", "after ".repeat(30));
+    let mut state = laid_out(&source);
+    let below = Position {
+        block: 2,
+        offset: 0,
+    };
+
+    let mut focus = Position::default();
+    for _ in 0..2 {
+        focus = moved(&mut state, focus, Movement::Down);
+        assert_ne!(focus, state.index.end());
+
+        if focus.block == 2 {
+            break;
+        }
+    }
+    assert_eq!(focus, below);
+
+    let paragraph = moved(&mut state, Position::default(), Movement::ParagraphDown);
+    assert!(
+        paragraph.block >= 1 && paragraph.offset == 0,
+        "{paragraph:?}"
+    );
+
+    let paged = moved(&mut state, Position::default(), Movement::PageDown);
+    assert_eq!(paged.block, 2);
+    assert!(
+        paged.offset < state.index.body(2).len(),
+        "not the document's end"
+    );
+
+    // And back up past the break.
+    assert!(moved(&mut state, below, Movement::Up).block < 2);
+}
+
+#[test]
 fn a_page_moves_whole_lines_within_seven_eighths_of_the_view() {
     use crate::{graphics::Rect, text_input::Movement};
 

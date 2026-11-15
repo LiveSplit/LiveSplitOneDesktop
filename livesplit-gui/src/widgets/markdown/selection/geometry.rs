@@ -234,23 +234,26 @@ impl State {
             });
         }
 
-        let top = layout.rect.top;
+        let mut top = layout.rect.top;
+        let mut block = line.block;
         drop(layout);
 
-        let row = self.adjacent_row(line.block, top, down)?;
-        let block = self.nearest_in_row(row, x)?;
-        let line = if down {
-            0
-        } else {
+        // A block laid out without lines, such as a thematic break, has no
+        // line to stop on: pass its row as if the block were not shaped.
+        // Each pass moves to another row, so this ends at the first or last.
+        loop {
+            let row = self.adjacent_row(block, top, down)?;
+            block = self.nearest_in_row(row, x)?;
             let layout = self.layouts[block].borrow();
-            layout
-                .shape
-                .as_ref()?
-                .paragraph
-                .line_number()
-                .checked_sub(1)?
-        };
-        Some(Line { block, line })
+            let count = layout.shape.as_ref()?.paragraph.line_number();
+
+            if let Some(last) = count.checked_sub(1) {
+                let line = if down { 0 } else { last };
+                return Some(Line { block, line });
+            }
+
+            top = layout.rect.top;
+        }
     }
 
     /// The vertical window coordinate of `line`'s center, from its retained
