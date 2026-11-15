@@ -7,7 +7,7 @@
 use crate::{
     graphics::{
         Rect,
-        text::{Paragraph, RectHeightStyle, RectWidthStyle},
+        text::{Paragraph, RectHeightStyle, RectWidthStyle, TextBox, TextDirection},
     },
     text_input::{
         TextInputSingleLineAlign,
@@ -42,6 +42,27 @@ pub(crate) fn secret_text_origin_y(paragraph: &mut Paragraph, text_bounds: Rect)
         })
 }
 
+/// Where a caret before the character in `text_box` stands: the box's left
+/// edge in a left-to-right run, its right edge in a right-to-left one.
+fn leading_edge(text_box: &TextBox) -> f32 {
+    match text_box.direct {
+        TextDirection::LTR => text_box.rect.left,
+        TextDirection::RTL => text_box.rect.right,
+    }
+}
+
+/// Where a caret after the character in `text_box` stands, the opposite edge.
+fn trailing_edge(text_box: &TextBox) -> f32 {
+    match text_box.direct {
+        TextDirection::LTR => text_box.rect.right,
+        TextDirection::RTL => text_box.rect.left,
+    }
+}
+
+/// The caret at `display_index`: before the character that starts there, or
+/// after the one that ends there at a line's or the text's end. A character's
+/// leading and trailing edges follow its run's direction, so a caret inside
+/// right-to-left text stands where that text is read from, not mirrored.
 pub(crate) fn caret_rect_for_display(
     paragraph: &Paragraph,
     display_text: &str,
@@ -60,7 +81,7 @@ pub(crate) fn caret_rect_for_display(
 
         if let Some(text_box) = rects.first() {
             return Rect::from_xywh(
-                text_box.rect.left,
+                leading_edge(text_box),
                 text_box.rect.top,
                 caret_width,
                 text_box.rect.height().max(fallback_height),
@@ -91,7 +112,7 @@ pub(crate) fn caret_rect_for_display(
 
         if let Some(text_box) = rects.last() {
             return Rect::from_xywh(
-                text_box.rect.right,
+                trailing_edge(text_box),
                 text_box.rect.top,
                 caret_width,
                 text_box.rect.height().max(fallback_height),
@@ -133,7 +154,7 @@ pub(crate) fn caret_rect_for_range(
 
         if let Some(text_box) = rects.last() {
             return Rect::from_xywh(
-                text_box.rect.right,
+                trailing_edge(text_box),
                 text_box.rect.top,
                 caret_width,
                 text_box.rect.height().max(fallback_height),
@@ -192,5 +213,63 @@ pub(crate) fn sanitized_paragraph_width(width: f32) -> f32 {
         width.max(0.0)
     } else {
         0.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        FontContext,
+        graphics::text::{
+            FontMgr, ParagraphBuilder, ParagraphStyle, RectHeightStyle, RectWidthStyle,
+            TextDirection, TextStyle,
+        },
+        text_input::{geometry::caret_rect_for_display, text::utf8_range_to_utf16},
+    };
+
+    #[test]
+    fn a_caret_inside_right_to_left_text_stands_at_its_leading_edge() {
+        // Hebrew between Latin letters in a left-to-right paragraph, shown as
+        // "a GIMEL BET ALEF b": logical order runs right to left inside it.
+        let text = "a\u{5D0}\u{5D1}\u{5D2}b";
+        let fonts = FontContext::new(FontMgr::new());
+        let mut text_style = TextStyle::new();
+        text_style.set_font_size(18.0);
+        let mut paragraph_style = ParagraphStyle::new();
+        paragraph_style.set_text_style(&text_style);
+        let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+        builder.add_text(text);
+        let mut paragraph = builder.build();
+        paragraph.layout(400.0);
+
+        let letter = |range| {
+            paragraph.get_rects_for_range(
+                utf8_range_to_utf16(text, range),
+                RectHeightStyle::Tight,
+                RectWidthStyle::Tight,
+            )[0]
+        };
+        let (alef, bet) = (letter(1..3), letter(3..5));
+        assert_eq!(alef.direct, TextDirection::RTL);
+        assert!(
+            bet.rect.right <= alef.rect.left + 0.5,
+            "bet shows left of alef"
+        );
+
+        // Before BET, after ALEF: between the two letters, not left of BET.
+        let caret = caret_rect_for_display(&paragraph, text, 3, 10.0, 1.0);
+        assert!((caret.left - bet.rect.right).abs() < 0.5);
+        assert!((caret.left - bet.rect.left).abs() > 1.0);
+
+        // After the last Hebrew letter, before "b": GIMEL's trailing edge is
+        // its left side, next to "a".
+        let gimel = letter(5..7);
+        let caret = caret_rect_for_display(&paragraph, text, 7, 10.0, 1.0);
+        let b = letter(7..8);
+        assert!(
+            (caret.left - b.rect.left).abs() < 0.5,
+            "before b in the left-to-right run"
+        );
+        assert!(gimel.rect.left < b.rect.left);
     }
 }
