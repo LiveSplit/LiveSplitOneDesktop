@@ -270,12 +270,13 @@ fn dragging_keeps_the_initial_unit_and_anchors_at_its_far_edge() {
 #[test]
 fn a_mark_on_a_space_stays_with_its_space() {
     // A space and a combining mark are one user-perceived character: no stop
-    // may fall between them, and word deletion must take both.
+    // may fall between them, and word deletion must take both. The mark is
+    // printable, so Blink's forward scan stops right after it everywhere.
     let text = " \u{301}x";
     let words = Words::new(text);
     assert_eq!(words.previous(3), 0);
     assert_eq!(words.next(0, WINDOWS), 3);
-    assert_eq!(words.next(0, UNIX), 4);
+    assert_eq!(words.next(0, UNIX), 3);
 }
 
 #[test]
@@ -303,13 +304,45 @@ fn punctuation_after_a_non_alphanumeric_word_end_continues_the_word() {
 }
 
 #[test]
-fn line_and_paragraph_separators_are_whitespace_as_in_blink() {
-    for separator in ['\u{2028}', '\u{2029}'] {
+fn the_scan_tests_characters_as_blink_does() {
+    let forward = [
+        // A zero-width space is neither punctuation nor whitespace: the scan
+        // stops before it instead of accumulating it.
+        ("|foo_\u{200B}...bar", "foo_|\u{200B}...bar"),
+        // A vowel sign, a letter number and a letter outside the Basic
+        // Multilingual Plane are not alphanumeric for Blink (ICU's letters and
+        // decimal digits, tested per UTF-16 code unit), so the punctuation
+        // after them accumulates.
+        ("|\u{915}\u{93E}...bar", "\u{915}\u{93E}...|bar"),
+        ("|\u{216B}...bar", "\u{216B}...|bar"),
+        ("|\u{1D400}...bar", "\u{1D400}...|bar"),
+        // An underscore between punctuation is punctuation too.
+        ("|foo_..._...bar", "foo_..._...|bar"),
+    ];
+    assert_moves(&forward, |words, offset| words.next(offset, UNIX));
+    assert_moves(&forward, |words, offset| words.next(offset, WINDOWS));
+}
+
+#[test]
+fn line_and_paragraph_separators_are_printable_characters_in_blink() {
+    // Blink's line breaks are LF and CR only. The separators are printable
+    // and not whitespace there, so movement stops next to them like next to
+    // punctuation. Windows' forward movement passes characters whose bidi
+    // class is whitespace, which U+2028 is and U+2029 is not.
+    for (separator, windows_lands_after_it) in [('\u{2028}', true), ('\u{2029}', false)] {
         let text = format!("a{separator}b");
         let after_separator = 1 + separator.len_utf8();
         let words = Words::new(&text);
-        assert_eq!(words.previous(after_separator), 0, "{separator:?}");
-        assert_eq!(words.next(0, UNIX), 1);
-        assert_eq!(words.next(0, WINDOWS), after_separator);
+        assert_eq!(words.previous(after_separator), 1, "{separator:?}");
+        assert_eq!(words.next(0, UNIX), 1, "{separator:?}");
+        assert_eq!(
+            words.next(0, WINDOWS),
+            if windows_lands_after_it {
+                after_separator
+            } else {
+                1
+            },
+            "{separator:?}"
+        );
     }
 }

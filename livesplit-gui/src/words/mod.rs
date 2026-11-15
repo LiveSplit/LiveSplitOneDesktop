@@ -1,11 +1,10 @@
 //! Word analysis of one text, and the word movements editing builds on it.
 //!
 //! ICU4X's word segmenter reports where word units begin and end. This module
-//! normalizes those units into words, punctuation, spaces and line breaks and
-//! answers movement questions about them, under the platform's policy
-//! (`platform::words`). It owns no text,
-//! focus, selection or history: callers pass offsets in and apply the results.
-//! Offsets are UTF-8 byte offsets on character boundaries of the analyzed text.
+//! answers movement and selection questions about them under the platform's
+//! policy (`platform::words`). It owns no text, focus, selection or history:
+//! callers pass offsets in and apply the results. Offsets are UTF-8 byte
+//! offsets on character boundaries of the analyzed text.
 //!
 //! The operations follow Chromium's Blink, the reference for how text editing
 //! behaves on each platform. Blink scans ICU's word-break candidates and
@@ -13,11 +12,10 @@
 //! (`third_party/blink/renderer/core/editing/position_units_word.cc`): it stops
 //! at a word, accumulates adjacent punctuation and symbols (`...`, `((()))`,
 //! emoji sequences) into one stop, never stops in whitespace and treats every
-//! LF or CR as a stop of its own. Expressed over the runs built here, its
-//! movements reduce to the rules in `previous` and `next`. The runs are an
-//! approximation of Blink's character-by-character scan, not a port: the
-//! tests mirror the expectations of Blink's `visible_units_word_test.cc`, and
-//! input those cases do not cover may still move differently.
+//! LF or CR as a stop of its own. Word movement ports that scan (`movement`).
+//! Double-click and word-granular drags select the units built here: words,
+//! punctuation runs, spaces and line breaks. The tests mirror the
+//! expectations of Blink's `visible_units_word_test.cc`.
 //!
 //! The words themselves come from ICU4X, the ICU project's Rust
 //! implementation, with its dictionary for Chinese and Japanese and its LSTM
@@ -43,6 +41,7 @@
 // fields (macOS) segment their text themselves.
 #[cfg(not(native_text))]
 mod cache;
+mod movement;
 #[cfg(test)]
 mod tests;
 
@@ -108,20 +107,14 @@ impl Kind {
 struct Run {
     range: Range<usize>,
     kind: Kind,
-    /// A punctuation run right after a word whose last character is no
-    /// letter or digit, such as `...` in `foo_...bar`. Blink's forward scan
-    /// stops between a word and punctuation only after an alphanumeric
-    /// character (`IsAlphanumeric(text[runner - 1])`); otherwise it keeps
-    /// accumulating, so forward movement treats the word and this run as one
-    /// stop. Backward movement still stops at this run's start, as Blink's
-    /// backward scan does.
-    continues_word: bool,
 }
 
-/// The runs of one text, in order and covering it completely.
+/// The analysis of one text: its selection units, in order and covering it
+/// completely, and its word-break candidates for movement.
 #[derive(Debug, Default)]
 pub(crate) struct Words {
     runs: Vec<Run>,
+    candidates: Vec<movement::Candidate>,
     len: usize,
     /// Scratch space for the segmenter's boundaries, kept so that analyzing
     /// another text reuses its capacity.
@@ -142,6 +135,7 @@ impl Words {
         boundaries.clear();
         segment(text, &mut boundaries);
         self.build(text, &boundaries);
+        movement::analyze(text, &boundaries, &mut self.candidates);
         self.boundaries = boundaries;
     }
 
@@ -205,47 +199,25 @@ impl Words {
         } else {
             Kind::Punctuation
         };
-        let continues_word = kind == Kind::Punctuation
-            && self.runs.last().is_some_and(|last| {
-                last.kind == Kind::Word
-                    && last.range.end == range.start
-                    && text[last.range.clone()]
-                        .chars()
-                        .next_back()
-                        .is_some_and(|character| !character.is_alphanumeric())
-            });
-        self.push_run(range, kind, continues_word);
+        self.push(range, kind);
     }
 
     fn push(&mut self, range: Range<usize>, kind: Kind) {
-        self.push_run(range, kind, false);
-    }
-
-    fn push_run(&mut self, range: Range<usize>, kind: Kind, continues_word: bool) {
         if let Some(last) = self.runs.last_mut()
             && last.kind == kind
             && kind.merges()
         {
             last.range.end = range.end;
         } else {
-            self.runs.push(Run {
-                range,
-                kind,
-                continues_word,
-            });
+            self.runs.push(Run { range, kind });
         }
     }
 
     /// Where backward word movement from `offset` lands: the start of the
-    /// nearest word, punctuation run or line break that starts before it.
-    /// All Blink platforms agree on this.
+    /// nearest word, punctuation run or line break before it. All Blink
+    /// platforms agree on this.
     pub fn previous(&self, offset: usize) -> usize {
-        let before = self.runs.partition_point(|run| run.range.start < offset);
-        self.runs[..before]
-            .iter()
-            .rev()
-            .find(|run| run.kind != Kind::Space)
-            .map_or(0, |run| run.range.start)
+        movement::previous(&self.candidates, offset)
     }
 
     /// Where forward word movement from `offset` lands. Windows moves to the
@@ -253,28 +225,12 @@ impl Words {
     /// before a line break. Other platforms move to the end of the current or
     /// next stop, so moving forward and backward lands on different sides.
     pub fn next(&self, offset: usize, policy: Policy) -> usize {
-        let stop = if policy.skip_spaces_forward {
-            let after = self.runs.partition_point(|run| run.range.start <= offset);
-            self.runs[after..]
-                .iter()
-                .find(|run| run.kind != Kind::Space && !run.continues_word)
-                .map(|run| run.range.start)
-        } else {
-            let after = self.runs.partition_point(|run| run.range.end <= offset);
-            self.runs[after..]
-                .iter()
-                .position(|run| run.kind != Kind::Space)
-                .map(|found| {
-                    // A punctuation run continuing the word moves its end.
-                    let rest = &self.runs[after + found..];
-                    let joined = 1 + rest[1..]
-                        .iter()
-                        .take_while(|run| run.continues_word)
-                        .count();
-                    rest[joined - 1].range.end
-                })
-        };
-        stop.unwrap_or(self.len)
+        movement::next(
+            &self.candidates,
+            self.len,
+            offset,
+            policy.skip_spaces_forward,
+        )
     }
 
     /// The run of the character under a pointer, which starts at the byte
@@ -361,9 +317,9 @@ fn segment(text: &str, boundaries: &mut Vec<usize>) {
 
 /// Line breaks are stops of their own. Blink's `IsLineBreak` recognizes LF
 /// and CR only (CRLF is one grapheme, so one stop); the Unicode line and
-/// paragraph separators are whitespace there, which word movement passes
-/// over like spaces. Fields normalize pasted line endings to LF, but
-/// Markdown may still contain CR or CRLF.
+/// paragraph separators are ordinary printable characters for its word
+/// movement (see `movement`). Fields normalize pasted line endings to LF,
+/// but Markdown may still contain CR or CRLF.
 fn is_line_break(character: char) -> bool {
     matches!(character, '\n' | '\r')
 }

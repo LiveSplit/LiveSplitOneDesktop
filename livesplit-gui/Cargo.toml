@@ -54,6 +54,13 @@ tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "sync"] }
 # remain, this dependency can move to the Windows and Linux targets and its
 # data leaves the macOS build.
 icu_segmenter = "2.4.0"
+# The Unicode properties behind word movement (general category and bidi
+# class, for Blink's character tests in `words::movement`) and Backspace
+# (emoji and combining-class properties in `text_input::backspace`). The
+# crate is already in the tree through `url`'s IDNA support and ICU4X's
+# segmenter; this names it with the same data. Word movement serves custom
+# text on macOS too, so this is not limited to the portable editing engine.
+icu_properties = "2.4.0"
 # The GUI's input and geometry vocabulary. winit-core builds its keyboard,
 # cursor and coordinate types on these crates and re-exports them, so widgets
 # and applications can name them without depending on winit, and the winit
@@ -94,15 +101,6 @@ dpi = { git = "https://github.com/CryZe/winit", rev = "082b28f99e5f9f5a3a17cf753
 # These fixes are not all upstream; pin the published integration so popup and
 # text-input semantics cannot drift.
 winit = { git = "https://github.com/CryZe/winit", rev = "082b28f99e5f9f5a3a17cf7531053d3d4d86c89e" }
-
-# The emoji and combining-class properties Backspace needs to keep emoji
-# sequences whole while removing single marks (`text_input::backspace`). Only
-# the portable editing engine deletes text itself; macOS fields leave that to
-# AppKit (the build script's `native_text`). The crate is already in the tree,
-# through `url`'s IDNA support and ICU4X's segmenter; this names it with the
-# same data.
-[target.'cfg(not(target_os = "macos"))'.dependencies]
-icu_properties = "2.4.0"
 
 [target.'cfg(not(target_os = "windows"))'.dependencies]
 # Softbuffer 0.4.8 plus Wayland ARGB buffers, native alpha-format queries and
