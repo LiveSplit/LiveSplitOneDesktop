@@ -9,8 +9,10 @@ use crate::{
     text_input::{EditCommand, Movement, ScrollTarget},
 };
 
-/// Document navigation extends field bindings without changing editable fields'
-/// established Home/End and page policy on Windows/Linux.
+/// Read-only documents share the fields' bindings, except that plain Page keys
+/// scroll the document rather than move a caret; with Shift they extend the
+/// selection by a page, as in a field. Chromium likewise moves a caret by page
+/// only in editable content.
 pub(crate) fn document_command_for_key(
     event: &KeyEvent,
     modifiers: ModifiersState,
@@ -53,8 +55,8 @@ pub(crate) fn document_command_for_key(
     input::command_for_key(event, modifiers)
 }
 
-/// The ordinary page extent for callers explicitly requesting caret movement.
-/// Existing Windows/Linux keymaps do not translate keys into this command.
+/// The ordinary page extent for caret movement by page (PageUp/PageDown in a
+/// field, Shift+Page in a document).
 pub(crate) fn caret_page_distance(viewport_height: f32) -> f32 {
     viewport_height.max(0.0)
 }

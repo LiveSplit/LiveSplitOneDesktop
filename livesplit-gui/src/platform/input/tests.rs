@@ -383,30 +383,75 @@ fn backspace_and_delete_match_their_modifiers_exactly() {
 }
 
 #[test]
-fn shared_editing_policy_keeps_control_word_movement_and_existing_redo() {
-    assert_eq!(
-        editing::named(
-            NamedKey::ArrowLeft,
-            ModifiersState::CONTROL,
-            windows::EDITING_POLICY
-        ),
-        Some(EditCommand::Move {
-            movement: Movement::WordLeft,
-            extend: false
-        })
-    );
+fn navigation_keys_match_chromiums_bindings_exactly() {
+    use ModifiersState as M;
 
-    assert_eq!(
-        editing::named(
-            NamedKey::Home,
-            ModifiersState::CONTROL,
-            windows::EDITING_POLICY
+    // Chromium's Windows and Linux table: plain and with Control, each also
+    // with Shift to extend. Page keys have no Control binding.
+    for (key, plain, control) in [
+        (
+            NamedKey::ArrowLeft,
+            Some(Movement::Left),
+            Some(Movement::WordLeft),
         ),
-        Some(EditCommand::Move {
-            movement: Movement::LineStart,
-            extend: false
-        })
-    );
+        (
+            NamedKey::ArrowRight,
+            Some(Movement::Right),
+            Some(Movement::WordRight),
+        ),
+        (
+            NamedKey::ArrowUp,
+            Some(Movement::Up),
+            Some(Movement::ParagraphBackward),
+        ),
+        (
+            NamedKey::ArrowDown,
+            Some(Movement::Down),
+            Some(Movement::ParagraphForward),
+        ),
+        (
+            NamedKey::Home,
+            Some(Movement::LineStart),
+            Some(Movement::DocumentStart),
+        ),
+        (
+            NamedKey::End,
+            Some(Movement::LineEnd),
+            Some(Movement::DocumentEnd),
+        ),
+        (NamedKey::PageUp, Some(Movement::PageUp), None),
+        (NamedKey::PageDown, Some(Movement::PageDown), None),
+    ] {
+        for policy in [windows::EDITING_POLICY, linux::EDITING_POLICY] {
+            for extend in [false, true] {
+                let shift = if extend { M::SHIFT } else { M::empty() };
+                let command = |movement: Option<Movement>| {
+                    movement.map(|movement| EditCommand::Move { movement, extend })
+                };
+                assert_eq!(
+                    editing::named(key, shift, policy),
+                    command(plain),
+                    "{key:?}"
+                );
+                assert_eq!(
+                    editing::named(key, M::CONTROL | shift, policy),
+                    command(control),
+                    "Control+{key:?}"
+                );
+
+                // Any other modifier leaves the chord unbound, rather than
+                // falling back to a looser binding.
+                for extra in [M::ALT, M::META, M::ALT_GRAPH, M::CONTROL | M::ALT] {
+                    assert_eq!(
+                        editing::named(key, extra | shift, policy),
+                        None,
+                        "{key:?} with {:?}",
+                        extra | shift
+                    );
+                }
+            }
+        }
+    }
 
     assert_eq!(
         control::edit_shortcut(Key::Character("y"), ModifiersState::CONTROL),
@@ -579,7 +624,7 @@ fn secondary_click_opening_matches_each_platform_transition() {
 }
 
 #[test]
-fn document_bindings_extend_windows_linux_navigation_without_changing_text_fields() {
+fn documents_scroll_with_plain_page_keys_where_fields_move_the_caret() {
     use crate::text_input::ScrollTarget;
 
     let mut event = KeyEvent {
@@ -612,7 +657,8 @@ fn document_bindings_extend_windows_linux_navigation_without_changing_text_field
                 Some(EditCommand::Move { movement, extend })
             );
 
-            assert_ne!(
+            // Fields move to their own ends with the same keys.
+            assert_eq!(
                 editing::named(key, modifiers, windows::EDITING_POLICY),
                 Some(EditCommand::Move { movement, extend })
             );
@@ -632,6 +678,15 @@ fn document_bindings_extend_windows_linux_navigation_without_changing_text_field
         assert_eq!(
             control::document_command_for_key(&event, ModifiersState::empty()),
             Some(EditCommand::Scroll(scroll))
+        );
+
+        // A focused field moves its caret by a page instead.
+        assert_eq!(
+            editing::named(key, ModifiersState::empty(), windows::EDITING_POLICY),
+            Some(EditCommand::Move {
+                movement,
+                extend: false
+            })
         );
 
         assert_eq!(

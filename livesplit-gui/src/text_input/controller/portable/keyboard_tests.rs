@@ -98,16 +98,6 @@ fn character_word_and_selection_navigation_use_existing_modifiers() {
             10,
             8,
         ),
-        // Existing Control bindings accept additional Alt/Meta modifiers.
-        (
-            "alpha beta",
-            8,
-            8,
-            ModifiersState::CONTROL | ModifiersState::ALT | ModifiersState::META,
-            NamedKey::ArrowLeft,
-            6,
-            6,
-        ),
     ] {
         let mut input = TextInputField::new((), text.into(), false);
         input.input.set_selection(anchor, caret);
@@ -235,21 +225,105 @@ fn focus_traversal_and_multiline_return_keep_their_selection_rules() {
 }
 
 #[test]
-fn visual_line_boundaries_and_missing_layout_do_not_become_document_moves() {
+fn navigation_with_extra_modifiers_leaves_the_caret_alone() {
+    // Chromium binds arrows with Control and Shift only; Alt or the logo key
+    // on top leaves the chord unbound instead of moving by word.
+    for modifiers in [
+        ModifiersState::CONTROL | ModifiersState::ALT | ModifiersState::META,
+        ModifiersState::META,
+        ModifiersState::ALT,
+    ] {
+        let mut input = TextInputField::new((), "alpha beta".into(), false);
+        input.input.set_caret(8, false);
+        assert!(!controller(modifiers).handle_keyboard_input(
+            slice::from_mut(&mut input),
+            &[],
+            &key(Key::Named(NamedKey::ArrowLeft))
+        ));
+        assert_eq!(input.input.display_caret(), Some(8), "{modifiers:?}");
+    }
+}
+
+#[test]
+fn home_and_end_reach_the_line_and_with_control_the_fields_ends() {
     let mut field = TextInputField::new((), "first\nsecond\nthird".into(), true);
     let layouts = [layout(&mut field.input)];
 
-    for modifiers in [ModifiersState::empty(), ModifiersState::CONTROL] {
-        for (named, target) in [(NamedKey::Home, 6), (NamedKey::End, 12)] {
-            field.input.set_caret(8, false);
-            assert!(controller(modifiers).handle_keyboard_input(
-                slice::from_mut(&mut field),
-                &layouts,
-                &key(Key::Named(named))
-            ));
-            assert_eq!(field.input.display_caret(), Some(target));
-        }
+    for (modifiers, named, target) in [
+        (ModifiersState::empty(), NamedKey::Home, 6),
+        (ModifiersState::empty(), NamedKey::End, 12),
+        (ModifiersState::CONTROL, NamedKey::Home, 0),
+        (ModifiersState::CONTROL, NamedKey::End, 18),
+    ] {
+        field.input.set_caret(8, false);
+        assert!(controller(modifiers).handle_keyboard_input(
+            slice::from_mut(&mut field),
+            &layouts,
+            &key(Key::Named(named))
+        ));
+        assert_eq!(
+            field.input.display_caret(),
+            Some(target),
+            "{modifiers:?} {named:?}"
+        );
     }
+}
+
+#[test]
+fn paragraph_and_page_keys_move_the_caret_in_a_field() {
+    let mut field = TextInputField::new(
+        (),
+        "first
+second
+third"
+            .into(),
+        true,
+    );
+    let layouts = [layout(&mut field.input)];
+
+    for (modifiers, named, target) in [
+        (ModifiersState::CONTROL, NamedKey::ArrowDown, 12),
+        (ModifiersState::CONTROL, NamedKey::ArrowUp, 6),
+    ] {
+        field.input.set_caret(8, false);
+        assert!(controller(modifiers).handle_keyboard_input(
+            slice::from_mut(&mut field),
+            &layouts,
+            &key(Key::Named(named))
+        ));
+        assert_eq!(field.input.display_caret(), Some(target), "{named:?}");
+    }
+
+    // A single-line field's page is the whole field. At its end, PageDown
+    // changes nothing, so an enclosing scroller may still act on the key.
+    let mut field = TextInputField::new((), "alpha beta".into(), false);
+    let layouts = [layout(&mut field.input)];
+    field.input.set_caret(3, false);
+    let page = |field: &mut TextInputField<()>, modifiers, named| {
+        controller(modifiers).handle_keyboard_input(
+            slice::from_mut(field),
+            &layouts,
+            &key(Key::Named(named)),
+        )
+    };
+    assert!(page(
+        &mut field,
+        ModifiersState::empty(),
+        NamedKey::PageDown
+    ));
+    assert_eq!(field.input.display_caret(), Some(10));
+    assert!(!page(
+        &mut field,
+        ModifiersState::empty(),
+        NamedKey::PageDown
+    ));
+    assert!(page(&mut field, ModifiersState::SHIFT, NamedKey::PageUp));
+    assert_eq!(field.input.selection_range(), 0..10);
+}
+
+#[test]
+fn visual_line_boundaries_without_a_layout_do_not_become_document_moves() {
+    let mut field = TextInputField::new((), "first\nsecond\nthird".into(), true);
 
     for named in [
         NamedKey::Home,

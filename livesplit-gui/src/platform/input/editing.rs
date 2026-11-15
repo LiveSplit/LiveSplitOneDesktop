@@ -1,13 +1,15 @@
 //! Existing shared keyboard policy, separate from editing execution.
 //!
 //! The backend supplies its primary shortcut modifier and its deletion
-//! bindings ([`Policy`]). Named movement retains Control word navigation and
-//! Shift extension, including extra modifiers. Backspace and Delete match their
-//! modifiers exactly, as in Chromium's key table (`EditingBehavior`'s
-//! `kKeyboardCodeKeyDownEntries`): a combination without a binding, such as
-//! AltGr or the Windows key with Backspace, does nothing instead of deleting,
-//! and the controller does not type its text either. Focus, preedit,
-//! clipboard and redraw admission remain with the controller.
+//! bindings ([`Policy`]). Movement, Backspace and Delete match their modifiers
+//! exactly, as in Chromium's key table (`EditingBehavior`'s
+//! `kKeyboardCodeKeyDownEntries` on Windows and Linux): Control moves by word
+//! on Left/Right, by paragraph on Up/Down and to the document's ends on
+//! Home/End, Page keys move the caret by a page, and Shift extends each of
+//! them. A combination without a binding, such as Alt or the Windows key with
+//! an arrow, or AltGr with Backspace, does nothing instead of falling back to
+//! a looser binding, and the controller does not type its text either. Focus,
+//! preedit, clipboard and redraw admission remain with the controller.
 
 use crate::{
     input::{Key, ModifiersState, NamedKey},
@@ -64,11 +66,10 @@ pub(crate) fn named(
     modifiers: ModifiersState,
     policy: Policy,
 ) -> Option<EditCommand> {
-    let by_word = modifiers.control_key();
-    // Backspace and Delete compare every modifier; Shift alone is part of
-    // some bindings, so it is matched rather than ignored.
-    // AltGr counts as a modifier without a binding, as Control+Alt does in
-    // Chromium on Windows, where Windows reports AltGr that way.
+    // Movement and deletion compare every modifier; Shift is part of some
+    // bindings, so it is matched rather than ignored. AltGr counts as a
+    // modifier without a binding, as Control+Alt does in Chromium on Windows,
+    // where Windows reports AltGr that way.
     let exact = (
         modifiers.control_key(),
         modifiers.shift_key(),
@@ -76,66 +77,70 @@ pub(crate) fn named(
         modifiers.meta_key() || modifiers.alt_graph_key(),
     );
 
-    let movement = match key {
-        NamedKey::ArrowLeft => {
-            if by_word {
-                Movement::WordLeft
-            } else {
-                Movement::Left
-            }
-        }
-        NamedKey::ArrowRight => {
-            if by_word {
-                Movement::WordRight
-            } else {
-                Movement::Right
-            }
-        }
-        NamedKey::ArrowUp => Movement::Up,
-        NamedKey::ArrowDown => Movement::Down,
-        NamedKey::Home => Movement::LineStart,
-        NamedKey::End => Movement::LineEnd,
-        NamedKey::Backspace => {
-            return match exact {
-                // Shift+Backspace is ordinary Backspace, so a held Shift
-                // while correcting a capital does not stop deletion.
-                (false, _, false, false) => Some(EditCommand::Delete(Deletion::Backward)),
-                (true, false, false, false) => Some(EditCommand::Delete(Deletion::WordBackward)),
-                (true, true, false, false) if policy.ctrl_shift_backspace_kills_line => {
-                    Some(EditCommand::Kill(Boundary::LineStart))
-                }
-                (false, false, true, false) if policy.alt_backspace_undoes => {
-                    Some(EditCommand::Undo)
-                }
-                (false, true, true, false) if policy.alt_backspace_undoes => {
-                    Some(EditCommand::Redo)
-                }
-                _ => None,
+    match key {
+        NamedKey::ArrowLeft
+        | NamedKey::ArrowRight
+        | NamedKey::ArrowUp
+        | NamedKey::ArrowDown
+        | NamedKey::Home
+        | NamedKey::End
+        | NamedKey::PageUp
+        | NamedKey::PageDown => {
+            // Only Control and Shift take part in movement bindings; with
+            // Control, Page keys have none either.
+            let (control, extend, false, false) = exact else {
+                return None;
             };
-        }
-        NamedKey::Delete => {
-            return match exact {
-                (false, false, false, false) => Some(EditCommand::Delete(Deletion::Forward)),
-                (true, false, false, false) => Some(EditCommand::Delete(Deletion::WordForward)),
-                // Shift+Delete cuts, like Ctrl+X, in every Windows and Linux
-                // toolkit; it takes the clipboard path, so a failed clipboard
-                // write keeps the selection.
-                (false, true, false, false) => Some(EditCommand::Cut),
-                _ => None,
-            };
-        }
-        NamedKey::Enter => return Some(EditCommand::InsertNewline),
-        NamedKey::Tab => {
-            return Some(EditCommand::NextField {
-                backwards: modifiers.shift_key(),
-            });
-        }
-        NamedKey::Escape => return Some(EditCommand::Cancel),
-        _ => return None,
-    };
 
-    Some(EditCommand::Move {
-        movement,
-        extend: modifiers.shift_key(),
+            movement(key, control).map(|movement| EditCommand::Move { movement, extend })
+        }
+        NamedKey::Backspace => match exact {
+            // Shift+Backspace is ordinary Backspace, so a held Shift
+            // while correcting a capital does not stop deletion.
+            (false, _, false, false) => Some(EditCommand::Delete(Deletion::Backward)),
+            (true, false, false, false) => Some(EditCommand::Delete(Deletion::WordBackward)),
+            (true, true, false, false) if policy.ctrl_shift_backspace_kills_line => {
+                Some(EditCommand::Kill(Boundary::LineStart))
+            }
+            (false, false, true, false) if policy.alt_backspace_undoes => Some(EditCommand::Undo),
+            (false, true, true, false) if policy.alt_backspace_undoes => Some(EditCommand::Redo),
+            _ => None,
+        },
+        NamedKey::Delete => match exact {
+            (false, false, false, false) => Some(EditCommand::Delete(Deletion::Forward)),
+            (true, false, false, false) => Some(EditCommand::Delete(Deletion::WordForward)),
+            // Shift+Delete cuts, like Ctrl+X, in every Windows and Linux
+            // toolkit; it takes the clipboard path, so a failed clipboard
+            // write keeps the selection.
+            (false, true, false, false) => Some(EditCommand::Cut),
+            _ => None,
+        },
+        NamedKey::Enter => Some(EditCommand::InsertNewline),
+        NamedKey::Tab => Some(EditCommand::NextField {
+            backwards: modifiers.shift_key(),
+        }),
+        NamedKey::Escape => Some(EditCommand::Cancel),
+        _ => None,
+    }
+}
+
+/// The movement a navigation key makes, with Control held or not.
+fn movement(key: NamedKey, control: bool) -> Option<Movement> {
+    Some(match (key, control) {
+        (NamedKey::ArrowLeft, false) => Movement::Left,
+        (NamedKey::ArrowLeft, true) => Movement::WordLeft,
+        (NamedKey::ArrowRight, false) => Movement::Right,
+        (NamedKey::ArrowRight, true) => Movement::WordRight,
+        (NamedKey::ArrowUp, false) => Movement::Up,
+        (NamedKey::ArrowUp, true) => Movement::ParagraphBackward,
+        (NamedKey::ArrowDown, false) => Movement::Down,
+        (NamedKey::ArrowDown, true) => Movement::ParagraphForward,
+        (NamedKey::Home, false) => Movement::LineStart,
+        (NamedKey::Home, true) => Movement::DocumentStart,
+        (NamedKey::End, false) => Movement::LineEnd,
+        (NamedKey::End, true) => Movement::DocumentEnd,
+        (NamedKey::PageUp, false) => Movement::PageUp,
+        (NamedKey::PageDown, false) => Movement::PageDown,
+        _ => return None,
     })
 }
