@@ -139,7 +139,10 @@ impl ImeSurrounding {
         let text = Gapped { text, gap };
         let end = self.offset + self.text.len();
 
-        if end > text.len() {
+        // An edit since the input method's view can have put a multi-byte
+        // character across where the excerpt starts or ends. That text is no
+        // longer the excerpt, and slicing there would panic.
+        if end > text.len() || !text.is_char_boundary(self.offset) || !text.is_char_boundary(end) {
             return false;
         }
 

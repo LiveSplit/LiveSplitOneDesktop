@@ -871,6 +871,23 @@ mod tests {
     }
 
     #[test]
+    fn a_stale_excerpt_whose_ends_fall_inside_a_character_is_rejected() {
+        // The excerpt of 5000 bytes with the caret at the end starts at 1001.
+        // Replacing the byte before that with a two-byte character puts the
+        // excerpt's start inside it: the request no longer matches the text.
+        let mut input = TextInput::new("a".repeat(5000), false);
+        input.set_caret(5000, false);
+        let seen = input.ime_surrounding();
+        assert_eq!(seen.offset(), 1001);
+        input.set_selection(1000, 1001);
+        input.replace_selection("\u{E9}");
+        input.set_caret(input.text().len(), false);
+
+        assert!(input.delete_surrounding(1, 0, &seen).is_err());
+        assert_eq!(input.text().len(), 5001);
+    }
+
+    #[test]
     fn consecutive_deletions_follow_the_input_methods_view() {
         // The caret at the end of 5000 bytes, and two deletions of the byte
         // before it before the field shares its text again: the input method
