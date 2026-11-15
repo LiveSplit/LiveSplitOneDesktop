@@ -759,6 +759,22 @@ fn word_deletion_removes_what_word_movement_would_cross() {
         ));
         assert_eq!(field.input.text(), remaining);
     }
+
+    // A combining mark on the space after the word goes with that space,
+    // never leaving the mark behind on its own.
+    let mut field = TextInputField::new((), "a \u{301}b".into(), false);
+    field.input.set_caret(0, false);
+    assert!(controller(ModifiersState::CONTROL).handle_keyboard_input(
+        slice::from_mut(&mut field),
+        &[],
+        &key(Key::Named(NamedKey::Delete))
+    ));
+    let remaining = if POLICY.skip_spaces_forward {
+        "b"
+    } else {
+        " \u{301}b"
+    };
+    assert_eq!(field.input.text(), remaining);
 }
 
 #[test]

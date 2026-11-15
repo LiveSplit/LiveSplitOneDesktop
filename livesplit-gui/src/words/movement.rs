@@ -28,7 +28,7 @@
 use crate::words::is_line_break;
 use icu_properties::{
     CodePointMapData,
-    props::{BidiClass, GeneralCategory, GeneralCategoryGroup},
+    props::{BidiClass, GeneralCategory, GeneralCategoryGroup, GraphemeClusterBreak},
 };
 
 bitflags::bitflags! {
@@ -61,7 +61,8 @@ pub(crate) struct Candidate {
     before: Traits,
     /// Where Windows' forward movement lands for this candidate, past
     /// following whitespace but not past a line break
-    /// (`SkipWhitespaceIfNeeded`).
+    /// (`SkipWhitespaceIfNeeded`), and past any marks that join the last
+    /// whitespace character (see `skip_whitespace`).
     skip_to: usize,
 }
 
@@ -106,8 +107,9 @@ pub(crate) fn analyze(text: &str, boundaries: &[usize], candidates: &mut Vec<Can
         offset,
         at: traits(text[offset..].chars().next()),
         before: traits(text[..offset].chars().next_back()),
-        skip_to: skip_whitespace(text, offset),
+        skip_to: offset,
     }));
+    skip_whitespace(text, candidates);
 }
 
 /// Where backward word movement from `offset` lands
@@ -207,19 +209,59 @@ pub(crate) fn next(
     len
 }
 
-/// The first offset from `offset` that is not whitespace, or that is a line
-/// break, or `offset` itself if only whitespace follows. Blink counts
-/// characters of the bidirectional class WS as whitespace here too.
-fn skip_whitespace(text: &str, offset: usize) -> usize {
+/// Set each candidate's `skip_to`: the first offset from the candidate that
+/// is not whitespace, or that is a line break, or the candidate itself if
+/// only whitespace follows. Blink counts characters of the bidirectional
+/// class WS as whitespace here too.
+///
+/// A combining mark or joiner after whitespace extends the whitespace's
+/// character (grapheme cluster rules GB9 and GB9a), so stopping before it
+/// would split that character, and deleting a word up to it would leave the
+/// mark behind. Blink canonicalizes the scan's result to a whole character;
+/// here the stop moves past such marks.
+///
+/// One pass from the text's end serves all candidates: a run of whitespace
+/// has a candidate at each character, and scanning forward from each would
+/// cost the square of the run's length.
+fn skip_whitespace(text: &str, candidates: &mut [Candidate]) {
     let bidi = CodePointMapData::<BidiClass>::new();
+    let clusters = CodePointMapData::<GraphemeClusterBreak>::new();
+    let skippable = |character: char| {
+        (is_whitespace(character) || bidi.get(character) == BidiClass::WhiteSpace)
+            && !is_line_break(character)
+    };
+    let extends = |character: char| {
+        matches!(
+            clusters.get(character),
+            GraphemeClusterBreak::Extend
+                | GraphemeClusterBreak::ZWJ
+                | GraphemeClusterBreak::SpacingMark
+        )
+    };
 
-    text[offset..]
-        .char_indices()
-        .find(|&(_, character)| {
-            !(is_whitespace(character) || bidi.get(character) == BidiClass::WhiteSpace)
-                || is_line_break(character)
-        })
-        .map_or(offset, |(index, _)| offset + index)
+    let mut characters = text.char_indices().rev().peekable();
+    // The nearest stop at or after the characters passed so far, and the end
+    // of the run of marks starting at the last character passed.
+    let mut stop = None;
+    let mut marks_end = text.len();
+
+    for candidate in candidates.iter_mut().rev() {
+        while let Some(&(index, character)) = characters.peek()
+            && index >= candidate.offset
+        {
+            if !extends(character) {
+                marks_end = index;
+            }
+
+            if !skippable(character) {
+                stop = Some(if extends(character) { marks_end } else { index });
+            }
+
+            characters.next();
+        }
+
+        candidate.skip_to = stop.unwrap_or(candidate.offset);
+    }
 }
 
 /// The editing `IsWhitespace`.

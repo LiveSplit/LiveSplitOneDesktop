@@ -281,6 +281,28 @@ fn a_mark_on_a_space_stays_with_its_space() {
 }
 
 #[test]
+fn windows_skips_a_mark_that_joins_the_last_space() {
+    // After "a", Windows passes the whitespace that follows a word. The mark
+    // joins the space into one character, so the stop comes after the mark,
+    // not between the two.
+    let text = "a \u{301}b";
+    let words = Words::new(text);
+    assert_eq!(words.next(0, WINDOWS), 4);
+    assert_eq!(words.next(0, UNIX), 1);
+}
+
+#[test]
+fn a_long_run_of_whitespace_is_analyzed_in_one_pass() {
+    // Every tab is a candidate. Finding each one's stop by scanning the rest
+    // of the run took the square of its length; this would not finish.
+    let text = format!("a{}b", "\t".repeat(200_000));
+    let words = Words::new(&text);
+    assert_eq!(words.next(0, WINDOWS), text.len() - 1);
+    assert_eq!(words.next(1, WINDOWS), text.len() - 1);
+    assert_eq!(words.next(0, UNIX), 1);
+}
+
+#[test]
 fn punctuation_after_a_non_alphanumeric_word_end_continues_the_word() {
     // Blink stops between a word and punctuation only after a letter or
     // digit. After an underscore its forward scan keeps going.
