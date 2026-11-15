@@ -55,10 +55,17 @@ pub(crate) fn document_command_for_key(
     input::command_for_key(event, modifiers)
 }
 
-/// The ordinary page extent for caret movement by page (PageUp/PageDown in a
-/// field, Shift+Page in a document).
+/// The share of the visible height a page moves, so that some of the last
+/// page stays visible: Chromium's `kMinFractionToStepWhenPaging`
+/// (`cc/input/scroll_utils.h`), which Windows and Linux use without the
+/// fixed overlap limit macOS adds.
+const PAGE_STEP_FRACTION: f32 = 0.875;
+
+/// The distance caret movement by page covers (PageUp/PageDown in a field,
+/// Shift+Page in a document), as Chromium's `ScrollUtils::CalculatePageStep`
+/// computes it for `MoveCommands::VerticalScrollDistance`.
 pub(crate) fn caret_page_distance(viewport_height: f32) -> f32 {
-    viewport_height.max(0.0)
+    viewport_height.max(0.0) * PAGE_STEP_FRACTION
 }
 
 /// Preserve Return-to-focused-footer and existing modifier handling in dialogs.

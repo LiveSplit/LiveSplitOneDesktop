@@ -132,6 +132,18 @@ impl TextInput {
         start..end
     }
 
+    /// The paragraph (LF-delimited line) containing `index`. Masking hides
+    /// the value's structure, including LF, so a masked value is one
+    /// paragraph: paragraph commands must not disclose hidden breaks through
+    /// caret jumps or partial kill extents.
+    pub(crate) fn paragraph_at(&self, index: usize) -> Range<usize> {
+        if self.is_secret_masked() {
+            0..self.text.len()
+        } else {
+            self.line_range_at(index)
+        }
+    }
+
     pub(crate) fn preferred_x(&self) -> Option<f32> {
         self.editing.preferred_x
     }

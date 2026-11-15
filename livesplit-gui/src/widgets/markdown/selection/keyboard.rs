@@ -95,11 +95,13 @@ impl State {
                         offset: self.index.body(position.block).len(),
                         ..position
                     },
-                    Movement::ParagraphBackward => Position {
+                    // Moving through a block's lines into the adjacent one
+                    // is left to the block layout's line traversal.
+                    Movement::ParagraphBackward | Movement::ParagraphUp => Position {
                         block: position.block.saturating_sub(1),
                         offset: 0,
                     },
-                    Movement::ParagraphForward => Position {
+                    Movement::ParagraphForward | Movement::ParagraphDown => Position {
                         block: (position.block + 1).min(self.index.end().block),
                         offset: 0,
                     },

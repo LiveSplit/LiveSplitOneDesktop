@@ -402,12 +402,12 @@ fn navigation_keys_match_chromiums_bindings_exactly() {
         (
             NamedKey::ArrowUp,
             Some(Movement::Up),
-            Some(Movement::ParagraphBackward),
+            Some(Movement::ParagraphUp),
         ),
         (
             NamedKey::ArrowDown,
             Some(Movement::Down),
-            Some(Movement::ParagraphForward),
+            Some(Movement::ParagraphDown),
         ),
         (
             NamedKey::Home,
@@ -589,9 +589,11 @@ fn primary_modifier_mapping_preserves_all_flag_combinations() {
 }
 
 #[test]
-fn control_backends_page_the_caret_by_the_whole_viewport() {
-    for height in [0.0, 5.0, 180.0, 360.0] {
-        assert_eq!(control::caret_page_distance(height), height);
+fn control_backends_page_the_caret_by_seven_eighths_of_the_viewport() {
+    // Chromium's page step on Windows and Linux keeps an eighth of the last
+    // page visible.
+    for (height, page) in [(0.0, 0.0), (8.0, 7.0), (160.0, 140.0), (360.0, 315.0)] {
+        assert_eq!(control::caret_page_distance(height), page);
     }
 }
 

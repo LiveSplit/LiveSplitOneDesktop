@@ -91,6 +91,40 @@ impl TextInputLayout {
         true
     }
 
+    /// Move line by line, keeping the column, until the caret reaches another
+    /// paragraph, as Chromium's paragraph movement does
+    /// (`SelectionModifier::NextParagraphPosition`): Ctrl+Down lands in the
+    /// next paragraph's first line at the column, Ctrl+Up in the previous
+    /// paragraph's last line, and in the first or last paragraph the caret
+    /// reaches the text's start or end. Returns whether the caret or
+    /// selection changed.
+    pub(crate) fn move_paragraph(
+        &self,
+        input: &mut TextInput,
+        backwards: bool,
+        extend: bool,
+    ) -> bool {
+        let before = (input.anchor(), input.display_caret());
+        let paragraph =
+            |input: &TextInput| input.paragraph_at(input.display_caret().unwrap_or(0)).start;
+        let start = paragraph(input);
+        let direction = if backwards { -1 } else { 1 };
+
+        // Each step moves the caret by a line or stops: the lines are finite.
+        loop {
+            let caret = input.display_caret();
+
+            if !self.move_vertical(input, direction, extend)
+                || input.display_caret() == caret
+                || paragraph(input) != start
+            {
+                break;
+            }
+        }
+
+        before != (input.anchor(), input.display_caret())
+    }
+
     /// Move by the backend's visible page extent, retaining the preferred horizontal
     /// coordinate. Use paragraph hit testing directly: the pointer hit-test path
     /// clamps to the current viewport and cannot reach the destination page.
@@ -107,6 +141,20 @@ impl TextInputLayout {
         }
 
         let before = (input.anchor(), input.display_caret());
+
+        // Paging from a selection without extending it starts at its start
+        // for PageUp and its end for PageDown, as in Chromium
+        // (`SelectionModifier::ModifyWithPageGranularity`); extending starts
+        // at the focus.
+        if !extend && input.has_selection() {
+            let selection = input.selection_range();
+            let origin = if upwards {
+                selection.start
+            } else {
+                selection.end
+            };
+            input.set_caret(origin, false);
+        }
 
         // Native page movement treats a field editor as a single line. A masked
         // field must also conceal its hidden paragraph and wrapping structure.

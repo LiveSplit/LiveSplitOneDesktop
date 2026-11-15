@@ -62,8 +62,17 @@ pub enum Movement {
     DocumentEnd,
     ParagraphStart,
     ParagraphEnd,
+    /// AppKit's paragraph stepping (`moveParagraphBackward:`): to the start
+    /// of the paragraph, or of the previous one from its start.
     ParagraphBackward,
+    /// AppKit's `moveParagraphForward:`: to the end of the paragraph, or of
+    /// the next one from its end.
     ParagraphForward,
+    /// Chromium's paragraph movement on Windows and Linux (Ctrl+Up): line by
+    /// line, keeping the column, into the previous paragraph.
+    ParagraphUp,
+    /// Ctrl+Down: line by line, keeping the column, into the next paragraph.
+    ParagraphDown,
     /// Vertical movement in multiline inputs, start/end movement in one line.
     UpOrStart,
     DownOrEnd,

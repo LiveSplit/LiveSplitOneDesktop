@@ -281,17 +281,26 @@ third"
     );
     let layouts = [layout(&mut field.input)];
 
-    for (modifiers, named, target) in [
-        (ModifiersState::CONTROL, NamedKey::ArrowDown, 12),
-        (ModifiersState::CONTROL, NamedKey::ArrowUp, 6),
-    ] {
-        field.input.set_caret(8, false);
-        assert!(controller(modifiers).handle_keyboard_input(
-            slice::from_mut(&mut field),
-            &layouts,
-            &key(Key::Named(named))
-        ));
-        assert_eq!(field.input.display_caret(), Some(target), "{named:?}");
+    // Ctrl+Up/Down move line by line, keeping the column, into the adjacent
+    // paragraph. Each paragraph is one line here, so they land where plain
+    // Up/Down do, in "first" and "third" rather than at "second"'s ends.
+    for named in [NamedKey::ArrowDown, NamedKey::ArrowUp] {
+        let caret_after = |field: &mut TextInputField<()>, modifiers| {
+            field.input.set_caret(8, false);
+            assert!(controller(modifiers).handle_keyboard_input(
+                slice::from_mut(field),
+                &layouts,
+                &key(Key::Named(named))
+            ));
+            field.input.display_caret().unwrap()
+        };
+        let by_line = caret_after(&mut field, ModifiersState::empty());
+        let by_paragraph = caret_after(&mut field, ModifiersState::CONTROL);
+        assert_eq!(by_paragraph, by_line, "{named:?}");
+        assert!(
+            !(6..=12).contains(&by_paragraph),
+            "{named:?} leaves the paragraph"
+        );
     }
 
     // A single-line field's page is the whole field. At its end, PageDown
@@ -444,6 +453,70 @@ fn the_end_of_a_soft_wrapped_line_stays_on_that_line() {
         Point::new(first_line.left + 1000.0, first_line.center_y()),
     );
     assert_eq!((hit.text_index, hit.affinity), (wrap, Affinity::Upstream));
+}
+
+#[test]
+fn paragraph_movement_crosses_all_lines_of_a_wrapped_paragraph() {
+    let control = ModifiersState::CONTROL;
+    let long = "x".repeat(200);
+    let mut field = TextInputField::new(
+        (),
+        format!(
+            "{long}
+next"
+        ),
+        true,
+    );
+
+    // From the start of a paragraph wrapped over several lines, Ctrl+Down
+    // reaches the next paragraph at the same column, its start.
+    field.input.set_caret(0, false);
+    assert!(press(&mut field, control, NamedKey::ArrowDown));
+    assert_eq!(field.input.display_caret(), Some(201));
+
+    // In the last paragraph it reaches the text's end; Ctrl+Up from there
+    // reaches the first paragraph's last line.
+    assert!(press(&mut field, control, NamedKey::ArrowDown));
+    assert_eq!(field.input.display_caret(), Some(205));
+    assert!(press(&mut field, control, NamedKey::ArrowUp));
+    let caret = field.input.display_caret().unwrap();
+    assert!(
+        caret > 100 && caret < 200,
+        "the first paragraph's last line"
+    );
+}
+
+#[test]
+fn paging_from_a_selection_starts_at_its_edge_in_that_direction() {
+    let mut field = TextInputField::new(
+        (),
+        "a
+b
+c
+d
+e
+f
+g
+h"
+        .into(),
+        true,
+    );
+
+    // A selection from the first line to the sixth: PageUp starts at its
+    // start, on the first line, so it reaches the text's start rather than
+    // a line above the sixth.
+    field.input.set_selection(0, 10);
+    assert!(press(&mut field, ModifiersState::empty(), NamedKey::PageUp));
+    assert_eq!(field.input.selection_range(), 0..0);
+
+    // PageDown starts at its end, below the first line.
+    field.input.set_selection(10, 0);
+    assert!(press(
+        &mut field,
+        ModifiersState::empty(),
+        NamedKey::PageDown
+    ));
+    assert!(field.input.display_caret() > Some(10));
 }
 
 #[test]

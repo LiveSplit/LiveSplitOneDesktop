@@ -11,7 +11,6 @@ use crate::{
         TextInputLayout,
     },
 };
-use std::ops::Range;
 
 impl TextInputController {
     /// Execute a caller-translated editing command without interpreting a key.
@@ -188,26 +187,37 @@ impl TextInputController {
             | Movement::ParagraphForward => {
                 let input = &mut fields[index].input;
                 let caret = input.display_caret().unwrap_or(0);
-                let paragraph = paragraph_range(input, caret);
+                let paragraph = input.paragraph_at(caret);
 
                 let target = match movement {
                     Movement::ParagraphStart => paragraph.start,
                     Movement::ParagraphEnd => paragraph.end,
                     Movement::ParagraphBackward if caret == paragraph.start && caret > 0 => {
-                        paragraph_range(input, caret - 1).start
+                        input.paragraph_at(caret - 1).start
                     }
                     Movement::ParagraphBackward => paragraph.start,
                     Movement::ParagraphForward
                         if caret == paragraph.end && caret < input.text().len() =>
                     {
-                        paragraph_range(input, caret + 1).end
+                        input.paragraph_at(caret + 1).end
                     }
 
                     Movement::ParagraphForward => paragraph.end,
-                    _ => unreachable!("only paragraph movements enter this branch"),
+                    _ => unreachable!("only paragraph boundary movements enter this branch"),
                 };
 
                 input.set_caret(target, extend);
+            }
+            Movement::ParagraphUp | Movement::ParagraphDown => {
+                let Some(layout) = layouts.get(index) else {
+                    return false;
+                };
+
+                return layout.move_paragraph(
+                    &mut fields[index].input,
+                    movement == Movement::ParagraphUp,
+                    extend,
+                );
             }
         }
 
@@ -223,10 +233,10 @@ fn boundary_target(
     match boundary {
         Boundary::LineStart => layout?.line_boundary(input, true),
         Boundary::LineEnd => layout?.line_boundary(input, false),
-        Boundary::ParagraphStart => Some(paragraph_range(input, input.display_caret()?).start),
+        Boundary::ParagraphStart => Some(input.paragraph_at(input.display_caret()?).start),
         Boundary::ParagraphEnd => {
             let caret = input.display_caret()?;
-            let end = paragraph_range(input, caret).end;
+            let end = input.paragraph_at(caret).end;
             // A second kill at a paragraph's end removes its LF, so repeating
             // Control-K can advance through paragraphs rather than getting stuck.
             Some(if caret == end && end < input.text().len() {
@@ -235,15 +245,5 @@ fn boundary_target(
                 end
             })
         }
-    }
-}
-
-fn paragraph_range(input: &TextInput, caret: usize) -> Range<usize> {
-    // Masking hides segmentation, including LF. Logical paragraph commands must
-    // not disclose hidden breaks through caret jumps or partial kill extents.
-    if input.is_secret_masked() {
-        0..input.text().len()
-    } else {
-        input.line_range_at(caret)
     }
 }
