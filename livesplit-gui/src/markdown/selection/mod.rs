@@ -182,8 +182,11 @@ impl Index {
     /// Move by one word under the platform's `policy`. A block edge is a stop
     /// of its own, like a line break in a field.
     pub fn step_word(&self, position: Position, backwards: bool, policy: Policy) -> Position {
-        // The analysis is needed only inside a block. An empty document has
-        // no block at all, and its only position is both edges.
+        // Clamped here as well as in `step_with`, so the analysis belongs to
+        // the block the offset is in. The analysis is needed only inside a
+        // block. An empty document has no block at all, and its only
+        // position is both edges.
+        let position = self.clamp(position);
         self.step_with(position, backwards, |_, offset| {
             let Some(words) = self.words(position.block) else {
                 return offset;

@@ -316,3 +316,26 @@ fn an_empty_document_has_no_words_to_move_or_select() {
     assert_eq!(index.word_selection_at(start, policy), start..start);
     assert_eq!(index.word_unit_at(start), start..start);
 }
+
+#[test]
+fn a_word_step_from_beyond_the_last_block_moves_from_its_clamped_position() {
+    let document = Document::parse("one two");
+    let index = Index::new(&document);
+    let policy = Policy {
+        skip_spaces_forward: true,
+        select_trailing_spaces: true,
+        extend_across_anchor: true,
+    };
+    let beyond = Position {
+        block: 1,
+        offset: 5,
+    };
+
+    for backwards in [false, true] {
+        assert_eq!(
+            index.step_word(beyond, backwards, policy),
+            index.step_word(index.clamp(beyond), backwards, policy),
+            "backwards: {backwards}"
+        );
+    }
+}
