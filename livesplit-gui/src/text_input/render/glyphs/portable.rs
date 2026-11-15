@@ -41,19 +41,33 @@ pub(crate) fn draw_text(
     }
 }
 
+/// Where `add_runs` puts the field's styled runs: a paragraph builder, or
+/// a recorder in tests, which check the styles the field actually emits.
+pub(crate) trait Runs {
+    /// Append `text` in `style`.
+    fn run(&mut self, style: &TextStyle, text: &str);
+}
+
+impl Runs for ParagraphBuilder {
+    fn run(&mut self, style: &TextStyle, text: &str) {
+        self.push_style(style);
+        self.add_text(text);
+        self.pop();
+    }
+}
+
 /// Add the field's text to the paragraph as runs: an active composition in
 /// its own style, or the selection in the matching foreground where the
 /// style asks for one. Returns where the composition and its cursor sit in
 /// the displayed text.
 pub(crate) fn add_runs(
-    builder: &mut ParagraphBuilder,
+    runs: &mut impl Runs,
     input: &TextInput,
     style: &TextInputStyle,
     props: TextInputProps<'_>,
     base_text_style: &TextStyle,
     display_text: &str,
 ) -> Composition {
-    let preedit_style = run_style(base_text_style, preedit_color(style));
     let selection = input.selection_range();
     let preedit_display_range = input.preedit().map(|preedit| {
         selection.start..(selection.start + preedit.text.len()).min(display_text.len())
@@ -65,29 +79,17 @@ pub(crate) fn add_runs(
             begin..end
         })
     });
+    let mut run = |style: &TextStyle, text: &str| {
+        runs.run(style, input.presentation_text(text).as_ref());
+    };
 
     if let Some(preedit) = input.preedit() {
-        builder.push_style(base_text_style);
-
-        builder.add_text(
-            input
-                .presentation_text(&input.text()[..selection.start])
-                .as_ref(),
+        run(base_text_style, &input.text()[..selection.start]);
+        run(
+            &run_style(base_text_style, preedit_color(style)),
+            &preedit.text,
         );
-
-        builder.pop();
-        builder.push_style(&preedit_style);
-        builder.add_text(input.presentation_text(&preedit.text).as_ref());
-        builder.pop();
-        builder.push_style(base_text_style);
-
-        builder.add_text(
-            input
-                .presentation_text(&input.text()[selection.end..])
-                .as_ref(),
-        );
-
-        builder.pop();
+        run(base_text_style, &input.text()[selection.end..]);
     } else if let Some(selected_color) = style
         .colors
         .selected_text
@@ -97,38 +99,14 @@ pub(crate) fn add_runs(
         // glyph metrics, hit testing and bidi order identical and adds no second
         // paragraph or per-frame readback. Presentation hides secret text just
         // as it does for the ordinary and IME paths.
-        builder.push_style(base_text_style);
-
-        builder.add_text(
-            input
-                .presentation_text(&display_text[..selection.start])
-                .as_ref(),
+        run(base_text_style, &display_text[..selection.start]);
+        run(
+            &run_style(base_text_style, selected_color),
+            &display_text[selection.clone()],
         );
-
-        builder.pop();
-        let selected_style = run_style(base_text_style, selected_color);
-        builder.push_style(&selected_style);
-
-        builder.add_text(
-            input
-                .presentation_text(&display_text[selection.clone()])
-                .as_ref(),
-        );
-
-        builder.pop();
-        builder.push_style(base_text_style);
-
-        builder.add_text(
-            input
-                .presentation_text(&display_text[selection.end..])
-                .as_ref(),
-        );
-
-        builder.pop();
+        run(base_text_style, &display_text[selection.end..]);
     } else {
-        builder.push_style(base_text_style);
-        builder.add_text(input.presentation_text(display_text).as_ref());
-        builder.pop();
+        run(base_text_style, display_text);
     }
 
     Composition {
@@ -149,7 +127,7 @@ fn preedit_color(style: &TextInputStyle) -> Color {
 
 /// A run of the field's text in `color`: the base style with only its color
 /// changed, so its font, features and locale (a secret's mask) stay the same.
-pub(crate) fn run_style(base_text_style: &TextStyle, color: Color) -> TextStyle {
+fn run_style(base_text_style: &TextStyle, color: Color) -> TextStyle {
     let mut text_style = base_text_style.clone();
     text_style.set_color(color);
     text_style

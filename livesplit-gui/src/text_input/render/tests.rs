@@ -371,30 +371,84 @@ fn secret_inputs_render_identically_without_breaking_unicode_hit_testing_or_undo
 #[test]
 fn every_run_of_a_masked_value_keeps_the_mask_locale() {
     use crate::{
-        graphics::Color,
+        graphics::text::TextStyle,
         text_input::{
             TextInput,
-            render::{glyphs::run_style, prepare::base_text_style},
+            render::{
+                glyphs::{Runs, add_runs},
+                prepare::base_text_style,
+            },
         },
     };
 
-    let style = Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX);
+    /// The locale of every non-empty run the field emits.
+    #[derive(Default)]
+    struct Locales(Vec<Option<String>>);
+
+    impl Runs for Locales {
+        fn run(&mut self, style: &TextStyle, text: &str) {
+            if !text.is_empty() {
+                self.0.push(style.locale().map(str::to_owned));
+            }
+        }
+    }
+
+    let mut style = Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX);
+    // High contrast draws the selection as a run of its own.
+    style.colors.selected_text = Some(Color::WHITE);
+    let props = TextInputProps {
+        label: "",
+        placeholder: "",
+        inline_preview: None,
+        trailing_text: "",
+        spin_buttons: None,
+        suggestion_button: false,
+        status: None,
+        trailing_button_width: 0.0,
+        outer_rect: Rect::from_wh(300.0, 50.0),
+        selection: SelectionAppearance::new(true, true),
+        focused: true,
+        caret_visible: false,
+    };
+    let locales = |input: &TextInput| {
+        let base = base_text_style(input, &style, Color::BLACK);
+        let mut locales = Locales::default();
+        add_runs(
+            &mut locales,
+            input,
+            &style,
+            props,
+            &base,
+            &input.display_text(),
+        );
+        locales.0
+    };
+    let mask = Some("en-US".to_owned());
 
     for multiline in [false, true] {
-        let mut input = TextInput::new("hunter2".into(), multiline);
-        let locale = |input: &TextInput| {
-            let base = base_text_style(input, &style, Color::WHITE);
-            // Composition and selection runs derive from the base style.
-            let run = run_style(&base, Color::BLACK);
-            assert_eq!(run.locale(), base.locale());
-            base.locale().map(str::to_owned)
-        };
+        let value = if multiline { "hunter\n2" } else { "hunter2" };
 
-        assert_eq!(locale(&input), None, "ordinary text follows the UI locale");
-        input.set_secret(true);
-        assert_eq!(locale(&input).as_deref(), Some("en-US"));
+        // A selection in the middle: before, selected and after.
+        let mut selected = TextInput::new(value.into(), multiline);
+        selected.set_selection(2, 5);
+        assert_eq!(locales(&selected), [None, None, None], "the UI locale");
+        selected.set_secret(true);
+        assert_eq!(
+            locales(&selected),
+            [mask.clone(), mask.clone(), mask.clone()]
+        );
         // Revealed text is the user's own again.
-        input.set_secret_visible(true);
-        assert_eq!(locale(&input), None);
+        selected.set_secret_visible(true);
+        assert_eq!(locales(&selected), [None, None, None]);
+
+        // A composition in the middle of a masked value.
+        let mut composing = TextInput::new(value.into(), multiline);
+        composing.set_secret(true);
+        composing.set_caret(3, false);
+        composing.set_preedit("x".into(), None);
+        assert_eq!(
+            locales(&composing),
+            [mask.clone(), mask.clone(), mask.clone()]
+        );
     }
 }
