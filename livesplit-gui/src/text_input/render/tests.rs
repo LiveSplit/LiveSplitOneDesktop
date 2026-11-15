@@ -491,3 +491,45 @@ fn every_run_of_a_masked_value_keeps_the_mask_locale() {
         );
     }
 }
+
+#[test]
+fn a_masked_multiline_value_wraps_into_lines_in_the_field() {
+    use crate::text_input::render::prepare::prepare;
+
+    // The locale test above records runs without laying them out. Prepare a
+    // narrow field with enough masked text to wrap: a multiline secret lays
+    // out over several lines at the field's width, a single-line one on one.
+    let style = Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX);
+    let props = TextInputProps {
+        label: "",
+        placeholder: "",
+        inline_preview: None,
+        trailing_text: "",
+        spin_buttons: None,
+        suggestion_button: false,
+        status: None,
+        trailing_button_width: 0.0,
+        outer_rect: Rect::from_wh(120.0, 200.0),
+        selection: SelectionAppearance::new(true, true),
+        focused: true,
+        caret_visible: false,
+    };
+    let fonts = FontContext::new(FontMgr::new());
+
+    for multiline in [false, true] {
+        let mut input =
+            TextInput::new(format!("{}\n{}", "x".repeat(60), "y".repeat(60)), multiline);
+        input.set_secret(true);
+        input.set_selection(3, 70);
+        let prepared = prepare(&fonts, &mut input, &style, props);
+        let lines = prepared.text.paragraph.line_number();
+
+        if multiline {
+            // More lines than the value's two: the mask, which hides the line
+            // break, wraps at the field's width.
+            assert!(lines > 2, "{lines}");
+        } else {
+            assert_eq!(lines, 1);
+        }
+    }
+}
