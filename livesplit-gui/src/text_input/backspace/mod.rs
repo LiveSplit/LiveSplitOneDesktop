@@ -14,10 +14,11 @@
 //! (`third_party/blink/renderer/core/editing/state_machines/`), the reference
 //! for how Backspace behaves in every browser text field, and the tests follow
 //! its cases. Copyright 2016 The Chromium Authors; used under Chromium's
-//! BSD-style license. Blink works on UTF-16 and repairs unpaired surrogates; a Rust
-//! string cannot contain those, so the port walks `char`s instead. Offsets are
-//! UTF-8 byte offsets on character boundaries. The module owns no text,
-//! selection or history.
+//! BSD-style license. The emoji predicates come from Blink's `character.cc`,
+//! copyright 2014 Google Inc. and used under its BSD-style license. Blink works on UTF-16 and repairs unpaired
+//! surrogates; a Rust string cannot contain those, so the port walks `char`s
+//! instead. Offsets are UTF-8 byte offsets on character boundaries. The
+//! module owns no text, selection or history.
 
 use icu_properties::{
     CodePointMapData, CodePointSetData,

@@ -1,7 +1,8 @@
 //! Backspace extents for single code points and the sequences that go whole,
 //! following the cases of Blink's `backspace_state_machine_test.cc` and its
 //! web platform tests. Each case lists the text before the caret (at its end)
-//! and what remains after one Backspace.
+//! and what remains after one Backspace. The adapted cases are copyright 2016
+//! The Chromium Authors and used under Chromium's BSD-style license.
 
 use crate::text_input::backspace::backspace_start;
 

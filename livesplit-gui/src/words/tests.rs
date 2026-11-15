@@ -1,6 +1,7 @@
 //! Word movement and selection over ICU4X's segmentation. Cases mirror
 //! Blink's `visible_units_word_test.cc` (with HTML whitespace collapsing
-//! applied by hand); `|` marks the caret.
+//! applied by hand); `|` marks the caret. The adapted cases are copyright 2017
+//! The Chromium Authors and used under Chromium's BSD-style license.
 
 use crate::words::{Policy, Words};
 
