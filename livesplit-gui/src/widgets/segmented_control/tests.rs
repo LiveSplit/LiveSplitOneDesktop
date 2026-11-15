@@ -432,3 +432,27 @@ fn narrow_controls_keep_labels_on_one_padded_line() {
         }
     }
 }
+
+#[test]
+fn a_new_text_locale_measures_the_labels_again() {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut widget = SegmentedControl::new_with_style(
+        SegmentedControlHandle::new(["Real", "Game"], 0),
+        style(Appearance::Dark, false),
+    );
+    Widget::<()>::layout(&mut widget, &fonts, bounds()).expect("the control lays out");
+    let measured = |widget: &SegmentedControl| {
+        widget
+            .segments
+            .fonts
+            .as_ref()
+            .is_some_and(|measured| measured.matches(&fonts))
+    };
+    assert!(measured(&widget));
+
+    // Unchanged labels, but fallback fonts may differ for another language.
+    fonts.set_locale("ja-JP");
+    assert!(!measured(&widget));
+    Widget::<()>::layout(&mut widget, &fonts, bounds()).expect("the control lays out");
+    assert!(measured(&widget));
+}

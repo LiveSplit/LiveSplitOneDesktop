@@ -14,7 +14,7 @@ pub use crate::style_model::{SegmentedControlColors, SegmentedControlStyle};
 use crate::{
     FontContext, GuiResult,
     drawing::{draw_round_rect_stroke, draw_vertical_gradient_rect, inset_rect},
-    graphics::{Canvas, Color, Paint, Point, RRect, Rect, paint},
+    graphics::{Canvas, Color, Paint, Point, RRect, Rect, paint, text::LayoutFonts},
     input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     widgets::{
         Event, Measure, Update, Widget,
@@ -101,13 +101,16 @@ impl SegmentedControlHandle {
 
 /// Segment geometry derived from the labels' measured widths. It is kept
 /// between frames so that hit testing and steady-state painting do not
-/// reshape every label; it is rebuilt when the labels or the style change, and
-/// redistributed when the control's width changes.
+/// reshape every label; it is rebuilt when the labels, the style or the font
+/// inputs change, and redistributed when the control's width changes.
 #[derive(Default)]
 struct SegmentLayout {
     /// The label revision `natural_widths` were measured for; `None` before
     /// the first measurement and after a style change.
     revision: Option<u64>,
+    /// The fonts and locale the widths were measured with: a new UI locale
+    /// can pick other fallback fonts for the same labels.
+    fonts: Option<LayoutFonts>,
     /// Each label's single-line width plus the padding on both of its sides.
     natural_widths: Vec<f32>,
     /// The control width `right_edges` divide; `None` until distributed.
@@ -151,13 +154,19 @@ impl SegmentedControl {
         self
     }
 
-    /// Measures the labels again if they or the style changed since the last
-    /// measurement. Only label and style changes shape text here; resizing
-    /// merely redistributes the cached widths.
+    /// Measures the labels again if they, the style or the font inputs
+    /// changed since the last measurement. Only those changes shape text
+    /// here; resizing merely redistributes the cached widths.
     fn measure_labels(&mut self, fonts: &FontContext) {
         let state = self.handle.0.borrow();
 
-        if self.segments.revision == Some(state.revision) {
+        if self.segments.revision == Some(state.revision)
+            && self
+                .segments
+                .fonts
+                .as_ref()
+                .is_some_and(|measured| measured.matches(fonts))
+        {
             return;
         }
 
@@ -182,6 +191,7 @@ impl SegmentedControl {
                     + style.padding_x * 2.0
             }));
         self.segments.revision = Some(state.revision);
+        self.segments.fonts = Some(LayoutFonts::new(fonts));
         self.segments.distributed_width = None;
     }
 

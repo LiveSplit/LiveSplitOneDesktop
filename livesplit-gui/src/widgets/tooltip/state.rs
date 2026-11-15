@@ -265,6 +265,14 @@ impl State {
             return;
         }
 
+        // An open popup keeps the size it was requested with. New fonts (such
+        // as another UI locale's fallback) or a new style can wrap the help
+        // differently, so close it, as for new text; hovering reopens it at
+        // the new size.
+        if self.measurement.is_some() {
+            self.close_tooltip();
+        }
+
         self.popup_size = geometry::measure(fonts, &self.text, &self.style);
         self.measurement = Some(Box::new((LayoutFonts::new(fonts), self.style.clone())));
     }
@@ -293,6 +301,27 @@ mod tests {
     // Logical-pixel bounds provide an interior pointer target without native layout.
     const TARGET_WIDTH: f32 = 40.0;
     const TARGET_HEIGHT: f32 = 20.0;
+
+    #[test]
+    fn new_font_inputs_close_a_visible_tooltip_for_remeasuring() {
+        let fonts = FontContext::new(FontMgr::new());
+        let queue = PopupCommandQueue::new();
+        let mut state = State::new("help", Appearance::Dark.tooltip_style(), &queue.producer());
+        state.measure(&fonts);
+        state.popup_visible = true;
+
+        // Unchanged inputs keep it open.
+        state.measure(&fonts);
+        assert!(state.popup_visible);
+
+        fonts.set_locale("ja-JP");
+        state.measure(&fonts);
+        assert!(
+            !state.popup_visible,
+            "the popup's requested size may be stale"
+        );
+        assert!(state.has_measured_text());
+    }
 
     #[test]
     fn scrolling_retargets_passive_hover_without_requiring_mouse_motion() {

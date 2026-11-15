@@ -454,8 +454,12 @@ impl ParagraphBuilder {
 }
 
 /// `style` laid out for `locale`, unless it names its own locale
-/// ([`TextStyle::set_locale`]). Building a paragraph copies each style anyway;
-/// the copy here happens once per style push, not per frame.
+/// ([`TextStyle::set_locale`]). This copies the style once per push, and
+/// fields and timer labels build their paragraphs while drawing, so it runs
+/// on every such frame. A copy costs about 40 ns against about 2 µs for
+/// building and laying out a short paragraph (Windows release build), and
+/// the native builder copies every pushed style itself as well; caching
+/// localized styles would need every style setter to invalidate them.
 fn with_locale(style: &sk_text::TextStyle, locale: &str) -> sk_text::TextStyle {
     let mut style = style.clone();
     if style.locale().is_empty() {
