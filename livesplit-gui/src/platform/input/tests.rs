@@ -453,6 +453,24 @@ fn navigation_keys_match_chromiums_bindings_exactly() {
         }
     }
 
+    // Every forward movement key can accept an inline completion: Right,
+    // End and Ctrl+Right/End/Down, as before Ctrl+Down moved by paragraph.
+    for policy in [windows::EDITING_POLICY, linux::EDITING_POLICY] {
+        for (key, modifiers) in [
+            (NamedKey::ArrowRight, M::empty()),
+            (NamedKey::End, M::empty()),
+            (NamedKey::ArrowRight, M::CONTROL),
+            (NamedKey::End, M::CONTROL),
+            (NamedKey::ArrowDown, M::CONTROL),
+        ] {
+            let command = editing::named(key, modifiers, policy).expect("a bound chord");
+            assert!(
+                crate::text_input::native::completion_movement(command).is_some(),
+                "{modifiers:?}+{key:?}"
+            );
+        }
+    }
+
     assert_eq!(
         control::edit_shortcut(Key::Character("y"), ModifiersState::CONTROL),
         Some(EditCommand::Redo)

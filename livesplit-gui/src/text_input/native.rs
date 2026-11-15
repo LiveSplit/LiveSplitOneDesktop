@@ -193,6 +193,7 @@ pub(crate) fn completion_movement(command: EditCommand) -> Option<Movement> {
             | Movement::DocumentEnd
             | Movement::ParagraphEnd
             | Movement::ParagraphForward
+            | Movement::ParagraphDown
     )
     .then_some(movement)
 }

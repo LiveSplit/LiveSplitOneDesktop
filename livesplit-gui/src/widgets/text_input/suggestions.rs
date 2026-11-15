@@ -723,6 +723,7 @@ mod tests {
                 (movement(Movement::DocumentEnd), choices[0]),
                 (movement(Movement::ParagraphEnd), choices[0]),
                 (movement(Movement::ParagraphForward), choices[0]),
+                (movement(Movement::ParagraphDown), choices[0]),
                 (EditCommand::NextField { backwards: false }, choices[0]),
             ] {
                 let (mut input, handle) = widget(prefix, choices);
