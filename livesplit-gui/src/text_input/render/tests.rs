@@ -24,6 +24,45 @@ fn selection_pixels(
 }
 
 #[test]
+fn selected_hanging_spaces_are_not_painted_past_the_field() {
+    // Far more spaces than fit hang past the first line's end. Selecting
+    // them must not paint outside the field, which has no horizontal clip.
+    let mut input = TextInput::new(format!("abcd{}efgh", " ".repeat(200)), true);
+    input.set_selection(0, 204);
+    let style = Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX);
+    let props = TextInputProps {
+        label: "",
+        placeholder: "",
+        inline_preview: None,
+        trailing_text: "",
+        spin_buttons: None,
+        suggestion_button: false,
+        status: None,
+        trailing_button_width: 0.0,
+        outer_rect: Rect::from_wh(300.0, 80.0),
+        selection: SelectionAppearance::new(true, true),
+        focused: true,
+        caret_visible: false,
+    };
+
+    // A canvas twice as wide as the field: nothing may land in its right half.
+    let fonts = FontContext::new(FontMgr::new());
+    let mut surface = surfaces::raster_n32_premul((600, 80)).unwrap();
+    surface.canvas().clear(Color::TRANSPARENT);
+    draw_text_input(surface.canvas(), &fonts, &mut input, &style, props);
+    let pixels = surface.peek_pixels().unwrap();
+    let bytes = pixels.bytes().unwrap();
+    let row = pixels.row_bytes();
+
+    for y in 0..80 {
+        for x in 300..600 {
+            let pixel = &bytes[y * row + x * 4..][..4];
+            assert_eq!(pixel, [0, 0, 0, 0], "painted at ({x}, {y})");
+        }
+    }
+}
+
+#[test]
 fn selection_distinguishes_owned_menus_inactive_windows_and_logical_blur() {
     for secret in [false, true] {
         let mut input = TextInput::new("Alpha beta".into(), false);

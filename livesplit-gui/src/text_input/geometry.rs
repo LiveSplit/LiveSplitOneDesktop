@@ -165,15 +165,24 @@ pub(crate) fn caret_rect_for_display(
 
     // Whitespace at a soft wrap hangs past the layout width rather than
     // wrapping, so a caret after it could stand outside the text box and be
-    // clipped. Like Blink (`LocalCaretRectForCaretPosition` clamps into the
-    // union of the line box and its container), keep the whole caret inside
-    // the layout width. Single-line fields lay out unbounded, so this never
-    // moves their caret.
-    let right_limit = (paragraph.max_width() - caret_width).max(0.0);
-    let shift = rect.left.min(right_limit).max(0.0) - rect.left;
+    // clipped. Keep the whole caret left of `text_right_limit`. Only the
+    // right edge is limited: every paragraph here is laid out left to right,
+    // where whitespace hangs on that side.
+    let right_limit = (text_right_limit(paragraph) - caret_width).max(0.0);
+    let shift = rect.left.min(right_limit) - rect.left;
     rect.left += shift;
     rect.right += shift;
     rect
+}
+
+/// The right edge a caret or a selection may reach in `paragraph`: its
+/// layout width, or its longest line's text where that overflows the width,
+/// as a glyph wider than a narrow box does. Neither counts whitespace hanging
+/// at a soft wrap, which both renderers lay out past the width. Blink keeps
+/// its caret within the union of the line box and the containing block in
+/// the same way (`LocalCaretRectForCaretPosition` in `caret_rect.cc`).
+pub(crate) fn text_right_limit(paragraph: &Paragraph) -> f32 {
+    paragraph.max_width().max(paragraph.longest_line())
 }
 
 /// The line of `paragraph` the caret at `caret` is on. With upstream
@@ -423,5 +432,32 @@ mod tests {
             "before b in the left-to-right run"
         );
         assert!(gimel.rect.left < b.rect.left);
+    }
+
+    #[test]
+    fn a_caret_beside_a_glyph_wider_than_the_box_stays_beside_it() {
+        // A box narrower than its only glyph: the glyph overflows, and the
+        // caret after it stands at its right edge, not back at the box.
+        let fonts = FontContext::new(FontMgr::new());
+        let mut text_style = TextStyle::new();
+        text_style.set_font_size(18.0);
+        let mut paragraph_style = ParagraphStyle::new();
+        paragraph_style.set_text_style(&text_style);
+        let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+        builder.add_text("W");
+        let mut paragraph = builder.build();
+        paragraph.layout(1.0);
+
+        let glyph =
+            paragraph.get_rects_for_range(0..1, RectHeightStyle::Tight, RectWidthStyle::Tight)[0]
+                .rect;
+        assert!(glyph.right > 2.0, "the glyph overflows");
+        let caret =
+            caret_rect_for_display(&paragraph, "W", CaretPosition::downstream(1), 10.0, 1.0);
+        // As in Blink, the whole caret stays within the line's extent.
+        assert!(
+            (caret.right - glyph.right).abs() < 0.5,
+            "{caret:?} {glyph:?}"
+        );
     }
 }

@@ -7,7 +7,7 @@ use crate::{
     },
     text_input::{
         SelectionAppearance, TextInput, TextInputProps, TextInputStyle,
-        geometry::{align_secret_editing_rect, offset_rect},
+        geometry::{align_secret_editing_rect, offset_rect, text_right_limit},
         render::{
             glyphs::Composition,
             prepare::{PreparedTextInput, TextPaint},
@@ -201,13 +201,22 @@ fn draw_selection(
     });
     // Without a composition the displayed text is the field's own text.
     let range = utf8_range_to_utf16(&prepared.text.display_text, input.selection_range());
+    // Selected whitespace hanging at a soft wrap would otherwise be painted
+    // past the field, which has no horizontal clip; the caret after it is
+    // kept within the same limit.
+    let right_limit = text_right_limit(&prepared.text.paragraph);
 
     for text_box in prepared.text.paragraph.get_rects_for_range(
         range,
         RectHeightStyle::Tight,
         RectWidthStyle::Tight,
     ) {
-        canvas.draw_rect(editing_rect(prepared, text_box.rect), &paint);
+        let mut rect = text_box.rect;
+        rect.right = rect.right.min(right_limit);
+
+        if rect.right > rect.left {
+            canvas.draw_rect(editing_rect(prepared, rect), &paint);
+        }
     }
 }
 
