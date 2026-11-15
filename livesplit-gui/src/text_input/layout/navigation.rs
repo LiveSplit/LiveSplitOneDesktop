@@ -36,28 +36,19 @@ impl TextInputLayout {
         }
     }
 
+    /// Move the caret to the line above (`direction` -1) or below (1), at the
+    /// preferred horizontal position.
+    ///
+    /// Up on the first line moves to the start of the text and Down on the
+    /// last line to its end, as in Chromium (`SelectionModifier`'s line
+    /// movement falls back to the editable content's start or end); a
+    /// single-line field has only that line. The preferred horizontal
+    /// position survives, so moving back returns to the column the sequence
+    /// started in. Returns whether the caret or selection changed: at the
+    /// start or end there is nothing to do.
     pub fn move_vertical(&self, input: &mut TextInput, direction: i32, extend: bool) -> bool {
-        if !input.is_multiline() {
-            return false;
-        }
-
         let display_text = input.display_text();
         let display_index = input.display_caret().unwrap_or(0);
-        let current_line = self.line_at(&display_text, display_index);
-        let Some(current_line) = current_line else {
-            return false;
-        };
-
-        let target_line = current_line as i32 + direction;
-
-        if target_line < 0 {
-            return false;
-        }
-
-        let Some(target_metrics) = self.paragraph.get_line_metrics_at(target_line as usize) else {
-            return false;
-        };
-
         let preferred_x = input.preferred_x().unwrap_or_else(|| {
             caret_rect_for_display(
                 &self.paragraph,
@@ -68,6 +59,22 @@ impl TextInputLayout {
             )
             .left
         });
+        let target_line = if input.is_multiline() {
+            self.line_at(&display_text, display_index)
+                .and_then(|line| line.checked_add_signed(direction as isize))
+                .and_then(|line| self.paragraph.get_line_metrics_at(line))
+        } else {
+            None
+        };
+
+        let Some(target_metrics) = target_line else {
+            let before = (input.anchor(), input.display_caret());
+            let edge = if direction < 0 { 0 } else { input.text().len() };
+            input.set_selection(if extend { input.anchor() } else { edge }, edge);
+            input.set_preferred_x(Some(preferred_x));
+            return before != (input.anchor(), input.display_caret());
+        };
+
         let line_top = target_metrics.baseline - target_metrics.ascent;
         let line_bottom = target_metrics.baseline + target_metrics.descent;
         let target_point = Point::new(preferred_x, ((line_top + line_bottom) * 0.5) as f32);

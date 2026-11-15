@@ -321,6 +321,89 @@ third"
     assert_eq!(field.input.selection_range(), 0..10);
 }
 
+#[track_caller]
+fn press(field: &mut TextInputField<()>, modifiers: ModifiersState, named: NamedKey) -> bool {
+    let layouts = [layout(&mut field.input)];
+    controller(modifiers).handle_keyboard_input(
+        slice::from_mut(field),
+        &layouts,
+        &key(Key::Named(named)),
+    )
+}
+
+#[test]
+fn up_and_down_past_the_first_and_last_lines_reach_the_texts_ends() {
+    let (none, shift) = (ModifiersState::empty(), ModifiersState::SHIFT);
+
+    // A single-line field has only one line.
+    let mut field = TextInputField::new((), "abcd".into(), false);
+    field.input.set_caret(2, false);
+    assert!(press(&mut field, none, NamedKey::ArrowUp));
+    assert_eq!(field.input.display_caret(), Some(0));
+    assert!(
+        !press(&mut field, none, NamedKey::ArrowUp),
+        "already at the start"
+    );
+    assert!(press(&mut field, none, NamedKey::ArrowDown));
+    assert_eq!(field.input.display_caret(), Some(4));
+    field.input.set_caret(2, false);
+    assert!(press(&mut field, shift, NamedKey::ArrowUp));
+    assert_eq!(
+        (field.input.anchor(), field.input.display_caret()),
+        (2, Some(0))
+    );
+
+    // The first and last lines of a multiline field.
+    let mut field = TextInputField::new(
+        (),
+        "first
+second
+third"
+            .into(),
+        true,
+    );
+    field.input.set_caret(2, false);
+    assert!(press(&mut field, none, NamedKey::ArrowUp));
+    assert_eq!(field.input.display_caret(), Some(0));
+    field.input.set_caret(15, false);
+    assert!(press(&mut field, none, NamedKey::ArrowDown));
+    assert_eq!(field.input.display_caret(), Some(18));
+}
+
+#[test]
+fn reaching_an_end_keeps_the_column_for_the_way_back() {
+    // From the long first line's sixth character, Up reaches the start;
+    // Down then returns to that column, which the short second line clamps
+    // to its end, rather than to the start's column.
+    let mut field = TextInputField::new(
+        (),
+        "abcdefgh
+ab
+abcdefgh"
+            .into(),
+        true,
+    );
+    field.input.set_caret(6, false);
+    assert!(press(
+        &mut field,
+        ModifiersState::empty(),
+        NamedKey::ArrowUp
+    ));
+    assert_eq!(field.input.display_caret(), Some(0));
+    assert!(press(
+        &mut field,
+        ModifiersState::empty(),
+        NamedKey::ArrowDown
+    ));
+    assert_eq!(field.input.display_caret(), Some(11));
+    assert!(press(
+        &mut field,
+        ModifiersState::empty(),
+        NamedKey::ArrowDown
+    ));
+    assert_eq!(field.input.display_caret(), Some(18));
+}
+
 #[test]
 fn visual_line_boundaries_without_a_layout_do_not_become_document_moves() {
     let mut field = TextInputField::new((), "first\nsecond\nthird".into(), true);
