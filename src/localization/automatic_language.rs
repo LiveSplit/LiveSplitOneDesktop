@@ -206,6 +206,21 @@ mod tests {
             (Some(ChineseTraditional), English, Some("zh-HK"), "zh-HK"),
             (Some(ChineseTraditional), English, Some("zh-CN"), "zh-Hant"),
             (Some(ChineseSimplified), English, Some("zh-TW"), "zh-Hans"),
+            // The script subtag decides over the region: Simplified Chinese
+            // for Hong Kong is Simplified, and keeps its region only then.
+            (
+                Some(ChineseSimplified),
+                English,
+                Some("zh-Hans-HK"),
+                "zh-Hans-HK",
+            ),
+            (
+                Some(ChineseTraditional),
+                English,
+                Some("zh-Hans-HK"),
+                "zh-Hant",
+            ),
+            (None, ChineseSimplified, Some("zh-Hans-HK"), "zh-Hans-HK"),
             (Some(English), English, Some("en-GB"), "en-GB"),
             (Some(English), English, Some("sv-SE"), "en"),
             (Some(Japanese), English, Some("en-US"), "ja"),
