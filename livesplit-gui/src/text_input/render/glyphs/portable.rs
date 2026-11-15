@@ -8,7 +8,6 @@ use crate::{
     text_input::{
         SelectionAppearance, TextInput, TextInputProps, TextInputStyle,
         geometry::{align_secret_editing_rect, offset_rect},
-        paragraph::make_text_style,
         render::{
             glyphs::Composition,
             prepare::{PreparedTextInput, TextPaint},
@@ -54,7 +53,7 @@ pub(crate) fn add_runs(
     base_text_style: &TextStyle,
     display_text: &str,
 ) -> Composition {
-    let preedit_style = make_preedit_style(style);
+    let preedit_style = run_style(base_text_style, preedit_color(style));
     let selection = input.selection_range();
     let preedit_display_range = input.preedit().map(|preedit| {
         selection.start..(selection.start + preedit.text.len()).min(display_text.len())
@@ -107,7 +106,7 @@ pub(crate) fn add_runs(
         );
 
         builder.pop();
-        let selected_style = make_text_style(style.text_font_size, selected_color, style);
+        let selected_style = run_style(base_text_style, selected_color);
         builder.push_style(&selected_style);
 
         builder.add_text(
@@ -140,16 +139,20 @@ pub(crate) fn add_runs(
 
 /// The composition's text style: the composition color, or the error color
 /// with the rest of a rejected value.
-fn make_preedit_style(style: &TextInputStyle) -> TextStyle {
-    make_text_style(
-        style.text_font_size,
-        if style.invalid {
-            style.colors.invalid_text
-        } else {
-            style.colors.preedit_text
-        },
-        style,
-    )
+fn preedit_color(style: &TextInputStyle) -> Color {
+    if style.invalid {
+        style.colors.invalid_text
+    } else {
+        style.colors.preedit_text
+    }
+}
+
+/// A run of the field's text in `color`: the base style with only its color
+/// changed, so its font, features and locale (a secret's mask) stay the same.
+pub(crate) fn run_style(base_text_style: &TextStyle, color: Color) -> TextStyle {
+    let mut text_style = base_text_style.clone();
+    text_style.set_color(color);
+    text_style
 }
 
 /// The caret, over everything else in the text area, while the focused field

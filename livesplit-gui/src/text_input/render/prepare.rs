@@ -9,8 +9,8 @@
 use crate::{
     FontContext, ImeCursorArea,
     graphics::{
-        Point, Rect,
-        text::{Paragraph, ParagraphBuilder, ParagraphStyle},
+        Color, Point, Rect,
+        text::{Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
     },
     input::ImeHint,
     text_input::{
@@ -365,6 +365,23 @@ fn prepare_adornments(
 /// the size the mask was designed with.
 const MASK_LOCALE: &str = "en-US";
 
+/// The style of the field's own text. Every other run of the field (the
+/// composition, a selection's foreground) derives from it and changes only
+/// its color, so a masked value is laid out for `MASK_LOCALE` throughout.
+pub(crate) fn base_text_style(
+    input: &TextInput,
+    style: &TextInputStyle,
+    color: Color,
+) -> TextStyle {
+    let mut text_style = make_text_style(style.text_font_size, color, style);
+
+    if input.is_secret_masked() {
+        text_style.set_locale(MASK_LOCALE);
+    }
+
+    text_style
+}
+
 fn shape_text(
     fonts: &FontContext,
     input: &TextInput,
@@ -379,10 +396,7 @@ fn shape_text(
         style.colors.text
     };
 
-    let mut base_text_style = make_text_style(style.text_font_size, text_color, style);
-    if input.is_secret_masked() {
-        base_text_style.set_locale(MASK_LOCALE);
-    }
+    let base_text_style = base_text_style(input, style, text_color);
     let inline_preview = (!input.is_multiline() && !input.is_secret())
         .then_some(props.inline_preview)
         .flatten()

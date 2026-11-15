@@ -665,7 +665,11 @@ impl Paragraph {
             // paragraph, whose ellipsis would not fit at all and would make
             // DirectWrite trim every character.
             let sign_format = match self.runs.last() {
-                Some(run) => text_format(&run.font, run.style.font_size, &self.fonts.locale)?,
+                Some(run) => text_format(
+                    &run.font,
+                    run.style.font_size,
+                    run.style.locale.as_deref().unwrap_or(&self.fonts.locale),
+                )?,
                 None => format.clone(),
             };
             // SAFETY: The layout and format are live.

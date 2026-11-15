@@ -17,6 +17,8 @@ mod native;
 pub(crate) use native::{add_runs, draw_caret, draw_text};
 #[cfg(not(native_text))]
 mod portable;
+#[cfg(all(test, not(native_text)))]
+pub(crate) use portable::run_style;
 #[cfg(not(native_text))]
 pub(crate) use portable::{add_runs, draw_caret, draw_text};
 

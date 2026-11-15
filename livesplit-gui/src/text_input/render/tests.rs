@@ -365,3 +365,36 @@ fn secret_inputs_render_identically_without_breaking_unicode_hit_testing_or_undo
     assert_eq!(input.text(), "é中🔒a");
     assert!(input.is_secret());
 }
+
+// Only the portable engine draws masks; macOS fields are native.
+#[cfg(not(native_text))]
+#[test]
+fn every_run_of_a_masked_value_keeps_the_mask_locale() {
+    use crate::{
+        graphics::Color,
+        text_input::{
+            TextInput,
+            render::{glyphs::run_style, prepare::base_text_style},
+        },
+    };
+
+    let style = Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX);
+
+    for multiline in [false, true] {
+        let mut input = TextInput::new("hunter2".into(), multiline);
+        let locale = |input: &TextInput| {
+            let base = base_text_style(input, &style, Color::WHITE);
+            // Composition and selection runs derive from the base style.
+            let run = run_style(&base, Color::BLACK);
+            assert_eq!(run.locale(), base.locale());
+            base.locale().map(str::to_owned)
+        };
+
+        assert_eq!(locale(&input), None, "ordinary text follows the UI locale");
+        input.set_secret(true);
+        assert_eq!(locale(&input).as_deref(), Some("en-US"));
+        // Revealed text is the user's own again.
+        input.set_secret_visible(true);
+        assert_eq!(locale(&input), None);
+    }
+}

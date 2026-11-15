@@ -691,6 +691,11 @@ impl TextStyle {
         self
     }
 
+    /// The locale this style names itself, if any.
+    pub fn locale(&self) -> Option<&str> {
+        self.locale.as_deref()
+    }
+
     /// Families in preference order; characters none of them covers fall back
     /// to other installed fonts.
     pub fn set_font_families(&mut self, families: &[impl AsRef<str>]) -> &mut Self {
