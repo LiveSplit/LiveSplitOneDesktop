@@ -12,7 +12,7 @@ use crate::{
         TextInput, TextInputLayout,
         geometry::caret_rect_for_display,
         layout::FALLBACK_CARET_LINE_FRACTION,
-        text::{character_at_hit, previous_grapheme_boundary, utf16_to_utf8},
+        text::{hit_offsets, previous_grapheme_boundary, utf16_to_utf8},
     },
 };
 
@@ -28,11 +28,11 @@ impl TextInputLayout {
         );
 
         let hit = self.paragraph.get_glyph_position_at_coordinate(local);
-        let display_index = utf16_to_utf8(&display_text, hit.position as usize);
+        let offsets = hit_offsets(&display_text, hit);
 
         TextInputHit {
-            text_index: input.display_to_text_index(display_index),
-            character: input.display_to_text_index(character_at_hit(&display_text, hit)),
+            text_index: input.display_to_text_index(offsets.caret),
+            character: input.display_to_text_index(offsets.character),
         }
     }
 
@@ -293,7 +293,7 @@ pub struct TextInputHit {
     /// Where a caret placed at the pointer goes.
     pub text_index: usize,
     /// Where the character under the pointer starts, which word selection
-    /// picks the word by (see `text::character_at_hit`).
+    /// picks the word by (see `text::hit_offsets`).
     pub character: usize,
 }
 

@@ -54,46 +54,74 @@ pub(crate) fn next_grapheme_boundary(text: &str, index: usize) -> usize {
 }
 
 pub(crate) fn utf16_to_utf8(text: &str, utf16_index: usize) -> usize {
-    if utf16_index == 0 {
-        return 0;
+    walk_to_utf16(text, (0, 0), utf16_index).0
+}
+
+/// Convert `utf16_index` to a UTF-8 offset, walking from `from`, a known pair
+/// of UTF-8 and UTF-16 offsets of the same character boundary at or before
+/// it, and return the boundary reached with its UTF-16 offset. An index inside
+/// a surrogate pair rounds down to the start of its character; one past the
+/// end clamps to the text's length.
+fn walk_to_utf16(text: &str, from: (usize, usize), utf16_index: usize) -> (usize, usize) {
+    let (utf8_start, mut utf16_count) = from;
+
+    if utf16_index <= utf16_count {
+        return from;
     }
 
-    let mut utf16_count = 0;
-
-    for (utf8_index, ch) in text.char_indices() {
+    for (index, ch) in text[utf8_start..].char_indices() {
+        let utf8_index = utf8_start + index;
         let next_utf16_count = utf16_count + ch.len_utf16();
 
         if utf16_index < next_utf16_count {
-            return utf8_index;
+            return (utf8_index, utf16_count);
         }
 
         if utf16_index == next_utf16_count {
-            return utf8_index + ch.len_utf8();
+            return (utf8_index + ch.len_utf8(), next_utf16_count);
         }
 
         utf16_count = next_utf16_count;
     }
 
-    text.len()
+    (text.len(), utf16_count)
 }
 
-/// Where the character under a hit starts in `text`, as a UTF-8 offset, or
-/// the text's length right of its end. An upstream hit lies past the middle
-/// of the character before the reported position, so that character is the
-/// one under the pointer.
+/// What a paragraph hit means in `text`, as UTF-8 offsets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct HitOffsets {
+    /// Where a caret placed at the hit goes.
+    pub caret: usize,
+    /// Where the character under the hit starts, or the text's length right
+    /// of its end. An upstream hit lies past the middle of the character
+    /// before the reported position, so that character is the one under the
+    /// pointer.
+    pub character: usize,
+}
+
+/// Convert a paragraph hit on `text`. The character's side is resolved in
+/// the paragraph's own UTF-16 units before converting: a renderer may report
+/// a position inside a surrogate pair (Skia does for some right-to-left
+/// runs), which the conversion rounds down to the start of that character.
+/// Stepping back after converting would then land one character too far, on
+/// the character before it.
 ///
-/// The side is resolved in the paragraph's own UTF-16 units before
-/// converting: a renderer may report a position inside a surrogate pair
-/// (Skia does for some right-to-left runs), which the conversion rounds down
-/// to the start of that character. Stepping back after converting would then
-/// land one character too far, on the character before it.
-pub(crate) fn character_at_hit(text: &str, hit: PositionWithAffinity) -> usize {
+/// Both offsets come from one walk over the text, since the character never
+/// starts after the caret: hit testing runs on every pointer move of a drag,
+/// and the walk is linear in the text before the hit.
+pub(crate) fn hit_offsets(text: &str, hit: PositionWithAffinity) -> HitOffsets {
     let position = usize::try_from(hit.position).unwrap_or(0);
-    let unit = match hit.affinity {
+    let character_unit = match hit.affinity {
         Affinity::Upstream => position.saturating_sub(1),
         Affinity::Downstream => position,
     };
-    utf16_to_utf8(text, unit)
+    let character = walk_to_utf16(text, (0, 0), character_unit);
+    let caret = walk_to_utf16(text, character, position);
+
+    HitOffsets {
+        caret: caret.0,
+        character: character.0,
+    }
 }
 
 pub(crate) fn utf8_to_utf16(text: &str, utf8_index: usize) -> usize {
@@ -258,7 +286,7 @@ pub(crate) fn inline_completion<T>(
 mod tests {
     use crate::{
         graphics::text::{Affinity, PositionWithAffinity},
-        text_input::text::character_at_hit,
+        text_input::text::{hit_offsets, utf16_to_utf8},
     };
 
     #[test]
@@ -266,7 +294,7 @@ mod tests {
         // Two supplementary Adlam letters (two UTF-16 units each) after "x ".
         let text = "x \u{1E900}\u{1E901}";
         let hit = |position, affinity| {
-            character_at_hit(text, PositionWithAffinity { position, affinity })
+            hit_offsets(text, PositionWithAffinity { position, affinity }).character
         };
 
         assert_eq!(hit(2, Affinity::Downstream), 2);
@@ -277,5 +305,30 @@ mod tests {
         assert_eq!(hit(6, Affinity::Upstream), 6);
         assert_eq!(hit(6, Affinity::Downstream), text.len());
         assert_eq!(hit(0, Affinity::Upstream), 0);
+    }
+
+    #[test]
+    fn one_walk_converts_the_caret_like_the_plain_conversion() {
+        for text in ["", "x \u{1E900}\u{1E901}", "a\u{E9}\u{1F600}b"] {
+            let units = text.encode_utf16().count();
+
+            for position in 0..=units + 1 {
+                for affinity in [Affinity::Upstream, Affinity::Downstream] {
+                    let offsets = hit_offsets(
+                        text,
+                        PositionWithAffinity {
+                            position: position as i32,
+                            affinity,
+                        },
+                    );
+                    assert_eq!(
+                        offsets.caret,
+                        utf16_to_utf8(text, position),
+                        "{text:?} {position} {affinity:?}"
+                    );
+                    assert!(offsets.character <= offsets.caret);
+                }
+            }
+        }
     }
 }

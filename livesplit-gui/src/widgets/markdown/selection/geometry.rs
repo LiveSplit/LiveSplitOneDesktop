@@ -5,7 +5,7 @@
 use crate::{
     graphics::{Point, Rect},
     markdown::selection::Position,
-    text_input::{caret_rect_for_display, character_at_hit, utf16_to_utf8},
+    text_input::{caret_rect_for_display, hit_offsets, utf16_to_utf8},
     widgets::markdown::{selection::State, shape::Shape},
 };
 use accesskit::NodeId;
@@ -26,7 +26,7 @@ impl State {
     }
 
     /// The caret position under `point`, and the position where the
-    /// character under it starts (see `text_input::character_at_hit`).
+    /// character under it starts (see `text_input::hit_offsets`).
     pub fn hit_with_character(&self, point: Point) -> Option<(Position, Position)> {
         // Final block bottoms are ordered, including equal-height cells in a
         // table row. Locate the nearest row in logarithmic time, then inspect
@@ -86,15 +86,15 @@ impl State {
         let hit = shape
             .paragraph
             .get_glyph_position_at_coordinate(Point::new(local.x, local.y));
-        let text = self.index.body(block);
+        let offsets = hit_offsets(self.index.body(block), hit);
         Some((
             Position {
                 block,
-                offset: utf16_to_utf8(text, hit.position as usize),
+                offset: offsets.caret,
             },
             Position {
                 block,
-                offset: character_at_hit(text, hit),
+                offset: offsets.character,
             },
         ))
     }

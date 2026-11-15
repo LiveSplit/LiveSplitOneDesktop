@@ -235,7 +235,7 @@ impl Words {
 
     /// The run of the character under a pointer, which starts at the byte
     /// offset `character` (or the text's end right of it; see
-    /// `text_input::text::character_at_hit`). A line break or the end of the
+    /// `text_input::text::hit_offsets`). A line break or the end of the
     /// text stands for the space right of a line's last character and means
     /// the run before it, as for Blink's paragraph ends
     /// (`SelectionAdjuster::ChooseWordSide`). An empty line has no such run.

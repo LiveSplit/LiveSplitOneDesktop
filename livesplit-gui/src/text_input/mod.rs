@@ -44,7 +44,7 @@ pub use paragraph::measure_text_input_height;
 pub use render::draw_text_input;
 pub use text::normalize_paste_text;
 pub(crate) use text::{
-    character_at_hit, graphemes, inline_completion, next_grapheme_boundary, order_suggestions,
+    graphemes, hit_offsets, inline_completion, next_grapheme_boundary, order_suggestions,
     previous_grapheme_boundary, utf8_to_utf16, utf16_to_utf8,
 };
 
