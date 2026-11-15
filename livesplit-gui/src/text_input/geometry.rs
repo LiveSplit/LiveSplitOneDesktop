@@ -12,7 +12,8 @@ use crate::{
     text_input::{
         TextInputSingleLineAlign,
         text::{
-            next_grapheme_boundary, previous_grapheme_boundary, utf8_range_to_utf16, utf16_to_utf8,
+            next_grapheme_boundary, previous_grapheme_boundary, utf8_range_to_utf16, utf8_to_utf16,
+            utf16_to_utf8,
         },
     },
 };
@@ -127,9 +128,13 @@ pub(crate) fn caret_rect_for_display(
 
         let previous = previous_grapheme_boundary(display_text, display_index);
 
+        // After a line break the caret starts the next line. A masked value
+        // shows a circle for the break, which ends no line.
         if &display_text[previous..display_index] == "\n"
-            && let Some(previous_line) = paragraph.get_line_number_at(previous)
-            && let Some(line_metrics) = paragraph.get_line_metrics_at(previous_line + 1)
+            && let Some(line) =
+                line_containing(paragraph, utf8_to_utf16(display_text, display_index))
+            && line_containing(paragraph, utf8_to_utf16(display_text, previous)) != Some(line)
+            && let Some(line_metrics) = paragraph.get_line_metrics_at(line)
         {
             return Some(Rect::from_xywh(
                 line_metrics.left as f32,
@@ -174,50 +179,53 @@ pub(crate) fn caret_rect_for_display(
 /// The line of `paragraph` the caret at `caret` is on. With upstream
 /// affinity, a caret at a soft wrap belongs to the earlier line, whose last
 /// character precedes it; after a line break it still starts the next line.
-/// A caret just beyond the final glyph, where the paragraph has no direct
-/// entry for that boundary, is on the preceding grapheme's line, unless that
-/// grapheme is a line break: then the caret is on the empty line the break
-/// opens, where `caret_rect_for_display` draws it.
+/// A caret at the end of the text is on the last line, which after a final
+/// line break is the empty line the break opens, where
+/// `caret_rect_for_display` draws it.
 pub(crate) fn line_at(
     paragraph: &Paragraph,
     display_text: &str,
     caret: CaretPosition,
 ) -> Option<usize> {
-    let index = caret.offset;
+    let mut index = caret.offset;
 
     if caret.affinity == Affinity::Upstream && index > 0 {
         let previous = previous_grapheme_boundary(display_text, index);
 
-        if &display_text[previous..index] != "\n"
-            && let Some(line) = paragraph.get_line_number_at(previous)
-        {
-            return Some(line);
+        if &display_text[previous..index] != "\n" {
+            index = previous;
         }
     }
 
-    paragraph.get_line_number_at(index).or_else(|| {
-        if index == 0 {
-            return paragraph
-                .get_line_metrics_at(0)
-                .map(|metrics| metrics.line_number);
-        }
+    line_containing(paragraph, utf8_to_utf16(display_text, index))
+}
 
-        let previous = previous_grapheme_boundary(display_text, index);
-        let line = paragraph.get_line_number_at(previous)?;
+/// The line containing the UTF-16 offset `utf16`: the first one ending
+/// after it, or the last line for the text's end, found in the retained
+/// line metrics in logarithmic time.
+///
+/// This uses UTF-16 offsets, like the rest of the caret geometry, rather
+/// than the paragraph's UTF-8 lookup: a masked value lays out one circle
+/// per UTF-16 unit of the value, so the paragraph's own UTF-8 offsets are
+/// not the value's, and only UTF-16 offsets agree between the two. Line
+/// ends rather than starts decide, because Skia reports the empty line
+/// after a final line break as starting at the break itself.
+fn line_containing(paragraph: &Paragraph, utf16: usize) -> Option<usize> {
+    let count = paragraph.line_number();
+    let mut low = 0;
+    let mut high = count;
 
-        // Both renderers lay out an empty last line after a final line
-        // break. Resolving the end to the break's own line instead put the
-        // caret one line above where it is drawn, so moving up skipped a
-        // line, and moving down from there returned to the same end forever.
-        if &display_text[previous..index]
-            == "
-" && line + 1 < paragraph.line_number()
-        {
-            Some(line + 1)
+    while low < high {
+        let middle = low + (high - low) / 2;
+
+        if paragraph.get_line_metrics_at(middle)?.end_including_newline <= utf16 {
+            low = middle + 1;
         } else {
-            Some(line)
+            high = middle;
         }
-    })
+    }
+
+    count.checked_sub(1).map(|last| low.min(last))
 }
 
 /// Which side of the whitespace at a soft wrap ends the line before it,

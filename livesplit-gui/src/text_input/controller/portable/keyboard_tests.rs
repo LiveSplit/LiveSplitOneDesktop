@@ -574,6 +574,42 @@ fn the_empty_line_after_a_final_line_break_is_a_line_of_its_own() {
 }
 
 #[test]
+fn a_masked_value_moves_by_the_lines_its_mask_wraps_into() {
+    let (none, control, shift) = (
+        ModifiersState::empty(),
+        ModifiersState::CONTROL,
+        ModifiersState::SHIFT,
+    );
+
+    for text in [
+        "x".repeat(200),
+        format!("{}\n{}", "x".repeat(100), "x".repeat(99)),
+    ] {
+        let mut field = TextInputField::new((), text.clone(), true);
+        field.input.set_secret(true);
+
+        // Down steps through the wrapped mask one line at a time.
+        field.input.set_caret(0, false);
+        assert!(press(&mut field, none, NamedKey::ArrowDown));
+        let first = field.input.display_caret().unwrap();
+        assert!(first > 0 && first < text.len(), "{first}");
+        assert!(press(&mut field, none, NamedKey::ArrowDown));
+        assert!(field.input.display_caret().unwrap() > first);
+
+        // The mask hides line breaks, so the whole value is one paragraph.
+        field.input.set_caret(0, false);
+        assert!(press(&mut field, control, NamedKey::ArrowDown));
+        assert_eq!(field.input.display_caret(), Some(text.len()));
+        field.input.set_caret(0, false);
+        assert!(press(&mut field, control | shift, NamedKey::ArrowDown));
+        assert_eq!(
+            (field.input.anchor(), field.input.display_caret()),
+            (0, Some(text.len()))
+        );
+    }
+}
+
+#[test]
 fn paging_from_a_selection_starts_at_its_edge_in_that_direction() {
     let mut field = TextInputField::new(
         (),
