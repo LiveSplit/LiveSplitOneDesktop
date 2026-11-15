@@ -437,6 +437,19 @@ fn the_end_of_a_wrapped_line_stays_on_it_for_the_next_vertical_move() {
 }
 
 #[test]
+fn a_line_wrapped_at_a_space_ends_before_it_in_read_only_text() {
+    use crate::text_input::Movement;
+
+    // Read-only text collapses the space a line wraps at, so the line ends
+    // at its last word, unlike an editable field.
+    let text = "abcd ".repeat(30);
+    let mut state = laid_out(text.trim_end());
+    let end = moved(&mut state, Position::default(), Movement::LineEnd);
+    assert!(end.offset > 0 && end.offset < text.len() - 1, "it wraps");
+    assert_eq!(&text[end.offset..end.offset + 1], " ", "before the space");
+}
+
+#[test]
 fn a_page_moves_whole_lines_within_seven_eighths_of_the_view() {
     use crate::{graphics::Rect, text_input::Movement};
 

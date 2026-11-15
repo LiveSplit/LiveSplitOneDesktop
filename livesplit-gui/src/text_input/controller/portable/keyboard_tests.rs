@@ -456,6 +456,59 @@ fn the_end_of_a_soft_wrapped_line_stays_on_that_line() {
 }
 
 #[test]
+fn a_line_wrapped_at_a_space_ends_after_it_as_a_click_past_it_does() {
+    use crate::graphics::{Point, text::Affinity};
+
+    // Words wrap at their spaces, which stay at the end of each line.
+    let text = "abcd ".repeat(30);
+    let mut field = TextInputField::new((), text.clone(), true);
+    let none = ModifiersState::empty();
+    field.input.set_caret(0, false);
+    let first_line = layout(&mut field.input).caret_rect(&field.input).unwrap();
+
+    // End stops after the space, still drawn on the first line, so typing
+    // there continues the next line's word as in Chromium's editors.
+    assert!(press(&mut field, none, NamedKey::End));
+    let end = field.input.display_caret().unwrap();
+    assert!(end > 0 && end < text.len(), "the value wraps");
+    assert_eq!(&text[end - 1..end], " ", "after the wrapping space");
+    assert_eq!(field.input.caret_affinity(), Affinity::Upstream);
+    let caret = layout(&mut field.input).caret_rect(&field.input).unwrap();
+    assert_eq!(caret.top, first_line.top);
+
+    // Home from there returns to this line's start, not the next line's.
+    assert!(press(&mut field, none, NamedKey::Home));
+    assert_eq!(field.input.display_caret(), Some(0));
+
+    // A click right of the line's end lands in the same place.
+    let layout = layout(&mut field.input);
+    let hit = layout.hit_test(
+        &field.input,
+        Point::new(first_line.left + 1000.0, first_line.center_y()),
+    );
+    assert_eq!((hit.text_index, hit.affinity), (end, Affinity::Upstream));
+}
+
+#[test]
+fn a_caret_after_hanging_spaces_stays_inside_the_field() {
+    use crate::graphics::text::Affinity;
+
+    // Far more spaces than fit hang past the first line's end instead of
+    // wrapping; the caret after them is kept inside the text box.
+    let text = format!("abcd{}efgh", " ".repeat(200));
+    let mut field = TextInputField::new((), text, true);
+    field.input.set_caret(0, false);
+    let start = layout(&mut field.input).caret_rect(&field.input).unwrap();
+    assert!(press(&mut field, ModifiersState::empty(), NamedKey::End));
+    assert_eq!(field.input.display_caret(), Some(204));
+    assert_eq!(field.input.caret_affinity(), Affinity::Upstream);
+    let layout = layout(&mut field.input);
+    let caret = layout.caret_rect(&field.input).unwrap();
+    assert_eq!(caret.top, start.top, "on the first line");
+    assert!(caret.right <= layout.text_bounds().right + 0.01);
+}
+
+#[test]
 fn paragraph_movement_crosses_all_lines_of_a_wrapped_paragraph() {
     let control = ModifiersState::CONTROL;
     let long = "x".repeat(200);

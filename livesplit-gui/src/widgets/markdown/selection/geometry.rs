@@ -5,7 +5,9 @@
 use crate::{
     graphics::{Point, Rect, text::Affinity},
     markdown::selection::Position,
-    text_input::{CaretPosition, caret_rect_for_display, hit_offsets, line_at, line_edge},
+    text_input::{
+        CaretPosition, WrapSpace, caret_rect_for_display, hit_offsets, line_at, line_edge,
+    },
     widgets::markdown::{selection::State, shape::Shape},
 };
 use accesskit::NodeId;
@@ -161,7 +163,9 @@ impl State {
     }
 
     /// The start or end of the visual line the caret at `position` is on
-    /// (see `text_input::line_edge`), with its affinity.
+    /// (see `text_input::line_edge`), with its affinity. The document is
+    /// read-only, so a soft-wrapped line ends before the whitespace it wraps
+    /// at, as in Blink's non-editable text.
     pub fn line_edge(
         &self,
         position: Position,
@@ -176,7 +180,8 @@ impl State {
                 offset: position.offset,
                 affinity,
             };
-            line_edge(paragraph, text, line_at(paragraph, text, caret)?, end)
+            let line = line_at(paragraph, text, caret)?;
+            line_edge(paragraph, text, line, end, WrapSpace::Collapsed)
         });
 
         edge.map_or((position, affinity), |edge| {

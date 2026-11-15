@@ -15,7 +15,7 @@ use crate::{
     platform::input,
     text_input::{
         TextInput, TextInputLayout,
-        geometry::{CaretPosition, caret_rect_for_display, line_at, line_edge},
+        geometry::{CaretPosition, WrapSpace, caret_rect_for_display, line_at, line_edge},
         layout::FALLBACK_CARET_LINE_FRACTION,
         text::{hit_offsets, utf16_to_utf8},
     },
@@ -340,7 +340,8 @@ impl TextInputLayout {
     }
 
     /// A line endpoint and the caret's affinity there (see
-    /// `geometry::line_edge`).
+    /// `geometry::line_edge`). Fields are edited, so a soft-wrapped line ends
+    /// after the whitespace it wraps at.
     fn line_boundary_position(
         &self,
         input: &TextInput,
@@ -352,7 +353,13 @@ impl TextInputLayout {
             affinity: input.caret_affinity(),
         };
         let line = line_at(&self.paragraph, &display_text, caret)?;
-        let edge = line_edge(&self.paragraph, &display_text, line, !to_start)?;
+        let edge = line_edge(
+            &self.paragraph,
+            &display_text,
+            line,
+            !to_start,
+            WrapSpace::Kept,
+        )?;
 
         Some((input.display_to_text_index(edge.offset), edge.affinity))
     }

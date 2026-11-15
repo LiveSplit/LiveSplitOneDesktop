@@ -156,7 +156,19 @@ pub(crate) fn caret_rect_for_display(
         Affinity::Downstream => before_next().or_else(after_previous),
         Affinity::Upstream => after_previous().or_else(before_next),
     };
-    rect.unwrap_or_else(|| Rect::from_xywh(0.0, 0.0, caret_width, fallback_height))
+    let mut rect = rect.unwrap_or_else(|| Rect::from_xywh(0.0, 0.0, caret_width, fallback_height));
+
+    // Whitespace at a soft wrap hangs past the layout width rather than
+    // wrapping, so a caret after it could stand outside the text box and be
+    // clipped. Like Blink (`LocalCaretRectForCaretPosition` clamps into the
+    // union of the line box and its container), keep the whole caret inside
+    // the layout width. Single-line fields lay out unbounded, so this never
+    // moves their caret.
+    let right_limit = (paragraph.max_width() - caret_width).max(0.0);
+    let shift = rect.left.min(right_limit).max(0.0) - rect.left;
+    rect.left += shift;
+    rect.right += shift;
+    rect
 }
 
 /// The line of `paragraph` the caret at `caret` is on. With upstream
@@ -192,15 +204,33 @@ pub(crate) fn line_at(
     })
 }
 
+/// Which side of the whitespace at a soft wrap ends the line before it,
+/// Blink's distinction between text that needs its trailing space
+/// (`ComputedStyle::NeedsTrailingSpace`) and text that collapses it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WrapSpace {
+    /// Editable text keeps the whitespace a line wraps at: the line ends
+    /// after it, where typing continues the next line's first word, and the
+    /// caret there is drawn at the end of this line (`AdjustForSoftLineWrap`
+    /// in Blink's `visible_units_line.cc`). A click past the line's end lands
+    /// in the same place.
+    Kept,
+    /// Read-only text collapses that whitespace: the line ends at its last
+    /// visible character, before the whitespace.
+    Collapsed,
+}
+
 /// The caret at the start or end of `line`, Blink's logical line boundary.
-/// A line ending in a hard break ends before the break; a soft-wrapped line
-/// ends before its trailing whitespace, and where it has none it ends where
-/// the next line starts, so the caret is upstream to stay on this line.
+/// A line ending in a hard break ends before the break. A soft-wrapped line
+/// with whitespace at its wrap ends on the side `wrap_space` gives; where it
+/// ends exactly where the next line starts, the caret is upstream to stay
+/// on this line.
 pub(crate) fn line_edge(
     paragraph: &Paragraph,
     display_text: &str,
     line: usize,
     end: bool,
+    wrap_space: WrapSpace,
 ) -> Option<CaretPosition> {
     let metrics = paragraph.get_line_metrics_at(line)?;
 
@@ -208,7 +238,9 @@ pub(crate) fn line_edge(
         (metrics.start_index, Affinity::Downstream)
     } else if metrics.hard_break {
         (metrics.end_index, Affinity::Downstream)
-    } else if metrics.end_excluding_whitespaces == metrics.end_index {
+    } else if metrics.end_excluding_whitespaces == metrics.end_index
+        || wrap_space == WrapSpace::Kept
+    {
         (metrics.end_index, Affinity::Upstream)
     } else {
         (metrics.end_excluding_whitespaces, Affinity::Downstream)
