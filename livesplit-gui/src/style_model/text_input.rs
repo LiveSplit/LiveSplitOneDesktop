@@ -167,6 +167,10 @@ mod tests {
             TextInputSingleLineAlign::End
         );
         assert_eq!(
+            TextInputContent::CompactNumber.alignment(),
+            TextInputSingleLineAlign::Center
+        );
+        assert_eq!(
             TextInputContent::Text.alignment(),
             TextInputSingleLineAlign::Start
         );

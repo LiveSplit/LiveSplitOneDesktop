@@ -276,7 +276,10 @@ pub(crate) fn color_picker_text_input_style(
 
 #[cfg(test)]
 mod style_tests {
-    use crate::{popup_runtime::color_picker::inputs::*, theme::CaretWidth};
+    use crate::{
+        popup_runtime::color_picker::inputs::*, text_input::TextInputSingleLineAlign,
+        theme::CaretWidth,
+    };
 
     #[test]
     fn channel_fields_follow_live_caret_width_without_changing_their_chrome() {
@@ -294,5 +297,14 @@ mod style_tests {
                 assert_eq!(wide.colors.text, normal.colors.text);
             }
         }
+    }
+
+    #[test]
+    fn channel_fields_center_compact_numbers_under_their_labels() {
+        let appearance = Appearance::Dark;
+        let style =
+            color_picker_text_input_style(&appearance.color_picker_style(), false, appearance);
+        assert_eq!(style.content, TextInputContent::CompactNumber);
+        assert_eq!(style.content.alignment(), TextInputSingleLineAlign::Center);
     }
 }

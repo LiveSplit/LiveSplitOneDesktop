@@ -29,7 +29,10 @@ use livesplit_gui::{
     FontContext, PopupCommandQueue, WindowPresentation,
     accesskit::{Role, TreeUpdate},
     graphics::{Color, text::FontMgr},
-    text_input::{TextInput as TextInputModel, TextInputCaret, TextInputStyle},
+    text_input::{
+        NumberSpacing, TextInput as TextInputModel, TextInputCaret, TextInputSingleLineAlign,
+        TextInputStyle,
+    },
     theme::{Appearance, LiveAppearance},
     widgets::{Row, Slot, TextInput, TextInputChrome, TextInputHandle, Widget},
 };
@@ -212,6 +215,38 @@ fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_input
         paint_slot(&independent.shell.editor_panel, &fonts),
         independent_pixels
     );
+}
+
+#[test]
+fn names_start_at_the_leading_edge_and_times_line_up_with_tabular_digits() {
+    use NumberSpacing::{Proportional, Tabular};
+    use SegmentCellKind::*;
+    use TextInputSingleLineAlign::{End, Start};
+
+    for (label, kind) in [
+        ("group name", GroupName),
+        ("name", Name),
+        ("split time", SplitTime),
+        ("segment time", SegmentTime),
+        ("best segment time", BestSegmentTime),
+        ("first comparison", ComparisonTime(0)),
+        ("later comparison", ComparisonTime(3)),
+    ] {
+        // Stated per kind rather than derived from `SegmentCellKind::content`,
+        // which the other appearance tests go through, so a kind classified
+        // as the wrong content fails here. The match is exhaustive, so a new
+        // kind has to state its expectation.
+        let expected = match kind {
+            GroupName | Name => (Start, Proportional),
+            SplitTime | SegmentTime | BestSegmentTime | ComparisonTime(_) => (End, Tabular),
+        };
+        let style = segment_cell_input_style(kind.content(), Appearance::Dark);
+        assert_eq!(
+            (style.content.alignment(), style.content.number_spacing()),
+            expected,
+            "{label}"
+        );
+    }
 }
 
 fn reference_style(kind: SegmentCellKind, captured: Appearance) -> TextInputStyle {
