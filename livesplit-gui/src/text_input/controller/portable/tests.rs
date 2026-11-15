@@ -574,22 +574,36 @@ fn the_focused_field_shares_its_excerpt_and_applies_surrounding_deletions() {
     // Unchanged fields reuse the excerpt instead of copying text per frame.
     assert!(Rc::ptr_eq(&first, &excerpt(&controller, &field)));
 
+    // The input method's view of the text is unknown: nothing is deleted.
+    assert!(!controller.handle_ime_event(
+        slice::from_mut(&mut field),
+        Ime::DeleteSurrounding {
+            before_bytes: 4,
+            after_bytes: 0,
+            surrounding: None,
+        },
+    ));
+    assert_eq!(field.input.text(), "alpha beta");
+
     assert!(controller.handle_ime_event(
         slice::from_mut(&mut field),
         Ime::DeleteSurrounding {
             before_bytes: 4,
             after_bytes: 0,
+            surrounding: Some((*first).clone()),
         },
     ));
     assert_eq!(field.input.text(), "alpha ");
     assert_eq!(excerpt(&controller, &field).text(), "alpha ");
 
     // A request beyond the text is dropped whole.
+    let current = (*excerpt(&controller, &field)).clone();
     assert!(!controller.handle_ime_event(
         slice::from_mut(&mut field),
         Ime::DeleteSurrounding {
             before_bytes: 100,
             after_bytes: 0,
+            surrounding: Some(current),
         },
     ));
     assert_eq!(field.input.text(), "alpha ");

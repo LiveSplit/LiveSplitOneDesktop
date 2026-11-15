@@ -17,12 +17,17 @@ pub enum Ime {
     /// Insert finished text at the caret, replacing any composition.
     Commit(String),
     /// Delete text around the caret or selection, in UTF-8 bytes, leaving the
-    /// composition itself in place. The counts refer to the surrounding text the
-    /// field last shared ([`ImeSurrounding`]), measured from the selection's
-    /// edges; the selection goes as well.
+    /// composition itself in place. The counts are measured from the edges of
+    /// the selection in `surrounding`, the excerpt the input method computed
+    /// the request against, which the field may have changed since; the
+    /// selection goes as well.
     DeleteSurrounding {
         before_bytes: usize,
         after_bytes: usize,
+        /// The input method's view of the field's excerpt: the one last sent
+        /// to it, followed by its own edits since. None when the backend does
+        /// not know it.
+        surrounding: Option<ImeSurrounding>,
     },
     /// The input method became inactive; any composition is gone.
     Disabled,
@@ -103,6 +108,16 @@ impl ImeSurrounding {
             cursor: cursor - window.start,
             anchor: anchor - window.start,
         }
+    }
+
+    /// An excerpt as a backend received it, or None if a position is not a
+    /// character boundary within the text.
+    pub fn new(text: String, cursor: usize, anchor: usize) -> Option<Self> {
+        (text.is_char_boundary(cursor) && text.is_char_boundary(anchor)).then_some(Self {
+            text,
+            cursor,
+            anchor,
+        })
     }
 
     pub fn text(&self) -> &str {

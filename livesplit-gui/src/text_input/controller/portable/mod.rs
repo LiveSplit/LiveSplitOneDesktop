@@ -316,13 +316,17 @@ impl TextInputController {
                 field.clear_preedit();
                 true
             }
-            // Only Wayland sends these, relative to the excerpt the field
-            // shared. A request that cannot apply exactly is dropped whole:
-            // deleting an approximation would corrupt text.
+            // Only Wayland sends these, relative to the excerpt the input
+            // method knew. A request that cannot apply exactly is dropped
+            // whole: deleting an approximation would corrupt text.
             Ime::DeleteSurrounding {
                 before_bytes,
                 after_bytes,
-            } => match field.delete_surrounding(before_bytes, after_bytes) {
+                surrounding,
+            } => match surrounding
+                .ok_or("the input method's view of the text is unknown")
+                .and_then(|seen| field.delete_surrounding(before_bytes, after_bytes, &seen))
+            {
                 Ok(changed) => changed,
                 Err(reason) => {
                     diagnostics::report(format_args!(

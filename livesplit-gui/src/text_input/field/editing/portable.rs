@@ -334,24 +334,65 @@ impl TextInput {
         ImeSurrounding::around_selection(&text, selection.start, selection.start)
     }
 
-    /// Delete `before` bytes before and `after` bytes after the selection,
-    /// and the selection, as the input method asks (`Ime::DeleteSurrounding`),
-    /// in one undo step. The composition stays: the protocol counts from its
-    /// edges, and the input method replaces it afterwards. This is Chromium's
-    /// `ExtendSelectionAndDelete`, which its Wayland input method uses.
+    /// Delete `before` bytes before and `after` bytes after the selection in
+    /// `seen`, the excerpt the input method computed the request against, as
+    /// it asks (`Ime::DeleteSurrounding`), in one undo step. The composition
+    /// stays: the protocol counts from its edges, and the input method
+    /// replaces it afterwards.
     ///
-    /// Returns whether text changed, or why the request cannot apply: it must
-    /// stay within the value and end on character boundaries, and a secret
-    /// never shared its text, so a request cannot refer to it.
+    /// The caret may have moved since the input method saw the excerpt, so
+    /// the counts are not applied around the current selection. As in
+    /// Chromium's Wayland input method (`DeleteSurroundingTextInRange`), the
+    /// request becomes a range of the excerpt, which must still cover the
+    /// current selection; it then deletes that range and the selection
+    /// (Chromium's `ExtendSelectionAndDelete`). Sharing "abcdef" with the
+    /// caret at the end and moving it to "abcd|ef" before a request for two
+    /// bytes before the caret arrives deletes "ef", the text the input method
+    /// meant. Unlike Chromium, which takes the excerpt's offsets on trust,
+    /// the excerpt must also be the field's current one: offsets into text
+    /// that changed since point at other characters.
+    ///
+    /// Returns whether text changed, or why the request cannot apply: the
+    /// excerpt must be current, the range must stay within it, cover the
+    /// selection and end on character boundaries, and a secret never shared
+    /// its text, so a request cannot refer to it.
     pub(crate) fn delete_surrounding(
         &mut self,
         before: usize,
         after: usize,
+        seen: &ImeSurrounding,
     ) -> Result<bool, &'static str> {
         if self.is_secret() {
             return Err("the field shares no surrounding text");
         }
 
+        let current = self.ime_surrounding();
+
+        if seen.text() != current.text() {
+            return Err("the text changed since the input method saw it");
+        }
+
+        let edges = |excerpt: &ImeSurrounding| {
+            (
+                excerpt.cursor().min(excerpt.anchor()),
+                excerpt.cursor().max(excerpt.anchor()),
+            )
+        };
+        let (seen_start, seen_end) = edges(seen);
+        let (current_start, current_end) = edges(&current);
+        let start = seen_start
+            .checked_sub(before)
+            .ok_or("the range leaves the text")?;
+        let end = seen_end
+            .checked_add(after)
+            .filter(|&end| end <= seen.text().len())
+            .ok_or("the range leaves the text")?;
+
+        if start > current_start || end < current_end {
+            return Err("the range no longer covers the selection");
+        }
+
+        let (before, after) = (current_start - start, end - current_end);
         let selection = self.selection_range();
         let range = selection
             .start
@@ -675,7 +716,7 @@ mod tests {
     //! Pure whole-value edit history; input routing and layout are tested above
     //! this model. Each instance owns its value, caret, selection and history.
 
-    use crate::{platform::words::POLICY, text_input::TextInput};
+    use crate::{input::ImeSurrounding, platform::words::POLICY, text_input::TextInput};
 
     #[test]
     fn a_composition_excludes_the_selection_it_replaces_from_the_excerpt() {
@@ -708,6 +749,51 @@ mod tests {
         assert_eq!(replacement.ime_surrounding().text(), "xyz");
     }
 
+    /// A deletion computed against the field's current excerpt, as when the
+    /// input method is up to date.
+    fn delete_around_current(
+        input: &mut TextInput,
+        before: usize,
+        after: usize,
+    ) -> Result<bool, &'static str> {
+        let seen = input.ime_surrounding();
+        input.delete_surrounding(before, after, &seen)
+    }
+
+    #[test]
+    fn a_late_deletion_removes_what_the_input_method_saw() {
+        let shared = |text: &str, caret| ImeSurrounding::new(text.into(), caret, caret).unwrap();
+
+        // The input method saw "abcdef" with the caret at the end; the caret
+        // has moved to "abcd|ef" since. Its request still means "ef".
+        let mut input = TextInput::new("abcdef".into(), false);
+        input.set_caret(4, false);
+        assert_eq!(
+            input.delete_surrounding(2, 0, &shared("abcdef", 6)),
+            Ok(true)
+        );
+        assert_eq!((input.text(), input.selection_range()), ("abcd", 4..4));
+
+        // A range that no longer covers the caret is dropped.
+        let mut input = TextInput::new("abcdef".into(), false);
+        input.set_caret(1, false);
+        assert!(
+            input
+                .delete_surrounding(2, 0, &shared("abcdef", 6))
+                .is_err()
+        );
+        assert_eq!(input.text(), "abcdef");
+
+        // So is a request against text that changed since.
+        let mut input = TextInput::new("abcdef".into(), false);
+        assert!(
+            input
+                .delete_surrounding(2, 0, &shared("abcdeX", 6))
+                .is_err()
+        );
+        assert_eq!(input.text(), "abcdef");
+    }
+
     #[test]
     fn secrets_share_no_surrounding_text_even_while_revealed() {
         let mut input = TextInput::new("hunter2".into(), false);
@@ -717,7 +803,8 @@ mod tests {
         for visible in [false, true] {
             input.set_secret_visible(visible);
             assert_eq!(input.ime_surrounding(), Default::default());
-            assert!(input.delete_surrounding(1, 0).is_err());
+            let seen = ImeSurrounding::new("hunter2".into(), 7, 7).unwrap();
+            assert!(input.delete_surrounding(1, 0, &seen).is_err());
             assert_eq!(input.text(), "hunter2");
         }
     }
@@ -727,7 +814,7 @@ mod tests {
         let mut input = TextInput::new("alpha beta gamma".into(), false);
         input.set_selection(6, 10);
         // "a " before "beta", "beta" itself and " ga" after it.
-        assert_eq!(input.delete_surrounding(2, 3), Ok(true));
+        assert_eq!(delete_around_current(&mut input, 2, 3), Ok(true));
         assert_eq!(input.text(), "alphmma");
         assert_eq!(input.selection_range(), 4..4);
         assert!(input.undo());
@@ -736,22 +823,28 @@ mod tests {
 
         // Nothing around a caret deletes nothing; around a selection, the
         // selection still goes, as in Chromium.
-        assert_eq!(input.delete_surrounding(0, 0), Ok(true));
+        assert_eq!(delete_around_current(&mut input, 0, 0), Ok(true));
         assert_eq!(input.text(), "alpha  gamma");
-        assert_eq!(input.delete_surrounding(0, 0), Ok(false));
+        assert_eq!(delete_around_current(&mut input, 0, 0), Ok(false));
     }
 
     #[test]
     fn surrounding_deletion_rejects_ranges_it_cannot_apply_exactly() {
         let mut input = TextInput::new("aé".into(), false);
-        assert!(input.delete_surrounding(4, 0).is_err(), "before the text");
-        assert!(input.delete_surrounding(0, 1).is_err(), "after the text");
         assert!(
-            input.delete_surrounding(1, 0).is_err(),
+            delete_around_current(&mut input, 4, 0).is_err(),
+            "before the text"
+        );
+        assert!(
+            delete_around_current(&mut input, 0, 1).is_err(),
+            "after the text"
+        );
+        assert!(
+            delete_around_current(&mut input, 1, 0).is_err(),
             "inside a character"
         );
         assert_eq!(input.text(), "aé");
-        assert_eq!(input.delete_surrounding(2, 0), Ok(true));
+        assert_eq!(delete_around_current(&mut input, 2, 0), Ok(true));
         assert_eq!(input.text(), "a");
     }
 
@@ -759,7 +852,7 @@ mod tests {
     fn surrounding_deletion_keeps_the_composition() {
         let mut input = TextInput::new("abc".into(), false);
         input.set_preedit("か".into(), None);
-        assert_eq!(input.delete_surrounding(1, 0), Ok(true));
+        assert_eq!(delete_around_current(&mut input, 1, 0), Ok(true));
         assert_eq!(input.text(), "ab");
         assert!(input.has_active_preedit());
     }

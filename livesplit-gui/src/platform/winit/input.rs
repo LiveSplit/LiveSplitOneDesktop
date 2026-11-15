@@ -115,9 +115,15 @@ pub(crate) fn ime(event: event::Ime) -> Ime {
         event::Ime::DeleteSurrounding {
             before_bytes,
             after_bytes,
+            surrounding_text,
         } => Ime::DeleteSurrounding {
             before_bytes,
             after_bytes,
+            // winit validated the positions, so the conversion keeps them.
+            surrounding: surrounding_text.and_then(|surrounding| {
+                let (cursor, anchor) = (surrounding.cursor(), surrounding.anchor());
+                ImeSurrounding::new(surrounding.into_text(), cursor, anchor)
+            }),
         },
         event::Ime::Disabled => Ime::Disabled,
     }

@@ -74,7 +74,7 @@ raw-window-handle = "0.6.2"
 # `dpi` lives in the winit repository. It must come from exactly the same
 # source as winit's own dependency, or its sizes and positions become distinct
 # types; keep this revision identical to the `winit` revision below.
-dpi = { git = "https://github.com/CryZe/winit", rev = "10a1fdb98328fff8155827b01bae2f03beaabade" }
+dpi = { git = "https://github.com/CryZe/winit", rev = "082b28f99e5f9f5a3a17cf7531053d3d4d86c89e" }
 # Upstream master (including the Wayland stale-update fix) plus Windows
 # owned-window decoration / multi-monitor popup placement fixes, the X11
 # focus-event fix, owning Wayland popup ancestry through event-loop shutdown,
@@ -89,9 +89,11 @@ dpi = { git = "https://github.com/CryZe/winit", rev = "10a1fdb98328fff8155827b01
 # lists can preserve owner focus. Windows retains the requested IME caret area
 # through native activation, avoiding stale candidate-window placement. AppKit
 # windows that are not key show the selected cursor instead of a stale one.
+# Wayland holds back input-method state until the input method has caught up
+# and reports the text it computed a surrounding-text deletion against.
 # These fixes are not all upstream; pin the published integration so popup and
 # text-input semantics cannot drift.
-winit = { git = "https://github.com/CryZe/winit", rev = "10a1fdb98328fff8155827b01bae2f03beaabade" }
+winit = { git = "https://github.com/CryZe/winit", rev = "082b28f99e5f9f5a3a17cf7531053d3d4d86c89e" }
 
 # The emoji and combining-class properties Backspace needs to keep emoji
 # sequences whole while removing single marks (`text_input::backspace`). Only
