@@ -163,3 +163,87 @@ fn caret_page_commands_reveal_the_new_position_and_keep_the_selection_anchor() {
         }
     }
 }
+
+/// Windows and Linux deliver the Page keys as raw key presses, not as
+/// interpreted commands; macOS fields interpret them natively instead.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn raw_page_keys_reveal_the_caret_like_page_commands() {
+    use crate::input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey};
+
+    let key = |named| {
+        let logical_key = Key::Named(named);
+        KeyEvent {
+            physical_key: PhysicalKey::Unidentified,
+            key_without_modifiers: logical_key.clone(),
+            logical_key,
+            text: None,
+            location: KeyLocation::Standard,
+            state: ElementState::Pressed,
+            repeat: false,
+            text_with_all_modifiers: None,
+        }
+    };
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_xywh(7.0, 11.0, WIDTH as f32 - 20.0, HEIGHT as f32 - 20.0);
+    let queue = PopupCommandQueue::new();
+
+    for kind in [Kind::Viewport, Kind::Panel, Kind::Table] {
+        let model = TextInputHandle::new(Chrome, vec![LINE; ROWS].join("\n"), true);
+        let mut input = TextInput::with_controller(
+            model.clone(),
+            &queue.producer(),
+            controller_without_clipboard(),
+        );
+        assert!(Widget::<()>::focus_first(&mut input));
+        let start = 3 * (LINE.len() + 1) + COLUMN.len();
+        model.with_field_mut(|field| field.input.set_caret(start, false));
+        let mut style = Appearance::Dark.panel_style();
+        style.viewport_padding = 0.0;
+        style.content_padding = Insets::default();
+
+        let mut widget: Box<dyn Widget<()>> = match kind {
+            Kind::Viewport => Box::new(ScrollViewport::new(style, input)),
+            Kind::Panel => Box::new(ScrollPanel::new(style, input)),
+            Kind::Table => Box::new(TableViewport::new(
+                style,
+                0.0,
+                Spacer::new(HEADER_HEIGHT),
+                input,
+                || TableViewportColors {
+                    fill: Color::TRANSPARENT,
+                    border: Color::TRANSPARENT,
+                },
+            )),
+        };
+
+        // Each frame publishes the visible area through the containers, as
+        // the window does, which a raw key press relies on.
+        let window = Rect::from_wh(WIDTH as f32, HEIGHT as f32);
+        let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT)).unwrap();
+        paint(&mut *widget, &mut surface, &fonts, bounds);
+        widget.set_viewport(window);
+
+        // A few pages down the tall field: the caret moves a page at a time,
+        // never to the field's end, and stays in view.
+        for _ in 0..3 {
+            let event = key(NamedKey::PageDown);
+            let update = widget.handle_event(Event::KeyboardInput(&event));
+            assert!(update.needs_redraw, "{kind:?}");
+            assert!(update.scroll_request.is_none(), "{kind:?}");
+            paint(&mut *widget, &mut surface, &fonts, bounds);
+            widget.set_viewport(window);
+            let area = widget.ime_cursor_area().unwrap();
+            assert!(area.position.y >= bounds.top, "{kind:?}");
+            assert!(area.position.y + area.size.1 <= bounds.bottom, "{kind:?}");
+        }
+
+        model.with_field_mut(|field| {
+            let caret = field.input.display_caret().unwrap();
+            assert!(
+                caret > start && caret < field.input.text().len(),
+                "{kind:?}"
+            );
+        });
+    }
+}

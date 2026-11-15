@@ -141,42 +141,7 @@ impl<T: TextInputChrome> TextInput<T> {
                         Update::none()
                     }
                 } else {
-                    let page = matches!(
-                        command,
-                        EditCommand::Move {
-                            movement: Movement::PageUp | Movement::PageDown,
-                            ..
-                        }
-                    );
-
-                    let before = if page {
-                        self.model
-                            .with_field_mut(|field| self.layouts.first()?.caret_rect(&field.input))
-                    } else {
-                        None
-                    };
-                    let changed = self.handle_field_edit(command, repeat, viewport, kill_buffer);
-                    let mut update = Update::redraw_if(changed);
-
-                    if changed && page {
-                        update.scroll_request = self.model.with_field_mut(|field| {
-                            let layout = self.layouts.first()?;
-                            let rect = layout.caret_rect(&field.input)?;
-                            // Match the actual shaped-line movement, including
-                            // short lines and endpoint clamping, rather than
-                            // accumulating a fractional line on every page.
-                            let delta =
-                                if field.input.is_multiline() && !field.input.is_secret_masked() {
-                                    rect.top - before?.top
-                                } else {
-                                    0.0
-                                };
-
-                            Some(ScrollRequest::ByAndReveal { delta, rect })
-                        });
-                    }
-
-                    update
+                    self.handle_edit(command, repeat, viewport, kill_buffer)
                 }
             }
             Event::Ime(event) => {
@@ -251,6 +216,54 @@ impl<T: TextInputChrome> TextInput<T> {
         ControlFlow::Continue(self.interpret_press(state, button, click_settings))
     }
 
+    /// An editing command for the focused field. Page movement also asks the
+    /// nearest viewport to keep the caret where it was in view, scrolling by
+    /// the distance the caret moved; `viewport` is the visible area pages are
+    /// measured in.
+    fn handle_edit<Message>(
+        &mut self,
+        command: EditCommand,
+        repeat: bool,
+        viewport: Option<Rect>,
+        kill_buffer: &KillBuffer,
+    ) -> Update<Message> {
+        let page = matches!(
+            command,
+            EditCommand::Move {
+                movement: Movement::PageUp | Movement::PageDown,
+                ..
+            }
+        );
+
+        let before = if page {
+            self.model
+                .with_field_mut(|field| self.layouts.first()?.caret_rect(&field.input))
+        } else {
+            None
+        };
+        let changed = self.handle_field_edit(command, repeat, viewport, kill_buffer);
+        let mut update = Update::redraw_if(changed);
+
+        if changed && page {
+            update.scroll_request = self.model.with_field_mut(|field| {
+                let layout = self.layouts.first()?;
+                let rect = layout.caret_rect(&field.input)?;
+                // Match the actual shaped-line movement, including
+                // short lines and endpoint clamping, rather than
+                // accumulating a fractional line on every page.
+                let delta = if field.input.is_multiline() && !field.input.is_secret_masked() {
+                    rect.top - before?.top
+                } else {
+                    0.0
+                };
+
+                Some(ScrollRequest::ByAndReveal { delta, rect })
+            });
+        }
+
+        update
+    }
+
     fn handle_field_key_input<Message>(
         &mut self,
         event: &KeyEvent,
@@ -259,6 +272,25 @@ impl<T: TextInputChrome> TextInput<T> {
             if self.handle_suggestion_command(command) || self.accept_suggestion_navigation(command)
             {
                 return ControlFlow::Break(Update::redraw());
+            }
+
+            // Windows and Linux deliver the Page keys as raw key presses rather
+            // than interpreted commands. They need what the command path has:
+            // the visible area to measure a page in, which the containers
+            // publish with every frame (`set_viewport`), and the request that
+            // keeps the caret in view. Page movement uses no kill buffer.
+            if let EditCommand::Move {
+                movement: Movement::PageUp | Movement::PageDown,
+                ..
+            } = command
+            {
+                let viewport = self.viewport;
+                return ControlFlow::Break(self.handle_edit(
+                    command,
+                    event.repeat,
+                    viewport,
+                    &KillBuffer::default(),
+                ));
             }
 
             if command == EditCommand::Cancel
