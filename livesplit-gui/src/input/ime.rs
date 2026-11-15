@@ -76,35 +76,66 @@ impl ImeSurrounding {
     /// native fields (macOS) are the input method's client themselves.
     #[cfg(any(not(native_text), test))]
     pub(crate) fn around_selection(text: &str, anchor: usize, cursor: usize) -> Self {
+        Self::around_selection_without(text, 0..0, anchor, cursor)
+    }
+
+    /// Like [`Self::around_selection`], for `text` without the bytes in
+    /// `gap` (character boundaries), such as the selection a composition
+    /// replaces. `anchor` and `cursor` are offsets into the text without the
+    /// gap. Only the excerpt is copied, so a long value costs no more than a
+    /// short one.
+    #[cfg(any(not(native_text), test))]
+    pub(crate) fn around_selection_without(
+        text: &str,
+        gap: std::ops::Range<usize>,
+        anchor: usize,
+        cursor: usize,
+    ) -> Self {
         let (start, end) = (anchor.min(cursor), anchor.max(cursor));
 
         if end - start > Self::MAX_BYTES {
             return Self::default();
         }
 
-        let window = if text.len() <= Self::MAX_BYTES {
-            0..text.len()
+        // Offsets without the gap map to the text by skipping the gap.
+        let len = text.len() - gap.len();
+        let is_boundary = |offset: usize| {
+            text.is_char_boundary(if offset <= gap.start {
+                offset
+            } else {
+                offset + gap.len()
+            })
+        };
+        let window = if len <= Self::MAX_BYTES {
+            0..len
         } else {
             let center = start + (end - start) / 2;
             let half = Self::MAX_BYTES / 2;
-            let first = center
-                .saturating_sub(half)
-                .min(text.len() - Self::MAX_BYTES);
+            let first = center.saturating_sub(half).min(len - Self::MAX_BYTES);
             // Shrink inwards to character boundaries, which keeps the window
             // within the limit and the selection inside it.
             let mut window_start = first;
-            while !text.is_char_boundary(window_start) {
+            while !is_boundary(window_start) {
                 window_start += 1;
             }
             let mut window_end = first + Self::MAX_BYTES;
-            while !text.is_char_boundary(window_end) {
+            while !is_boundary(window_end) {
                 window_end -= 1;
             }
             window_start..window_end
         };
 
+        let mut excerpt = String::with_capacity(window.len());
+        if window.start < gap.start {
+            excerpt.push_str(&text[window.start..window.end.min(gap.start)]);
+        }
+        if window.end > gap.start {
+            let after = window.start.max(gap.start) + gap.len()..window.end + gap.len();
+            excerpt.push_str(&text[after]);
+        }
+
         Self {
-            text: text[window.clone()].to_owned(),
+            text: excerpt,
             cursor: cursor - window.start,
             anchor: anchor - window.start,
         }
@@ -164,6 +195,35 @@ mod tests {
         assert_eq!(at_start.cursor(), 0);
         let at_end = ImeSurrounding::around_selection(&text, text.len(), text.len());
         assert_eq!(at_end.cursor(), at_end.text().len());
+    }
+
+    #[test]
+    fn an_excerpt_without_a_gap_matches_one_of_the_text_without_it() {
+        // Short and long values, with the gap before, around and after the
+        // window, and multi-byte characters at its edges.
+        let long = format!(
+            "{}{}{}",
+            "\u{E9}".repeat(3000),
+            "gap",
+            "\u{E9}".repeat(3000)
+        );
+        for (text, gap) in [
+            ("abcdef".to_owned(), 2..4),
+            (long.clone(), 6000..6003),
+            (long.clone(), 0..2),
+            (long.clone(), 12001..12003),
+        ] {
+            let mut without = text.clone();
+            without.replace_range(gap.clone(), "");
+
+            for caret in [0, gap.start, without.len()] {
+                assert_eq!(
+                    ImeSurrounding::around_selection_without(&text, gap.clone(), caret, caret),
+                    ImeSurrounding::around_selection(&without, caret, caret),
+                    "gap {gap:?} caret {caret}"
+                );
+            }
+        }
     }
 
     #[test]

@@ -325,13 +325,14 @@ impl TextInput {
         // A composition replaces the selection, and the excerpt excludes the
         // composition (text-input-v3's surrounding text), so the selected
         // text is not part of it either: the caret sits where the selection
-        // began. Building the composed text allocates only when the value or
-        // the composition changed.
+        // began.
         let selection = self.selection_range();
-        let mut text = String::with_capacity(self.text.len() - selection.len());
-        text.push_str(&self.text[..selection.start]);
-        text.push_str(&self.text[selection.end..]);
-        ImeSurrounding::around_selection(&text, selection.start, selection.start)
+        ImeSurrounding::around_selection_without(
+            &self.text,
+            selection.clone(),
+            selection.start,
+            selection.start,
+        )
     }
 
     /// Delete `before` bytes before and `after` bytes after the selection in

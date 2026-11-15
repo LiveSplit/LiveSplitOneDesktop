@@ -63,8 +63,6 @@ impl Engine {
         }
     }
 
-    /// The excerpt of `input`, the focused field at index `field`, that the
-    /// input method may read (see `TextInput::ime_surrounding`).
     /// The excerpt of the focused field that the input method may read
     /// (see `TextInput::ime_surrounding`).
     pub(crate) fn ime_surrounding(&self, input: &TextInput) -> Option<Rc<ImeSurrounding>> {
