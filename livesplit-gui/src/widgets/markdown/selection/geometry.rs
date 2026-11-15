@@ -195,41 +195,49 @@ impl State {
         })
     }
 
-    /// The caret one visual line above or below the caret at `position`, at
-    /// the horizontal window coordinate `x`. Past a block's first or last
-    /// line it continues in the horizontally nearest block of the previous or
-    /// next row of blocks, so that a table column is kept; None before the
-    /// document's first line or after its last.
-    pub fn line_step(
-        &self,
-        position: Position,
-        affinity: Affinity,
-        x: f32,
-        down: bool,
-    ) -> Option<(Position, Affinity)> {
+    /// The visual line the caret at `position` is on.
+    fn line_of(&self, position: Position, affinity: Affinity) -> Option<Line> {
         let layout = self.layouts.get(position.block)?.borrow();
         let paragraph = &layout.shape.as_ref()?.paragraph;
-        let text = self.index.body(position.block);
         let caret = CaretPosition {
             offset: position.offset,
             affinity,
         };
-        let line = line_at(paragraph, text, caret)?;
+        let line = line_at(paragraph, self.index.body(position.block), caret)?;
+        Some(Line {
+            block: position.block,
+            line,
+        })
+    }
+
+    /// The visual line below (or above) `line`. Past a block's last (or
+    /// first) line it continues in the block of the next (or previous) row
+    /// of blocks horizontally nearest to the window coordinate `x`, so that
+    /// a table column is kept; None after the document's last line or
+    /// before its first.
+    ///
+    /// Each step moves to a later (or earlier) line of the same block or to
+    /// another row, so repeating it always ends.
+    fn adjacent_line(&self, line: Line, x: f32, down: bool) -> Option<Line> {
+        let layout = self.layouts.get(line.block)?.borrow();
+        let count = layout.shape.as_ref()?.paragraph.line_number();
         let within = if down {
-            line.checked_add(1)
-                .filter(|&line| line < paragraph.line_number())
+            line.line.checked_add(1).filter(|&next| next < count)
         } else {
-            line.checked_sub(1)
+            line.line.checked_sub(1)
         };
 
-        if let Some(line) = within {
-            return self.line_hit(position.block, line, x);
+        if let Some(within) = within {
+            return Some(Line {
+                line: within,
+                ..line
+            });
         }
 
         let top = layout.rect.top;
         drop(layout);
 
-        let row = self.adjacent_row(position.block, top, down)?;
+        let row = self.adjacent_row(line.block, top, down)?;
         let block = self.nearest_in_row(row, x)?;
         let line = if down {
             0
@@ -242,7 +250,34 @@ impl State {
                 .line_number()
                 .checked_sub(1)?
         };
-        self.line_hit(block, line, x)
+        Some(Line { block, line })
+    }
+
+    /// The vertical window coordinate of `line`'s center, from its retained
+    /// metrics.
+    fn line_center(&self, line: Line) -> Option<f32> {
+        let layout = self.layouts.get(line.block)?.borrow();
+        let metrics = layout
+            .shape
+            .as_ref()?
+            .paragraph
+            .get_line_metrics_at(line.line)?;
+        let center = metrics.baseline + (metrics.descent - metrics.ascent) * 0.5;
+        Some(layout.origin.y + center as f32)
+    }
+
+    /// The caret one visual line above or below the caret at `position`, at
+    /// the horizontal window coordinate `x` (see `adjacent_line`); None
+    /// before the document's first line or after its last.
+    pub fn line_step(
+        &self,
+        position: Position,
+        affinity: Affinity,
+        x: f32,
+        down: bool,
+    ) -> Option<(Position, Affinity)> {
+        let line = self.line_of(position, affinity)?;
+        self.line_hit(self.adjacent_line(line, x, down)?, x)
     }
 
     /// The first block of the row of blocks below (or above) the row of
@@ -271,20 +306,20 @@ impl State {
         }
     }
 
-    /// The caret on `line` of `block` at the horizontal window coordinate
-    /// `x`, from the line's retained metrics rather than a guessed height.
-    fn line_hit(&self, block: usize, line: usize, x: f32) -> Option<(Position, Affinity)> {
-        let layout = self.layouts.get(block)?.borrow();
+    /// The caret on `line` at the horizontal window coordinate `x`, from the
+    /// line's retained metrics rather than a guessed height.
+    fn line_hit(&self, line: Line, x: f32) -> Option<(Position, Affinity)> {
+        let layout = self.layouts.get(line.block)?.borrow();
         let paragraph = &layout.shape.as_ref()?.paragraph;
-        let metrics = paragraph.get_line_metrics_at(line)?;
+        let metrics = paragraph.get_line_metrics_at(line.line)?;
         let center = metrics.baseline + (metrics.descent - metrics.ascent) * 0.5;
         let hit = paragraph
             .get_glyph_position_at_coordinate(Point::new(x - layout.origin.x, center as f32));
-        let offsets = hit_offsets(self.index.body(block), hit);
+        let offsets = hit_offsets(self.index.body(line.block), hit);
 
         Some((
             Position {
-                block,
+                block: line.block,
                 offset: offsets.caret,
             },
             hit.affinity,
@@ -292,9 +327,14 @@ impl State {
     }
 
     /// The caret a page above or below, as Chromium's page movement finds it
-    /// (`SelectionModifier::ModifyWithPageGranularity`): line by line at `x`
-    /// while the line stays within `distance` of the start, but at least one
-    /// line. None before the first line or after the last.
+    /// (`SelectionModifier::ModifyWithPageGranularity`): line by line while
+    /// the line stays within `distance` of the start, but at least one line,
+    /// then at `x` on the line reached. None before the first line or after
+    /// the last.
+    ///
+    /// The walk compares retained line metrics and hit tests only the line
+    /// it ends on, so a page through long wrapped text costs one step per
+    /// line rather than a text conversion per line.
     pub fn page_step(
         &self,
         position: Position,
@@ -303,13 +343,12 @@ impl State {
         down: bool,
         distance: f32,
     ) -> Option<(Position, Affinity)> {
-        let start = self.caret_with(position, affinity)?.center_y();
-        let mut current = (position, affinity);
+        let mut current = self.line_of(position, affinity)?;
+        let start = self.line_center(current)?;
         let mut reached = None;
 
-        // Every step reaches another line, so the document bounds the loop.
-        while let Some(next) = self.line_step(current.0, current.1, x, down) {
-            let y = self.caret_with(next.0, next.1)?.center_y();
+        while let Some(next) = self.adjacent_line(current, x, down) {
+            let y = self.line_center(next)?;
             let travelled = if down { y - start } else { start - y };
 
             if travelled > distance && reached.is_some() {
@@ -324,12 +363,13 @@ impl State {
             }
         }
 
-        reached
+        self.line_hit(reached?, x)
     }
 
-    /// Chromium's paragraph movement (Ctrl+Up/Down): line by line at `x`
-    /// until the caret leaves the block, a Markdown paragraph. None before
-    /// the first line or after the last.
+    /// Chromium's paragraph movement (Ctrl+Up/Down): line by line until the
+    /// caret leaves the block, a Markdown paragraph, then at `x` on the
+    /// first line reached outside it. None before the first line or after
+    /// the last. Like `page_step`, it hit tests only that line.
     pub fn paragraph_step(
         &self,
         position: Position,
@@ -337,17 +377,21 @@ impl State {
         x: f32,
         down: bool,
     ) -> Option<(Position, Affinity)> {
-        let mut current = (position, affinity);
+        let mut current = self.line_of(position, affinity)?;
 
-        // Every step reaches another line, so the document bounds the loop.
         loop {
-            let next = self.line_step(current.0, current.1, x, down)?;
+            current = self.adjacent_line(current, x, down)?;
 
-            if next.0.block != position.block {
-                return Some(next);
+            if current.block != position.block {
+                return self.line_hit(current, x);
             }
-
-            current = next;
         }
     }
+}
+
+/// A visual line of the document: a block and one of its laid-out lines.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Line {
+    block: usize,
+    line: usize,
 }

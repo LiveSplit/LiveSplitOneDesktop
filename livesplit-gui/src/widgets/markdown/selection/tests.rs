@@ -477,6 +477,42 @@ fn moving_down_leaves_a_code_block_ending_in_a_line_break() {
 }
 
 #[test]
+fn paragraph_movement_lands_where_line_steps_through_the_block_would() {
+    use crate::text_input::Movement;
+
+    // A paragraph wrapped over many lines: Ctrl+Down walks its lines without
+    // placing the caret on each and lands where Down repeated until leaving
+    // the paragraph would, in the next one at the same column.
+    let source = format!("{}\n\n{}", "word ".repeat(400), "after ".repeat(20));
+    let mut state = laid_out(&source);
+    let start = Position {
+        block: 0,
+        offset: 2,
+    };
+
+    // One run of Down keeps the first column, as one Ctrl+Down does.
+    let mut content = Column::<()>::new();
+    state.select(start, start);
+    loop {
+        state.command(
+            &mut content,
+            EditCommand::Move {
+                movement: Movement::Down,
+                extend: false,
+            },
+        );
+
+        if state.view.selection.get().focus.block != 0 {
+            break;
+        }
+    }
+
+    let by_lines = state.view.selection.get().focus;
+    assert_eq!(by_lines.block, 1);
+    assert_eq!(moved(&mut state, start, Movement::ParagraphDown), by_lines);
+}
+
+#[test]
 fn a_page_moves_whole_lines_within_seven_eighths_of_the_view() {
     use crate::{graphics::Rect, text_input::Movement};
 
