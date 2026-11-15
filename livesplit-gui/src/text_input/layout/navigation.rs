@@ -17,7 +17,7 @@ use crate::{
         TextInput, TextInputLayout,
         geometry::{CaretPosition, WrapSpace, caret_rect_for_display, line_at, line_edge},
         layout::FALLBACK_CARET_LINE_FRACTION,
-        text::{hit_offsets, utf16_to_utf8},
+        text::{hit_offsets, utf8_range_to_utf16, utf16_to_utf8},
     },
 };
 
@@ -105,6 +105,12 @@ impl TextInputLayout {
     /// paragraph's last line, and in the first or last paragraph the caret
     /// reaches the text's start or end. Returns whether the caret or
     /// selection changed.
+    ///
+    /// The walk compares the retained line metrics with the paragraph's
+    /// bounds and hit tests only the line it ends on, so passing a long
+    /// wrapped paragraph costs a step per line, not a text conversion per
+    /// line. A masked value hides its line breaks, so like paging it moves
+    /// to the value's start or end; so does a single-line field.
     pub(crate) fn move_paragraph(
         &self,
         input: &mut TextInput,
@@ -112,21 +118,54 @@ impl TextInputLayout {
         extend: bool,
     ) -> bool {
         let before = (input.anchor(), input.display_caret());
-        let paragraph =
-            |input: &TextInput| input.paragraph_at(input.display_caret().unwrap_or(0)).start;
-        let start = paragraph(input);
-        let direction = if backwards { -1 } else { 1 };
+        let display_text = input.display_text();
+        let caret = CaretPosition {
+            offset: input.display_caret().unwrap_or(0),
+            affinity: input.caret_affinity(),
+        };
+        let preferred_x = input.preferred_x().unwrap_or_else(|| {
+            caret_rect_for_display(
+                &self.paragraph,
+                &display_text,
+                caret,
+                self.line_height * FALLBACK_CARET_LINE_FRACTION,
+                self.caret_width,
+            )
+            .left
+        });
 
-        // Each step moves the caret by a line or stops: the lines are finite.
-        loop {
-            let caret = input.display_caret();
+        let target = if input.is_multiline() && !input.is_secret_masked() {
+            let paragraph = input.paragraph_at(caret.offset);
+            let bounds = utf8_range_to_utf16(&display_text, paragraph);
 
-            if !self.move_vertical(input, direction, extend)
-                || input.display_caret() == caret
-                || paragraph(input) != start
-            {
-                break;
-            }
+            // Lines move away from the caret's, so the walk ends at the text's
+            // first or last line at the latest.
+            line_at(&self.paragraph, &display_text, caret).and_then(|mut line| {
+                loop {
+                    line = if backwards {
+                        line.checked_sub(1)?
+                    } else {
+                        line.checked_add(1)?
+                    };
+                    let metrics = self.paragraph.get_line_metrics_at(line)?;
+
+                    if metrics.start_index < bounds.start || metrics.start_index > bounds.end {
+                        break Some(metrics);
+                    }
+                }
+            })
+        } else {
+            None
+        };
+
+        if let Some(metrics) = target {
+            let center = Self::line_center(&metrics);
+            let point = Point::new(preferred_x, center as f32);
+            self.place_vertical_caret(input, &display_text, point, extend);
+        } else {
+            let edge = if backwards { 0 } else { input.text().len() };
+            input.set_selection(if extend { input.anchor() } else { edge }, edge);
+            input.set_preferred_x(Some(preferred_x));
         }
 
         before != (input.anchor(), input.display_caret())
