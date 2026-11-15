@@ -276,10 +276,14 @@ impl TextInputController {
             return self.apply_edit_command(fields, layouts, command);
         }
 
-        if let Key::Named(named) = event.logical_key.as_ref()
-            && self.handle_named_key(fields, layouts, named)
-        {
-            return true;
+        if let Key::Named(named) = event.logical_key.as_ref() {
+            let handled = self.handle_named_key(fields, layouts, named);
+
+            // Backspace and Delete never type. A chord without a binding does
+            // nothing, even if the layout attaches printable text to it.
+            if handled || matches!(named, NamedKey::Backspace | NamedKey::Delete) {
+                return handled;
+            }
         }
 
         if platform::input::text_input_allowed(self.modifiers)

@@ -107,6 +107,12 @@ bitflags::bitflags! {
         /// Either logo key: Command on macOS, the Windows key on Windows and
         /// Super on Linux.
         const META = 1 << 3;
+        /// AltGr, the right Alt key on layouts that type characters with it.
+        /// Windows reports it as Control and Alt; a backend that can tell
+        /// reports this instead, so it types characters rather than triggering
+        /// Control or Alt bindings, yet editing keys can still tell it from no
+        /// modifier. Only the Win32 backend reports it; winit cannot tell.
+        const ALT_GRAPH = 1 << 4;
     }
 }
 
@@ -129,5 +135,10 @@ impl ModifiersState {
     /// Whether the logo key (Command on macOS) is held.
     pub fn meta_key(&self) -> bool {
         self.contains(Self::META)
+    }
+
+    /// Whether AltGr is held, where the backend can tell (see `ALT_GRAPH`).
+    pub fn alt_graph_key(&self) -> bool {
+        self.contains(Self::ALT_GRAPH)
     }
 }

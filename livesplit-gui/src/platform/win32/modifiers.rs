@@ -21,7 +21,8 @@ const KEY_DOWN: u16 = 0x8000;
 /// The modifiers held according to `pressed`, which tells whether a virtual
 /// key is down. `alt_graph_layout` is whether the right Alt key is AltGr:
 /// Windows reports AltGr as Control+Alt, but it types characters rather than
-/// modifying shortcuts, so neither is reported while it is held.
+/// modifying shortcuts, so neither is reported while it is held; AltGr itself
+/// is, so editing keys do not take an AltGr chord for an unmodified key.
 fn from_keys(pressed: impl Fn(VIRTUAL_KEY) -> bool, alt_graph_layout: bool) -> ModifiersState {
     let alt_graph = alt_graph_layout && pressed(VK_RMENU);
     let mut modifiers = ModifiersState::empty();
@@ -29,6 +30,7 @@ fn from_keys(pressed: impl Fn(VIRTUAL_KEY) -> bool, alt_graph_layout: bool) -> M
     modifiers.set(ModifiersState::CONTROL, pressed(VK_CONTROL) && !alt_graph);
     modifiers.set(ModifiersState::ALT, pressed(VK_MENU) && !alt_graph);
     modifiers.set(ModifiersState::META, pressed(VK_LWIN) || pressed(VK_RWIN));
+    modifiers.set(ModifiersState::ALT_GRAPH, alt_graph);
     modifiers
 }
 
@@ -132,7 +134,7 @@ mod tests {
     fn alt_graph_hides_its_control_and_alt_only_on_layouts_with_it() {
         // Windows reports AltGr as Control, Alt and right Alt held.
         let alt_graph = held(&[VK_CONTROL, VK_RCONTROL, VK_MENU, VK_RMENU]);
-        assert_eq!(from_keys(&alt_graph, true), ModifiersState::empty());
+        assert_eq!(from_keys(&alt_graph, true), ModifiersState::ALT_GRAPH);
         assert_eq!(
             from_keys(&alt_graph, false),
             ModifiersState::CONTROL | ModifiersState::ALT

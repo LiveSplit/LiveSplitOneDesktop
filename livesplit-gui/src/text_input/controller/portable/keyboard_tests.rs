@@ -414,3 +414,25 @@ fn ctrl_shift_backspace_follows_the_platform() {
     };
     assert_eq!(field.input.text(), expected);
 }
+
+#[test]
+fn unbound_deletion_chords_do_nothing_even_with_event_text() {
+    for modifiers in [
+        ModifiersState::CONTROL | ModifiersState::ALT,
+        ModifiersState::ALT_GRAPH,
+    ] {
+        for named in [NamedKey::Backspace, NamedKey::Delete] {
+            let mut field = TextInputField::new((), "alpha beta".into(), false);
+            field.input.set_selection(0, 5);
+            let mut event = key(Key::Named(named));
+            event.text = Some("x".into());
+            assert!(!controller(modifiers).handle_keyboard_input(
+                slice::from_mut(&mut field),
+                &[],
+                &event
+            ));
+            assert_eq!(field.input.text(), "alpha beta", "{modifiers:?} {named:?}");
+            assert_eq!(field.input.selection_range(), 0..5);
+        }
+    }
+}

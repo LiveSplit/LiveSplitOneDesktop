@@ -5,9 +5,9 @@
 //! Shift extension, including extra modifiers. Backspace and Delete match their
 //! modifiers exactly, as in Chromium's key table (`EditingBehavior`'s
 //! `kKeyboardCodeKeyDownEntries`): a combination without a binding, such as
-//! AltGr (Control+Alt) or the Windows key with Backspace, does nothing instead
-//! of deleting. Focus, preedit, clipboard and redraw admission remain with the
-//! controller.
+//! AltGr or the Windows key with Backspace, does nothing instead of deleting,
+//! and the controller does not type its text either. Focus, preedit,
+//! clipboard and redraw admission remain with the controller.
 
 use crate::{
     input::{Key, ModifiersState, NamedKey},
@@ -67,11 +67,13 @@ pub(crate) fn named(
     let by_word = modifiers.control_key();
     // Backspace and Delete compare every modifier; Shift alone is part of
     // some bindings, so it is matched rather than ignored.
+    // AltGr counts as a modifier without a binding, as Control+Alt does in
+    // Chromium on Windows, where Windows reports AltGr that way.
     let exact = (
         modifiers.control_key(),
         modifiers.shift_key(),
         modifiers.alt_key(),
-        modifiers.meta_key(),
+        modifiers.meta_key() || modifiers.alt_graph_key(),
     );
 
     let movement = match key {

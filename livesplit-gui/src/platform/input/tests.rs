@@ -342,8 +342,11 @@ fn backspace_and_delete_match_their_modifiers_exactly() {
             Some(EditCommand::Redo),
             None,
         ),
-        // AltGr arrives as Control+Alt on Windows; neither deletes.
+        // AltGr: Control+Alt as Windows reports it, or as the Win32 backend
+        // reports it; neither deletes.
         (NamedKey::Backspace, CTRL | ALT, None, None),
+        (NamedKey::Backspace, ModifiersState::ALT_GRAPH, None, None),
+        (NamedKey::Delete, ModifiersState::ALT_GRAPH, None, None),
         (NamedKey::Backspace, META, None, None),
         (
             NamedKey::Delete,
