@@ -184,6 +184,12 @@ mod tests {
 
         assert_eq!(locale(language_from_locale(None)), locale(Lang::English));
 
+        // Automatic follows the system's script, not private-use subtags.
+        assert_eq!(
+            locale(language_from_locale(Some("zh-Hant-TW-x-hans"))),
+            locale(Lang::ChineseTraditional)
+        );
+
         assert_eq!(
             locale(language_from_locale(Some("unknown-locale"))),
             locale(Lang::English)
@@ -221,6 +227,19 @@ mod tests {
                 "zh-Hant",
             ),
             (None, ChineseSimplified, Some("zh-Hans-HK"), "zh-Hans-HK"),
+            // Private use names no script: this system reads Traditional.
+            (
+                Some(ChineseTraditional),
+                English,
+                Some("zh-Hant-TW-x-hans"),
+                "zh-Hant-TW-x-hans",
+            ),
+            (
+                Some(ChineseSimplified),
+                English,
+                Some("zh-Hant-TW-x-hans"),
+                "zh-Hans",
+            ),
             (Some(English), English, Some("en-GB"), "en-GB"),
             (Some(English), English, Some("sv-SE"), "en"),
             (Some(Japanese), English, Some("en-US"), "ja"),
