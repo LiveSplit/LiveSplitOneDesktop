@@ -23,13 +23,16 @@ fn selection_pixels(
     surface.peek_pixels().unwrap().bytes().unwrap().to_vec()
 }
 
-#[test]
-fn selected_hanging_spaces_are_not_painted_past_the_field() {
-    // Far more spaces than fit hang past the first line's end. Selecting
-    // them must not paint outside the field, which has no horizontal clip.
-    let mut input = TextInput::new(format!("abcd{}efgh", " ".repeat(200)), true);
-    input.set_selection(0, 204);
-    let style = Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX);
+/// Draw a focused multiline field holding `text` with `selection` selected
+/// in the top-left `width` by 80 pixels of a canvas twice as wide, and assert
+/// that no selection highlight (drawn in pure red) lands right of the field.
+/// The caret is hidden; glyphs that overflow are drawn in the text color.
+#[track_caller]
+fn assert_selection_stays_in_the_field(text: &str, selection: std::ops::Range<usize>, width: f32) {
+    let mut input = TextInput::new(text.into(), true);
+    input.set_selection(selection.start, selection.end);
+    let mut style = Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX);
+    style.colors.selection = Color::from_rgb(255, 0, 0);
     let props = TextInputProps {
         label: "",
         placeholder: "",
@@ -39,15 +42,15 @@ fn selected_hanging_spaces_are_not_painted_past_the_field() {
         suggestion_button: false,
         status: None,
         trailing_button_width: 0.0,
-        outer_rect: Rect::from_wh(300.0, 80.0),
+        outer_rect: Rect::from_wh(width, 80.0),
         selection: SelectionAppearance::new(true, true),
         focused: true,
         caret_visible: false,
     };
 
-    // A canvas twice as wide as the field: nothing may land in its right half.
     let fonts = FontContext::new(FontMgr::new());
-    let mut surface = surfaces::raster_n32_premul((600, 80)).unwrap();
+    let canvas_width = (2.0 * width) as usize;
+    let mut surface = surfaces::raster_n32_premul((canvas_width as i32, 80)).unwrap();
     surface.canvas().clear(Color::TRANSPARENT);
     draw_text_input(surface.canvas(), &fonts, &mut input, &style, props);
     let pixels = surface.peek_pixels().unwrap();
@@ -55,11 +58,31 @@ fn selected_hanging_spaces_are_not_painted_past_the_field() {
     let row = pixels.row_bytes();
 
     for y in 0..80 {
-        for x in 300..600 {
-            let pixel = &bytes[y * row + x * 4..][..4];
-            assert_eq!(pixel, [0, 0, 0, 0], "painted at ({x}, {y})");
+        for x in width as usize..canvas_width {
+            // Raster pixels are BGRA or RGBA; red stands out in either the
+            // first or third channel with the others dark.
+            let [c0, c1, c2, alpha] = <[u8; 4]>::try_from(&bytes[y * row + x * 4..][..4]).unwrap();
+            let red = (c0 > 128 || c2 > 128) && c1 < 64 && c0.min(c2) < 64;
+            assert!(
+                !(red && alpha > 128),
+                "{text:?}: selection painted at ({x}, {y})"
+            );
         }
     }
+}
+
+#[test]
+fn selected_hanging_spaces_are_not_painted_past_the_field() {
+    // Far more spaces than fit hang past the first line's end. Selecting
+    // them must not paint outside the field, which has no horizontal clip,
+    // also where nothing but spaces is on the line.
+    assert_selection_stays_in_the_field(&format!("abcd{}efgh", " ".repeat(200)), 0..204, 300.0);
+    assert_selection_stays_in_the_field(&" ".repeat(200), 0..200, 300.0);
+
+    // In a field narrower than a "W", that line overflows. The first line's
+    // spaces still stop at the field's edge, not at the "W"'s.
+    let text = format!("i{}i\nW", " ".repeat(200));
+    assert_selection_stays_in_the_field(&text, 0..201, 30.0);
 }
 
 #[test]

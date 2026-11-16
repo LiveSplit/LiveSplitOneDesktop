@@ -161,24 +161,43 @@ pub(crate) fn caret_rect_for_display(
 
     // Whitespace at a soft wrap hangs past the layout width rather than
     // wrapping, so a caret after it could stand outside the text box and be
-    // clipped. Keep the whole caret left of `text_right_limit`. Only the
-    // right edge is limited: every paragraph here is laid out left to right,
-    // where whitespace hangs on that side.
-    let right_limit = (text_right_limit(paragraph) - caret_width).max(0.0);
+    // clipped. Keep the whole caret left of its line's `line_right_limit`.
+    // Only the right edge is limited: every paragraph here is laid out left
+    // to right, where whitespace hangs on that side.
+    let line = line_at(paragraph, display_text, caret);
+    let right_limit = (line_right_limit(paragraph, line) - caret_width).max(0.0);
     let shift = rect.left.min(right_limit) - rect.left;
     rect.left += shift;
     rect.right += shift;
     rect
 }
 
-/// The right edge a caret or a selection may reach in `paragraph`: its
-/// layout width, or its longest line's text where that overflows the width,
-/// as a glyph wider than a narrow box does. Neither counts whitespace hanging
-/// at a soft wrap, which both renderers lay out past the width. Blink keeps
-/// its caret within the union of the line box and the containing block in
-/// the same way (`LocalCaretRectForCaretPosition` in `caret_rect.cc`).
-pub(crate) fn text_right_limit(paragraph: &Paragraph) -> f32 {
-    paragraph.max_width().max(paragraph.longest_line())
+/// The right edge a caret or a selection on `line` of `paragraph` may
+/// reach: the layout width, or the right edge of the line's visible text
+/// where that overflows the width, as a glyph wider than a narrow box does.
+/// Whitespace hanging at a soft wrap, which the renderers lay out past the
+/// width, does not count. Blink keeps its caret within the union of its
+/// line box and the containing block in the same way
+/// (`LocalCaretRectForCaretPosition` in `caret_rect.cc`).
+///
+/// The visible text comes from the line's glyph boxes up to its trailing
+/// whitespace, not from line widths: Skia measures a line of nothing but
+/// whitespace with the whitespace, and another line's overflow must not
+/// widen this one's limit.
+pub(crate) fn line_right_limit(paragraph: &Paragraph, line: Option<usize>) -> f32 {
+    let width = paragraph.max_width();
+    let Some(metrics) = line.and_then(|line| paragraph.get_line_metrics_at(line)) else {
+        return width;
+    };
+
+    paragraph
+        .get_rects_for_range(
+            metrics.start_index..metrics.end_excluding_whitespaces,
+            RectHeightStyle::Tight,
+            RectWidthStyle::Tight,
+        )
+        .iter()
+        .fold(width, |limit, text_box| limit.max(text_box.rect.right))
 }
 
 /// The line of `paragraph` the caret at `caret` is on. With upstream
@@ -398,7 +417,7 @@ mod tests {
     use crate::{
         FontContext,
         graphics::text::{
-            FontMgr, ParagraphBuilder, ParagraphStyle, RectHeightStyle, RectWidthStyle,
+            Affinity, FontMgr, ParagraphBuilder, ParagraphStyle, RectHeightStyle, RectWidthStyle,
             TextDirection, TextStyle,
         },
         text_input::{
@@ -480,5 +499,37 @@ mod tests {
             (caret.right - glyph.right).abs() < 0.5,
             "{caret:?} {glyph:?}"
         );
+    }
+
+    #[test]
+    fn another_line_s_overflow_does_not_widen_this_line_s_limit() {
+        // A box wide enough for "i" but not for "W". The first line's spaces
+        // hang past the box before the next "i" wraps; the caret after them
+        // stays at the box's edge, although the "W" on the last line
+        // overflows further.
+        let fonts = FontContext::new(FontMgr::new());
+        let build = |text: &str, width: f32| {
+            let mut text_style = TextStyle::new();
+            text_style.set_font_size(18.0);
+            let mut paragraph_style = ParagraphStyle::new();
+            paragraph_style.set_text_style(&text_style);
+            let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+            builder.add_text(text);
+            let mut paragraph = builder.build();
+            paragraph.layout(width);
+            paragraph
+        };
+        let advance = |text: &str| build(text, 1000.0).longest_line();
+        let width = advance("i") + 1.0;
+        assert!(advance("W") > width + 2.0, "the W overflows");
+
+        let text = format!("i{}i\nW", " ".repeat(200));
+        let paragraph = build(&text, width);
+        let after_spaces = CaretPosition {
+            offset: 201,
+            affinity: Affinity::Upstream,
+        };
+        let caret = caret_rect_for_display(&paragraph, &text, after_spaces, 10.0, 1.0);
+        assert!(caret.right <= width + 0.01, "{caret:?} in {width}");
     }
 }

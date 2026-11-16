@@ -3,11 +3,11 @@
 use crate::{
     graphics::{
         Canvas, Color, Paint, Rect,
-        text::{ParagraphBuilder, RectHeightStyle, RectWidthStyle, TextStyle},
+        text::{Paragraph, ParagraphBuilder, RectHeightStyle, RectWidthStyle, TextStyle},
     },
     text_input::{
         SelectionAppearance, TextInput, TextInputProps, TextInputStyle,
-        geometry::{align_secret_editing_rect, offset_rect, text_right_limit},
+        geometry::{align_secret_editing_rect, line_right_limit, offset_rect},
         render::{
             glyphs::Composition,
             prepare::{PreparedTextInput, TextPaint},
@@ -203,15 +203,24 @@ fn draw_selection(
     let range = utf8_range_to_utf16(&prepared.text.display_text, input.selection_range());
     // Selected whitespace hanging at a soft wrap would otherwise be painted
     // past the field, which has no horizontal clip; the caret after it is
-    // kept within the same limit.
-    let right_limit = text_right_limit(&prepared.text.paragraph);
+    // kept within the same limit. Each box is cut at its own line's limit,
+    // which boxes of one line share, so each line's limit is found once.
+    let paragraph = &prepared.text.paragraph;
+    let mut limit: Option<(usize, f32)> = None;
 
-    for text_box in prepared.text.paragraph.get_rects_for_range(
-        range,
-        RectHeightStyle::Tight,
-        RectWidthStyle::Tight,
-    ) {
+    for text_box in
+        paragraph.get_rects_for_range(range, RectHeightStyle::Tight, RectWidthStyle::Tight)
+    {
         let mut rect = text_box.rect;
+        let line = line_at_y(paragraph, rect.center_y());
+        let right_limit = match (limit, line) {
+            (Some((cached, right)), Some(line)) if cached == line => right,
+            _ => {
+                let right = line_right_limit(paragraph, line);
+                limit = line.map(|line| (line, right));
+                right
+            }
+        };
         rect.right = rect.right.min(right_limit);
 
         if rect.right > rect.left {
@@ -279,4 +288,25 @@ fn draw_preedit_underline(
 
         canvas.draw_rect(underline, &paint);
     }
+}
+
+/// The line of `paragraph` whose vertical extent contains `y`, or the
+/// nearest one, in logarithmic time.
+fn line_at_y(paragraph: &Paragraph, y: f32) -> Option<usize> {
+    let count = paragraph.line_number();
+    let mut low = 0;
+    let mut high = count;
+
+    while low < high {
+        let middle = low + (high - low) / 2;
+        let metrics = paragraph.get_line_metrics_at(middle)?;
+
+        if ((metrics.baseline + metrics.descent) as f32) < y {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+
+    count.checked_sub(1).map(|last| low.min(last))
 }

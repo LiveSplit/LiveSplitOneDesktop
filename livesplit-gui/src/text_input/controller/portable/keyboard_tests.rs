@@ -526,6 +526,21 @@ fn a_composition_places_its_caret_without_the_earlier_wrap_side() {
 }
 
 #[test]
+fn a_caret_after_a_line_of_only_spaces_stays_inside_the_field() {
+    // Skia measures a line of nothing but whitespace with the whitespace.
+    // The caret after such a line's spaces is still kept inside the field.
+    let mut field = TextInputField::new((), " ".repeat(200), true);
+    field.input.set_caret(0, false);
+    assert!(press(&mut field, ModifiersState::empty(), NamedKey::End));
+    let layout = layout(&mut field.input);
+    let caret = layout.caret_rect(&field.input).unwrap();
+    assert!(
+        caret.right <= layout.text_bounds().right + 0.01,
+        "{caret:?}"
+    );
+}
+
+#[test]
 fn paragraph_movement_crosses_all_lines_of_a_wrapped_paragraph() {
     let control = ModifiersState::CONTROL;
     let long = "x".repeat(200);
