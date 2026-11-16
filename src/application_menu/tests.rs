@@ -17,6 +17,8 @@ pub fn snapshot(phase: TimerPhase, index: Option<usize>, segment_count: usize) -
         layout_modified: false,
         known_splits: Vec::new(),
         current_splits_path: None,
+        known_layouts: Vec::new(),
+        current_layout_path: None,
     }
 }
 
@@ -395,11 +397,12 @@ fn known_splits_turn_open_into_a_submenu_ending_with_from_file() {
             state.describe(Command::OpenSplits, lang).unwrap().label,
             resolve(Label::FromFile, lang)
         );
-        // Layouts have no known list, so their Open stays as it was.
+        // Known splits leave the layouts' Open as it was.
         assert_eq!(
             state.describe(Command::OpenLayout, lang).unwrap().label,
             resolve(Label::Open, lang)
         );
+        assert!(state.known_rows(FileTarget::Layout).is_empty());
         assert_eq!(
             State::open_submenu_title(lang),
             resolve(Label::OpenSubmenu, lang)
@@ -411,5 +414,83 @@ fn known_splits_turn_open_into_a_submenu_ending_with_from_file() {
         assert!(open.enabled);
         assert_eq!(open.label, "game.lss");
         assert!(state.describe(Command::OpenKnownSplits(1), lang).is_none());
+    }
+}
+
+/// The layouts' Open submenu rows as (label, index, selected).
+fn layout_rows(state: &State) -> Vec<FileRow> {
+    state
+        .known_rows(FileTarget::Layout)
+        .iter()
+        .map(|row| {
+            let KnownRow::File(file) = row else {
+                panic!("layouts have no categories, so every row is a file");
+            };
+            let Command::OpenKnownLayout(index) = file.command else {
+                panic!("known layout rows open known layouts: {:?}", file.command);
+            };
+            (file.label.clone(), index, file.selected)
+        })
+        .collect()
+}
+
+#[test]
+fn known_layouts_list_one_row_per_file_by_name_ignoring_case() {
+    let mut state = snapshot(TimerPhase::NotRunning, None, 1);
+    // The configuration's order: by path.
+    state.known_layouts = [
+        "/layouts/a/Shared.ls1l",
+        "/layouts/b/Shared.lsl",
+        "/layouts/big.lsl",
+        "/layouts/Compact.ls1l",
+    ]
+    .map(PathBuf::from)
+    .to_vec();
+    state.current_layout_path = Some(PathBuf::from("/layouts/Compact.ls1l"));
+
+    let path = |path: &str| PathBuf::from(path).display().to_string();
+    let mut expected = vec![
+        // The file name without its extension titles a layout.
+        ("big".to_owned(), 2, false),
+        ("Compact".to_owned(), 3, true),
+        // A name several layouts share gives way to their paths.
+        (path("/layouts/a/Shared.ls1l"), 0, false),
+        (path("/layouts/b/Shared.lsl"), 1, false),
+    ];
+    expected.sort_by(|left, right| caseless(&left.0, &right.0));
+    assert_eq!(layout_rows(&state), expected);
+}
+
+#[test]
+fn known_layouts_turn_open_into_a_submenu_ending_with_from_file() {
+    for &lang in SUPPORTED_LANGUAGES {
+        let mut state = snapshot(TimerPhase::Running, Some(0), 1);
+        assert!(state.describe(Command::OpenKnownLayout(0), lang).is_none());
+
+        state.known_layouts = vec![PathBuf::from("/layouts/compact.ls1l")];
+        assert_eq!(
+            state.describe(Command::OpenLayout, lang).unwrap().label,
+            resolve(Label::FromFile, lang)
+        );
+        // Known layouts leave the splits' Open as it was.
+        assert_eq!(
+            state.describe(Command::OpenSplits, lang).unwrap().label,
+            resolve(Label::Open, lang)
+        );
+        assert!(state.known_rows(FileTarget::Splits).is_empty());
+
+        // Opening a known layout is available in every timer phase, as Open
+        // is; the workflow asks about unsaved changes.
+        let open = state.describe(Command::OpenKnownLayout(0), lang).unwrap();
+        assert!(open.enabled && !open.selected);
+        assert_eq!(open.label, "compact.ls1l");
+        state.current_layout_path = state.known_layouts.first().cloned();
+        assert!(
+            state
+                .describe(Command::OpenKnownLayout(0), lang)
+                .unwrap()
+                .selected
+        );
+        assert!(state.describe(Command::OpenKnownLayout(1), lang).is_none());
     }
 }

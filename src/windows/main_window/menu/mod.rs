@@ -7,6 +7,7 @@
 
 use crate::{
     application_menu::{Command, KnownSplits, State},
+    document::Kind,
     window_commands::{AuxiliaryWindow, MainWindowCommand},
     windows::{
         MainWindowWorkflow,
@@ -22,6 +23,7 @@ use livesplit_gui::{
     graphics::Point,
     widgets::{Update, open_popup_menu},
 };
+use std::path::{Path, PathBuf};
 
 mod presentation;
 
@@ -48,18 +50,25 @@ impl MainWindow {
     /// Copy owned menu metadata under one timer read lock. Release the lock
     /// before localization, native menu construction or command effects.
     pub fn menu_state(&self) -> State {
-        let (known_splits, current_splits_path) = self.config.read(|config| {
-            let known = config
-                .known_splits()
-                .map(|(game, category, path)| KnownSplits {
-                    game: game.to_owned(),
-                    category: category.to_owned(),
-                    path: path.to_owned(),
-                })
-                .collect();
+        let (known_splits, current_splits_path, known_layouts, current_layout_path) =
+            self.config.read(|config| {
+                let known_splits = config
+                    .known_splits()
+                    .map(|(game, category, path)| KnownSplits {
+                        game: game.to_owned(),
+                        category: category.to_owned(),
+                        path: path.to_owned(),
+                    })
+                    .collect();
+                let known_layouts = config.known_layouts().map(Path::to_owned).collect();
 
-            (known, config.current_splits_path())
-        });
+                (
+                    known_splits,
+                    config.current_splits_path(),
+                    known_layouts,
+                    config.current_layout_path(),
+                )
+            });
 
         let timer = self
             .timer
@@ -77,6 +86,8 @@ impl MainWindow {
             layout_modified: self.shared_layout.is_modified(),
             known_splits,
             current_splits_path,
+            known_layouts,
+            current_layout_path,
         }
     }
 
@@ -96,6 +107,12 @@ impl MainWindow {
                 })
                 .eq(config.known_splits())
                 && state.current_splits_path.as_deref() == config.current_splits()
+                && state
+                    .known_layouts
+                    .iter()
+                    .map(PathBuf::as_path)
+                    .eq(config.known_layouts())
+                && state.current_layout_path.as_deref() == config.current_layout()
         });
 
         if !known_matches {
@@ -220,7 +237,23 @@ impl MainWindow {
                 });
 
                 match path {
-                    Some(path) => Update::redraw_with(MainWindowCommand::OpenKnownSplits(path)),
+                    Some(path) => {
+                        Update::redraw_with(MainWindowCommand::OpenKnown(Kind::Splits, path))
+                    }
+                    None => Update::none(),
+                }
+            }
+            Command::OpenKnownLayout(index) => {
+                // As for known splits, a layout forgotten since the snapshot
+                // opens nothing.
+                let path = self
+                    .config
+                    .read(|config| config.known_layouts().nth(index).map(Path::to_owned));
+
+                match path {
+                    Some(path) => {
+                        Update::redraw_with(MainWindowCommand::OpenKnown(Kind::Layout, path))
+                    }
                     None => Update::none(),
                 }
             }

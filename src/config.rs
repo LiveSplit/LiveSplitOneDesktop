@@ -207,6 +207,10 @@ struct General {
     layout: Option<PathBuf>,
     #[serde(skip)]
     can_save_layout: bool,
+    /// Every layout file opened or saved here. Unlike splits, a layout holds
+    /// no names to file it under, so the paths are the whole history.
+    #[serde(default)]
+    layout_history: BTreeSet<PathBuf>,
     lang: Option<String>,
     theme: Option<ThemePreference>,
     hardware_acceleration: Option<bool>,
@@ -235,6 +239,16 @@ impl WindowSize {
 
     fn logical_size(self) -> LogicalSize<f64> {
         LogicalSize::new(self.width, self.height)
+    }
+}
+
+impl General {
+    /// Make `path` the current layout, read from or written to that file, and
+    /// remember it. `can_save` says whether Save may write it directly.
+    fn set_layout(&mut self, path: PathBuf, can_save: bool) {
+        self.can_save_layout = can_save;
+        self.layout_history.insert(path.clone());
+        self.layout = Some(path);
     }
 }
 
@@ -489,13 +503,12 @@ impl Config {
         file: document::LayoutFile,
     ) -> Layout {
         let (layout, path, can_save) = file.into_parts();
-        self.general.can_save_layout = can_save;
-        self.general.layout = Some(path.clone());
 
         if let Some(timer) = timer {
             timer.layout_path_changed(path.to_str());
         }
 
+        self.general.set_layout(path, can_save);
         self.save_config();
         layout
     }
@@ -569,8 +582,7 @@ impl Config {
         fs::write(&path, buffer)?;
         timer.layout_path_changed(path.to_str());
 
-        self.general.can_save_layout = true;
-        self.general.layout = Some(path);
+        self.general.set_layout(path, true);
         self.general.window_size = Some(WindowSize::new(window_size.width, window_size.height));
         self.save_config();
         Ok(())
@@ -627,6 +639,17 @@ impl Config {
 
     pub fn current_layout_path(&self) -> Option<PathBuf> {
         self.general.layout.clone()
+    }
+
+    /// The open layout file's path, borrowed for comparisons that must not
+    /// allocate, such as the native menu's change checks.
+    pub fn current_layout(&self) -> Option<&Path> {
+        self.general.layout.as_deref()
+    }
+
+    /// Every layout file opened or saved here, by path.
+    pub fn known_layouts(&self) -> impl Iterator<Item = &Path> {
+        self.general.layout_history.iter().map(PathBuf::as_path)
     }
 
     pub fn persist(&self) {
@@ -769,8 +792,7 @@ impl Config {
                             ));
                         })
                     {
-                        self.general.can_save_layout = can_save;
-                        self.general.layout = Some(path.into());
+                        self.general.set_layout(path.into(), can_save);
                         self.save_config();
                         return Some(layout);
                     }
@@ -778,8 +800,8 @@ impl Config {
             }
         }
 
-        let path = self.general.layout.as_deref()?;
-        let (layout, can_save) = document::read_layout(path)
+        let path = self.general.layout.clone()?;
+        let (layout, can_save) = document::read_layout(&path)
             .inspect_err(|error| {
                 diagnostics::report(format_args!(
                     "Cannot load configured layout {}: {error}; using the default layout",
@@ -787,7 +809,10 @@ impl Config {
                 ));
             })
             .ok()?;
-        self.general.can_save_layout = can_save;
+        // A layout opened before the history existed is remembered now, so the
+        // one the timer starts with is known without opening it again.
+        // Persisted with the next write.
+        self.general.set_layout(path, can_save);
         Some(layout)
     }
 }
@@ -822,7 +847,7 @@ mod tests {
     };
 
     use livesplit_core::{layout, run::saver::livesplit};
-    use std::assert_matches;
+    use std::{assert_matches, slice};
 
     #[test]
     fn speedrun_com_defaults_to_enabled_and_round_trips_an_explicit_choice() {
@@ -1272,6 +1297,69 @@ mod tests {
         let run = config.parse_run_or_default(Lang::English);
         assert_eq!(run.game_name(), "fixture.game");
         assert_eq!(known(&config), filed);
+    }
+
+    fn known_layouts(config: &Config) -> Vec<PathBuf> {
+        config.known_layouts().map(Path::to_owned).collect()
+    }
+
+    #[test]
+    fn layouts_are_known_once_read_or_written() {
+        let directory = tempfile::tempdir().unwrap();
+        let [opened, linked, configured, saved] =
+            ["opened", "linked", "configured", "saved"].map(|name| {
+                let path = directory.path().join(format!("{name}.ls1l"));
+                fs::write(
+                    &path,
+                    layout_bytes(&Layout::default_layout(Lang::English).settings()),
+                )
+                .unwrap();
+                path
+            });
+        // Writes are blocked, so nothing reaches the maintainer's configuration.
+        let mut config = Config::session_defaults_for_test();
+        let mut timer = Timer::new(default_run(Lang::English)).unwrap();
+
+        config.open_layout(Some(&mut timer), &opened).unwrap();
+        assert_eq!(known_layouts(&config), slice::from_ref(&opened));
+        assert_eq!(config.current_layout(), Some(opened.as_path()));
+
+        // A new layout has no file; the known ones stay known.
+        config.new_layout(Some(&mut timer), Lang::English);
+        assert_eq!(known_layouts(&config), slice::from_ref(&opened));
+        assert_eq!(config.current_layout(), None);
+
+        let settings = Layout::default_layout(Lang::English).settings();
+        config
+            .save_layout_as(
+                &mut timer,
+                settings,
+                default_main_window_size(),
+                saved.clone(),
+            )
+            .unwrap();
+        assert_eq!(known_layouts(&config), [opened.clone(), saved.clone()]);
+
+        // At startup, the layout the timer loads is known too, whether the
+        // splits link it or the configuration names it.
+        let mut config = Config::session_defaults_for_test();
+        config.general.layout = Some(configured.clone());
+        let mut run = default_run(Lang::English);
+        run.set_linked_layout(Some(LinkedLayout::Path(linked.to_str().unwrap().into())));
+        config.parse_layout_or_default(&Timer::new(run).unwrap(), Lang::English);
+        assert_eq!(known_layouts(&config), slice::from_ref(&linked));
+
+        let mut config = Config::session_defaults_for_test();
+        config.general.layout = Some(configured.clone());
+        config.parse_layout_or_default(&timer, Lang::English);
+        assert_eq!(known_layouts(&config), slice::from_ref(&configured));
+
+        // A configured layout that cannot be read is not known.
+        fs::remove_file(&configured).unwrap();
+        let mut config = Config::session_defaults_for_test();
+        config.general.layout = Some(configured);
+        config.parse_layout_or_default(&timer, Lang::English);
+        assert!(known_layouts(&config).is_empty());
     }
 
     #[test]

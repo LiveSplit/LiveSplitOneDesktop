@@ -5,6 +5,7 @@ use crate::{
     app::{LiveSplitOne, menu_bar::presentation::build, tests::bootstrap},
     application_menu::{Command, tests::snapshot},
     auto_splitter_catalog::PreparationGate,
+    config::Config,
     localization::{Label, SUPPORTED_LANGUAGES, resolve},
     window_commands::{AuxiliaryWindow, MainWindowCommand},
     windows::ABOUT_WINDOW_KEY,
@@ -15,6 +16,7 @@ use livesplit_gui::{
     menu_bar::{Command as Selection, Definition, Group, Item, SystemAction},
     text_input::editing::Action,
 };
+use std::path::PathBuf;
 
 #[track_caller]
 fn application() -> LiveSplitOne {
@@ -446,4 +448,79 @@ fn a_changed_list_of_known_splits_cannot_retarget_an_old_native_item() {
     app.on_menu_command(fresh);
     app.on_lifecycle_work();
     assert_eq!(crate::app::documents::tests::game(&app), "fixture.first");
+}
+
+#[test]
+fn known_layouts_open_from_the_layout_menu_s_open_submenu() {
+    let mut state = snapshot(TimerPhase::NotRunning, None, 1);
+    state.known_layouts = vec![PathBuf::from("/layouts/compact.ls1l")];
+    let (bar, commands) = build(&state, Lang::English, true, 1, 1);
+
+    let file = &bar.menus[1];
+    let Item::Submenu(layout) = &file.items[1] else {
+        panic!("File's Layout submenu follows Splits");
+    };
+    assert_eq!(layout.title, resolve(Label::Layout, Lang::English));
+    let open = layout
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Submenu(open) if open.title == resolve(Label::OpenSubmenu, Lang::English) => {
+                Some(open)
+            }
+            _ => None,
+        })
+        .expect("known layouts turn Open into a submenu");
+
+    let [
+        Item::Command { title, command, .. },
+        Item::Separator,
+        Item::Command {
+            title: from_file,
+            command: from_file_command,
+            shortcut: None,
+            ..
+        },
+    ] = &open.items[..]
+    else {
+        panic!("the Open submenu lists the layouts, then From File");
+    };
+    assert_eq!(
+        (title.as_str(), commands[command.index]),
+        ("compact", Command::OpenKnownLayout(0))
+    );
+    assert_eq!(
+        (from_file.as_str(), commands[from_file_command.index]),
+        (resolve(Label::FromFile, Lang::English), Command::OpenLayout)
+    );
+}
+
+#[test]
+fn a_changed_list_of_known_layouts_cannot_retarget_an_old_native_item() {
+    let directory = tempfile::tempdir().unwrap();
+    let first = directory.path().join("first.ls1l");
+    let second = directory.path().join("second.ls1l");
+    crate::app::documents::tests::write_layout(&first);
+    crate::app::documents::tests::write_layout(&second);
+    let mut app = crate::app::documents::tests::application(Lang::English);
+    app.on_open_files(vec![second.clone()]);
+    app.on_lifecycle_work();
+
+    let old = selection(&mut app, Command::OpenKnownLayout(0));
+    app.on_open_files(vec![first.clone()]);
+    app.on_lifecycle_work();
+    // "first" now comes first, so index 0 names another file than when the
+    // old token was made; the old token must be inert.
+    app.on_menu_command(old);
+    app.on_lifecycle_work();
+    assert_eq!(
+        app.config.read(Config::current_layout_path),
+        Some(first.clone())
+    );
+
+    let fresh = selection(&mut app, Command::OpenKnownLayout(1));
+    assert_ne!(fresh.generation, old.generation);
+    app.on_menu_command(fresh);
+    app.on_lifecycle_work();
+    assert_eq!(app.config.read(Config::current_layout_path), Some(second));
 }

@@ -37,7 +37,7 @@ pub fn write_run(path: &Path, game: &str) {
 }
 
 #[track_caller]
-fn write_layout(path: &Path) {
+pub fn write_layout(path: &Path) {
     let mut layout = Layout::default_layout(Lang::English);
     layout.components.truncate(1);
     let mut bytes = Vec::new();
@@ -235,11 +235,11 @@ fn known_splits_open_through_the_replacement_questions() {
             .as_mut()
             .unwrap()
             .apply_menu_command(crate::application_menu::Command::OpenKnownSplits(0));
-        let Some(MainWindowCommand::OpenKnownSplits(path)) = update.message else {
+        let Some(MainWindowCommand::OpenKnown(Kind::Splits, path)) = update.message else {
             panic!("a known file opens through the application");
         };
         assert_eq!(path, known);
-        app.handle_main_window_command(MainWindowCommand::OpenKnownSplits(path));
+        app.handle_main_window_command(MainWindowCommand::OpenKnown(Kind::Splits, path));
 
         // Unsaved splits are asked about before the known file replaces them.
         let dialog = question(&app);
@@ -270,7 +270,7 @@ fn a_known_file_that_cannot_be_read_reports_it_without_asking_first() {
 
     let timer = app.main_window.as_ref().unwrap().shared_timer();
     timer.write().unwrap().start().unwrap();
-    app.handle_main_window_command(MainWindowCommand::OpenKnownSplits(known.clone()));
+    app.handle_main_window_command(MainWindowCommand::OpenKnown(Kind::Splits, known.clone()));
 
     assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Running);
     let dialog = question(&app);
@@ -289,4 +289,76 @@ fn a_forgotten_known_index_opens_nothing() {
         .unwrap()
         .apply_menu_command(crate::application_menu::Command::OpenKnownSplits(0));
     assert!(update.message.is_none());
+}
+
+#[track_caller]
+fn modify_layout(app: &LiveSplitOne) {
+    app.shared_layout.open_editor();
+    app.shared_layout.mark_editor_modified();
+    app.shared_layout.close_editor_and_commit();
+}
+
+#[test]
+fn known_layouts_open_through_the_replacement_questions() {
+    let fonts = FontContext::new(FontMgr::new());
+    let directory = tempfile::tempdir().unwrap();
+    // The history says it is a layout, whatever its extension says.
+    let known = directory.path().join("known.lss");
+    write_layout(&known);
+
+    for &lang in SUPPORTED_LANGUAGES {
+        let mut app = application(lang);
+        app.handle_main_window_command(MainWindowCommand::OpenKnown(Kind::Layout, known.clone()));
+        assert_eq!(
+            app.config.read(Config::current_layout_path),
+            Some(known.clone())
+        );
+        app.handle_main_window_command(MainWindowCommand::BeginWorkflow(
+            crate::run_workflow::MainWindowWorkflow::NewLayout,
+        ));
+        assert_eq!(app.config.read(Config::current_layout_path), None);
+        modify_layout(&app);
+
+        let update = app
+            .main_window
+            .as_mut()
+            .unwrap()
+            .apply_menu_command(crate::application_menu::Command::OpenKnownLayout(0));
+        let Some(MainWindowCommand::OpenKnown(Kind::Layout, path)) = update.message else {
+            panic!("a known layout opens through the application");
+        };
+        assert_eq!(path, known);
+        app.handle_main_window_command(MainWindowCommand::OpenKnown(Kind::Layout, path));
+
+        // An unsaved layout is asked about before the known file replaces it.
+        let dialog = question(&app);
+        assert_eq!(
+            app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
+            resolve(Label::SaveLayoutQuestionTitle, lang)
+        );
+        respond(&mut app, &fonts, Label::No);
+        assert_eq!(app.shared_layout.settings().components.len(), 1);
+        assert_eq!(
+            app.config.read(Config::current_layout_path),
+            Some(known.clone())
+        );
+        assert!(app.dialogs.is_empty());
+    }
+}
+
+#[test]
+fn a_known_layout_that_cannot_be_read_reports_it_without_asking_first() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut app = application(Lang::French);
+    modify_layout(&app);
+    app.handle_main_window_command(MainWindowCommand::OpenKnown(
+        Kind::Layout,
+        directory.path().join("moved-away.ls1l"),
+    ));
+
+    let dialog = question(&app);
+    assert_eq!(
+        app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
+        resolve(Label::OpenLayoutFailedTitle, Lang::French)
+    );
 }

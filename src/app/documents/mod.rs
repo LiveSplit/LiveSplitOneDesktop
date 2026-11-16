@@ -7,7 +7,7 @@
 
 use crate::{
     app::LiveSplitOne,
-    document::{Kind, OpenRequest, Prepared, RunFile},
+    document::{Kind, OpenRequest, Prepared},
     window_commands::MessageDialogKind,
     windows::{MAIN_WINDOW_KEY, finish_file_action},
 };
@@ -50,20 +50,18 @@ impl LiveSplitOne {
         }
     }
 
-    /// Open a known splits file from the menu. It goes through the same
-    /// validation and replacement workflow as a file the system hands over:
-    /// the file is read first, so a moved or broken file reports its error
-    /// without asking about unsaved changes, and the questions then act on
-    /// the content that was read. The history says it is splits, so its
-    /// extension is not consulted.
-    pub fn open_known_splits(&mut self, path: PathBuf) {
+    /// Open a known splits or layout file from the menu. It goes through the
+    /// same validation and replacement workflow as a file the system hands
+    /// over: the file is read first, so a moved or broken file reports its
+    /// error without asking about unsaved changes, and the questions then act
+    /// on the content that was read. The history it came from says its kind,
+    /// so its extension is not consulted.
+    pub fn open_known_document(&mut self, kind: Kind, path: PathBuf) {
         let lang = self.ui_state.effective_language();
 
-        match RunFile::read(path.clone(), lang) {
-            Ok(file) => {
-                self.begin_document_workflow(Prepared::Splits(file), Vec::new().into_iter())
-            }
-            Err(error) => self.report_unreadable_document(Kind::Splits, &path, &*error),
+        match Prepared::read_as(kind, path.clone(), lang) {
+            Ok(document) => self.begin_document_workflow(document, Vec::new().into_iter()),
+            Err(error) => self.report_unreadable_document(kind, &path, &*error),
         }
     }
 

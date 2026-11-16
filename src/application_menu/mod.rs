@@ -2,9 +2,9 @@
 //!
 //! The model owns command identities, localized labels and availability, not
 //! icons, native menu state or command effects. Callers supply an immutable
-//! timer/run snapshot and a resolved language. Comparison and known-splits
-//! indices retain their existing selection-time meaning; refresh native menu
-//! caches when state changes.
+//! timer/run snapshot and a resolved language. Comparison, known-splits and
+//! known-layout indices retain their existing selection-time meaning; refresh
+//! native menu caches when state changes.
 
 use crate::localization::{Label, resolve};
 use livesplit_core::{Lang, TimingMethod, timing::TimerPhase};
@@ -48,6 +48,9 @@ pub enum Command {
     /// [`State::known_splits`]. Like comparison indices, it must be resolved
     /// against the current configuration at dispatch time.
     OpenKnownSplits(usize),
+    /// Open one of the snapshot's known layout files, by its index in
+    /// [`State::known_layouts`], resolved like [`Command::OpenKnownSplits`].
+    OpenKnownLayout(usize),
 }
 
 /// Borrowed, renderer-independent command metadata; resolving it allocates nothing.
@@ -72,11 +75,12 @@ pub struct KnownSplits {
     pub path: PathBuf,
 }
 
-/// One row of the Open submenu.
+/// One row of an Open submenu.
 pub enum KnownRow {
-    /// A game with a single known file, opened directly from this row.
+    /// A known file, opened directly from this row: a layout, or the splits
+    /// of a game with a single known file.
     File(KnownFile),
-    /// A game with several known files, as a submenu of its categories.
+    /// A game with several known splits files, as a submenu of its categories.
     Categories { game: String, files: Vec<KnownFile> },
 }
 
@@ -90,7 +94,7 @@ impl KnownRow {
     }
 }
 
-/// A known splits file as a menu item.
+/// A known splits or layout file as a menu item.
 pub struct KnownFile {
     pub command: Command,
     pub label: String,
@@ -115,6 +119,11 @@ pub struct State {
     pub known_splits: Vec<KnownSplits>,
     /// The splits file the timer has open, which its known entry marks.
     pub current_splits_path: Option<PathBuf>,
+    /// Every known layout file, in the configuration's order (by path).
+    /// [`Command::OpenKnownLayout`] indexes this list.
+    pub known_layouts: Vec<PathBuf>,
+    /// The layout file the timer has open, which its known entry marks.
+    pub current_layout_path: Option<PathBuf>,
 }
 
 /// Sections are separated by one divider; their order is independent of rendering.
@@ -244,6 +253,19 @@ impl State {
             });
         }
 
+        if let Command::OpenKnownLayout(index) = command {
+            // Menus title these rows by `known_layout_rows`, which depends on
+            // the other known layouts; the file name identifies it on its own.
+            let path = self.known_layouts.get(index)?;
+            return Some(Description {
+                command,
+                label: path.file_name().and_then(OsStr::to_str).unwrap_or_default(),
+                enabled: true,
+                selected: self.current_layout_path.as_ref() == Some(path),
+                disabled_reason: None,
+            });
+        }
+
         if let Command::SetComparison(index) = command {
             let comparison = self.comparisons.get(index)?;
             return Some(Description {
@@ -265,9 +287,10 @@ impl State {
         let label = match command {
             Command::EditSplits | Command::EditLayout => Label::Edit,
             Command::NewSplits | Command::NewLayout => Label::New,
-            // With known splits, opening one from a file is the last item of
+            // With known files, opening one from a file is the last item of
             // the Open submenu rather than the Open item itself.
             Command::OpenSplits if !self.known_splits.is_empty() => Label::FromFile,
+            Command::OpenLayout if !self.known_layouts.is_empty() => Label::FromFile,
             Command::OpenSplits | Command::OpenLayout => Label::Open,
             Command::SaveSplits | Command::SaveLayout => Label::Save,
             Command::SaveSplitsAs | Command::SaveLayoutAs => Label::SaveAs,
@@ -289,7 +312,9 @@ impl State {
             Command::Exit => Label::Exit,
             Command::SetTimingMethod(TimingMethod::RealTime) => Label::RealTime,
             Command::SetTimingMethod(TimingMethod::GameTime) => Label::GameTime,
-            Command::SetComparison(_) | Command::OpenKnownSplits(_) => return None,
+            Command::SetComparison(_)
+            | Command::OpenKnownSplits(_)
+            | Command::OpenKnownLayout(_) => return None,
         };
 
         let enabled = self.enabled(command);
@@ -326,6 +351,7 @@ impl State {
                 .is_some_and(|index| index + 1 < self.segment_count),
             Command::SetComparison(index) => index < self.comparisons.len(),
             Command::OpenKnownSplits(index) => index < self.known_splits.len(),
+            Command::OpenKnownLayout(index) => index < self.known_layouts.len(),
             Command::NewSplits
             | Command::OpenSplits
             | Command::SaveSplits
@@ -377,10 +403,19 @@ impl State {
         )
     }
 
-    /// The title of the Splits menu's Open submenu, which replaces the Open item
-    /// while there are known splits.
+    /// The title of an Open submenu, which replaces the Open item while there
+    /// are known files of its kind.
     pub fn open_submenu_title(lang: Lang) -> &'static str {
         resolve(Label::OpenSubmenu, lang)
+    }
+
+    /// The rows of `target`'s Open submenu: its known files, ordered by title
+    /// ignoring case. Empty when none are known, and Open then stays an item.
+    pub fn known_rows(&self, target: FileTarget) -> Vec<KnownRow> {
+        match target {
+            FileTarget::Splits => self.known_games(),
+            FileTarget::Layout => self.known_layout_rows(),
+        }
     }
 
     /// The known splits as Open submenu rows: one per game, ordered by title
@@ -391,7 +426,7 @@ impl State {
     ///
     /// The separators are punctuation between authored names, not translated
     /// text, so they are the same in every language.
-    pub fn known_games(&self) -> Vec<KnownRow> {
+    fn known_games(&self) -> Vec<KnownRow> {
         let mut games = BTreeMap::<&str, Vec<usize>>::new();
         let mut rows = Vec::new();
 
@@ -444,6 +479,39 @@ impl State {
                 files,
             });
         }
+
+        rows.sort_by(|left, right| caseless(left.title(), right.title()));
+        rows
+    }
+
+    /// The known layouts as Open submenu rows, one per file. A layout holds
+    /// no names, so its file name without the extension titles it. Where
+    /// several known layouts share that title, each of them shows its whole
+    /// path instead, as nothing shorter is sure to tell them apart.
+    fn known_layout_rows(&self) -> Vec<KnownRow> {
+        let mut rows: Vec<_> = self
+            .known_layouts
+            .iter()
+            .enumerate()
+            .map(|(index, path)| {
+                let shared = self
+                    .known_layouts
+                    .iter()
+                    .filter(|other| other.file_stem() == path.file_stem())
+                    .count()
+                    > 1;
+                let label = match path.file_stem() {
+                    Some(stem) if !shared => stem.to_string_lossy().into_owned(),
+                    _ => path.display().to_string(),
+                };
+
+                KnownRow::File(KnownFile {
+                    command: Command::OpenKnownLayout(index),
+                    label,
+                    selected: self.current_layout_path.as_ref() == Some(path),
+                })
+            })
+            .collect();
 
         rows.sort_by(|left, right| caseless(left.title(), right.title()));
         rows

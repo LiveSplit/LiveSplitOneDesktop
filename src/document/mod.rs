@@ -122,8 +122,15 @@ pub enum Prepared {
 }
 
 impl Prepared {
+    /// Read a file as the kind its extension names.
     pub fn read(path: PathBuf, lang: Lang) -> Result<Self> {
-        match Kind::for_path(&path) {
+        Self::read_as(Kind::for_path(&path), path, lang)
+    }
+
+    /// Read a file as `kind` whatever its extension, for files whose kind is
+    /// already known, such as those the configuration's histories list.
+    pub fn read_as(kind: Kind, path: PathBuf, lang: Lang) -> Result<Self> {
+        match kind {
             Kind::Splits => RunFile::read(path, lang).map(Self::Splits),
             Kind::Layout => LayoutFile::read(path).map(Self::Layout),
         }

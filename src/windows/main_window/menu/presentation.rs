@@ -219,11 +219,10 @@ fn file_menu(
             actions,
         );
 
-        // Known splits turn Open into a submenu that lists them, ending with
-        // the file dialog's item. Layouts have no such list.
-        let known = if (description.target, operation) == (FileTarget::Splits, FileOperation::Open)
-        {
-            state.known_games()
+        // Known files turn Open into a submenu that lists them, ending with
+        // the file dialog's item.
+        let known = if operation == FileOperation::Open {
+            state.known_rows(description.target)
         } else {
             Vec::new()
         };
@@ -240,7 +239,8 @@ fn file_menu(
         .with_dirty(description.dirty)
 }
 
-/// The Open submenu: one row per known game, then the item that opens a file.
+/// An Open submenu: one row per known file or game, then the item that opens
+/// a file.
 fn open_submenu(
     known: Vec<KnownRow>,
     from_file: PopupMenuEntry,

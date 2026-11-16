@@ -1,9 +1,9 @@
 //! Application-owned native menu cache and validated command delivery.
 //!
 //! The presentation child renders the shared command model, not window content.
-//! Comparisons and known splits are the only variable command identities:
-//! changing them invalidates old tokens, also because known splits sit between
-//! fixed commands and so move their slots. Phase, language and enabled-state
+//! Comparisons and known splits and layouts are the only variable command
+//! identities: changing them invalidates old tokens, also because known files
+//! sit between fixed commands and so move their slots. Phase, language and enabled-state
 //! refreshes keep identities stable, and every selection checks current
 //! availability.
 
@@ -67,6 +67,7 @@ impl Cache {
         if !self.current.as_ref().is_some_and(|cached| {
             cached.state.comparisons == state.comparisons
                 && cached.state.known_splits == state.known_splits
+                && cached.state.known_layouts == state.known_layouts
         }) {
             self.generation = self
                 .generation

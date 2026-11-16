@@ -111,6 +111,8 @@ fn saved_menu_language_preserves_timer_controls_comparisons_and_dirty_indicators
                 layout_modified: false,
                 known_splits: Vec::new(),
                 current_splits_path: None,
+                known_layouts: Vec::new(),
+                current_layout_path: None,
             };
 
             let (entries, actions) = build_main_window_menu_entries(
@@ -574,5 +576,55 @@ fn known_splits_open_from_a_submenu_of_games_and_their_categories() {
         PopupMenuEntry::Action { id, label, .. }
             if label == resolve(Label::FromFile, Lang::English)
                 && actions.get(*id) == Some(&Command::OpenSplits)
+    ));
+}
+
+#[test]
+fn known_layouts_open_from_a_submenu_of_their_files() {
+    let mut state = snapshot(TimerPhase::NotRunning, None, 1);
+    state.known_layouts = vec![
+        PathBuf::from("/layouts/compact.ls1l"),
+        PathBuf::from("/layouts/Big.lsl"),
+    ];
+    state.current_layout_path = Some(PathBuf::from("/layouts/Big.lsl"));
+    let (entries, actions) = build_main_window_menu_entries(&state, Lang::English);
+
+    let layout = entries
+        .iter()
+        .find_map(|entry| match entry {
+            PopupMenuEntry::Submenu { label, entries, .. }
+                if label == resolve(Label::Layout, Lang::English) =>
+            {
+                Some(entries)
+            }
+            _ => None,
+        })
+        .expect("the menu has a Layout submenu");
+
+    let open = layout
+        .iter()
+        .find_map(|entry| match entry {
+            PopupMenuEntry::Submenu { label, entries, .. }
+                if label == resolve(Label::OpenSubmenu, Lang::English) =>
+            {
+                Some(entries)
+            }
+            _ => None,
+        })
+        .expect("known layouts turn Open into a submenu");
+
+    assert!(matches!(
+        &open[..],
+        [
+            PopupMenuEntry::Action { id: big, label: big_label, active: true, .. },
+            PopupMenuEntry::Action { id: compact, label: compact_label, active: false, .. },
+            PopupMenuEntry::Separator,
+            PopupMenuEntry::Action { id: from_file, label: from_file_label, .. },
+        ] if big_label == "Big"
+            && actions.get(*big) == Some(&Command::OpenKnownLayout(1))
+            && compact_label == "compact"
+            && actions.get(*compact) == Some(&Command::OpenKnownLayout(0))
+            && from_file_label == resolve(Label::FromFile, Lang::English)
+            && actions.get(*from_file) == Some(&Command::OpenLayout)
     ));
 }

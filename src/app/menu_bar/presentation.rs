@@ -78,8 +78,8 @@ impl Builder<'_> {
         }
     }
 
-    /// Splits' Open with known splits: a submenu listing them, then the file
-    /// dialog's item, which keeps Open's shortcut.
+    /// Open with known files: a submenu listing them, then the file dialog's
+    /// item, which keeps Open's shortcut.
     fn open_submenu(&mut self, known: Vec<KnownRow>, from_file: Item) -> Item {
         let mut items = Vec::with_capacity(known.len() + 2);
 
@@ -170,10 +170,8 @@ impl Builder<'_> {
                         };
 
                         let action = self.action(file.command(operation), shortcut);
-                        let known = if (file.target, operation)
-                            == (FileTarget::Splits, FileOperation::Open)
-                        {
-                            self.state.known_games()
+                        let known = if operation == FileOperation::Open {
+                            self.state.known_rows(file.target)
                         } else {
                             Vec::new()
                         };

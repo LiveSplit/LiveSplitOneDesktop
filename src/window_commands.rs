@@ -7,8 +7,12 @@
 //! Dialog continuations are acyclic workflow responses, never arbitrary commands.
 
 use crate::{
-    appearance::ThemePreference, document::OpenRequest, localization, run_workflow::WorkflowStep,
-    the_run::TheRunSettings, timer_command_sink::ResetRequestCompletion,
+    appearance::ThemePreference,
+    document::{Kind, OpenRequest},
+    localization,
+    run_workflow::WorkflowStep,
+    the_run::TheRunSettings,
+    timer_command_sink::ResetRequestCompletion,
 };
 use livesplit_core::{HotkeyConfig, Lang, Run, TimingMethod};
 use livesplit_gui::{QuitCompletion, WindowKey};
@@ -188,8 +192,9 @@ pub enum AuxiliaryWindow {
 pub enum MainWindowCommand {
     OpenWindow(AuxiliaryWindow),
     BeginWorkflow(MainWindowWorkflow),
-    /// Open a known splits file, asking about unsaved changes as Open does.
-    OpenKnownSplits(PathBuf),
+    /// Open a known splits or layout file, asking about unsaved changes as
+    /// Open does.
+    OpenKnown(Kind, PathBuf),
     OpenMessageDialog {
         title: String,
         description: String,
