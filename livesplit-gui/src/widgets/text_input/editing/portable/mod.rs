@@ -118,14 +118,18 @@ impl<T: TextInputChrome> TextInput<T> {
     }
 
     /// An edit command the suggestions did not consume: it edits the text.
-    /// Kills and yanks use the session's shared kill buffer.
+    /// Kills and yanks use the session's shared kill buffer, which
+    /// `kill_buffer` replaces where the command came with one.
     pub(crate) fn apply_text_command(
         &mut self,
         command: EditCommand,
         viewport: Option<Rect>,
-        kill_buffer: &KillBuffer,
+        kill_buffer: Option<&KillBuffer>,
     ) -> bool {
-        self.controller.set_kill_buffer(kill_buffer.clone());
+        if let Some(kill_buffer) = kill_buffer {
+            self.controller.set_kill_buffer(kill_buffer.clone());
+        }
+
         self.model.with_field_mut(|field| {
             self.controller.apply_edit_command_with_viewport(
                 slice::from_mut(field),

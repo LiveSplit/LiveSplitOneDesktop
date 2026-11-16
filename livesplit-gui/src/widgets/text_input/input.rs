@@ -141,7 +141,7 @@ impl<T: TextInputChrome> TextInput<T> {
                         Update::none()
                     }
                 } else {
-                    self.handle_edit(command, repeat, viewport, kill_buffer)
+                    self.handle_edit(command, repeat, viewport, Some(kill_buffer))
                 }
             }
             Event::Ime(event) => {
@@ -219,13 +219,14 @@ impl<T: TextInputChrome> TextInput<T> {
     /// An editing command for the focused field. Page movement also asks the
     /// nearest viewport to keep the caret where it was in view, scrolling by
     /// the distance the caret moved; `viewport` is the visible area pages are
-    /// measured in.
+    /// measured in. `kill_buffer` replaces the field's shared kill buffer for
+    /// this and later kills and yanks; None keeps the one it has.
     fn handle_edit<Message>(
         &mut self,
         command: EditCommand,
         repeat: bool,
         viewport: Option<Rect>,
-        kill_buffer: &KillBuffer,
+        kill_buffer: Option<&KillBuffer>,
     ) -> Update<Message> {
         let page = matches!(
             command,
@@ -278,19 +279,16 @@ impl<T: TextInputChrome> TextInput<T> {
             // than interpreted commands. They need what the command path has:
             // the visible area to measure a page in, which the containers
             // publish with every frame (`set_viewport`), and the request that
-            // keeps the caret in view. Page movement uses no kill buffer.
+            // keeps the caret in view. The field keeps its own kill buffer:
+            // page movement uses none, and kills after it must still reach
+            // the shared one.
             if let EditCommand::Move {
                 movement: Movement::PageUp | Movement::PageDown,
                 ..
             } = command
             {
                 let viewport = self.viewport;
-                return ControlFlow::Break(self.handle_edit(
-                    command,
-                    event.repeat,
-                    viewport,
-                    &KillBuffer::default(),
-                ));
+                return ControlFlow::Break(self.handle_edit(command, event.repeat, viewport, None));
             }
 
             if command == EditCommand::Cancel
@@ -321,7 +319,7 @@ impl<T: TextInputChrome> TextInput<T> {
         command: EditCommand,
         repeat: bool,
         viewport: Option<Rect>,
-        kill_buffer: &KillBuffer,
+        kill_buffer: Option<&KillBuffer>,
     ) -> bool {
         if self.handle_suggestion_command(command) {
             return true;

@@ -73,7 +73,7 @@ impl<T: TextInputChrome> TextInput<T> {
         &mut self,
         command: EditCommand,
         _viewport: Option<Rect>,
-        _kill_buffer: &KillBuffer,
+        _kill_buffer: Option<&KillBuffer>,
     ) -> bool {
         self.model.with_field_mut(|field| {
             self.controller
