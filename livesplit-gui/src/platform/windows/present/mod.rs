@@ -9,9 +9,9 @@ pub(crate) mod compositor_clock;
 mod context;
 // Each graphics backend has its own GPU presenter; the rest of this module
 // names the selected one `gpu`.
-#[cfg(feature = "direct2d")]
+#[cfg(direct2d_backend)]
 pub(crate) mod d2d;
-#[cfg(not(feature = "direct2d"))]
+#[cfg(skia_backend)]
 pub(crate) mod d3d;
 mod frame_admission;
 mod frame_wait;
@@ -22,7 +22,7 @@ mod worker_tests;
 
 pub(crate) use crate::platform::windows::handle::window_hwnd;
 pub(crate) use context::{Presenter as WindowPresenter, RenderContext};
-#[cfg(feature = "direct2d")]
+#[cfg(direct2d_backend)]
 pub(crate) use d2d as gpu;
-#[cfg(not(feature = "direct2d"))]
+#[cfg(skia_backend)]
 pub(crate) use d3d as gpu;

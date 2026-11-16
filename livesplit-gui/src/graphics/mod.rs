@@ -24,38 +24,30 @@
 //! edge cases (half-open containment, UTF-16 paragraph offsets, hairline
 //! strokes), and keeping them lets a backend change preserve behavior.
 //!
-//! Skia is the backend everywhere by default. On Windows the `direct2d`
-//! feature selects Direct2D and DirectWrite instead, which lets the Windows
-//! executable leave Skia and its ICU data out.
+//! Windows draws with Direct2D and DirectWrite, which keeps Skia and its ICU
+//! data out of the Windows executable; the `skia-windows` feature selects Skia
+//! there instead, for comparison. Every other platform draws with Skia.
 //!
 //! Callers keep resources on the UI thread that created them; the backends make
 //! no thread-safety promises beyond what their native objects provide.
 
 pub mod canvas;
 mod color;
-#[cfg(all(target_os = "windows", feature = "direct2d"))]
+#[cfg(direct2d_backend)]
 mod direct2d;
 mod geometry;
 pub mod paint;
 mod pixels;
-#[cfg(not(all(target_os = "windows", feature = "direct2d")))]
+#[cfg(skia_backend)]
 mod skia;
 pub mod text;
 
 // The rest of the module names the selected backend as `backend`, so only
 // these two lines differ between targets.
-#[cfg(all(target_os = "windows", feature = "direct2d"))]
+#[cfg(direct2d_backend)]
 use direct2d as backend;
-#[cfg(not(all(target_os = "windows", feature = "direct2d")))]
+#[cfg(skia_backend)]
 use skia as backend;
-
-// Every target except Windows with `direct2d` draws with Skia, so it cannot be
-// left out there.
-#[cfg(all(
-    not(feature = "skia"),
-    not(all(target_os = "windows", feature = "direct2d"))
-))]
-compile_error!("livesplit-gui needs the `skia` feature unless `direct2d` is enabled on Windows");
 
 pub use backend::{Image, Path, PathBuilder, Pixmap, Surface, surfaces};
 pub use canvas::{AutoCanvasRestore, Canvas};
@@ -67,8 +59,45 @@ pub use pixels::{AlphaType, ColorType, ImageInfo};
 /// The paint style enum under the name Skia exposes at its crate root.
 pub use paint::Style as PaintStyle;
 
+/// A rasterizer the graphics API can draw with.
+///
+/// Rasterizers round antialiased edges and gradients differently, so pixel
+/// tests outside this crate compare against the selected one's images.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Backend {
+    /// Skia, on every platform but Windows, and on Windows with the
+    /// `skia-windows` feature.
+    Skia,
+    /// Direct2D and DirectWrite, on Windows by default.
+    Direct2D,
+}
+
+/// The rasterizer this build draws with.
+#[cfg(direct2d_backend)]
+pub const BACKEND: Backend = Backend::Direct2D;
+/// The rasterizer this build draws with.
+#[cfg(skia_backend)]
+pub const BACKEND: Backend = Backend::Skia;
+
 pub(crate) use backend::draw_pixels;
-#[cfg(all(target_os = "windows", feature = "direct2d"))]
+#[cfg(direct2d_backend)]
 pub(crate) use direct2d::factories;
-#[cfg(all(target_os = "windows", not(feature = "direct2d")))]
+#[cfg(all(target_os = "windows", skia_backend))]
 pub(crate) use skia::from_skia_canvas;
+
+#[cfg(test)]
+mod tests {
+    use super::{BACKEND, Backend};
+
+    #[test]
+    fn windows_draws_with_direct2d_unless_skia_is_requested() {
+        // The build script makes this choice from the target and the
+        // features; the release executable's size depends on it.
+        let expected = if cfg!(target_os = "windows") && !cfg!(feature = "skia-windows") {
+            Backend::Direct2D
+        } else {
+            Backend::Skia
+        };
+        assert_eq!(BACKEND, expected);
+    }
+}

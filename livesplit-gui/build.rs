@@ -8,6 +8,11 @@
 //! match the platforms for which `platform::text_editor` selects a native
 //! backend, which is macOS (AppKit's NSTextView and NSSecureTextField).
 //!
+//! `skia_backend` / `direct2d_backend`: the graphics backend `graphics`
+//! names. Exactly one is set. Windows draws with Direct2D and DirectWrite
+//! unless the `skia-windows` feature asks for Skia; every other platform
+//! draws with Skia, and the feature has no effect there.
+//!
 //! `winit_backend` / `win32_backend`: the windowing backend `platform::backend`
 //! names. Exactly one is set. Windows uses the GUI's own Win32 backend unless
 //! the `winit-windows` feature asks for winit; every other platform uses winit,
@@ -25,6 +30,8 @@ fn main() {
     println!("cargo::rustc-check-cfg=cfg(native_text)");
     println!("cargo::rustc-check-cfg=cfg(winit_backend)");
     println!("cargo::rustc-check-cfg=cfg(win32_backend)");
+    println!("cargo::rustc-check-cfg=cfg(skia_backend)");
+    println!("cargo::rustc-check-cfg=cfg(direct2d_backend)");
 
     // Build scripts run on the host, so the target comes from Cargo's
     // environment rather than from `cfg!`.
@@ -36,6 +43,12 @@ fn main() {
 
     // Cargo exposes each enabled feature to the build script as an
     // environment variable.
+    if target_os == "windows" && env::var_os("CARGO_FEATURE_SKIA_WINDOWS").is_none() {
+        println!("cargo::rustc-cfg=direct2d_backend");
+    } else {
+        println!("cargo::rustc-cfg=skia_backend");
+    }
+
     if target_os == "windows" && env::var_os("CARGO_FEATURE_WINIT_WINDOWS").is_none() {
         println!("cargo::rustc-cfg=win32_backend");
     } else {

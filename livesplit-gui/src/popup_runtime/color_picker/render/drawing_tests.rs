@@ -28,9 +28,9 @@ const BYTE_TOLERANCE: u8 = 2;
 /// software rasterizer filters them across the pixel, which softens the kink
 /// at a stop by up to 28 steps here. A stop off by even one pixel would miss
 /// by over 100, so this still pins the stop positions.
-#[cfg(not(all(target_os = "windows", feature = "direct2d")))]
+#[cfg(skia_backend)]
 const STOP_TOLERANCE: u8 = BYTE_TOLERANCE;
-#[cfg(all(target_os = "windows", feature = "direct2d"))]
+#[cfg(direct2d_backend)]
 const STOP_TOLERANCE: u8 = 32;
 
 fn rasterize(draw: impl FnOnce(&Canvas)) -> io::Result<Vec<u8>> {

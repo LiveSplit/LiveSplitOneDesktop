@@ -11,7 +11,10 @@
 
 use livesplit_gui::{
     drawing,
-    graphics::{AlphaType, Canvas, Color, ColorType, ImageInfo, Paint, Rect, paint, surfaces},
+    graphics::{
+        AlphaType, BACKEND, Backend, Canvas, Color, ColorType, ImageInfo, Paint, Rect, paint,
+        surfaces,
+    },
 };
 use std::io;
 
@@ -25,17 +28,30 @@ const IMAGE_BYTES: usize = ROW_BYTES * SIDE as usize;
 // This fixture's alpha and fully transparent pixels remain exact.
 const GRADIENT_COLOR_ROUNDING_TOLERANCE: u8 = 1;
 
-/// The selected graphics backend's goldens (see the module documentation).
-#[cfg(not(all(target_os = "windows", feature = "direct2d")))]
-mod goldens {
-    pub const GRADIENT: &[u8] = include_bytes!("test_data/gradient.rgba");
-    pub const STROKE: &[u8] = include_bytes!("test_data/stroke.rgba");
+/// One rasterizer's goldens (see the module documentation).
+struct Goldens {
+    gradient: &'static [u8],
+    stroke: &'static [u8],
 }
 
-#[cfg(all(target_os = "windows", feature = "direct2d"))]
-mod goldens {
-    pub const GRADIENT: &[u8] = include_bytes!("test_data/direct2d/gradient.rgba");
-    pub const STROKE: &[u8] = include_bytes!("test_data/direct2d/stroke.rgba");
+const SKIA_GOLDENS: Goldens = Goldens {
+    gradient: include_bytes!("test_data/gradient.rgba"),
+    stroke: include_bytes!("test_data/stroke.rgba"),
+};
+
+const DIRECT2D_GOLDENS: Goldens = Goldens {
+    gradient: include_bytes!("test_data/direct2d/gradient.rgba"),
+    stroke: include_bytes!("test_data/direct2d/stroke.rgba"),
+};
+
+/// The goldens of the rasterizer the GUI was built with. The GUI decides
+/// which one that is, so this crate asks it rather than repeating the
+/// platform and feature conditions.
+const fn goldens() -> &'static Goldens {
+    match BACKEND {
+        Backend::Skia => &SKIA_GOLDENS,
+        Backend::Direct2D => &DIRECT2D_GOLDENS,
+    }
 }
 
 #[track_caller]
@@ -78,7 +94,7 @@ fn rasterize(mut draw: impl FnMut(&Canvas, Rect, Color, Color)) -> io::Result<Ve
 #[test]
 fn vertical_gradient_matches_raster_baseline() -> io::Result<()> {
     let actual = rasterize(drawing::draw_vertical_gradient_rect)?;
-    let expected = goldens::GRADIENT;
+    let expected = goldens().gradient;
     assert_eq!(actual.len(), expected.len());
 
     for (pixel, (actual, expected)) in actual
@@ -118,6 +134,6 @@ fn rectangle_stroke_matches_raster_baseline() -> io::Result<()> {
         paint.set_stroke_width(STROKE_WIDTH);
         drawing::draw_rect_stroke(canvas, rect, STROKE_WIDTH, &paint);
     })?;
-    assert_eq!(actual.as_slice(), goldens::STROKE);
+    assert_eq!(actual.as_slice(), goldens().stroke);
     Ok(())
 }

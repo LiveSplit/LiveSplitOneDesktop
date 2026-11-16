@@ -36,7 +36,7 @@ url = { workspace = true }
 arboard = { workspace = true }
 image = { workspace = true, features = ["bmp", "gif", "hdr", "ico", "jpeg", "png", "pnm", "tga", "tiff", "webp"] }
 livesplit-core = { workspace = true, features = ["auto-splitting", "networking", "therun-gg", "speedrun-com"] }
-livesplit-gui = { path = "livesplit-gui", default-features = false }
+livesplit-gui = { path = "livesplit-gui" }
 directories = "6.0.0"
 mime_guess = "2.0.5"
 rfd = "0.17.2"
@@ -50,11 +50,9 @@ tokio = { version = "1", features = ["time", "sync"] }
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
 
 [features]
-default = ["skia"]
-# The graphics backend; see livesplit-gui's features. Building for Windows with
-# `--no-default-features --features direct2d` leaves Skia out entirely.
-skia = ["livesplit-gui/skia"]
-direct2d = ["livesplit-gui/direct2d"]
+# Draw with Skia on Windows instead of Direct2D; see livesplit-gui's
+# `skia-windows` feature.
+skia-windows = ["livesplit-gui/skia-windows"]
 # The windowing backend on Windows; see livesplit-gui's `winit-windows`
 # feature.
 winit-windows = ["livesplit-gui/winit-windows"]
@@ -62,7 +60,7 @@ winit-windows = ["livesplit-gui/winit-windows"]
 [dev-dependencies]
 # The GUI's test fixtures, such as an executor that never runs its work.
 # Declared here so they reach this crate's tests but not its release builds.
-livesplit-gui = { path = "livesplit-gui", default-features = false, features = ["test-support"] }
+livesplit-gui = { path = "livesplit-gui", features = ["test-support"] }
 
 [build-dependencies]
 image = { workspace = true, features = ["png", "ico"] }
