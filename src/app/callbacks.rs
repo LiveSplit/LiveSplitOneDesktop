@@ -13,8 +13,8 @@ use crate::{
     windows::{LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, MainWindowAction, WindowContent},
 };
 use livesplit_gui::{
-    Application, FontContext, GuiResult, QuitReason, QuitResponse, WindowDefinition, WindowKey,
-    WindowPresentation, WindowTheme, menu_bar,
+    Application, FontContext, GuiResult, NativeModalHost, QuitReason, QuitResponse,
+    WindowDefinition, WindowKey, WindowPresentation, WindowTheme, menu_bar,
     theme::{CaretWidth, Contrast, Motion},
     widgets::Update,
 };
@@ -210,7 +210,16 @@ impl Application for LiveSplitOne {
         self.process_pending_documents();
     }
 
-    fn on_window_opened(&mut self, _key: WindowKey) -> GuiResult<()> {
+    fn on_window_opened(&mut self, key: WindowKey, modal_host: NativeModalHost) -> GuiResult<()> {
+        // The timer's file dialogs run through its host, which lowers an
+        // always-on-top timer while they are open. Auxiliary windows are
+        // never on top themselves, so their dialogs need no host.
+        if key == MAIN_WINDOW_KEY
+            && let Some(main) = &mut self.main_window
+        {
+            main.set_modal_host(modal_host);
+        }
+
         Ok(())
     }
 

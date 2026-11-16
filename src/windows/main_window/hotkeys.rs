@@ -66,6 +66,15 @@ impl MainWindow {
     /// hotkey suspension explicitly; auto-splitter commands retain their own
     /// independent admission policy while the UI thread waits for the picker.
     pub fn with_native_file_dialog<T>(&self, show: impl FnOnce() -> T) -> T {
+        // The dialog blocks until it closes, so an always-on-top timer must be
+        // lowered around it directly: the window definition's suspension
+        // would only apply afterwards. Before the native window exists there
+        // is nothing to lower.
+        let show = || match &self.modal_host {
+            Some(host) => host.run(show),
+            None => show(),
+        };
+
         with_suspended_hotkeys(
             &self.hotkey_blocker,
             |suspended| {

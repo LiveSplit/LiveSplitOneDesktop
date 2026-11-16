@@ -205,20 +205,18 @@ impl Drop for Owned {
     }
 }
 
-/// A reference that does not keep the window open. Only desktop tests use
-/// it, to check that the runner released a window.
-#[cfg(test)]
+/// A reference that does not keep the window open, for handles content keeps
+/// between events (`NativeModalHost`) and for desktop tests that check the
+/// runner released a window.
 #[derive(Clone)]
 pub(crate) struct WeakNativeWindow(Weak<Owned>);
 
-#[cfg(test)]
 impl NativeWindow {
     pub(crate) fn downgrade(&self) -> WeakNativeWindow {
         WeakNativeWindow(Rc::downgrade(&self.0))
     }
 }
 
-#[cfg(test)]
 impl WeakNativeWindow {
     pub(crate) fn upgrade(&self) -> Option<NativeWindow> {
         self.0.upgrade().map(NativeWindow)

@@ -80,5 +80,5 @@ pub(crate) use event_loop::run_on_test_thread;
 pub(crate) use event_loop::{EventLoop, OwnedDisplay, run};
 #[cfg(win32_backend)]
 pub(crate) use window::NativeWindow;
-#[cfg(all(test, win32_backend))]
+#[cfg(win32_backend)]
 pub(crate) use window::WeakNativeWindow;

@@ -803,7 +803,7 @@ impl Application for MenuApp {
         false
     }
 
-    fn on_window_opened(&mut self, _key: WindowKey) -> GuiResult<()> {
+    fn on_window_opened(&mut self, _key: WindowKey, _modal_host: NativeModalHost) -> GuiResult<()> {
         Ok(())
     }
 

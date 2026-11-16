@@ -4,9 +4,9 @@
 //! remove that content. No native window, global state, surface or GPU is used.
 
 use crate::{
-    FontContext, FrameRequest, GuiResult, ImeCursorArea, PopupResult, PopupSourceId, PopupValue,
-    WindowDefinition, WindowTheme, application::content_dispatch::*, graphics::Canvas,
-    input::CursorIcon, widgets::RenderState,
+    FontContext, FrameRequest, GuiResult, ImeCursorArea, NativeModalHost, PopupResult,
+    PopupSourceId, PopupValue, WindowDefinition, WindowTheme, application::content_dispatch::*,
+    graphics::Canvas, input::CursorIcon, widgets::RenderState,
 };
 use accesskit::{Action, NodeId, TreeId};
 use dpi::LogicalSize;
@@ -174,7 +174,7 @@ impl Application for App {
         false
     }
 
-    fn on_window_opened(&mut self, _: WindowKey) -> GuiResult<()> {
+    fn on_window_opened(&mut self, _: WindowKey, _: NativeModalHost) -> GuiResult<()> {
         Ok(())
     }
 

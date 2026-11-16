@@ -84,12 +84,12 @@ impl<A: Application> Runner<A> {
                     existing.current_theme = definition.theme;
                 }
 
-                if existing.current_window_level != definition.window_level {
+                if existing.current_window_level.get() != definition.window_level {
                     existing
                         .window
                         .native()
                         .set_window_level(definition.window_level);
-                    existing.current_window_level = definition.window_level;
+                    existing.current_window_level.set(definition.window_level);
                 }
 
                 continue;
@@ -131,7 +131,6 @@ impl<A: Application> Runner<A> {
                 active: false,
             };
 
-            self.app.on_window_opened(definition.key)?;
             let mut state = WindowState::new(
                 &self.context,
                 window,
@@ -151,6 +150,10 @@ impl<A: Application> Runner<A> {
                 event_loop.waker(),
             )?;
 
+            // Content learns of the window once its state exists, so the
+            // modal host shares the level this state tracks.
+            self.app
+                .on_window_opened(definition.key, state.modal_host())?;
             state.observe_editing(&self.native_application)?;
 
             if NativeApplication::supports_menu_bar() && state.window.native().has_focus() {

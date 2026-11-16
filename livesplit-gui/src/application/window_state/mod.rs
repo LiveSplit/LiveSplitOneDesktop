@@ -8,7 +8,7 @@
 //! secret fields share none of their text.
 
 use crate::{
-    Window, WindowId, WindowKey, WindowLevel, WindowTheme,
+    NativeModalHost, Window, WindowId, WindowKey, WindowLevel, WindowTheme,
     application::{
         GuiResult, ImeCursorArea, accessibility_bridge::AccessibilityWindowState,
         frame_clock::WindowFrameClock, window_registry::RegisteredWindow,
@@ -84,7 +84,9 @@ pub(crate) struct WindowState {
     pub(crate) occluded: bool,
     pub(crate) current_title: String,
     pub(crate) current_theme: Option<WindowTheme>,
-    pub(crate) current_window_level: WindowLevel,
+    /// The level last applied to the native window. Shared with this
+    /// window's `NativeModalHost`, which restores it after a native modal.
+    pub(crate) current_window_level: Rc<Cell<WindowLevel>>,
     pub(crate) size: (u32, u32),
     pub(crate) scale_factor: f64,
     pub(crate) frame_clock: WindowFrameClock,
@@ -105,6 +107,11 @@ impl RegisteredWindow for WindowState {
 }
 
 impl WindowState {
+    /// A handle content may keep to run native modals for this window.
+    pub(crate) fn modal_host(&self) -> NativeModalHost {
+        NativeModalHost::new(self.window.native(), self.current_window_level.clone())
+    }
+
     pub(crate) fn new(
         context: &RenderContext,
         window: NativeWindow,
@@ -142,7 +149,7 @@ impl WindowState {
             occluded: false,
             current_title: options.title,
             current_theme: options.theme,
-            current_window_level: options.window_level,
+            current_window_level: Rc::new(Cell::new(options.window_level)),
             size: (0, 0),
             frame_clock: WindowFrameClock::new(Instant::now(), preferences.caret_blink()),
             current_cursor_icon: CursorIcon::Default,

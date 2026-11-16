@@ -13,7 +13,7 @@ mod frame_clock;
 mod quit;
 mod window_content;
 use crate::{
-    FontContext, GuiResult, WindowDefinition, WindowId, WindowKey, WindowTheme,
+    FontContext, GuiResult, NativeModalHost, WindowDefinition, WindowId, WindowKey, WindowTheme,
     background::BackgroundRuntime,
     graphics::Point,
     input::{ImeHint, ImeSurrounding},
@@ -125,7 +125,9 @@ pub trait Application {
     fn take_global_redraw_request(&mut self) -> bool;
 
     /// The native window for `key` now exists; its first frame follows.
-    fn on_window_opened(&mut self, key: WindowKey) -> GuiResult<()>;
+    /// `modal_host` runs native modals for it, such as file choosers; content
+    /// may keep it, since it does not keep the window open.
+    fn on_window_opened(&mut self, key: WindowKey, modal_host: NativeModalHost) -> GuiResult<()>;
 
     fn on_window_close_requested(&mut self, key: WindowKey) -> bool;
 

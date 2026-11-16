@@ -21,7 +21,7 @@ use livesplit_core::{
     settings::ImageCache,
 };
 use livesplit_gui::{
-    FontContext, PopupSourceId, ResizeDirection,
+    FontContext, NativeModalHost, PopupSourceId, ResizeDirection,
     dpi::LogicalSize,
     graphics::Point,
     input::ModifiersState,
@@ -84,6 +84,8 @@ pub struct MainWindow {
     modifiers: ModifiersState,
     hotkey_focus: HotkeyFocus,
     always_on_top_suspended: bool,
+    /// Runs the timer's file dialogs once its native window exists.
+    modal_host: Option<NativeModalHost>,
     suppress_focus_loss_from_context_menu: bool,
     context_menu: PopupMenuHandle,
     context_menu_actions: PopupMenuActionMap<application_menu::Command>,
@@ -169,6 +171,7 @@ impl MainWindow {
             modifiers: ModifiersState::default(),
             hotkey_focus: HotkeyFocus::new(),
             always_on_top_suspended: false,
+            modal_host: None,
             suppress_focus_loss_from_context_menu: false,
             context_menu: PopupMenuHandle::new(Vec::<PopupMenuEntry>::new()),
             context_menu_actions: PopupMenuActionMap::new(),
@@ -194,6 +197,12 @@ impl MainWindow {
         // definition keeps reading the current preference, so applying settings
         // during suspension also determines what is restored afterwards.
         self.always_on_top_suspended = suspended;
+    }
+
+    /// Supply the host the timer's file dialogs run through, once its native
+    /// window exists.
+    pub fn set_modal_host(&mut self, host: NativeModalHost) {
+        self.modal_host = Some(host);
     }
 
     /// Supply the runtime's validated font context once, before window callbacks.

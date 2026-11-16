@@ -17,5 +17,4 @@ pub(crate) mod window;
 
 pub(crate) use event_loop::{EventLoop, OwnedDisplay, run};
 pub(crate) use native_window::NativeWindow;
-#[cfg(target_os = "macos")]
 pub(crate) use native_window::WeakNativeWindow;
