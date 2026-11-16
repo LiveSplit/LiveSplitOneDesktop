@@ -27,7 +27,7 @@ arboard = { workspace = true }
 bytemuck = "1.25.2"
 livesplit-core = { workspace = true }
 svgtypes = "0.16.2"
-taffy = "0.14.0"
+taffy = "0.15.1"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "sync"] }
 # Word and grapheme boundaries as ICU (and so Chromium) finds them, including
 # the Chinese and Japanese dictionary and the Southeast Asian LSTM models

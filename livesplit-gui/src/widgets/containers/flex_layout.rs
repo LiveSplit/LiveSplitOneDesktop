@@ -284,7 +284,7 @@ fn root_style(kind: FlexKind, rect: Rect) -> Style {
         } => Style {
             display: Display::Flex,
             flex_direction: FlexDirection::Row,
-            align_items: Some(vertical_align_to_align_items(vertical_align)),
+            align_items: vertical_align_to_align_items(vertical_align),
             size: taffy::geometry::Size {
                 width: length(rect.width().max(0.0)),
                 height: length(rect.height().max(0.0)),
@@ -299,7 +299,7 @@ fn root_style(kind: FlexKind, rect: Rect) -> Style {
             display: Display::Flex,
             flex_direction: FlexDirection::Row,
             flex_wrap: FlexWrap::Wrap,
-            align_items: Some(AlignItems::START),
+            align_items: AlignItems::START,
             size: taffy::geometry::Size {
                 width: length(rect.width().max(0.0)),
                 height: length(rect.height().max(0.0)),
