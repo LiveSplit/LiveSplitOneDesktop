@@ -73,14 +73,14 @@ pub struct KnownSplits {
 }
 
 /// One row of the Open submenu.
-pub enum KnownGame {
+pub enum KnownRow {
     /// A game with a single known file, opened directly from this row.
     File(KnownFile),
     /// A game with several known files, as a submenu of its categories.
     Categories { game: String, files: Vec<KnownFile> },
 }
 
-impl KnownGame {
+impl KnownRow {
     /// The row's text, which also orders the rows.
     pub fn title(&self) -> &str {
         match self {
@@ -391,13 +391,13 @@ impl State {
     ///
     /// The separators are punctuation between authored names, not translated
     /// text, so they are the same in every language.
-    pub fn known_games(&self) -> Vec<KnownGame> {
+    pub fn known_games(&self) -> Vec<KnownRow> {
         let mut games = BTreeMap::<&str, Vec<usize>>::new();
         let mut rows = Vec::new();
 
         for (index, known) in self.known_splits.iter().enumerate() {
             if known.game.is_empty() {
-                rows.push(KnownGame::File(
+                rows.push(KnownRow::File(
                     self.known_file(index, file_row_label(known)),
                 ));
             } else {
@@ -408,7 +408,7 @@ impl State {
         for (game, mut indices) in games {
             if let [index] = indices[..] {
                 let label = file_row_label(&self.known_splits[index]);
-                rows.push(KnownGame::File(self.known_file(index, label)));
+                rows.push(KnownRow::File(self.known_file(index, label)));
                 continue;
             }
 
@@ -439,7 +439,7 @@ impl State {
                 })
                 .collect();
 
-            rows.push(KnownGame::Categories {
+            rows.push(KnownRow::Categories {
                 game: game.to_owned(),
                 files,
             });

@@ -315,8 +315,8 @@ fn rows(state: &State) -> Vec<(String, Vec<FileRow>)> {
         .known_games()
         .iter()
         .map(|game| match game {
-            KnownGame::File(single) => (game.title().to_owned(), vec![file(single)]),
-            KnownGame::Categories { files, .. } => {
+            KnownRow::File(single) => (game.title().to_owned(), vec![file(single)]),
+            KnownRow::Categories { files, .. } => {
                 (game.title().to_owned(), files.iter().map(file).collect())
             }
         })
@@ -372,10 +372,10 @@ fn known_splits_list_one_row_per_game_ordered_ignoring_case() {
     );
 
     // A game's single row is a file, not a submenu of one category.
-    assert!(matches!(state.known_games()[0], KnownGame::File(_)));
+    assert!(matches!(state.known_games()[0], KnownRow::File(_)));
     assert!(matches!(
         state.known_games()[2],
-        KnownGame::Categories { .. }
+        KnownRow::Categories { .. }
     ));
 }
 

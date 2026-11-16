@@ -8,7 +8,7 @@
 use crate::{
     app::menu_bar::admits,
     application_menu::{
-        Command, Description, FileOperation, FileTarget, KnownFile, KnownGame, State,
+        Command, Description, FileOperation, FileTarget, KnownFile, KnownRow, State,
     },
     localization::{Label, resolve},
 };
@@ -80,13 +80,13 @@ impl Builder<'_> {
 
     /// Splits' Open with known splits: a submenu listing them, then the file
     /// dialog's item, which keeps Open's shortcut.
-    fn open_submenu(&mut self, known: Vec<KnownGame>, from_file: Item) -> Item {
+    fn open_submenu(&mut self, known: Vec<KnownRow>, from_file: Item) -> Item {
         let mut items = Vec::with_capacity(known.len() + 2);
 
         for game in known {
             items.push(match game {
-                KnownGame::File(file) => self.known_file(file),
-                KnownGame::Categories { game, files } => Item::Submenu(Group {
+                KnownRow::File(file) => self.known_file(file),
+                KnownRow::Categories { game, files } => Item::Submenu(Group {
                     title: game,
                     role: Role::Commands,
                     items: files

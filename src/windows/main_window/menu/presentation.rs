@@ -7,7 +7,7 @@
 
 use crate::{
     application_menu::{
-        Command, Description, FileMenuDescription, FileOperation, FileTarget, KnownFile, KnownGame,
+        Command, Description, FileMenuDescription, FileOperation, FileTarget, KnownFile, KnownRow,
         Section, State, TimerButton, TimerControl, TimerMenu,
     },
     localization::{Label, resolve},
@@ -242,7 +242,7 @@ fn file_menu(
 
 /// The Open submenu: one row per known game, then the item that opens a file.
 fn open_submenu(
-    known: Vec<KnownGame>,
+    known: Vec<KnownRow>,
     from_file: PopupMenuEntry,
     lang: Lang,
     actions: &mut PopupMenuActionMap<Command>,
@@ -251,8 +251,8 @@ fn open_submenu(
 
     for game in known {
         entries.push(match game {
-            KnownGame::File(file) => known_file(file, actions),
-            KnownGame::Categories { game, files } => PopupMenuEntry::submenu(
+            KnownRow::File(file) => known_file(file, actions),
+            KnownRow::Categories { game, files } => PopupMenuEntry::submenu(
                 game,
                 files.into_iter().map(|file| known_file(file, actions)),
             ),
