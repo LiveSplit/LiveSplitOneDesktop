@@ -115,6 +115,9 @@ struct Splits {
     current: Option<PathBuf>,
     #[serde(skip)]
     can_save: bool,
+    /// Every splits file opened or saved here, by the game and category saved
+    /// in it. Only reading or writing the file files it, never an unsaved edit
+    /// of the run: an entry must describe the file it opens.
     #[serde(default)]
     history: BTreeMap<String, BTreeMap<String, BTreeSet<PathBuf>>>,
     #[serde(default)]
@@ -129,6 +132,13 @@ struct RememberedSplitsState {
 }
 
 impl Splits {
+    /// File the current file under `run`'s names, replacing wherever it was
+    /// filed before. `run` must be the file's content as read or written.
+    fn file_current(&mut self, run: &Run) {
+        self.remove_from_history();
+        self.add_to_history(run);
+    }
+
     fn add_to_history(&mut self, run: &Run) {
         if let Some(current) = &self.current {
             self.history
@@ -244,6 +254,9 @@ impl Config {
         match self.parse_run() {
             Some((run, can_save)) => {
                 self.splits.can_save = can_save;
+                // A file opened before the history existed, or renamed since,
+                // is filed as it is now. Persisted with the next write.
+                self.splits.file_current(&run);
                 run
             }
             None => {
@@ -386,16 +399,18 @@ impl Config {
     }
 
     /// Replace the run, reporting an empty-run error in the supplied language.
+    ///
+    /// The replacement is an unsaved edit, so the history keeps the current
+    /// file under the names saved in it until a save writes the new ones.
+    /// Filing it under the edited names would list the file under a game or
+    /// category it does not have if the edit is never saved.
     pub fn replace_run(&mut self, timer: &mut Timer, run: Run, lang: Lang) -> ConfigResult<()> {
-        self.splits.remove_from_history();
         timer.set_run(run).map_err(|_| {
             io::Error::other(localization::resolve(
                 localization::Label::EmptySplitsError,
                 lang,
             ))
         })?;
-        self.splits.add_to_history(timer.run());
-        self.save_config();
         Ok(())
     }
 
@@ -440,7 +455,9 @@ impl Config {
         self.splits.can_save = native;
         self.splits.current = Some(path);
         self.splits.apply_current_state(timer);
-        self.splits.add_to_history(timer.run());
+        // The file may be filed under other names, from an older version or
+        // because it changed elsewhere; what was just read is what it holds.
+        self.splits.file_current(timer.run());
         self.save_config();
 
         let layout = if let Some(linked_layout) = timer.run().linked_layout() {
@@ -493,9 +510,8 @@ impl Config {
             save_timer(timer, &mut buffer)?;
             fs::write(path, buffer)?;
             timer.mark_as_unmodified();
-            self.splits.remove_from_history();
             self.splits.capture_current_state(timer);
-            self.splits.add_to_history(timer.run());
+            self.splits.file_current(timer.run());
             self.save_config();
         }
 
@@ -1164,6 +1180,98 @@ mod tests {
         }
 
         assert_eq!(fs::read_to_string(path).unwrap(), contents);
+    }
+
+    /// A run saved to `path` under these names; the history files it there.
+    #[track_caller]
+    fn write_named_run(path: &Path, game: &str, category: &str) -> Run {
+        let mut run = default_run(Lang::English);
+        run.set_game_name(game);
+        run.set_category_name(category);
+        let mut contents = String::new();
+        livesplit::save_run(&run, &mut contents).unwrap();
+        fs::write(path, contents).unwrap();
+        run
+    }
+
+    fn known(config: &Config) -> Vec<(String, String, PathBuf)> {
+        config
+            .known_splits()
+            .map(|(game, category, path)| (game.to_owned(), category.to_owned(), path.to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn unsaved_edits_keep_a_file_under_the_names_saved_in_it() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("known.lss");
+        let saved = write_named_run(&path, "fixture.game", "fixture.category");
+        // Writes are blocked, so nothing reaches the maintainer's configuration.
+        let mut config = Config::session_defaults_for_test();
+        let mut timer = Timer::new(saved).unwrap();
+        config
+            .open_splits(&mut timer, path.clone(), Lang::English)
+            .unwrap();
+        let filed = vec![(
+            "fixture.game".to_owned(),
+            "fixture.category".to_owned(),
+            path.clone(),
+        )];
+        assert_eq!(known(&config), filed);
+
+        // The splits editor applies a renamed run: the file still has the old
+        // names, so it stays listed under them.
+        let mut edited = timer.run().clone();
+        edited.set_game_name("fixture.renamed-game");
+        edited.set_category_name("fixture.renamed-category");
+        config
+            .replace_run(&mut timer, edited, Lang::English)
+            .unwrap();
+        assert_eq!(known(&config), filed);
+
+        // Saving writes the new names, which the history then follows.
+        config.save_splits(&mut timer).unwrap();
+        assert_eq!(
+            known(&config),
+            [(
+                "fixture.renamed-game".to_owned(),
+                "fixture.renamed-category".to_owned(),
+                path,
+            )]
+        );
+    }
+
+    #[test]
+    fn reading_a_file_refiles_it_under_the_names_it_holds() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("known.lss");
+        write_named_run(&path, "fixture.game", "fixture.category");
+        let filed = vec![(
+            "fixture.game".to_owned(),
+            "fixture.category".to_owned(),
+            path.clone(),
+        )];
+
+        // An entry left by unsaved names (as older versions recorded them), or
+        // a file renamed elsewhere, is replaced when the file is read: when it
+        // is opened, and when it is loaded at startup.
+        let stale = format!(
+            "splits:\n  current: {path:?}\n  history:\n    fixture.stale-game:\n      fixture.stale-category:\n      - {path:?}\n",
+        );
+
+        let mut config: Config = serde_yaml::from_str(&stale).unwrap();
+        config.save_permission = ConfigSavePermission::RecoveryRequired;
+        let mut timer = Timer::new(default_run(Lang::English)).unwrap();
+        config
+            .open_splits(&mut timer, path.clone(), Lang::English)
+            .unwrap();
+        assert_eq!(known(&config), filed);
+
+        let mut config: Config = serde_yaml::from_str(&stale).unwrap();
+        config.save_permission = ConfigSavePermission::RecoveryRequired;
+        let run = config.parse_run_or_default(Lang::English);
+        assert_eq!(run.game_name(), "fixture.game");
+        assert_eq!(known(&config), filed);
     }
 
     #[test]
