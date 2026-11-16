@@ -199,6 +199,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Edit => "编辑…",
         Label::New => "新建",
         Label::Open => "打开…",
+        Label::OpenSubmenu => "打开",
+        Label::FromFile => "从文件…",
         Label::Save => "保存",
         Label::SaveAs => "另存为…",
         Label::OpenSplitsTitle => "打开分段",

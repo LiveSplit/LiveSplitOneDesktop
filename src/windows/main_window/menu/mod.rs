@@ -6,7 +6,7 @@
 //! policy retain their order.
 
 use crate::{
-    application_menu::{Command, State},
+    application_menu::{Command, KnownSplits, State},
     window_commands::{AuxiliaryWindow, MainWindowCommand},
     windows::{
         MainWindowWorkflow,
@@ -48,6 +48,19 @@ impl MainWindow {
     /// Copy owned menu metadata under one timer read lock. Release the lock
     /// before localization, native menu construction or command effects.
     pub fn menu_state(&self) -> State {
+        let (known_splits, current_splits_path) = self.config.read(|config| {
+            let known = config
+                .known_splits()
+                .map(|(game, category, path)| KnownSplits {
+                    game: game.to_owned(),
+                    category: category.to_owned(),
+                    path: path.to_owned(),
+                })
+                .collect();
+
+            (known, config.current_splits_path())
+        });
+
         let timer = self
             .timer
             .read()
@@ -62,12 +75,33 @@ impl MainWindow {
             current_timing_method: timer.current_timing_method(),
             splits_modified: timer.run().has_been_modified(),
             layout_modified: self.shared_layout.is_modified(),
+            known_splits,
+            current_splits_path,
         }
     }
 
     /// Check a native menu cache without cloning names or scanning segments.
     /// The read lock ends before any localization, native calls or workflows.
     pub fn menu_state_matches(&self, state: &State) -> bool {
+        let known_matches = self.config.read(|config| {
+            state
+                .known_splits
+                .iter()
+                .map(|known| {
+                    (
+                        known.game.as_str(),
+                        known.category.as_str(),
+                        known.path.as_path(),
+                    )
+                })
+                .eq(config.known_splits())
+                && state.current_splits_path.as_deref() == config.current_splits()
+        });
+
+        if !known_matches {
+            return false;
+        }
+
         let timer = self
             .timer
             .read()
@@ -174,6 +208,21 @@ impl MainWindow {
             Command::SetTimingMethod(timing_method) => {
                 drop(self.command_sink.set_current_timing_method(timing_method));
                 Update::redraw()
+            }
+            Command::OpenKnownSplits(index) => {
+                // The index came from a snapshot of this same configuration
+                // order; a file forgotten since then opens nothing.
+                let path = self.config.read(|config| {
+                    config
+                        .known_splits()
+                        .nth(index)
+                        .map(|(_, _, path)| path.to_owned())
+                });
+
+                match path {
+                    Some(path) => Update::redraw_with(MainWindowCommand::OpenKnownSplits(path)),
+                    None => Update::none(),
+                }
             }
         }
     }

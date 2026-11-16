@@ -2,11 +2,18 @@
 //!
 //! The model owns command identities, localized labels and availability, not
 //! icons, native menu state or command effects. Callers supply an immutable
-//! timer/run snapshot and a resolved language. Comparison indices retain their
-//! existing selection-time meaning; refresh native menu caches when state changes.
+//! timer/run snapshot and a resolved language. Comparison and known-splits
+//! indices retain their existing selection-time meaning; refresh native menu
+//! caches when state changes.
 
 use crate::localization::{Label, resolve};
 use livesplit_core::{Lang, TimingMethod, timing::TimerPhase};
+use std::{
+    cmp::Ordering,
+    collections::BTreeMap,
+    ffi::OsStr,
+    path::{Path, PathBuf},
+};
 
 #[cfg(test)]
 pub mod tests;
@@ -37,6 +44,10 @@ pub enum Command {
     Exit,
     SetComparison(usize),
     SetTimingMethod(TimingMethod),
+    /// Open one of the snapshot's known splits files, by its index in
+    /// [`State::known_splits`]. Like comparison indices, it must be resolved
+    /// against the current configuration at dispatch time.
+    OpenKnownSplits(usize),
 }
 
 /// Borrowed, renderer-independent command metadata; resolving it allocates nothing.
@@ -51,6 +62,42 @@ pub struct Description<'a> {
     pub disabled_reason: Option<&'static str>,
 }
 
+/// A splits file the configuration knows from opening or saving it, under the
+/// game and category its run had then. The names are authored content and are
+/// never localized.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KnownSplits {
+    pub game: String,
+    pub category: String,
+    pub path: PathBuf,
+}
+
+/// One row of the Open submenu.
+pub enum KnownGame {
+    /// A game with a single known file, opened directly from this row.
+    File(KnownFile),
+    /// A game with several known files, as a submenu of its categories.
+    Categories { game: String, files: Vec<KnownFile> },
+}
+
+impl KnownGame {
+    /// The row's text, which also orders the rows.
+    pub fn title(&self) -> &str {
+        match self {
+            Self::File(file) => &file.label,
+            Self::Categories { game, .. } => game,
+        }
+    }
+}
+
+/// A known splits file as a menu item.
+pub struct KnownFile {
+    pub command: Command,
+    pub label: String,
+    /// Whether this is the file the timer has open.
+    pub selected: bool,
+}
+
 /// Snapshot captured for menu opening, changed native publications or comparison
 /// selection. Unchanged cache checks borrow live state without copying names.
 /// Owned names release the timer read lock before localization or popup effects.
@@ -63,6 +110,11 @@ pub struct State {
     pub current_timing_method: TimingMethod,
     pub splits_modified: bool,
     pub layout_modified: bool,
+    /// Every known splits file, in the configuration's order (game, category,
+    /// path). [`Command::OpenKnownSplits`] indexes this list.
+    pub known_splits: Vec<KnownSplits>,
+    /// The splits file the timer has open, which its known entry marks.
+    pub current_splits_path: Option<PathBuf>,
 }
 
 /// Sections are separated by one divider; their order is independent of rendering.
@@ -174,6 +226,24 @@ impl State {
     /// Describe a command for this snapshot. A missing comparison returns `None`
     /// rather than inventing a label or mapping its index to another command.
     pub fn describe(&self, command: Command, lang: Lang) -> Option<Description<'_>> {
+        if let Command::OpenKnownSplits(index) = command {
+            // Menus title these rows by game and category (`known_games`),
+            // which depends on the other known files. The file name identifies
+            // the file on its own.
+            let known = self.known_splits.get(index)?;
+            return Some(Description {
+                command,
+                label: known
+                    .path
+                    .file_name()
+                    .and_then(OsStr::to_str)
+                    .unwrap_or(&known.category),
+                enabled: true,
+                selected: self.current_splits_path.as_ref() == Some(&known.path),
+                disabled_reason: None,
+            });
+        }
+
         if let Command::SetComparison(index) = command {
             let comparison = self.comparisons.get(index)?;
             return Some(Description {
@@ -195,6 +265,9 @@ impl State {
         let label = match command {
             Command::EditSplits | Command::EditLayout => Label::Edit,
             Command::NewSplits | Command::NewLayout => Label::New,
+            // With known splits, opening one from a file is the last item of
+            // the Open submenu rather than the Open item itself.
+            Command::OpenSplits if !self.known_splits.is_empty() => Label::FromFile,
             Command::OpenSplits | Command::OpenLayout => Label::Open,
             Command::SaveSplits | Command::SaveLayout => Label::Save,
             Command::SaveSplitsAs | Command::SaveLayoutAs => Label::SaveAs,
@@ -216,7 +289,7 @@ impl State {
             Command::Exit => Label::Exit,
             Command::SetTimingMethod(TimingMethod::RealTime) => Label::RealTime,
             Command::SetTimingMethod(TimingMethod::GameTime) => Label::GameTime,
-            Command::SetComparison(_) => return None,
+            Command::SetComparison(_) | Command::OpenKnownSplits(_) => return None,
         };
 
         let enabled = self.enabled(command);
@@ -252,6 +325,7 @@ impl State {
                 .current_split_index
                 .is_some_and(|index| index + 1 < self.segment_count),
             Command::SetComparison(index) => index < self.comparisons.len(),
+            Command::OpenKnownSplits(index) => index < self.known_splits.len(),
             Command::NewSplits
             | Command::OpenSplits
             | Command::SaveSplits
@@ -303,6 +377,86 @@ impl State {
         )
     }
 
+    /// The title of the Splits menu's Open submenu, which replaces the Open item
+    /// while there are known splits.
+    pub fn open_submenu_title(lang: Lang) -> &'static str {
+        resolve(Label::OpenSubmenu, lang)
+    }
+
+    /// The known splits as Open submenu rows: one per game, ordered by title
+    /// ignoring case. A game with one known file is that file's row, titled
+    /// "Game - Category"; a game with several is a submenu of its categories,
+    /// where a category known from several files adds the file name. Files
+    /// without a game name are rows of their own. Empty when nothing is known.
+    ///
+    /// The separators are punctuation between authored names, not translated
+    /// text, so they are the same in every language.
+    pub fn known_games(&self) -> Vec<KnownGame> {
+        let mut games = BTreeMap::<&str, Vec<usize>>::new();
+        let mut rows = Vec::new();
+
+        for (index, known) in self.known_splits.iter().enumerate() {
+            if known.game.is_empty() {
+                rows.push(KnownGame::File(
+                    self.known_file(index, file_row_label(known)),
+                ));
+            } else {
+                games.entry(&known.game).or_default().push(index);
+            }
+        }
+
+        for (game, mut indices) in games {
+            if let [index] = indices[..] {
+                let label = file_row_label(&self.known_splits[index]);
+                rows.push(KnownGame::File(self.known_file(index, label)));
+                continue;
+            }
+
+            indices.sort_by(|&left, &right| {
+                let (left, right) = (&self.known_splits[left], &self.known_splits[right]);
+                caseless(&left.category, &right.category).then_with(|| left.path.cmp(&right.path))
+            });
+
+            let files = indices
+                .iter()
+                .map(|&index| {
+                    let known = &self.known_splits[index];
+                    let shared = indices
+                        .iter()
+                        .filter(|&&other| self.known_splits[other].category == known.category)
+                        .count()
+                        > 1;
+
+                    let label = match (known.category.is_empty(), shared) {
+                        (true, _) => file_name(&known.path),
+                        (false, false) => known.category.clone(),
+                        (false, true) => {
+                            format!("{} ({})", known.category, file_name(&known.path))
+                        }
+                    };
+
+                    self.known_file(index, label)
+                })
+                .collect();
+
+            rows.push(KnownGame::Categories {
+                game: game.to_owned(),
+                files,
+            });
+        }
+
+        rows.sort_by(|left, right| caseless(left.title(), right.title()));
+        rows
+    }
+
+    fn known_file(&self, index: usize, label: String) -> KnownFile {
+        KnownFile {
+            command: Command::OpenKnownSplits(index),
+            label,
+            selected: self.current_splits_path.as_ref() == Some(&self.known_splits[index].path),
+        }
+    }
+
     pub fn file_menus(&self) -> [FileMenuDescription; 2] {
         [
             FileMenuDescription {
@@ -315,4 +469,31 @@ impl State {
             },
         ]
     }
+}
+
+/// The row of a game's only known file: its game and category, or whichever
+/// of them it has, or its file name when it has neither.
+fn file_row_label(known: &KnownSplits) -> String {
+    match (known.game.is_empty(), known.category.is_empty()) {
+        (false, false) => format!("{} - {}", known.game, known.category),
+        (false, true) => known.game.clone(),
+        (true, false) => known.category.clone(),
+        (true, true) => file_name(&known.path),
+    }
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
+}
+
+/// Alphabetical order as people read it: ignoring case, then exact text so
+/// that names differing only in case still order the same way every time.
+fn caseless(left: &str, right: &str) -> Ordering {
+    left.chars()
+        .flat_map(char::to_lowercase)
+        .cmp(right.chars().flat_map(char::to_lowercase))
+        .then_with(|| left.cmp(right))
 }

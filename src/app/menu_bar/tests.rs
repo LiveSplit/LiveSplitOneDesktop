@@ -346,3 +346,104 @@ fn changed_comparison_order_cannot_retarget_an_old_native_item() {
     app.take_global_redraw_request();
     assert_eq!(timer.read().unwrap().current_comparison(), "authored.new");
 }
+
+#[test]
+fn known_splits_open_from_a_submenu_that_keeps_open_s_shortcut() {
+    let mut state = snapshot(TimerPhase::NotRunning, None, 1);
+    state.known_splits = crate::application_menu::tests::known(&[
+        ("Celeste", "Any%", "/runs/celeste.lss"),
+        ("Hollow Knight", "112%", "/runs/hk-112.lss"),
+        ("Hollow Knight", "Any%", "/runs/hk-any.lss"),
+    ]);
+    let (bar, commands) = build(&state, Lang::English, true, 1, 1);
+
+    let file = &bar.menus[1];
+    let Item::Submenu(splits) = &file.items[0] else {
+        panic!("File starts with the Splits submenu");
+    };
+    let open = splits
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Submenu(open) if open.title == resolve(Label::OpenSubmenu, Lang::English) => {
+                Some(open)
+            }
+            _ => None,
+        })
+        .expect("known splits turn Open into a submenu");
+
+    let title = |item: &Item| match item {
+        Item::Command {
+            title,
+            command,
+            shortcut,
+            ..
+        } => (
+            title.clone(),
+            commands[command.index],
+            shortcut.map(|shortcut| shortcut.key),
+        ),
+        _ => panic!("expected a command"),
+    };
+
+    let [
+        celeste,
+        Item::Submenu(hollow_knight),
+        Item::Separator,
+        from_file,
+    ] = &open.items[..]
+    else {
+        panic!("the Open submenu lists the games, then From File");
+    };
+    assert_eq!(
+        title(celeste),
+        (
+            "Celeste - Any%".to_owned(),
+            Command::OpenKnownSplits(0),
+            None
+        )
+    );
+    assert_eq!(hollow_knight.title, "Hollow Knight");
+    assert_eq!(
+        hollow_knight.items.iter().map(title).collect::<Vec<_>>(),
+        [
+            ("112%".to_owned(), Command::OpenKnownSplits(1), None),
+            ("Any%".to_owned(), Command::OpenKnownSplits(2), None),
+        ]
+    );
+    assert_eq!(
+        title(from_file),
+        (
+            resolve(Label::FromFile, Lang::English).to_owned(),
+            Command::OpenSplits,
+            Some('o')
+        )
+    );
+}
+
+#[test]
+fn a_changed_list_of_known_splits_cannot_retarget_an_old_native_item() {
+    let directory = tempfile::tempdir().unwrap();
+    let first = directory.path().join("first.lss");
+    let second = directory.path().join("second.lss");
+    crate::app::documents::tests::write_run(&first, "fixture.first");
+    crate::app::documents::tests::write_run(&second, "fixture.second");
+    let mut app = crate::app::documents::tests::application(Lang::English);
+    app.on_open_files(vec![first.clone()]);
+    app.on_lifecycle_work();
+
+    let old = selection(&mut app, Command::OpenKnownSplits(0));
+    app.on_open_files(vec![second.clone()]);
+    app.on_lifecycle_work();
+    // "first" is still the first known file, but the list grew, and the
+    // native items after it moved; the old token must be inert.
+    app.on_menu_command(old);
+    app.on_lifecycle_work();
+    assert_eq!(crate::app::documents::tests::game(&app), "fixture.second");
+
+    let fresh = selection(&mut app, Command::OpenKnownSplits(0));
+    assert_ne!(fresh.generation, old.generation);
+    app.on_menu_command(fresh);
+    app.on_lifecycle_work();
+    assert_eq!(crate::app::documents::tests::game(&app), "fixture.first");
+}

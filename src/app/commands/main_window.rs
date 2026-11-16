@@ -25,6 +25,7 @@ impl LiveSplitOne {
                 AuxiliaryWindow::About => self.open_about(),
             },
             MainWindowCommand::BeginWorkflow(workflow) => self.begin_main_window_workflow(workflow),
+            MainWindowCommand::OpenKnownSplits(path) => self.open_known_splits(path),
             MainWindowCommand::OpenMessageDialog {
                 title,
                 description,

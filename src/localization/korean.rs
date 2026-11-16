@@ -217,6 +217,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Edit => "편집…",
         Label::New => "새로 만들기",
         Label::Open => "열기…",
+        Label::OpenSubmenu => "열기",
+        Label::FromFile => "파일에서…",
         Label::Save => "저장",
         Label::SaveAs => "다른 이름으로 저장…",
         Label::OpenSplitsTitle => "스플릿 열기",

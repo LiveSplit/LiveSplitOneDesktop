@@ -280,6 +280,11 @@ pub enum Label {
     Edit,
     New,
     Open,
+    /// "Open" as the title of a submenu, without the ellipsis of an item that
+    /// opens a dialog.
+    OpenSubmenu,
+    /// The item in the Open submenu that opens a file dialog.
+    FromFile,
     Save,
     SaveAs,
     OpenSplitsTitle,
@@ -676,6 +681,7 @@ mod tests {
                 Label::EnableGlobalHotkeys,
                 Label::Edit,
                 Label::Open,
+                Label::FromFile,
                 Label::SaveAs,
                 Label::ComparisonsMenu,
                 Label::CleaningMenu,
@@ -689,6 +695,19 @@ mod tests {
                     locale(lang)
                 );
             }
+        }
+    }
+
+    #[test]
+    fn submenu_titles_have_no_ellipsis() {
+        // An ellipsis promises a dialog; a submenu title only reveals more items.
+        for &lang in SUPPORTED_LANGUAGES {
+            let text = resolve(Label::OpenSubmenu, lang);
+            assert!(
+                !text.contains('…') && !text.contains("..."),
+                "{}: {text:?}",
+                locale(lang)
+            );
         }
     }
 

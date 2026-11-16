@@ -7,8 +7,8 @@
 
 use crate::{
     application_menu::{
-        Command, Description, FileMenuDescription, FileOperation, FileTarget, Section, State,
-        TimerButton, TimerControl, TimerMenu,
+        Command, Description, FileMenuDescription, FileOperation, FileTarget, KnownFile, KnownGame,
+        Section, State, TimerButton, TimerControl, TimerMenu,
     },
     localization::{Label, resolve},
 };
@@ -213,14 +213,57 @@ fn file_menu(
             entries.push(PopupMenuEntry::separator());
         }
 
-        entries.push(action_entry(
+        let action = action_entry(
             describe(state, description.command(operation), lang),
             Some(icon),
             actions,
-        ));
+        );
+
+        // Known splits turn Open into a submenu that lists them, ending with
+        // the file dialog's item. Layouts have no such list.
+        let known = if (description.target, operation) == (FileTarget::Splits, FileOperation::Open)
+        {
+            state.known_games()
+        } else {
+            Vec::new()
+        };
+
+        if known.is_empty() {
+            entries.push(action);
+        } else {
+            entries.push(open_submenu(known, action, lang, actions));
+        }
     }
 
     PopupMenuEntry::submenu(resolve(title, lang), entries)
         .with_icon(icon)
         .with_dirty(description.dirty)
+}
+
+/// The Open submenu: one row per known game, then the item that opens a file.
+fn open_submenu(
+    known: Vec<KnownGame>,
+    from_file: PopupMenuEntry,
+    lang: Lang,
+    actions: &mut PopupMenuActionMap<Command>,
+) -> PopupMenuEntry {
+    let mut entries = Vec::with_capacity(known.len() + 2);
+
+    for game in known {
+        entries.push(match game {
+            KnownGame::File(file) => known_file(file, actions),
+            KnownGame::Categories { game, files } => PopupMenuEntry::submenu(
+                game,
+                files.into_iter().map(|file| known_file(file, actions)),
+            ),
+        });
+    }
+
+    entries.push(PopupMenuEntry::separator());
+    entries.push(from_file);
+    PopupMenuEntry::submenu(State::open_submenu_title(lang), entries).with_icon(&FOLDER_OPEN_ICON)
+}
+
+fn known_file(file: KnownFile, actions: &mut PopupMenuActionMap<Command>) -> PopupMenuEntry {
+    PopupMenuEntry::action(actions.insert(file.command), file.label).with_active(file.selected)
 }

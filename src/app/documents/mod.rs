@@ -7,15 +7,18 @@
 
 use crate::{
     app::LiveSplitOne,
-    document::{Kind, OpenRequest, Prepared},
+    document::{Kind, OpenRequest, Prepared, RunFile},
     window_commands::MessageDialogKind,
     windows::{MAIN_WINDOW_KEY, finish_file_action},
 };
 use livesplit_gui::{WindowKey, widgets::Update};
-use std::path::PathBuf;
+use std::{
+    error::Error,
+    path::{Path, PathBuf},
+};
 
 #[cfg(test)]
-mod tests;
+pub mod tests;
 
 impl LiveSplitOne {
     pub fn enqueue_documents(&mut self, paths: Vec<PathBuf>) {
@@ -42,16 +45,35 @@ impl LiveSplitOne {
 
             match Prepared::read(path.clone(), lang) {
                 Ok(document) => self.begin_document_workflow(document, batch),
-                Err(error) => {
-                    self.open_message_dialog(
-                        MAIN_WINDOW_KEY,
-                        self.ui_state.resolve(kind.error_title()).to_owned(),
-                        format!("{}: {error}", path.display()),
-                        MessageDialogKind::Error,
-                    );
-                }
+                Err(error) => self.report_unreadable_document(kind, &path, &*error),
             }
         }
+    }
+
+    /// Open a known splits file from the menu. It goes through the same
+    /// validation and replacement workflow as a file the system hands over:
+    /// the file is read first, so a moved or broken file reports its error
+    /// without asking about unsaved changes, and the questions then act on
+    /// the content that was read. The history says it is splits, so its
+    /// extension is not consulted.
+    pub fn open_known_splits(&mut self, path: PathBuf) {
+        let lang = self.ui_state.effective_language();
+
+        match RunFile::read(path.clone(), lang) {
+            Ok(file) => {
+                self.begin_document_workflow(Prepared::Splits(file), Vec::new().into_iter())
+            }
+            Err(error) => self.report_unreadable_document(Kind::Splits, &path, &*error),
+        }
+    }
+
+    fn report_unreadable_document(&mut self, kind: Kind, path: &Path, error: &dyn Error) {
+        self.open_message_dialog(
+            MAIN_WINDOW_KEY,
+            self.ui_state.resolve(kind.error_title()).to_owned(),
+            format!("{}: {error}", path.display()),
+            MessageDialogKind::Error,
+        );
     }
 
     pub fn finish_document_open(&mut self, request: OpenRequest) {

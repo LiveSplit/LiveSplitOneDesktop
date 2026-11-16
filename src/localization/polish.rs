@@ -223,6 +223,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Edit => "Edytuj…",
         Label::New => "Nowy",
         Label::Open => "Otwórz…",
+        Label::OpenSubmenu => "Otwórz",
+        Label::FromFile => "Z pliku…",
         Label::Save => "Zapisz",
         Label::SaveAs => "Zapisz jako…",
         Label::OpenSplitsTitle => "Otwórz splity",

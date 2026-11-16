@@ -1,9 +1,11 @@
 //! Application-owned native menu cache and validated command delivery.
 //!
 //! The presentation child renders the shared command model, not window content.
-//! Comparisons are the only variable command identities: changing their names or
-//! order invalidates old tokens. Phase, language and enabled-state refreshes keep
-//! fixed identities stable, and every selection checks current availability.
+//! Comparisons and known splits are the only variable command identities:
+//! changing them invalidates old tokens, also because known splits sit between
+//! fixed commands and so move their slots. Phase, language and enabled-state
+//! refreshes keep identities stable, and every selection checks current
+//! availability.
 
 use crate::{
     app::{
@@ -62,11 +64,10 @@ impl Cache {
 
         let state = main.menu_state();
 
-        if !self
-            .current
-            .as_ref()
-            .is_some_and(|cached| cached.state.comparisons == state.comparisons)
-        {
+        if !self.current.as_ref().is_some_and(|cached| {
+            cached.state.comparisons == state.comparisons
+                && cached.state.known_splits == state.known_splits
+        }) {
             self.generation = self
                 .generation
                 .checked_add(1)

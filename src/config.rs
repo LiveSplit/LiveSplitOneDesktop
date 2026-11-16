@@ -590,6 +590,25 @@ impl Config {
         self.splits.current.clone()
     }
 
+    /// The open splits file's path, borrowed for comparisons that must not
+    /// allocate, such as the native menu's change checks.
+    pub fn current_splits(&self) -> Option<&Path> {
+        self.splits.current.as_deref()
+    }
+
+    /// Every splits file opened or saved here, as (game, category, path), by
+    /// game, then category, then path. A file appears under the game and
+    /// category its run had when it was last opened or saved.
+    pub fn known_splits(&self) -> impl Iterator<Item = (&str, &str, &Path)> {
+        self.splits.history.iter().flat_map(|(game, categories)| {
+            categories.iter().flat_map(move |(category, paths)| {
+                paths
+                    .iter()
+                    .map(move |path| (game.as_str(), category.as_str(), path.as_path()))
+            })
+        })
+    }
+
     pub fn current_layout_path(&self) -> Option<PathBuf> {
         self.general.layout.clone()
     }

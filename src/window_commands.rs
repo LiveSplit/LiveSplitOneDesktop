@@ -188,6 +188,8 @@ pub enum AuxiliaryWindow {
 pub enum MainWindowCommand {
     OpenWindow(AuxiliaryWindow),
     BeginWorkflow(MainWindowWorkflow),
+    /// Open a known splits file, asking about unsaved changes as Open does.
+    OpenKnownSplits(PathBuf),
     OpenMessageDialog {
         title: String,
         description: String,

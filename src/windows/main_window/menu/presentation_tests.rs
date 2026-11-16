@@ -16,7 +16,7 @@ use livesplit_gui::{
     },
     widgets::{IconDefinition, PopupMenuActionMap, PopupMenuEntry},
 };
-use std::{collections::BTreeSet, iter};
+use std::{collections::BTreeSet, iter, path::PathBuf};
 
 #[track_caller]
 fn id(actions: &PopupMenuActionMap<Command>, target: Command) -> usize {
@@ -109,6 +109,8 @@ fn saved_menu_language_preserves_timer_controls_comparisons_and_dirty_indicators
                 current_timing_method: TimingMethod::GameTime,
                 splits_modified: true,
                 layout_modified: false,
+                known_splits: Vec::new(),
+                current_splits_path: None,
             };
 
             let (entries, actions) = build_main_window_menu_entries(
@@ -493,4 +495,84 @@ fn rendered_sections_preserve_order_icons_tooltips_and_empty_comparisons_in_ever
             }
         }
     }
+}
+
+#[test]
+fn known_splits_open_from_a_submenu_of_games_and_their_categories() {
+    let mut state = snapshot(TimerPhase::NotRunning, None, 1);
+    let (entries, actions) = build_main_window_menu_entries(&state, Lang::English);
+    // Without known splits, Open is the action that shows the file dialog.
+    assert!(matches!(
+        action(&entries, &actions, Command::OpenSplits),
+        PopupMenuEntry::Action { label, .. } if label == resolve(Label::Open, Lang::English)
+    ));
+
+    state.known_splits = crate::application_menu::tests::known(&[
+        ("Celeste", "Any%", "/runs/celeste.lss"),
+        ("Hollow Knight", "112%", "/runs/hk-112.lss"),
+        ("Hollow Knight", "Any%", "/runs/hk-any.lss"),
+    ]);
+    state.current_splits_path = Some(PathBuf::from("/runs/hk-any.lss"));
+    let (entries, actions) = build_main_window_menu_entries(&state, Lang::English);
+
+    let splits = entries
+        .iter()
+        .find_map(|entry| match entry {
+            PopupMenuEntry::Submenu { label, entries, .. }
+                if label == resolve(Label::Splits, Lang::English) =>
+            {
+                Some(entries)
+            }
+            _ => None,
+        })
+        .expect("the menu has a Splits submenu");
+
+    let open = splits
+        .iter()
+        .find_map(|entry| match entry {
+            PopupMenuEntry::Submenu { label, entries, .. }
+                if label == resolve(Label::OpenSubmenu, Lang::English) =>
+            {
+                Some(entries)
+            }
+            _ => None,
+        })
+        .expect("known splits turn Open into a submenu");
+
+    let [celeste, hollow_knight, PopupMenuEntry::Separator, from_file] = &open[..] else {
+        panic!("the Open submenu lists the games, then From File");
+    };
+
+    assert!(matches!(
+        celeste,
+        PopupMenuEntry::Action { id, label, active: false, .. }
+            if label == "Celeste - Any%" && actions.get(*id) == Some(&Command::OpenKnownSplits(0))
+    ));
+
+    let PopupMenuEntry::Submenu {
+        label,
+        entries: categories,
+        ..
+    } = hollow_knight
+    else {
+        panic!("a game with several files is a submenu");
+    };
+    assert_eq!(label, "Hollow Knight");
+    assert!(matches!(
+        &categories[..],
+        [
+            PopupMenuEntry::Action { id: first, label: first_label, active: false, .. },
+            PopupMenuEntry::Action { id: second, label: second_label, active: true, .. },
+        ] if first_label == "112%"
+            && actions.get(*first) == Some(&Command::OpenKnownSplits(1))
+            && second_label == "Any%"
+            && actions.get(*second) == Some(&Command::OpenKnownSplits(2))
+    ));
+
+    assert!(matches!(
+        from_file,
+        PopupMenuEntry::Action { id, label, .. }
+            if label == resolve(Label::FromFile, Lang::English)
+                && actions.get(*id) == Some(&Command::OpenSplits)
+    ));
 }

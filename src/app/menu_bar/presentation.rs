@@ -7,7 +7,9 @@
 
 use crate::{
     app::menu_bar::admits,
-    application_menu::{Command, Description, FileOperation, FileTarget, State},
+    application_menu::{
+        Command, Description, FileOperation, FileTarget, KnownFile, KnownGame, State,
+    },
     localization::{Label, resolve},
 };
 use livesplit_core::{Lang, TimerPhase, TimingMethod};
@@ -58,6 +60,50 @@ impl Builder<'_> {
             selected: metadata.selected,
             shortcut,
         }
+    }
+
+    fn known_file(&mut self, file: KnownFile) -> Item {
+        let selection = Selection {
+            generation: self.generation,
+            index: self.commands.len(),
+        };
+
+        self.commands.push(file.command);
+        Item::Command {
+            title: file.label,
+            command: selection,
+            enabled: admits(file.command, self.permitted),
+            selected: file.selected,
+            shortcut: None,
+        }
+    }
+
+    /// Splits' Open with known splits: a submenu listing them, then the file
+    /// dialog's item, which keeps Open's shortcut.
+    fn open_submenu(&mut self, known: Vec<KnownGame>, from_file: Item) -> Item {
+        let mut items = Vec::with_capacity(known.len() + 2);
+
+        for game in known {
+            items.push(match game {
+                KnownGame::File(file) => self.known_file(file),
+                KnownGame::Categories { game, files } => Item::Submenu(Group {
+                    title: game,
+                    role: Role::Commands,
+                    items: files
+                        .into_iter()
+                        .map(|file| self.known_file(file))
+                        .collect(),
+                }),
+            });
+        }
+
+        items.push(Item::Separator);
+        items.push(from_file);
+        Item::Submenu(Group {
+            title: State::open_submenu_title(self.lang).into(),
+            role: Role::Commands,
+            items,
+        })
     }
 
     fn label(&self, label: Label) -> String {
@@ -123,7 +169,20 @@ impl Builder<'_> {
                             _ => None,
                         };
 
-                        self.action(file.command(operation), shortcut)
+                        let action = self.action(file.command(operation), shortcut);
+                        let known = if (file.target, operation)
+                            == (FileTarget::Splits, FileOperation::Open)
+                        {
+                            self.state.known_games()
+                        } else {
+                            Vec::new()
+                        };
+
+                        if known.is_empty() {
+                            action
+                        } else {
+                            self.open_submenu(known, action)
+                        }
                     })
                     .collect();
                 let title = self.label(match file.target {

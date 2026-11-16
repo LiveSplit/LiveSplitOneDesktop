@@ -20,7 +20,7 @@ use livesplit_gui::{Application, FontContext, graphics::text::FontMgr};
 use std::{fs, path::Path};
 
 #[track_caller]
-fn application(lang: Lang) -> LiveSplitOne {
+pub fn application(lang: Lang) -> LiveSplitOne {
     let app = test_support::application(lang);
     app.config
         .update(|config| *config = Config::session_defaults_for_test());
@@ -28,7 +28,7 @@ fn application(lang: Lang) -> LiveSplitOne {
 }
 
 #[track_caller]
-fn write_run(path: &Path, game: &str) {
+pub fn write_run(path: &Path, game: &str) {
     let mut run = default_run(Lang::English);
     run.set_game_name(game);
     let mut bytes = String::new();
@@ -46,7 +46,7 @@ fn write_layout(path: &Path) {
 }
 
 #[track_caller]
-fn game(app: &LiveSplitOne) -> String {
+pub fn game(app: &LiveSplitOne) -> String {
     app.main_window
         .as_ref()
         .unwrap()
@@ -211,4 +211,82 @@ fn a_failed_open_discards_remaining_paths_and_empty_deliveries_stay_idle() {
     assert!(app.pending_documents.is_empty() && app.dialogs.is_empty());
     app.take_global_redraw_request();
     assert!(!app.take_global_redraw_request());
+}
+
+#[test]
+fn known_splits_open_through_the_replacement_questions() {
+    let fonts = FontContext::new(FontMgr::new());
+    let directory = tempfile::tempdir().unwrap();
+    let known = directory.path().join("known.lss");
+    write_run(&known, "fixture.known");
+
+    for &lang in SUPPORTED_LANGUAGES {
+        let mut app = application(lang);
+        app.on_open_files(vec![known.clone()]);
+        app.on_lifecycle_work();
+        app.handle_main_window_command(MainWindowCommand::BeginWorkflow(
+            crate::run_workflow::MainWindowWorkflow::NewSplits,
+        ));
+        dirty_splits(&app);
+        assert_ne!(game(&app), "fixture.known");
+
+        let update = app
+            .main_window
+            .as_mut()
+            .unwrap()
+            .apply_menu_command(crate::application_menu::Command::OpenKnownSplits(0));
+        let Some(MainWindowCommand::OpenKnownSplits(path)) = update.message else {
+            panic!("a known file opens through the application");
+        };
+        assert_eq!(path, known);
+        app.handle_main_window_command(MainWindowCommand::OpenKnownSplits(path));
+
+        // Unsaved splits are asked about before the known file replaces them.
+        let dialog = question(&app);
+        assert_eq!(
+            app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
+            resolve(Label::SaveSplitsQuestionTitle, lang)
+        );
+        respond(&mut app, &fonts, Label::No);
+        assert_eq!(game(&app), "fixture.known");
+        assert_eq!(
+            app.config.read(Config::current_splits_path),
+            Some(known.clone())
+        );
+        assert!(app.dialogs.is_empty());
+    }
+}
+
+#[test]
+fn a_known_file_that_cannot_be_read_reports_it_without_asking_first() {
+    let directory = tempfile::tempdir().unwrap();
+    let known = directory.path().join("moved-away.lss");
+    write_run(&known, "fixture.known");
+    let mut app = application(Lang::French);
+    app.on_open_files(vec![known.clone()]);
+    app.on_lifecycle_work();
+    dirty_splits(&app);
+    fs::remove_file(&known).unwrap();
+
+    let timer = app.main_window.as_ref().unwrap().shared_timer();
+    timer.write().unwrap().start().unwrap();
+    app.handle_main_window_command(MainWindowCommand::OpenKnownSplits(known.clone()));
+
+    assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Running);
+    let dialog = question(&app);
+    assert_eq!(
+        app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
+        resolve(Label::OpenSplitsFailedTitle, Lang::French)
+    );
+}
+
+#[test]
+fn a_forgotten_known_index_opens_nothing() {
+    let mut app = application(Lang::English);
+    let update = app
+        .main_window
+        .as_mut()
+        .unwrap()
+        .apply_menu_command(crate::application_menu::Command::OpenKnownSplits(0));
+    assert!(update.message.is_none());
 }

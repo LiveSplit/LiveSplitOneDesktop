@@ -2,6 +2,7 @@
 //! Fixtures provide immutable run snapshots; tests never initialize hotkeys.
 
 use crate::{application_menu::*, localization::SUPPORTED_LANGUAGES};
+use std::path::PathBuf;
 
 /// Immutable fixture shared with the popup adapter's windowless rendering tests.
 pub fn snapshot(phase: TimerPhase, index: Option<usize>, segment_count: usize) -> State {
@@ -14,6 +15,8 @@ pub fn snapshot(phase: TimerPhase, index: Option<usize>, segment_count: usize) -
         current_timing_method: TimingMethod::RealTime,
         splits_modified: false,
         layout_modified: false,
+        known_splits: Vec::new(),
+        current_splits_path: None,
     }
 }
 
@@ -278,5 +281,135 @@ fn file_policy_keeps_targets_dirty_state_and_commands_independent() {
                 }
             }
         }
+    }
+}
+
+/// Known splits in the configuration's order (game, category, path), as the
+/// popup and native renderers' tests also use them.
+pub fn known(entries: &[(&str, &str, &str)]) -> Vec<KnownSplits> {
+    entries
+        .iter()
+        .map(|&(game, category, path)| KnownSplits {
+            game: game.to_owned(),
+            category: category.to_owned(),
+            path: PathBuf::from(path),
+        })
+        .collect()
+}
+
+/// A known file as the tests compare it: its label, the index it opens and
+/// whether it is the open file.
+type FileRow = (String, usize, bool);
+
+/// A flattened view of `known_games`: each row's title and, for a game with
+/// several files, its categories.
+fn rows(state: &State) -> Vec<(String, Vec<FileRow>)> {
+    let file = |file: &KnownFile| {
+        let Command::OpenKnownSplits(index) = file.command else {
+            panic!("known files open known splits: {:?}", file.command);
+        };
+        (file.label.clone(), index, file.selected)
+    };
+
+    state
+        .known_games()
+        .iter()
+        .map(|game| match game {
+            KnownGame::File(single) => (game.title().to_owned(), vec![file(single)]),
+            KnownGame::Categories { files, .. } => {
+                (game.title().to_owned(), files.iter().map(file).collect())
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn known_splits_list_one_row_per_game_ordered_ignoring_case() {
+    let mut state = snapshot(TimerPhase::NotRunning, None, 1);
+    state.known_splits = known(&[
+        ("", "", "/runs/loose.lss"),
+        ("", "Glitchless", "/runs/nameless.lss"),
+        ("Hollow Knight", "Any%", "/runs/hk-any.lss"),
+        ("Hollow Knight", "112%", "/runs/hk-112.lss"),
+        ("Ori", "", "/runs/ori.lss"),
+        ("Super Mario 64", "120 Star", "/runs/y.lss"),
+        ("Super Mario 64", "120 Star", "/runs/x.lss"),
+        ("celeste", "Any%", "/runs/celeste.lss"),
+    ]);
+    state.current_splits_path = Some(PathBuf::from("/runs/hk-112.lss"));
+
+    assert_eq!(
+        rows(&state),
+        [
+            // A game with one file is that file's row, also in lowercase.
+            (
+                "celeste - Any%".to_owned(),
+                vec![("celeste - Any%".to_owned(), 7, false)]
+            ),
+            // Without a game, the category or else the file name titles it.
+            (
+                "Glitchless".to_owned(),
+                vec![("Glitchless".to_owned(), 1, false)]
+            ),
+            (
+                "Hollow Knight".to_owned(),
+                vec![("112%".to_owned(), 3, true), ("Any%".to_owned(), 2, false),],
+            ),
+            (
+                "loose.lss".to_owned(),
+                vec![("loose.lss".to_owned(), 0, false)]
+            ),
+            ("Ori".to_owned(), vec![("Ori".to_owned(), 4, false)]),
+            // One category from two files names the files.
+            (
+                "Super Mario 64".to_owned(),
+                vec![
+                    ("120 Star (x.lss)".to_owned(), 6, false),
+                    ("120 Star (y.lss)".to_owned(), 5, false),
+                ],
+            ),
+        ]
+    );
+
+    // A game's single row is a file, not a submenu of one category.
+    assert!(matches!(state.known_games()[0], KnownGame::File(_)));
+    assert!(matches!(
+        state.known_games()[2],
+        KnownGame::Categories { .. }
+    ));
+}
+
+#[test]
+fn known_splits_turn_open_into_a_submenu_ending_with_from_file() {
+    for &lang in SUPPORTED_LANGUAGES {
+        let mut state = snapshot(TimerPhase::Running, Some(0), 1);
+        assert!(state.known_games().is_empty());
+        assert_eq!(
+            state.describe(Command::OpenSplits, lang).unwrap().label,
+            resolve(Label::Open, lang)
+        );
+        assert!(state.describe(Command::OpenKnownSplits(0), lang).is_none());
+
+        state.known_splits = known(&[("Game", "Category", "/runs/game.lss")]);
+        assert_eq!(
+            state.describe(Command::OpenSplits, lang).unwrap().label,
+            resolve(Label::FromFile, lang)
+        );
+        // Layouts have no known list, so their Open stays as it was.
+        assert_eq!(
+            state.describe(Command::OpenLayout, lang).unwrap().label,
+            resolve(Label::Open, lang)
+        );
+        assert_eq!(
+            State::open_submenu_title(lang),
+            resolve(Label::OpenSubmenu, lang)
+        );
+
+        // Opening a known file is available in every timer phase, as Open is;
+        // the workflow asks about the attempt in progress.
+        let open = state.describe(Command::OpenKnownSplits(0), lang).unwrap();
+        assert!(open.enabled);
+        assert_eq!(open.label, "game.lss");
+        assert!(state.describe(Command::OpenKnownSplits(1), lang).is_none());
     }
 }
