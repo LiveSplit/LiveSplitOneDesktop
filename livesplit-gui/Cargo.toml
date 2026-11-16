@@ -82,7 +82,7 @@ raw-window-handle = "0.6.2"
 # `dpi` lives in the winit repository. It must come from exactly the same
 # source as winit's own dependency, or its sizes and positions become distinct
 # types; keep this revision identical to the `winit` revision below.
-dpi = { git = "https://github.com/CryZe/winit", rev = "0fd334d16f015ae164e894285ff6b1e1e2773b96" }
+dpi = { git = "https://github.com/CryZe/winit", rev = "7d8535d4c25a99a03500cc108beb458b610ca718" }
 # Upstream master (including the Wayland stale-update fix) plus Windows
 # owned-window decoration / multi-monitor popup placement fixes, the X11
 # focus-event fix, owning Wayland popup ancestry through event-loop shutdown,
@@ -102,7 +102,7 @@ dpi = { git = "https://github.com/CryZe/winit", rev = "0fd334d16f015ae164e894285
 # surrounding-text deletion against.
 # These fixes are not all upstream; pin the published integration so popup and
 # text-input semantics cannot drift.
-winit = { git = "https://github.com/CryZe/winit", rev = "0fd334d16f015ae164e894285ff6b1e1e2773b96" }
+winit = { git = "https://github.com/CryZe/winit", rev = "7d8535d4c25a99a03500cc108beb458b610ca718" }
 
 [target.'cfg(not(target_os = "windows"))'.dependencies]
 # Softbuffer 0.4.8 plus Wayland ARGB buffers, native alpha-format queries and
