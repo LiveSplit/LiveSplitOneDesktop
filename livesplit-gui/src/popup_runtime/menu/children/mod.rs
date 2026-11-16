@@ -7,11 +7,13 @@
 use crate::{
     FontContext, diagnostics,
     graphics::{Color, Point},
+    platform::windowing::PopupAnchor,
     popup_runtime::{
         PopupSourceId, PopupWindow,
         menu::{
             LABEL_FONT_SIZE, LABEL_X, MAX_SUBMENU_WIDTH, MenuPopup, MenuTooltipTarget,
-            PendingTooltip, action_grid_button_rects, label_inset, menu_entry_height,
+            PendingTooltip, SUBMENU_OVERLAP, action_grid_button_rects, label_inset,
+            menu_entry_height,
         },
     },
     theme,
@@ -71,7 +73,7 @@ impl MenuPopup {
             PopupMenuPopupRequest {
                 entries: entries.to_vec(),
                 logical_position: Point::new(
-                    self.request.logical_width as f32 - 8.0,
+                    self.request.logical_width as f32 - SUBMENU_OVERLAP,
                     self.item_rect(index, self.request.logical_width as f32)
                         .top
                         .round()
@@ -80,6 +82,11 @@ impl MenuPopup {
                 screen_position: self.submenu_screen_position(index, entries, logical_width),
                 logical_width,
                 is_submenu: true,
+                // The child overlaps this menu by `SUBMENU_OVERLAP` on the
+                // right; flipped, it overlaps it as much on the left.
+                anchor: PopupAnchor::After {
+                    span: self.request.logical_width - 2.0 * f64::from(SUBMENU_OVERLAP),
+                },
                 initial_selection,
             },
         ) {
@@ -339,7 +346,7 @@ impl MenuPopup {
         // laid out in logical units. Convert the submenu offsets into physical pixels
         // here so submenu placement stays aligned on HiDPI screens.
         let scale_factor = self.scale_factor;
-        let overlap = (8.0 * scale_factor).round() as i32;
+        let overlap = (f64::from(SUBMENU_OVERLAP) * scale_factor).round() as i32;
         let row_top = (self.item_rect(index, self.request.logical_width as f32).top as f64
             * scale_factor)
             .round() as i32;

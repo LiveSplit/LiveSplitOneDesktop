@@ -731,6 +731,10 @@ struct ScreenBounds {
     bottom: i32,
 }
 
+/// How far a submenu overlaps the menu it opens from, in logical pixels, so
+/// the two read as connected.
+const SUBMENU_OVERLAP: f32 = 8.0;
+
 /// Where a row's label starts, in logical pixels: after the left margin, and
 /// after the icon column when any row of the menu has an icon.
 const LABEL_X: f32 = 14.0;

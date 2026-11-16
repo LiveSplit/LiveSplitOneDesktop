@@ -258,6 +258,7 @@ pub(crate) fn open_menu(
             screen_position: FALLBACK_POSITION,
             logical_width: POPUP_WIDTH,
             is_submenu: false,
+            anchor: crate::platform::windowing::PopupAnchor::Point,
             initial_selection: PopupMenuInitialSelection::None,
         },
     )?;
@@ -492,6 +493,7 @@ fn grid_commit_with_tooltip(
             screen_position: FALLBACK_POSITION,
             logical_width: POPUP_WIDTH,
             is_submenu: false,
+            anchor: crate::platform::windowing::PopupAnchor::Point,
             initial_selection: PopupMenuInitialSelection::None,
         },
     )?;

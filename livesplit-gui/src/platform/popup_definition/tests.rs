@@ -101,6 +101,7 @@ fn content_queries_follow_selected_backend_order() {
                 inputs.borrow_mut().push(Input::LogicalPosition);
                 LOGICAL_POSITION
             },
+            PopupAnchor::Point,
             || {
                 inputs.borrow_mut().push(Input::PhysicalPosition);
                 PHYSICAL_POSITION
@@ -138,4 +139,58 @@ fn x11_role_query_is_lazy_for_non_x11_parents() {
         assert_eq!(role, x11_parent.then_some(PopupRole::Tooltip), "{parent:?}");
         assert_eq!(queries.get(), usize::from(x11_parent), "{parent:?}");
     }
+}
+
+#[test]
+fn submenus_flip_beside_their_parent_menu_where_the_positioner_flips() {
+    let appkit = Some(RawWindowHandle::AppKit(AppKitWindowHandle::new(
+        NonNull::<u8>::dangling().cast(),
+    )));
+    let wayland = Some(RawWindowHandle::Wayland(WaylandWindowHandle::new(
+        NonNull::<u8>::dangling().cast(),
+    )));
+    let attributes = |parent, anchor| {
+        popup_definition_attributes(
+            parent,
+            || false,
+            || SURFACE_SIZE,
+            || LOGICAL_POSITION,
+            anchor,
+            || PHYSICAL_POSITION,
+            || PopupRole::PopupMenu,
+        )
+        .positioner
+        .expect("anchored popups have a positioner")
+    };
+
+    // A point anchor opens at the point, as before.
+    let point = attributes(appkit, PopupAnchor::Point);
+    assert_eq!(point.anchor, WindowAnchor::TopLeft);
+    assert_eq!(
+        point.anchor_rect,
+        (LOGICAL_POSITION.into(), LogicalSize::new(1.0, 1.0).into())
+    );
+
+    // A span ending at the position opens at its right edge, which is the
+    // position, and a flip ends the popup where the span starts.
+    let after = attributes(appkit, PopupAnchor::After { span: 100.0 });
+    assert_eq!(after.anchor, WindowAnchor::TopRight);
+    assert_eq!(
+        after.anchor_rect,
+        (
+            LogicalPosition::new(LOGICAL_POSITION.x - 100.0, LOGICAL_POSITION.y).into(),
+            LogicalSize::new(100.0, 1.0).into()
+        )
+    );
+    assert_eq!(after.gravity, WindowGravity::BottomRight);
+    assert!(
+        after
+            .constraint_adjustment
+            .contains(WindowConstraintAdjustment::FLIP_X)
+    );
+
+    // Wayland keeps its request as it was: no flips, so no span either.
+    let wayland = attributes(wayland, PopupAnchor::After { span: 100.0 });
+    assert_eq!(wayland.anchor, WindowAnchor::TopLeft);
+    assert!(wayland.constraint_adjustment.is_empty());
 }

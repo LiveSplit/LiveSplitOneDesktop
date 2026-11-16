@@ -295,6 +295,7 @@ pub(crate) fn create_popup(
     let anchor = Anchor {
         window: parent.hwnd(),
         position: spec.logical_position,
+        beside: spec.anchor,
     };
     let (placement, fallbacks) = placement::place(anchor, spec.logical_size);
     // Opening a popup is a single placement, so its fallbacks are always

@@ -127,6 +127,7 @@ fn menu(
             screen_position: PhysicalPosition::new(-200, 350),
             logical_width: 200.0,
             is_submenu: false,
+            anchor: crate::platform::windowing::PopupAnchor::Point,
             initial_selection: widgets::PopupMenuInitialSelection::None,
         },
         fonts,
@@ -326,6 +327,18 @@ fn submenu_requests_and_closes_keep_fifo_and_the_originating_queue() {
     assert_eq!(owner_window_id, parent_owner);
     assert!(request.is_submenu);
     assert_eq!(request.logical_width, parent.request.logical_width);
+    // The child opens beside its parent's whole width, less the overlap on
+    // each side, so a flip puts it left of the parent rather than over it.
+    assert_eq!(
+        request.anchor,
+        crate::platform::windowing::PopupAnchor::After {
+            span: parent.request.logical_width - 2.0 * f64::from(SUBMENU_OVERLAP),
+        }
+    );
+    assert_eq!(
+        f64::from(request.logical_position.x),
+        parent.request.logical_width - f64::from(SUBMENU_OVERLAP)
+    );
     assert!(request.entries == parent.submenu_entries(0).expect("the row is a submenu").0);
     let mut child = MenuPopup::new(*request, None, appearance.reader(), producer);
     drop(parent);

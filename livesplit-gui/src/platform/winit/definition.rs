@@ -70,6 +70,7 @@ pub(crate) fn popup_placement_attributes(
         || spec.wants_focus,
         || spec.logical_size,
         || spec.logical_position,
+        spec.anchor,
         || spec.screen_position,
         || spec.role,
     )

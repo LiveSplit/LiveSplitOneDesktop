@@ -24,7 +24,7 @@ use crate::{
             clears_owner_blur_suppression, hide_popup_window, popup_window_handle,
             show_popup_window,
         },
-        windowing::{PopupSpec, SurfaceRequirements, WindowEvent},
+        windowing::{PopupAnchor, PopupSpec, SurfaceRequirements, WindowEvent},
     },
     popup_runtime::{
         PopupCommandProducer, PopupSourceId, PopupUpdate,
@@ -229,6 +229,7 @@ impl PopupWindow {
             wants_focus: self.focus.wants_focus(),
             logical_size: self.kind.content().logical_size(),
             logical_position: point_to_logical_position(self.kind.logical_position()),
+            anchor: self.kind.anchor(),
             screen_position: self.kind.screen_position(),
             native_owner: self.native_owner,
             surface,
@@ -568,6 +569,16 @@ impl PopupKind {
             Self::Menu(popup) => popup.request.screen_position,
             Self::TextInputContextMenu(popup) => popup.screen_position(),
             Self::Tooltip(popup) => popup.request.screen_position,
+        }
+    }
+
+    fn anchor(&self) -> PopupAnchor {
+        match self {
+            Self::Menu(popup) => popup.request.anchor,
+            Self::ColorPicker(_)
+            | Self::Dropdown(_)
+            | Self::TextInputContextMenu(_)
+            | Self::Tooltip(_) => PopupAnchor::Point,
         }
     }
 

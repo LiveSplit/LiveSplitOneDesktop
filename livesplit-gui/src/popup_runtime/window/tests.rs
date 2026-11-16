@@ -159,6 +159,7 @@ impl Fixture {
                     screen_position: SCREEN_POSITION,
                     logical_width: LOGICAL_WIDTH,
                     is_submenu: matches!(self, Self::Submenu),
+                    anchor: crate::platform::windowing::PopupAnchor::Point,
                     initial_selection: PopupMenuInitialSelection::None,
                 },
                 None,

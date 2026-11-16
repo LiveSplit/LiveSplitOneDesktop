@@ -12,6 +12,7 @@
 use crate::platform::{
     popup_backend::popup_initially_visible,
     popup_role::{self, PopupRole},
+    windowing::PopupAnchor,
 };
 use raw_window_handle::{HandleError, RawWindowHandle};
 #[cfg(winit_backend)]
@@ -38,6 +39,7 @@ pub(crate) fn popup_definition_attributes(
     wants_focus: impl FnOnce() -> bool,
     logical_size: impl FnOnce() -> LogicalSize<f64>,
     logical_position: impl FnOnce() -> LogicalPosition<f64>,
+    anchor: PopupAnchor,
     screen_position: impl FnOnce() -> PhysicalPosition<i32>,
     role: impl FnOnce() -> PopupRole,
 ) -> WindowAttributes {
@@ -70,18 +72,42 @@ pub(crate) fn popup_definition_attributes(
     let attributes = if is_anchored_popup {
         let position = logical_position();
         let zero = LogicalPosition::new(0.0, 0.0);
-        let (anchor_position, offset, constraints) = if is_wayland_popup {
+        let pixel = LogicalSize::new(1.0, 1.0);
+        let (corner, anchor_rect, offset, constraints) = if is_wayland_popup {
             // Preserve the old fork's xdg_positioner requests exactly: a
             // 1x1 anchor at the content origin, the requested position as
             // an offset, and no compositor flip/slide adjustments. Applying
             // Windows placement policy here would change Linux edge cases.
-            (zero, position, WindowConstraintAdjustment::empty())
-        } else {
-            // Windows and AppKit both apply the positioner against the monitor's
-            // work area. AppKit uses its native content origin and keeps panels
-            // clear of the menu bar and Dock, including when the owner moves.
             (
+                WindowAnchor::TopLeft,
+                (zero, pixel),
                 position,
+                WindowConstraintAdjustment::empty(),
+            )
+        } else {
+            // AppKit applies the positioner against the monitor's work area,
+            // using its native content origin and keeping panels clear of the
+            // menu bar and Dock, including when the owner moves.
+            let (corner, anchor_rect) = match anchor {
+                PopupAnchor::Point => (WindowAnchor::TopLeft, (position, pixel)),
+                // The span ends at the position: opening at its right edge
+                // keeps the popup there, and a flip ends it where the span
+                // starts, beside rather than over the parent menu.
+                PopupAnchor::After { span } => {
+                    let span = span.max(pixel.width);
+                    (
+                        WindowAnchor::TopRight,
+                        (
+                            LogicalPosition::new(position.x - span, position.y),
+                            LogicalSize::new(span, pixel.height),
+                        ),
+                    )
+                }
+            };
+
+            (
+                corner,
+                anchor_rect,
                 zero,
                 WindowConstraintAdjustment::FLIP_X
                     | WindowConstraintAdjustment::FLIP_Y
@@ -93,8 +119,8 @@ pub(crate) fn popup_definition_attributes(
         attributes
             .with_window_type(WindowType::Popup)
             .with_positioner(WindowPositioner::new(
-                WindowAnchor::TopLeft,
-                (anchor_position.into(), LogicalSize::new(1.0, 1.0).into()),
+                corner,
+                (anchor_rect.0.into(), anchor_rect.1.into()),
                 offset.into(),
                 WindowGravity::BottomRight,
                 constraints,

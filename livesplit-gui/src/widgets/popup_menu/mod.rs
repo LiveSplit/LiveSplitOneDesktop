@@ -7,6 +7,7 @@
 use crate::{
     PopupCommandProducer, Window, diagnostics,
     graphics::Point,
+    platform::windowing::PopupAnchor,
     popup_runtime::PopupSourceId,
     widgets::{ButtonData, IconDefinition},
 };
@@ -649,6 +650,9 @@ pub(crate) struct PopupMenuPopupRequest {
     pub screen_position: PhysicalPosition<i32>,
     pub logical_width: f64,
     pub is_submenu: bool,
+    /// What the menu opens beside: a point for a root menu, the parent menu
+    /// for a submenu.
+    pub anchor: PopupAnchor,
     pub initial_selection: PopupMenuInitialSelection,
 }
 
@@ -702,6 +706,7 @@ fn popup_request(
         ),
         logical_width,
         is_submenu: false,
+        anchor: PopupAnchor::Point,
         initial_selection: PopupMenuInitialSelection::None,
     })
 }

@@ -2,9 +2,11 @@
 //!
 //! A popup opens with its top-left corner at a point in its anchor window's
 //! drawable area. If it does not fit inside the work area of the monitor
-//! showing that point, it flips to the other side of the point (growing left
-//! or up instead), and if that does not fit either, it slides along the edge
-//! until it does. Its size is its logical size at that monitor's scale. This
+//! showing that point, it flips to the other side of what it opens beside:
+//! of the point (growing left or up instead), or horizontally of the span a
+//! submenu's parent menu covers, so it opens left of that menu rather than
+//! over it. If that does not fit either, it slides along the edge until it
+//! does. Its size is its logical size at that monitor's scale. This
 //! is the placement winit's positioner produced for the GUI's popups (anchor
 //! and gravity at the corner, flip and slide on both axes), including the
 //! CryZe fork's fix to constrain to the anchor's monitor rather than the one
@@ -17,9 +19,12 @@
 
 use crate::{
     diagnostics,
-    platform::win32::{
-        procedure,
-        window::{WindowData, scale_factor, surface_size},
+    platform::{
+        win32::{
+            procedure,
+            window::{WindowData, scale_factor, surface_size},
+        },
+        windowing::PopupAnchor,
     },
 };
 use dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
@@ -39,11 +44,12 @@ use windows_sys::Win32::{
 };
 
 /// What a popup is placed against: a point in its anchor window's drawable
-/// area, in that window's logical pixels.
+/// area, in that window's logical pixels, and what it opens beside there.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Anchor {
     pub(crate) window: HWND,
     pub(crate) position: LogicalPosition<f64>,
+    pub(crate) beside: PopupAnchor,
 }
 
 /// A popup's place on screen, in physical pixels of its monitor.
@@ -117,16 +123,14 @@ pub(crate) fn place(
     let anchor_scale = anchor_scale(anchor.window);
     let offset = anchor.position.to_physical::<i32>(anchor_scale);
     let point = PhysicalPosition::new(origin.x + offset.x, origin.y + offset.y);
-    // The anchor is one logical pixel, so a flipped popup ends at the far
-    // side of that pixel, as winit's positioner placed it.
-    let anchor_extent = (anchor_scale.round() as i32).max(1);
+    let flipped_end = flipped_end(point, anchor.beside, anchor_scale);
 
     let (work_area, dpi, fallbacks) = resolve_monitor(query_monitor(point));
     let scale_factor = scale_factor(dpi);
     let size = logical_size.to_physical::<u32>(scale_factor);
 
     let placement = Placement {
-        position: constrain(point, anchor_extent, size, work_area),
+        position: constrain(point, flipped_end, size, work_area),
         size,
         scale_factor,
     };
@@ -134,26 +138,46 @@ pub(crate) fn place(
     (placement, fallbacks)
 }
 
-/// The popup position for `size` anchored at `point`: at the point, or
-/// flipped to the other side of the anchor, or slid along the edge, so the
-/// popup stays inside `work_area` on each axis independently.
+/// Where a popup opening at `point` ends when it flips, on each axis. A point
+/// anchor is one logical pixel, so a flipped popup ends at the far side of
+/// that pixel, as winit's positioner placed it. A span ends at the point, so
+/// a flipped popup ends where the span starts.
+fn flipped_end(
+    point: PhysicalPosition<i32>,
+    beside: PopupAnchor,
+    scale: f64,
+) -> PhysicalPosition<i32> {
+    let pixel = (scale.round() as i32).max(1);
+
+    PhysicalPosition::new(
+        match beside {
+            PopupAnchor::Point => point.x + pixel,
+            PopupAnchor::After { span } => point.x - (span * scale).round() as i32,
+        },
+        point.y + pixel,
+    )
+}
+
+/// The popup position for `size` opening at `point`: there, or flipped to
+/// end at `flipped_end`, the other side of its anchor, or slid along the
+/// edge, so the popup stays inside `work_area` on each axis independently.
 fn constrain(
     point: PhysicalPosition<i32>,
-    anchor_extent: i32,
+    flipped_end: PhysicalPosition<i32>,
     size: PhysicalSize<u32>,
     work_area: Area,
 ) -> PhysicalPosition<i32> {
     PhysicalPosition::new(
         constrain_axis(
             point.x,
-            anchor_extent,
+            flipped_end.x,
             size.width as i32,
             work_area.left,
             work_area.right,
         ),
         constrain_axis(
             point.y,
-            anchor_extent,
+            flipped_end.y,
             size.height as i32,
             work_area.top,
             work_area.bottom,
@@ -163,14 +187,14 @@ fn constrain(
 
 /// One axis of [`constrain`]: flip first, then slide, as in Wayland's
 /// `xdg_positioner` (which winit's positioner implemented).
-fn constrain_axis(point: i32, anchor_extent: i32, extent: i32, min: i32, max: i32) -> i32 {
+fn constrain_axis(point: i32, flipped_end: i32, extent: i32, min: i32, max: i32) -> i32 {
     let fits = |origin: i32| origin >= min && origin + extent <= max;
 
     if fits(point) {
         return point;
     }
 
-    let flipped = point + anchor_extent - extent;
+    let flipped = flipped_end - extent;
 
     if fits(flipped) {
         return flipped;
@@ -425,7 +449,7 @@ mod tests {
     fn at(x: i32, y: i32, width: u32, height: u32) -> PhysicalPosition<i32> {
         constrain(
             PhysicalPosition::new(x, y),
-            1,
+            PhysicalPosition::new(x + 1, y + 1),
             PhysicalSize::new(width, height),
             WORK_AREA,
         )
@@ -438,6 +462,7 @@ mod tests {
             // nearest monitor, and moving the popup fails harmlessly.
             window: ptr::null_mut(),
             position: LogicalPosition::new(10.0, 20.0),
+            beside: PopupAnchor::Point,
         }));
         data
     }
@@ -485,7 +510,7 @@ mod tests {
         assert_eq!(
             constrain(
                 PhysicalPosition::new(5000, -3000),
-                1,
+                PhysicalPosition::new(5001, -2999),
                 PhysicalSize::new(300, 200),
                 area
             ),
@@ -564,6 +589,25 @@ mod tests {
     }
 
     #[test]
+    fn submenus_flip_to_the_left_of_their_parent_menu() {
+        // A 300 px submenu opening at x = 1800, the right edge of a parent
+        // menu spanning 1500..1800 at scale 2 (150 logical pixels).
+        let point = PhysicalPosition::new(1800, 100);
+        let end = flipped_end(point, PopupAnchor::After { span: 150.0 }, 2.0);
+        assert_eq!(end, PhysicalPosition::new(1500, 102));
+        assert_eq!(
+            constrain(point, end, PhysicalSize::new(300, 200), WORK_AREA),
+            PhysicalPosition::new(1500 - 300, 100)
+        );
+
+        // A point anchor flips around the point's pixel instead.
+        assert_eq!(
+            flipped_end(point, PopupAnchor::Point, 2.0),
+            PhysicalPosition::new(1802, 102)
+        );
+    }
+
+    #[test]
     fn popups_slide_when_neither_side_fits() {
         // Too tall for either side of a mid-screen anchor.
         assert_eq!(
@@ -585,7 +629,7 @@ mod tests {
         };
         let position = constrain(
             PhysicalPosition::new(-100, 10),
-            1,
+            PhysicalPosition::new(-99, 11),
             PhysicalSize::new(300, 200),
             left_monitor,
         );
