@@ -101,7 +101,7 @@ winit = { git = "https://github.com/CryZe/winit", rev = "7d8535d4c25a99a03500cc1
 
 # The renderer on every platform but Windows, which uses it only with the
 # `skia-windows` feature (see the Windows dependency below).
-skia-safe = { version = "0.153.3", features = ["textlayout"] }
+skia-safe = { version = "0.157.0", features = ["textlayout"] }
 # Softbuffer 0.4.8 plus Wayland ARGB buffers, native alpha-format queries and
 # premultiplied CoreGraphics images for nonopaque AppKit windows.
 # Pin the shared integration so Windows, X11 and Wayland checkouts cannot drift
@@ -144,7 +144,7 @@ windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graph
 # through Direct3D 11. Match skia-safe's windows-rs version: its D3D resource
 # wrappers cross this API boundary.
 [target.'cfg(target_os = "windows")'.dependencies.skia-safe]
-version = "0.153.3"
+version = "0.157.0"
 features = ["textlayout", "d3d"]
 optional = true
 

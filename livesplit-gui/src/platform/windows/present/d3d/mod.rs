@@ -154,7 +154,9 @@ impl Device {
         // Only resize/destruction wait for the CPU. A queue fence also covers
         // work submitted by DXGI Present, unlike waiting solely for Skia's most
         // recent draw submission. ResizeBuffers requires *all* uses to finish.
-        self.context.flush_and_submit();
+        // A failed flush is the owner's to handle like a lost device, so the
+        // fence below never waits on work Skia could not submit.
+        self.context.flush_and_submit()?;
         unsafe {
             self.backend.device.GetDeviceRemovedReason()?;
         }
@@ -412,11 +414,13 @@ impl Presenter {
 
             // Explicitly request PRESENT state. Merely flushing draw commands is not
             // a guarantee of the D3D resource-state transition required by DXGI.
+            // Skia says a failed flush's results must be discarded, so this frame
+            // is not presented; the error reaches the owner like a failed submit.
             device.context.flush_surface_with_access(
                 &mut surfaces[index].0,
                 BackendSurfaceAccess::Present,
                 &FlushInfo::default(),
-            );
+            )?;
 
             if !device.context.submit(SyncCpu::No) {
                 return Err(io::Error::other("Skia GPU submission failed").into());
