@@ -10,9 +10,9 @@ resolver = "3"
 rust-version = "1.100"
 
 [workspace.dependencies]
-arboard = "3.6.1"
+arboard = "3.7.0"
 # Parse CommonMark rather than maintaining a partial Markdown grammar in widgets.
-pulldown-cmark = { version = "0.13.4", default-features = false }
+pulldown-cmark = { version = "0.13.6", default-features = false }
 # Resolve document links and relative assets using standard URL semantics.
 url = "2.5.8"
 # Keep the app and GUI on one exact upstream revision so rendering, localized
@@ -43,7 +43,7 @@ rfd = "0.17.2"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_yaml = "0.9.34"
 quick-xml = "0.41"
-tempfile = "3"
+tempfile = "3.27.0"
 tokio = { version = "1", features = ["time", "sync"] }
 
 [target.'cfg(windows)'.dependencies]
