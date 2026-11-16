@@ -18,12 +18,15 @@ use crate::{
             draw_popup_panel_fill, draw_popup_shadow, menu_entry_text_color,
         },
         material::PopupSurface,
-        menu::{MenuPopup, MenuToggleSide, action_grid_button_rects, grids, menu_toggle_rect},
+        menu::{
+            LABEL_FONT_SIZE, MenuPopup, MenuToggleSide, action_grid_button_rects, grids,
+            label_inset, label_x, menu_toggle_rect,
+        },
     },
     theme,
     widgets::{
         ActionButton, Icon, IconStyle, PopupMenuButton, PopupMenuEntry, SegmentedControlStyle,
-        Widget,
+        Widget, build_ellipsized_line,
     },
 };
 
@@ -290,16 +293,18 @@ impl MenuPopup {
                     *active || (highlighted && appearance.has_high_contrast()),
                 );
 
-                let text_x = if has_icons { 42.0 } else { 14.0 };
+                let text_x = label_x(has_icons);
+                let text_width = width - label_inset(entry, has_icons);
                 let has_chevron = matches!(entry, PopupMenuEntry::Submenu { .. });
-                let indicator_width: f32 = if entry.dirty() { 14.0 } else { 0.0 };
-                let text_width = (width - text_x - if has_chevron { 28.0 } else { 14.0 })
-                    - indicator_width.max(1.0);
 
-                let paragraph = build_paragraph(
+                // A row has room for one line. Submenus grow to fit their
+                // labels (see `submenu_width`); what still does not fit is cut
+                // short rather than wrapped onto a second line the row cannot
+                // show.
+                let paragraph = build_ellipsized_line(
                     fonts,
                     label,
-                    14.0,
+                    LABEL_FONT_SIZE,
                     theme::FONT_FAMILIES,
                     text_color,
                     text_width,

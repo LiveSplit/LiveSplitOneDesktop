@@ -88,6 +88,8 @@ pub use text_block::{
 };
 
 pub use slot::{Slot, SlotHandle};
+// Popup menus outside this module lay out their row labels on one line too.
+pub(crate) use text::build_ellipsized_line;
 pub use text_input::{
     RetainedTextInput, SuggestionOrder, TextInput, TextInputActionLabels, TextInputChrome,
     TextInputHandle,

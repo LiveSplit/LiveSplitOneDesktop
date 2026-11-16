@@ -13,6 +13,7 @@ use crate::{
         commands::{PopupCommand, PopupCommandQueue, PopupOpen},
         content::PopupContent,
         menu::{
+            ScreenBounds,
             children::*,
             tests::{grid_menu, key},
         },
@@ -562,4 +563,90 @@ fn delayed_menu_help_restarts_for_new_targets_and_cancels_when_leaving() {
     popup.request.entries[0] = PopupMenuEntry::action(1, "fixture.empty").with_tooltip("");
     popup.handle_cursor_moved(first);
     assert!(popup.next_update_at().is_none());
+}
+
+/// The width the parent requests for a submenu holding `label`, measured with
+/// real fonts.
+#[track_caller]
+fn submenu_width_for(label: &str) -> f64 {
+    let queue = PopupCommandQueue::new();
+    let appearance = LiveAppearance::new(Appearance::Dark);
+    let mut parent = menu(
+        Some(FontContext::new(FontMgr::new())),
+        appearance.reader(),
+        queue.producer(),
+    );
+    parent.request.entries = vec![PopupMenuEntry::submenu(
+        "fixture.parent",
+        [PopupMenuEntry::action(9, label)],
+    )];
+    parent.window_id = Some(WindowId::from_raw(44));
+    assert!(parent.open_submenu(0, PopupMenuInitialSelection::None));
+
+    let [
+        PopupCommand::Open {
+            popup: PopupOpen::Menu { request, .. },
+        },
+    ] = &queue.drain()[..]
+    else {
+        panic!("the parent requests one submenu");
+    };
+    request.logical_width
+}
+
+#[test]
+fn a_submenu_widens_to_fit_its_longest_label_up_to_a_limit() {
+    // The parent's width is the minimum, so stacked menus line up.
+    assert_eq!(submenu_width_for("fixture.short"), 200.0);
+
+    // A label longer than the parent's row gets a row it fits on, so it is
+    // neither wrapped nor cut short.
+    let long = "The Legend of Zelda: The Wind Waker - Any% (Tuner)";
+    let fonts = FontContext::new(FontMgr::new());
+    let entry = PopupMenuEntry::action(9, long);
+    let needed = f64::from(label_width(&fonts, long) + label_inset(&entry, false));
+    assert!(
+        needed > 200.0,
+        "the fixture label needs more than the parent's width"
+    );
+    let width = submenu_width_for(long);
+    assert!(
+        width >= needed && width < needed + 1.0,
+        "{width} for {needed}"
+    );
+
+    // Beyond the limit the label ends in an ellipsis instead.
+    assert_eq!(submenu_width_for(&long.repeat(10)), MAX_SUBMENU_WIDTH);
+}
+
+#[test]
+fn a_wider_submenu_flips_by_its_own_width() {
+    let queue = PopupCommandQueue::new();
+    let appearance = LiveAppearance::new(Appearance::Dark);
+    let mut parent = menu(None, appearance.reader(), queue.producer());
+    parent.request.entries = vec![PopupMenuEntry::submenu(
+        "fixture.parent",
+        [PopupMenuEntry::action(9, "fixture.child")],
+    )];
+    parent.scale_factor = 1.0;
+    parent.screen_position = PhysicalPosition::new(1000, 0);
+    // A child as wide as the parent (200) fits right of it; one of 300 does not.
+    parent.monitor_bounds = Some(ScreenBounds {
+        top: 0,
+        right: 1000 + 200 - 8 + 250,
+        bottom: 1000,
+    });
+    let entries = parent.request.entries[0].clone();
+    let PopupMenuEntry::Submenu { entries, .. } = entries else {
+        unreachable!("the fixture row is a submenu");
+    };
+
+    assert_eq!(
+        parent.submenu_screen_position(0, &entries, 200.0).x,
+        1000 + 200 - 8
+    );
+    assert_eq!(
+        parent.submenu_screen_position(0, &entries, 300.0).x,
+        1000 - 300 + 8
+    );
 }

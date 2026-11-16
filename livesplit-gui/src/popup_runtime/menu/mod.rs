@@ -731,6 +731,48 @@ struct ScreenBounds {
     bottom: i32,
 }
 
+/// Where a row's label starts, in logical pixels: after the left margin, and
+/// after the icon column when any row of the menu has an icon.
+const LABEL_X: f32 = 14.0;
+const ICON_LABEL_X: f32 = 42.0;
+/// The space right of a label: the row's margin, wider in a submenu row,
+/// whose chevron sits there.
+const LABEL_TRAILING: f32 = 14.0;
+const SUBMENU_LABEL_TRAILING: f32 = 28.0;
+/// The space a dirty indicator takes beside its row's label.
+const DIRTY_INDICATOR_WIDTH: f32 = 14.0;
+/// Row labels' font size, in logical pixels.
+const LABEL_FONT_SIZE: f32 = 14.0;
+/// The widest a submenu grows to fit its labels, in logical pixels. Labels
+/// are authored content (game and category names, comparisons) and can be
+/// arbitrarily long; beyond this a menu would cover much of a small screen,
+/// so longer labels end in an ellipsis instead.
+const MAX_SUBMENU_WIDTH: f64 = 480.0;
+
+/// Where `entry`'s label starts.
+fn label_x(has_icons: bool) -> f32 {
+    if has_icons { ICON_LABEL_X } else { LABEL_X }
+}
+
+/// The part of a row's width its label cannot use. Rendering subtracts it
+/// from the row's width and submenu sizing adds it to the label's, so a
+/// submenu sized for a label lays that label out on one line without cutting
+/// it short.
+fn label_inset(entry: &PopupMenuEntry, has_icons: bool) -> f32 {
+    let trailing = if matches!(entry, PopupMenuEntry::Submenu { .. }) {
+        SUBMENU_LABEL_TRAILING
+    } else {
+        LABEL_TRAILING
+    };
+    let indicator = if entry.dirty() {
+        DIRTY_INDICATOR_WIDTH
+    } else {
+        0.0
+    };
+
+    label_x(has_icons) + trailing + indicator.max(1.0)
+}
+
 fn menu_entry_height(entry: &PopupMenuEntry) -> f32 {
     match entry {
         PopupMenuEntry::Action { .. } | PopupMenuEntry::Submenu { .. } => 32.0,

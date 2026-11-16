@@ -5,18 +5,19 @@
 //! fallback positions and monitor bounds are physical pixels.
 
 use crate::{
-    diagnostics,
-    graphics::Point,
+    FontContext, diagnostics,
+    graphics::{Color, Point},
     popup_runtime::{
         PopupSourceId, PopupWindow,
         menu::{
-            MenuPopup, MenuTooltipTarget, PendingTooltip, action_grid_button_rects,
-            menu_entry_height,
+            LABEL_FONT_SIZE, LABEL_X, MAX_SUBMENU_WIDTH, MenuPopup, MenuTooltipTarget,
+            PendingTooltip, action_grid_button_rects, label_inset, menu_entry_height,
         },
     },
+    theme,
     widgets::{
         PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest, TooltipPopupRequest,
-        TooltipStyle,
+        TooltipStyle, build_ellipsized_line,
         tooltip::geometry::{self, Geometry},
     },
 };
@@ -62,6 +63,7 @@ impl MenuPopup {
         };
 
         let source_id = PopupSourceId::new();
+        let logical_width = self.submenu_width(entries);
 
         if let Err(error) = self.producer.request_menu_open(
             source_id.clone(),
@@ -75,8 +77,8 @@ impl MenuPopup {
                         .round()
                         - 6.0,
                 ),
-                screen_position: self.submenu_screen_position(index, entries),
-                logical_width: self.request.logical_width,
+                screen_position: self.submenu_screen_position(index, entries, logical_width),
+                logical_width,
                 is_submenu: true,
                 initial_selection,
             },
@@ -296,10 +298,42 @@ impl MenuPopup {
         ))
     }
 
+    /// A submenu is at least as wide as this menu, so stacked menus line up,
+    /// and wider where a label needs it, as native menus size to their widest
+    /// item, up to `MAX_SUBMENU_WIDTH`. Without fonts nothing can be measured,
+    /// so it keeps this menu's width and long labels end in an ellipsis.
+    fn submenu_width(&self, entries: &[PopupMenuEntry]) -> f64 {
+        let Some(fonts) = &self.fonts else {
+            return self.request.logical_width;
+        };
+
+        let has_icons = entries.iter().any(|entry| entry.icon().is_some());
+        let widest = entries
+            .iter()
+            .filter_map(|entry| match entry {
+                PopupMenuEntry::Action { label, .. } | PopupMenuEntry::Submenu { label, .. } => {
+                    Some(label_width(fonts, label) + label_inset(entry, has_icons))
+                }
+                // Headers are centered with a margin on either side.
+                PopupMenuEntry::Header { label } => Some(label_width(fonts, label) + 2.0 * LABEL_X),
+                PopupMenuEntry::ButtonGrid { .. }
+                | PopupMenuEntry::Toggle { .. }
+                | PopupMenuEntry::Separator => None,
+            })
+            .fold(0.0, f32::max);
+
+        // Round up so subpixel widths cannot cut the widest label short.
+        f64::from(widest.ceil()).clamp(
+            self.request.logical_width,
+            MAX_SUBMENU_WIDTH.max(self.request.logical_width),
+        )
+    }
+
     fn submenu_screen_position(
         &self,
         index: usize,
         entries: &[PopupMenuEntry],
+        child_logical_width: f64,
     ) -> PhysicalPosition<i32> {
         // Popup window positions are physical screen coordinates, but menu geometry is
         // laid out in logical units. Convert the submenu offsets into physical pixels
@@ -313,14 +347,17 @@ impl MenuPopup {
             * scale_factor)
             .round() as i32;
         let width = (self.request.logical_width * scale_factor).round() as i32;
+        let child_width = (child_logical_width * scale_factor).round() as i32;
         let parent_left = self.screen_position.x;
         let parent_right = parent_left + width;
         let mut x = parent_right - overlap;
         let mut y = self.screen_position.y + row_top - (6.0 * scale_factor).round() as i32;
 
+        // A wider child can overflow where one of the parent's width would
+        // not, so the flip decision uses the child's own width.
         if let Some(bounds) = self.monitor_bounds {
-            if x + width > bounds.right {
-                x = parent_left - width + overlap;
+            if x + child_width > bounds.right {
+                x = parent_left - child_width + overlap;
             }
 
             y = y.clamp(bounds.top, (bounds.bottom - child_height).max(bounds.top));
@@ -328,4 +365,20 @@ impl MenuPopup {
 
         PhysicalPosition::new(x, y)
     }
+}
+
+/// A label's width on one line, shaped as rendering shapes it.
+fn label_width(fonts: &FontContext, label: &str) -> f32 {
+    // Wide enough that no label is cut short; only the line's width is read.
+    const UNCONSTRAINED: f32 = 100_000.0;
+
+    build_ellipsized_line(
+        fonts,
+        label,
+        LABEL_FONT_SIZE,
+        theme::FONT_FAMILIES,
+        Color::WHITE,
+        UNCONSTRAINED,
+    )
+    .longest_line()
 }
