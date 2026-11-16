@@ -84,12 +84,12 @@ impl Catalog {
 
         loop {
             match reader.read_event()? {
-                Event::Start(tag) if tag.name().as_ref() == b"Game" => {
+                Event::Start(tag) if tag.name().as_ref() == "Game" => {
                     let text = reader.read_text(tag.name())?;
-                    let name = quick_xml::escape::unescape(&text.decode()?)?.into_owned();
+                    let name = quick_xml::escape::unescape(&text)?.into_owned();
                     games.push(name);
                 }
-                Event::End(tag) if tag.name().as_ref() == b"AutoSplitter" => {
+                Event::End(tag) if tag.name().as_ref() == "AutoSplitter" => {
                     if let Some(canonical) = games.first().cloned() {
                         for name in games.drain(..) {
                             // Match Core's first-entry-wins lookup for duplicates.
