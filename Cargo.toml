@@ -53,9 +53,6 @@ windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_Sh
 # Draw with Skia on Windows instead of Direct2D; see livesplit-gui's
 # `skia-windows` feature.
 skia-windows = ["livesplit-gui/skia-windows"]
-# The windowing backend on Windows; see livesplit-gui's `winit-windows`
-# feature.
-winit-windows = ["livesplit-gui/winit-windows"]
 
 [dev-dependencies]
 # The GUI's test fixtures, such as an executor that never runs its work.

@@ -25,20 +25,6 @@ use windows_sys::Win32::{
         WS_SYSMENU,
     },
 };
-// Only the winit backend builds popups from attributes.
-#[cfg(winit_backend)]
-use winit::{
-    platform::windows::WindowAttributesWindows, raw_window_handle::RawWindowHandle,
-    window::WindowAttributes,
-};
-
-/// Finish native styles before the runner explicitly shows the popup. Only
-/// winit's popup attributes ask; the Win32 backend always creates hidden.
-#[cfg(winit_backend)]
-pub(crate) fn popup_initially_visible() -> bool {
-    false
-}
-
 pub(crate) fn popup_panel_radius(_radius: f32) -> f32 {
     0.0
 }
@@ -66,31 +52,6 @@ pub(crate) fn apply_popup_window_theme(window: &NativeWindow, theme: WindowTheme
             "[popup] Cannot retint the acrylic behind a popup for the {theme:?} theme"
         ));
     }
-}
-
-#[cfg(winit_backend)]
-pub(crate) fn apply_platform_popup_attributes(
-    attributes: WindowAttributes,
-    native_owner: Option<PopupHandle>,
-    parent_window_handle: Option<RawWindowHandle>,
-) -> WindowAttributes {
-    let attributes = if matches!(parent_window_handle, Some(RawWindowHandle::Win32(_))) {
-        // SAFETY: The UI-thread runner acquires an owning parent/ancestry guard
-        // before creation and retains it until the child's presenter and window
-        // references have released, including construction failure and bulk Drop.
-        unsafe { attributes.with_parent_window(parent_window_handle) }
-    } else {
-        attributes
-    };
-
-    let mut platform_attributes = WindowAttributesWindows::default().with_skip_taskbar(true);
-
-    if let Some(native_owner) = native_owner {
-        platform_attributes = platform_attributes.with_owner_window(native_owner.as_raw() as _);
-    }
-
-    platform_attributes = platform_attributes.with_undecorated_shadow(false);
-    attributes.with_platform_attributes(Box::new(platform_attributes))
 }
 
 const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;

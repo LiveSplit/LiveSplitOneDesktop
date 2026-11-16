@@ -6,15 +6,12 @@
 //! scenario exits with live windows so actual runner Drop happens after pumping;
 //! Wayland protocol tracing must additionally inspect that backend shutdown path.
 
-// Reuse the platform-independent application fixture in both native harnesses.
-// Windows already includes it through the focus harness; Linux selects that same
-// source here. Each target loads it once, without another wide Application impl.
-#[cfg(target_os = "linux")]
+// Reuse the platform-independent application fixture of the Windows focus
+// harness, which Linux does not build, by its source rather than by another
+// wide Application impl.
 #[path = "../../tests/popup_focus_flow/app.rs"]
 mod app;
 
-#[cfg(target_os = "windows")]
-use crate::application::tests::popup_focus_flow::app;
 use crate::{
     PopupCommandQueue, WindowId,
     application::{GuiResult, PopupUpdate, Runner},
@@ -121,7 +118,6 @@ enum Phase {
 }
 
 struct Harness {
-    gpu: bool,
     modes: IntoIter<Mode, 6>,
     phase: Phase,
     result: Rc<RefCell<Option<GuiResult<()>>>>,
@@ -187,11 +183,12 @@ impl Harness {
             .into());
         };
 
-        eprintln!("[popup-lifetime] starting {mode:?}, GPU={}", self.gpu);
+        eprintln!("[popup-lifetime] starting {mode:?}");
 
+        // Linux presents through softbuffer only; it has no GPU path to prefer.
         let context = RenderContext::new(
             event_loop.owned_display_handle(),
-            self.gpu,
+            false,
             wake_handle(event_loop.create_proxy()),
         );
 
@@ -248,15 +245,6 @@ impl Harness {
             popup_window(root)?,
             popup_window(child)?,
         ];
-        #[cfg(target_os = "windows")]
-        require(
-            opening
-                .runner
-                .popups
-                .iter()
-                .all(|entry| entry.window_state.presenter.is_gpu() == self.gpu),
-            "native fixture selected the wrong presentation backend",
-        )?;
         self.phase = Phase::Painting(Box::new(Session {
             runner: opening.runner,
             ids: [opening.owner, root, child],
@@ -498,27 +486,17 @@ impl ApplicationHandler for Harness {
     }
 }
 
-fn run(gpu: bool) -> GuiResult<()> {
-    #[cfg(target_os = "windows")]
-    use winit::platform::windows::EventLoopBuilderExtWindows;
+fn run() -> GuiResult<()> {
+    use winit::platform::{wayland::EventLoopBuilderExtWayland, x11::EventLoopBuilderExtX11};
 
     let mut builder = EventLoop::builder();
-
-    #[cfg(target_os = "windows")]
-    EventLoopBuilderExtWindows::with_any_thread(&mut builder, true);
-    #[cfg(target_os = "linux")]
-    {
-        use winit::platform::{wayland::EventLoopBuilderExtWayland, x11::EventLoopBuilderExtX11};
-
-        EventLoopBuilderExtWayland::with_any_thread(&mut builder, true);
-        EventLoopBuilderExtX11::with_any_thread(&mut builder, true);
-    }
+    EventLoopBuilderExtWayland::with_any_thread(&mut builder, true);
+    EventLoopBuilderExtX11::with_any_thread(&mut builder, true);
 
     let event_loop = builder.build()?;
     let result = Rc::new(RefCell::new(None));
     let exit_windows = Rc::new(RefCell::new(Vec::new()));
     event_loop.run_app(Harness {
-        gpu,
         modes: MODES.into_iter(),
         phase: Phase::Initial,
         result: result.clone(),
@@ -541,12 +519,5 @@ fn run(gpu: bool) -> GuiResult<()> {
 #[test]
 #[ignore = "requires a desktop and native software surfaces; run alone in its process"]
 fn software_popup_lifetime_paths() -> GuiResult<()> {
-    run(false)
-}
-
-#[cfg(target_os = "windows")]
-#[test]
-#[ignore = "requires a Windows desktop and D3D12; run alone in its process"]
-fn gpu_popup_lifetime_paths() -> GuiResult<()> {
-    run(true)
+    run()
 }

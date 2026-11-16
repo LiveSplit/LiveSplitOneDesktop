@@ -14,12 +14,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-// Observes winit's window destruction notifications, which the windowing
-// contract does not carry; the Win32 backend destroys windows synchronously
-// when their last owner drops, so it has no separate notification to check.
-#[cfg(winit_backend)]
-mod native_teardown;
-
 /// Options for a test window. Grayscale text keeps the GPU buffers
 /// premultiplied, which the pixel oracle checks.
 fn surface_options(transparent: bool) -> SurfaceOptions {
@@ -207,18 +201,12 @@ fn windows_presentation_lifecycle() {
                 assert_eq!((result, calls), (42, 1));
                 assert!(matches!(presenter.backend, Some(Backend::Software(_))));
                 presenter.render_ready(draw_and_verify).unwrap();
-                // Winit rewrites cached styles, including the original GPU-only
-                // flag. Check BEFORE drawing again: a next-frame repair would
-                // pass a render-only test while still flashing/losing the DIB.
+                // Changing the window level must keep the cached styles,
+                // including the original GPU-only flag. Check BEFORE drawing
+                // again: a next-frame repair would pass a render-only test
+                // while still flashing/losing the DIB.
                 presenter.window.set_window_level(WindowLevel::AlwaysOnTop);
                 assert_software_styles(&presenter.window, presenter.transparent, true);
-                // Only winit rewrites the styles when resizability changes;
-                // the windowing contract has no such request.
-                #[cfg(winit_backend)]
-                {
-                    presenter.window.winit().set_resizable(false);
-                    assert_software_styles(&presenter.window, presenter.transparent, true);
-                }
                 presenter.render_ready(draw_and_verify).unwrap();
                 presenter.resize(80, 52).unwrap();
                 presenter.render_ready(draw_and_verify).unwrap();
@@ -259,13 +247,6 @@ fn windows_presentation_lifecycle() {
 
                 for level in [WindowLevel::AlwaysOnTop, WindowLevel::Normal] {
                     presenter.window.set_window_level(level);
-                    assert_software_styles(&presenter.window, transparent, transparent);
-                }
-
-                // See above: only winit rewrites styles for resizability.
-                #[cfg(winit_backend)]
-                for resizable in [false, true] {
-                    presenter.window.winit().set_resizable(resizable);
                     assert_software_styles(&presenter.window, transparent, transparent);
                 }
 

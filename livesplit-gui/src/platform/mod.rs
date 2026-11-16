@@ -5,8 +5,7 @@
 //! and shared geometry. Callers preserve each backend's UI-thread/teardown contracts.
 //!
 //! The windowing backend is chosen at compile time by the build script's
-//! `winit_backend` / `win32_backend` cfg (Win32 on Windows unless the
-//! `winit-windows` feature asks for winit, winit elsewhere) and
+//! `winit_backend` / `win32_backend` cfg (Win32 on Windows, winit elsewhere) and
 //! named `backend` here, so the rest of the crate never names it directly.
 
 pub mod application;

@@ -14,12 +14,11 @@
 //! draws with Skia, and the feature has no effect there.
 //!
 //! `winit_backend` / `win32_backend`: the windowing backend `platform::backend`
-//! names. Exactly one is set. Windows uses the GUI's own Win32 backend unless
-//! the `winit-windows` feature asks for winit; every other platform uses winit,
-//! and the feature has no effect there, so a workspace-wide feature selection
-//! still builds every platform. Code that only exists to feed winit
-//! (attribute builders, winit-driven test harnesses) is gated on
-//! `winit_backend` so the Win32 build neither compiles nor warns about it.
+//! names. Exactly one is set. Windows uses the GUI's own Win32 backend; every
+//! other platform uses winit. Code that only exists to feed winit (attribute
+//! builders, winit-driven test harnesses) is gated on `winit_backend` rather
+//! than on the target, so it says which backend it serves and stays correct
+//! when another platform gets a native backend.
 
 use std::env;
 
@@ -49,7 +48,7 @@ fn main() {
         println!("cargo::rustc-cfg=skia_backend");
     }
 
-    if target_os == "windows" && env::var_os("CARGO_FEATURE_WINIT_WINDOWS").is_none() {
+    if target_os == "windows" {
         println!("cargo::rustc-cfg=win32_backend");
     } else {
         println!("cargo::rustc-cfg=winit_backend");

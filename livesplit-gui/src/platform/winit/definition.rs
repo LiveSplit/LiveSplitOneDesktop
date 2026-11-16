@@ -75,29 +75,9 @@ pub(crate) fn popup_placement_attributes(
     )
 }
 
-/// Windows only: GPU windows are created without a redirection bitmap, so DWM
-/// does not allocate one that would go unused. This creation-time style
-/// cannot be removed later; recovery uses a layered bitmap instead. winit
-/// stores platform options separately, so the ones already set are kept.
-#[cfg(target_os = "windows")]
-pub(crate) fn with_surface_requirements(
-    attributes: WindowAttributes,
-    surface: SurfaceRequirements,
-) -> WindowAttributes {
-    use winit::platform::windows::WindowAttributesWindows;
-
-    let platform = attributes
-        .platform
-        .as_deref()
-        .and_then(|platform| platform.cast_ref::<WindowAttributesWindows>())
-        .cloned()
-        .unwrap_or_default()
-        .with_no_redirection_bitmap(surface.no_redirection_bitmap);
-    attributes.with_platform_attributes(Box::new(platform))
-}
-
-/// Other platforms have no creation-time presentation requirements.
-#[cfg(not(target_os = "windows"))]
+/// The platforms winit serves have no creation-time presentation
+/// requirements; only Windows has one (no redirection bitmap for GPU windows),
+/// and the Win32 backend applies it.
 pub(crate) fn with_surface_requirements(
     attributes: WindowAttributes,
     _surface: SurfaceRequirements,
@@ -198,18 +178,8 @@ fn icon(icon: &WindowIcon) -> Option<Icon> {
         .flatten()
 }
 
-/// Windows executables carry icon resources; winit loads them by ordinal.
-#[cfg(target_os = "windows")]
-fn resource_icon(ordinal: u16) -> Result<Option<Icon>, String> {
-    use winit::platform::windows::WinIcon;
-
-    WinIcon::from_resource(ordinal, None)
-        .map(|icon| Some(icon.into()))
-        .map_err(|error| error.to_string())
-}
-
-/// Other platforms have no icon resources; such icons show nothing there.
-#[cfg(not(target_os = "windows"))]
+/// Only Windows executables carry icon resources, and the Win32 backend loads
+/// those; on the platforms winit serves such icons show nothing.
 fn resource_icon(_ordinal: u16) -> Result<Option<Icon>, String> {
     Ok(None)
 }

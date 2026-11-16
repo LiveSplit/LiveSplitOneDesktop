@@ -46,9 +46,9 @@ mod windows;
 // The harness observes winit's window destruction notifications, which the
 // windowing contract does not carry. The Win32 backend destroys a window
 // synchronously when its last owner drops, so native destruction follows the
-// runner's release order, which the runner's own tests cover; Linux always
-// uses winit.
-#[cfg(all(test, winit_backend, any(target_os = "windows", target_os = "linux")))]
+// runner's release order, which the runner's own tests cover. Of winit's
+// platforms, only Linux runs it; macOS keeps its event loop on the main thread.
+#[cfg(all(test, winit_backend, target_os = "linux"))]
 mod native_lifetime;
 
 pub(crate) use popup_hierarchy::PopupHierarchy;

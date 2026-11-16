@@ -18,7 +18,7 @@
         ))
     )
 ))]
-use winit::raw_window_handle::RawWindowHandle;
+use raw_window_handle::RawWindowHandle;
 
 #[cfg(all(
     unix,

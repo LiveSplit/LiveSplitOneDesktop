@@ -72,11 +72,6 @@ impl EventLoopOps for EventLoop {
     fn waker(&self) -> WakeHandle {
         wake_handle(self.0.create_proxy())
     }
-
-    #[cfg(all(test, target_os = "windows"))]
-    fn exiting(&self) -> bool {
-        self.0.exiting()
-    }
 }
 
 /// The display connection presentation is created with. It stays valid after
@@ -102,18 +97,6 @@ pub(crate) fn run<H: EventHandler + 'static>(
 ) -> GuiResult<()> {
     let mut builder = WinitEventLoop::builder();
     NativeApplication::configure_event_loop(&mut builder, custom_menu);
-    run_with(builder, start)
-}
-
-/// [`run`] for the Windows desktop tests, which run on the test harness's
-/// threads. winit refuses event loops off the main thread unless told
-/// otherwise.
-#[cfg(all(test, target_os = "windows"))]
-pub(crate) fn run_on_test_thread<H: EventHandler + 'static>(
-    start: impl FnOnce(Startup) -> GuiResult<H>,
-) -> GuiResult<()> {
-    let mut builder = WinitEventLoop::builder();
-    winit::platform::windows::EventLoopBuilderExtWindows::with_any_thread(&mut builder, true);
     run_with(builder, start)
 }
 

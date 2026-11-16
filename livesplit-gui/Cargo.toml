@@ -11,12 +11,6 @@ rust-version.workspace = true
 # drawing and text-layout tests run against whichever one is selected, so the
 # gates build both. No effect on other platforms, which always draw with Skia.
 skia-windows = ["dep:skia-safe"]
-# Drive windows through winit on Windows instead of the GUI's own Win32
-# backend, which is the default there. Kept for comparing the two backends and
-# for testing; it lacks what only the native backend provides, such as
-# precision touchpad scrolling. No effect on other platforms, which always use
-# winit.
-winit-windows = []
 # Test fixtures that dependent crates' tests use, such as an executor that
 # never runs its work. Enabled only through dev-dependencies, so release
 # builds do not contain them.
@@ -80,6 +74,8 @@ raw-window-handle = "0.6.2"
 # source as winit's own dependency, or its sizes and positions become distinct
 # types; keep this revision identical to the `winit` revision below.
 dpi = { git = "https://github.com/CryZe/winit", rev = "7d8535d4c25a99a03500cc108beb458b610ca718" }
+
+[target.'cfg(not(target_os = "windows"))'.dependencies]
 # Upstream master (including the Wayland stale-update fix) plus Windows
 # owned-window decoration / multi-monitor popup placement fixes, the X11
 # focus-event fix, owning Wayland popup ancestry through event-loop shutdown,
@@ -99,9 +95,10 @@ dpi = { git = "https://github.com/CryZe/winit", rev = "7d8535d4c25a99a03500cc108
 # surrounding-text deletion against.
 # These fixes are not all upstream; pin the published integration so popup and
 # text-input semantics cannot drift.
+# Windows uses the GUI's own Win32 backend and does not build winit; the
+# fork keeps its Windows fixes regardless.
 winit = { git = "https://github.com/CryZe/winit", rev = "7d8535d4c25a99a03500cc108beb458b610ca718" }
 
-[target.'cfg(not(target_os = "windows"))'.dependencies]
 # The renderer on every platform but Windows, which uses it only with the
 # `skia-windows` feature (see the Windows dependency below).
 skia-safe = { version = "0.153.3", features = ["textlayout"] }

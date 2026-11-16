@@ -21,7 +21,7 @@ use crate::{
 use dpi::{PhysicalPosition, PhysicalSize, Size};
 use raw_window_handle::{HandleError, HasWindowHandle, WindowHandle};
 use std::rc::Rc;
-#[cfg(any(target_os = "macos", all(test, target_os = "windows")))]
+#[cfg(target_os = "macos")]
 use std::rc::Weak;
 use winit::{cursor::Cursor, window as native};
 
@@ -30,9 +30,8 @@ pub(crate) struct NativeWindow(Rc<dyn native::Window>);
 
 /// A reference that does not keep the window open, for services that must
 /// observe a window without extending its lifetime. Only the macOS scroll and
-/// switch hosts observe windows this way, and the Windows desktop tests,
-/// which check that the runner released a window.
-#[cfg(any(target_os = "macos", all(test, target_os = "windows")))]
+/// switch hosts observe windows this way.
+#[cfg(target_os = "macos")]
 #[derive(Clone)]
 pub(crate) struct WeakNativeWindow(Weak<dyn native::Window>);
 
@@ -50,13 +49,13 @@ impl NativeWindow {
         &self.0
     }
 
-    #[cfg(any(target_os = "macos", all(test, target_os = "windows")))]
+    #[cfg(target_os = "macos")]
     pub(crate) fn downgrade(&self) -> WeakNativeWindow {
         WeakNativeWindow(Rc::downgrade(&self.0))
     }
 }
 
-#[cfg(any(target_os = "macos", all(test, target_os = "windows")))]
+#[cfg(target_os = "macos")]
 impl WeakNativeWindow {
     pub(crate) fn upgrade(&self) -> Option<NativeWindow> {
         self.0.upgrade().map(NativeWindow)
@@ -113,11 +112,6 @@ impl NativeWindowOps for NativeWindow {
         }
     }
 
-    #[cfg(target_os = "windows")]
-    fn is_decorated(&self) -> bool {
-        self.0.is_decorated()
-    }
-
     fn title(&self) -> String {
         self.0.title()
     }
@@ -144,13 +138,6 @@ impl NativeWindowOps for NativeWindow {
 
     fn has_focus(&self) -> bool {
         self.0.has_focus()
-    }
-
-    #[cfg(target_os = "windows")]
-    fn set_input_enabled(&self, enabled: bool) {
-        use winit::platform::windows::WindowExtWindows;
-
-        self.0.set_enable(enabled);
     }
 
     fn focus_window(&self) {

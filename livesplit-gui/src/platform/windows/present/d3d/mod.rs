@@ -58,11 +58,6 @@ use skia_safe::{
 };
 use std::{cell::RefCell, io, rc::Rc};
 
-// Used by the native teardown observations, which only the winit backend
-// supports (they observe winit's window destruction notifications).
-#[cfg(all(test, winit_backend))]
-pub(crate) mod teardown_tests;
-
 const BUFFER_COUNT: u32 = 2;
 
 pub(crate) struct Device {

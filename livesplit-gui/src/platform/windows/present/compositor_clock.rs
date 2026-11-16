@@ -477,12 +477,14 @@ pub(crate) mod tests {
         Ok(())
     }
 
-    // Only the native teardown observations use this, which only the winit
-    // backend supports.
-    #[cfg(winit_backend)]
-    pub(crate) fn assert_native_export_shutdown(wake: WakeHandle) -> GuiResult<()> {
-        let clock = CompositorClock::new(wake)?.ok_or_else(|| {
-            io::Error::other("native teardown test requires the Windows compositor-clock export")
+    // The real export ticks only where the system provides it (Windows 11) and
+    // a compositor runs, which a hermetic test run cannot rely on. It needs no
+    // window: the clock is process-wide.
+    #[test]
+    #[ignore = "requires the Windows 11 compositor-clock export and a desktop session"]
+    fn native_export_ticks_and_shuts_down() -> GuiResult<()> {
+        let clock = CompositorClock::new(WakeHandle::from_callback(|| {}))?.ok_or_else(|| {
+            io::Error::other("this test requires the Windows compositor-clock export")
         })?;
 
         assert!(
@@ -503,7 +505,6 @@ pub(crate) mod tests {
         // tick. Independent renderer/import references can keep dcomp.dll loaded;
         // neither this test nor its source-order audit proves physical unmapping.
         assert_clock_shutdown(clock)?;
-        eprintln!("[native-teardown] real compositor tick completed; clock worker stopped");
         Ok(())
     }
 }
