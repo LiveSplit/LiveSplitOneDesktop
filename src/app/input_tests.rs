@@ -191,7 +191,7 @@ fn application_menu_commands_keep_existing_routes_without_popup_item_ids() {
 #[track_caller]
 fn application() -> (LiveSplitOne, MainWindowCommandSink, MainWindowCommandSink) {
     let bootstrap = bootstrap(Lang::English, None);
-    let config = serde_yaml::from_str("general:\n  always-on-top: true\n").unwrap();
+    let config = serde_saphyr::from_str("general:\n  always-on-top: true\n").unwrap();
     bootstrap.config.update(|stored| *stored = config);
     let mut hotkeys = None;
 

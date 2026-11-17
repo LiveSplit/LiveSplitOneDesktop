@@ -19,7 +19,7 @@ fn automatic_previews_restore_through_the_originating_application_cache() {
             observed.set(observed.get() + 1);
             detected
         });
-        let saved: Config = serde_yaml::from_str("general:\n  lang: en\n")
+        let saved: Config = serde_saphyr::from_str("general:\n  lang: en\n")
             .expect("the fixture contains an explicit saved language");
         let mut state = AppUiState::from_config(&saved, automatic.clone());
 

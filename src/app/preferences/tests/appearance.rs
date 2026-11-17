@@ -17,8 +17,8 @@ fn caret_width_survives_theme_previews_without_persisting_or_crossing_owners() {
     let retained = app.ui_state.appearance.reader();
     let saved = app
         .config
-        .read(|config| serde_yaml::to_string(config).unwrap());
-    let layout = serde_yaml::to_string(&app.shared_layout.settings()).unwrap();
+        .read(|config| serde_saphyr::to_string(config).unwrap());
+    let layout = serde_saphyr::to_string(&app.shared_layout.settings()).unwrap();
     let width = CaretWidth::new(8).unwrap();
     app.on_caret_width_changed(width);
     assert!(app.take_global_redraw_request());
@@ -46,12 +46,12 @@ fn caret_width_survives_theme_previews_without_persisting_or_crossing_owners() {
 
     assert_eq!(
         app.config
-            .read(|config| serde_yaml::to_string(config).unwrap()),
+            .read(|config| serde_saphyr::to_string(config).unwrap()),
         saved
     );
 
     assert_eq!(
-        serde_yaml::to_string(&app.shared_layout.settings()).unwrap(),
+        serde_saphyr::to_string(&app.shared_layout.settings()).unwrap(),
         layout
     );
 }
@@ -95,11 +95,11 @@ fn increased_contrast_keeps_explicit_theme_previews_and_saved_restoration() {
 
 #[test]
 fn contrast_overrides_previews_but_never_persists_or_changes_the_timer_layout() {
-    let saved: Config = serde_yaml::from_str("general:\n  theme: light\n").unwrap();
+    let saved: Config = serde_saphyr::from_str("general:\n  theme: light\n").unwrap();
     let mut app = application(saved);
     let other = application(Config::default());
     let retained = app.ui_state.appearance.reader();
-    let before = serde_yaml::to_string(&app.shared_layout.settings()).unwrap();
+    let before = serde_saphyr::to_string(&app.shared_layout.settings()).unwrap();
 
     let colors = ContrastColors {
         canvas: Color::BLACK,
@@ -140,7 +140,7 @@ fn contrast_overrides_previews_but_never_persists_or_changes_the_timer_layout() 
     );
 
     assert_eq!(
-        serde_yaml::to_string(&app.shared_layout.settings()).unwrap(),
+        serde_saphyr::to_string(&app.shared_layout.settings()).unwrap(),
         before
     );
 }
@@ -180,7 +180,7 @@ fn appearance_readers_follow_previews_observations_and_saved_restoration() {
         ("general:\n  theme: dark\n", Appearance::Dark),
         ("general:\n  theme: light\n", Appearance::Light),
     ] {
-        let initial: Config = serde_yaml::from_str(yaml)
+        let initial: Config = serde_saphyr::from_str(yaml)
             .expect("the in-memory fixture contains a valid persisted theme");
 
         let state = AppUiState::from_config(
@@ -191,7 +191,7 @@ fn appearance_readers_follow_previews_observations_and_saved_restoration() {
         assert_eq!(state.appearance.reader().get(), expected);
     }
 
-    let saved: Config = serde_yaml::from_str("general:\n  theme: dark\n")
+    let saved: Config = serde_saphyr::from_str("general:\n  theme: dark\n")
         .expect("the in-memory fixture contains a persisted dark theme");
 
     let mut state = AppUiState::from_config(
@@ -234,7 +234,7 @@ fn appearance_readers_follow_previews_observations_and_saved_restoration() {
 
 #[test]
 fn explicit_overrides_record_observations_without_redraw_or_cross_instance_publication() {
-    let saved: Config = serde_yaml::from_str("general:\n  theme: dark\n")
+    let saved: Config = serde_saphyr::from_str("general:\n  theme: dark\n")
         .expect("the in-memory fixture contains a persisted dark theme");
     let mut first = application(saved);
     let mut second = application(Config::default());

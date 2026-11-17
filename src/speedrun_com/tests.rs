@@ -5,7 +5,7 @@ use livesplit_core::{Run, Segment};
 
 #[track_caller]
 pub fn info() -> GameInfo {
-    let game = serde_yaml::from_str(
+    let game = serde_saphyr::from_str(
         r#"
 id: game
 names: { international: Game, japanese: null }
@@ -41,7 +41,7 @@ variables:
 "#,
     )
     .unwrap();
-    let categories = serde_yaml::from_str(
+    let categories = serde_saphyr::from_str(
         r#"
 - {id: any, name: 'Any%', type: per-game, rules: 'Category rules'}
 - {id: all, name: '100%', type: per-game, rules: null}

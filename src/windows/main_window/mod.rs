@@ -263,7 +263,7 @@ mod tests {
 
         for &selected in SUPPORTED_LANGUAGES {
             let config: Config =
-                serde_yaml::from_str(&format!("general:\n  lang: {}\n", locale(selected)))
+                serde_saphyr::from_str(&format!("general:\n  lang: {}\n", locale(selected)))
                     .expect("the fixture contains a supported saved language");
 
             assert_eq!(
@@ -298,7 +298,7 @@ mod tests {
         for selected in iter::once(None).chain(SUPPORTED_LANGUAGES.iter().copied().map(Some)) {
             let config: Config = match selected {
                 Some(lang) => {
-                    serde_yaml::from_str(&format!("general:\n  lang: {}\n", locale(lang)))
+                    serde_saphyr::from_str(&format!("general:\n  lang: {}\n", locale(lang)))
                         .expect("the fixture contains a supported saved language")
                 }
                 None => Config::default(),

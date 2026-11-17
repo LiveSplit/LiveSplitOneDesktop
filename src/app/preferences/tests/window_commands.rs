@@ -87,7 +87,7 @@ fn settings_cancel_restores_preferences_and_removes_owned_dialogs() {
     // Explicit selections distinguish the two dropdowns by accessible value;
     // this fixture must not depend on their tree order or an English UI.
     let initial_language = Lang::Japanese;
-    let config = serde_yaml::from_str(&format!(
+    let config = serde_saphyr::from_str(&format!(
         "general:\n  lang: {}\n  theme: dark\n",
         localization::locale(initial_language),
     ))

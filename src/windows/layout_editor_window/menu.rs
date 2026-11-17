@@ -373,8 +373,8 @@ mod tests {
             };
 
             assert_eq!(
-                serde_yaml::to_value(actual_settings).expect("component settings serialize"),
-                serde_yaml::to_value(expected).expect("component settings serialize"),
+                serde_saphyr::to_string(actual_settings).expect("component settings serialize"),
+                serde_saphyr::to_string(expected).expect("component settings serialize"),
             );
         }
     }

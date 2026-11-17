@@ -19,7 +19,7 @@ fn failed_settings_save_owns_a_localized_error_and_keeps_settings_for_retry() {
     let fonts = FontContext::new(FontMgr::new());
 
     for &lang in SUPPORTED_LANGUAGES {
-        let config: Config = serde_yaml::from_str(&format!(
+        let config: Config = serde_saphyr::from_str(&format!(
             "general:\n  lang: {}\n  theme: light\n",
             locale(lang),
         ))

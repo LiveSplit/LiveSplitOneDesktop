@@ -40,7 +40,10 @@ livesplit-gui = { path = "livesplit-gui" }
 directories = "6.0.0"
 mime_guess = "2.0.5"
 serde = { version = "1.0.229", features = ["derive"] }
-serde_yaml = "0.9.34"
+# The preferences file. serde_yaml is unmaintained; serde-saphyr is maintained
+# and pure Rust. Comment retention is not needed, since the file is rewritten
+# from the parsed value.
+serde-saphyr = { version = "2.1.1", default-features = false, features = ["serialize", "deserialize"] }
 quick-xml = "0.42.0"
 tempfile = "3.27.0"
 tokio = { version = "1", features = ["time", "sync"] }

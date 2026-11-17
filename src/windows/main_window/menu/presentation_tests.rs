@@ -61,7 +61,7 @@ fn saved_menu_language_preserves_timer_controls_comparisons_and_dirty_indicators
         let saved = selected.unwrap_or(Lang::German);
 
         let config: Config = match selected {
-            Some(lang) => serde_yaml::from_str(&format!(
+            Some(lang) => serde_saphyr::from_str(&format!(
                 "general:\n  lang: {}\n",
                 localization::locale(lang)
             ))

@@ -43,7 +43,7 @@ fn settings_shell_samples_its_application_on_rebuild_without_changing_saved_sele
     let fonts = FontContext::new(FontMgr::new());
 
     let saved_config = || {
-        serde_yaml::from_str("general:\n  theme: dark\n")
+        serde_saphyr::from_str("general:\n  theme: dark\n")
             .expect("the in-memory fixture contains a persisted dark theme")
     };
 

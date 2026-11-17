@@ -672,17 +672,24 @@ impl Config {
             }
         };
 
-        match serde_yaml::from_slice(&buf) {
+        match serde_saphyr::from_slice(&buf) {
             Ok(config) => (config, None),
             Err(error) => {
                 // YAML errors can echo the offending scalar, including an upload
                 // key. Its location is enough to diagnose the rejected file;
                 // neither diagnostics nor the startup dialog receive its text.
-                diagnostics::report(format_args!(
-                    "Cannot parse configuration {} at {:?}; using session defaults without saving",
-                    path.display(),
-                    error.location()
-                ));
+                match error.location() {
+                    Some(location) => diagnostics::report(format_args!(
+                        "Cannot parse configuration {} at line {}, column {}; using session defaults without saving",
+                        path.display(),
+                        location.line(),
+                        location.column()
+                    )),
+                    None => diagnostics::report(format_args!(
+                        "Cannot parse configuration {}; using session defaults without saving",
+                        path.display()
+                    )),
+                }
                 Self::recovery_defaults(path)
             }
         }
@@ -735,7 +742,7 @@ impl Config {
             .parent()
             .ok_or_else(|| io::Error::other("configuration path has no parent"))?;
         create_dir_all(parent)?;
-        let buf = serde_yaml::to_string(self)?;
+        let buf = serde_saphyr::to_string(self)?;
         fs::write(path, buf)?;
         Ok(())
     }
@@ -851,15 +858,15 @@ mod tests {
 
     #[test]
     fn speedrun_com_defaults_to_enabled_and_round_trips_an_explicit_choice() {
-        let defaults: super::Config = serde_yaml::from_str("{}").unwrap();
+        let defaults: super::Config = serde_saphyr::from_str("{}").unwrap();
         assert!(defaults.speedrun_com_enabled());
 
         for enabled in [false, true] {
             let serialized = format!("general:\n  speedrun-com-integration: {enabled}\n");
-            let config: super::Config = serde_yaml::from_str(&serialized).unwrap();
+            let config: super::Config = serde_saphyr::from_str(&serialized).unwrap();
             assert_eq!(config.speedrun_com_enabled(), enabled);
             let round_trip: super::Config =
-                serde_yaml::from_str(&serde_yaml::to_string(&config).unwrap()).unwrap();
+                serde_saphyr::from_str(&serde_saphyr::to_string(&config).unwrap()).unwrap();
             assert_eq!(round_trip.speedrun_com_enabled(), enabled);
         }
     }
@@ -877,9 +884,112 @@ mod tests {
         assert!(warning.is_none());
 
         assert_eq!(
-            serde_yaml::to_string(&loaded).unwrap(),
-            serde_yaml::to_string(&config).unwrap()
+            serde_saphyr::to_string(&loaded).unwrap(),
+            serde_saphyr::to_string(&config).unwrap()
         );
+    }
+
+    /// Every preference as serde_yaml 0.9 wrote it, which every earlier
+    /// version used. Users' files must keep loading after the YAML crate
+    /// changed, and survive being saved again.
+    const SAVED_BY_SERDE_YAML: &str = r#"splits:
+  current: /speed runs/a.lss
+  history:
+    Game:
+      Any% (No Major Glitches):
+      - C:\Runs\b.lss
+      - /speed runs/a.lss
+  remembered:
+    C:\Runs\b.lss:
+      timing-method: RealTime
+      comparison: null
+    /speed runs/a.lss:
+      timing-method: GameTime
+      comparison: Best Segments
+general:
+  layout: /speed runs/layout.ls1l
+  layout-history:
+  - /speed runs/layout.ls1l
+  lang: de
+  theme: dark
+  hardware-acceleration: false
+  always-on-top: true
+  save-on-reset: true
+  the-run-gg-integration:
+    upload-key: 'fixture: key'
+    live-tracking: false
+    stats-uploading: true
+  speedrun-com-integration: false
+  window-size:
+    width: 300.5
+    height: 500.0
+hotkeys:
+  split: Ctrl + Numpad1
+  reset: null
+  undo: Numpad8
+  skip: Numpad2
+  pause: Numpad5
+  undo_all_pauses: null
+  previous_comparison: Numpad4
+  next_comparison: Numpad6
+  toggle_timing_method: null
+"#;
+
+    #[track_caller]
+    fn assert_saved_by_serde_yaml(config: &Config) {
+        let a = Path::new("/speed runs/a.lss");
+        let b = Path::new(r"C:\Runs\b.lss");
+
+        assert_eq!(config.splits.current.as_deref(), Some(a));
+        assert_eq!(
+            config.splits.history["Game"]["Any% (No Major Glitches)"],
+            BTreeSet::from([a.to_owned(), b.to_owned()])
+        );
+        let remembered = &config.splits.remembered;
+        assert!(remembered[a].timing_method == Some(TimingMethod::GameTime));
+        assert_eq!(remembered[a].comparison.as_deref(), Some("Best Segments"));
+        assert!(remembered[b].timing_method == Some(TimingMethod::RealTime));
+        assert_eq!(remembered[b].comparison, None);
+
+        let general = &config.general;
+        assert_eq!(
+            general.layout.as_deref(),
+            Some(Path::new("/speed runs/layout.ls1l"))
+        );
+        assert_eq!(general.layout_history.len(), 1);
+        assert_eq!(general.lang.as_deref(), Some("de"));
+        assert_eq!(general.theme, Some(ThemePreference::Dark));
+        assert_eq!(general.hardware_acceleration, Some(false));
+        assert!(general.always_on_top && general.save_on_reset);
+        assert_eq!(general.the_run_gg_integration.upload_key, "fixture: key");
+        assert!(!general.the_run_gg_integration.live_tracking);
+        assert!(general.the_run_gg_integration.stats_uploading);
+        assert_eq!(general.speedrun_com_integration, Some(false));
+        assert!(general.window_size == Some(WindowSize::new(300.5, 500.0)));
+
+        assert_eq!(
+            config.hotkeys.split,
+            Some("Ctrl + Numpad1".parse().unwrap())
+        );
+        assert_eq!(config.hotkeys.reset, None);
+        assert_eq!(config.hotkeys.undo, Some("Numpad8".parse().unwrap()));
+        assert_eq!(config.hotkeys.toggle_timing_method, None);
+    }
+
+    #[test]
+    fn files_saved_with_serde_yaml_load_and_survive_saving_again() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("config.yml");
+        fs::write(&path, SAVED_BY_SERDE_YAML).unwrap();
+
+        let (config, warning) = Config::load_from_path(&path);
+        assert!(warning.is_none());
+        assert_saved_by_serde_yaml(&config);
+
+        config.write_config(&path).unwrap();
+        let (reloaded, warning) = Config::load_from_path(&path);
+        assert!(warning.is_none());
+        assert_saved_by_serde_yaml(&reloaded);
     }
 
     #[test]
@@ -1122,7 +1232,7 @@ mod tests {
             let mut config = Config::default();
             config.general.layout = Some(previous.clone());
             config.general.can_save_layout = true;
-            let before = serde_yaml::to_string(&config).unwrap();
+            let before = serde_saphyr::to_string(&config).unwrap();
             let mut run = default_run(Lang::English);
             run.set_linked_layout(Some(LinkedLayout::Path(previous.to_str().unwrap().into())));
             let mut timer = Timer::new(run).unwrap();
@@ -1130,7 +1240,7 @@ mod tests {
             // Only successful opens publish a layout to the main window. Error
             // results must leave both its current path and the run's link alone.
             assert!(config.open_layout(Some(&mut timer), &path).is_err());
-            assert_eq!(serde_yaml::to_string(&config).unwrap(), before);
+            assert_eq!(serde_saphyr::to_string(&config).unwrap(), before);
             assert!(config.can_directly_save_layout());
             assert_matches!(
                 timer.run().linked_layout(),
@@ -1185,7 +1295,7 @@ mod tests {
             let mut config = Config::default();
             config.splits.current = Some(previous.clone());
             config.splits.can_save = true;
-            let before = serde_yaml::to_string(&config).unwrap();
+            let before = serde_saphyr::to_string(&config).unwrap();
             let mut run = default_run(lang);
             run.set_game_name("fixture.previous-game");
             run.set_category_name("fixture.previous-category");
@@ -1200,7 +1310,7 @@ mod tests {
             livesplit::save_run(timer.run(), &mut retained_run).unwrap();
             assert_eq!(error.to_string(), resolve(Label::EmptySplitsError, lang));
             assert_eq!(retained_run, original_run);
-            assert_eq!(serde_yaml::to_string(&config).unwrap(), before);
+            assert_eq!(serde_saphyr::to_string(&config).unwrap(), before);
             assert!(config.can_directly_save_splits());
         }
 
@@ -1284,7 +1394,7 @@ mod tests {
             "splits:\n  current: {path:?}\n  history:\n    fixture.stale-game:\n      fixture.stale-category:\n      - {path:?}\n",
         );
 
-        let mut config: Config = serde_yaml::from_str(&stale).unwrap();
+        let mut config: Config = serde_saphyr::from_str(&stale).unwrap();
         config.save_permission = ConfigSavePermission::RecoveryRequired;
         let mut timer = Timer::new(default_run(Lang::English)).unwrap();
         config
@@ -1292,7 +1402,7 @@ mod tests {
             .unwrap();
         assert_eq!(known(&config), filed);
 
-        let mut config: Config = serde_yaml::from_str(&stale).unwrap();
+        let mut config: Config = serde_saphyr::from_str(&stale).unwrap();
         config.save_permission = ConfigSavePermission::RecoveryRequired;
         let run = config.parse_run_or_default(Lang::English);
         assert_eq!(run.game_name(), "fixture.game");
@@ -1416,7 +1526,7 @@ mod tests {
             config
                 .apply_settings_to_path(settings(lang), &path, lang)
                 .unwrap();
-            let persisted: Config = serde_yaml::from_slice(&fs::read(&path).unwrap()).unwrap();
+            let persisted: Config = serde_saphyr::from_slice(&fs::read(&path).unwrap()).unwrap();
 
             assert_eq!(
                 get_locale_opt(persisted.selected_language()),
