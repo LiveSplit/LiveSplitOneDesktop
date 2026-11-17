@@ -50,6 +50,8 @@ pub(crate) struct MenuPopup {
     hovered_index: Option<usize>,
     keyboard_selection: Option<KeyboardSelection>,
     cursor_position: Point,
+    /// Hover can be absent over a separator while the pointer is still inside.
+    pointer_inside: bool,
     /// How far the rows are scrolled up, in logical pixels; zero unless the
     /// entries are taller than the menu may be.
     scroll_offset: f32,
@@ -126,6 +128,7 @@ impl PopupContent for MenuPopup {
     }
 
     fn handle_cursor_left(&mut self) -> PopupUpdate {
+        self.pointer_inside = false;
         // Preserve the highlighted parent row while entering its submenu, but
         // never show delayed help for a pointer that has left this surface.
         // A pointer that crossed other rows on its way into the submenu has
@@ -281,6 +284,7 @@ impl MenuPopup {
             hovered_index: None,
             keyboard_selection: None,
             cursor_position: Point::new(0.0, 0.0),
+            pointer_inside: false,
             scroll_offset: 0.0,
             open_submenu_index: None,
             child_source_id: None,
@@ -370,8 +374,9 @@ impl MenuPopup {
         self.close_child_popup();
         self.close_tooltip();
 
-        if self.hovered_index.is_some() {
+        if self.pointer_inside {
             self.hovered_index = self.hit_test(self.cursor_position);
+            self.keyboard_selection = None;
         }
 
         PopupUpdate::from(true)
@@ -410,6 +415,7 @@ impl MenuPopup {
     }
 
     pub(crate) fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
+        self.pointer_inside = true;
         let previous_hover_detail = self
             .hovered_index
             .and_then(|index| self.hover_detail_at(index, self.cursor_position));

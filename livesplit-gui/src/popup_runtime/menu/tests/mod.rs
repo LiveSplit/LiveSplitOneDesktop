@@ -505,6 +505,20 @@ fn a_menu_that_fits_does_not_scroll() {
 }
 
 #[test]
+fn scrolling_reconciles_a_pointer_over_a_separator_or_keyboard_selection() {
+    let queue = PopupCommandQueue::new();
+    let mut menu = long_menu(&queue, 20, false, 200.0);
+    menu.request.entries[0] = PopupMenuEntry::Separator;
+    menu.handle_cursor_moved(menu.item_rect(0, 200.0).center());
+    assert_eq!(menu.hovered_index, None);
+    menu.handle_keyboard_input(&key(NamedKey::ArrowDown));
+    assert!(menu.keyboard_selection.is_some());
+    menu.handle_mouse_wheel(&wheel(-1.0));
+    assert_eq!(menu.hovered_index, Some(1));
+    assert!(menu.keyboard_selection.is_none());
+}
+
+#[test]
 fn keyboard_selection_scrolls_its_row_into_view() {
     let queue = PopupCommandQueue::new();
     let mut menu = long_menu(&queue, 20, false, 200.0);
