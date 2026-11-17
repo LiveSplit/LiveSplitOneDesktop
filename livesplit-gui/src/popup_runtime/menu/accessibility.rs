@@ -61,6 +61,10 @@ impl MenuPopup {
                     let mut node = Node::new(Role::MenuItem);
                     node.set_has_popup(HasPopup::Menu);
                     node.set_expanded(self.open_submenu_index == Some(index));
+                    if *enabled {
+                        node.add_action(Action::Expand);
+                        node.add_action(Action::Collapse);
+                    }
                     items.push(self.push_item(builder, &[index], node, label, row, *enabled));
                 }
                 PopupMenuEntry::Header { label } => {
@@ -105,7 +109,13 @@ impl MenuPopup {
                     let rects = action_grid_button_rects(row, *columns, buttons);
 
                     for (button_index, (button, rect)) in buttons.iter().zip(rects).enumerate() {
-                        let node = Node::new(Role::MenuItem);
+                        let mut node = Node::new(Role::MenuItem);
+                        // Keyboard help belongs to the focused button. A
+                        // separate unfocused Tooltip window need not announce
+                        // itself for the same caller-supplied help to be read.
+                        if let Some(help) = button.tooltip {
+                            node.set_description(help);
+                        }
                         items.push(self.push_item(
                             builder,
                             &[index, button_index],
@@ -209,13 +219,18 @@ impl MenuPopup {
                     self.activate_action_grid_button(index, button)
                 })
             }
-            (Action::Click, Some(PopupMenuEntry::Submenu { .. })) => {
+            (Action::Click | Action::Expand, Some(PopupMenuEntry::Submenu { .. })) => {
                 // As Enter does: the submenu opens with its first row
                 // selected, ready for the screen reader's next move.
                 self.close_tooltip();
                 PopupUpdate::from(
                     self.open_submenu(index, PopupMenuInitialSelection::FirstSelectable),
                 )
+            }
+            (Action::Collapse, Some(PopupMenuEntry::Submenu { .. }))
+                if self.open_submenu_index == Some(index) =>
+            {
+                PopupUpdate::from(self.close_child_popup())
             }
             (Action::Click, Some(PopupMenuEntry::Action { id, enabled, .. })) if *enabled => {
                 let id = *id;

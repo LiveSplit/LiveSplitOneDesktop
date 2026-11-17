@@ -133,6 +133,10 @@ fn every_row_a_user_can_act_on_is_a_menu_item() {
 
     // A grid's buttons are items of their own, named by their labels.
     assert!(!tree.node("fixture.add").1.is_disabled());
+    assert_eq!(
+        tree.node("fixture.add").1.description(),
+        Some("fixture.help")
+    );
     assert!(tree.node("fixture.unavailable").1.is_disabled());
 
     // Without a keyboard selection, the menu itself has the focus.
@@ -191,9 +195,48 @@ fn actions_do_what_the_matching_input_does() {
     act(&mut menu, Action::Click, "fixture.submenu");
     assert!(matches!(&queue.drain()[..], [PopupCommand::Open { .. }]));
     assert_eq!(menu.open_submenu_index, Some(5));
+    assert_eq!(
+        Tree::of(&menu).node("fixture.submenu").1.is_expanded(),
+        Some(true)
+    );
+    menu.forget_child();
+    assert_eq!(
+        Tree::of(&menu).node("fixture.submenu").1.is_expanded(),
+        Some(false)
+    );
 
     // Focusing an item selects it, so Enter would act on it.
     assert!(act(&mut menu, Action::Focus, "fixture.right").redraw_popup);
     let tree = Tree::of(&menu);
     assert_eq!(tree.focus, tree.node("fixture.right").0);
+}
+
+#[test]
+fn submenu_expand_and_collapse_follow_the_opening_state() {
+    let queue = PopupCommandQueue::new();
+    let mut menu = every_kind(&queue);
+    menu.window_id = Some(WindowId::from_raw(44));
+    let tree = Tree::of(&menu);
+    let (id, node) = tree.node("fixture.submenu");
+    assert!(node.supports_action(Action::Expand));
+    assert!(node.supports_action(Action::Collapse));
+    let path = tree.path("fixture.submenu");
+    assert!(
+        menu.handle_accessibility_request(&path, &request(Action::Expand, id))
+            .redraw_popup
+    );
+    assert_eq!(
+        Tree::of(&menu).node("fixture.submenu").1.is_expanded(),
+        Some(true)
+    );
+    assert!(matches!(&queue.drain()[..], [PopupCommand::Open { .. }]));
+    assert!(
+        menu.handle_accessibility_request(&path, &request(Action::Collapse, id))
+            .redraw_popup
+    );
+    assert_eq!(
+        Tree::of(&menu).node("fixture.submenu").1.is_expanded(),
+        Some(false)
+    );
+    assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
 }

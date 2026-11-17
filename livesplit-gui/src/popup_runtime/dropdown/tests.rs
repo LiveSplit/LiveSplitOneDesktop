@@ -767,6 +767,13 @@ fn a_glide_moves_hover_to_the_row_under_a_still_pointer() {
     popup.handle_cursor_moved(pointer);
     assert_eq!(popup.hovered_index, Some(0));
 
+    let tree = |popup: &DropdownPopup, scale| {
+        let mut builder = crate::AccessibilityBuilder::new("", Rect::from_wh(width, 200.0));
+        let nodes = popup.accessibility_nodes(&mut builder);
+        builder.finish(nodes).into_physical_parts(scale).0
+    };
+    let before = tree(&popup, 1.0);
+
     // Catalog rows may wrap, so glide by twice the first row's own height.
     let rows = 2.0 * row.height();
     assert!(popup.max_scroll_offset() >= rows);
@@ -783,6 +790,24 @@ fn a_glide_moves_hover_to_the_row_under_a_still_pointer() {
     assert_ne!(expected, Some(0));
     assert_eq!(popup.hovered_index, expected);
     assert_eq!(popup.active_index, expected);
+    let after = tree(&popup, 1.0);
+    let selected = |update: &crate::accesskit::TreeUpdate| {
+        update
+            .nodes
+            .iter()
+            .find(|(_, node)| node.is_selected() == Some(true))
+            .map(|(id, _)| *id)
+    };
+    assert_ne!(selected(&before), selected(&after));
+    let scaled = tree(&popup, 2.0);
+    // Publication scales the root transform, preserving local geometry and
+    // action identities throughout the option tree.
+    assert_eq!(
+        scaled.nodes[0].1.transform(),
+        Some(&crate::accesskit::Affine::scale(2.0))
+    );
+    assert_eq!(scaled.nodes[1..], after.nodes[1..]);
+    assert_eq!(scaled.focus, after.focus);
 }
 
 #[test]

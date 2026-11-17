@@ -15,16 +15,27 @@ use crate::{
     popup_runtime::PopupAccessibilityInputs,
 };
 use accesskit_xplat::WindowEvent as AccessKitWindowEvent;
+use std::sync::Arc;
 
 impl<A: Application> Runner<A> {
     /// Handle an event of the adapter of the popup with `window_id`. Events
-    /// queued for a popup that closed meanwhile are dropped: a new popup has
-    /// a window ID of its own, so they cannot reach another one.
+    /// queued for a popup that closed meanwhile are dropped, including when
+    /// the native backend reused its window ID for a subsequent popup.
     pub(crate) fn handle_popup_accessibility_event(
         &mut self,
         window_id: WindowId,
+        opening: &Arc<()>,
         event: AccessKitWindowEvent,
     ) {
+        let current = self
+            .popups
+            .iter()
+            .find(|popup| popup.id() == window_id)
+            .and_then(|popup| popup.window_state.accessibility.as_ref());
+        if !current.is_some_and(|state| state.target.is_popup_opening(opening)) {
+            return;
+        }
+
         match event {
             AccessKitWindowEvent::InitialTreeRequested => {
                 if let Some(accessibility) = self

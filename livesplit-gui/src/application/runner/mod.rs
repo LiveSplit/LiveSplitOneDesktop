@@ -350,8 +350,12 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
         for pending in self.accessibility_events.drain() {
             let key = match pending.target {
                 AccessibilityTarget::Window(key) => key,
-                AccessibilityTarget::Popup => {
-                    self.handle_popup_accessibility_event(pending.window_id, pending.event);
+                AccessibilityTarget::Popup(opening) => {
+                    self.handle_popup_accessibility_event(
+                        pending.window_id,
+                        &opening,
+                        pending.event,
+                    );
                     continue;
                 }
             };

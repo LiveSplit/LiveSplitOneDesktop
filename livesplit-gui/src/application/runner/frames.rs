@@ -338,6 +338,9 @@ impl<A: Application> Runner<A> {
         self.sync_popup_ime_allowed(window_id);
         self.sync_popup_ime_cursor_area(window_id);
         self.sync_popup_cursor_icon(window_id);
+        // Glide can move rows and the active option without another input
+        // event. Publish the geometry just painted, including scale changes.
+        self.sync_popup_accessibility(window_id);
         Ok(())
     }
 }

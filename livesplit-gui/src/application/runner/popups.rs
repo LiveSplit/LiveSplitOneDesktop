@@ -27,7 +27,7 @@ use crate::{
     widgets::Event,
 };
 use raw_window_handle::HasWindowHandle;
-use std::{mem, ops::ControlFlow, time::Instant};
+use std::{mem, ops::ControlFlow, sync::Arc, time::Instant};
 
 // The close protocol owns collection/traversal order; native IDs, content-specific
 // child notification and hiding stay on the UI-thread PopupState.
@@ -43,7 +43,11 @@ impl ClosingPopup for PopupState {
     }
 
     fn child_closed(&mut self, child: &Self) {
-        self.popup.child_closed(&child.popup);
+        if self.popup.child_closed(&child.popup) {
+            // Closing a child changes the parent's expanded accessibility
+            // state even when its pixels happen to be unchanged.
+            self.window_state.request_redraw();
+        }
     }
 
     fn before_close(&self) {
@@ -201,7 +205,7 @@ impl<A: Application> Runner<A> {
                     // assistive technology can read and act on menus and lists.
                     let mut accessibility = AccessibilityWindowState::new(
                         &window,
-                        AccessibilityTarget::Popup,
+                        AccessibilityTarget::Popup(Arc::new(())),
                         event_loop.waker(),
                         self.accessibility_events.clone(),
                     )?;

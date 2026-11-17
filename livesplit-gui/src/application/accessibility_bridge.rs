@@ -9,6 +9,7 @@ use crate::{
     WakeHandle, WindowId, WindowKey,
     platform::{
         backend::NativeWindow,
+        window::window_known_surface_screen_position,
         windowing::{NativeWindowOps, WindowEvent},
     },
 };
@@ -28,15 +29,38 @@ pub(crate) struct AccessibilityWindowState {
     pub(crate) adapter: AccessKitAdapter,
     pub(crate) node_paths: HashMap<NodeId, Vec<usize>>,
     pub(crate) active: bool,
+    /// Native window IDs can be reused; this adapter's target also identifies
+    /// its opening so queued callbacks cannot reach a replacement popup.
+    pub(crate) target: AccessibilityTarget,
 }
 
 /// Whose native window an adapter belongs to: an application window, whose
 /// content builds trees and performs actions by its logical key, or a popup,
 /// which the runner finds by its window ID.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) enum AccessibilityTarget {
     Window(WindowKey),
-    Popup,
+    Popup(Arc<()>),
+}
+
+impl AccessibilityTarget {
+    pub(crate) fn is_popup_opening(&self, opening: &Arc<()>) -> bool {
+        matches!(self, Self::Popup(current) if Arc::ptr_eq(current, opening))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reused_native_id_cannot_reuse_an_adapters_opening() {
+        let opening = Arc::new(());
+        let old_target = AccessibilityTarget::Popup(opening.clone());
+        let replacement = AccessibilityTarget::Popup(Arc::new(()));
+        assert!(old_target.is_popup_opening(&opening));
+        assert!(!replacement.is_popup_opening(&opening));
+    }
 }
 
 pub(crate) struct PendingAccessibilityEvent {
@@ -76,7 +100,7 @@ impl AccessKitEventHandler for AccessibilityHandler {
         // before waking the UI; the runner owns the queue so events cannot leak
         // into another application instance through process-global state.
         self.events.push(PendingAccessibilityEvent {
-            target: self.target,
+            target: self.target.clone(),
             window_id: self.window_id,
             event,
         });
@@ -97,7 +121,7 @@ impl AccessibilityWindowState {
             adapter: AccessKitAdapter::with_combined_handler(
                 window.window_handle()?.as_raw(),
                 Arc::new(AccessibilityHandler {
-                    target,
+                    target: target.clone(),
                     window_id: window.id(),
                     wake,
                     events,
@@ -105,6 +129,7 @@ impl AccessibilityWindowState {
             ),
             node_paths: HashMap::new(),
             active: false,
+            target,
         })
     }
 
@@ -120,27 +145,27 @@ impl AccessibilityWindowState {
 
     pub(crate) fn sync_window_bounds(&mut self, window: &NativeWindow) {
         // Wayland does not expose global window coordinates. Leave the adapter's
-        // bounds alone there instead of inventing a desktop position. On other
-        // backends surface_position is relative to the outer window, so
-        // translate it before passing screen coordinates to AccessKit.
-        let Some(outer_position) = window.outer_position() else {
+        // bounds alone there instead of inventing a desktop position. Anchored
+        // AppKit popups also report parent-relative outer positions, so use the
+        // backend's actual surface screen origin before deriving the outer box.
+        let Some(inner_position) = window_known_surface_screen_position(window) else {
             return;
         };
 
         let outer_size = window.outer_size();
         let inner_size = window.surface_size();
-        let inner_position = window.surface_position();
+        let surface_offset = window.surface_position();
 
         self.adapter.set_window_bounds(
             AccessKitRect::from_origin_size(
-                (f64::from(outer_position.x), f64::from(outer_position.y)),
+                (
+                    f64::from(inner_position.x - surface_offset.x),
+                    f64::from(inner_position.y - surface_offset.y),
+                ),
                 (f64::from(outer_size.width), f64::from(outer_size.height)),
             ),
             AccessKitRect::from_origin_size(
-                (
-                    f64::from(outer_position.x + inner_position.x),
-                    f64::from(outer_position.y + inner_position.y),
-                ),
+                (f64::from(inner_position.x), f64::from(inner_position.y)),
                 (f64::from(inner_size.width), f64::from(inner_size.height)),
             ),
         );
