@@ -8,6 +8,7 @@
 use crate::{
     color_model::{ColorValue, format_hex, hsv_to_rgb, parse_hex, rgb_to_hsv},
     text_input::TextInputField,
+    widgets::ColorPickerLabels,
 };
 
 #[cfg(test)]
@@ -51,6 +52,22 @@ impl ColorPickerMode {
     /// The position must be less than this mode's input count.
     pub(crate) fn input_caption(self, index: usize) -> &'static str {
         self.channels()[index].caption()
+    }
+
+    /// What the input at `index` is called for assistive technology, whose
+    /// caption is only an abbreviation. The position must be less than this
+    /// mode's input count.
+    pub(crate) fn input_label(self, index: usize, labels: &ColorPickerLabels) -> &str {
+        match self.channels()[index] {
+            ColorChannel::Red => &labels.red,
+            ColorChannel::Green => &labels.green,
+            ColorChannel::Blue => &labels.blue,
+            ColorChannel::Hue => &labels.hue,
+            ColorChannel::Saturation => &labels.saturation,
+            ColorChannel::Value => &labels.brightness,
+            ColorChannel::Alpha => &labels.opacity,
+            ColorChannel::Hex => &labels.hex,
+        }
     }
 }
 
@@ -234,6 +251,18 @@ impl ColorInputFields {
         }
 
         changed
+    }
+
+    /// The color `text` gives `color` in the input at `index`, as if typed
+    /// there, or None if the input would reject it. The position must index
+    /// this mode's fields.
+    pub(crate) fn parse_text(
+        &self,
+        index: usize,
+        color: ColorValue,
+        text: &str,
+    ) -> Option<ColorValue> {
+        self.fields[index].data.channel.parse(color, text)
     }
 
     /// Parse the controller's focused position without publishing a color.

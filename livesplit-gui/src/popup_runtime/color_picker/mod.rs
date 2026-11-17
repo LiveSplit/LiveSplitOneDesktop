@@ -9,15 +9,16 @@
 //! colors and controller/clipboard construction remain independent of that input.
 
 use crate::{
-    ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea, PopupValue, Window,
-    WindowId,
+    AccessibilityBuilder, ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea,
+    PopupValue, Window, WindowId,
+    accesskit::{ActionRequest, NodeId},
     color_model::{ColorValue, PREDEFINED_COLORS},
     graphics::{Canvas, Color, Point},
     input::{CursorIcon, ElementState, Ime, Key, KeyEvent, ModifiersState, MouseButton, NamedKey},
     platform::input,
     popup_runtime::{
         PopupClose, PopupCommandProducer, PopupUpdate,
-        content::{PopupContent, PopupPaintInputs},
+        content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
         geometry::rect_contains,
         material::PopupSurface,
     },
@@ -33,6 +34,7 @@ use geometry::{ColorPickerDragTarget, ColorPickerGeometry};
 use input_model::ColorPickerMode;
 use inputs::{ColorInputEdit, ColorPickerInputs};
 
+mod accessibility;
 mod editing;
 mod geometry;
 mod input_model;
@@ -61,13 +63,6 @@ pub(crate) struct ColorPickerPopup {
     preserve_selection_on_next_blur: bool,
 }
 
-// TODO: The color picker publishes no accessibility tree, so a screen
-// reader finds an empty popup window. Its controls need nodes of their own:
-// the saturation/value area and the hue and alpha strips as sliders with
-// values and increment/decrement actions, the mode button, the numeric and
-// hex fields as text inputs, and the swatches as buttons. They are drawn
-// and hit tested here rather than built from widgets, so each needs its
-// node written alongside its geometry, as the menu and dropdown do.
 impl PopupContent for ColorPickerPopup {
     fn panel_fill(&self, _appearance: Appearance) -> Color {
         self.request.style.colors.popup_fill
@@ -79,6 +74,22 @@ impl PopupContent for ColorPickerPopup {
 
     fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
         Self::handle_cursor_moved(self, position)
+    }
+
+    fn accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        _inputs: PopupAccessibilityInputs<'_>,
+    ) -> Vec<NodeId> {
+        self.accessibility_nodes(builder)
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> PopupUpdate {
+        self.handle_accessibility_request(path, request)
     }
 
     fn handle_mouse_input(

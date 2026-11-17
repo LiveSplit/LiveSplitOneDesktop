@@ -109,6 +109,42 @@ impl ColorPickerInputs {
         }
     }
 
+    /// The number of inputs the current mode shows.
+    pub(crate) fn count(&self) -> usize {
+        self.fields.fields().len()
+    }
+
+    /// The text of the input at `index`, a draft while it is focused.
+    pub(crate) fn text(&self, index: usize) -> &str {
+        self.fields.fields()[index].input.text()
+    }
+
+    pub(crate) fn focused(&self) -> Option<usize> {
+        self.controller.focused_field()
+    }
+
+    /// Focus the input at `index`, as clicking it does. Returns whether the
+    /// focus changed.
+    pub(crate) fn focus(&mut self, index: usize) -> bool {
+        if self.focused() == Some(index) {
+            return false;
+        }
+
+        self.controller
+            .set_focused_field(self.fields.fields_mut(), Some(index));
+        true
+    }
+
+    /// See `ColorInputFields::parse_text`.
+    pub(crate) fn parse_text(
+        &self,
+        index: usize,
+        color: ColorValue,
+        text: &str,
+    ) -> Option<ColorValue> {
+        self.fields.parse_text(index, color, text)
+    }
+
     pub(crate) fn blur(&mut self, preserve_selection: bool) -> bool {
         self.controller
             .blur(self.fields.fields_mut(), !preserve_selection)

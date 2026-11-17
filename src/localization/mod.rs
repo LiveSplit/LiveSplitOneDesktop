@@ -23,7 +23,10 @@ mod russian;
 mod spanish;
 
 use livesplit_core::Lang;
-use livesplit_gui::{text_input::TextInputContextMenuLabels, widgets::TextInputActionLabels};
+use livesplit_gui::{
+    text_input::TextInputContextMenuLabels,
+    widgets::{ColorPickerLabels, TextInputActionLabels},
+};
 
 pub use automatic_language::AutomaticLanguage;
 pub use live_language::{LanguageHandle, LiveLanguage};
@@ -408,6 +411,13 @@ pub enum Label {
     Stretch,
     Brightness,
     Opacity,
+    ColorRed,
+    ColorGreen,
+    ColorBlue,
+    ColorHue,
+    ColorSaturation,
+    ColorHexCode,
+    ColorFormat,
     Blur,
     Normal,
     Italic,
@@ -509,6 +519,22 @@ pub fn text_input_action_labels(lang: Lang) -> TextInputActionLabels {
         increment: resolve(Label::IncreaseValue, lang),
         decrement: resolve(Label::DecreaseValue, lang),
         suggestions: resolve(Label::ShowSuggestions, lang),
+    }
+}
+
+/// Name a color picker's controls for assistive technology in `lang`.
+pub fn color_picker_labels(lang: Lang) -> ColorPickerLabels {
+    let label = |label| resolve(label, lang).to_owned();
+    ColorPickerLabels {
+        red: label(Label::ColorRed),
+        green: label(Label::ColorGreen),
+        blue: label(Label::ColorBlue),
+        hue: label(Label::ColorHue),
+        saturation: label(Label::ColorSaturation),
+        brightness: label(Label::Brightness),
+        opacity: label(Label::Opacity),
+        hex: label(Label::ColorHexCode),
+        format: label(Label::ColorFormat),
     }
 }
 

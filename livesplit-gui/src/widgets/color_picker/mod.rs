@@ -70,10 +70,49 @@ impl ColorPickerHandle {
     }
 }
 
+/// What the picker's controls are called for assistive technology, in the
+/// user's language. The picker paints only channel abbreviations (R, G, B,
+/// H, S, V, A, HEX), which a screen reader cannot read as words, and a widget
+/// never supplies English names of its own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ColorPickerLabels {
+    pub red: String,
+    pub green: String,
+    pub blue: String,
+    pub hue: String,
+    pub saturation: String,
+    /// HSV's value, which the picker's area and field show as brightness.
+    pub brightness: String,
+    pub opacity: String,
+    pub hex: String,
+    /// The button switching between RGB, HSV and hex fields.
+    pub format: String,
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl ColorPickerLabels {
+    /// Labels for tests that do not localize.
+    pub fn for_tests() -> Self {
+        Self {
+            red: "fixture.red".to_owned(),
+            green: "fixture.green".to_owned(),
+            blue: "fixture.blue".to_owned(),
+            hue: "fixture.hue".to_owned(),
+            saturation: "fixture.saturation".to_owned(),
+            brightness: "fixture.brightness".to_owned(),
+            opacity: "fixture.opacity".to_owned(),
+            hex: "fixture.hex".to_owned(),
+            format: "fixture.format".to_owned(),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct ColorPickerPopupRequest {
     pub color: ColorValue,
     pub style: ColorPickerStyle,
+    /// Shared with the widget, which opens a request with them every time.
+    pub labels: Rc<ColorPickerLabels>,
     pub logical_position: Point,
     pub screen_position: PhysicalPosition<i32>,
     pub logical_width: f64,
@@ -90,6 +129,7 @@ pub struct ColorPicker {
     focused: bool,
     focus_visible: bool,
     accessible_label: String,
+    labels: Rc<ColorPickerLabels>,
     popups: PopupCommandProducer,
 }
 
@@ -101,9 +141,11 @@ impl ColorPicker {
     /// read or change the shared, live color model; label conversion may run caller code.
     /// Popup identity is allocated before that conversion, which runs last.
     /// Nested picker content uses the supplied weak UI-thread popup producer.
+    /// `labels` name the popup's controls for assistive technology.
     pub fn new_with_style(
         handle: ColorPickerHandle,
         accessible_label: impl Into<String>,
+        labels: Rc<ColorPickerLabels>,
         style: ColorPickerStyle,
         popups: &PopupCommandProducer,
     ) -> Self {
@@ -119,6 +161,7 @@ impl ColorPicker {
             focus_visible: false,
             popups: popups.clone(),
             accessible_label: accessible_label.into(),
+            labels,
         }
     }
 
@@ -145,6 +188,7 @@ impl ColorPicker {
         Some(ColorPickerPopupRequest {
             color: self.handle.get(),
             style: self.style.clone(),
+            labels: self.labels.clone(),
             logical_position,
             screen_position: PhysicalPosition::new(
                 inner_position.x + (logical_position.x as f64 * scale_factor).round() as i32,

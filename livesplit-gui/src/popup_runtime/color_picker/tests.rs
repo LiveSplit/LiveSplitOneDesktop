@@ -24,9 +24,10 @@ use crate::{
     },
     text_input::{EditCommand, TextInputContextMenuAction, TextInputContextMenuState},
     theme::{Appearance, FONT_SIZE_BODY},
-    widgets::{ColorPickerPopupRequest, PopupMenuInitialSelection},
+    widgets::{ColorPickerLabels, ColorPickerPopupRequest, PopupMenuInitialSelection},
 };
 use dpi::PhysicalPosition;
+use std::rc::Rc;
 
 fn picker() -> (ColorPickerPopup, PopupCommandQueue) {
     let queue = PopupCommandQueue::new();
@@ -38,6 +39,7 @@ fn picker() -> (ColorPickerPopup, PopupCommandQueue) {
             color: ColorValue::new(0.2, 0.4, 0.6, 1.0),
             logical_width: f64::from(style.popup_width),
             style,
+            labels: Rc::new(ColorPickerLabels::for_tests()),
             logical_position: Point::new(0.0, 0.0),
             screen_position: PhysicalPosition::new(0, 0),
         },
@@ -265,6 +267,7 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
         ColorPickerPopupRequest {
             color: original,
             style,
+            labels: Rc::new(ColorPickerLabels::for_tests()),
             logical_position: Point::new(0.0, 0.0),
             screen_position: PhysicalPosition::new(0, 0),
             logical_width: f64::from(width),
@@ -436,6 +439,7 @@ fn context_menu_publication_uses_the_picker_queue_and_preserves_selection_only_o
         ColorPickerPopupRequest {
             color: ColorValue::new(0.25, 0.5, 0.75, 1.0),
             style: Appearance::Dark.color_picker_style(),
+            labels: Rc::new(ColorPickerLabels::for_tests()),
             logical_position: Point::new(2.0, 3.0),
             screen_position: PhysicalPosition::new(20, 30),
             logical_width: 160.0,
@@ -477,4 +481,117 @@ fn context_menu_publication_uses_the_picker_queue_and_preserves_selection_only_o
 
     assert!(!picker.preserve_selection_on_next_blur);
     assert!(independent.drain().is_empty());
+}
+
+/// A tree's nodes and the paths they were published with.
+type PickerTree = (
+    Vec<(crate::accesskit::NodeId, crate::accesskit::Node)>,
+    std::collections::HashMap<crate::accesskit::NodeId, Vec<usize>>,
+);
+
+/// The picker's tree and its nodes' paths.
+#[track_caller]
+fn picker_tree(picker: &ColorPickerPopup) -> PickerTree {
+    let mut builder =
+        crate::AccessibilityBuilder::new("", crate::graphics::Rect::from_wh(200.0, 400.0));
+    let children = picker.accessibility_nodes(&mut builder);
+    let (update, paths) = builder.finish(children).into_parts();
+    (update.nodes, paths)
+}
+
+/// Perform `action` with `data` on the node labeled `label`.
+#[track_caller]
+fn act(
+    picker: &mut ColorPickerPopup,
+    label: &str,
+    action: crate::accesskit::Action,
+    data: Option<crate::accesskit::ActionData>,
+) -> crate::popup_runtime::PopupUpdate {
+    let (nodes, paths) = picker_tree(picker);
+    let (id, _) = nodes
+        .iter()
+        .find(|(_, node)| node.label() == Some(label))
+        .unwrap_or_else(|| panic!("no control is labeled {label:?}"));
+    picker.handle_accessibility_request(
+        &paths[id],
+        &crate::accesskit::ActionRequest {
+            action,
+            target_tree: crate::accesskit::TreeId::ROOT,
+            target_node: *id,
+            data,
+        },
+    )
+}
+
+#[test]
+fn controls_are_named_by_the_callers_labels_and_set_colors() {
+    use crate::{
+        PopupValue,
+        accesskit::{Action, ActionData, Role},
+        color_model::{PREDEFINED_COLORS, format_hex, rgb_to_hsv},
+    };
+
+    let (mut picker, _queue) = picker();
+    let (nodes, _) = picker_tree(&picker);
+    let role = |label: &str| {
+        nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some(label))
+            .map(|(_, node)| node.role())
+    };
+    assert_eq!(role("fixture.hue"), Some(Role::Slider));
+    assert_eq!(role("fixture.opacity"), Some(Role::Slider));
+    assert_eq!(role("fixture.format"), Some(Role::Button));
+    // The picker opens with the hex field and opacity.
+    assert_eq!(role("fixture.hex"), Some(Role::TextInput));
+    assert_eq!(role(&format_hex(PREDEFINED_COLORS[0])), Some(Role::Button));
+
+    // A slider step moves the hue by a degree and publishes the color.
+    let (hue, _, _) = rgb_to_hsv(picker.current_color());
+    let update = act(&mut picker, "fixture.hue", Action::Increment, None);
+    assert!(matches!(update.result, Some(PopupValue::Color(_))));
+    let (next, _, _) = rgb_to_hsv(picker.current_color());
+    assert!((next - (hue.round() + 1.0)).abs() < 0.6, "{hue} -> {next}");
+
+    let update = act(
+        &mut picker,
+        "fixture.opacity",
+        Action::SetValue,
+        Some(ActionData::NumericValue(50.0)),
+    );
+    assert!(update.redraw_owner);
+    assert!((picker.current_color().a - 0.5).abs() < f32::EPSILON);
+
+    // The format button switches to RGB, whose fields are named in words.
+    act(&mut picker, "fixture.format", Action::Click, None);
+    let update = act(
+        &mut picker,
+        "fixture.red",
+        Action::SetValue,
+        Some(ActionData::Value("255".into())),
+    );
+    assert!(matches!(update.result, Some(PopupValue::Color(_))));
+    assert!((picker.current_color().r - 1.0).abs() < f32::EPSILON);
+
+    // Text the field would reject changes nothing.
+    let update = act(
+        &mut picker,
+        "fixture.green",
+        Action::SetValue,
+        Some(ActionData::Value("fixture.invalid".into())),
+    );
+    assert!(update.result.is_none());
+
+    // Focusing a field makes it the focus.
+    assert!(act(&mut picker, "fixture.blue", Action::Focus, None).redraw_popup);
+    assert_eq!(picker.inputs.focused(), Some(2));
+
+    // A swatch chooses its color.
+    act(
+        &mut picker,
+        &format_hex(PREDEFINED_COLORS[1]),
+        Action::Click,
+        None,
+    );
+    assert_eq!(picker.current_color(), PREDEFINED_COLORS[1]);
 }

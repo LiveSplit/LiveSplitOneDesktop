@@ -12,7 +12,7 @@ use crate::{
     widgets::color_picker::*,
 };
 use accesskit::TreeId;
-use std::cell::Cell;
+use std::{cell::Cell, rc::Rc};
 
 #[test]
 fn live_popup_value_is_applied_by_the_owner_event_without_focus_or_paint() {
@@ -24,6 +24,7 @@ fn live_popup_value_is_applied_by_the_owner_event_without_focus_or_paint() {
     let mut widget = ColorPicker::new_with_style(
         handle.clone(),
         "fixture.color",
+        Rc::new(ColorPickerLabels::for_tests()),
         Appearance::Dark.color_picker_style(),
         &queue.producer(),
     );
@@ -156,6 +157,7 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
             let mut actual = ColorPicker::new_with_style(
                 ColorPickerHandle::new(color),
                 "module.色",
+                Rc::new(ColorPickerLabels::for_tests()),
                 style(appearance),
                 &PopupCommandQueue::new().producer(),
             );
@@ -163,6 +165,7 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
             let mut reference = ColorPicker::new_with_style(
                 ColorPickerHandle::new(color),
                 "module.色",
+                Rc::new(ColorPickerLabels::for_tests()),
                 Appearance::Dark.color_picker_style(),
                 &PopupCommandQueue::new().producer(),
             )
@@ -283,6 +286,7 @@ fn constructor_converts_the_label_once_and_keeps_color_model_updates_live() {
         let widget = ColorPicker::new_with_style(
             handle.clone(),
             label,
+            Rc::new(ColorPickerLabels::for_tests()),
             style(appearance),
             &PopupCommandQueue::new().producer(),
         );
@@ -318,6 +322,7 @@ fn constructors_and_fluent_builders_preserve_model_identity_and_mounted_state() 
                 ColorPicker::new_with_style(
                     retained,
                     "module.label",
+                    Rc::new(ColorPickerLabels::for_tests()),
                     style(Appearance::Dark),
                     &PopupCommandQueue::new().producer(),
                 )
@@ -325,6 +330,7 @@ fn constructors_and_fluent_builders_preserve_model_identity_and_mounted_state() 
                 ColorPicker::new_with_style(
                     retained,
                     "module.label",
+                    Rc::new(ColorPickerLabels::for_tests()),
                     Appearance::Dark.color_picker_style(),
                     &PopupCommandQueue::new().producer(),
                 )

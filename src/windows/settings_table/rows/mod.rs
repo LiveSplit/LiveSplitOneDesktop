@@ -10,7 +10,7 @@ mod colors;
 mod font;
 
 use crate::{
-    localization::text_input_action_labels,
+    localization::{color_picker_labels, text_input_action_labels},
     windows::settings_table::{
         Align, Appearance, ColorPicker, ColorPickerHandle, Dropdown, DropdownHandle,
         DropdownSelectionVisibility, DropdownSettingKind, Field, FieldHint, Flexible,
@@ -30,6 +30,7 @@ use colors::{
 };
 use font::build_font_row;
 use livesplit_gui::widgets::{TextInput, TextInputChrome, TextInputHandle};
+use std::rc::Rc;
 
 pub struct SettingRowWidgets<Message> {
     pub label: Box<dyn Widget<Message>>,
@@ -238,6 +239,7 @@ impl SettingRow<'_> {
         ColorPicker::new_with_style(
             handle,
             label,
+            Rc::new(color_picker_labels(self.lang)),
             self.appearance.color_picker_style(),
             self.popups,
         )

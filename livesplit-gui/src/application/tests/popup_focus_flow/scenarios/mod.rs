@@ -32,12 +32,12 @@ use crate::{
     popup_runtime::{PopupClose, PopupSourceId},
     theme::Appearance,
     widgets::{
-        ColorPickerHandle, ColorPickerPopupRequest, ColorValue, PopupMenuButton, PopupMenuEntry,
-        PopupMenuHandle, PopupMenuInitialSelection, PopupMenuPopupRequest,
+        ColorPickerHandle, ColorPickerLabels, ColorPickerPopupRequest, ColorValue, PopupMenuButton,
+        PopupMenuEntry, PopupMenuHandle, PopupMenuInitialSelection, PopupMenuPopupRequest,
     },
 };
 use dpi::PhysicalPosition;
-use std::{assert_matches, mem, panic::Location};
+use std::{assert_matches, mem, panic::Location, rc::Rc};
 
 // Logical popup coordinates/width; physical desktop positions are only fallback
 // request data. Win32 anchored placement obtains the real owner origin itself.
@@ -573,6 +573,7 @@ pub(crate) fn complete_menu_and_open_color(
         ColorPickerPopupRequest {
             color: handle.get(),
             style: Appearance::Dark.color_picker_style(),
+            labels: Rc::new(ColorPickerLabels::for_tests()),
             logical_position: POPUP_ORIGIN,
             screen_position: FALLBACK_POSITION,
             logical_width: POPUP_WIDTH,

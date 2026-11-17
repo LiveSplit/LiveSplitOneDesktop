@@ -48,7 +48,9 @@ use winit::window::{
 };
 
 #[cfg(target_os = "windows")]
-use crate::widgets::ColorValue;
+use crate::widgets::{ColorPickerLabels, ColorValue};
+#[cfg(target_os = "windows")]
+use std::rc::Rc;
 
 // Distinct logical/desktop coordinates make an accidental coordinate-space swap
 // observable. Quarter pixels are exactly representable in both f32 and f64.
@@ -187,6 +189,7 @@ impl Fixture {
                 ColorPickerPopupRequest {
                     color: ColorValue::new(0.25, 0.5, 0.75, 1.0),
                     style: Appearance::Dark.color_picker_style(),
+                    labels: Rc::new(ColorPickerLabels::for_tests()),
                     logical_position,
                     screen_position: SCREEN_POSITION,
                     logical_width: LOGICAL_WIDTH,
@@ -895,9 +898,8 @@ fn every_popup_publishes_a_window_with_its_content_under_the_document() {
             Fixture::Menu | Fixture::Submenu => vec![AccessRole::Menu],
             #[cfg(not(native_text))]
             Fixture::ContextMenu => vec![AccessRole::Menu],
-            // The color picker's controls are not described yet.
             #[cfg(target_os = "windows")]
-            Fixture::ColorPicker => Vec::new(),
+            Fixture::ColorPicker => vec![AccessRole::Group],
             Fixture::Tooltip => vec![AccessRole::Tooltip],
         };
         assert_eq!(content, expected, "{fixture:?}");
