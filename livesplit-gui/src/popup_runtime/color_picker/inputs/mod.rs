@@ -119,6 +119,10 @@ impl ColorPickerInputs {
         self.fields.fields()[index].input.text()
     }
 
+    pub(crate) fn unit(&self, index: usize) -> &'static str {
+        self.fields.fields()[index].data.unit()
+    }
+
     pub(crate) fn focused(&self) -> Option<usize> {
         self.controller.focused_field()
     }
@@ -135,14 +139,14 @@ impl ColorPickerInputs {
         true
     }
 
-    /// See `ColorInputFields::parse_text`.
-    pub(crate) fn parse_text(
-        &self,
-        index: usize,
-        color: ColorValue,
-        text: &str,
-    ) -> Option<ColorValue> {
-        self.fields.parse_text(index, color, text)
+    /// Apply assistive technology's replacement to the retained draft before
+    /// parsing, just like a keyboard edit. Keeping fractional and invalid
+    /// drafts prevents a later selection command from reparsing rounded text.
+    pub(crate) fn replace_text(&mut self, index: usize, text: &str) {
+        self.focus(index);
+        let input = &mut self.fields.fields_mut()[index].input;
+        input.select_all();
+        input.replace_selection(text);
     }
 
     pub(crate) fn blur(&mut self, preserve_selection: bool) -> bool {

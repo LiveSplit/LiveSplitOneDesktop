@@ -70,6 +70,11 @@ impl ColorPickerPopup {
             node.set_label(label.as_str());
             node.set_bounds(rect_to_accesskit(rect));
             node.set_numeric_value(value.round());
+            node.set_value(format!(
+                "{}{unit}",
+                value.round(),
+                unit = if path == HUE { "°" } else { "%" }
+            ));
             node.set_min_numeric_value(0.0);
             node.set_max_numeric_value(max);
             node.set_numeric_value_step(step);
@@ -95,7 +100,11 @@ impl ColorPickerPopup {
         for index in 0..self.inputs.count() {
             let mut node = Node::new(Role::TextInput);
             node.set_label(mode.input_label(index, labels));
-            node.set_value(self.inputs.text(index));
+            node.set_value(format!(
+                "{}{}",
+                self.inputs.text(index),
+                self.inputs.unit(index)
+            ));
             node.set_bounds(rect_to_accesskit(geometry.input_rect(index, width, height)));
             node.add_action(Action::Focus);
             node.add_action(Action::SetValue);
@@ -168,15 +177,15 @@ impl ColorPickerPopup {
                     return PopupUpdate::none();
                 };
 
-                match self.inputs.parse_text(*index, color, text) {
-                    Some(next_color) => self.publish_color(next_color),
-                    None => PopupUpdate::none(),
-                }
+                self.inputs.replace_text(*index, text);
+                self.apply_text_input_state()
             }
             ([SWATCHES, index], Action::Click) => match PREDEFINED_COLORS.get(*index) {
                 Some(&swatch) => {
-                    self.clear_text_input_focus();
-                    self.publish_color(swatch)
+                    let focus_changed = self.clear_text_input_focus();
+                    let mut update = self.publish_color(swatch);
+                    update.redraw_popup |= focus_changed;
+                    update
                 }
                 None => PopupUpdate::none(),
             },
@@ -189,10 +198,10 @@ impl ColorPickerPopup {
     fn publish_color(&mut self, color: ColorValue) -> PopupUpdate {
         let changed = self.set_color(color);
         // The fields follow the color; the popup redraws for the change anyway.
-        let _ = self.sync_inputs_from_color(false);
+        let drafts_changed = self.sync_inputs_from_color(false);
 
         if !changed {
-            return PopupUpdate::none();
+            return PopupUpdate::from(drafts_changed);
         }
 
         PopupUpdate {

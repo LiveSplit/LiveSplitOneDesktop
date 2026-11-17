@@ -253,18 +253,6 @@ impl ColorInputFields {
         changed
     }
 
-    /// The color `text` gives `color` in the input at `index`, as if typed
-    /// there, or None if the input would reject it. The position must index
-    /// this mode's fields.
-    pub(crate) fn parse_text(
-        &self,
-        index: usize,
-        color: ColorValue,
-        text: &str,
-    ) -> Option<ColorValue> {
-        self.fields[index].data.channel.parse(color, text)
-    }
-
     /// Parse the controller's focused position without publishing a color.
     /// Positions must index this mode's retained fields; publication and subsequent
     /// synchronization remain separate steps so the popup keeps their ordering.

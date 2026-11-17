@@ -29,6 +29,7 @@ use crate::{
 use dpi::PhysicalPosition;
 use std::rc::Rc;
 
+#[track_caller]
 fn picker() -> (ColorPickerPopup, PopupCommandQueue) {
     let queue = PopupCommandQueue::new();
     let style = Appearance::Dark.color_picker_style();
@@ -524,6 +525,10 @@ fn act(
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "windows"),
+    ignore = "constructs a native clipboard controller"
+)]
 fn controls_are_named_by_the_callers_labels_and_set_colors() {
     use crate::{
         PopupValue,
@@ -573,7 +578,7 @@ fn controls_are_named_by_the_callers_labels_and_set_colors() {
     assert!(matches!(update.result, Some(PopupValue::Color(_))));
     assert!((picker.current_color().r - 1.0).abs() < f32::EPSILON);
 
-    // Text the field would reject changes nothing.
+    // Invalid drafts stay editable without publishing another color.
     let update = act(
         &mut picker,
         "fixture.green",
@@ -594,4 +599,46 @@ fn controls_are_named_by_the_callers_labels_and_set_colors() {
         None,
     );
     assert_eq!(picker.current_color(), PREDEFINED_COLORS[1]);
+}
+
+#[test]
+#[cfg_attr(
+    not(target_os = "windows"),
+    ignore = "constructs a native clipboard controller"
+)]
+fn accessibility_field_edits_preserve_the_draft_and_repaint_focus_changes() {
+    use crate::{
+        accesskit::{Action, ActionData},
+        color_model::format_hex,
+        text_input::KillBuffer,
+    };
+    let (mut picker, _queue) = picker();
+    act(&mut picker, "fixture.format", Action::Click, None);
+    act(&mut picker, "fixture.red", Action::Focus, None);
+    act(
+        &mut picker,
+        "fixture.red",
+        Action::SetValue,
+        Some(ActionData::Value("127.5".into())),
+    );
+    assert_eq!(picker.inputs.text(0), "127.5");
+    assert_eq!(picker.current_color().r, 0.5);
+    picker
+        .inputs
+        .handle_edit_command(EditCommand::SelectAll, &KillBuffer::default());
+    picker.apply_text_input_state();
+    assert_eq!(picker.current_color().r, 0.5);
+
+    act(
+        &mut picker,
+        "fixture.red",
+        Action::SetValue,
+        Some(ActionData::Value("invalid".into())),
+    );
+    let swatch = crate::color_model::PREDEFINED_COLORS[0];
+    picker.set_color(swatch);
+    let update = act(&mut picker, &format_hex(swatch), Action::Click, None);
+    assert!(update.redraw_popup);
+    assert!(update.result.is_none());
+    assert_eq!(picker.inputs.focused(), None);
 }
