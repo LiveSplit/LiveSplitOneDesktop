@@ -11,12 +11,13 @@
 //! deliver the contract's window events. Native state the contract does not
 //! expose (visibility, styles, pixels) is read through the window's HWND.
 
+mod popup_acrylic;
 pub(crate) mod popup_focus_flow;
 
 use crate::{
-    ClickSettings, FrameRequest, PopupCommandQueue, Window,
+    ClickSettings, FrameRequest, PopupCommandQueue, Window, WindowLevel,
     application::{frame_clock::SOFTWARE_FRAME_INTERVAL, *},
-    graphics::{Color, Point, Rect, surfaces, text::FontMgr},
+    graphics::{Color, Paint, Point, Rect, surfaces, text::FontMgr},
     input::{CursorIcon, ElementState, MouseButton},
     platform::{
         application::Session as NativeApplication,
@@ -230,6 +231,7 @@ fn dropdown_survives_internal_focus_transfer_and_closes_on_external_focus() {
     assert_popup_shows_immediately_and_renders_on_redraw(false, true);
 }
 
+#[track_caller]
 fn assert_popup_shows_immediately_and_renders_on_redraw(
     hardware_acceleration: bool,
     dropdown: bool,
@@ -275,6 +277,12 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                 .get(&WindowKey::new(1))
                 .expect("the desktop fixture opens its owner before interacting")
                 .window;
+            // The menu is topmost. Keep its test pattern directly behind it
+            // even when Windows leaves another application in the foreground.
+            if !self.hardware_acceleration && self.runner.app.dropdown.is_none() {
+                owner.native().set_window_level(WindowLevel::AlwaysOnTop);
+            }
+
             // Use a nonzero desktop origin: passing screen coordinates to an
             // owner-relative API otherwise appears correct when the owner is at (0, 0).
             owner
@@ -462,24 +470,30 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                     GWL_STYLE, GetWindowLongPtrW, WS_CAPTION,
                 };
 
-                let hwnd =
-                    window_hwnd(self.runner.popups.entries()[0].window_state.window.native())
-                        .unwrap();
-
+                let popup = self
+                    .runner
+                    .popups
+                    .iter_mut()
+                    .next()
+                    .expect("the fixture just observed its painted popup");
+                let hwnd = window_hwnd(popup.window_state.window.native()).unwrap();
+                // SAFETY: This popup owns its live HWND on the test thread.
                 assert_eq!(
                     unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32 & WS_CAPTION,
                     0,
                     "showing the popup restored a native caption"
                 );
 
-                if !self.runner.popups.entries()[0]
-                    .window_state
-                    .presenter
-                    .is_gpu()
-                {
-                    assert_activation_preserves_popup_pixels(
-                        self.runner.popups.entries()[0].window_state.window.native(),
-                    );
+                if !popup.window_state.presenter.is_gpu() {
+                    if popup.popup.has_material() && self.runner.app.dropdown.is_none() {
+                        let owner = self
+                            .runner
+                            .windows
+                            .get_mut(&WindowKey::new(1))
+                            .expect("the menu fixture keeps its owner open behind the popup");
+                        popup_acrylic::assert_blurs_owner(owner, &popup.window_state.window);
+                    }
+                    assert_activation_preserves_popup_pixels(&mut popup.window_state);
                 }
             }
 
@@ -591,7 +605,8 @@ impl Drop for Watchdog {
     }
 }
 
-fn assert_activation_preserves_popup_pixels(window: &NativeWindow) {
+#[track_caller]
+fn assert_activation_preserves_popup_pixels(popup: &mut WindowState) {
     use std::{mem, ptr};
     use windows_sys::Win32::{
         Foundation::{HWND, POINT, RECT},
@@ -682,8 +697,24 @@ fn assert_activation_preserves_popup_pixels(window: &NativeWindow) {
     /// How many rows to sample, enough to cover a native caption's height.
     const SAMPLED_ROWS: u32 = 32;
 
-    let hwnd = window_hwnd(window).unwrap();
-    let size = window.surface_size();
+    let hwnd = window_hwnd(popup.window.native()).unwrap();
+    let size = popup.window.surface_size();
+    let column = size.width / 2;
+    // Acrylic can change while DWM updates the pixels behind it, even when
+    // the popup never redraws. Paint the sampled column opaque so only a
+    // native frame painting over our pixels can change the comparison.
+    popup
+        .presenter
+        .render(|canvas| {
+            let mut paint = Paint::default();
+            paint.set_color(Color::GREEN);
+            canvas.draw_rect(
+                Rect::from_xywh(column as f32, 0.0, 1.0, size.height as f32),
+                &paint,
+            );
+            Ok(())
+        })
+        .unwrap();
 
     // Read what the desktop shows, not the window's own DC. With transparency
     // effects on, popups have acrylic behind them, so a software popup is a
@@ -704,7 +735,7 @@ fn assert_activation_preserves_popup_pixels(window: &NativeWindow) {
         assert!(flushed >= 0, "DwmFlush failed: {flushed:#x}");
 
         let rows = EDGE_INSET..size.height.min(EDGE_INSET + SAMPLED_ROWS);
-        let column = origin.x + (size.width / 2) as i32;
+        let column = origin.x + column as i32;
 
         // The screen shows whatever is on top. Another window over the
         // sampled strip (an always-on-top one, for example) would make every
@@ -741,7 +772,20 @@ fn assert_activation_preserves_popup_pixels(window: &NativeWindow) {
     // remains correct even when DefWindowProc overwrites the displayed menu.
     // Do not render another app frame between samples, since that would hide
     // the transient native caption this regression is intended to catch.
-    let before = sample();
+    let deadline = Instant::now() + Duration::from_secs(1);
+    let before = loop {
+        let pixels = sample();
+        if pixels.iter().all(|pixel| {
+            let [red, green, blue, _] = pixel.to_le_bytes();
+            green > red && green > blue
+        }) {
+            break pixels;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the opaque test column never appeared"
+        );
+    };
     unsafe {
         SendMessageW(hwnd, WM_NCPAINT, 1, 0);
     }

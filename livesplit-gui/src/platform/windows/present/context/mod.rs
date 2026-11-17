@@ -225,11 +225,11 @@ impl Presenter {
 }
 
 impl PresenterBackend for Presenter {
-    /// DirectComposition composites a transparent GPU surface over the
-    /// window's acrylic. The software fallback's layered presentation does
-    /// not, so its popups paint their own panel.
+    /// DWM composites both DirectComposition surfaces and the software
+    /// presenter's premultiplied layered bitmap over the HWND's acrylic.
+    /// Reporting an opaque surface here makes the popup paint over the accent.
     fn reveals_material(&self) -> bool {
-        self.transparent && matches!(self.backend, Some(Backend::Gpu(_)))
+        self.transparent
     }
 
     /// Native clocks may pace either rendering backend. A temporary software

@@ -302,8 +302,8 @@ impl<A: Application> Runner<A> {
         popup
             .popup
             .sync_window_theme(&popup.window_state.window, appearance);
-        // Decided per frame: a popup whose GPU presenter fell back to software
-        // stops showing its material and paints its own panel.
+        // A native material needs transparent content above it. Ask the
+        // current presenter because a window can switch backends after opening.
         let material =
             popup.popup.has_material() && popup.window_state.presenter.reveals_material();
         popup

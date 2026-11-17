@@ -16,15 +16,10 @@
 //! material must suit the text actually painted on it. Menus read every color
 //! from the live appearance, so their backdrop follows it.
 //!
-//! Callers pass every color through the backdrop unconditionally. Without a
-//! material behind the window (none installed: Linux, older Windows, disabled
-//! transparency effects; or a presenter that cannot show it, like the Windows
-//! software fallback), or in high contrast, the backdrop is opaque and returns
-//! every color unchanged, and the popup paints its own panel. Whether a
-//! material shows is decided per frame and passed in, so a popup that loses
-//! it (its GPU presenter falls back) paints its panel from the next frame. High contrast keeps its
-//! opaque, matched roles, which only match their own background, so its text
-//! never sits directly on glass whose shade the palette does not control.
+//! Callers pass every color through the backdrop. When the system material
+//! is unavailable or the presenter uses an opaque surface, the popup paints
+//! its own panel with the caller's colors. High contrast also keeps its
+//! opaque panel so text sits on the background its palette was chosen for.
 //!
 //! Text, focus outlines and the selected segment keep their full opacity: they
 //! carry state and must stay as legible as on an opaque panel. Disabled
