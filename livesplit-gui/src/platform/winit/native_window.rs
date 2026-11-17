@@ -20,8 +20,7 @@ use crate::{
 };
 use dpi::{PhysicalPosition, PhysicalSize, Size};
 use raw_window_handle::{HandleError, HasWindowHandle, WindowHandle};
-use std::rc::Rc;
-use std::rc::Weak;
+use std::rc::{Rc, Weak};
 use winit::{cursor::Cursor, window as native};
 
 #[derive(Clone, Debug)]
