@@ -544,7 +544,11 @@ impl Config {
         self.splits.can_save = true;
         self.splits.current = Some(path);
         self.splits.capture_current_state(timer);
-        self.splits.add_to_history(timer.run());
+        // The destination may already be filed, under the names it held
+        // before it was overwritten; it holds the run's names now. That is
+        // also the case for the current file itself after the editor renamed
+        // its run.
+        self.splits.file_current(timer.run());
         self.save_config();
         Ok(())
     }
@@ -1479,6 +1483,59 @@ hotkeys:
                 "fixture.renamed-category".to_owned(),
                 path,
             )]
+        );
+    }
+
+    #[test]
+    fn saving_as_files_the_destination_only_under_the_names_written() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("known.lss");
+        let other = directory.path().join("other.lss");
+        write_named_run(&other, "fixture.other-game", "fixture.other-category");
+        let saved = write_named_run(&path, "fixture.game", "fixture.category");
+        // Writes are blocked, so nothing reaches the maintainer's configuration.
+        let mut config = Config::session_defaults_for_test();
+        let mut timer = Timer::new(saved).unwrap();
+        config
+            .open_splits(&mut timer, other.clone(), Lang::English)
+            .unwrap();
+        config
+            .open_splits(&mut timer, path.clone(), Lang::English)
+            .unwrap();
+
+        // The editor renames the run, which is then saved over its own file.
+        let mut edited = timer.run().clone();
+        edited.set_game_name("fixture.renamed-game");
+        edited.set_category_name("fixture.renamed-category");
+        config
+            .replace_run(&mut timer, edited, Lang::English)
+            .unwrap();
+        config.save_splits_as(&mut timer, path.clone()).unwrap();
+
+        let renamed = (
+            "fixture.renamed-game".to_owned(),
+            "fixture.renamed-category".to_owned(),
+        );
+        assert_eq!(
+            known(&config),
+            [
+                (
+                    "fixture.other-game".to_owned(),
+                    "fixture.other-category".to_owned(),
+                    other.clone()
+                ),
+                (renamed.0.clone(), renamed.1.clone(), path.clone()),
+            ]
+        );
+
+        // Saving over another known file replaces that file's entry too.
+        config.save_splits_as(&mut timer, other.clone()).unwrap();
+        assert_eq!(
+            known(&config),
+            [
+                (renamed.0.clone(), renamed.1.clone(), path),
+                (renamed.0, renamed.1, other),
+            ]
         );
     }
 
