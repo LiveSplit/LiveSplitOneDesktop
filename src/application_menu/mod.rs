@@ -10,7 +10,7 @@ use crate::localization::{Label, resolve};
 use livesplit_core::{Lang, TimingMethod, timing::TimerPhase};
 use std::{
     cmp::Ordering,
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap, HashSet},
     ffi::OsStr,
     path::{Path, PathBuf},
 };
@@ -467,18 +467,20 @@ impl State {
 
             rows.push(KnownRow::Categories {
                 game: game.to_owned(),
-                files: self.known_files(categories),
+                files: self.known_files(categories, &[]),
             });
         }
 
-        rows.extend(self.known_files(files).into_iter().map(KnownRow::File));
+        let reserved: Vec<_> = rows.iter().map(KnownRow::title).collect();
+        let files = self.known_files(files, &reserved);
+        rows.extend(files.into_iter().map(KnownRow::File));
         rows.sort_by(|left, right| caseless(left.title(), right.title()));
         rows
     }
 
     /// The rows of one menu's known splits, given by index and label.
-    fn known_files(&self, mut files: Vec<(usize, String)>) -> Vec<KnownFile> {
-        distinguish(&mut files, |index| &self.known_splits[index].path);
+    fn known_files(&self, mut files: Vec<(usize, String)>, reserved: &[&str]) -> Vec<KnownFile> {
+        distinguish(&mut files, |index| &self.known_splits[index].path, reserved);
         files
             .into_iter()
             .map(|(index, label)| self.known_file(index, label))
@@ -487,29 +489,29 @@ impl State {
 
     /// The known layouts as Open submenu rows, one per file. A layout holds
     /// no names, so its file name without the extension titles it. Where
-    /// several known layouts share that title, each of them shows its whole
-    /// path instead, as nothing shorter is sure to tell them apart.
+    /// several known layouts share that title, the same disambiguation as
+    /// splits supplies a leading ordinal and a distinguishing path suffix.
     fn known_layout_rows(&self) -> Vec<KnownRow> {
-        let mut rows: Vec<_> = self
+        let mut files: Vec<_> = self
             .known_layouts
             .iter()
             .enumerate()
             .map(|(index, path)| {
-                let shared = self
-                    .known_layouts
-                    .iter()
-                    .filter(|other| other.file_stem() == path.file_stem())
-                    .count()
-                    > 1;
-                let label = match path.file_stem() {
-                    Some(stem) if !shared => stem.to_string_lossy().into_owned(),
-                    _ => path.display().to_string(),
-                };
-
+                (
+                    index,
+                    path.file_stem()
+                        .map_or_else(|| display_path(path), display_name),
+                )
+            })
+            .collect();
+        distinguish(&mut files, |index| &self.known_layouts[index], &[]);
+        let mut rows: Vec<_> = files
+            .into_iter()
+            .map(|(index, label)| {
                 KnownRow::File(KnownFile {
                     command: Command::OpenKnownLayout(index),
                     label,
-                    selected: self.current_layout_path.as_ref() == Some(path),
+                    selected: self.current_layout_path.as_ref() == Some(&self.known_layouts[index]),
                 })
             })
             .collect();
@@ -540,42 +542,103 @@ impl State {
     }
 }
 
-/// Tell apart the files of one menu whose labels read the same, as several
-/// files with the same game and category do, by adding their file names,
-/// and where those are the same as well, their whole paths, as nothing
-/// shorter is sure to tell them apart. A label that is the file name already
-/// becomes the path. `path` gives each entry's file.
-fn distinguish<'a, K: Copy>(entries: &mut [(K, String)], path: impl Fn(K) -> &'a Path) {
-    fn count(labels: &[String], label: &str) -> usize {
-        labels.iter().filter(|other| *other == label).count()
+/// Disambiguate file rows against every authored label, including submenu
+/// titles. A short ordinal leads generated labels so the distinguishing part
+/// survives a menu's end ellipsis even for long common path/name prefixes.
+/// Reserve all authored labels first: a generated label must never steal a
+/// later row's original title. Frequency and membership tables keep rebuilds
+/// linear in history size; paths are formatted only for actual collisions.
+fn distinguish<'a, K: Copy>(
+    entries: &mut [(K, String)],
+    path: impl Fn(K) -> &'a Path,
+    reserved: &[&str],
+) {
+    let mut counts = HashMap::new();
+    for (_, label) in entries.iter() {
+        *counts.entry(label.as_str()).or_insert(0_usize) += 1;
+    }
+    for &label in reserved {
+        *counts.entry(label).or_insert(0) += 1;
+    }
+    let collisions: Vec<_> = entries
+        .iter()
+        .map(|(_, label)| counts[label.as_str()] > 1)
+        .collect();
+    if !collisions.iter().any(|&collision| collision) {
+        return;
     }
 
-    let labels: Vec<String> = entries.iter().map(|(_, label)| label.clone()).collect();
-    let named: Vec<String> = entries
-        .iter()
-        .map(|(key, label)| {
-            let name = file_name(path(*key));
-            if *label == name {
-                path(*key).display().to_string()
-            } else {
-                format!("{label} ({name})")
-            }
-        })
-        .collect();
+    let mut suffixes = PathSuffix::default();
+    for ((key, _), &collision) in entries.iter().zip(&collisions) {
+        if collision {
+            suffixes.insert(path(*key));
+        }
+    }
 
-    for (index, (key, label)) in entries.iter_mut().enumerate() {
-        if count(&labels, label) == 1 {
+    let mut used: HashSet<String> = counts.into_keys().map(str::to_owned).collect();
+    let mut ordinal = 1_usize;
+    for ((key, label), collision) in entries.iter_mut().zip(collisions) {
+        if !collision {
             continue;
         }
-
-        *label = if count(&named, &named[index]) == 1 {
-            named[index].clone()
-        } else if *label == file_name(path(*key)) {
-            path(*key).display().to_string()
-        } else {
-            format!("{label} ({})", path(*key).display())
-        };
+        let file = suffixes.label(path(*key));
+        loop {
+            let candidate = format!("[{ordinal}] {file} ({label})");
+            ordinal += 1;
+            if used.insert(candidate.clone()) {
+                *label = candidate;
+                break;
+            }
+        }
     }
+}
+
+/// Count reversed path components once, only for colliding rows. A shortest
+/// unique suffix puts the differing directory before a long shared filename,
+/// keeping useful identity visible without repeating a long common prefix.
+/// The trie borrows paths from the immutable menu snapshot and takes linear
+/// space/time in their total component count rather than comparing every pair.
+#[derive(Default)]
+struct PathSuffix<'a> {
+    count: usize,
+    children: HashMap<&'a OsStr, Self>,
+}
+
+impl<'a> PathSuffix<'a> {
+    fn insert(&mut self, path: &'a Path) {
+        let mut node = self;
+        for component in path.components().rev() {
+            node = node.children.entry(component.as_os_str()).or_default();
+            node.count += 1;
+        }
+    }
+
+    fn label(&self, path: &Path) -> String {
+        let mut node = self;
+        let mut suffix = Vec::new();
+        for component in path.components().rev() {
+            suffix.push(component);
+            let Some(child) = node.children.get(component.as_os_str()) else {
+                break;
+            };
+            node = child;
+            if node.count == 1 {
+                break;
+            }
+        }
+        display_path(&suffix.into_iter().rev().collect::<PathBuf>())
+    }
+}
+
+/// OsStr's debug representation escapes undecodable units, unlike display's
+/// lossy replacement. Valid Unicode names retain their authored spelling.
+fn display_name(name: &OsStr) -> String {
+    name.to_str()
+        .map_or_else(|| format!("{name:?}"), str::to_owned)
+}
+
+fn display_path(path: &Path) -> String {
+    display_name(path.as_os_str())
 }
 
 /// The row of a game's only known file: its game and category, or whichever
@@ -590,10 +653,8 @@ fn file_row_label(known: &KnownSplits) -> String {
 }
 
 fn file_name(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
+    path.file_name()
+        .map_or_else(|| display_path(path), display_name)
 }
 
 /// Alphabetical order as people read it: ignoring case, then exact text so

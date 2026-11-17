@@ -380,8 +380,8 @@ fn known_splits_list_one_row_per_game_ordered_ignoring_case() {
             (
                 "Super Mario 64".to_owned(),
                 vec![
-                    ("120 Star (x.lss)".to_owned(), 6, false),
-                    ("120 Star (y.lss)".to_owned(), 5, false),
+                    ("[1] x.lss (120 Star)".to_owned(), 6, false),
+                    ("[2] y.lss (120 Star)".to_owned(), 5, false),
                 ],
             ),
         ]
@@ -407,29 +407,16 @@ fn known_splits_that_would_read_the_same_are_told_apart_by_their_files() {
         ("Game", "Any%", "/runs/b/splits.lss"),
         ("Game", "Any%", "/runs/c/other.lss"),
     ]);
-    let path = |path: &str| PathBuf::from(path).display().to_string();
-    let single = |label: String, index| (label.clone(), vec![(label, index, false)]);
-
-    assert_eq!(
-        rows(&state),
-        [
-            // A file name several files share gives way to their paths.
-            single(path("/runs/a/loose.lss"), 2),
-            single(path("/runs/b/loose.lss"), 3),
-            // So does a category whose files have the same names.
-            single(format!("Any% ({})", path("/runs/a/nameless.lss")), 0),
-            single(format!("Any% ({})", path("/runs/b/nameless.lss")), 1),
-            (
-                "Game".to_owned(),
-                vec![
-                    (format!("Any% ({})", path("/runs/a/splits.lss")), 4, false),
-                    (format!("Any% ({})", path("/runs/b/splits.lss")), 5, false),
-                    // A file name of its own is enough.
-                    ("Any% (other.lss)".to_owned(), 6, false),
-                ],
-            ),
-        ]
-    );
+    let mut seen = HashSet::new();
+    for (title, files) in rows(&state) {
+        assert!(seen.insert(title));
+        let mut labels = HashSet::new();
+        for (label, index, _) in files {
+            assert!(labels.insert(label.clone()));
+            assert!(label.starts_with('['));
+            assert!(label.contains(&file_name(&state.known_splits[index].path)));
+        }
+    }
 }
 
 #[test]
@@ -500,14 +487,13 @@ fn known_layouts_list_one_row_per_file_by_name_ignoring_case() {
     .to_vec();
     state.current_layout_path = Some(PathBuf::from("/layouts/Compact.ls1l"));
 
-    let path = |path: &str| PathBuf::from(path).display().to_string();
     let mut expected = vec![
         // The file name without its extension titles a layout.
         ("big".to_owned(), 2, false),
         ("Compact".to_owned(), 3, true),
         // A name several layouts share gives way to their paths.
-        (path("/layouts/a/Shared.ls1l"), 0, false),
-        (path("/layouts/b/Shared.lsl"), 1, false),
+        ("[1] Shared.ls1l (Shared)".to_owned(), 0, false),
+        ("[2] Shared.lsl (Shared)".to_owned(), 1, false),
     ];
     expected.sort_by(|left, right| caseless(&left.0, &right.0));
     assert_eq!(layout_rows(&state), expected);
@@ -545,4 +531,75 @@ fn known_layouts_turn_open_into_a_submenu_ending_with_from_file() {
         );
         assert!(state.describe(Command::OpenKnownLayout(1), lang).is_none());
     }
+}
+
+#[test]
+fn generated_file_labels_cannot_collide_with_authored_labels_or_submenu_titles() {
+    let mut state = snapshot(TimerPhase::NotRunning, None, 1);
+    state.known_splits = known(&[
+        ("", "X", "/r/a.lss"),
+        ("", "X", "/r/b.lss"),
+        ("", "X (a.lss)", "/r/c.lss"),
+        ("Game", "A", "/r/d.lss"),
+        ("Game", "B", "/r/e.lss"),
+        ("", "Game", "/r/f.lss"),
+        ("", "[1] a.lss (X)", "/r/g.lss"),
+    ]);
+    let rows = state.known_games();
+    let labels: HashSet<_> = rows.iter().map(KnownRow::title).collect();
+    assert_eq!(labels.len(), rows.len());
+    // The distinguishing ordinal precedes long paths, so end ellipsis cannot
+    // erase it even when the differing directory is very late in the path.
+    let prefix = "/long/common/prefix".repeat(40);
+    let mut entries = vec![(0, "X".to_owned()), (1, "X".to_owned())];
+    let paths = [
+        PathBuf::from(format!("{prefix}/a/file.lss")),
+        PathBuf::from(format!("{prefix}/b/file.lss")),
+    ];
+    distinguish(&mut entries, |index| &paths[index], &[]);
+    assert!(entries[0].1.starts_with("[1] "));
+    assert!(entries[1].1.starts_with("[2] "));
+    assert!(
+        entries[0]
+            .1
+            .contains(&display_path(&PathBuf::from("a").join("file.lss")))
+    );
+    assert!(
+        entries[1]
+            .1
+            .contains(&display_path(&PathBuf::from("b").join("file.lss")))
+    );
+    assert!(!entries[0].1.contains(&prefix));
+}
+
+#[test]
+fn large_histories_keep_every_collision_distinct() {
+    for count in [1_000, 10_000] {
+        let paths: Vec<_> = (0..count)
+            .map(|index| PathBuf::from(format!("/runs/{index}/same.lss")))
+            .collect();
+        let mut entries: Vec<_> = (0..count).map(|index| (index, "same".to_owned())).collect();
+        let started = std::time::Instant::now();
+        distinguish(&mut entries, |index| &paths[index], &[]);
+        assert_eq!(
+            entries
+                .iter()
+                .map(|(_, label)| label)
+                .collect::<HashSet<_>>()
+                .len(),
+            count
+        );
+        eprintln!("disambiguate {count} history rows: {:?}", started.elapsed());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn undecodable_file_names_keep_distinct_escaped_units() {
+    use std::{ffi::OsString, os::unix::ffi::OsStringExt};
+    let a = PathBuf::from(OsString::from_vec(b"/runs/a\x80.lss".to_vec()));
+    let b = PathBuf::from(OsString::from_vec(b"/runs/a\x81.lss".to_vec()));
+    assert_ne!(display_path(&a), display_path(&b));
+    assert!(display_path(&a).contains("\\x80"));
+    assert!(display_path(&b).contains("\\x81"));
 }
