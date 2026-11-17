@@ -121,7 +121,7 @@ fn question() -> MessageDialogWindow {
             cancel_button: Some(2),
         },
         LiveLanguage::new(Lang::Japanese).reader(),
-        Appearance::Dark,
+        LiveAppearance::new(Appearance::Dark).reader(),
     )
 }
 
@@ -434,7 +434,10 @@ fn prompt_focus_exposes_ime_and_preserves_owned_text_on_default_and_cancel() {
 fn about_focuses_ok_only_once_and_keeps_immediate_escape() {
     let fonts = FontContext::new(FontMgr::new());
     let language = LiveLanguage::new(Lang::German);
-    let mut dialog = AboutWindow::new(language.reader(), Appearance::Dark);
+    let mut dialog = AboutWindow::new(
+        language.reader(),
+        LiveAppearance::new(Appearance::Dark).reader(),
+    );
     let now = Instant::now();
     dialog.handle_event_with_clock(Event::Focused(true), || now);
     let initial = tree(&mut dialog, &fonts).0;

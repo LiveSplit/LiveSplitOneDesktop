@@ -118,13 +118,11 @@ fn assert_rail(
         // button below checks the measured height for the current font manager.
         assert!(bounds.height() >= f64::from(style.min_height));
 
-        // These editors opened Dark: their outer body stays captured even when
-        // the newly reconstructed buttons capture another palette.
         assert_button_paint(
             &pixels,
             bounds,
             action,
-            Appearance::Dark,
+            appearance,
             enabled,
             fonts,
             ButtonReference::Stretched(style),

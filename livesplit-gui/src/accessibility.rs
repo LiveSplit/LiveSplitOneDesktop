@@ -5,7 +5,9 @@
 //! exactly once, after layout, rather than changing individual widget geometry.
 
 use crate::graphics::Rect;
-use accesskit::{Affine, Node, NodeId, Rect as AccessKitRect, Role, TreeId, TreeInfo, TreeUpdate};
+use accesskit::{
+    Action, Affine, Node, NodeId, Rect as AccessKitRect, Role, TreeId, TreeInfo, TreeUpdate,
+};
 use std::collections::HashMap;
 
 pub const ROOT_NODE_ID: NodeId = NodeId(0);
@@ -76,6 +78,43 @@ impl AccessibilityBuilder {
         self.node_paths.insert(node_id, path.to_vec());
         self.nodes.push((node_id, node));
         node_id
+    }
+
+    /// Publish a single-selection control whose keyboard focus follows its
+    /// selected item. The caller supplies its native roles and measured bounds.
+    pub(crate) fn push_choices<'a>(
+        &mut self,
+        path: &mut Vec<usize>,
+        mut group: Node,
+        item_role: Role,
+        choices: impl ExactSizeIterator<Item = (&'a str, Rect)>,
+        selected: Option<usize>,
+        focused: bool,
+    ) -> NodeId {
+        let mut children = Vec::with_capacity(choices.len());
+        for (index, (label, rect)) in choices.enumerate() {
+            let mut item = Node::new(item_role);
+            item.set_label(label);
+            item.set_selected(Some(index) == selected);
+            item.set_bounds(rect_to_accesskit(rect));
+            item.add_action(Action::Click);
+            item.add_action(Action::Focus);
+            path.push(index);
+            let id = self.push_node(path, item, Vec::new());
+            path.pop();
+            if focused && Some(index) == selected {
+                self.set_focus(id);
+            }
+            children.push(id);
+        }
+        if focused && selected.is_none() {
+            group.add_action(Action::Focus);
+        }
+        let id = self.push_node(path, group, children);
+        if focused && selected.is_none() {
+            self.set_focus(id);
+        }
+        id
     }
 
     pub fn set_focus(&mut self, node_id: NodeId) {

@@ -2,7 +2,7 @@
 //! Settings conversion, runtime writes and row layout stay elsewhere. Callers
 //! supply content, placeholders, resolved language and captured appearance, keeping
 //! handles on the UI thread. Existing models retain colors during value sync
-//! and panel replacement; explicit chrome refreshes update system caret width.
+//! and panel replacement; explicit appearance refreshes update their styles in place.
 //! Constructors do not select preferences or write settings.
 
 use crate::{

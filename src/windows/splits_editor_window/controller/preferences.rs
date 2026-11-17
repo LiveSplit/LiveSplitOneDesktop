@@ -1,29 +1,36 @@
-//! Refreshes system caret width in the editor's retained field chrome.
+//! Refreshes appearance-dependent styles in the editor's retained field chrome.
 //!
 //! Preference observation and publication belong to the application/runtime.
 //! This runs only at explicit chrome invalidation, including inactive tabs, and
-//! must not reset editing state or replace the fields' captured color styles.
+//! preserves the controller, drafts and composition of every mounted field.
 
 use crate::windows::splits_editor_window::{
-    SplitsEditorWindow, auto_splitter::AutoSplitterSettingBinding,
+    SplitsEditorWindow,
+    auto_splitter::AutoSplitterSettingBinding,
+    style::{
+        auto_splitter_path_input_style, metadata_text_input_style, segment_cell_input_style,
+        variable_value_input_style,
+    },
 };
 use std::iter;
 
 impl SplitsEditorWindow {
     /// Update every retained input, including models whose tab is not mounted.
     /// Call after publishing the owner's resolved appearance on the UI thread.
-    pub fn refresh_input_caret_width(&mut self) {
-        let width = self.appearance.get().caret_width().logical_pixels();
+    pub fn refresh_input_styles(&mut self) {
+        let appearance = self.appearance.get();
 
-        // These models outlive reconstructed widgets. Refresh just the system
-        // metric in place, without reinitializing selection, preedit or history.
+        // These models outlive reconstructed widgets. Refresh their styles
+        // in place, without reinitializing selection, preedit or history.
         for handle in [
             &self.metadata.game_name,
             &self.metadata.category_name,
             &self.metadata.offset,
             &self.metadata.attempts,
         ] {
-            handle.with_field_mut(|field| field.data.style.caret_width = width);
+            handle.with_field_mut(|field| {
+                field.data.style = metadata_text_input_style(field.data.style.content, appearance)
+            });
         }
 
         for handle in self
@@ -42,12 +49,14 @@ impl SplitsEditorWindow {
             })
             .chain(&self.segments.group_names)
         {
-            handle.with_field_mut(|field| field.data.style.caret_width = width);
+            handle.with_field_mut(|field| {
+                field.data.style = segment_cell_input_style(field.data.style.content, appearance)
+            });
         }
 
         for row in &self.variables.variable_rows {
             row.value
-                .with_field_mut(|field| field.data.style.caret_width = width);
+                .with_field_mut(|field| field.data.style = variable_value_input_style(appearance));
         }
 
         for handle in self
@@ -62,7 +71,9 @@ impl SplitsEditorWindow {
             })
             .chain(iter::once(&self.auto_splitter.auto_splitter_path))
         {
-            handle.with_field_mut(|field| field.data.style.caret_width = width);
+            handle.with_field_mut(|field| {
+                field.data.style = auto_splitter_path_input_style(appearance)
+            });
         }
     }
 }

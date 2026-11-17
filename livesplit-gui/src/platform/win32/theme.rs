@@ -5,18 +5,22 @@
 //! decide which theme a window wants (the window's state does) or theme any
 //! content, which the GUI paints itself.
 
-use crate::WindowTheme;
-use std::{mem, ptr};
+use crate::{WindowTheme, diagnostics};
+use std::{io, mem, ptr};
 use windows_sys::{
     Win32::{
         Foundation::{ERROR_SUCCESS, HWND},
-        Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute},
+        Graphics::Dwm::{
+            DWMSBT_AUTO, DWMSBT_NONE, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE,
+            DwmSetWindowAttribute,
+        },
         System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW},
         UI::{
             Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
             Input::KeyboardAndMouse::GetActiveWindow,
             WindowsAndMessaging::{
-                DefWindowProcW, SPI_GETHIGHCONTRAST, SystemParametersInfoW, WM_NCACTIVATE,
+                DefWindowProcW, SPI_GETHIGHCONTRAST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+                SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, SystemParametersInfoW, WM_NCACTIVATE,
             },
         },
     },
@@ -49,9 +53,8 @@ pub(crate) fn system_theme() -> Option<WindowTheme> {
 }
 
 /// Draw `hwnd`'s title bar and border in `theme`. `refresh` repaints the
-/// title bar of a window that is already showing, which Windows 10 does not
-/// do by itself after the attribute changes; new windows paint correctly when
-/// they are first shown.
+/// title bar of a window that is already showing. New windows paint their
+/// requested theme when they are first shown.
 pub(crate) fn apply(hwnd: HWND, theme: WindowTheme, refresh: bool) {
     let dark = BOOL::from(theme == WindowTheme::Dark);
 
@@ -70,15 +73,59 @@ pub(crate) fn apply(hwnd: HWND, theme: WindowTheme, refresh: bool) {
     }
 
     if refresh {
-        // Deactivating and reactivating the non-client area repaints the
-        // title bar in its current activation state. This is the same
-        // workaround winit's Windows backend uses.
-        // SAFETY: Default processing of WM_NCACTIVATE only repaints the
-        // frame of this thread's live window.
-        unsafe {
-            let active = GetActiveWindow() == hwnd;
-            DefWindowProcW(hwnd, WM_NCACTIVATE, usize::from(!active), 0);
-            DefWindowProcW(hwnd, WM_NCACTIVATE, usize::from(active), 0);
+        // Windows 11 can recolor the caption text while leaving its composed
+        // background in the old theme, even after a non-client repaint. Let
+        // DWM recreate its automatic caption backdrop in the new theme. These
+        // decorated windows use the default backdrop in both modes.
+        let set_backdrop = |backdrop: i32| {
+            // SAFETY: The window is live and the input is a DWM_SYSTEMBACKDROP_TYPE.
+            unsafe {
+                DwmSetWindowAttribute(
+                    hwnd,
+                    DWMWA_SYSTEMBACKDROP_TYPE as u32,
+                    (&backdrop as *const i32).cast(),
+                    size_of::<i32>() as u32,
+                )
+            }
+        };
+
+        if set_backdrop(DWMSBT_NONE) >= 0 {
+            let result = set_backdrop(DWMSBT_AUTO);
+            if result < 0 {
+                diagnostics::report(format_args!(
+                    "[window] Cannot restore the caption backdrop: HRESULT {result:#x}"
+                ));
+            }
+
+            // Recalculate the non-client frame as well. An inactive caption
+            // can otherwise retain the solid fallback instead of its material.
+            // SAFETY: Recomputes only the frame of this live window.
+            if unsafe {
+                SetWindowPos(
+                    hwnd,
+                    ptr::null_mut(),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER,
+                )
+            } == 0
+            {
+                diagnostics::report(format_args!(
+                    "[window] Cannot refresh the caption: {}",
+                    io::Error::last_os_error()
+                ));
+            }
+        } else {
+            // Earlier Windows versions have no system backdrop. Repaint the
+            // legacy non-client frame in its actual activation state.
+            // SAFETY: Default processing only repaints this thread's live HWND.
+            unsafe {
+                let active = GetActiveWindow() == hwnd;
+                DefWindowProcW(hwnd, WM_NCACTIVATE, usize::from(!active), 0);
+                DefWindowProcW(hwnd, WM_NCACTIVATE, usize::from(active), 0);
+            }
         }
     }
 }

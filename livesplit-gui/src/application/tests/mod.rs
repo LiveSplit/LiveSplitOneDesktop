@@ -13,6 +13,7 @@
 
 mod popup_acrylic;
 pub(crate) mod popup_focus_flow;
+mod title_bar;
 
 use crate::{
     ClickSettings, FrameRequest, PopupCommandQueue, Window, WindowLevel,

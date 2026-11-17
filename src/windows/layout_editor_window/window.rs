@@ -9,7 +9,8 @@ use crate::{
     window_commands::LayoutEditorWindowCommand,
     windows::{
         LAYOUT_EDITOR_WINDOW_KEY, WindowContent, WindowWidget,
-        layout_editor_window::LayoutEditorWindow, main_window_icon,
+        layout_editor_window::{LayoutEditorWindow, view::layout_editor_root},
+        main_window_icon,
     },
 };
 use livesplit_gui::{
@@ -105,6 +106,17 @@ impl livesplit_gui::WindowPresentation for LayoutEditorWindow {
             resolve(Label::Layout, self.language.get()),
             resolve(Label::Component, self.language.get()),
         ]);
+        // Reuse the selection, menu sources and settings slot. The rail, list,
+        // tabs and footer also have appearance-dependent styles of their own.
+        self.root.replace_preserving_focus(layout_editor_root(
+            self.action_buttons.clone(),
+            self.component_list.clone(),
+            self.settings_tab.clone(),
+            self.settings_panel.clone(),
+            self.language.clone(),
+            self.appearance.clone(),
+            &self.popups,
+        ));
         self.rebuild_root();
     }
 }

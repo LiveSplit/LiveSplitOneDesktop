@@ -1,8 +1,8 @@
 //! Message/confirmation body construction and typed button responses.
 //!
 //! The shared dialog shell owns native definitions, presentation and input routing.
-//! Callers supply localized text, live language and captured appearance; the body
-//! remains retained and responses carry only the owning dialog's continuation.
+//! Callers supply localized text and live appearance. The content retains its
+//! response mapping across theme changes.
 
 use crate::{
     localization::LanguageHandle,
@@ -22,7 +22,7 @@ use livesplit_gui::{
     dpi::LogicalSize,
     graphics::Color,
     icons::{CIRCLE_QUESTION_MARK_ICON, CIRCLE_X_ICON},
-    theme::Appearance,
+    theme::{Appearance, AppearanceHandle},
     widgets::{
         Align, Button, ButtonData, Column, DialogScaffold, Flexible, HorizontalAlign, Icon,
         IconStyle, Row, Spacer, TextBlock, TextBlockStyle, Update, VerticalAlign, Widget,
@@ -33,10 +33,9 @@ use std::borrow::Cow;
 pub type MessageDialogWindow = DialogWindow<MessageDialogContent>;
 
 pub struct MessageDialogContent {
-    title: String,
-    buttons: Vec<DialogButtonConfig>,
-    default_button: usize,
-    cancel_button: Option<usize>,
+    config: DialogWindowConfig,
+    language: LanguageHandle,
+    order: ButtonOrder,
 }
 
 // Logical client dimensions retain the message/question body's established bounds.
@@ -62,7 +61,7 @@ impl MessageDialogWindow {
         description: String,
         kind: MessageDialogKind,
         language: LanguageHandle,
-        appearance: Appearance,
+        appearance: AppearanceHandle,
     ) -> Self {
         Self::from_config(
             key,
@@ -86,7 +85,7 @@ impl MessageDialogWindow {
         owner: WindowKey,
         config: QuestionDialogConfig,
         language: LanguageHandle,
-        appearance: Appearance,
+        appearance: AppearanceHandle,
     ) -> Self {
         Self::from_config(
             key,
@@ -110,44 +109,9 @@ impl MessageDialogWindow {
         owner: WindowKey,
         config: DialogWindowConfig,
         language: LanguageHandle,
-        appearance: Appearance,
+        appearance: AppearanceHandle,
         order: ButtonOrder,
     ) -> Self {
-        let footer = order
-            .indices(
-                config.buttons.len(),
-                config.default_button,
-                config.cancel_button,
-            )
-            .fold(Row::new().spacing(BUTTON_SPACING), |row, index| {
-                row.push(Button::with_style(
-                    DialogButtonAction {
-                        index,
-                        label: config.buttons[index].label,
-                        language: language.clone(),
-                    },
-                    appearance.dialog_button_style(),
-                ))
-            });
-
-        let root = DialogScaffold::new(
-            Column::new().push(
-                Flexible::new(message_dialog_body(
-                    config.description,
-                    config.kind,
-                    appearance,
-                ))
-                .grow(1.0)
-                .shrink(1.0)
-                .min_height(0.0),
-            ),
-            Align::new(footer)
-                .horizontal(HorizontalAlign::End)
-                .vertical(VerticalAlign::Center),
-            appearance.dialog_scroll_style(),
-            appearance.dialog_footer_style(),
-        );
-
         Self::with_content(
             key,
             owner,
@@ -161,12 +125,11 @@ impl MessageDialogWindow {
                 activation: ActivationPolicy::Guarded,
             },
             MessageDialogContent {
-                title: config.title,
-                buttons: config.buttons,
-                default_button: config.default_button,
-                cancel_button: config.cancel_button,
+                config,
+                language,
+                order,
             },
-            root,
+            appearance,
         )
     }
 }
@@ -176,6 +139,7 @@ impl MessageDialogContent {
         MessageDialogCommand {
             dialog: key,
             next: self
+                .config
                 .buttons
                 .get(index)
                 .and_then(|button| button.command.clone()),
@@ -187,16 +151,56 @@ impl DialogContent for MessageDialogContent {
     type Action = DialogButtonAction;
     type Command = MessageDialogCommand;
 
+    fn build_root(&self, appearance: Appearance) -> DialogScaffold<DialogButtonAction> {
+        let config = &self.config;
+        let footer = self
+            .order
+            .indices(
+                config.buttons.len(),
+                config.default_button,
+                config.cancel_button,
+            )
+            .fold(Row::new().spacing(BUTTON_SPACING), |row, index| {
+                row.push(Button::with_style(
+                    DialogButtonAction {
+                        index,
+                        label: config.buttons[index].label,
+                        language: self.language.clone(),
+                    },
+                    appearance.dialog_button_style(),
+                ))
+            });
+
+        DialogScaffold::new(
+            Column::new().push(
+                Flexible::new(message_dialog_body(
+                    config.description.clone(),
+                    config.kind,
+                    appearance,
+                ))
+                .grow(1.0)
+                .shrink(1.0)
+                .min_height(0.0),
+            ),
+            Align::new(footer)
+                .horizontal(HorizontalAlign::End)
+                .vertical(VerticalAlign::Center),
+            appearance.dialog_scroll_style(),
+            appearance.dialog_footer_style(),
+        )
+    }
+
     fn title(&self) -> Cow<'_, str> {
-        Cow::Borrowed(&self.title)
+        Cow::Borrowed(&self.config.title)
     }
 
     fn default_command(&self, key: WindowKey) -> Option<MessageDialogCommand> {
-        Some(self.button_command(key, self.default_button))
+        Some(self.button_command(key, self.config.default_button))
     }
 
     fn cancel_command(&self, key: WindowKey) -> Option<MessageDialogCommand> {
-        self.cancel_button
+        self.config
+            .cancel_button
             .map(|index| self.button_command(key, index))
     }
 
@@ -346,7 +350,7 @@ mod tests {
                 cancel_button: Some(2),
             },
             LiveLanguage::new(lang).reader(),
-            appearance,
+            livesplit_gui::theme::LiveAppearance::new(appearance).reader(),
             order,
         )
     }

@@ -4,8 +4,8 @@
 //! live native theme and read-only language/appearance readers. Callbacks and child
 //! modules stay on the UI thread; editor mutations and background auto-splitter adoption
 //! happen in a fixed order.
-//! Outer shell appearance is captured at construction; preference refresh keeps
-//! those widgets mounted while updating their shared labels and inner content.
+//! The shell and its fields share one appearance. On a preference change the
+//! window updates their styles while keeping the active tab and editing models.
 
 use crate::{
     auto_splitter_catalog::{CatalogService, PreparationGate, PreparedAutoSplitter},
@@ -80,11 +80,8 @@ mod style;
 mod util;
 mod variables;
 
-/// The run editor's UI inputs retain different observation boundaries: actionable
-/// labels follow the live language, while persistent shell chrome captures its colors.
-/// Metadata models capture appearance at construction and rebuilt cards sample it
-/// at their existing view reconstruction points.
-/// Neither input grants preference mutation or retains the application itself.
+/// The editor reads its own application's language and appearance when
+/// constructing or restyling its controls. Neither reader retains the application.
 pub struct SplitsEditorWindowUiInputs {
     pub clipboard: RichClipboard,
     pub language: LanguageHandle,
@@ -119,7 +116,7 @@ const AUTO_SPLITTER_SETTINGS_POLL_INTERVAL: Duration = Duration::from_millis(100
 const AUTO_SPLITTER_PATH_EDIT_DEBOUNCE: Duration = Duration::from_millis(350);
 
 impl SplitsEditorWindow {
-    /// Open with live language and captured shell appearance. Reader clones in
+    /// Open with the application's live language and appearance. Reader clones in
     /// persistent controls cannot retain or mutate the application itself.
     pub fn new(
         run: Run,

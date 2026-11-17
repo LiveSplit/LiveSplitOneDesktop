@@ -210,7 +210,7 @@ fn system_width_updates_fields_on_inactive_editor_tabs() {
 
     for width in [CaretWidth::new(8).unwrap(), CaretWidth::DEFAULT] {
         appearance.set(Appearance::Dark.with_caret_width(width));
-        editor.refresh_input_caret_width();
+        editor.refresh_input_styles();
         assert_width(&editor.metadata.game_name, width);
         assert_width(&editor.metadata.category_name, width);
         assert_width(&editor.metadata.offset, width);

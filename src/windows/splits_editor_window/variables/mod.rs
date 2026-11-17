@@ -5,7 +5,7 @@
 //! keep shared input handles and fonts on the UI thread; authored text stays exact.
 //! Models and table chrome capture colors at construction; remove icons observe
 //! the same owner during drawing without replacing controls or requesting frames.
-//! System caret width refreshes retained inputs in place, even on inactive tabs.
+//! Appearance changes restyle retained inputs in place, even on inactive tabs.
 
 mod command;
 pub use command::VariablesCommand;
@@ -93,7 +93,7 @@ pub fn build_variables_editor_content(
 ) -> Card<SplitsEditorAction> {
     let lang = language.get();
     // The view is a snapshot; only its remove controls keep the live reader.
-    // Shared value-input handles deliberately keep the chrome they were created with.
+    // The editor updates shared input styles at the same preference boundary.
     let captured = appearance.get();
     // The retained site slot supplies its own trailing gap only while populated.
     // An empty slot must not reserve spacing above the custom-variable controls.

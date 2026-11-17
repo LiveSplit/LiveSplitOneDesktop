@@ -22,7 +22,7 @@ use crate::{
                 CleaningMenuAction, ComparisonHeaderMenuAction, ComparisonsCommand,
                 ComparisonsEditor, ComparisonsMenuAction, comparison_name_prompt_config,
             },
-            layout::{SPLITS_EDITOR_MIN_HEIGHT, SPLITS_EDITOR_MIN_WIDTH},
+            layout::{SPLITS_EDITOR_MIN_HEIGHT, SPLITS_EDITOR_MIN_WIDTH, splits_editor_root},
             metadata::GameIconMenuAction,
             segments::{EditorRowTarget, SegmentCommand, SegmentIconMenuAction},
             variables::{VariablesCommand, custom_variable_prompt_config},
@@ -749,7 +749,18 @@ impl livesplit_gui::WindowPresentation for SplitsEditorWindow {
     }
 
     fn theme_changed(&mut self) {
-        self.refresh_input_caret_width();
+        // Rebuild the shell around the same slots and tab/confirmation
+        // handles. The controller and pending edits outlive this paint change.
+        self.shell.root.replace_preserving_focus(splits_editor_root(
+            self.shell.action_panel.clone(),
+            self.shell.editor_panel.clone(),
+            self.shell.metadata_panel.clone(),
+            self.shell.timing_tabs.clone(),
+            self.auto_splitter.catalog.confirm_enabled.clone(),
+            &self.language,
+            self.appearance.get(),
+        ));
+        self.refresh_input_styles();
         self.refresh_speedrun_com();
         self.auto_splitter.catalog.local_controls_initialized = false;
         self.auto_splitter.catalog.actions_state = None;

@@ -12,7 +12,7 @@ use crate::{
         WindowWidget,
         splits_editor_window::{
             action::{SplitsEditorAction, SplitsEditorCommand},
-            controller::tests::window_with_appearance,
+            controller::tests::{window_with_appearance, window_with_appearance_reader},
             layout::splits_editor_root,
         },
     },
@@ -327,11 +327,11 @@ fn shell_uses_captured_body_footer_and_button_styles_without_changing_geometry_o
 }
 
 #[test]
-fn editor_retains_shell_paint_footer_focus_and_draft_history_across_preference_refresh() {
+fn editor_repaints_the_whole_window_while_retaining_focus_and_draft_history() {
     let fonts = FontContext::new(FontMgr::new());
     let language = LiveLanguage::new(Lang::Japanese);
     let mut appearance = LiveAppearance::new(Appearance::Dark);
-    let mut editor = window_with_appearance(&language, appearance.get());
+    let mut editor = window_with_appearance_reader(&language, appearance.reader());
     let independent_pixels = paint(&mut editor.shell.root, &fonts);
     assert_background(&independent_pixels, Appearance::Dark);
     let (initial, paths) = tree(&editor.shell.root).into_parts();
@@ -350,9 +350,9 @@ fn editor_retains_shell_paint_footer_focus_and_draft_history_across_preference_r
     });
     let captured = paint(&mut editor.shell.root, &fonts);
     appearance.set(Appearance::Light);
-    assert!(paint(&mut editor.shell.root, &fonts) == captured);
     editor.theme_changed();
-    assert!(paint(&mut editor.shell.root, &fonts) == captured);
+    let refreshed = paint(&mut editor.shell.root, &fonts);
+    assert_background(&refreshed, Appearance::Light);
     let (current, current_paths) = tree(&editor.shell.root).into_parts();
     assert_eq!(current.focus, cancel);
     assert_eq!(current_paths[&cancel], paths[&cancel]);
@@ -375,12 +375,18 @@ fn editor_retains_shell_paint_footer_focus_and_draft_history_across_preference_r
         }
     });
     let mut fresh = window_with_appearance(&language, appearance.get());
-    let light = paint(&mut fresh.shell.root, &fonts);
-    assert_background(&light, Appearance::Light);
-    assert!(light != independent_pixels);
+    fresh.metadata.game_name.with_field_mut(|field| {
+        field.input.select_all();
+        field.input.insert_text(DRAFT);
+    });
+    paint(&mut fresh.shell.root, &fonts);
+    fresh
+        .shell
+        .root
+        .handle_accessibility_action(&paths[&cancel], &request(Action::Focus, cancel));
+    assert!(paint(&mut fresh.shell.root, &fonts) == refreshed);
     appearance.set(Appearance::Dark);
-    fresh.theme_changed();
-    assert!(paint(&mut fresh.shell.root, &fonts) == light);
+    editor.theme_changed();
     drop(appearance);
     assert!(paint(&mut editor.shell.root, &fonts) == captured);
     let update = editor

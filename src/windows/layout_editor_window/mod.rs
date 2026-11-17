@@ -3,9 +3,8 @@
 //! live in child modules; SharedLayout owns preview/commit/discard storage. Callers
 //! supply live language, keep handles on the UI thread and retain the shared timer
 //! used for comparison/custom-variable options while the layout editor is open.
-//! The outer tree captures styles from the supplied appearance reader, while its
-//! icons read live colors. The same reader reaches rebuilt settings rows;
-//! refreshing settings retains the outer tree and its focus.
+//! Shell controls and settings rows use the same appearance reader. Preference
+//! changes refresh both, while ordinary settings edits retain the shell.
 
 use crate::{
     localization::{Label, LanguageHandle, resolve},

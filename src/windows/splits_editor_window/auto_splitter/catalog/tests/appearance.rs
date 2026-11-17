@@ -523,10 +523,7 @@ fn catalog_local_open_keeps_focus_and_draft_across_preference_replacement() {
             .with_field_mut(|field| {
                 assert_eq!(
                     field.data.style.colors.fill,
-                    Appearance::Dark
-                        .text_input_style(FONT_SIZE_CONTROL)
-                        .colors
-                        .fill
+                    appearance.text_input_style(FONT_SIZE_CONTROL).colors.fill
                 );
 
                 // The model's undo history belongs to the portable editing engine; macOS

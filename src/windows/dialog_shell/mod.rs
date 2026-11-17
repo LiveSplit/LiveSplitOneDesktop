@@ -16,6 +16,7 @@ use livesplit_gui::{
     graphics::{Canvas, Rect},
     input::{CursorIcon, ElementState, Key, ModifiersState, NamedKey},
     text_input::EditCommand,
+    theme::{Appearance, AppearanceHandle},
     widgets::{DialogScaffold, Event, RenderState, Update, Widget},
 };
 use std::{
@@ -35,6 +36,10 @@ mod tests;
 pub trait DialogContent {
     type Action: 'static;
     type Command;
+
+    /// Compose the body and footer for the supplied palette. Reuse the
+    /// content's editing handles so changing colors preserves pending input.
+    fn build_root(&self, appearance: Appearance) -> DialogScaffold<Self::Action>;
 
     fn title(&self) -> Cow<'_, str>;
 
@@ -89,6 +94,8 @@ pub struct DialogWindow<C: DialogContent> {
     owner: WindowKey,
     geometry: DialogGeometry,
     content: C,
+    appearance: AppearanceHandle,
+    painted_appearance: Appearance,
     root: DialogScaffold<C::Action>,
     // None means the first native focus has already been handled. Later focus
     // notifications must not restart traversal or steal the user's input focus.
@@ -104,13 +111,17 @@ impl<C: DialogContent> DialogWindow<C> {
         geometry: DialogGeometry,
         interaction: DialogInteraction,
         content: C,
-        root: DialogScaffold<C::Action>,
+        appearance: AppearanceHandle,
     ) -> Self {
+        let painted_appearance = appearance.get();
+        let root = content.build_root(painted_appearance);
         Self {
             key,
             owner,
             geometry,
             content,
+            appearance,
+            painted_appearance,
             root,
             initial_focus: Some(interaction.focus),
             activation: match interaction.activation {
@@ -272,6 +283,17 @@ impl<C: DialogContent> WindowContent for DialogWindow<C> {
 }
 
 impl<C: DialogContent> livesplit_gui::WindowPresentation for DialogWindow<C> {
+    fn theme_changed(&mut self) {
+        let appearance = self.appearance.get();
+        if appearance != self.painted_appearance {
+            // Build before replacing so a mounted prompt field keeps its
+            // editing controller. Guard timing and pending responses live here.
+            self.root
+                .replace_preserving_focus(self.content.build_root(appearance));
+            self.painted_appearance = appearance;
+        }
+    }
+
     fn frame_request(&self) -> FrameRequest {
         self.root.frame_request()
     }

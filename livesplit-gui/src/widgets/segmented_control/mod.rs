@@ -12,7 +12,8 @@
 
 pub use crate::style_model::{SegmentedControlColors, SegmentedControlStyle};
 use crate::{
-    FontContext, GuiResult,
+    AccessibilityBuilder, FontContext, GuiResult,
+    accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::{draw_round_rect_stroke, draw_vertical_gradient_rect, inset_rect},
     graphics::{Canvas, Color, Paint, Point, RRect, Rect, paint, text::LayoutFonts},
     input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
@@ -21,6 +22,7 @@ use crate::{
         text::{build_ellipsized_line, measure_text},
     },
 };
+use accesskit::{Action, ActionRequest, Node, NodeId, Role};
 use std::{cell::RefCell, rc::Rc};
 
 #[derive(Clone)]
@@ -392,6 +394,58 @@ impl<Message> Widget<Message> for SegmentedControl {
                 };
 
                 Update::redraw_if(changed)
+            }
+            _ => Update::none(),
+        }
+    }
+
+    fn append_accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        path: &mut Vec<usize>,
+        nodes: &mut Vec<NodeId>,
+    ) {
+        if !is_accessible_rect(self.rect) {
+            return;
+        }
+
+        let state = self.handle.0.borrow();
+        let mut group = Node::new(Role::TabList);
+        group.set_bounds(rect_to_accesskit(self.rect));
+        nodes.push(builder.push_choices(
+            path,
+            group,
+            Role::Tab,
+            state.items.iter().enumerate().map(|(index, label)| {
+                (label.as_str(), self.segment_rect(index, state.items.len()))
+            }),
+            (!state.items.is_empty()).then_some(state.selected),
+            self.focused,
+        ));
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> Update<Message> {
+        if path.is_empty() && request.action == Action::Focus {
+            return Update::redraw_if(<Self as Widget<Message>>::focus_first(self));
+        }
+        let &[index] = path else {
+            return Update::none();
+        };
+        if index >= self.handle.0.borrow().items.len() {
+            return Update::none();
+        }
+
+        match request.action {
+            // Keyboard focus follows the selected tab. Its logical path also
+            // identifies the same tab when the editor rebuilds its chrome.
+            Action::Focus | Action::Click => {
+                let selected = self.handle.set_selected(index);
+                let focused = <Self as Widget<Message>>::focus_first(self);
+                Update::redraw_if(selected || focused)
             }
             _ => Update::none(),
         }

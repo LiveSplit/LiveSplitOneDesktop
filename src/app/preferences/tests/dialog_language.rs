@@ -246,7 +246,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
 
     let mut about = AboutWindow::new(
         app.ui_state.language.reader(),
-        app.ui_state.appearance.get(),
+        app.ui_state.appearance.reader(),
     );
 
     about.handle_event(Event::Focused(true));

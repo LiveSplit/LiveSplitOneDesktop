@@ -71,7 +71,7 @@ fn variable_models_capture_on_creation_and_replacement_while_refresh_retains_dra
     owner.set(Appearance::Light);
     editor.shell.active_tab = SplitsEditorTab::Variables;
     editor.theme_changed();
-    assert_models(&editor, Appearance::Dark);
+    assert_models(&editor, Appearance::Light);
     assert_eq!(editor.variables.variable_rows[0].name, NAME);
     editor.variables.variable_rows[0]
         .value
@@ -90,14 +90,14 @@ fn variable_models_capture_on_creation_and_replacement_while_refresh_retains_dra
     assert_eq!(retained.text(), DRAFT);
 
     // A value-only editor update takes the existing reuse branch: both handles
-    // still address one model, whose captured palette must not be refreshed.
+    // still address one model, with the palette from the last appearance refresh.
     editor.editor.set_custom_variable(NAME, "core.updated");
     let state = editor.editor_state();
     editor
         .variables
         .sync_variable_inputs_from_editor(&state, editor.appearance.get());
     assert_eq!(retained.text(), "core.updated");
-    assert_models(&editor, Appearance::Dark);
+    assert_models(&editor, Appearance::Light);
 
     // Replacing a name with the same row count exercises the name/order guard;
     // subsequently adding a row exercises the separate count guard.
@@ -126,7 +126,7 @@ fn variable_models_capture_on_creation_and_replacement_while_refresh_retains_dra
 
     other.set(Appearance::Dark);
     independent.theme_changed();
-    assert_models(&independent, Appearance::Light);
+    assert_models(&independent, Appearance::Dark);
     drop(owner);
     editor.editor.add_custom_variable("retained.owner");
     let state = editor.editor_state();
@@ -262,7 +262,7 @@ fn both_editor_tab_frames_capture_owner_on_rebuild_without_changing_content_geom
         assert_frame(&light, Appearance::Light);
         assert!(light != dark);
         assert_eq!(geometry(&tree(&view).into_parts().0), geometry(&initial.0));
-        assert_models(&editor, Appearance::Dark);
+        assert_models(&editor, Appearance::Light);
         owner.set(Appearance::Dark);
         editor.theme_changed();
         assert!(paint(&mut view, &fonts) == dark);

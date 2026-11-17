@@ -50,6 +50,36 @@ fn window_with_appearance(
 }
 
 #[test]
+fn component_list_focus_survives_restyling() {
+    let fonts = FontContext::new(FontMgr::new());
+    let language = LiveLanguage::new(Lang::English);
+    let mut editor = window(&language, &fonts);
+    let tree = |editor: &mut LayoutEditorWindow| {
+        editor
+            .accessibility_tree("fixture", &fonts, 500.0, 700.0)
+            .unwrap()
+            .into_parts()
+    };
+    let (before, paths) = tree(&mut editor);
+    let (id, _) = before
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == Role::ListBoxOption && node.is_selected() == Some(true))
+        .unwrap();
+    editor.handle_accessibility_action(
+        &paths[id],
+        &ActionRequest {
+            action: Action::Focus,
+            target_tree: TreeId::ROOT,
+            target_node: *id,
+            data: None,
+        },
+    );
+    editor.theme_changed();
+    assert_eq!(tree(&mut editor).0.focus, *id);
+}
+
+#[test]
 fn tab_colors_capture_the_owner_and_retain_keyboard_selection_and_focus() {
     use crate::windows::editor_common::tests::{assert_tab_paint, focus_tabs};
     use livesplit_gui::{theme::LiveAppearance, widgets::Update};

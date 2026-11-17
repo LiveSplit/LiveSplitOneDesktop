@@ -534,7 +534,8 @@ fn auto_splitter_text_models_capture_owner_styles_with_original_compact_paint() 
 }
 
 #[test]
-fn auto_splitter_text_models_keep_capture_and_history_through_editor_refresh_and_value_sync() {
+fn auto_splitter_text_models_refresh_colors_and_keep_history_through_editor_refresh_and_value_sync()
+{
     let language = LiveLanguage::new(Lang::Japanese);
 
     for captured in [Appearance::Dark, Appearance::Light] {
@@ -583,7 +584,7 @@ fn auto_splitter_text_models_keep_capture_and_history_through_editor_refresh_and
             }
 
             for (current, retained) in text_models(&editor).iter().zip(&models) {
-                assert_compact_style(current, captured);
+                assert_compact_style(current, appearance);
                 retained.with_field_mut(|field| {
                     assert_eq!(field.input.text(), "é🔒中");
                     field.input.set_selection(2, 6);
@@ -592,9 +593,7 @@ fn auto_splitter_text_models_keep_capture_and_history_through_editor_refresh_and
             }
 
             assert_compact_style(&independent.auto_splitter.auto_splitter_path, captured);
-            // New models take the newly supplied palette while retained models
-            // keep their old snapshot. Runtime binding reuse follows that same
-            // constructor boundary, without restyling in-place synchronization.
+            // A retained model now has the same palette as a fresh binding.
             let fresh = auto_splitter_compact_text_input_handle("", String::new(), owner.get());
             assert_compact_style(&fresh, appearance);
         }
@@ -602,13 +601,13 @@ fn auto_splitter_text_models_keep_capture_and_history_through_editor_refresh_and
         for model in &models {
             sync_text_input(model, "runtime.value");
             assert_eq!(model.text(), "runtime.value");
-            assert_compact_style(model, captured);
+            assert_compact_style(model, Appearance::Light);
         }
 
         drop(owner);
 
         for model in text_models(&editor) {
-            assert_compact_style(&model, captured);
+            assert_compact_style(&model, Appearance::Light);
         }
     }
 }

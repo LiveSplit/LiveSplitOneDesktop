@@ -136,7 +136,7 @@ pub fn paint(
 }
 
 #[test]
-fn dialogs_capture_their_applications_appearance_and_keep_existing_trees_across_restore() {
+fn open_dialogs_match_their_applications_preview_and_restore() {
     let fonts = FontContext::new(FontMgr::new());
 
     for dialog in [
@@ -154,20 +154,12 @@ fn dialogs_capture_their_applications_appearance_and_keep_existing_trees_across_
         let independent = open(&mut other, dialog);
         window(&mut first, old).dispatch_event(Event::Focused(true));
         let captured = paint(window(&mut first, old), &fonts, Appearance::Dark);
+        window(&mut other, independent).dispatch_event(Event::Focused(true));
         let light = paint(window(&mut other, independent), &fonts, Appearance::Light);
         assert_ne!(captured, light);
 
-        first
-            .ui_state
-            .set_preferences(Some(Lang::English), ThemePreference::Light);
-        // Production refresh calls this hook. These dialogs deliberately keep
-        // their construction styles, including prompt input state and cached art.
-        window(&mut first, old).theme_changed();
-
-        assert_eq!(
-            paint(window(&mut first, old), &fonts, Appearance::Dark),
-            captured
-        );
+        first.preview_ui_preferences(Some(Lang::English), ThemePreference::Light);
+        assert!(paint(window(&mut first, old), &fonts, Appearance::Light) == light);
 
         let fresh = open(&mut first, dialog);
 
@@ -175,8 +167,7 @@ fn dialogs_capture_their_applications_appearance_and_keep_existing_trees_across_
             paint(window(&mut first, fresh), &fonts, Appearance::Light);
         }
 
-        first.ui_state.restore_from_config(&Config::default());
-        window(&mut first, old).theme_changed();
+        first.restore_ui_preferences_from_config();
 
         assert_eq!(
             paint(window(&mut first, old), &fonts, Appearance::Dark),
@@ -184,8 +175,7 @@ fn dialogs_capture_their_applications_appearance_and_keep_existing_trees_across_
         );
 
         if fresh != old {
-            window(&mut first, fresh).theme_changed();
-            paint(window(&mut first, fresh), &fonts, Appearance::Light);
+            paint(window(&mut first, fresh), &fonts, Appearance::Dark);
             let restored = open(&mut first, dialog);
             paint(window(&mut first, restored), &fonts, Appearance::Dark);
         }

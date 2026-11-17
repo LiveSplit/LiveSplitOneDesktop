@@ -34,6 +34,10 @@ pub struct TextPromptContent {
     title: String,
     submit: TextPromptSubmit,
     input: TextInputHandle<TextPromptFieldChrome>,
+    description: String,
+    confirm_label: String,
+    language: LanguageHandle,
+    popups: livesplit_gui::PopupCommandProducer,
 }
 
 // Logical client bounds give the prompt's input and footer their intended size.
@@ -51,27 +55,15 @@ impl TextPromptDialogWindow {
         appearance: AppearanceHandle,
         popups: &livesplit_gui::PopupCommandProducer,
     ) -> Self {
-        let mut style = appearance.get().text_input_style(FONT_SIZE_TEXT_BOX);
-        style.content = content(&config.submit);
-
         let input = TextInputHandle::new(
             TextPromptFieldChrome {
                 label: config.label,
                 placeholder: config.placeholder,
-                style,
+                content: content(&config.submit),
                 appearance: appearance.clone(),
             },
             config.default_value,
             false,
-        );
-
-        let root = text_prompt_dialog_root(
-            config.description,
-            config.confirm_label,
-            input.clone(),
-            language,
-            appearance.get(),
-            popups,
         );
 
         Self::with_content(
@@ -86,8 +78,12 @@ impl TextPromptDialogWindow {
                 title: config.title,
                 submit: config.submit,
                 input,
+                description: config.description,
+                confirm_label: config.confirm_label,
+                language,
+                popups: popups.clone(),
             },
-            root,
+            appearance,
         )
     }
 }
@@ -105,6 +101,17 @@ impl TextPromptContent {
 impl DialogContent for TextPromptContent {
     type Action = TextPromptDialogAction;
     type Command = TextPromptCommand;
+
+    fn build_root(&self, appearance: Appearance) -> DialogScaffold<TextPromptDialogAction> {
+        text_prompt_dialog_root(
+            self.description.clone(),
+            self.confirm_label.clone(),
+            self.input.clone(),
+            self.language.clone(),
+            appearance,
+            &self.popups,
+        )
+    }
 
     fn title(&self) -> Cow<'_, str> {
         Cow::Borrowed(&self.title)
@@ -149,9 +156,9 @@ fn content(submit: &TextPromptSubmit) -> TextInputContent {
 struct TextPromptFieldChrome {
     label: String,
     placeholder: String,
-    style: TextInputStyle,
-    // Only derived paint data is shared. The retained prompt tree never needs
-    // rebuilding just to follow a system metric, so composition stays intact.
+    content: TextInputContent,
+    // The model retains the kind of input while its colors and system caret
+    // width follow the owning dialog on each style query.
     appearance: AppearanceHandle,
 }
 
@@ -165,8 +172,8 @@ impl TextInputChrome for TextPromptFieldChrome {
     }
 
     fn style(&self, _input: &TextInputModel) -> TextInputStyle {
-        let mut style = self.style.clone();
-        style.caret_width = self.appearance.get().caret_width().logical_pixels();
+        let mut style = self.appearance.get().text_input_style(FONT_SIZE_TEXT_BOX);
+        style.content = self.content;
         style
     }
 }
@@ -200,7 +207,7 @@ fn text_prompt_dialog_root(
         Column::new()
             .spacing(12.0)
             .push(TextBlock::new(description, appearance.muted_text_style()))
-            .push(TextInput::new(input, popups))
+            .push(TextInput::retained(input, popups))
             .push(Flexible::new(Spacer::new(0.0)).grow(1.0).min_height(0.0)),
         Align::new(confirmation_row(
             Button::with_style(

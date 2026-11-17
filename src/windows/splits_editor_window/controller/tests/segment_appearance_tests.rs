@@ -543,7 +543,7 @@ fn segment_and_group_refresh_preserves_drafts_validation_pending_values_and_hist
         }
 
         editor.theme_changed();
-        assert_bases(&editor, Appearance::Dark);
+        assert_bases(&editor, appearance);
         assert_eq!(editor.segments.segment_rows[0].name.text(), DRAFT);
         assert_eq!(editor.segments.group_names[0].text(), DRAFT);
         assert_eq!(editor.editor.run().segment(0).name(), "Start");

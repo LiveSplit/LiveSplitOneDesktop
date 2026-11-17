@@ -80,7 +80,7 @@ fn add_dialog(app: &mut LiveSplitOne) -> WindowKey {
         String::new(),
         MessageDialogKind::Info,
         app.ui_state.language.reader(),
-        app.ui_state.appearance.get(),
+        app.ui_state.appearance.reader(),
     );
 
     app.dialogs.insert(key, Box::new(dialog));

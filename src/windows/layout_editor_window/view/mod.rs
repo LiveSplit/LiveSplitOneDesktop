@@ -151,8 +151,8 @@ pub fn layout_editor_root(
     appearance: AppearanceHandle,
     popups: &livesplit_gui::PopupCommandProducer,
 ) -> Column<LayoutEditorAction> {
-    // The persistent controls capture one choice together. Only their decorative
-    // icons keep readers; publishing colors must not replace the focused tree.
+    // Build the shell from the same appearance as its controls. The caller
+    // retains the selection and restores focus when replacing this tree.
     let captured = appearance.get();
     editor_shell(
         action_rail_and_settings(

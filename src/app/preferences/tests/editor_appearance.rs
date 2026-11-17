@@ -19,7 +19,7 @@ use crate::{
 use livesplit_core::{Run, Segment, Timer};
 use livesplit_gui::{
     FontContext, PopupCommandQueue, WindowPresentation,
-    accesskit::{Action, ActionRequest, Rect, Role, TreeId},
+    accesskit::{Action, ActionRequest, Role, TreeId},
     dpi::LogicalSize,
     graphics::text::FontMgr,
     theme::{Appearance, AppearanceHandle, LiveAppearance},
@@ -183,7 +183,7 @@ fn layout_editor_with_reader(
 }
 
 #[test]
-fn layout_shell_keeps_its_construction_styles_and_focus_when_settings_refresh() {
+fn layout_editor_with_an_independent_palette_keeps_its_colors_and_focus() {
     let fonts = FontContext::new(FontMgr::new());
     let mut first = application(Config::default());
     let mut other = application(Config::default());
@@ -259,7 +259,7 @@ fn layout_shell_keeps_its_construction_styles_and_focus_when_settings_refresh() 
 }
 
 #[test]
-fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearance() {
+fn layout_editor_refresh_matches_a_fresh_editor_and_preserves_focus() {
     let fonts = FontContext::new(FontMgr::new());
     let mut app = application(Config::default());
     let mut other = application(Config::default());
@@ -322,6 +322,7 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
 
     editor.handle_accessibility_action(&paths[&cancel], &request(Action::Focus));
     let captured = paint(&mut editor, &fonts, Appearance::Dark);
+    independent.handle_accessibility_action(&paths[&cancel], &request(Action::Focus));
     let independent_pixels = paint(&mut independent, &fonts, Appearance::Light);
     app.ui_state
         .set_preferences(Some(Lang::English), ThemePreference::Light);
@@ -364,7 +365,7 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
     }
 
     // The retained shell routes through scroll content, its right column, the
-    // tabbed panel and finally the settings slot. Only that slot is rebuilt.
+    // tabbed panel and finally the settings slot. Their paths survive a refresh.
     const SETTINGS_PATH: &[usize] = &[0, 1, 1, 1];
     let settings_bounds: Vec<_> = tree
         .nodes
@@ -382,63 +383,10 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
         "the real tree exposes its settings children"
     );
 
-    // The first row's dropdown fills its cell, so the union reaches the table's
-    // inset edges. Include the cell padding for stripes/border, and clip
-    // at the retained footer rather than letting offscreen rows mask its pixels.
-    let table_style = Appearance::Dark.table_style();
-    let mut settings_area = settings_bounds
-        .iter()
-        .map(|(_, bounds)| *bounds)
-        .reduce(|area, bounds| {
-            Rect::new(
-                area.x0.min(bounds.x0),
-                area.y0.min(bounds.y0),
-                area.x1.max(bounds.x1),
-                area.y1.max(bounds.y1),
-            )
-        })
-        .expect("the settings children have bounds");
-    settings_area.x0 -= f64::from(table_style.left_cell_padding.left);
-    settings_area.x1 += f64::from(table_style.right_cell_padding.right);
-    settings_area.y0 -= f64::from(table_style.left_cell_padding.top);
-    settings_area.y1 += f64::from(table_style.left_cell_padding.bottom);
-    let footer_top = tree
-        .nodes
-        .iter()
-        .find(|(id, _)| *id == cancel)
-        .and_then(|(_, node)| node.bounds())
-        .expect("Cancel has bounds")
-        .y0
-        - f64::from(Appearance::Dark.dialog_footer_style().padding.top);
-    settings_area.y1 = settings_area.y1.min(footer_top);
     editor.theme_changed();
-    let refreshed = paint(&mut editor, &fonts, Appearance::Dark);
-
-    assert!(
-        refreshed != preview,
-        "rebuilt settings capture the latest appearance"
-    );
-
-    for (index, (old, new)) in preview
-        .as_chunks::<PIXEL_BYTES>()
-        .0
-        .iter()
-        .zip(refreshed.as_chunks::<PIXEL_BYTES>().0)
-        .enumerate()
-    {
-        if old != new {
-            let x = (index % WIDTH as usize) as f64;
-            let y = (index / WIDTH as usize) as f64;
-
-            assert!(
-                x >= settings_area.x0
-                    && x < settings_area.x1
-                    && y >= settings_area.y0
-                    && y < settings_area.y1,
-                "refresh must retain all paint outside settings at ({x}, {y})"
-            );
-        }
-    }
+    // Compare the entire first frame, including the rail, list, tabs and
+    // footer, against a fresh editor with the same selection and focus.
+    assert!(paint(&mut editor, &fonts, Appearance::Light) == independent_pixels);
 
     let (current, current_paths) = editor
         .accessibility_tree("fixture", &fonts, WIDTH as f32, HEIGHT as f32)
@@ -465,9 +413,8 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
         Some(LayoutEditorWindowCommand::Close { apply: false })
     ));
     app.ui_state.restore_from_config(&Config::default());
-    // Publication updates only live icons; the normal refresh callback captures
-    // restored row styles while preserving the outer controls and footer focus.
-    assert!(paint(&mut editor, &fonts, Appearance::Dark) != captured);
+    // The normal refresh restores both shell and row styles and footer focus.
+    assert!(paint(&mut editor, &fonts, Appearance::Light) != captured);
     editor.theme_changed();
     assert_eq!(paint(&mut editor, &fonts, Appearance::Dark), captured);
 

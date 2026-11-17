@@ -6,7 +6,8 @@
 
 pub use crate::style_model::{SelectableListColors, SelectableListStyle};
 use crate::{
-    FontContext, GuiResult,
+    AccessibilityBuilder, FontContext, GuiResult,
+    accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::{draw_control_outline, draw_rect_stroke, draw_vertical_gradient_rect},
     graphics::{Canvas, Color, Paint, Point, Rect, paint},
     input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
@@ -16,6 +17,7 @@ use crate::{
         text::{build_paragraph, measure_text},
     },
 };
+use accesskit::{Action, ActionRequest, Node, NodeId, Role};
 use std::{cell::RefCell, rc::Rc};
 
 const DRAG_START_DISTANCE_SQUARED: f32 = 16.0;
@@ -421,6 +423,61 @@ impl<Message> Widget<Message> for SelectableList<Message> {
                 };
 
                 Update::redraw_if(self.handle.set_selected(next))
+            }
+            _ => Update::none(),
+        }
+    }
+
+    fn append_accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        path: &mut Vec<usize>,
+        nodes: &mut Vec<NodeId>,
+    ) {
+        if !is_accessible_rect(self.rect) {
+            return;
+        }
+
+        let state = self.handle.0.borrow();
+        let mut group = Node::new(Role::ListBox);
+        group.set_bounds(rect_to_accesskit(self.rect));
+        nodes.push(
+            builder.push_choices(
+                path,
+                group,
+                Role::ListBoxOption,
+                state
+                    .items
+                    .iter()
+                    .enumerate()
+                    .map(|(index, item)| (item.label.as_str(), self.row_rect(index))),
+                state.selected,
+                self.focused,
+            ),
+        );
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> Update<Message> {
+        if path.is_empty() && request.action == Action::Focus {
+            return Update::redraw_if(self.focus_first());
+        }
+
+        let &[index] = path else {
+            return Update::none();
+        };
+        if index >= self.handle.0.borrow().items.len() {
+            return Update::none();
+        }
+
+        match request.action {
+            Action::Focus | Action::Click => {
+                let selected = self.handle.set_selected(Some(index));
+                let focused = self.focus_first();
+                Update::redraw_if(selected || focused)
             }
             _ => Update::none(),
         }

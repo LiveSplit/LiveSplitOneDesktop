@@ -15,7 +15,7 @@ use crate::{
     text_input::{EditCommand, KillBuffer, ScrollTarget},
     widgets::Measure,
 };
-use accesskit::{ActionRequest, NodeId};
+use accesskit::{Action, ActionRequest, NodeId, TreeId};
 use std::time::Instant;
 
 // Widget updates carry the shared request unchanged. Its public widget path is
@@ -295,6 +295,36 @@ pub trait Widget<Message = ()> {
         _request: &ActionRequest,
     ) -> Update<Message> {
         Update::none()
+    }
+
+    /// Replace a widget tree with a restyled tree of the same structure. A
+    /// retained editing view already carries its own focus and composition.
+    /// For controls whose focus lives in the widget, reuse the same logical
+    /// action path. Walking the old tree is only necessary at replacement.
+    fn replace_preserving_focus(&mut self, mut next: Self)
+    where
+        Self: Sized,
+    {
+        if !next.has_focus() && self.has_focus() {
+            let mut builder = AccessibilityBuilder::new("", Rect::new_empty());
+            let mut nodes = Vec::new();
+            self.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
+            let (tree, paths) = builder.finish(nodes).into_parts();
+
+            if let Some(path) = paths.get(&tree.focus) {
+                let _ = next.handle_accessibility_action(
+                    path,
+                    &ActionRequest {
+                        action: Action::Focus,
+                        target_tree: TreeId::ROOT,
+                        target_node: tree.focus,
+                        data: None,
+                    },
+                );
+            }
+        }
+
+        *self = next;
     }
 
     fn has_focus(&self) -> bool {

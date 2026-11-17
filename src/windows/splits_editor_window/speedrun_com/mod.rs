@@ -25,8 +25,8 @@ use livesplit_core::{Lang, RunEditor, run::RunMetadata};
 use livesplit_gui::{
     theme::Appearance,
     widgets::{
-        Align, Column, Dropdown, DropdownHandle, DropdownStyle, Table, TextBlock, Toggle,
-        ToggleHandle, Tooltip, Update, VerticalAlign,
+        Align, Column, Dropdown, DropdownHandle, Table, TextBlock, Toggle, ToggleHandle, Tooltip,
+        Update, VerticalAlign,
     },
 };
 
@@ -42,7 +42,6 @@ struct Field {
     tooltip: Label,
     label: String,
     handle: DropdownHandle,
-    style: DropdownStyle,
     // Chrome refreshes must preserve a pending selection. Only a changed
     // domain value overrides it; imported labels remain exact.
     stored_value: String,
@@ -71,7 +70,6 @@ impl Fields {
         category: &str,
         metadata: &RunMetadata,
         lang: Lang,
-        appearance: Appearance,
     ) -> bool {
         let Some(info) = info else {
             let changed = !self.rows.is_empty() || self.emulator.is_some();
@@ -175,7 +173,6 @@ impl Fields {
                     tooltip,
                     stored_value: value.to_owned(),
                     handle: DropdownHandle::new(choices, selected),
-                    style: appearance.dropdown_style(),
                 }
             };
 
@@ -263,8 +260,13 @@ impl Fields {
                     appearance.tooltip_style(),
                     popups,
                 ),
-                Dropdown::new_with_style(field.handle.clone(), "", field.style.clone(), popups)
-                    .with_accessibility_label(field.label.clone()),
+                Dropdown::new_with_style(
+                    field.handle.clone(),
+                    "",
+                    appearance.dropdown_style(),
+                    popups,
+                )
+                .with_accessibility_label(field.label.clone()),
             );
         }
 
@@ -350,7 +352,6 @@ impl SplitsEditorWindow {
             self.editor.run().category_name(),
             self.editor.run().metadata(),
             self.language.get(),
-            self.appearance.get(),
         ) {
             self.sync_speedrun_variables();
         }

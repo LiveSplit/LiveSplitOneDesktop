@@ -2,7 +2,7 @@
 //!
 //! The shared dialog shell owns native definition, presentation and initial-focus
 //! routing. Native link launching and icon decoding belong to platform services.
-//! Callers supply live language and captured appearance; the retained body owns
+//! Callers supply live language and appearance. The current body owns
 //! its image. Link failures return explicit commands to open an owned error
 //! dialog without closing About or losing its keyboard focus state.
 
@@ -24,7 +24,7 @@ use livesplit_gui::{
     FontContext, GuiResult, WindowKey,
     dpi::LogicalSize,
     graphics::{AlphaType, Canvas, ColorType, Image, ImageInfo, Paint, Rect, Sampling},
-    theme::Appearance,
+    theme::{Appearance, AppearanceHandle},
     widgets::{
         Align, Button, ButtonData, Column, DialogScaffold, Event, HorizontalAlign, Link, Measure,
         Row, TextBlock, TextBlockStyle, Update, VerticalAlign, Widget,
@@ -47,11 +47,10 @@ const GEOMETRY: DialogGeometry = DialogGeometry {
 };
 
 impl AboutWindow {
-    pub fn new(language: LanguageHandle, appearance: Appearance) -> Self {
+    pub fn new(language: LanguageHandle, appearance: AppearanceHandle) -> Self {
         // The About body starts with informational links. Focusing the
         // footer first makes the default action the non-destructive OK
         // button while still keeping the links reachable via Tab.
-        let root = about_root(language.clone(), appearance);
         Self::with_content(
             ABOUT_WINDOW_KEY,
             MAIN_WINDOW_KEY,
@@ -61,7 +60,7 @@ impl AboutWindow {
                 activation: ActivationPolicy::Immediate,
             },
             AboutContent { language },
-            root,
+            appearance,
         )
     }
 }
@@ -69,6 +68,10 @@ impl AboutWindow {
 impl DialogContent for AboutContent {
     type Action = AboutAction;
     type Command = AboutWindowCommand;
+
+    fn build_root(&self, appearance: Appearance) -> DialogScaffold<AboutAction> {
+        about_root(self.language.clone(), appearance)
+    }
 
     fn title(&self) -> Cow<'_, str> {
         Cow::Owned(format!(
@@ -254,7 +257,7 @@ struct LiveSplitLogoWidget {
     height: f32,
     rect: Rect,
     // The decoded image is cached after the first draw so that we only
-    // pay the PNG decode cost once for the lifetime of the About window.
+    // pay the PNG decode cost once per mounted logo.
     image: Option<Image>,
 }
 

@@ -165,7 +165,7 @@ impl LiveSplitOne {
             self.set_main_window_hotkeys_suspended(true);
             self.about_window = Some(AboutWindow::new(
                 self.ui_state.language.reader(),
-                self.ui_state.appearance.get(),
+                self.ui_state.appearance.reader(),
             ));
             self.sync_main_window_dialog_state();
         }

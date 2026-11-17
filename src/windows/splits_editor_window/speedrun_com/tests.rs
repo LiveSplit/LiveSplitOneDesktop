@@ -31,7 +31,6 @@ fn unchanged_metadata_choices_update_handles_without_replacing_widgets() {
             category,
             editor.run().metadata(),
             Lang::English,
-            Appearance::Dark,
         )
     };
 
@@ -49,13 +48,7 @@ fn metadata_dropdowns_store_site_labels_and_allow_clearing() {
         let mut editor = editor();
         let mut fields = Fields::default();
 
-        fields.sync(
-            Some(&info),
-            "Any%",
-            editor.run().metadata(),
-            lang,
-            Appearance::Dark,
-        );
+        fields.sync(Some(&info), "Any%", editor.run().metadata(), lang);
 
         assert_eq!(fields.rows.len(), 4);
 
@@ -108,13 +101,7 @@ fn category_projection_excludes_level_variables_and_keeps_pending_global_selecti
     let mut fields = Fields::default();
     let editor = editor();
 
-    fields.sync(
-        Some(&info),
-        "Any%",
-        editor.run().metadata(),
-        Lang::English,
-        Appearance::Dark,
-    );
+    fields.sync(Some(&info), "Any%", editor.run().metadata(), Lang::English);
 
     let global = fields
         .rows
@@ -125,13 +112,7 @@ fn category_projection_excludes_level_variables_and_keeps_pending_global_selecti
         .clone();
     global.set_selected(Some(1));
 
-    fields.sync(
-        Some(&info),
-        "100%",
-        editor.run().metadata(),
-        Lang::German,
-        Appearance::Light,
-    );
+    fields.sync(Some(&info), "100%", editor.run().metadata(), Lang::German);
 
     assert_eq!(fields.rows.len(), 3);
     assert_eq!(global.selected_text().as_deref(), Some("Easy"));
@@ -143,13 +124,7 @@ fn category_projection_excludes_level_variables_and_keeps_pending_global_selecti
         .unwrap();
     assert_eq!(retained.handle.selected_text().as_deref(), Some("Hard"));
 
-    fields.sync(
-        None,
-        "Any%",
-        editor.run().metadata(),
-        Lang::English,
-        Appearance::Dark,
-    );
+    fields.sync(None, "Any%", editor.run().metadata(), Lang::English);
 
     assert!(fields.rows.is_empty() && fields.emulator.is_none());
 }
@@ -161,13 +136,7 @@ fn imported_unknown_values_remain_until_the_runner_selects_a_site_choice() {
     editor.set_speedrun_com_variable("Global", "Legacy 値");
     let mut fields = Fields::default();
 
-    fields.sync(
-        Some(&info),
-        "Any%",
-        editor.run().metadata(),
-        Lang::English,
-        Appearance::Dark,
-    );
+    fields.sync(Some(&info), "Any%", editor.run().metadata(), Lang::English);
 
     let global = fields
         .rows
@@ -192,13 +161,7 @@ fn imported_unknown_values_remain_until_the_runner_selects_a_site_choice() {
     global.set_selected(Some(1));
     assert!(fields.apply(&mut editor));
 
-    fields.sync(
-        Some(&info),
-        "Any%",
-        editor.run().metadata(),
-        Lang::English,
-        Appearance::Dark,
-    );
+    fields.sync(Some(&info), "Any%", editor.run().metadata(), Lang::English);
 
     assert!(!global.items().iter().any(|value| value == "Legacy 値"));
 
@@ -222,13 +185,7 @@ fn site_fields_are_named_select_only_controls_without_internal_textbox_labels() 
     for &lang in SUPPORTED_LANGUAGES {
         let mut fields = Fields::default();
 
-        fields.sync(
-            Some(&info),
-            "Any%",
-            editor.run().metadata(),
-            lang,
-            Appearance::Dark,
-        );
+        fields.sync(Some(&info), "Any%", editor.run().metadata(), lang);
 
         let commands = PopupCommandQueue::new();
         let mut content = fields.content(lang, Appearance::Dark, &commands.producer());
@@ -275,13 +232,7 @@ fn emulator_label_is_centered_on_its_toggle_in_every_language() {
     for &lang in SUPPORTED_LANGUAGES {
         let mut fields = Fields::default();
 
-        fields.sync(
-            Some(&info),
-            "Any%",
-            editor.run().metadata(),
-            lang,
-            Appearance::Dark,
-        );
+        fields.sync(Some(&info), "Any%", editor.run().metadata(), lang);
 
         let commands = PopupCommandQueue::new();
         let mut content = fields.content(lang, Appearance::Dark, &commands.producer());
