@@ -176,6 +176,7 @@ impl WindowState {
     pub(crate) fn for_popup(
         context: &RenderContext,
         window: NativeWindow,
+        accessibility: Option<AccessibilityWindowState>,
         transparent: bool,
         preferences: &PreferencesMonitor,
         scroll_input: &scroll::Input,
@@ -195,7 +196,7 @@ impl WindowState {
                 // Popups are opaque and shown at native resolution.
                 text_antialiasing: TextAntialiasing::Subpixel,
             },
-            None,
+            accessibility,
             preferences,
             scroll_input,
             wake,

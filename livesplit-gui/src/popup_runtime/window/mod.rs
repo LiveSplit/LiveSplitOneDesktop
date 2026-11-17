@@ -11,9 +11,10 @@
 //! supplies lazy inputs through the lower facade; this runtime owns state transitions.
 
 use crate::{
-    ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea, Window, WindowId,
-    WindowTheme,
-    graphics::{Canvas, Point},
+    AccessibilityBuilder, AccessibilityTreeState, ClickSettings, EditingContext, FontContext,
+    GuiResult, ImeCursorArea, Window, WindowId, WindowTheme,
+    accesskit::ActionRequest,
+    graphics::{Canvas, Point, Rect},
     input::{
         CursorIcon, ElementState, Ime, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta,
         ScrollSource, TouchPhase,
@@ -29,7 +30,7 @@ use crate::{
     popup_runtime::{
         PopupCommandProducer, PopupSourceId, PopupUpdate,
         color_picker::ColorPickerPopup,
-        content::{KeyboardReturn, PopupContent, PopupPaintInputs},
+        content::{KeyboardReturn, PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
         dropdown::DropdownPopup,
         focus::{OwnerInput, PopupFocus, PopupFocusPolicy},
         material,
@@ -365,6 +366,29 @@ impl PopupWindow {
 
     pub(crate) fn advance_frame(&mut self, now: Instant) {
         self.kind.content_mut().advance_frame(now);
+    }
+
+    /// The popup's accessibility tree at its logical `width` and `height`;
+    /// see `PopupContent::accessibility`.
+    pub(crate) fn accessibility_tree(
+        &self,
+        width: f32,
+        height: f32,
+        inputs: PopupAccessibilityInputs<'_>,
+    ) -> AccessibilityTreeState {
+        let mut builder = AccessibilityBuilder::new("", Rect::from_wh(width, height));
+        let children = self.kind.content().accessibility(&mut builder, inputs);
+        builder.finish(children)
+    }
+
+    pub(crate) fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> PopupUpdate {
+        self.kind
+            .content_mut()
+            .handle_accessibility_action(path, request)
     }
 
     pub(crate) fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {

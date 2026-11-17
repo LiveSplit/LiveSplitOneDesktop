@@ -784,3 +784,62 @@ fn a_glide_moves_hover_to_the_row_under_a_still_pointer() {
     assert_eq!(popup.hovered_index, expected);
     assert_eq!(popup.active_index, expected);
 }
+
+#[test]
+fn rows_are_options_whose_active_one_is_selected_focused_and_chosen_by_click() {
+    use crate::{
+        AccessibilityBuilder, PopupValue,
+        accesskit::{Action, ActionRequest, Role, TreeId},
+    };
+
+    let mut popup = DropdownPopup::new(
+        request("fixture.row"),
+        None,
+        LiveAppearance::new(Appearance::Dark).reader(),
+    );
+    let tree = |popup: &DropdownPopup| {
+        let mut builder = AccessibilityBuilder::new("", Rect::from_wh(WIDTH, 200.0));
+        let children = popup.accessibility_nodes(&mut builder);
+        builder.finish(children).into_parts()
+    };
+
+    let (update, paths) = tree(&popup);
+    let options: Vec<_> = update
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role() == Role::ListBoxOption)
+        .collect();
+    assert_eq!(options.len(), ITEM_COUNT);
+    // The initially selected row is the active one.
+    let active = ITEM_COUNT - 1;
+    let (active_id, active_node) = options
+        .iter()
+        .find(|(id, _)| paths[id] == [active])
+        .unwrap();
+    assert_eq!(active_node.is_selected(), Some(true));
+    assert_eq!(update.focus, *active_id);
+
+    let request = |action, index: usize| {
+        let target_node = *paths.iter().find(|(_, path)| **path == [index]).unwrap().0;
+        ActionRequest {
+            action,
+            target_tree: TreeId::ROOT,
+            target_node,
+            data: None,
+        }
+    };
+
+    // Focusing another option makes it the active row, scrolled into view.
+    assert!(
+        popup
+            .handle_accessibility_request(&[0], &request(Action::Focus, 0))
+            .redraw_popup
+    );
+    assert_eq!(popup.active_index, Some(0));
+    assert_eq!(popup.scroll_offset, 0.0);
+
+    // Choosing it closes the list with it, as clicking does.
+    let update = popup.handle_accessibility_request(&[0], &request(Action::Click, 0));
+    assert!(update.should_close());
+    assert_eq!(update.result, Some(PopupValue::Dropdown(0)));
+}

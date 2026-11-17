@@ -8,7 +8,9 @@
 use crate::{
     PopupResult, PopupValue, Window, WindowId,
     application::{
-        Application, GuiResult, PopupState, PopupUpdate, Runner, WindowState, content_dispatch,
+        Application, GuiResult, PopupState, PopupUpdate, Runner, WindowState,
+        accessibility_bridge::{AccessibilityTarget, AccessibilityWindowState},
+        content_dispatch,
         runner::{popup_delivery, popup_input, popup_lifecycle::ClosingPopup, windows},
         window_lifetime::WindowLifetime,
         window_state::sanitize_ime_cursor_area,
@@ -159,9 +161,19 @@ impl<A: Application> Runner<A> {
                     // guard releases the new window before its retained ancestry.
                     let lifetime = WindowLifetime::new(window.clone(), Some(parent));
                     popup.on_window_opened(&Window::new(window.clone()), self.appearance.get());
+                    // Popups publish trees like application windows do, so
+                    // assistive technology can read and act on menus and lists.
+                    let mut accessibility = AccessibilityWindowState::new(
+                        &window,
+                        AccessibilityTarget::Popup,
+                        event_loop.waker(),
+                        self.accessibility_events.clone(),
+                    )?;
+                    accessibility.sync_window_bounds(&window);
                     let mut window_state = WindowState::for_popup(
                         &self.context,
                         window,
+                        Some(accessibility),
                         popup.has_material() && popup_material_needs_transparency(),
                         &self.preferences,
                         &self.scroll_input,
@@ -449,6 +461,10 @@ impl<A: Application> Runner<A> {
 
         if update.redraw_popup {
             self.request_popup_redraw(popup_window_id);
+            // What changed on screen may change what assistive technology
+            // reads, such as the selected row. Nothing is built while no
+            // screen reader asked for the popup's tree.
+            self.sync_popup_accessibility(popup_window_id);
         }
 
         if (update.redraw_owner || owner_window_needs_redraw)

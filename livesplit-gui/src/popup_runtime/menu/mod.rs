@@ -11,6 +11,7 @@
 //! files, scroll their rows inside the padding with the wheel or touchpad,
 //! and keyboard selection scrolls the selected row into view.
 
+mod accessibility;
 mod children;
 mod grid_navigation;
 mod grids;
@@ -20,7 +21,8 @@ mod render;
 mod tests;
 
 use crate::{
-    ClickSettings, FontContext, PopupValue, Window, WindowId,
+    AccessibilityBuilder, ClickSettings, FontContext, PopupValue, Window, WindowId,
+    accesskit::{ActionRequest, NodeId},
     graphics::{Color, Point, Rect},
     input::{
         CursorIcon, ElementState, KeyEvent, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
@@ -29,7 +31,7 @@ use crate::{
     platform::input::popup,
     popup_runtime::{
         PopupCommandProducer, PopupSourceId, PopupUpdate,
-        content::{PopupContent, PopupPaintInputs},
+        content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
         geometry::rect_contains,
         material::PopupSurface,
     },
@@ -157,6 +159,22 @@ impl PopupContent for MenuPopup {
         _source: ScrollSource,
     ) -> PopupUpdate {
         Self::handle_mouse_wheel(self, delta)
+    }
+
+    fn accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        _inputs: PopupAccessibilityInputs<'_>,
+    ) -> Vec<NodeId> {
+        self.accessibility_nodes(builder)
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> PopupUpdate {
+        self.handle_accessibility_request(path, request)
     }
 
     fn render(

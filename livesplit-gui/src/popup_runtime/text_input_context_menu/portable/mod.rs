@@ -8,13 +8,15 @@
 //! manage native focus, and pointer positions must be popup-local logical units.
 
 use crate::{
-    ClickSettings, FontContext, GuiResult, PopupValue,
+    AccessibilityBuilder, ClickSettings, FontContext, GuiResult, PopupValue,
+    accessibility::rect_to_accesskit,
+    accesskit::{Action, ActionRequest, Node, NodeId, Role},
     graphics::{Canvas, Color, Paint, Point, Rect},
     input::{CursorIcon, ElementState, KeyEvent, MouseButton},
     platform::input::popup,
     popup_runtime::{
         PopupUpdate,
-        content::{PopupContent, PopupPaintInputs},
+        content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
         drawing::{
             MENU_PANEL_RADIUS, build_paragraph, clip_to_popup_panel, draw_popup_border,
             draw_popup_panel_fill, draw_popup_shadow, menu_entry_text_color,
@@ -58,6 +60,77 @@ impl PopupContent for TextInputContextMenuPopup {
 
     fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
         Self::handle_cursor_moved(self, position)
+    }
+
+    /// The field's editing actions as menu items, named as painted. The row
+    /// keyboard and pointer select alike is the focus, since Enter acts on
+    /// it; actions go through the same result as choosing the row.
+    fn accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        inputs: PopupAccessibilityInputs<'_>,
+    ) -> Vec<NodeId> {
+        let labels = inputs.text_input_menu_labels.snapshot();
+        let width = self.request.logical_width as f32;
+        let items = self
+            .items()
+            .iter()
+            .enumerate()
+            .map(|(index, item)| {
+                let mut node = Node::new(Role::MenuItem);
+                node.set_label(labels.for_action(item.action));
+                node.set_bounds(rect_to_accesskit(self.item_rect(index, width)));
+
+                if item.enabled {
+                    node.add_action(Action::Click);
+                    node.add_action(Action::Focus);
+                } else {
+                    node.set_disabled();
+                }
+
+                let id = builder.push_node(&[index], node, Vec::new());
+
+                if self.hovered_index == Some(index) {
+                    builder.set_focus(id);
+                }
+
+                id
+            })
+            .collect();
+
+        let mut menu = Node::new(Role::Menu);
+        menu.set_bounds(rect_to_accesskit(Rect::from_wh(
+            width,
+            self.popup_height() as f32,
+        )));
+        let menu = builder.push_node(&[], menu, items);
+        builder.set_focus(menu);
+        vec![menu]
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> PopupUpdate {
+        let Some((index, item)) = path
+            .first()
+            .and_then(|&index| Some((index, self.items().get(index)?.clone())))
+            .filter(|(_, item)| item.enabled)
+        else {
+            return PopupUpdate::none();
+        };
+
+        match request.action {
+            Action::Click => PopupUpdate::close_with_owner_redraw()
+                .with_result(PopupValue::TextInput(item.action)),
+            Action::Focus => {
+                let changed = self.hovered_index != Some(index);
+                self.hovered_index = Some(index);
+                PopupUpdate::from(changed)
+            }
+            _ => PopupUpdate::none(),
+        }
     }
 
     fn handle_mouse_input(

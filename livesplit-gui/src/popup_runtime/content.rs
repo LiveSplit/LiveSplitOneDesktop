@@ -6,7 +6,8 @@
 //! concrete storage and teardown with the owner; it requires no additional box.
 
 use crate::{
-    ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea,
+    AccessibilityBuilder, ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea,
+    accesskit::{ActionRequest, NodeId},
     graphics::{Canvas, Color, Point},
     input::{
         CursorIcon, ElementState, Ime, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta,
@@ -31,6 +32,17 @@ pub(crate) struct PopupPaintInputs<'a> {
     /// shows what lies behind transparent pixels. Content then leaves its
     /// panel to the material (see `material`).
     pub(crate) material: bool,
+    // Only the custom text context menu reads the labels.
+    #[cfg_attr(
+        native_text,
+        allow(dead_code, reason = "native text editing has no custom context menu")
+    )]
+    pub(crate) text_input_menu_labels: &'a TextInputContextMenuLabelsHandle,
+}
+
+/// Read-only data for describing a popup to assistive technology: what
+/// painting would show that the content does not keep itself.
+pub(crate) struct PopupAccessibilityInputs<'a> {
     // Only the custom text context menu reads the labels.
     #[cfg_attr(
         native_text,
@@ -83,6 +95,29 @@ pub(crate) trait PopupContent {
     }
 
     fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate;
+
+    /// Describe the content to assistive technology: push its nodes, in
+    /// popup-local logical coordinates, to `builder` and return the ones
+    /// directly under the popup's document. Each node's path is what
+    /// `handle_accessibility_action` receives for it. Content with nothing to
+    /// describe, such as a decorative one, adds nothing.
+    fn accessibility(
+        &self,
+        _builder: &mut AccessibilityBuilder,
+        _inputs: PopupAccessibilityInputs<'_>,
+    ) -> Vec<NodeId> {
+        Vec::new()
+    }
+
+    /// Perform `request` on the node published with `path`, as the matching
+    /// pointer or keyboard input would.
+    fn handle_accessibility_action(
+        &mut self,
+        _path: &[usize],
+        _request: &ActionRequest,
+    ) -> PopupUpdate {
+        PopupUpdate::none()
+    }
 
     fn handle_cursor_left(&mut self) -> PopupUpdate {
         PopupUpdate::none()

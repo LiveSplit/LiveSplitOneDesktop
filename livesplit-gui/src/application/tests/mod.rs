@@ -147,6 +147,7 @@ pub(crate) fn assert_frame_pacing(
     let mut state = WindowState::for_popup(
         context,
         window,
+        None,
         false,
         &preferences,
         &scroll::Input::new(),

@@ -853,3 +853,53 @@ fn menus_pass_their_owner_to_children_and_other_popups_own_theirs() {
         assert_eq!(popup.owner_for_children(), Some(expected));
     }
 }
+
+#[test]
+fn every_popup_publishes_a_window_with_its_content_under_the_document() {
+    use crate::{
+        accessibility::{DOCUMENT_NODE_ID, ROOT_NODE_ID},
+        accesskit::Role as AccessRole,
+        popup_runtime::PopupAccessibilityInputs,
+        text_input::test_context_menu_labels,
+    };
+
+    let labels = test_context_menu_labels();
+
+    for &fixture in FIXTURES {
+        let popup = fixture.make();
+        let (tree, _) = popup
+            .accessibility_tree(
+                LOGICAL_WIDTH as f32,
+                TOOLTIP_HEIGHT as f32,
+                PopupAccessibilityInputs {
+                    text_input_menu_labels: &labels,
+                },
+            )
+            .into_parts();
+        let node = |id| {
+            tree.nodes
+                .iter()
+                .find(|(node_id, _)| *node_id == id)
+                .map(|(_, node)| node)
+                .unwrap()
+        };
+
+        assert_eq!(node(ROOT_NODE_ID).role(), AccessRole::Window, "{fixture:?}");
+        let content: Vec<_> = node(DOCUMENT_NODE_ID)
+            .children()
+            .iter()
+            .map(|&id| node(id).role())
+            .collect();
+        let expected = match fixture {
+            Fixture::Dropdown => vec![AccessRole::ListBox],
+            Fixture::Menu | Fixture::Submenu => vec![AccessRole::Menu],
+            #[cfg(not(native_text))]
+            Fixture::ContextMenu => vec![AccessRole::Menu],
+            // The color picker's controls are not described yet.
+            #[cfg(target_os = "windows")]
+            Fixture::ColorPicker => Vec::new(),
+            Fixture::Tooltip => vec![AccessRole::Tooltip],
+        };
+        assert_eq!(content, expected, "{fixture:?}");
+    }
+}

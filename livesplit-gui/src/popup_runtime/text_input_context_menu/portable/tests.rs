@@ -215,3 +215,64 @@ fn context_menu_accepts_either_button_on_release_and_ignores_the_opening_release
         assert!(release.should_close());
     }
 }
+
+#[test]
+fn editing_actions_are_named_menu_items_chosen_like_rows() {
+    use crate::{
+        AccessibilityBuilder,
+        accesskit::{Action as AccessAction, ActionRequest, Role, TreeId},
+        popup_runtime::{PopupAccessibilityInputs, content::PopupContent},
+    };
+
+    let labels = test_context_menu_labels();
+    let mut menu = popup();
+    menu.request.state.can_cut = false;
+    let mut builder = AccessibilityBuilder::new("", Rect::from_wh(MENU_WIDTH as f32, 200.0));
+    let children = menu.accessibility(
+        &mut builder,
+        PopupAccessibilityInputs {
+            text_input_menu_labels: &labels,
+        },
+    );
+    let (update, paths) = builder.finish(children).into_parts();
+    let item = |label: &str| {
+        update
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some(label))
+            .unwrap_or_else(|| panic!("no item {label:?}"))
+    };
+
+    assert_eq!(item("fixture.copy").1.role(), Role::MenuItem);
+    assert!(item("fixture.cut").1.is_disabled());
+
+    let (copy, _) = item("fixture.copy");
+    let request = |action| ActionRequest {
+        action,
+        target_tree: TreeId::ROOT,
+        target_node: *copy,
+        data: None,
+    };
+    let path = paths[copy].clone();
+
+    assert!(
+        menu.handle_accessibility_action(&path, &request(AccessAction::Focus))
+            .redraw_popup
+    );
+    let update = menu.handle_accessibility_action(&path, &request(AccessAction::Click));
+    assert!(update.should_close());
+    assert_eq!(update.result, Some(PopupValue::TextInput(Action::Copy)));
+
+    // A disabled action does nothing.
+    let (cut, _) = item("fixture.cut");
+    let update = menu.handle_accessibility_action(
+        &paths[cut].clone(),
+        &ActionRequest {
+            action: AccessAction::Click,
+            target_tree: TreeId::ROOT,
+            target_node: *cut,
+            data: None,
+        },
+    );
+    assert!(update.result.is_none());
+}

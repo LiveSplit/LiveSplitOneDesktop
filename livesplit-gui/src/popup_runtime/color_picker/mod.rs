@@ -61,6 +61,13 @@ pub(crate) struct ColorPickerPopup {
     preserve_selection_on_next_blur: bool,
 }
 
+// TODO: The color picker publishes no accessibility tree, so a screen
+// reader finds an empty popup window. Its controls need nodes of their own:
+// the saturation/value area and the hue and alpha strips as sliders with
+// values and increment/decrement actions, the mode button, the numeric and
+// hex fields as text inputs, and the swatches as buttons. They are drawn
+// and hit tested here rather than built from widgets, so each needs its
+// node written alongside its geometry, as the menu and dropdown do.
 impl PopupContent for ColorPickerPopup {
     fn panel_fill(&self, _appearance: Appearance) -> Color {
         self.request.style.colors.popup_fill

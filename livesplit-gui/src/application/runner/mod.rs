@@ -9,7 +9,8 @@ use crate::{
     FontContext, WindowId,
     application::{
         Application, FrameClock, FrameWakeScheduler, GuiResult, PopupState, PopupUpdate, Runner,
-        content_dispatch, window_registry::WindowRegistry,
+        accessibility_bridge::AccessibilityTarget, content_dispatch,
+        window_registry::WindowRegistry,
     },
     diagnostics,
     file_chooser::ModalState,
@@ -32,6 +33,7 @@ use std::{error::Error, io, sync::Arc, time::Instant};
 mod frames;
 pub mod native_lifecycle;
 mod pointer;
+mod popup_accessibility;
 mod popup_delivery;
 mod popup_focus;
 mod popup_hierarchy;
@@ -288,7 +290,11 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
             self.refresh_preferences(true);
         }
 
-        if self.popups.iter().any(|popup| popup.id() == window_id) {
+        if let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id) {
+            if let Some(accessibility) = popup.window_state.accessibility.as_mut() {
+                accessibility.process_window_event(popup.window_state.window.native(), &event);
+            }
+
             if let Err(error) = self.handle_popup_event(event_loop, window_id, event) {
                 self.handle_error(event_loop, error);
             }
@@ -342,7 +348,13 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
         self.refresh_preferences(false);
 
         for pending in self.accessibility_events.drain() {
-            let key = pending.key;
+            let key = match pending.target {
+                AccessibilityTarget::Window(key) => key,
+                AccessibilityTarget::Popup => {
+                    self.handle_popup_accessibility_event(pending.window_id, pending.event);
+                    continue;
+                }
+            };
 
             // An editor can close and reopen with the same logical key while
             // a callback is queued. Never deliver the old window's action to

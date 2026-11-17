@@ -17,6 +17,7 @@ use accesskit_xplat::{
     Adapter as AccessKitAdapter, EventHandler as AccessKitEventHandler,
     WindowEvent as AccessKitWindowEvent,
 };
+use raw_window_handle::{HandleError, HasWindowHandle};
 use std::{
     collections::HashMap,
     mem,
@@ -29,8 +30,17 @@ pub(crate) struct AccessibilityWindowState {
     pub(crate) active: bool,
 }
 
+/// Whose native window an adapter belongs to: an application window, whose
+/// content builds trees and performs actions by its logical key, or a popup,
+/// which the runner finds by its window ID.
+#[derive(Clone, Copy)]
+pub(crate) enum AccessibilityTarget {
+    Window(WindowKey),
+    Popup,
+}
+
 pub(crate) struct PendingAccessibilityEvent {
-    pub(crate) key: WindowKey,
+    pub(crate) target: AccessibilityTarget,
     pub(crate) window_id: WindowId,
     pub(crate) event: AccessKitWindowEvent,
 }
@@ -54,7 +64,7 @@ impl AccessibilityEventQueue {
 }
 
 pub(crate) struct AccessibilityHandler {
-    pub(crate) key: WindowKey,
+    pub(crate) target: AccessibilityTarget,
     pub(crate) window_id: WindowId,
     pub(crate) wake: WakeHandle,
     pub(crate) events: Arc<AccessibilityEventQueue>,
@@ -66,7 +76,7 @@ impl AccessKitEventHandler for AccessibilityHandler {
         // before waking the UI; the runner owns the queue so events cannot leak
         // into another application instance through process-global state.
         self.events.push(PendingAccessibilityEvent {
-            key: self.key,
+            target: self.target,
             window_id: self.window_id,
             event,
         });
@@ -75,6 +85,29 @@ impl AccessKitEventHandler for AccessibilityHandler {
 }
 
 impl AccessibilityWindowState {
+    /// The adapter for `window`, publishing its events to `events` for the
+    /// runner to handle on the UI thread after waking it.
+    pub(crate) fn new(
+        window: &NativeWindow,
+        target: AccessibilityTarget,
+        wake: WakeHandle,
+        events: Arc<AccessibilityEventQueue>,
+    ) -> Result<Self, HandleError> {
+        Ok(Self {
+            adapter: AccessKitAdapter::with_combined_handler(
+                window.window_handle()?.as_raw(),
+                Arc::new(AccessibilityHandler {
+                    target,
+                    window_id: window.id(),
+                    wake,
+                    events,
+                }),
+            ),
+            node_paths: HashMap::new(),
+            active: false,
+        })
+    }
+
     pub(crate) fn process_window_event(&mut self, window: &NativeWindow, event: &WindowEvent) {
         match event {
             WindowEvent::Focused(is_focused) => self.adapter.set_focus(*is_focused),

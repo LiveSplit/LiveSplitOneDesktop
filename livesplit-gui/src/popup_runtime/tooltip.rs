@@ -4,12 +4,14 @@
 //! native focus or windows. Rendering dimensions are popup-local logical units.
 
 use crate::{
-    ClickSettings, FontContext, GuiResult,
+    AccessibilityBuilder, ClickSettings, FontContext, GuiResult,
+    accessibility::rect_to_accesskit,
+    accesskit::{Node, NodeId, Role},
     graphics::{Canvas, Color, Paint, Point, Rect},
     input::{CursorIcon, ElementState, KeyEvent, MouseButton},
     popup_runtime::{
         PopupUpdate,
-        content::{PopupContent, PopupPaintInputs},
+        content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
         drawing::{
             build_paragraph, clip_to_popup_panel, draw_popup_border, draw_popup_panel_fill,
             draw_popup_shadow,
@@ -39,6 +41,22 @@ impl PopupContent for TooltipPopup {
 
     fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
         Self::handle_cursor_moved(self, position)
+    }
+
+    /// The help text, for a screen reader that reads the tooltip window. It
+    /// offers no actions: a tooltip only explains what it was opened for.
+    fn accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        _inputs: PopupAccessibilityInputs<'_>,
+    ) -> Vec<NodeId> {
+        let mut node = Node::new(Role::Tooltip);
+        node.set_label(self.request.text.as_str());
+        node.set_bounds(rect_to_accesskit(Rect::from_wh(
+            self.request.logical_width as f32,
+            self.request.logical_height as f32,
+        )));
+        vec![builder.push_node(&[], node, Vec::new())]
     }
 
     fn handle_mouse_input(

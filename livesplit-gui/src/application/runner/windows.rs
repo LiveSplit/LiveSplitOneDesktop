@@ -9,7 +9,7 @@ use crate::{
     WindowKey,
     application::{
         Application, GuiResult, Runner, WindowState,
-        accessibility_bridge::{AccessibilityHandler, AccessibilityWindowState},
+        accessibility_bridge::{AccessibilityTarget, AccessibilityWindowState},
         content_dispatch,
         runner::window_removal,
         window_state::{WindowStateOptions, sanitize_ime_cursor_area},
@@ -27,14 +27,9 @@ use crate::{
     },
     widgets::Event,
 };
-use accesskit_xplat::Adapter as AccessKitAdapter;
 use dpi::LogicalSize;
-use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
-use std::{
-    collections::{HashMap, HashSet},
-    io,
-    sync::Arc,
-};
+use raw_window_handle::HasDisplayHandle;
+use std::{collections::HashSet, io};
 
 impl<A: Application> Runner<A> {
     pub(crate) fn sync_windows(&mut self, event_loop: &EventLoop) -> GuiResult<()> {
@@ -123,19 +118,12 @@ impl<A: Application> Runner<A> {
                 surface: self.context.surface_requirements(),
             })?;
 
-            let accessibility = AccessibilityWindowState {
-                adapter: AccessKitAdapter::with_combined_handler(
-                    window.window_handle()?.as_raw(),
-                    Arc::new(AccessibilityHandler {
-                        key: definition.key,
-                        window_id: window.id(),
-                        wake: event_loop.waker(),
-                        events: self.accessibility_events.clone(),
-                    }),
-                ),
-                node_paths: HashMap::new(),
-                active: false,
-            };
+            let accessibility = AccessibilityWindowState::new(
+                &window,
+                AccessibilityTarget::Window(definition.key),
+                event_loop.waker(),
+                self.accessibility_events.clone(),
+            )?;
 
             let mut state = WindowState::new(
                 &self.context,

@@ -10,7 +10,8 @@
 //! widths so native size rounding cannot cause alternating full-list reflows.
 
 use crate::{
-    ClickSettings, FontContext, GuiResult, PopupValue, Window,
+    AccessibilityBuilder, ClickSettings, FontContext, GuiResult, PopupValue, Window,
+    accesskit::{ActionRequest, NodeId},
     graphics::{Canvas, Color, Paint, Point, Rect},
     input::{
         CursorIcon, ElementState, KeyEvent, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
@@ -19,7 +20,7 @@ use crate::{
     platform::input::{popup, wheel},
     popup_runtime::{
         PopupUpdate,
-        content::{KeyboardReturn, PopupContent, PopupPaintInputs},
+        content::{KeyboardReturn, PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
         drawing::{
             build_paragraph, clip_to_popup_panel, draw_popup_border, draw_popup_panel_fill,
             draw_popup_shadow,
@@ -38,6 +39,7 @@ use dpi::{LogicalSize, PhysicalPosition};
 use std::cell::Cell;
 use std::{cell::Ref, time::Instant};
 
+mod accessibility;
 mod cache;
 
 #[cfg(test)]
@@ -174,6 +176,22 @@ impl PopupContent for DropdownPopup {
 
     fn animating(&self) -> bool {
         self.glide.is_active()
+    }
+
+    fn accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        _inputs: PopupAccessibilityInputs<'_>,
+    ) -> Vec<NodeId> {
+        self.accessibility_nodes(builder)
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> PopupUpdate {
+        self.handle_accessibility_request(path, request)
     }
 
     fn advance_frame(&mut self, now: Instant) {

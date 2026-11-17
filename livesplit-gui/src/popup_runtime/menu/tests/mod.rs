@@ -16,6 +16,7 @@ use crate::{
     widgets::PopupMenuInitialSelection,
 };
 
+mod accessibility;
 mod grid;
 
 pub(crate) fn key(named: NamedKey) -> KeyEvent {
