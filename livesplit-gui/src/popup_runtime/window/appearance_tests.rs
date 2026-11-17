@@ -55,6 +55,7 @@ fn menu(is_submenu: bool) -> PopupWindow {
             logical_position: Point::new(0.0, 0.0),
             screen_position: PhysicalPosition::new(0, 0),
             logical_width: POPUP_WIDTH,
+            max_logical_height: None,
             is_submenu,
             anchor: crate::platform::windowing::PopupAnchor::Point,
             initial_selection: PopupMenuInitialSelection::None,

@@ -5,6 +5,11 @@
 //! positions are popup-local logical units; stored screen positions are physical.
 //! Keyboard row selection never opens descendants; Right/Enter explicitly enter
 //! submenus. Toggle focus is a draft until Enter returns it to the opener.
+//!
+//! A menu is at most as tall as its request's `max_logical_height`, which
+//! leaves room on the monitor it opens on; longer menus, such as many known
+//! files, scroll their rows inside the padding with the wheel or touchpad,
+//! and keyboard selection scrolls the selected row into view.
 
 mod children;
 mod grid_navigation;
@@ -17,7 +22,9 @@ mod tests;
 use crate::{
     ClickSettings, FontContext, PopupValue, Window, WindowId,
     graphics::{Color, Point, Rect},
-    input::{CursorIcon, ElementState, KeyEvent, MouseButton},
+    input::{
+        CursorIcon, ElementState, KeyEvent, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
+    },
     list_navigation::{RowDirection, wrapping_matching_row},
     platform::input::popup,
     popup_runtime::{
@@ -41,6 +48,9 @@ pub(crate) struct MenuPopup {
     hovered_index: Option<usize>,
     keyboard_selection: Option<KeyboardSelection>,
     cursor_position: Point,
+    /// How far the rows are scrolled up, in logical pixels; zero unless the
+    /// entries are taller than the menu may be.
+    scroll_offset: f32,
     pub(crate) open_submenu_index: Option<usize>,
     pub(crate) child_source_id: Option<PopupSourceId>,
     pub(crate) tooltip_source_id: Option<PopupSourceId>,
@@ -140,6 +150,15 @@ impl PopupContent for MenuPopup {
         Self::handle_keyboard_input(self, event)
     }
 
+    fn handle_mouse_wheel(
+        &mut self,
+        delta: &MouseScrollDelta,
+        _phase: TouchPhase,
+        _source: ScrollSource,
+    ) -> PopupUpdate {
+        Self::handle_mouse_wheel(self, delta)
+    }
+
     fn render(
         &mut self,
         canvas: &crate::graphics::Canvas,
@@ -232,6 +251,7 @@ impl MenuPopup {
             hovered_index: None,
             keyboard_selection: None,
             cursor_position: Point::new(0.0, 0.0),
+            scroll_offset: 0.0,
             open_submenu_index: None,
             child_source_id: None,
             tooltip_source_id: None,
@@ -272,7 +292,76 @@ impl MenuPopup {
     }
 
     pub(crate) fn popup_height(&self) -> f64 {
-        (6.0 + self.entry_top(self.request.entries.len()) as f64 + 6.0).max(1.0)
+        let content = self.content_height();
+        self.request
+            .max_logical_height
+            .map_or(content, |limit| content.min(limit))
+            .max(1.0)
+    }
+
+    /// The height every entry needs, with the padding above and below.
+    fn content_height(&self) -> f64 {
+        f64::from(MENU_PADDING + self.entry_top(self.request.entries.len()) + MENU_PADDING)
+    }
+
+    fn max_scroll_offset(&self) -> f32 {
+        (self.content_height() - self.popup_height()).max(0.0) as f32
+    }
+
+    /// The part of the menu rows are visible in: inside the padding.
+    fn rows_viewport(&self, width: f32) -> Rect {
+        let height = self.popup_height() as f32;
+        Rect::from_xywh(
+            0.0,
+            MENU_PADDING,
+            width,
+            (height - 2.0 * MENU_PADDING).max(0.0),
+        )
+    }
+
+    /// Scroll the rows by the wheel or touchpad. Rows move under a pointer
+    /// that may hold still, so its row is found again, and a submenu or help
+    /// opened beside a row that moved closes.
+    pub(crate) fn handle_mouse_wheel(&mut self, delta: &MouseScrollDelta) -> PopupUpdate {
+        let amount = match delta {
+            MouseScrollDelta::LineDelta(_, y) => *y * WHEEL_LINE_HEIGHT,
+            MouseScrollDelta::PixelDelta(delta) => delta.y as f32,
+        };
+        let next = (self.scroll_offset - amount).clamp(0.0, self.max_scroll_offset());
+
+        if (next - self.scroll_offset).abs() <= f32::EPSILON {
+            return PopupUpdate::none();
+        }
+
+        self.scroll_offset = next;
+        self.close_child_popup();
+        self.close_tooltip();
+
+        if self.hovered_index.is_some() {
+            self.hovered_index = self.hit_test(self.cursor_position);
+        }
+
+        PopupUpdate::from(true)
+    }
+
+    /// Scroll so that the entry at `index` is entirely visible.
+    fn scroll_into_view(&mut self, index: usize) {
+        let Some(entry) = self.request.entries.get(index) else {
+            return;
+        };
+        let top = self.entry_top(index);
+        let bottom = top + menu_entry_height(entry);
+        let visible = self
+            .rows_viewport(self.request.logical_width as f32)
+            .height();
+
+        if top < self.scroll_offset {
+            self.scroll_offset = top;
+        } else if bottom > self.scroll_offset + visible {
+            self.scroll_offset = bottom - visible;
+        }
+
+        self.scroll_offset = self.scroll_offset.clamp(0.0, self.max_scroll_offset());
     }
 
     pub(crate) fn handle_focused(&mut self, focused: bool) -> PopupUpdate {
@@ -509,7 +598,7 @@ impl MenuPopup {
     }
 
     fn item_rect(&self, index: usize, width: f32) -> Rect {
-        let top = 6.0 + self.entry_top(index);
+        let top = MENU_PADDING + self.entry_top(index) - self.scroll_offset;
         Rect::from_xywh(
             0.0,
             top,
@@ -528,6 +617,11 @@ impl MenuPopup {
     }
 
     fn hit_test(&self, point: Point) -> Option<usize> {
+        // Rows scrolled under the padding are not visible there.
+        if !rect_contains(self.rows_viewport(self.request.logical_width as f32), point) {
+            return None;
+        }
+
         self.request
             .entries
             .iter()
@@ -609,10 +703,16 @@ impl MenuPopup {
     }
 
     fn set_keyboard_selection(&mut self, next: Option<KeyboardSelection>) -> bool {
+        let offset = self.scroll_offset;
         let changed = next != self.keyboard_selection || self.hovered_index.is_some();
         self.keyboard_selection = next;
         self.hovered_index = None;
-        changed
+
+        if let Some(selection) = next {
+            self.scroll_into_view(selection.index());
+        }
+
+        changed || (self.scroll_offset - offset).abs() > f32::EPSILON
     }
 
     fn keyboard_index(&self) -> Option<usize> {
@@ -756,6 +856,27 @@ struct ScreenBounds {
     top: i32,
     right: i32,
     bottom: i32,
+}
+
+/// The space above the first row and below the last, in logical pixels.
+const MENU_PADDING: f32 = 6.0;
+
+/// The space a menu that would not fit leaves free above and below it on
+/// its monitor, in logical pixels, so it reads as a menu rather than as a
+/// window covering the screen.
+const MENU_SCREEN_MARGIN: f64 = 8.0;
+
+/// How far one wheel line scrolls a menu, in logical pixels: one action
+/// row, as the dropdown list scrolls by one of its rows.
+const WHEEL_LINE_HEIGHT: f32 = 32.0;
+
+/// The tallest a menu opening on a monitor `monitor_height` physical pixels
+/// tall at `scale_factor` may be, in logical pixels: the monitor less
+/// `MENU_SCREEN_MARGIN` above and below, but at least one row, so a menu
+/// always shows something to scroll.
+pub(crate) fn menu_height_limit(monitor_height: u32, scale_factor: f64) -> f64 {
+    let rows = f64::from(monitor_height) / scale_factor - 2.0 * MENU_SCREEN_MARGIN;
+    rows.max(f64::from(2.0 * MENU_PADDING + WHEEL_LINE_HEIGHT))
 }
 
 /// How far a submenu overlaps the menu it opens from, in logical pixels, so

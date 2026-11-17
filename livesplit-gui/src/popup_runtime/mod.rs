@@ -25,6 +25,7 @@ pub(crate) use commands::PopupCommand;
 pub use commands::{PopupCommandProducer, PopupCommandQueue, PopupQueueClosed};
 pub(crate) use content::PopupPaintInputs;
 pub(crate) use dropdown::SuggestionRequest;
+pub(crate) use menu::menu_height_limit;
 pub use source::PopupSourceId;
 pub(crate) use update::{PopupClose, PopupUpdate};
 pub(crate) use window::PopupWindow;

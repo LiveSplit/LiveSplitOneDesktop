@@ -127,6 +127,7 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
                 screen_position: PhysicalPosition::new(40, 50),
                 logical_width: 180.0,
                 is_submenu: true,
+                max_logical_height: None,
                 anchor: crate::platform::windowing::PopupAnchor::Point,
                 initial_selection: PopupMenuInitialSelection::None,
             },
@@ -402,6 +403,7 @@ fn typed_menu_payloads_retain_weak_originating_producers_without_owning_the_cons
         screen_position: PhysicalPosition::new(40, 50),
         logical_width: 180.0,
         is_submenu: false,
+        max_logical_height: None,
         anchor: crate::platform::windowing::PopupAnchor::Point,
         initial_selection: PopupMenuInitialSelection::None,
     };

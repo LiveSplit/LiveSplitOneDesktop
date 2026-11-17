@@ -309,6 +309,7 @@ fn row_navigation_skips_ineligible_entries_wraps_and_starts_at_directional_edge(
             screen_position: PhysicalPosition::new(0, 0),
             logical_width: 200.0,
             is_submenu: false,
+            max_logical_height: None,
             anchor: crate::platform::windowing::PopupAnchor::Point,
             initial_selection: PopupMenuInitialSelection::None,
         },
@@ -378,6 +379,7 @@ fn navigable_menu(queue: &PopupCommandQueue) -> MenuPopup {
             screen_position: PhysicalPosition::new(0, 0),
             logical_width: 240.0,
             is_submenu: false,
+            max_logical_height: None,
             anchor: crate::platform::windowing::PopupAnchor::Point,
             initial_selection: PopupMenuInitialSelection::None,
         },
@@ -417,4 +419,130 @@ fn vertical_navigation_selects_submenu_rows_without_opening_them() {
 
         assert!(menu.child_source_id.is_none());
     }
+}
+
+/// A menu of `rows` actions, or submenus with `submenus`, that may be
+/// `limit` logical pixels tall.
+fn long_menu(queue: &PopupCommandQueue, rows: usize, submenus: bool, limit: f64) -> MenuPopup {
+    let entries = (0..rows)
+        .map(|row| {
+            if submenus {
+                PopupMenuEntry::submenu("module.row", [PopupMenuEntry::action(row, "module.child")])
+            } else {
+                PopupMenuEntry::action(row, "module.row")
+            }
+        })
+        .collect();
+
+    MenuPopup::new(
+        PopupMenuPopupRequest {
+            entries,
+            logical_position: Point::new(0.0, 0.0),
+            screen_position: PhysicalPosition::new(0, 0),
+            logical_width: 200.0,
+            max_logical_height: Some(limit),
+            is_submenu: false,
+            anchor: crate::platform::windowing::PopupAnchor::Point,
+            initial_selection: PopupMenuInitialSelection::None,
+        },
+        None,
+        LiveAppearance::new(Appearance::Dark).reader(),
+        queue.producer(),
+    )
+}
+
+/// One wheel line toward the end (negative) or the start (positive).
+fn wheel(lines: f32) -> MouseScrollDelta {
+    MouseScrollDelta::LineDelta(0.0, lines)
+}
+
+/// 20 action rows of 32 and the padding are 652 tall; the menu may be 200,
+/// so it scrolls by 452 at most.
+const LONG_MENU_SCROLL: f32 = 20.0 * 32.0 + 2.0 * MENU_PADDING - 200.0;
+
+#[test]
+fn a_menu_taller_than_its_limit_scrolls_its_rows() {
+    let queue = PopupCommandQueue::new();
+    let mut menu = long_menu(&queue, 20, false, 200.0);
+    assert_eq!(menu.popup_height(), 200.0);
+
+    let first_row = Point::new(10.0, MENU_PADDING + 16.0);
+    menu.handle_cursor_moved(first_row);
+    assert_eq!(menu.hovered_index, Some(0));
+
+    // One line moves the rows by one under the still pointer.
+    assert!(menu.handle_mouse_wheel(&wheel(-1.0)).redraw_popup);
+    assert_eq!(menu.hovered_index, Some(1));
+
+    // Scrolling stops with the last row at the bottom...
+    menu.handle_mouse_wheel(&wheel(-100.0));
+    assert_eq!(menu.scroll_offset, LONG_MENU_SCROLL);
+    assert_eq!(
+        menu.hit_test(Point::new(10.0, 200.0 - MENU_PADDING - 16.0)),
+        Some(19)
+    );
+    // ...and rows scrolled under the padding are not hit there.
+    assert_eq!(menu.hit_test(Point::new(10.0, MENU_PADDING / 2.0)), None);
+    assert!(!menu.handle_mouse_wheel(&wheel(-1.0)).redraw_popup);
+
+    // Back at the start, the first row is at the top again.
+    menu.handle_mouse_wheel(&wheel(100.0));
+    assert_eq!(menu.scroll_offset, 0.0);
+    assert_eq!(menu.hit_test(first_row), Some(0));
+}
+
+#[test]
+fn a_menu_that_fits_does_not_scroll() {
+    let queue = PopupCommandQueue::new();
+    let mut menu = long_menu(&queue, 3, false, 200.0);
+    assert_eq!(
+        menu.popup_height(),
+        f64::from(3.0 * 32.0 + 2.0 * MENU_PADDING)
+    );
+    assert!(!menu.handle_mouse_wheel(&wheel(-1.0)).redraw_popup);
+    assert_eq!(menu.scroll_offset, 0.0);
+}
+
+#[test]
+fn keyboard_selection_scrolls_its_row_into_view() {
+    let queue = PopupCommandQueue::new();
+    let mut menu = long_menu(&queue, 20, false, 200.0);
+
+    for (named, row, offset) in [
+        (NamedKey::End, 19, LONG_MENU_SCROLL),
+        (NamedKey::Home, 0, 0.0),
+        // Up from the first row wraps around to the last.
+        (NamedKey::ArrowUp, 19, LONG_MENU_SCROLL),
+    ] {
+        assert!(menu.handle_keyboard_input(&key(named)).redraw_popup);
+        assert_eq!(menu.keyboard_index(), Some(row), "{named:?}");
+        assert_eq!(menu.scroll_offset, offset, "{named:?}");
+
+        let viewport = menu.rows_viewport(200.0);
+        let rect = menu.item_rect(row, 200.0);
+        assert!(rect.top >= viewport.top && rect.bottom <= viewport.bottom);
+    }
+}
+
+#[test]
+fn scrolling_closes_a_submenu_opened_beside_a_row_that_moved() {
+    let queue = PopupCommandQueue::new();
+    let mut menu = long_menu(&queue, 20, true, 200.0);
+    menu.window_id = Some(WindowId::from_raw(44));
+    assert!(menu.open_submenu(0, PopupMenuInitialSelection::None));
+    assert!(matches!(&queue.drain()[..], [PopupCommand::Open { .. }]));
+
+    menu.handle_mouse_wheel(&wheel(-1.0));
+    assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
+    assert!(menu.child_source_id.is_none());
+}
+
+#[test]
+fn menus_fit_their_monitor_with_a_margin_but_keep_a_row() {
+    // 1080 pixels at 150 % are 720 logical, less 8 above and below.
+    assert_eq!(menu_height_limit(1080, 1.5), 704.0);
+    assert_eq!(
+        menu_height_limit(20, 1.0),
+        f64::from(2.0 * MENU_PADDING + 32.0)
+    );
 }

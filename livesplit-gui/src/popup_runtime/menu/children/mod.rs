@@ -11,9 +11,9 @@ use crate::{
     popup_runtime::{
         PopupSourceId, PopupWindow,
         menu::{
-            LABEL_FONT_SIZE, LABEL_X, MAX_SUBMENU_WIDTH, MenuPopup, MenuTooltipTarget,
-            PendingTooltip, SUBMENU_OVERLAP, SUBMENU_SWITCH_DELAY, action_grid_button_rects,
-            label_inset, menu_entry_height,
+            LABEL_FONT_SIZE, LABEL_X, MAX_SUBMENU_WIDTH, MENU_PADDING, MenuPopup,
+            MenuTooltipTarget, PendingTooltip, SUBMENU_OVERLAP, SUBMENU_SWITCH_DELAY,
+            action_grid_button_rects, label_inset, menu_entry_height, menu_height_limit,
         },
     },
     theme,
@@ -106,6 +106,7 @@ impl MenuPopup {
                 ),
                 screen_position: self.submenu_screen_position(index, entries, logical_width),
                 logical_width,
+                max_logical_height: self.child_height_limit(),
                 is_submenu: true,
                 // The child overlaps this menu by `SUBMENU_OVERLAP` on the
                 // right; flipped, it overlaps it as much on the left.
@@ -370,6 +371,14 @@ impl MenuPopup {
         )
     }
 
+    /// The tallest a submenu may be: limited by the monitor this menu is on,
+    /// where its submenus open, or else by this menu's own limit.
+    fn child_height_limit(&self) -> Option<f64> {
+        self.monitor_bounds
+            .map(|bounds| menu_height_limit((bounds.bottom - bounds.top) as u32, self.scale_factor))
+            .or(self.request.max_logical_height)
+    }
+
     fn submenu_screen_position(
         &self,
         index: usize,
@@ -384,9 +393,14 @@ impl MenuPopup {
         let row_top = (self.item_rect(index, self.request.logical_width as f32).top as f64
             * scale_factor)
             .round() as i32;
-        let child_height = ((6.0 + entries.iter().map(menu_entry_height).sum::<f32>() + 6.0) as f64
-            * scale_factor)
-            .round() as i32;
+        // A child taller than it may be scrolls within its limit.
+        let child_content = f64::from(
+            MENU_PADDING + entries.iter().map(menu_entry_height).sum::<f32>() + MENU_PADDING,
+        );
+        let child_logical_height = self
+            .child_height_limit()
+            .map_or(child_content, |limit| child_content.min(limit));
+        let child_height = (child_logical_height * scale_factor).round() as i32;
         let width = (self.request.logical_width * scale_factor).round() as i32;
         let child_width = (child_logical_width * scale_factor).round() as i32;
         let parent_left = self.screen_position.x;

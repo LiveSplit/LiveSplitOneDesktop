@@ -8,7 +8,7 @@ use crate::{
     PopupCommandProducer, Window, diagnostics,
     graphics::Point,
     platform::windowing::PopupAnchor,
-    popup_runtime::PopupSourceId,
+    popup_runtime::{PopupSourceId, menu_height_limit},
     widgets::{ButtonData, IconDefinition},
 };
 use dpi::PhysicalPosition;
@@ -649,6 +649,10 @@ pub(crate) struct PopupMenuPopupRequest {
     pub logical_position: Point,
     pub screen_position: PhysicalPosition<i32>,
     pub logical_width: f64,
+    /// The tallest the menu may be, from the monitor it opens on (see
+    /// `popup_runtime::menu_height_limit`); a menu with more entries
+    /// scrolls. None while the monitor is unknown.
+    pub max_logical_height: Option<f64>,
     pub is_submenu: bool,
     /// What the menu opens beside: a point for a root menu, the parent menu
     /// for a submenu.
@@ -705,6 +709,9 @@ fn popup_request(
             inner_position.y + (cursor_position.y as f64 * scale_factor).round() as i32,
         ),
         logical_width,
+        max_logical_height: window
+            .monitor_bounds()
+            .map(|(_, size)| menu_height_limit(size.height, scale_factor)),
         is_submenu: false,
         anchor: PopupAnchor::Point,
         initial_selection: PopupMenuInitialSelection::None,

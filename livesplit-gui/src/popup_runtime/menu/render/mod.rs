@@ -136,8 +136,28 @@ impl MenuPopup {
             self.entry_icons = Some(entry_icons(&self.request.entries));
         }
 
+        // Scrolled rows stop at the padding, and rows out of view are not
+        // painted. A menu that fits paints as before, without a clip.
+        let viewport = self.rows_viewport(width);
+        let scrolls = self.max_scroll_offset() > 0.0;
+
+        if scrolls {
+            canvas.save();
+            canvas.clip_rect(viewport, true);
+        }
+
         for index in 0..self.request.entries.len() {
+            let row = self.item_rect(index, width);
+
+            if row.bottom < viewport.top || row.top > viewport.bottom {
+                continue;
+            }
+
             self.render_entry(canvas, fonts, index, width, surface, has_icons)?;
+        }
+
+        if scrolls {
+            canvas.restore();
         }
 
         Ok(())

@@ -127,6 +127,7 @@ fn menu(
             screen_position: PhysicalPosition::new(-200, 350),
             logical_width: 200.0,
             is_submenu: false,
+            max_logical_height: None,
             anchor: crate::platform::windowing::PopupAnchor::Point,
             initial_selection: widgets::PopupMenuInitialSelection::None,
         },
