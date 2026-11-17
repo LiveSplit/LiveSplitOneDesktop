@@ -147,7 +147,7 @@ objc2-core-text = { version = "0.3.2", default-features = false, features = ["st
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_Controls", "Win32_UI_HiDpi", "Win32_UI_Input_Ime", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Input_Pointer", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 # Skia draws on Windows only with the `skia-windows` feature, presenting
-# through Direct3D 11. Match skia-safe's windows-rs version: its D3D resource
+# through Direct3D 12. Match skia-safe's windows-rs version: its D3D resource
 # wrappers cross this API boundary.
 [target.'cfg(target_os = "windows")'.dependencies.skia-safe]
 version = "0.157.0"
