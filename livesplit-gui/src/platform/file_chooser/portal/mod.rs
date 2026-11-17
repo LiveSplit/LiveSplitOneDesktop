@@ -81,7 +81,7 @@ pub(crate) fn show(
     executor.spawn(async move {
         match Request::start(&chooser, &parent).await {
             Ok(request) => request.answer().await,
-            Err(error) => Err(ChooserFailure::new(FailureReason::Unavailable, error)),
+            Err(error) => Err(error),
         }
         .unwrap_or_else(FileChoice::Failed)
     })
@@ -117,67 +117,65 @@ struct Request {
 }
 
 impl Request {
-    /// Ask the portal for the chooser. A failure here means none was shown.
-    async fn start(chooser: &FileChooser, parent: &str) -> zbus::Result<Self> {
-        let connection = connection::Builder::session()?
-            .internal_executor(false)
-            .method_timeout(METHOD_TIMEOUT)
-            .build()
-            .await?;
-        let sender = connection
-            .unique_name()
-            .ok_or_else(|| zbus::Error::Failure("the session bus assigned no name".into()))?;
-
-        // Both subscriptions exist before the call, since the portal may answer,
-        // or exit, before the call's reply arrives. The responses cover every
-        // request published under this connection's name rather than the path
-        // the token asks for: portals older than version 0.9 ignore the token,
-        // and their path is only known from the reply.
-        let responses = signals(
-            &connection,
-            MatchRule::builder()
-                .msg_type(Type::Signal)
-                .sender(SERVICE)?
-                .path_namespace(request_namespace(sender.as_str()))?
-                .interface(REQUEST)?
-                .member(RESPONSE)?
-                .build(),
-        )
-        .await?;
-        let owner_changes = signals(
-            &connection,
-            MatchRule::builder()
-                .msg_type(Type::Signal)
-                .sender(BUS)?
-                .path(BUS_PATH)?
-                .interface(BUS)?
-                .member(NAME_OWNER_CHANGED)?
-                .arg(0, SERVICE)?
-                .build(),
-        )
-        .await?;
-
-        let method = match chooser.mode {
-            Mode::Open => "OpenFile",
-            Mode::Save => "SaveFile",
-        };
-        let reply = connection
-            .call_method(
-                Some(SERVICE),
-                PATH,
-                Some(FILE_CHOOSER),
-                method,
-                &(parent, chooser.title.as_str(), options(chooser)),
+    /// Errors before a successful method reply mean the portal was unavailable;
+    /// malformed successful replies interrupt an interaction it already took.
+    async fn start(chooser: &FileChooser, parent: &str) -> Result<Self, ChooserFailure> {
+        let (responses, owner_changes, reply) = async {
+            let connection = connection::Builder::session()?
+                .internal_executor(false)
+                .method_timeout(METHOD_TIMEOUT)
+                .build()
+                .await?;
+            // Both subscriptions exist before the call, since the portal may answer,
+            // or exit, before the call's reply arrives. The responses cover every
+            // request namespace rather than only this sender's subtree: portals
+            // before 0.9 publish numeric paths directly below /request. The exact
+            // returned handle is still checked before accepting any response.
+            let responses = signals(
+                &connection,
+                MatchRule::builder()
+                    .msg_type(Type::Signal)
+                    .sender(SERVICE)?
+                    .path_namespace(REQUEST_NAMESPACE)?
+                    .interface(REQUEST)?
+                    .member(RESPONSE)?
+                    .build(),
             )
             .await?;
+            let owner_changes = signals(
+                &connection,
+                MatchRule::builder()
+                    .msg_type(Type::Signal)
+                    .sender(BUS)?
+                    .path(BUS_PATH)?
+                    .interface(BUS)?
+                    .member(NAME_OWNER_CHANGED)?
+                    .arg(0, SERVICE)?
+                    .build(),
+            )
+            .await?;
+
+            let method = match chooser.mode {
+                Mode::Open => "OpenFile",
+                Mode::Save => "SaveFile",
+            };
+            let reply = connection
+                .call_method(
+                    Some(SERVICE),
+                    PATH,
+                    Some(FILE_CHOOSER),
+                    method,
+                    &(parent, chooser.title.as_str(), options(chooser)),
+                )
+                .await?;
+            Ok::<_, zbus::Error>((responses, owner_changes, reply))
+        }
+        .await
+        .map_err(|error| ChooserFailure::new(FailureReason::Unavailable, error))?;
+
         // Owner changes before the reply, such as the bus starting the portal
         // for this call, name an earlier owner and are ignored.
-        let portal = reply
-            .header()
-            .sender()
-            .ok_or_else(|| zbus::Error::Failure("the portal's reply names no sender".into()))?
-            .to_string();
-        let handle: OwnedObjectPath = reply.body().deserialize()?;
+        let (portal, handle) = reply_identity(&reply)?;
 
         Ok(Self {
             events: stream::or(responses, owner_changes),
@@ -205,11 +203,21 @@ impl Request {
     }
 }
 
-/// Where the portal publishes the requests of `sender`: under its unique
-/// name without the colon, with dots replaced by underscores.
-fn request_namespace(sender: &str) -> String {
-    let sender = sender.trim_start_matches(':').replace('.', "_");
-    format!("{PATH}/request/{sender}")
+/// Covers modern sender subtrees and the numeric handles of portals before 0.9.
+const REQUEST_NAMESPACE: &str = "/org/freedesktop/portal/desktop/request";
+
+/// A successful method reply means the interaction has begun even if its
+/// metadata cannot be decoded. Keep that phase distinction in the error type.
+fn reply_identity(reply: &Message) -> Result<(String, OwnedObjectPath), ChooserFailure> {
+    let decode = || -> zbus::Result<_> {
+        let portal = reply
+            .header()
+            .sender()
+            .ok_or_else(|| zbus::Error::Failure("the portal's reply names no sender".into()))?
+            .to_string();
+        Ok((portal, reply.body().deserialize()?))
+    };
+    decode().map_err(|error| ChooserFailure::new(FailureReason::Interrupted, error))
 }
 
 async fn signals(connection: &Connection, rule: MatchRule<'_>) -> zbus::Result<MessageStream> {

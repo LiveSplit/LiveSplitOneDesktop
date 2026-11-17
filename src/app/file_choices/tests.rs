@@ -102,6 +102,42 @@ fn a_save_that_cannot_show_its_chooser_reports_it_and_cancels_the_quit() {
 }
 
 #[test]
+fn every_chooser_failure_shows_only_its_localized_reason() {
+    let fonts = FontContext::new(FontMgr::new());
+    for &lang in SUPPORTED_LANGUAGES {
+        for (reason, label) in [
+            (FailureReason::Unavailable, Label::FileChooserUnavailable),
+            (FailureReason::Interrupted, Label::FileChooserInterrupted),
+            (FailureReason::NotLocal, Label::FileChooserNotLocal),
+        ] {
+            let mut app = application(lang);
+            app.finish_file_choice(
+                MAIN_WINDOW_KEY,
+                FilePurpose::Main(MainWindowFile::OpenSplits, FileFollowUp::Nothing),
+                FileChoice::Failed(ChooserFailure::new(reason, "fixture.technical-detail")),
+            );
+            let key = question(&app);
+            let (tree, _) = app
+                .dialogs
+                .get_mut(&key)
+                .unwrap()
+                .accessibility_tree("fixture", &fonts, 500.0, 360.0)
+                .unwrap()
+                .into_parts();
+            assert!(
+                tree.nodes
+                    .iter()
+                    .any(|(_, node)| node.label() == Some(resolve(label, lang)))
+            );
+            assert!(!tree.nodes.iter().any(|(_, node)| {
+                node.label()
+                    .is_some_and(|text| text.contains("fixture.technical-detail"))
+            }));
+        }
+    }
+}
+
+#[test]
 fn a_chosen_save_path_resumes_the_waiting_workflow() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("chosen.lss");

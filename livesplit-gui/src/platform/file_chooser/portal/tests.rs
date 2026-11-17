@@ -8,14 +8,45 @@ use std::{collections::HashMap, path::Path};
 use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
 
 #[test]
-fn requests_are_published_under_the_senders_escaped_name() {
+fn response_subscription_includes_legacy_numeric_paths() {
+    let handle = ObjectPath::try_from(format!("{REQUEST_NAMESPACE}/1234")).unwrap();
+    let rule = MatchRule::builder()
+        .path_namespace(REQUEST_NAMESPACE)
+        .unwrap()
+        .build();
+    let message = Message::signal(handle.clone(), REQUEST, RESPONSE)
+        .unwrap()
+        .build(&(1_u32, HashMap::<String, OwnedValue>::new()))
+        .unwrap();
+    assert!(rule.matches(&message).unwrap());
     assert_eq!(
-        request_namespace(":1.42"),
-        "/org/freedesktop/portal/desktop/request/1_42"
+        decide(&Event::read(&message).unwrap(), &handle, ":1.7")
+            .unwrap()
+            .unwrap(),
+        FileChoice::Cancelled
+    );
+}
+
+#[test]
+fn a_malformed_successful_reply_is_an_interrupted_interaction() {
+    let call = Message::method_call(PATH, "OpenFile")
+        .unwrap()
+        .build(&())
+        .unwrap();
+    let reply = Message::method_return(&call.header())
+        .unwrap()
+        .sender(":1.7")
+        .unwrap()
+        .build(&42_u32)
+        .unwrap();
+    assert_eq!(
+        reply_identity(&reply).unwrap_err().reason,
+        FailureReason::Interrupted
     );
 }
 
 /// The request a portal published under this connection, at `token`.
+#[track_caller]
 fn request(token: &str) -> OwnedObjectPath {
     ObjectPath::try_from(format!(
         "/org/freedesktop/portal/desktop/request/1_42/{token}"
