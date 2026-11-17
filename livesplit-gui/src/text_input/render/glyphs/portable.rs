@@ -203,25 +203,15 @@ fn draw_selection(
     let range = utf8_range_to_utf16(&prepared.text.display_text, input.selection_range());
     // Selected whitespace hanging at a soft wrap would otherwise be painted
     // past the field, which has no horizontal clip; the caret after it is
-    // kept within the same limit. Each box is cut at its own line's limit,
-    // which boxes of one line share, so each line's limit is found once.
+    // kept within the same limit. Each box is cut at its own line's limit.
     let paragraph = &prepared.text.paragraph;
-    let mut limit: Option<(usize, f32)> = None;
 
     for text_box in
         paragraph.get_rects_for_range(range, RectHeightStyle::Tight, RectWidthStyle::Tight)
     {
         let mut rect = text_box.rect;
         let line = line_at_y(paragraph, rect.center_y());
-        let right_limit = match (limit, line) {
-            (Some((cached, right)), Some(line)) if cached == line => right,
-            _ => {
-                let right = line_right_limit(paragraph, line);
-                limit = line.map(|line| (line, right));
-                right
-            }
-        };
-        rect.right = rect.right.min(right_limit);
+        rect.right = rect.right.min(line_right_limit(paragraph, line));
 
         if rect.right > rect.left {
             canvas.draw_rect(editing_rect(prepared, rect), &paint);

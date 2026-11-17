@@ -10,7 +10,7 @@
 use crate::graphics::{
     Canvas, Color, Paint, Point, Rect, skia,
     text::{
-        Affinity, FontEdging, FontMetrics, FontStyle, LayoutLocale, LineMetrics,
+        self, Affinity, FontEdging, FontMetrics, FontStyle, LayoutLocale, LineMetrics,
         PlaceholderAlignment, PlaceholderStyle, PositionWithAffinity, RectHeightStyle,
         RectWidthStyle, Slant, TextAlign, TextBaseline, TextBox, TextDecoration, TextDirection,
     },
@@ -455,7 +455,7 @@ impl ParagraphBuilder {
     /// painting it.
     pub fn build(&mut self) -> Paragraph {
         let breaks = hard_break_ends(self.native.get_text());
-        Paragraph(self.native.build(), breaks)
+        Paragraph(self.native.build(), breaks, OnceCell::new())
     }
 }
 
@@ -478,8 +478,9 @@ fn with_locale(style: &sk_text::TextStyle, locale: &str) -> sk_text::TextStyle {
 ///
 /// Offsets: range queries, hit tests and [`LineMetrics`] use UTF-16 code
 /// units; [`Paragraph::get_line_number_at`] takes UTF-8 bytes
-/// (see [`crate::graphics::text`]).
-pub struct Paragraph(sk_text::Paragraph, Vec<BreakEnd>);
+/// (see [`crate::graphics::text`]). The last field caches
+/// [`Paragraph::visible_line_right`] for the current layout.
+pub struct Paragraph(sk_text::Paragraph, Vec<BreakEnd>, OnceCell<Box<[f32]>>);
 
 /// Where a hard line break ends in a paragraph's text and how many UTF-16
 /// units it takes, ascending (see `hard_break_ends`).
@@ -519,6 +520,17 @@ impl Paragraph {
     /// Shape and break lines to fit `width`.
     pub fn layout(&mut self, width: f32) {
         self.0.layout(width);
+        self.2 = OnceCell::new();
+    }
+
+    /// The right edge of the text on `line` without its trailing whitespace,
+    /// or negative infinity if the line has no other text; see
+    /// [`text::visible_line_rights`]. `None` past the last line.
+    pub fn visible_line_right(&self, line: usize) -> Option<f32> {
+        self.2
+            .get_or_init(|| text::visible_line_rights(self))
+            .get(line)
+            .copied()
     }
 
     /// Draw with the top-left corner of the layout box at `origin`.

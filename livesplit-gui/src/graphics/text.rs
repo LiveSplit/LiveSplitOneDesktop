@@ -303,6 +303,35 @@ pub struct LineMetrics {
     pub line_number: usize,
 }
 
+/// The right edge of each line's text without its trailing whitespace, by
+/// line, or negative infinity for a line with no other text. Each backend's
+/// paragraph caches this once per layout behind
+/// `Paragraph::visible_line_right`.
+///
+/// It comes from the lines' glyph boxes, not from line widths: Skia measures
+/// a line of nothing but whitespace with the whitespace, and the widest line
+/// says nothing about the others. Text editing limits a line's caret and
+/// selection with it on every frame (see `text_input::geometry`), so it is
+/// computed once per layout: one range query per line.
+pub(crate) fn visible_line_rights(paragraph: &Paragraph) -> Box<[f32]> {
+    paragraph
+        .get_line_metrics()
+        .iter()
+        .map(|line| {
+            paragraph
+                .get_rects_for_range(
+                    line.start_index..line.end_excluding_whitespaces,
+                    RectHeightStyle::Tight,
+                    RectWidthStyle::Tight,
+                )
+                .iter()
+                .fold(f32::NEG_INFINITY, |right, text_box| {
+                    right.max(text_box.rect.right)
+                })
+        })
+        .collect()
+}
+
 /// Which baseline a placeholder aligns with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TextBaseline {

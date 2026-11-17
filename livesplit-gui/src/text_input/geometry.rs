@@ -180,24 +180,13 @@ pub(crate) fn caret_rect_for_display(
 /// line box and the containing block in the same way
 /// (`LocalCaretRectForCaretPosition` in `caret_rect.cc`).
 ///
-/// The visible text comes from the line's glyph boxes up to its trailing
-/// whitespace, not from line widths: Skia measures a line of nothing but
-/// whitespace with the whitespace, and another line's overflow must not
-/// widen this one's limit.
+/// The visible text is the line's own, so another line's overflow does not
+/// widen this one's limit. The paragraph computes it once per layout, so the
+/// caret and selection drawn every frame read it without allocating.
 pub(crate) fn line_right_limit(paragraph: &Paragraph, line: Option<usize>) -> f32 {
     let width = paragraph.max_width();
-    let Some(metrics) = line.and_then(|line| paragraph.get_line_metrics_at(line)) else {
-        return width;
-    };
-
-    paragraph
-        .get_rects_for_range(
-            metrics.start_index..metrics.end_excluding_whitespaces,
-            RectHeightStyle::Tight,
-            RectWidthStyle::Tight,
-        )
-        .iter()
-        .fold(width, |limit, text_box| limit.max(text_box.rect.right))
+    line.and_then(|line| paragraph.visible_line_right(line))
+        .map_or(width, |right| width.max(right))
 }
 
 /// The line of `paragraph` the caret at `caret` is on. With upstream

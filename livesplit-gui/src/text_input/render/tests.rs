@@ -25,8 +25,9 @@ fn selection_pixels(
 
 /// Draw a focused multiline field holding `text` with `selection` selected
 /// in the top-left `width` by 80 pixels of a canvas twice as wide, and assert
-/// that no selection highlight (drawn in pure red) lands right of the field.
-/// The caret is hidden; glyphs that overflow are drawn in the text color.
+/// that no selection highlight (drawn in pure red) lands right of the field's
+/// text area, which ends before its right padding. The caret is hidden;
+/// glyphs that overflow are drawn in the text color.
 #[track_caller]
 fn assert_selection_stays_in_the_field(text: &str, selection: std::ops::Range<usize>, width: f32) {
     let mut input = TextInput::new(text.into(), true);
@@ -49,6 +50,11 @@ fn assert_selection_stays_in_the_field(text: &str, selection: std::ops::Range<us
     };
 
     let fonts = FontContext::new(FontMgr::new());
+    let text_right = prepare::prepare(&fonts, &mut input, &style, props)
+        .into_layout(props.outer_rect, &style)
+        .text_bounds()
+        .right
+        .ceil() as usize;
     let canvas_width = (2.0 * width) as usize;
     let mut surface = surfaces::raster_n32_premul((canvas_width as i32, 80)).unwrap();
     surface.canvas().clear(Color::TRANSPARENT);
@@ -58,7 +64,7 @@ fn assert_selection_stays_in_the_field(text: &str, selection: std::ops::Range<us
     let row = pixels.row_bytes();
 
     for y in 0..80 {
-        for x in width as usize..canvas_width {
+        for x in text_right..canvas_width {
             // Raster pixels are BGRA or RGBA; red stands out in either the
             // first or third channel with the others dark.
             let [c0, c1, c2, alpha] = <[u8; 4]>::try_from(&bytes[y * row + x * 4..][..4]).unwrap();
@@ -83,6 +89,12 @@ fn selected_hanging_spaces_are_not_painted_past_the_field() {
     // spaces still stop at the field's edge, not at the "W"'s.
     let text = format!("i{}i\nW", " ".repeat(200));
     assert_selection_stays_in_the_field(&text, 0..201, 30.0);
+
+    // A selection across several lines limits each line by its own text,
+    // not by the overflowing line after them.
+    let lines = format!("i{}i\n", " ".repeat(200)).repeat(2);
+    let text = format!("{lines}W");
+    assert_selection_stays_in_the_field(&text, 0..lines.len() - 1, 30.0);
 }
 
 #[test]

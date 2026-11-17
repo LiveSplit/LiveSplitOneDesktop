@@ -36,7 +36,7 @@ use crate::graphics::{
         },
     },
     text::{
-        Affinity, LineMetrics, PlaceholderAlignment, PlaceholderStyle, PositionWithAffinity,
+        self, Affinity, LineMetrics, PlaceholderAlignment, PlaceholderStyle, PositionWithAffinity,
         RectHeightStyle, RectWidthStyle, TextAlign, TextBox, TextDecoration, TextDirection,
     },
 };
@@ -328,6 +328,9 @@ pub(crate) struct Layout {
     /// ordered by text, so a range finds the fonts that shaped it by binary
     /// search. Built from `glyph_runs` on first use.
     shaped_extents: OnceCell<Vec<ShapedExtent>>,
+    /// See [`Paragraph::visible_line_right`]. Equal paragraphs at the same
+    /// width share it with the rest of the layout.
+    visible_line_rights: OnceCell<Box<[f32]>>,
 }
 
 /// The UTF-16 text one glyph run shapes, with its font's ascent and descent.
@@ -489,6 +492,17 @@ unsafe fn copy_array<T: Clone>(pointer: *const T, count: usize) -> Vec<T> {
 impl Paragraph {
     fn layout_ref(&self) -> Option<&Layout> {
         self.layout.as_deref()
+    }
+
+    /// The right edge of the text on `line` without its trailing whitespace,
+    /// or negative infinity if the line has no other text; see
+    /// [`text::visible_line_rights`]. `None` past the last line.
+    pub fn visible_line_right(&self, line: usize) -> Option<f32> {
+        self.layout_ref()?
+            .visible_line_rights
+            .get_or_init(|| text::visible_line_rights(self))
+            .get(line)
+            .copied()
     }
 
     /// Shape and break lines to fit `width`. An equal paragraph laid out at
@@ -745,6 +759,7 @@ impl Paragraph {
             baselines,
             glyph_runs: OnceCell::new(),
             shaped_extents: OnceCell::new(),
+            visible_line_rights: OnceCell::new(),
         })
     }
 
