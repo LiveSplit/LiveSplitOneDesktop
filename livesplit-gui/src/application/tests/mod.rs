@@ -275,6 +275,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
 
     struct Harness {
         runner: Runner<MenuApp>,
+        appearance: LiveAppearance,
         /// When the fixture gives up: after setup, and once an external window
         /// took focus, shortly after that.
         deadline: Instant,
@@ -518,15 +519,15 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                     "showing the popup restored a native caption"
                 );
 
-                let owner = self
-                    .runner
-                    .windows
-                    .get_mut(&WindowKey::new(1))
-                    .expect("the menu fixture keeps its owner open behind the popup");
                 if self.fixture == PopupFixture::MenuTints {
-                    popup_acrylic::assert_menu_tints(owner, popup);
+                    popup_acrylic::assert_menu_tints(&mut self.runner, &mut self.appearance);
                 } else if !popup.window_state.presenter.is_gpu() {
                     if popup.popup.has_material() && self.fixture == PopupFixture::Menu {
+                        let owner = self
+                            .runner
+                            .windows
+                            .get_mut(&WindowKey::new(1))
+                            .expect("the menu fixture keeps its owner open behind the popup");
                         popup_acrylic::assert_blurs_owner(owner, &popup.window_state.window);
                     }
                     assert_activation_preserves_popup_pixels(&mut popup.window_state);
@@ -555,6 +556,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
 
         let context = RenderContext::new(startup.display, hardware_acceleration, wake.clone());
         let popup_commands = PopupCommandQueue::new();
+        let appearance = LiveAppearance::new(Appearance::Dark);
         let runner = Runner::new(
             context,
             MenuApp {
@@ -570,7 +572,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
             },
             FrameWakeScheduler::new(wake.clone()),
             text_input::test_context_menu_labels(),
-            LiveAppearance::new(Appearance::Dark).reader(),
+            appearance.reader(),
             popup_commands,
             NativeApplication::new(wake.clone())?,
             PreferencesMonitor::new(wake),
@@ -580,6 +582,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
             external: None,
             dismissed: dismissed.clone(),
             runner,
+            appearance,
             deadline: Instant::now() + SETUP_TIMEOUT,
             rendered: rendered.clone(),
             hardware_acceleration,

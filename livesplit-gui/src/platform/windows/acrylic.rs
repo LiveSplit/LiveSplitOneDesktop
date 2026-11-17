@@ -24,13 +24,12 @@
 
 use crate::{
     WindowTheme, diagnostics,
-    platform::{win32::WindowHandle, windows::WINDOWS_11_BUILD},
+    platform::{backend::NativeWindow, windowing::NativeWindowOps, windows::WINDOWS_11_BUILD},
 };
 use std::{ffi::c_void, mem};
 use windows_sys::{
     Win32::{
         Foundation::ERROR_SUCCESS,
-        Graphics::Dwm::DwmSetWindowAttribute,
         System::{
             LibraryLoader::{GetModuleHandleW, GetProcAddress},
             Registry::{
@@ -45,19 +44,19 @@ use windows_sys::{
 /// Windows 10 1803, the first build whose accent states include acrylic.
 const FIRST_ACRYLIC_BUILD: u32 = 17134;
 
+/// Windows 11 22H2 introduced the modern acrylic accent recipe.
+const MODERN_ACRYLIC_BUILD: u32 = 22621;
+
 /// `WINDOWCOMPOSITIONATTRIB::WCA_ACCENT_POLICY`.
 const WCA_ACCENT_POLICY: u32 = 19;
 
 /// `ACCENT_STATE::ACCENT_ENABLE_ACRYLICBLURBEHIND`.
 const ACCENT_ENABLE_ACRYLICBLURBEHIND: u32 = 4;
 
-/// Accent flag that draws the tint across the whole window, not only
-/// within a border the accent would otherwise add.
-const ACCENT_FLAG_DRAW_ALL: u32 = 2;
-
-/// The window's dark-mode preference, which themes the 1-pixel border DWM
-/// draws around rounded Windows 11 windows.
-const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
+/// With the acrylic accent state this bit selects the modern luminosity
+/// blend on Windows 11 22H2 and later. Without it, saturated colors and
+/// even neutral grays show through much more strongly than in Explorer.
+const ACCENT_FLAG_ENABLE_MODERN_ACRYLIC_RECIPE: u32 = 2;
 
 /// WinUI's `AcrylicBackgroundFillColorDefaultBrush` tints, packed for the
 /// accent policy as `0xAABBGGRR`. Dark uses #2C2C2C at 15% opacity. Light
@@ -66,6 +65,12 @@ const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
 /// See Microsoft's [acrylic theme resources](https://github.com/microsoft/microsoft-ui-xaml/blob/main/controls/dev/Materials/Acrylic/AcrylicBrush_themeresources.xaml).
 const DARK_TINT: u32 = 0x262C_2C2C;
 const LIGHT_TINT: u32 = 0x00FC_FCFC;
+
+/// The modern accent composites grain over its tint. One sRGB step below
+/// WinUI's dark tint matches Explorer over middle gray and white. Reducing
+/// the alpha by one step as well keeps saturated red within two channel
+/// levels of Explorer with either presenter.
+const MODERN_DARK_TINT: u32 = 0x252B_2B2B;
 
 /// Windows 10's legacy acrylic can disappear with a zero alpha byte. Use
 /// the smallest representable tint there until Windows 10 support ends.
@@ -79,6 +84,7 @@ fn tint(theme: WindowTheme, build: u32) -> Option<u32> {
     }
 
     Some(match theme {
+        WindowTheme::Dark if build >= MODERN_ACRYLIC_BUILD => MODERN_DARK_TINT,
         WindowTheme::Dark => DARK_TINT,
         WindowTheme::Light if build < WINDOWS_11_BUILD => LEGACY_LIGHT_TINT,
         WindowTheme::Light => LIGHT_TINT,
@@ -104,13 +110,13 @@ type SetWindowCompositionAttribute =
     unsafe extern "system" fn(*mut c_void, *mut CompositionAttribute) -> i32;
 
 /// Install the material at popup creation if Windows transparency effects are on.
-pub(crate) fn install_if_enabled(window: WindowHandle, theme: WindowTheme) -> bool {
+pub(crate) fn install_if_enabled(window: &NativeWindow, theme: WindowTheme) -> bool {
     transparency_effects_enabled() && install(window, theme)
 }
 
 /// Put acrylic in `theme`'s tint behind `window`, returning whether it is
 /// there. Calling it again retints the material.
-pub(crate) fn install(window: WindowHandle, theme: WindowTheme) -> bool {
+pub(crate) fn install(window: &NativeWindow, theme: WindowTheme) -> bool {
     let Some(tint) = build_number().and_then(|build| tint(theme, build)) else {
         return false;
     };
@@ -123,27 +129,18 @@ pub(crate) fn install(window: WindowHandle, theme: WindowTheme) -> bool {
     installed
 }
 
-fn set_accent(window: WindowHandle, theme: WindowTheme, tint: u32) -> bool {
+fn set_accent(window: &NativeWindow, theme: WindowTheme, tint: u32) -> bool {
     let Some(set_attribute) = composition_attribute_setter() else {
         return false;
     };
 
-    let dark: i32 = (theme == WindowTheme::Dark).into();
-    // SAFETY: The borrowed HWND is live on this UI thread; the attribute
-    // buffer is alive and exactly as large as passed. An unsupported
-    // attribute (before Windows 10 20H1) only leaves the border untinted.
-    unsafe {
-        DwmSetWindowAttribute(
-            window.as_raw() as _,
-            DWMWA_USE_IMMERSIVE_DARK_MODE,
-            (&dark as *const i32).cast(),
-            mem::size_of_val(&dark) as u32,
-        );
-    }
-
+    // Set the same explicit theme on the native border and the software
+    // presenter's hit-test pixels before applying the accent. A popup can
+    // follow an app-specific theme even when Windows uses another one.
+    window.set_theme(Some(theme));
     let mut accent = AccentPolicy {
         state: ACCENT_ENABLE_ACRYLICBLURBEHIND,
-        flags: ACCENT_FLAG_DRAW_ALL,
+        flags: ACCENT_FLAG_ENABLE_MODERN_ACRYLIC_RECIPE,
         tint,
         animation: 0,
     };
@@ -154,7 +151,7 @@ fn set_accent(window: WindowHandle, theme: WindowTheme, tint: u32) -> bool {
     };
     // SAFETY: The function has this signature since Windows 7; the HWND is
     // live and both structures outlive the synchronous call.
-    unsafe { set_attribute(window.as_raw() as _, &mut attribute) != 0 }
+    unsafe { set_attribute(window.hwnd(), &mut attribute) != 0 }
 }
 
 /// The undocumented `user32` export, if this Windows has it.
@@ -243,12 +240,18 @@ mod tests {
         for theme in [WindowTheme::Dark, WindowTheme::Light] {
             assert_eq!(tint(theme, FIRST_ACRYLIC_BUILD - 1), None);
         }
-        for build in [FIRST_ACRYLIC_BUILD, WINDOWS_11_BUILD - 1, WINDOWS_11_BUILD] {
+        for build in [FIRST_ACRYLIC_BUILD, MODERN_ACRYLIC_BUILD - 1] {
             assert_eq!(
                 tint(WindowTheme::Dark, build).unwrap().to_le_bytes(),
                 [44, 44, 44, 38]
             );
         }
+        assert_eq!(
+            tint(WindowTheme::Dark, MODERN_ACRYLIC_BUILD)
+                .unwrap()
+                .to_le_bytes(),
+            [43, 43, 43, 37]
+        );
         assert_eq!(
             tint(WindowTheme::Light, WINDOWS_11_BUILD - 1)
                 .unwrap()

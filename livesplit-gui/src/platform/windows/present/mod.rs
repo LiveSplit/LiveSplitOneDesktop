@@ -21,6 +21,8 @@ mod styles;
 mod worker_tests;
 
 pub(crate) use crate::platform::windows::handle::window_hwnd;
+#[cfg(test)]
+pub(crate) use bitmap::WindowBitmap;
 pub(crate) use context::{Presenter as WindowPresenter, RenderContext};
 #[cfg(direct2d_backend)]
 pub(crate) use d2d as gpu;

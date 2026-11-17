@@ -45,9 +45,7 @@ pub(crate) fn popup_material_needs_transparency() -> bool {
 
 /// Retint the acrylic behind a popup that has it for `theme`.
 pub(crate) fn apply_popup_window_theme(window: &NativeWindow, theme: WindowTheme) {
-    if let Some(handle) = popup_window_handle(window) {
-        acrylic::install(handle, theme);
-    }
+    acrylic::install(window, theme);
 }
 
 const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
@@ -99,7 +97,7 @@ pub(crate) fn apply_popup_window_appearance(
     }
 
     sanitize_popup_window_style(handle.as_raw());
-    acrylic::install_if_enabled(handle, theme)
+    acrylic::install_if_enabled(window, theme)
 }
 
 pub(crate) fn popup_window_handle(window: &NativeWindow) -> Option<PopupHandle> {

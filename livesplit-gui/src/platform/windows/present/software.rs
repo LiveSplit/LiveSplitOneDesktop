@@ -4,7 +4,7 @@
 //! The facade chooses fallback; callers retain the UI-thread window and release
 //! borrowed pixel memory before presentation, resize or native resource teardown.
 use crate::{
-    GuiResult,
+    GuiResult, WindowTheme,
     graphics::{self, Canvas},
     platform::{
         backend::NativeWindow,
@@ -80,14 +80,7 @@ impl Presenter {
         let result = graphics::draw_pixels(bitmap.pixels_mut(), self.size, draw)?;
 
         if self.transparent {
-            // UpdateLayeredWindow hit-tests alpha. Keep fully transparent
-            // background draggable, as it is with DirectComposition. Opaque
-            // windows deliberately skip any post-render pixel traversal.
-            for pixel in bitmap.pixels_mut() {
-                if *pixel >> 24 == 0 {
-                    *pixel |= 1 << 24;
-                }
-            }
+            preserve_hit_targets(bitmap.pixels_mut(), self.window.popup_theme());
         }
 
         self.window.pre_present_notify();
@@ -105,5 +98,40 @@ impl Presenter {
 
         self.ticket = None;
         Ok(result)
+    }
+}
+
+/// UpdateLayeredWindow hit-tests alpha. Give blank pixels the smallest
+/// nonzero alpha so they remain interactive, as with DirectComposition.
+/// At alpha 1/255 the only premultiplied neutral colors are black and
+/// white. White preserves a light acrylic highlight where black would
+/// darken it by a whole channel level. The opaque path skips this scan.
+fn preserve_hit_targets(pixels: &mut [u32], popup_theme: Option<WindowTheme>) {
+    let hit_pixel = match popup_theme {
+        Some(WindowTheme::Light) => 0x0101_0101,
+        Some(WindowTheme::Dark) | None => 0x0100_0000,
+    };
+    for pixel in pixels {
+        if *pixel >> 24 == 0 {
+            *pixel |= hit_pixel;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blank_layered_pixels_remain_clickable_in_the_popup_theme() {
+        for (theme, expected) in [
+            (None, 0x0100_0000),
+            (Some(WindowTheme::Dark), 0x0100_0000),
+            (Some(WindowTheme::Light), 0x0101_0101),
+        ] {
+            let mut pixels = [0, 0x0100_0000, 0x8064_3210, 0xFFFF_FFFF];
+            preserve_hit_targets(&mut pixels, theme);
+            assert_eq!(pixels, [expected, 0x0100_0000, 0x8064_3210, 0xFFFF_FFFF]);
+        }
     }
 }

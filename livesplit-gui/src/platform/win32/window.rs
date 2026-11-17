@@ -471,6 +471,17 @@ impl NativeWindow {
         &self.0.data
     }
 
+    /// A popup's explicit chrome theme, if its native material requested
+    /// one. Ordinary transparent windows have no material behind them.
+    pub(crate) fn popup_theme(&self) -> Option<WindowTheme> {
+        let data = self.data();
+        if data.frame == Frame::Popup {
+            data.requested_theme.get()
+        } else {
+            None
+        }
+    }
+
     fn dpi(&self) -> u32 {
         // SAFETY: Queries this live window. Zero only for an invalid window.
         match unsafe { GetDpiForWindow(self.hwnd()) } {

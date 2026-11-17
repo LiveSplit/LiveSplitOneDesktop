@@ -166,6 +166,42 @@ impl WindowBitmap {
         // its borrowed surface; Drop frees the bitmap only after that borrow.
         unsafe { slice::from_raw_parts_mut(self.pixels, self.width * self.height) }
     }
+
+    /// Snapshot this bitmap's extent of the composed desktop, in BGRA order.
+    /// One copy keeps all test samples on the same frame. Reading screen
+    /// pixels individually can wait a refresh per pixel and starve the
+    /// window's message loop long enough for Windows to ghost the fixture.
+    #[cfg(test)]
+    #[track_caller]
+    pub(crate) fn capture_desktop(&mut self, x: i32, y: i32) -> &[u32] {
+        use windows_sys::Win32::Graphics::{Dwm::DwmFlush, Gdi::CAPTUREBLT};
+
+        // SAFETY: This UI-thread DIB has the stated dimensions and is not
+        // borrowed during the copy. Include layered windows in the capture
+        // and finish the GDI write before borrowing its pixels.
+        unsafe {
+            assert!(DwmFlush() >= 0);
+            let screen = GetDC(ptr::null_mut());
+            assert!(!screen.is_null());
+            let copied = BitBlt(
+                self.dc,
+                0,
+                0,
+                self.width as i32,
+                self.height as i32,
+                screen,
+                x,
+                y,
+                SRCCOPY | CAPTUREBLT,
+            );
+            let flushed = GdiFlush();
+            ReleaseDC(ptr::null_mut(), screen);
+            assert_ne!(copied, 0, "could not capture the composed popup");
+            assert_ne!(flushed, 0, "could not finish the screen copy");
+        }
+
+        self.pixels_mut()
+    }
 }
 
 impl Drop for WindowBitmap {
