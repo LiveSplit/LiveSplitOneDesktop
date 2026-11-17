@@ -12,8 +12,8 @@ use crate::{
         PopupSourceId, PopupWindow,
         menu::{
             LABEL_FONT_SIZE, LABEL_X, MAX_SUBMENU_WIDTH, MenuPopup, MenuTooltipTarget,
-            PendingTooltip, SUBMENU_OVERLAP, action_grid_button_rects, label_inset,
-            menu_entry_height,
+            PendingTooltip, SUBMENU_OVERLAP, SUBMENU_SWITCH_DELAY, action_grid_button_rects,
+            label_inset, menu_entry_height,
         },
     },
     theme,
@@ -31,8 +31,33 @@ mod tests;
 
 impl MenuPopup {
     pub(crate) fn sync_hover_submenu(&mut self) -> bool {
-        // Hover opens children immediately. Keyboard selection deliberately
-        // stays in the current menu until explicit Right/Enter activation.
+        self.sync_hover_submenu_at(Instant::now())
+    }
+
+    /// Open, replace or close the submenu for the hovered row at `now`.
+    ///
+    /// Hover opens a submenu immediately, but one that is open stays for
+    /// `SUBMENU_SWITCH_DELAY` while another row of this menu is hovered: the
+    /// way to a submenu often crosses other rows, and the pointer reaching
+    /// it within that time keeps it (see `handle_cursor_left`). This menu
+    /// does not know which side a backend opened the submenu on, so the
+    /// delay holds for either. Keyboard selection deliberately stays in the
+    /// current menu until explicit Right/Enter activation, and clicks act at
+    /// once.
+    pub(crate) fn sync_hover_submenu_at(&mut self, now: Instant) -> bool {
+        if self.child_source_id.is_some()
+            && self.open_submenu_index.is_some()
+            && self.hovered_index != self.open_submenu_index
+        {
+            let started = *self.submenu_switch_started.get_or_insert(now);
+
+            if now < started + SUBMENU_SWITCH_DELAY {
+                return false;
+            }
+        }
+
+        self.submenu_switch_started = None;
+
         let Some(index) = self.hovered_index else {
             return self.close_child_popup();
         };
@@ -100,6 +125,8 @@ impl MenuPopup {
     }
 
     pub(crate) fn close_child_popup(&mut self) -> bool {
+        self.submenu_switch_started = None;
+
         let Some(source_id) = self.child_source_id.take() else {
             self.open_submenu_index = None;
             return false;

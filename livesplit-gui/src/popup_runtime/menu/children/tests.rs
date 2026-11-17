@@ -578,6 +578,64 @@ fn delayed_menu_help_restarts_for_new_targets_and_cancels_when_leaving() {
     assert!(popup.next_update_at().is_none());
 }
 
+#[test]
+fn an_open_submenu_waits_for_a_pointer_crossing_other_rows() {
+    let queue = PopupCommandQueue::new();
+    let appearance = LiveAppearance::new(Appearance::Dark);
+    let mut parent = menu(None, appearance.reader(), queue.producer());
+    parent.request.entries = vec![
+        PopupMenuEntry::submenu(
+            "fixture.first",
+            [PopupMenuEntry::action(9, "fixture.child")],
+        ),
+        PopupMenuEntry::action(7, "fixture.second"),
+        PopupMenuEntry::submenu(
+            "fixture.third",
+            [PopupMenuEntry::action(10, "fixture.other")],
+        ),
+    ];
+    parent.window_id = Some(WindowId::from_raw(44));
+    let [first, second, third] = [0, 1, 2].map(|index| parent.item_rect(index, 200.0).center());
+
+    parent.handle_cursor_moved(first);
+    assert!(matches!(&queue.drain()[..], [PopupCommand::Open { .. }]));
+    assert_eq!(parent.open_submenu_index, Some(0));
+
+    // On the way to the submenu, the pointer crosses the next row. The
+    // submenu stays open, and its switch is scheduled rather than queued.
+    parent.handle_cursor_moved(second);
+    assert!(queue.drain().is_empty());
+    assert!(parent.child_source_id.is_some());
+    let deadline = parent
+        .next_update_at()
+        .expect("the switch waits for the delay");
+
+    // Reaching the submenu keeps it, with its row highlighted again.
+    parent.handle_cursor_left();
+    assert_eq!(parent.hovered_index, Some(0));
+    assert!(parent.next_update_at().is_none());
+    parent.handle_update(deadline);
+    assert!(queue.drain().is_empty());
+    assert_eq!(parent.open_submenu_index, Some(0));
+
+    // A pointer that stays on another row lets it take over after the delay.
+    parent.handle_cursor_moved(third);
+    let deadline = parent
+        .next_update_at()
+        .expect("the switch waits for the delay");
+    parent.handle_update(deadline - Duration::from_millis(1));
+    assert!(queue.drain().is_empty());
+    parent.handle_update(deadline);
+    assert!(
+        queue
+            .drain()
+            .iter()
+            .any(|command| matches!(command, PopupCommand::Open { .. }))
+    );
+    assert_eq!(parent.open_submenu_index, Some(2));
+    assert!(parent.next_update_at().is_none());
+}
+
 /// The width the parent requests for a submenu holding `label`, measured with
 /// real fonts.
 #[track_caller]

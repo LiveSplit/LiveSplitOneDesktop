@@ -33,7 +33,7 @@ use crate::{
     },
 };
 use dpi::{LogicalSize, PhysicalPosition};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub(crate) struct MenuPopup {
     pointer: popup::Pointer,
@@ -49,6 +49,10 @@ pub(crate) struct MenuPopup {
     // instant so live system timing updates can move the deadline without
     // resetting hover or delivering a previous row's help after selection changes.
     pending_tooltip: Option<PendingTooltip>,
+    /// When the pointer left the row whose submenu is open for another row
+    /// of this menu, while that submenu stays open (see
+    /// `sync_hover_submenu_at`).
+    submenu_switch_started: Option<Instant>,
     window_id: Option<WindowId>,
     screen_position: PhysicalPosition<i32>,
     monitor_bounds: Option<ScreenBounds>,
@@ -83,11 +87,20 @@ impl PopupContent for MenuPopup {
     }
 
     fn next_update_at(&self) -> Option<Instant> {
-        self.pending_tooltip_deadline()
+        let switch = self
+            .submenu_switch_started
+            .map(|started| started + SUBMENU_SWITCH_DELAY);
+
+        match (self.pending_tooltip_deadline(), switch) {
+            (Some(tooltip), Some(switch)) => Some(tooltip.min(switch)),
+            (tooltip, switch) => tooltip.or(switch),
+        }
     }
 
     fn handle_update(&mut self, now: Instant) -> PopupUpdate {
-        PopupUpdate::from(self.sync_tooltip_at(now))
+        let submenu_changed = self.sync_hover_submenu_at(now);
+        let tooltip_changed = self.sync_tooltip_at(now);
+        PopupUpdate::from(submenu_changed || tooltip_changed)
     }
 
     fn handle_focused(&mut self, focused: bool) -> PopupUpdate {
@@ -101,7 +114,17 @@ impl PopupContent for MenuPopup {
     fn handle_cursor_left(&mut self) -> PopupUpdate {
         // Preserve the highlighted parent row while entering its submenu, but
         // never show delayed help for a pointer that has left this surface.
-        PopupUpdate::from(self.close_tooltip())
+        // A pointer that crossed other rows on its way into the submenu has
+        // reached it: the submenu stays, and its row is highlighted again.
+        let mut changed = self.close_tooltip();
+
+        if self.child_source_id.is_some() && self.open_submenu_index.is_some() {
+            self.submenu_switch_started = None;
+            changed |= self.hovered_index != self.open_submenu_index;
+            self.hovered_index = self.open_submenu_index;
+        }
+
+        PopupUpdate::from(changed)
     }
 
     fn handle_mouse_input(
@@ -214,6 +237,7 @@ impl MenuPopup {
             tooltip_source_id: None,
             open_tooltip_target: None,
             pending_tooltip: None,
+            submenu_switch_started: None,
             window_id: None,
             monitor_bounds: None,
             scale_factor: 1.0,
@@ -737,6 +761,13 @@ struct ScreenBounds {
 /// How far a submenu overlaps the menu it opens from, in logical pixels, so
 /// the two read as connected.
 const SUBMENU_OVERLAP: f32 = 8.0;
+
+/// How long an open submenu stays while the pointer is over another row of
+/// its menu, before that row takes over. Reaching a submenu often means
+/// crossing other rows, diagonally toward one of its lower rows, and on
+/// whichever side it opened. 400 ms is Windows' default menu show delay
+/// (`SPI_GETMENUSHOWDELAY`), the time its own menus give the pointer.
+const SUBMENU_SWITCH_DELAY: Duration = Duration::from_millis(400);
 
 /// Where a row's label starts, in logical pixels: after the left margin, and
 /// after the icon column when any row of the menu has an icon.
