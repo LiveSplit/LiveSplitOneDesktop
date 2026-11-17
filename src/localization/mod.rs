@@ -465,6 +465,7 @@ pub enum Label {
     ChangeImage,
     FailedToOpenImageTitle,
     FileChooserFailedTitle,
+    FileFormat,
     FileChooserUnavailable,
     FileChooserInterrupted,
     FileChooserNotLocal,

@@ -98,14 +98,20 @@ impl MainWindow {
                 self.config.read(Config::current_layout_path),
             ),
             MainWindowFile::SaveSplits => (
-                FileChooser::save(self.resolve(Label::SaveSplitsTitle))
-                    .filter(self.resolve(Label::LiveSplitSplits), &["lss"]),
+                FileChooser::save(
+                    self.resolve(Label::SaveSplitsTitle),
+                    self.resolve(Label::FileFormat),
+                )
+                .filter(self.resolve(Label::LiveSplitSplits), &["lss"]),
                 self.config.read(Config::current_splits_path),
             ),
             // Layouts are only written in the LiveSplit One format.
             MainWindowFile::SaveLayout => (
-                FileChooser::save(self.resolve(Label::SaveLayoutTitle))
-                    .filter(self.resolve(Label::LiveSplitOneLayouts), &["ls1l"]),
+                FileChooser::save(
+                    self.resolve(Label::SaveLayoutTitle),
+                    self.resolve(Label::FileFormat),
+                )
+                .filter(self.resolve(Label::LiveSplitOneLayouts), &["ls1l"]),
                 self.config.read(Config::current_layout_path),
             ),
         };

@@ -357,6 +357,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ChangeImage => "Cambiar imagen…",
         Label::FailedToOpenImageTitle => "No se pudo abrir la imagen",
         Label::FileChooserFailedTitle => "No se pudo mostrar el selector de archivos",
+        Label::FileFormat => "Formato:",
         Label::FileChooserUnavailable => "No se pudo abrir el selector de archivos.",
         Label::FileChooserInterrupted => {
             "El selector de archivos se cerró sin devolver ningún archivo."

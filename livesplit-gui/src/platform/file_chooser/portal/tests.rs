@@ -112,7 +112,7 @@ fn filters_become_globs_and_the_first_is_selected() {
 fn only_save_choosers_suggest_a_file_name() {
     let path = Path::new("/home/runner/splits.lss");
     let open = options(&FileChooser::open("Open").initial_path(Some(path)));
-    let save = options(&FileChooser::save("Save").initial_path(Some(path)));
+    let save = options(&FileChooser::save("Save", "Format:").initial_path(Some(path)));
 
     assert!(!open.contains_key("current_name"));
     assert_eq!(save["current_name"], Value::from("splits.lss"));

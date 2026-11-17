@@ -414,6 +414,7 @@ pub fn resolve(label: Label) -> &'static str {
         Label::ChangeImage => "Bild ändern…",
         Label::FailedToOpenImageTitle => "Bild konnte nicht geöffnet werden",
         Label::FileChooserFailedTitle => "Dateiauswahl konnte nicht angezeigt werden",
+        Label::FileFormat => "Format:",
         Label::FileChooserUnavailable => "Die Dateiauswahl konnte nicht geöffnet werden.",
         Label::FileChooserInterrupted => {
             "Die Dateiauswahl wurde geschlossen, ohne eine Datei zurückzugeben."

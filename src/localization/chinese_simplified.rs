@@ -313,6 +313,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ChangeImage => "更改图片…",
         Label::FailedToOpenImageTitle => "无法打开图片",
         Label::FileChooserFailedTitle => "无法显示文件选择器",
+        Label::FileFormat => "格式：",
         Label::FileChooserUnavailable => "无法打开文件选择器。",
         Label::FileChooserInterrupted => "文件选择器已关闭，未返回文件。",
         Label::FileChooserNotLocal => "所选文件不在这台计算机上。",

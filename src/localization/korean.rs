@@ -337,6 +337,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ChangeImage => "이미지 변경…",
         Label::FailedToOpenImageTitle => "이미지 열기 실패",
         Label::FileChooserFailedTitle => "파일 선택기 표시 실패",
+        Label::FileFormat => "포맷:",
         Label::FileChooserUnavailable => "파일 선택기를 열 수 없습니다.",
         Label::FileChooserInterrupted => "파일 선택기가 파일을 반환하지 않고 닫혔습니다.",
         Label::FileChooserNotLocal => "선택한 파일이 이 컴퓨터에 저장되어 있지 않습니다.",

@@ -355,6 +355,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ChangeImage => "Afbeelding wijzigen…",
         Label::FailedToOpenImageTitle => "Afbeelding openen mislukt",
         Label::FileChooserFailedTitle => "Bestandskiezer weergeven mislukt",
+        Label::FileFormat => "Formaat:",
         Label::FileChooserUnavailable => "De bestandskiezer kon niet worden geopend.",
         Label::FileChooserInterrupted => {
             "De bestandskiezer is gesloten zonder een bestand terug te geven."

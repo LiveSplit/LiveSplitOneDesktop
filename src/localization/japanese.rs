@@ -347,6 +347,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ChangeImage => "画像を変更…",
         Label::FailedToOpenImageTitle => "画像を開けませんでした",
         Label::FileChooserFailedTitle => "ファイル選択ダイアログを表示できませんでした",
+        Label::FileFormat => "フォーマット：",
         Label::FileChooserUnavailable => "ファイル選択ダイアログを開けませんでした。",
         Label::FileChooserInterrupted => "ファイル選択ダイアログがファイルを返さずに閉じました。",
         Label::FileChooserNotLocal => "選択したファイルはこのコンピューター上にありません。",

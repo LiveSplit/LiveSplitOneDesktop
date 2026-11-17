@@ -274,3 +274,23 @@ fn chosen_images_are_selected_and_unreadable_ones_reported() {
         );
     }
 }
+
+#[test]
+fn save_choosers_label_their_format_picker_in_the_users_language() {
+    for &lang in SUPPORTED_LANGUAGES {
+        let app = application(lang);
+        let window = app.main_window.as_ref().unwrap();
+
+        for file in [MainWindowFile::SaveSplits, MainWindowFile::SaveLayout] {
+            assert_eq!(
+                window.file_chooser(file).format_label.as_deref(),
+                Some(resolve(Label::FileFormat, lang))
+            );
+        }
+
+        assert_eq!(
+            window.file_chooser(MainWindowFile::OpenSplits).format_label,
+            None
+        );
+    }
+}

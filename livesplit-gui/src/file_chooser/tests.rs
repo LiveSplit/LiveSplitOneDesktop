@@ -31,12 +31,13 @@ fn guard(
 
 #[test]
 fn filters_keep_their_order_and_extensions() {
-    let chooser = FileChooser::save("Save Splits")
+    let chooser = FileChooser::save("Save Splits", "Format:")
         .filter("LiveSplit Splits", &["lss"])
         .filter("All Files", &["*"]);
 
     assert_eq!(chooser.mode, Mode::Save);
     assert_eq!(chooser.title, "Save Splits");
+    assert_eq!(chooser.format_label.as_deref(), Some("Format:"));
     assert_eq!(
         chooser.filters,
         [

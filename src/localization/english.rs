@@ -432,6 +432,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ChangeImage => "Change Image…",
         Label::FailedToOpenImageTitle => "Open Image Failed",
         Label::FileChooserFailedTitle => "File Chooser Failed",
+        Label::FileFormat => "Format:",
         Label::FileChooserUnavailable => "The file chooser could not be opened.",
         Label::FileChooserInterrupted => "The file chooser closed without returning a file.",
         Label::FileChooserNotLocal => "The chosen file is not stored on this computer.",

@@ -42,6 +42,11 @@ fn choose(chooser: FileChooser) -> FileChoice {
         dialog = dialog.set_file_name(file_name);
     }
 
+    // Only AppKit's save panel shows it; rfd ignores it elsewhere.
+    if let Some(format_label) = chooser.format_label {
+        dialog = dialog.set_format_label(format_label);
+    }
+
     // rfd reports neither its own failures nor the system's: both end like a
     // cancellation, which is all these platforms' choosers can tell apart.
     let path = match chooser.mode {

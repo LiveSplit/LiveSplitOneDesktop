@@ -55,24 +55,31 @@ pub struct FileChooser {
     pub directory: Option<PathBuf>,
     /// The file name the chooser starts with selected or suggested.
     pub file_name: Option<String>,
+    /// The label of the file format picker that macOS adds to a save chooser
+    /// with several filters. Saving always has one, since the platform's own
+    /// default is English.
+    pub format_label: Option<String>,
 }
 
 impl FileChooser {
     pub fn open(title: impl Into<String>) -> Self {
-        Self::new(Mode::Open, title.into())
+        Self::new(Mode::Open, title.into(), None)
     }
 
-    pub fn save(title: impl Into<String>) -> Self {
-        Self::new(Mode::Save, title.into())
+    /// `format_label` names the file format picker some platforms show next
+    /// to the file name, such as "Format:".
+    pub fn save(title: impl Into<String>, format_label: impl Into<String>) -> Self {
+        Self::new(Mode::Save, title.into(), Some(format_label.into()))
     }
 
-    fn new(mode: Mode, title: String) -> Self {
+    fn new(mode: Mode, title: String, format_label: Option<String>) -> Self {
         Self {
             mode,
             title,
             filters: Vec::new(),
             directory: None,
             file_name: None,
+            format_label,
         }
     }
 
