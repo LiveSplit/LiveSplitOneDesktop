@@ -115,7 +115,9 @@ impl LayoutFile {
 
 /// An immutable file snapshot validated before asking to replace current data.
 /// Confirmation continuations use these bytes' parsed content, without rereading
-/// a file that may have changed or disappeared while the question was open.
+/// a file that may have changed or disappeared while the question was open,
+/// unless the workflow's own save wrote that file (see
+/// [`OpenRequest::reread_saved`]).
 pub enum Prepared {
     Splits(RunFile),
     Layout(LayoutFile),
@@ -140,6 +142,13 @@ impl Prepared {
         match self {
             Self::Splits(_) => Kind::Splits,
             Self::Layout(_) => Kind::Layout,
+        }
+    }
+
+    pub fn path(&self) -> &Path {
+        match self {
+            Self::Splits(file) => &file.path,
+            Self::Layout(file) => &file.path,
         }
     }
 }
@@ -171,6 +180,26 @@ impl OpenRequest {
     /// A stale alternative response after activation returns `None`.
     pub fn take(&self) -> Option<ReadyOpen> {
         self.0.borrow_mut().take()
+    }
+
+    /// Read the document again if it is `kind`'s file at `path`, which the
+    /// workflow waiting to open it just saved.
+    ///
+    /// Opening the current file with unsaved changes asks whether to save
+    /// them first. Saving writes the file this request read before asking,
+    /// so its snapshot is older than what the user chose to keep, and opening
+    /// it would silently undo the save. Any other file keeps its snapshot.
+    pub fn reread_saved(&self, kind: Kind, path: &Path, lang: Lang) -> Result<()> {
+        let mut ready = self.0.borrow_mut();
+        let Some(ready) = ready.as_mut() else {
+            return Ok(());
+        };
+
+        if ready.document.kind() == kind && ready.document.path() == path {
+            ready.document = Prepared::read_as(kind, path.to_owned(), lang)?;
+        }
+
+        Ok(())
     }
 }
 

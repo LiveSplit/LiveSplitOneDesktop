@@ -258,6 +258,36 @@ fn known_splits_open_through_the_replacement_questions() {
 }
 
 #[test]
+fn saving_before_reopening_the_current_file_opens_what_was_saved() {
+    let fonts = FontContext::new(FontMgr::new());
+    let directory = tempfile::tempdir().unwrap();
+    let current = directory.path().join("current.lss");
+    write_run(&current, "fixture.on-disk");
+
+    for &lang in SUPPORTED_LANGUAGES {
+        write_run(&current, "fixture.on-disk");
+        let mut app = application(lang);
+        app.on_open_files(vec![current.clone()]);
+        app.on_lifecycle_work();
+        assert_eq!(game(&app), "fixture.on-disk");
+
+        // The open file is edited, then picked from the known files again,
+        // and the edits are saved when asked.
+        dirty_splits(&app);
+        app.handle_main_window_command(MainWindowCommand::OpenKnown(Kind::Splits, current.clone()));
+        respond(&mut app, &fonts, Label::Yes);
+
+        assert_eq!(game(&app), "fixture.unsaved-game");
+        assert!(
+            fs::read_to_string(&current)
+                .unwrap()
+                .contains("fixture.unsaved-game")
+        );
+        assert!(app.dialogs.is_empty());
+    }
+}
+
+#[test]
 fn a_known_file_that_cannot_be_read_reports_it_without_asking_first() {
     let directory = tempfile::tempdir().unwrap();
     let known = directory.path().join("moved-away.lss");

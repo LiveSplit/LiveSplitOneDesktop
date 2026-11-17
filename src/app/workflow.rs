@@ -223,8 +223,9 @@ impl LiveSplitOne {
                     // Saving the current splits must precede the workflow's
                     // reset. Only the later reset step may mutate the timer,
                     // after every required save confirmation has finished.
+                    let target = save.target();
                     let succeeded = !save.requested() || {
-                        let step = self.main_window_file_step(match save.target() {
+                        let step = self.main_window_file_step(match target {
                             SaveTarget::Splits => MainWindowAction::SaveSplits,
                             SaveTarget::Layout => MainWindowAction::SaveLayout,
                         });
@@ -243,7 +244,13 @@ impl LiveSplitOne {
                             return;
                         }
 
-                        self.continue_main_window_file(step, FileFollowUp::Nothing)
+                        let saved = self.continue_main_window_file(step, FileFollowUp::Nothing);
+
+                        if saved {
+                            self.reread_saved_document(&completion, target);
+                        }
+
+                        saved
                     };
                     let Some(next) = save.complete(succeeded) else {
                         return;
@@ -284,6 +291,27 @@ impl LiveSplitOne {
                 }
                 WorkflowStep::Stop => return,
             };
+        }
+    }
+
+    /// Let a document waiting to open see what the workflow saved, if it
+    /// saved the file that document was read from.
+    pub fn reread_saved_document(&mut self, completion: &WorkflowCompletion, target: SaveTarget) {
+        let WorkflowCompletion::OpenDocument(request) = completion else {
+            return;
+        };
+        let (kind, path) = match target {
+            SaveTarget::Splits => (Kind::Splits, self.config.read(Config::current_splits_path)),
+            SaveTarget::Layout => (Kind::Layout, self.config.read(Config::current_layout_path)),
+        };
+        let Some(path) = path else {
+            return;
+        };
+
+        if let Err(error) = request.reread_saved(kind, &path, self.ui_state.effective_language()) {
+            // The workflow still finishes, but has nothing left to open.
+            request.take();
+            self.report_unreadable_document(kind, &path, &*error);
         }
     }
 

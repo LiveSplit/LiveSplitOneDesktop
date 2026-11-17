@@ -65,7 +65,7 @@ impl LiveSplitOne {
         }
     }
 
-    fn report_unreadable_document(&mut self, kind: Kind, path: &Path, error: &dyn Error) {
+    pub fn report_unreadable_document(&mut self, kind: Kind, path: &Path, error: &dyn Error) {
         self.open_message_dialog(
             MAIN_WINDOW_KEY,
             self.ui_state.resolve(kind.error_title()).to_owned(),

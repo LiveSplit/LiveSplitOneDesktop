@@ -238,9 +238,15 @@ impl LiveSplitOne {
             None => false,
         };
 
-        if let FileFollowUp::Workflow { save, completion } = follow_up
-            && let Some(step) = save.complete(succeeded)
-        {
+        let FileFollowUp::Workflow { save, completion } = follow_up else {
+            return;
+        };
+
+        if succeeded {
+            self.reread_saved_document(&completion, save.target());
+        }
+
+        if let Some(step) = save.complete(succeeded) {
             self.global_redraw_requested = true;
             self.continue_main_window_workflow(MainWindowWorkflowResponse { step, completion });
         }
