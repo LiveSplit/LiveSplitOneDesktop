@@ -589,6 +589,78 @@ fn vertical_movement_passes_a_block_without_lines() {
 }
 
 #[test]
+fn upward_movement_passes_blocks_without_lines_to_the_line_above() {
+    use crate::{graphics::Rect, text_input::Movement};
+
+    // Two thematic breaks between "a" and the paragraph below, under more
+    // paragraphs, so movement that gave up and fell back to the document's
+    // start lands somewhere else than expected.
+    let mut state = laid_out("p0\n\np1\n\np2\n\na\n\n---\n\n---\n\nafter");
+    let below = Position {
+        block: 6,
+        offset: 0,
+    };
+
+    // Skia passes both breaks in one step; Direct2D gives each an empty
+    // line, which Up visits first.
+    let mut focus = below;
+    for _ in 0..3 {
+        focus = moved(&mut state, focus, Movement::Up);
+
+        if focus.block < 4 {
+            break;
+        }
+    }
+    assert_eq!(
+        focus,
+        Position {
+            block: 3,
+            offset: 0
+        }
+    );
+
+    let paragraph = moved(&mut state, below, Movement::ParagraphUp);
+    assert!((3..6).contains(&paragraph.block), "{paragraph:?}");
+
+    // A page shorter than a line still moves one line.
+    state.set_viewport(Rect::from_wh(300.0, 10.0));
+    let paged = moved(&mut state, below, Movement::PageUp);
+    assert!((3..6).contains(&paged.block), "{paged:?}");
+}
+
+#[test]
+fn vertical_movement_starts_from_a_block_without_lines() {
+    use crate::{graphics::Rect, text_input::Movement};
+
+    // The caret can be in a thematic break, as at the document's start or
+    // end here. On Skia the break has no line to start from; movement
+    // still leaves its row for the nearest line, rather than giving up and
+    // jumping to the document's other end. A page shorter than a line
+    // moves exactly one line.
+    let mut state = laid_out("---\n\nfirst\n\nlast");
+    state.set_viewport(Rect::from_wh(300.0, 10.0));
+
+    for movement in [Movement::Down, Movement::PageDown, Movement::ParagraphDown] {
+        assert_eq!(
+            moved(&mut state, Position::default(), movement),
+            Position {
+                block: 1,
+                offset: 0
+            },
+            "{movement:?}"
+        );
+    }
+
+    let mut state = laid_out("first\n\nlast\n\n---");
+    state.set_viewport(Rect::from_wh(300.0, 10.0));
+    let end = state.index.end();
+
+    for movement in [Movement::Up, Movement::PageUp, Movement::ParagraphUp] {
+        assert_eq!(moved(&mut state, end, movement).block, 1, "{movement:?}");
+    }
+}
+
+#[test]
 fn a_page_moves_whole_lines_within_seven_eighths_of_the_view() {
     use crate::{graphics::Rect, text_input::Movement};
 

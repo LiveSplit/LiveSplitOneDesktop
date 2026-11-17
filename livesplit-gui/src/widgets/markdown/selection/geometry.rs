@@ -195,19 +195,46 @@ impl State {
         })
     }
 
-    /// The visual line the caret at `position` is on.
-    fn line_of(&self, position: Position, affinity: Affinity) -> Option<Line> {
+    /// Where vertical movement from the caret at `position` starts: the
+    /// visual line it is on, or, in a block laid out without lines such as
+    /// a thematic break, that block, whose row the movement leaves first.
+    fn start_of(&self, position: Position, affinity: Affinity) -> Option<Start> {
         let layout = self.layouts.get(position.block)?.borrow();
         let paragraph = &layout.shape.as_ref()?.paragraph;
+
+        if paragraph.line_number() == 0 {
+            return Some(Start::Lineless {
+                block: position.block,
+                top: layout.rect.top,
+                center: (layout.rect.top + layout.rect.bottom) * 0.5,
+            });
+        }
+
         let caret = CaretPosition {
             offset: position.offset,
             affinity,
         };
         let line = line_at(paragraph, self.index.body(position.block), caret)?;
-        Some(Line {
+        Some(Start::Line(Line {
             block: position.block,
             line,
-        })
+        }))
+    }
+
+    /// The first visual line below (or above) `start`; see `adjacent_line`.
+    fn line_after(&self, start: Start, x: f32, down: bool) -> Option<Line> {
+        match start {
+            Start::Line(line) => self.adjacent_line(line, x, down),
+            Start::Lineless { block, top, .. } => self.line_in_adjacent_row(block, top, x, down),
+        }
+    }
+
+    /// The vertical window coordinate movement from `start` measures from.
+    fn start_center(&self, start: Start) -> Option<f32> {
+        match start {
+            Start::Line(line) => self.line_center(line),
+            Start::Lineless { center, .. } => Some(center),
+        }
     }
 
     /// The visual line below (or above) `line`. Past a block's last (or
@@ -234,10 +261,21 @@ impl State {
             });
         }
 
-        let mut top = layout.rect.top;
-        let mut block = line.block;
+        let top = layout.rect.top;
         drop(layout);
+        self.line_in_adjacent_row(line.block, top, x, down)
+    }
 
+    /// The first (or last) line of the row of blocks below (or above) the
+    /// row of `block`, whose top is `top`, in the block horizontally nearest
+    /// to `x`; see `adjacent_line`.
+    fn line_in_adjacent_row(
+        &self,
+        mut block: usize,
+        mut top: f32,
+        x: f32,
+        down: bool,
+    ) -> Option<Line> {
         // A block laid out without lines, such as a thematic break, has no
         // line to stop on: pass its row as if the block were not shaped.
         // Each pass moves to another row, so this ends at the first or last.
@@ -279,8 +317,8 @@ impl State {
         x: f32,
         down: bool,
     ) -> Option<(Position, Affinity)> {
-        let line = self.line_of(position, affinity)?;
-        self.line_hit(self.adjacent_line(line, x, down)?, x)
+        let start = self.start_of(position, affinity)?;
+        self.line_hit(self.line_after(start, x, down)?, x)
     }
 
     /// The first block of the row of blocks below (or above) the row of
@@ -346,11 +384,11 @@ impl State {
         down: bool,
         distance: f32,
     ) -> Option<(Position, Affinity)> {
-        let mut current = self.line_of(position, affinity)?;
-        let start = self.line_center(current)?;
+        let mut current = self.start_of(position, affinity)?;
+        let start = self.start_center(current)?;
         let mut reached = None;
 
-        while let Some(next) = self.adjacent_line(current, x, down) {
+        while let Some(next) = self.line_after(current, x, down) {
             let y = self.line_center(next)?;
             let travelled = if down { y - start } else { start - y };
 
@@ -359,7 +397,7 @@ impl State {
             }
 
             reached = Some(next);
-            current = next;
+            current = Start::Line(next);
 
             if travelled > distance {
                 break;
@@ -380,14 +418,16 @@ impl State {
         x: f32,
         down: bool,
     ) -> Option<(Position, Affinity)> {
-        let mut current = self.line_of(position, affinity)?;
+        let mut current = self.start_of(position, affinity)?;
 
         loop {
-            current = self.adjacent_line(current, x, down)?;
+            let line = self.line_after(current, x, down)?;
 
-            if current.block != position.block {
-                return self.line_hit(current, x);
+            if line.block != position.block {
+                return self.line_hit(line, x);
             }
+
+            current = Start::Line(line);
         }
     }
 }
@@ -397,4 +437,17 @@ impl State {
 struct Line {
     block: usize,
     line: usize,
+}
+
+/// Where vertical movement starts; see `start_of`.
+#[derive(Clone, Copy)]
+enum Start {
+    Line(Line),
+    /// A block laid out without lines, by its top and vertical center in
+    /// window coordinates.
+    Lineless {
+        block: usize,
+        top: f32,
+        center: f32,
+    },
 }
