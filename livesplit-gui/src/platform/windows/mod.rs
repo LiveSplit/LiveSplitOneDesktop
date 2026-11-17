@@ -11,3 +11,6 @@ pub(crate) mod popup;
 pub(crate) mod preferences;
 pub(crate) mod present;
 pub(crate) mod window;
+
+/// First Windows 11 build. Earlier supported builds use Windows 10 DWM.
+pub(crate) const WINDOWS_11_BUILD: u32 = 22000;

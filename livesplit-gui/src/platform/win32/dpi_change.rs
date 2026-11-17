@@ -18,7 +18,10 @@
 
 use crate::{
     diagnostics,
-    platform::win32::window::{WindowData, outer_size, surface_size},
+    platform::{
+        win32::window::{WindowData, outer_size, surface_size},
+        windows::WINDOWS_11_BUILD,
+    },
 };
 use dpi::PhysicalSize;
 use std::{io, mem, ptr};
@@ -34,9 +37,6 @@ use windows_sys::{
     },
     w,
 };
-
-/// The first build of Windows 11, which suggests usable rectangles itself.
-const WINDOWS_11_BUILD: u32 = 22000;
 
 /// Room for the build number string, in UTF-16 code units, terminator
 /// included. Build numbers have five digits.

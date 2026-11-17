@@ -216,25 +216,44 @@ pub(crate) fn assert_frame_pacing(
 #[test]
 #[ignore = "requires a Windows desktop; run this test separately"]
 fn software_popup_shows_immediately_and_renders_on_redraw() {
-    assert_popup_shows_immediately_and_renders_on_redraw(false, false);
+    assert_popup_shows_immediately_and_renders_on_redraw(false, PopupFixture::Menu);
 }
 
 #[test]
 #[ignore = "requires a Windows desktop and D3D12; run this test separately"]
 fn gpu_popup_shows_immediately_and_renders_on_redraw() {
-    assert_popup_shows_immediately_and_renders_on_redraw(true, false);
+    assert_popup_shows_immediately_and_renders_on_redraw(true, PopupFixture::Menu);
 }
 
 #[test]
 #[ignore = "requires a Windows desktop; run this test separately"]
 fn dropdown_survives_internal_focus_transfer_and_closes_on_external_focus() {
-    assert_popup_shows_immediately_and_renders_on_redraw(false, true);
+    assert_popup_shows_immediately_and_renders_on_redraw(false, PopupFixture::Dropdown);
+}
+
+#[test]
+#[ignore = "requires a Windows 11 SDR desktop with transparency effects on; run separately"]
+fn software_menu_acrylic_matches_explorer_in_both_themes() {
+    assert_popup_shows_immediately_and_renders_on_redraw(false, PopupFixture::MenuTints);
+}
+
+#[test]
+#[ignore = "requires a Windows 11 SDR desktop, a GPU and transparency effects; run separately"]
+fn gpu_menu_acrylic_matches_explorer_in_both_themes() {
+    assert_popup_shows_immediately_and_renders_on_redraw(true, PopupFixture::MenuTints);
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PopupFixture {
+    Menu,
+    Dropdown,
+    MenuTints,
 }
 
 #[track_caller]
 fn assert_popup_shows_immediately_and_renders_on_redraw(
     hardware_acceleration: bool,
-    dropdown: bool,
+    fixture: PopupFixture,
 ) {
     use crate::{
         popup_runtime::PopupSourceId,
@@ -261,6 +280,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
         deadline: Instant,
         rendered: Rc<Cell<bool>>,
         hardware_acceleration: bool,
+        fixture: PopupFixture,
         external: Option<NativeWindow>,
         dismissed: Rc<Cell<bool>>,
     }
@@ -279,8 +299,18 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                 .window;
             // The menu is topmost. Keep its test pattern directly behind it
             // even when Windows leaves another application in the foreground.
-            if !self.hardware_acceleration && self.runner.app.dropdown.is_none() {
+            if self.fixture == PopupFixture::MenuTints
+                || (!self.hardware_acceleration && self.fixture == PopupFixture::Menu)
+            {
                 owner.native().set_window_level(WindowLevel::AlwaysOnTop);
+            }
+            // Keep the entire blur kernel over our solid test color. A menu
+            // near the owner's edge would also sample its caption or desktop.
+            if self.fixture == PopupFixture::MenuTints {
+                owner
+                    .native()
+                    .request_surface_size(LogicalSize::new(400.0, 240.0).into())
+                    .expect("the Win32 test owner resizes before opening its menu");
             }
 
             // Use a nonzero desktop origin: passing screen coordinates to an
@@ -340,9 +370,13 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
 
             drop(dialog);
             let origin = owner.surface_screen_position();
-            let is_dropdown = self.runner.app.dropdown.is_some();
-            let offset = LogicalPosition::new(5.0, if is_dropdown { 35.0 } else { 5.0 })
-                .to_physical::<i32>(owner.scale_factor());
+            let anchor = match self.fixture {
+                PopupFixture::Menu => Point::new(5.0, 5.0),
+                PopupFixture::Dropdown => Point::new(5.0, 35.0),
+                PopupFixture::MenuTints => Point::new(96.0, 96.0),
+            };
+            let offset =
+                LogicalPosition::new(anchor.x, anchor.y).to_physical::<i32>(owner.scale_factor());
             let expected_position = PhysicalPosition::new(origin.x + offset.x, origin.y + offset.y);
 
             if let Some(dropdown) = self.runner.app.dropdown.as_mut() {
@@ -377,7 +411,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                     owner,
                     PopupSourceId::new(),
                     PopupMenuHandle::new([PopupMenuEntry::action(1, "Test action")]),
-                    Point::new(5.0, 5.0),
+                    anchor,
                     180.0,
                     &self.runner.popup_commands.producer(),
                 ));
@@ -484,13 +518,15 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                     "showing the popup restored a native caption"
                 );
 
-                if !popup.window_state.presenter.is_gpu() {
-                    if popup.popup.has_material() && self.runner.app.dropdown.is_none() {
-                        let owner = self
-                            .runner
-                            .windows
-                            .get_mut(&WindowKey::new(1))
-                            .expect("the menu fixture keeps its owner open behind the popup");
+                let owner = self
+                    .runner
+                    .windows
+                    .get_mut(&WindowKey::new(1))
+                    .expect("the menu fixture keeps its owner open behind the popup");
+                if self.fixture == PopupFixture::MenuTints {
+                    popup_acrylic::assert_menu_tints(owner, popup);
+                } else if !popup.window_state.presenter.is_gpu() {
+                    if popup.popup.has_material() && self.fixture == PopupFixture::Menu {
                         popup_acrylic::assert_blurs_owner(owner, &popup.window_state.window);
                     }
                     assert_activation_preserves_popup_pixels(&mut popup.window_state);
@@ -522,7 +558,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
         let runner = Runner::new(
             context,
             MenuApp {
-                dropdown: dropdown.then(|| {
+                dropdown: (fixture == PopupFixture::Dropdown).then(|| {
                     widgets::Dropdown::new_with_style(
                         DropdownHandle::new(["One", "Two"], Some(0)),
                         "",
@@ -547,6 +583,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
             deadline: Instant::now() + SETUP_TIMEOUT,
             rendered: rendered.clone(),
             hardware_acceleration,
+            fixture,
         })
     })
     .unwrap();
@@ -557,7 +594,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
     );
 
     assert!(
-        !dropdown || dismissed.get(),
+        fixture != PopupFixture::Dropdown || dismissed.get(),
         "dropdown stayed open after external focus"
     );
 }

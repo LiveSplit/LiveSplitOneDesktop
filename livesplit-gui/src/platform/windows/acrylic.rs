@@ -22,7 +22,10 @@
 //! like the system's own acrylic, and before Windows 10 1803, whose accent
 //! states do not include acrylic.
 
-use crate::{WindowTheme, platform::win32::WindowHandle};
+use crate::{
+    WindowTheme, diagnostics,
+    platform::{win32::WindowHandle, windows::WINDOWS_11_BUILD},
+};
 use std::{ffi::c_void, mem};
 use windows_sys::{
     Win32::{
@@ -56,17 +59,31 @@ const ACCENT_FLAG_DRAW_ALL: u32 = 2;
 /// draws around rounded Windows 11 windows.
 const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
 
-/// Tints over the blur, as `0xAABBGGRR`. The accent sets the material's
-/// brightness from the tint's lightness and keeps the hue of what lies
-/// behind, much like the luminosity layer of Windows 11's own acrylic, so the
-/// tint's color matters far more than its alpha. Measured against Explorer's
-/// dark context menu, `#404040` at a low alpha lifts a dark wallpaper by the
-/// same ~15 levels while keeping its color, and caps a white window behind
-/// at a gray dark enough for white text (about 7:1). Light popups keep a
-/// near-white tint at the same low alpha, so the backdrop's hue shows as
-/// much as in dark popups.
-const DARK_TINT: u32 = 0x2040_4040;
-const LIGHT_TINT: u32 = 0x20F9_F9F9;
+/// WinUI's `AcrylicBackgroundFillColorDefaultBrush` tints, packed for the
+/// accent policy as `0xAABBGGRR`. Dark uses #2C2C2C at 15% opacity. Light
+/// uses #FCFCFC at zero tint opacity: the compositor still applies the
+/// luminosity blend, so colored backgrounds show through a bright surface.
+/// See Microsoft's [acrylic theme resources](https://github.com/microsoft/microsoft-ui-xaml/blob/main/controls/dev/Materials/Acrylic/AcrylicBrush_themeresources.xaml).
+const DARK_TINT: u32 = 0x262C_2C2C;
+const LIGHT_TINT: u32 = 0x00FC_FCFC;
+
+/// Windows 10's legacy acrylic can disappear with a zero alpha byte. Use
+/// the smallest representable tint there until Windows 10 support ends.
+/// The [window-vibrancy implementation](https://github.com/tauri-apps/window-vibrancy/blob/dev/src/windows.rs)
+/// documents the same accent-policy limitation.
+const LEGACY_LIGHT_TINT: u32 = LIGHT_TINT | (1 << 24);
+
+fn tint(theme: WindowTheme, build: u32) -> Option<u32> {
+    if build < FIRST_ACRYLIC_BUILD {
+        return None;
+    }
+
+    Some(match theme {
+        WindowTheme::Dark => DARK_TINT,
+        WindowTheme::Light if build < WINDOWS_11_BUILD => LEGACY_LIGHT_TINT,
+        WindowTheme::Light => LIGHT_TINT,
+    })
+}
 
 #[repr(C)]
 struct AccentPolicy {
@@ -86,17 +103,27 @@ struct CompositionAttribute {
 type SetWindowCompositionAttribute =
     unsafe extern "system" fn(*mut c_void, *mut CompositionAttribute) -> i32;
 
-/// Whether this system draws acrylic behind windows: Windows 10 1803 or
-/// later, with transparency effects on. Reads two registry values, so call it
-/// when a popup opens, not per frame.
-pub(crate) fn available() -> bool {
-    transparency_effects_enabled()
-        && build_number().is_some_and(|build| build >= FIRST_ACRYLIC_BUILD)
+/// Install the material at popup creation if Windows transparency effects are on.
+pub(crate) fn install_if_enabled(window: WindowHandle, theme: WindowTheme) -> bool {
+    transparency_effects_enabled() && install(window, theme)
 }
 
 /// Put acrylic in `theme`'s tint behind `window`, returning whether it is
 /// there. Calling it again retints the material.
 pub(crate) fn install(window: WindowHandle, theme: WindowTheme) -> bool {
+    let Some(tint) = build_number().and_then(|build| tint(theme, build)) else {
+        return false;
+    };
+    let installed = set_accent(window, theme, tint);
+    if !installed {
+        diagnostics::report(format_args!(
+            "[popup] Cannot apply the {theme:?} acrylic accent"
+        ));
+    }
+    installed
+}
+
+fn set_accent(window: WindowHandle, theme: WindowTheme, tint: u32) -> bool {
     let Some(set_attribute) = composition_attribute_setter() else {
         return false;
     };
@@ -117,10 +144,7 @@ pub(crate) fn install(window: WindowHandle, theme: WindowTheme) -> bool {
     let mut accent = AccentPolicy {
         state: ACCENT_ENABLE_ACRYLICBLURBEHIND,
         flags: ACCENT_FLAG_DRAW_ALL,
-        tint: match theme {
-            WindowTheme::Dark => DARK_TINT,
-            WindowTheme::Light => LIGHT_TINT,
-        },
+        tint,
         animation: 0,
     };
     let mut attribute = CompositionAttribute {
@@ -208,4 +232,34 @@ fn registry_dword(
         )
     };
     (status == ERROR_SUCCESS).then_some(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{WindowTheme, platform::windows::acrylic::*};
+
+    #[test]
+    fn acrylic_tints_follow_the_theme_and_legacy_alpha_support() {
+        for theme in [WindowTheme::Dark, WindowTheme::Light] {
+            assert_eq!(tint(theme, FIRST_ACRYLIC_BUILD - 1), None);
+        }
+        for build in [FIRST_ACRYLIC_BUILD, WINDOWS_11_BUILD - 1, WINDOWS_11_BUILD] {
+            assert_eq!(
+                tint(WindowTheme::Dark, build).unwrap().to_le_bytes(),
+                [44, 44, 44, 38]
+            );
+        }
+        assert_eq!(
+            tint(WindowTheme::Light, WINDOWS_11_BUILD - 1)
+                .unwrap()
+                .to_le_bytes(),
+            [252, 252, 252, 1]
+        );
+        assert_eq!(
+            tint(WindowTheme::Light, WINDOWS_11_BUILD)
+                .unwrap()
+                .to_le_bytes(),
+            [252, 252, 252, 0]
+        );
+    }
 }

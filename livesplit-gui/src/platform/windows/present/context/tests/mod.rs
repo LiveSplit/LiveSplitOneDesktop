@@ -285,8 +285,12 @@ fn windows_presentation_lifecycle() {
 
 #[cfg(target_os = "windows")]
 impl Presenter {
+    /// Present a test frame after native admission while the harness holds the UI thread.
     #[track_caller]
-    fn render_ready<T>(&mut self, draw: impl FnOnce(&Canvas) -> GuiResult<T>) -> GuiResult<T> {
+    pub(crate) fn render_ready<T>(
+        &mut self,
+        draw: impl FnOnce(&Canvas) -> GuiResult<T>,
+    ) -> GuiResult<T> {
         // Tests have no running app event loop to receive the frame-ready wake.
         // Production never sleeps here: it returns to winit until the worker's
         // single notification arrives. Bound this oracle so regressions fail.

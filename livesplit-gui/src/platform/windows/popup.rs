@@ -7,7 +7,7 @@
 //! policy remain with callers; this backend owns no windows or popup hierarchy.
 
 use crate::{
-    WindowTheme, diagnostics,
+    WindowTheme,
     platform::{
         backend::NativeWindow,
         win32::{WindowHandle as PopupHandle, borrowed_window_handle},
@@ -45,12 +45,8 @@ pub(crate) fn popup_material_needs_transparency() -> bool {
 
 /// Retint the acrylic behind a popup that has it for `theme`.
 pub(crate) fn apply_popup_window_theme(window: &NativeWindow, theme: WindowTheme) {
-    if let Some(handle) = popup_window_handle(window)
-        && !acrylic::install(handle, theme)
-    {
-        diagnostics::report(format_args!(
-            "[popup] Cannot retint the acrylic behind a popup for the {theme:?} theme"
-        ));
+    if let Some(handle) = popup_window_handle(window) {
+        acrylic::install(handle, theme);
     }
 }
 
@@ -103,17 +99,7 @@ pub(crate) fn apply_popup_window_appearance(
     }
 
     sanitize_popup_window_style(handle.as_raw());
-    if !acrylic::available() {
-        return false;
-    }
-
-    // Content paints its own panel without the material, so a failure only
-    // costs the glass; report it for diagnosis.
-    let installed = acrylic::install(handle, theme);
-    if !installed {
-        diagnostics::report(format_args!("[popup] Cannot put acrylic behind a popup"));
-    }
-    installed
+    acrylic::install_if_enabled(handle, theme)
 }
 
 pub(crate) fn popup_window_handle(window: &NativeWindow) -> Option<PopupHandle> {
