@@ -251,11 +251,13 @@ the repository.
   compensating for broken behavior in a caller.
 - Crates that abstract an operating system facility (windowing, dialogs,
   clipboard, presentation and similar) are a convenience, not a requirement.
-  When one is in the way on a platform, because its model conflicts with ours
-  or using it would need workarounds, weigh fixing it on a fork against
-  implementing that platform's backend ourselves on the native APIs, as the
-  Windows backend does instead of using winit. Such a crate may serve some
-  platforms and not others.
+  When one's model conflicts with ours on a platform, so that using it there
+  would take workarounds rather than a fix, weigh changing it on a fork
+  against implementing that platform's backend ourselves on the native APIs,
+  as the Windows backend does instead of using winit. Such a crate may serve
+  some platforms and not others. An ordinary defect, such as a missing error
+  check, is no such conflict: fix it in the crate as the previous rule says,
+  rather than replacing the crate to avoid the fix.
 - Declare dependencies shared by several crates at the workspace level. Do not
   commit machine-local `path` or `[patch]` overrides. Pin forks to exact git
   revisions and explain why in `Cargo.toml`. A dependency on an upstream branch
