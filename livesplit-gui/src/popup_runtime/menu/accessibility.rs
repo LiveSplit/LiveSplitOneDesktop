@@ -18,8 +18,8 @@ use crate::{
     popup_runtime::{
         PopupUpdate,
         menu::{
-            KeyboardSelection, MenuPopup, MenuToggleSide, action_grid_button_rects,
-            menu_toggle_rect,
+            KeyboardSelection, MENU_PADDING, MenuPopup, MenuToggleSide, action_grid_button_rects,
+            menu_entry_height, menu_toggle_rect,
         },
     },
     widgets::{PopupMenuEntry, PopupMenuInitialSelection},
@@ -29,9 +29,12 @@ impl MenuPopup {
     pub(crate) fn accessibility_nodes(&self, builder: &mut AccessibilityBuilder) -> Vec<NodeId> {
         let width = self.request.logical_width as f32;
         let mut items = Vec::new();
+        let mut top = MENU_PADDING - self.scroll_offset;
 
         for (index, entry) in self.request.entries.iter().enumerate() {
-            let row = self.item_rect(index, width);
+            let height = menu_entry_height(entry);
+            let row = Rect::from_xywh(0.0, top, width, height);
+            top += height;
 
             match entry {
                 PopupMenuEntry::Action {

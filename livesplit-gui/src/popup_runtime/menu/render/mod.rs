@@ -19,8 +19,8 @@ use crate::{
         },
         material::PopupSurface,
         menu::{
-            LABEL_FONT_SIZE, MenuPopup, MenuToggleSide, action_grid_button_rects, grids,
-            label_inset, label_x, menu_toggle_rect,
+            LABEL_FONT_SIZE, MENU_PADDING, MenuPopup, MenuToggleSide, action_grid_button_rects,
+            grids, label_inset, label_x, menu_entry_height, menu_toggle_rect,
         },
     },
     theme,
@@ -146,14 +146,19 @@ impl MenuPopup {
             canvas.clip_rect(viewport, true);
         }
 
+        // Walk offsets once. item_rect computes a prefix sum and would make
+        // painting a long history menu quadratic even when most rows are hidden.
+        let mut top = MENU_PADDING - self.scroll_offset;
         for index in 0..self.request.entries.len() {
-            let row = self.item_rect(index, width);
+            let height = menu_entry_height(&self.request.entries[index]);
+            let row = Rect::from_xywh(0.0, top, width, height);
+            top += height;
 
             if row.bottom < viewport.top || row.top > viewport.bottom {
                 continue;
             }
 
-            self.render_entry(canvas, fonts, index, width, surface, has_icons)?;
+            self.render_entry(canvas, fonts, index, row, surface, has_icons)?;
         }
 
         if scrolls {
@@ -170,13 +175,13 @@ impl MenuPopup {
         canvas: &Canvas,
         fonts: &FontContext,
         index: usize,
-        width: f32,
+        item_rect: Rect,
         surface: PopupSurface,
         has_icons: bool,
     ) -> GuiResult<()> {
         let (appearance, backdrop) = (surface.appearance, surface.backdrop());
         let entry = &self.request.entries[index];
-        let item_rect = self.item_rect(index, width);
+        let width = item_rect.width();
 
         match entry {
             PopupMenuEntry::Header { label } => {
