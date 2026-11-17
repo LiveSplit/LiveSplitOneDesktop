@@ -307,8 +307,11 @@ impl MenuPopup {
 
     /// A submenu is at least as wide as this menu, so stacked menus line up,
     /// and wider where a label needs it, as native menus size to their widest
-    /// item, up to `MAX_SUBMENU_WIDTH`. Without fonts nothing can be measured,
-    /// so it keeps this menu's width and long labels end in an ellipsis.
+    /// item, up to `MAX_SUBMENU_WIDTH` or the monitor's width if that is less:
+    /// the backends keep a popup's size when placing it, so a wider one would
+    /// end off-screen with its labels' ends and submenu arrows. Without fonts
+    /// nothing can be measured, so it keeps this menu's width and long labels
+    /// end in an ellipsis.
     fn submenu_width(&self, entries: &[PopupMenuEntry]) -> f64 {
         let Some(fonts) = &self.fonts else {
             return self.request.logical_width;
@@ -329,10 +332,14 @@ impl MenuPopup {
             })
             .fold(0.0, f32::max);
 
+        let limit = self.monitor_bounds.map_or(MAX_SUBMENU_WIDTH, |bounds| {
+            MAX_SUBMENU_WIDTH.min(f64::from(bounds.right - bounds.left) / self.scale_factor)
+        });
+
         // Round up so subpixel widths cannot cut the widest label short.
         f64::from(widest.ceil()).clamp(
             self.request.logical_width,
-            MAX_SUBMENU_WIDTH.max(self.request.logical_width),
+            limit.max(self.request.logical_width),
         )
     }
 
@@ -357,14 +364,26 @@ impl MenuPopup {
         let child_width = (child_logical_width * scale_factor).round() as i32;
         let parent_left = self.screen_position.x;
         let parent_right = parent_left + width;
-        let mut x = parent_right - overlap;
+        let right = parent_right - overlap;
+        let left = parent_left - child_width + overlap;
+        let mut x = right;
         let mut y = self.screen_position.y + row_top - (6.0 * scale_factor).round() as i32;
 
         // A wider child can overflow where one of the parent's width would
-        // not, so the flip decision uses the child's own width.
+        // not, so the flip decision uses the child's own width. X11 places
+        // override-redirect popups exactly where asked, so a child that fits
+        // on neither side opens on the roomier one and slides back onto the
+        // monitor, over its parent if it has to, rather than off its edge.
         if let Some(bounds) = self.monitor_bounds {
-            if x + child_width > bounds.right {
-                x = parent_left - child_width + overlap;
+            if right + child_width > bounds.right {
+                let room_left = parent_left + overlap - bounds.left;
+                let room_right = bounds.right - right;
+                x = if left >= bounds.left || room_left > room_right {
+                    left
+                } else {
+                    right
+                };
+                x = x.clamp(bounds.left, (bounds.right - child_width).max(bounds.left));
             }
 
             y = y.clamp(bounds.top, (bounds.bottom - child_height).max(bounds.top));

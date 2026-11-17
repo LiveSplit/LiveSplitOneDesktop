@@ -240,6 +240,7 @@ impl MenuPopup {
         self.monitor_bounds = window
             .monitor_bounds()
             .map(|(position, size)| ScreenBounds {
+                left: position.x,
                 top: position.y,
                 right: position.x + size.width as i32,
                 bottom: position.y + size.height as i32,
@@ -724,8 +725,10 @@ impl MenuPopup {
     }
 }
 
+/// The monitor showing a menu, in physical screen pixels.
 #[derive(Clone, Copy)]
 struct ScreenBounds {
+    left: i32,
     top: i32,
     right: i32,
     bottom: i32,
@@ -750,7 +753,8 @@ const LABEL_FONT_SIZE: f32 = 14.0;
 /// The widest a submenu grows to fit its labels, in logical pixels. Labels
 /// are authored content (game and category names, comparisons) and can be
 /// arbitrarily long; beyond this a menu would cover much of a small screen,
-/// so longer labels end in an ellipsis instead.
+/// so longer labels end in an ellipsis instead. A narrower monitor lowers it
+/// to its own width.
 const MAX_SUBMENU_WIDTH: f64 = 480.0;
 
 /// Where `entry`'s label starts.

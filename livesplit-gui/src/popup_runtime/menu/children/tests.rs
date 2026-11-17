@@ -645,6 +645,7 @@ fn a_wider_submenu_flips_by_its_own_width() {
     parent.screen_position = PhysicalPosition::new(1000, 0);
     // A child as wide as the parent (200) fits right of it; one of 300 does not.
     parent.monitor_bounds = Some(ScreenBounds {
+        left: 0,
         top: 0,
         right: 1000 + 200 - 8 + 250,
         bottom: 1000,
@@ -662,4 +663,77 @@ fn a_wider_submenu_flips_by_its_own_width() {
         parent.submenu_screen_position(0, &entries, 300.0).x,
         1000 - 300 + 8
     );
+}
+
+#[test]
+fn a_submenu_that_fits_on_neither_side_stays_on_the_monitor() {
+    let queue = PopupCommandQueue::new();
+    let appearance = LiveAppearance::new(Appearance::Dark);
+    let mut parent = menu(None, appearance.reader(), queue.producer());
+    parent.request.entries = vec![PopupMenuEntry::submenu(
+        "fixture.parent",
+        [PopupMenuEntry::action(9, "fixture.child")],
+    )];
+    let PopupMenuEntry::Submenu { entries, .. } = parent.request.entries[0].clone() else {
+        unreachable!("the fixture row is a submenu");
+    };
+    parent.scale_factor = 1.0;
+    // A 1024 pixel wide monitor right of another one, with a 200 pixel wide
+    // menu 400 pixels into it.
+    let monitor = |left| ScreenBounds {
+        left,
+        top: 0,
+        right: left + 1024,
+        bottom: 768,
+    };
+    parent.monitor_bounds = Some(monitor(1920));
+    parent.screen_position = PhysicalPosition::new(1920 + 400, 0);
+
+    // A 480 pixel wide child would end at 1072 on the right and start at -72
+    // on the left. The right has more room, so it opens there and slides
+    // back over its parent until it fits.
+    assert_eq!(
+        parent.submenu_screen_position(0, &entries, 480.0).x,
+        1920 + 1024 - 480
+    );
+
+    // Further right, the left has more room, and the child stops at the
+    // monitor's left edge rather than the screen's.
+    parent.screen_position = PhysicalPosition::new(1920 + 500, 0);
+    assert_eq!(parent.submenu_screen_position(0, &entries, 600.0).x, 1920);
+}
+
+#[test]
+fn a_submenu_is_never_wider_than_its_monitor() {
+    let queue = PopupCommandQueue::new();
+    let appearance = LiveAppearance::new(Appearance::Dark);
+    let fonts = FontContext::new(FontMgr::new());
+    let mut parent = menu(Some(fonts), appearance.reader(), queue.producer());
+    let long = "The Legend of Zelda: The Wind Waker - Any% (Tuner)".repeat(10);
+    parent.request.entries = vec![PopupMenuEntry::submenu(
+        "fixture.parent",
+        [PopupMenuEntry::action(9, &long)],
+    )];
+    let PopupMenuEntry::Submenu { entries, .. } = parent.request.entries[0].clone() else {
+        unreachable!("the fixture row is a submenu");
+    };
+
+    // An 800 pixel wide monitor at 200 % is 400 logical pixels wide.
+    parent.scale_factor = 2.0;
+    parent.monitor_bounds = Some(ScreenBounds {
+        left: 0,
+        top: 0,
+        right: 800,
+        bottom: 600,
+    });
+    assert_eq!(parent.submenu_width(&entries), 400.0);
+
+    // A monitor narrower than the menu itself leaves it the menu's width.
+    parent.monitor_bounds = Some(ScreenBounds {
+        left: 0,
+        top: 0,
+        right: 300,
+        bottom: 600,
+    });
+    assert_eq!(parent.submenu_width(&entries), 200.0);
 }
