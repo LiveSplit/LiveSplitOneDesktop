@@ -3,6 +3,8 @@
 //! own helpers. UI-thread callers preserve selection/tab precedence over setting
 //! extraction; close actions report the same explicit apply/discard commands to the app.
 
+#[cfg(test)]
+use crate::windows::settings_table::{ImageSelectButtonHandle, SettingBinding};
 use crate::{
     window_commands::LayoutEditorWindowCommand,
     windows::{
@@ -50,8 +52,6 @@ impl LayoutEditorWindow {
         }
     }
 
-    /// Apply the settings rows' values, as after an image was selected in
-    /// one. Returns whether that changed anything.
     /// Select an image file's bytes in `row` of the settings shown now; see
     /// [`select_image`].
     pub fn select_image(&self, row: ImageRow, bytes: Vec<u8>) -> Option<bool> {
@@ -60,10 +60,10 @@ impl LayoutEditorWindow {
 
     /// The handle of the first image row the settings show now.
     #[cfg(test)]
-    pub fn shown_image(&self) -> Option<crate::windows::settings_table::ImageSelectButtonHandle> {
+    pub fn shown_image(&self) -> Option<ImageSelectButtonHandle> {
         self.setting_bindings
             .iter()
-            .find_map(crate::windows::settings_table::SettingBinding::image)
+            .find_map(SettingBinding::image)
             .cloned()
     }
 
@@ -83,6 +83,8 @@ impl LayoutEditorWindow {
         }
     }
 
+    /// Apply the settings rows' values, as after an image was selected in
+    /// one. Returns whether that changed anything.
     pub fn apply_settings_controls(&mut self) -> bool {
         let settings_sync = self.sync_settings_from_controls();
 

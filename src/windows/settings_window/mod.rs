@@ -329,13 +329,13 @@ impl SettingsWindow {
         }
     }
 
-    /// Apply the settings rows' values, as after an image was selected in one.
     /// Select an image file's bytes in `row` of the settings shown now; see
     /// [`select_image`].
     pub fn select_image(&self, row: ImageRow, bytes: Vec<u8>) -> Option<bool> {
         select_image(&self.setting_bindings, row, bytes)
     }
 
+    /// Apply the settings rows' values, as after an image was selected in one.
     pub fn apply_settings_controls(&mut self) -> Update<SettingsWindowCommand> {
         self.apply_control_updates(false)
     }
