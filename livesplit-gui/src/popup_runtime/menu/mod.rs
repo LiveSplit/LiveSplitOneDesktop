@@ -61,10 +61,14 @@ pub(crate) struct MenuPopup {
     // instant so live system timing updates can move the deadline without
     // resetting hover or delivering a previous row's help after selection changes.
     pending_tooltip: Option<PendingTooltip>,
-    /// When the pointer left the row whose submenu is open for another row
-    /// of this menu, while that submenu stays open (see
+    /// The pointer heading for the open submenu across other rows (see
     /// `sync_hover_submenu_at`).
-    submenu_switch_started: Option<Instant>,
+    submenu_aim: Option<SubmenuAim>,
+    /// Where the open submenu is, in this menu's logical coordinates.
+    child_rect: Option<Rect>,
+    /// Where this menu's surface is on screen, if the platform tells; see
+    /// `child_opened`.
+    known_screen_position: Option<PhysicalPosition<i32>>,
     window_id: Option<WindowId>,
     screen_position: PhysicalPosition<i32>,
     monitor_bounds: Option<ScreenBounds>,
@@ -99,9 +103,7 @@ impl PopupContent for MenuPopup {
     }
 
     fn next_update_at(&self) -> Option<Instant> {
-        let switch = self
-            .submenu_switch_started
-            .map(|started| started + SUBMENU_SWITCH_DELAY);
+        let switch = self.submenu_aim.map(|aim| aim.moved + SUBMENU_AIM_TIMEOUT);
 
         match (self.pending_tooltip_deadline(), switch) {
             (Some(tooltip), Some(switch)) => Some(tooltip.min(switch)),
@@ -110,7 +112,7 @@ impl PopupContent for MenuPopup {
     }
 
     fn handle_update(&mut self, now: Instant) -> PopupUpdate {
-        let submenu_changed = self.sync_hover_submenu_at(now);
+        let submenu_changed = self.sync_hover_submenu_at(now, None);
         let tooltip_changed = self.sync_tooltip_at(now);
         PopupUpdate::from(submenu_changed || tooltip_changed)
     }
@@ -131,7 +133,7 @@ impl PopupContent for MenuPopup {
         let mut changed = self.close_tooltip();
 
         if self.child_source_id.is_some() && self.open_submenu_index.is_some() {
-            self.submenu_switch_started = None;
+            self.submenu_aim = None;
             changed |= self.hovered_index != self.open_submenu_index;
             self.hovered_index = self.open_submenu_index;
         }
@@ -241,6 +243,16 @@ pub(crate) enum MenuTooltipTarget {
     GridButton(usize, usize),
 }
 
+/// A pointer heading for the open submenu after leaving its row.
+#[derive(Clone, Copy)]
+struct SubmenuAim {
+    /// Where the pointer left the submenu's row; the safe triangle starts
+    /// just behind it.
+    origin: Point,
+    /// When it last moved inside the triangle.
+    moved: Instant,
+}
+
 #[derive(Clone, Copy)]
 struct PendingTooltip {
     target: MenuTooltipTarget,
@@ -275,7 +287,9 @@ impl MenuPopup {
             tooltip_source_id: None,
             open_tooltip_target: None,
             pending_tooltip: None,
-            submenu_switch_started: None,
+            submenu_aim: None,
+            child_rect: None,
+            known_screen_position: None,
             window_id: None,
             monitor_bounds: None,
             scale_factor: 1.0,
@@ -299,6 +313,7 @@ impl MenuPopup {
         // Anchored windows report a parent-relative outer position on Windows.
         // Screen-space submenu fallback calculations still need the actual client origin.
         self.screen_position = window.surface_screen_position();
+        self.known_screen_position = window.known_surface_screen_position();
         self.monitor_bounds = window
             .monitor_bounds()
             .map(|(position, size)| ScreenBounds {
@@ -398,6 +413,7 @@ impl MenuPopup {
         let previous_hover_detail = self
             .hovered_index
             .and_then(|index| self.hover_detail_at(index, self.cursor_position));
+        let previous = self.cursor_position;
         self.cursor_position = position;
         let hovered_index = self.hit_test(position);
         let next_hover_detail =
@@ -411,7 +427,8 @@ impl MenuPopup {
             self.keyboard_selection = None;
         }
 
-        let submenu_changed = self.sync_hover_submenu();
+        let submenu_changed =
+            self.sync_hover_submenu_at(Instant::now(), Some((previous, position)));
         let tooltip_changed = self.sync_tooltip();
         PopupUpdate::from(changed || submenu_changed || tooltip_changed)
     }
@@ -901,12 +918,13 @@ pub(crate) fn menu_height_limit(monitor_height: u32, scale_factor: f64) -> f64 {
 /// the two read as connected.
 const SUBMENU_OVERLAP: f32 = 8.0;
 
-/// How long an open submenu stays while the pointer is over another row of
-/// its menu, before that row takes over. Reaching a submenu often means
-/// crossing other rows, diagonally toward one of its lower rows, and on
-/// whichever side it opened. 400 ms is Windows' default menu show delay
-/// (`SPI_GETMENUSHOWDELAY`), the time its own menus give the pointer.
-const SUBMENU_SWITCH_DELAY: Duration = Duration::from_millis(400);
+/// How long a pointer that stopped while heading for the open submenu, over
+/// another row, keeps the submenu before that row takes over. It only runs
+/// while the pointer rests inside the safe triangle (see
+/// `sync_hover_submenu_at`); moving anywhere else switches at once. 300 ms
+/// is the delay of jQuery-menu-aim, the widely copied safe-triangle menu,
+/// long enough to bridge a pause in a diagonal move.
+const SUBMENU_AIM_TIMEOUT: Duration = Duration::from_millis(300);
 
 /// Where a row's label starts, in logical pixels: after the left margin, and
 /// after the icon column when any row of the menu has an icon.

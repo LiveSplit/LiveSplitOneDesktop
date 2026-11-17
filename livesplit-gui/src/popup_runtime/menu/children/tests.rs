@@ -579,62 +579,183 @@ fn delayed_menu_help_restarts_for_new_targets_and_cancels_when_leaving() {
     assert!(popup.next_update_at().is_none());
 }
 
-#[test]
-fn an_open_submenu_waits_for_a_pointer_crossing_other_rows() {
-    let queue = PopupCommandQueue::new();
+/// A 200 wide menu whose first and third rows open submenus of five rows,
+/// 172 tall, with its first submenu open from a pointer at its row's center.
+#[track_caller]
+fn aiming_menu(queue: &PopupCommandQueue) -> (MenuPopup, [Point; 3]) {
     let appearance = LiveAppearance::new(Appearance::Dark);
     let mut parent = menu(None, appearance.reader(), queue.producer());
+    let child = || (0..5).map(|id| PopupMenuEntry::action(id, "fixture.child"));
     parent.request.entries = vec![
-        PopupMenuEntry::submenu(
-            "fixture.first",
-            [PopupMenuEntry::action(9, "fixture.child")],
-        ),
+        PopupMenuEntry::submenu("fixture.first", child()),
         PopupMenuEntry::action(7, "fixture.second"),
-        PopupMenuEntry::submenu(
-            "fixture.third",
-            [PopupMenuEntry::action(10, "fixture.other")],
-        ),
+        PopupMenuEntry::submenu("fixture.third", child()),
     ];
     parent.window_id = Some(WindowId::from_raw(44));
-    let [first, second, third] = [0, 1, 2].map(|index| parent.item_rect(index, 200.0).center());
+    let rows = [0, 1, 2].map(|index| parent.item_rect(index, 200.0).center());
 
-    parent.handle_cursor_moved(first);
+    parent.handle_cursor_moved(rows[0]);
     assert!(matches!(&queue.drain()[..], [PopupCommand::Open { .. }]));
     assert_eq!(parent.open_submenu_index, Some(0));
+    (parent, rows)
+}
 
-    // On the way to the submenu, the pointer crosses the next row. The
-    // submenu stays open, and its switch is scheduled rather than queued.
-    parent.handle_cursor_moved(second);
+#[test]
+fn a_pointer_heading_for_the_submenu_across_other_rows_keeps_it() {
+    let queue = PopupCommandQueue::new();
+    let (mut parent, rows) = aiming_menu(&queue);
+
+    // Diagonally down toward the submenu's lower rows, across the second
+    // row: the submenu stays, nothing is requested.
+    parent.handle_cursor_moved(Point::new(rows[0].x + 50.0, rows[1].y));
+    assert_eq!(parent.hovered_index, Some(1));
     assert!(queue.drain().is_empty());
-    assert!(parent.child_source_id.is_some());
-    let deadline = parent
-        .next_update_at()
-        .expect("the switch waits for the delay");
+    assert_eq!(parent.open_submenu_index, Some(0));
 
-    // Reaching the submenu keeps it, with its row highlighted again.
+    // Reaching it keeps it, with its row highlighted again.
     parent.handle_cursor_left();
     assert_eq!(parent.hovered_index, Some(0));
     assert!(parent.next_update_at().is_none());
-    parent.handle_update(deadline);
     assert!(queue.drain().is_empty());
     assert_eq!(parent.open_submenu_index, Some(0));
+}
 
-    // A pointer that stays on another row lets it take over after the delay.
-    parent.handle_cursor_moved(third);
+#[test]
+fn a_diagonal_of_pixel_steps_keeps_the_submenu() {
+    let queue = PopupCommandQueue::new();
+    let (mut parent, rows) = aiming_menu(&queue);
+
+    // A mouse reports a slow diagonal as single pixels right and down. Each
+    // step straight down, measured on its own, points along the menu, so
+    // the triangle's corner stays where the pointer left the row.
+    let mut position = rows[0];
+    while position.y < rows[1].y {
+        position.x += 1.0;
+        parent.handle_cursor_moved(position);
+        position.y += 1.0;
+        parent.handle_cursor_moved(position);
+    }
+
+    assert_eq!(parent.hovered_index, Some(1));
+    assert!(queue.drain().is_empty());
+    assert_eq!(parent.open_submenu_index, Some(0));
+}
+
+#[test]
+fn moving_along_the_menu_switches_at_once() {
+    let queue = PopupCommandQueue::new();
+    let (mut parent, rows) = aiming_menu(&queue);
+
+    // Straight down is away from the submenu's edge, so the next row takes
+    // over without waiting.
+    parent.handle_cursor_moved(rows[1]);
+    assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
+    assert_eq!(parent.open_submenu_index, None);
+
+    parent.handle_cursor_moved(rows[2]);
+    assert!(matches!(&queue.drain()[..], [PopupCommand::Open { .. }]));
+    assert_eq!(parent.open_submenu_index, Some(2));
+}
+
+#[test]
+fn a_mostly_downward_move_switches_at_once_even_drifting_toward_the_submenu() {
+    let queue = PopupCommandQueue::new();
+    let (mut parent, rows) = aiming_menu(&queue);
+
+    // Down to the next row with a little drift toward the submenu, as a hand
+    // moving down a menu does: no waiting for a submenu it is not after.
+    parent.handle_cursor_moved(Point::new(rows[0].x + 14.0, rows[1].y));
+    assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
+    assert_eq!(parent.open_submenu_index, None);
+    assert!(parent.next_update_at().is_none());
+}
+
+#[test]
+fn the_steepest_path_that_counts_is_the_one_to_a_tall_submenus_far_corner() {
+    let queue = PopupCommandQueue::new();
+    let (mut parent, rows) = aiming_menu(&queue);
+    // A tall submenu, such as many comparisons, reaching far below the menu.
+    let child = parent.child_rect.expect("the open submenu has a place");
+    parent.child_rect = Some(Rect::from_xywh(
+        child.left,
+        child.top,
+        child.width(),
+        1000.0,
+    ));
+
+    // Steeply down toward its lower rows: the same move that switches for a
+    // short submenu keeps a tall one.
+    parent.handle_cursor_moved(Point::new(rows[0].x + 14.0, rows[1].y));
+    assert!(queue.drain().is_empty());
+    assert_eq!(parent.open_submenu_index, Some(0));
+}
+
+#[test]
+fn a_pointer_stopping_on_its_way_lets_its_row_take_over_after_a_moment() {
+    let queue = PopupCommandQueue::new();
+    let (mut parent, rows) = aiming_menu(&queue);
+
+    parent.handle_cursor_moved(Point::new(rows[0].x + 50.0, rows[1].y));
     let deadline = parent
         .next_update_at()
-        .expect("the switch waits for the delay");
+        .expect("the row waits for the pointer to move on");
     parent.handle_update(deadline - Duration::from_millis(1));
     assert!(queue.drain().is_empty());
+
     parent.handle_update(deadline);
-    assert!(
-        queue
-            .drain()
-            .iter()
-            .any(|command| matches!(command, PopupCommand::Open { .. }))
-    );
-    assert_eq!(parent.open_submenu_index, Some(2));
+    assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
+    assert_eq!(parent.open_submenu_index, None);
     assert!(parent.next_update_at().is_none());
+}
+
+#[test]
+fn the_triangle_follows_a_submenu_that_opened_on_the_left() {
+    let queue = PopupCommandQueue::new();
+    let (mut parent, rows) = aiming_menu(&queue);
+    // The backend flipped the submenu to the menu's left.
+    let child = parent.child_rect.expect("the open submenu has a place");
+    parent.child_rect = Some(Rect::from_xywh(
+        SUBMENU_OVERLAP - child.width(),
+        child.top,
+        child.width(),
+        child.height(),
+    ));
+
+    // Down and right is now away from it.
+    parent.handle_cursor_moved(Point::new(rows[0].x + 50.0, rows[1].y));
+    assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
+
+    // Down and left heads for it.
+    let (mut parent, rows) = aiming_menu(&queue);
+    parent.child_rect = Some(Rect::from_xywh(
+        SUBMENU_OVERLAP - child.width(),
+        child.top,
+        child.width(),
+        child.height(),
+    ));
+    parent.handle_cursor_moved(Point::new(rows[0].x - 50.0, rows[1].y));
+    assert!(queue.drain().is_empty());
+    assert_eq!(parent.open_submenu_index, Some(0));
+}
+
+#[test]
+fn a_triangle_contains_its_inside_and_edges_only() {
+    let corners = [
+        Point::new(0.0, 0.0),
+        Point::new(10.0, -10.0),
+        Point::new(10.0, 10.0),
+    ];
+
+    for (point, inside) in [
+        (Point::new(5.0, 0.0), true),
+        (Point::new(5.0, 5.0), true),
+        (Point::new(0.0, 0.0), true),
+        (Point::new(5.0, 6.0), false),
+        (Point::new(-1.0, 0.0), false),
+        (Point::new(11.0, 0.0), false),
+    ] {
+        assert_eq!(triangle_contains(corners, point), inside, "{point:?}");
+    }
 }
 
 /// The width the parent requests for a submenu holding `label`, measured with

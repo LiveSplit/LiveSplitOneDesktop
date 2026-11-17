@@ -18,7 +18,7 @@ use crate::{
     platform::{
         backend::{NativeWindow, WeakNativeWindow},
         file_chooser,
-        window::window_surface_screen_position,
+        window::{window_known_surface_screen_position, window_surface_screen_position},
         windowing::NativeWindowOps,
     },
 };
@@ -98,6 +98,12 @@ impl Window {
     /// are measured from.
     pub(crate) fn surface_screen_position(&self) -> PhysicalPosition<i32> {
         window_surface_screen_position(&self.native)
+    }
+
+    /// Where the surface starts on screen, if the platform tells where its
+    /// windows are; Wayland does not.
+    pub(crate) fn known_surface_screen_position(&self) -> Option<PhysicalPosition<i32>> {
+        window_known_surface_screen_position(&self.native)
     }
 
     /// The position and size of the monitor showing the window, if known.

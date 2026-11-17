@@ -5,7 +5,10 @@
 //! on the UI thread and
 //! keep application modal/creation/visibility sequencing outside this backend.
 
-use crate::platform::{backend::NativeWindow, window_geometry::fallback_surface_screen_position};
+use crate::platform::{
+    backend::NativeWindow,
+    window_geometry::{fallback_surface_screen_position, known_fallback_surface_screen_position},
+};
 use winit::{dpi::PhysicalPosition, window::WindowAttributes};
 
 #[cfg(test)]
@@ -58,4 +61,10 @@ pub(crate) fn sync_modal_window_states<'window, K, I>(
 
 pub(crate) fn window_surface_screen_position(window: &NativeWindow) -> PhysicalPosition<i32> {
     fallback_surface_screen_position(window)
+}
+
+pub(crate) fn window_known_surface_screen_position(
+    window: &NativeWindow,
+) -> Option<PhysicalPosition<i32>> {
+    known_fallback_surface_screen_position(window)
 }

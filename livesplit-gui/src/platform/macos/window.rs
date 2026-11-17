@@ -12,7 +12,7 @@ use std::io;
 
 pub(crate) use crate::platform::portable::window::{
     apply_platform_window_attributes, native_owner_window, presenter_uses_transparency,
-    sync_modal_window_states, window_surface_screen_position,
+    sync_modal_window_states, window_known_surface_screen_position, window_surface_screen_position,
 };
 
 /// Creation is hidden until presentation resources are ready. AppKit visibility

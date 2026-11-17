@@ -6,8 +6,10 @@
 //! not retain Rust owners.
 
 use crate::platform::{
-    backend::NativeWindow, window_geometry::fallback_surface_screen_position,
-    windowing::NativeWindowOps, windows::handle::window_hwnd,
+    backend::NativeWindow,
+    window_geometry::{fallback_surface_screen_position, known_fallback_surface_screen_position},
+    windowing::NativeWindowOps,
+    windows::handle::window_hwnd,
 };
 use dpi::PhysicalPosition;
 use windows_sys::Win32::{Foundation::POINT, Graphics::Gdi::ClientToScreen};
@@ -46,6 +48,13 @@ pub(crate) fn sync_modal_window_states<'window, K, I>(
 }
 
 pub(crate) fn window_surface_screen_position(window: &NativeWindow) -> PhysicalPosition<i32> {
+    window_known_surface_screen_position(window)
+        .unwrap_or_else(|| fallback_surface_screen_position(window))
+}
+
+pub(crate) fn window_known_surface_screen_position(
+    window: &NativeWindow,
+) -> Option<PhysicalPosition<i32>> {
     // Popup anchors are relative to the drawable surface, not the window frame.
     // Using the outer origin shifts menus and tooltips by the decoration size,
     // so ask Windows where the client area's origin is on screen.
@@ -55,9 +64,9 @@ pub(crate) fn window_surface_screen_position(window: &NativeWindow) -> PhysicalP
         // SAFETY: The caller retains this live window on its UI thread; hwnd is
         // its borrowed Win32 handle and point is writable for the call's duration.
         if unsafe { ClientToScreen(hwnd, &mut point) } != 0 {
-            return PhysicalPosition::new(point.x, point.y);
+            return Some(PhysicalPosition::new(point.x, point.y));
         }
     }
 
-    fallback_surface_screen_position(window)
+    known_fallback_surface_screen_position(window)
 }

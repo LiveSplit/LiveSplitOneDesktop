@@ -5,14 +5,14 @@
 //! fallback positions and monitor bounds are physical pixels.
 
 use crate::{
-    FontContext, diagnostics,
-    graphics::{Color, Point},
+    FontContext, Window, diagnostics,
+    graphics::{Color, Point, Rect},
     platform::windowing::PopupAnchor,
     popup_runtime::{
         PopupSourceId, PopupWindow,
         menu::{
             LABEL_FONT_SIZE, LABEL_X, MAX_SUBMENU_WIDTH, MENU_PADDING, MenuPopup,
-            MenuTooltipTarget, PendingTooltip, SUBMENU_OVERLAP, SUBMENU_SWITCH_DELAY,
+            MenuTooltipTarget, PendingTooltip, SUBMENU_AIM_TIMEOUT, SUBMENU_OVERLAP, SubmenuAim,
             action_grid_button_rects, label_inset, menu_entry_height, menu_height_limit,
         },
     },
@@ -30,33 +30,51 @@ use std::time::Instant;
 mod tests;
 
 impl MenuPopup {
-    pub(crate) fn sync_hover_submenu(&mut self) -> bool {
-        self.sync_hover_submenu_at(Instant::now())
-    }
-
-    /// Open, replace or close the submenu for the hovered row at `now`.
+    /// Open, replace or close the submenu for the hovered row at `now`,
+    /// after the pointer moved by `motion` (from, to), or on a timer without.
     ///
-    /// Hover opens a submenu immediately, but one that is open stays for
-    /// `SUBMENU_SWITCH_DELAY` while another row of this menu is hovered: the
-    /// way to a submenu often crosses other rows, and the pointer reaching
-    /// it within that time keeps it (see `handle_cursor_left`). This menu
-    /// does not know which side a backend opened the submenu on, so the
-    /// delay holds for either. Keyboard selection deliberately stays in the
-    /// current menu until explicit Right/Enter activation, and clicks act at
-    /// once.
-    pub(crate) fn sync_hover_submenu_at(&mut self, now: Instant) -> bool {
+    /// Hover opens a submenu immediately. The way to an open submenu often
+    /// crosses other rows of this menu, diagonally toward one of its lower
+    /// rows, so a pointer leaving the submenu's row keeps the submenu while it
+    /// stays inside the triangle between where it left that row and the
+    /// submenu's near edge, the "safe triangle" of desktop menus. The corner
+    /// stays where the pointer left, rather than following each move, so
+    /// pixel-sized steps of a diagonal move cannot fall out of it. Any other
+    /// move switches at once, so moving along the menu is never delayed. A
+    /// pointer that stops inside the triangle lets its row take over after
+    /// `SUBMENU_AIM_TIMEOUT`, and one that reaches the submenu keeps it (see
+    /// `handle_cursor_left`).
+    /// Keyboard selection deliberately stays in the current menu until
+    /// explicit Right/Enter activation, and clicks act at once.
+    pub(crate) fn sync_hover_submenu_at(
+        &mut self,
+        now: Instant,
+        motion: Option<(Point, Point)>,
+    ) -> bool {
         if self.child_source_id.is_some()
             && self.open_submenu_index.is_some()
             && self.hovered_index != self.open_submenu_index
         {
-            let started = *self.submenu_switch_started.get_or_insert(now);
+            match motion {
+                Some((from, to)) => {
+                    let origin = self.submenu_aim.map_or(from, |aim| aim.origin);
 
-            if now < started + SUBMENU_SWITCH_DELAY {
-                return false;
+                    if self.heads_for_child(origin, to) {
+                        self.submenu_aim = Some(SubmenuAim { origin, moved: now });
+                        return false;
+                    }
+                }
+                None if self
+                    .submenu_aim
+                    .is_some_and(|aim| now < aim.moved + SUBMENU_AIM_TIMEOUT) =>
+                {
+                    return false;
+                }
+                None => {}
             }
         }
 
-        self.submenu_switch_started = None;
+        self.submenu_aim = None;
 
         let Some(index) = self.hovered_index else {
             return self.close_child_popup();
@@ -91,19 +109,20 @@ impl MenuPopup {
 
         let source_id = PopupSourceId::new();
         let logical_width = self.submenu_width(entries);
+        let requested = Point::new(
+            self.request.logical_width as f32 - SUBMENU_OVERLAP,
+            self.item_rect(index, self.request.logical_width as f32)
+                .top
+                .round()
+                - 6.0,
+        );
 
         if let Err(error) = self.producer.request_menu_open(
             source_id.clone(),
             owner_window_id,
             PopupMenuPopupRequest {
                 entries: entries.to_vec(),
-                logical_position: Point::new(
-                    self.request.logical_width as f32 - SUBMENU_OVERLAP,
-                    self.item_rect(index, self.request.logical_width as f32)
-                        .top
-                        .round()
-                        - 6.0,
-                ),
+                logical_position: requested,
                 screen_position: self.submenu_screen_position(index, entries, logical_width),
                 logical_width,
                 max_logical_height: self.child_height_limit(),
@@ -120,13 +139,81 @@ impl MenuPopup {
             return false;
         }
 
+        // Where the submenu was asked to open, until its window says where
+        // it did (see `child_opened`).
+        self.child_rect = Some(Rect::from_xywh(
+            requested.x,
+            requested.y,
+            logical_width as f32,
+            self.child_logical_height(entries) as f32,
+        ));
         self.open_submenu_index = Some(index);
         self.child_source_id = Some(source_id);
         true
     }
 
+    /// Whether a pointer that left the submenu's row at `origin`, now at
+    /// `to`, heads for the open submenu, on whichever side it opened: it lies
+    /// in the triangle from just behind `origin` to the submenu's edge facing
+    /// it, so the steepest path that counts is the one to the submenu's far
+    /// corner, however tall the submenu is. The corner sits `AIM_SLACK`
+    /// behind, away from the submenu, because a triangle with its corner at
+    /// the pointer has no width there, and the first one-pixel step of a
+    /// slow diagonal, straight down, would leave it.
+    fn heads_for_child(&self, origin: Point, to: Point) -> bool {
+        let Some(child) = self.child_rect else {
+            return false;
+        };
+        let (edge, toward) = if child.left >= origin.x {
+            (child.left, 1.0)
+        } else {
+            (child.right, -1.0)
+        };
+        triangle_contains(
+            [
+                Point::new(origin.x - toward * AIM_SLACK, origin.y),
+                Point::new(edge, child.top),
+                Point::new(edge, child.bottom),
+            ],
+            to,
+        )
+    }
+
+    /// Learn where the submenu opened by `source` actually is, once its
+    /// window `window` is shown. Backends flip and slide submenus that do
+    /// not fit, so the requested place is not always where it ended up.
+    /// Where screen positions are unknown (Wayland), submenus open exactly
+    /// where requested, which `child_rect` already holds.
+    pub(crate) fn child_opened(&mut self, source: &PopupSourceId, window: &Window) {
+        if !self
+            .child_source_id
+            .as_ref()
+            .is_some_and(|id| id.matches(source))
+        {
+            return;
+        }
+
+        let (Some(child), Some(own)) = (
+            window.known_surface_screen_position(),
+            self.known_screen_position,
+        ) else {
+            return;
+        };
+
+        let scale = self.scale_factor as f32;
+        let size = window.surface_size();
+        let child_scale = window.scale_factor() as f32;
+        self.child_rect = Some(Rect::from_xywh(
+            (child.x - own.x) as f32 / scale,
+            (child.y - own.y) as f32 / scale,
+            size.width as f32 / child_scale,
+            size.height as f32 / child_scale,
+        ));
+    }
+
     pub(crate) fn close_child_popup(&mut self) -> bool {
-        self.submenu_switch_started = None;
+        self.submenu_aim = None;
+        self.child_rect = None;
 
         let Some(source_id) = self.child_source_id.take() else {
             self.open_submenu_index = None;
@@ -371,6 +458,16 @@ impl MenuPopup {
         )
     }
 
+    /// How tall a submenu of `entries` is: a child taller than it may be
+    /// scrolls within its limit.
+    fn child_logical_height(&self, entries: &[PopupMenuEntry]) -> f64 {
+        let content = f64::from(
+            MENU_PADDING + entries.iter().map(menu_entry_height).sum::<f32>() + MENU_PADDING,
+        );
+        self.child_height_limit()
+            .map_or(content, |limit| content.min(limit))
+    }
+
     /// The tallest a submenu may be: limited by the monitor this menu is on,
     /// where its submenus open, or else by this menu's own limit.
     fn child_height_limit(&self) -> Option<f64> {
@@ -393,14 +490,7 @@ impl MenuPopup {
         let row_top = (self.item_rect(index, self.request.logical_width as f32).top as f64
             * scale_factor)
             .round() as i32;
-        // A child taller than it may be scrolls within its limit.
-        let child_content = f64::from(
-            MENU_PADDING + entries.iter().map(menu_entry_height).sum::<f32>() + MENU_PADDING,
-        );
-        let child_logical_height = self
-            .child_height_limit()
-            .map_or(child_content, |limit| child_content.min(limit));
-        let child_height = (child_logical_height * scale_factor).round() as i32;
+        let child_height = (self.child_logical_height(entries) * scale_factor).round() as i32;
         let width = (self.request.logical_width * scale_factor).round() as i32;
         let child_width = (child_logical_width * scale_factor).round() as i32;
         let parent_left = self.screen_position.x;
@@ -432,6 +522,22 @@ impl MenuPopup {
 
         PhysicalPosition::new(x, y)
     }
+}
+
+/// How far behind the pointer the safe triangle starts, in logical pixels;
+/// see `heads_for_child`. Just enough for one-pixel steps: a larger head
+/// start widens the triangle near the pointer, and a move straight down the
+/// menu would keep the submenu for a row or more.
+const AIM_SLACK: f32 = 2.0;
+
+/// Whether `point` lies in the triangle with `corners`, its edges included.
+/// The cross products of each edge with the point have the same sign, or
+/// are zero, exactly for points inside.
+fn triangle_contains(corners: [Point; 3], point: Point) -> bool {
+    let side = |a: Point, b: Point| (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x);
+    let [a, b, c] = corners;
+    let sides = [side(a, b), side(b, c), side(c, a)];
+    sides.iter().all(|&side| side >= 0.0) || sides.iter().all(|&side| side <= 0.0)
 }
 
 /// A label's width on one line, shaped as rendering shapes it.

@@ -8,7 +8,7 @@ pub(crate) use crate::platform::{
     window_alpha::preserve_window_alpha,
     window_backend::{
         activates_on_show, presenter_uses_transparency, sync_modal_window_states,
-        window_surface_screen_position,
+        window_known_surface_screen_position, window_surface_screen_position,
     },
     window_geometry::center_owned_window,
 };

@@ -202,6 +202,16 @@ impl<A: Application> Runner<A> {
                     });
                     popup.popup.show(&popup.window_state.window);
                     popup.window_state.request_redraw();
+
+                    // Once shown, a submenu is where its backend placed it,
+                    // which its parent menu needs for the safe triangle.
+                    let owner = popup.popup.owner_window_id();
+                    let source = popup.popup.source_id().clone();
+                    let window = popup.window_state.window.duplicate();
+
+                    if let Some(parent) = self.popups.iter_mut().find(|entry| entry.id() == owner) {
+                        parent.popup.child_opened(&source, &window);
+                    }
                 }
                 PopupCommand::Close { source_id } => {
                     self.popups

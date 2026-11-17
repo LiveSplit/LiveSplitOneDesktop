@@ -313,6 +313,14 @@ impl PopupWindow {
         );
     }
 
+    /// A child of this popup, opened from `source`, is now shown in
+    /// `window`; menus learn where their submenu ended up.
+    pub(crate) fn child_opened(&mut self, source: &PopupSourceId, window: &Window) {
+        if let PopupKind::Menu(menu) = &mut self.kind {
+            menu.child_opened(source, window);
+        }
+    }
+
     pub(crate) fn child_closed(&mut self, child: &Self) {
         if let PopupKind::Menu(menu) = &mut self.kind {
             // Match the source, not native focus: replacing a submenu can have
