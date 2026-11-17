@@ -8,11 +8,11 @@ use crate::platform::{popup::x11_popup_role, popup_definition::*};
 use std::{
     cell::{Cell, RefCell},
     ffi,
-    num::{NonZeroIsize, NonZeroU32},
+    num::NonZeroU32,
     ptr::NonNull,
 };
 use winit::raw_window_handle::{
-    AppKitWindowHandle, WaylandWindowHandle, Win32WindowHandle, XcbWindowHandle, XlibWindowHandle,
+    AppKitWindowHandle, WaylandWindowHandle, XcbWindowHandle, XlibWindowHandle,
 };
 
 // Distinct coordinate spaces make each callback's purpose explicit. Their values
@@ -30,7 +30,9 @@ enum Input {
     Role,
 }
 
-fn parents() -> [(Option<RawWindowHandle>, Input, bool); 6] {
+/// The parents winit popups have: winit creates no windows on Windows, where
+/// the Win32 backend places its popups itself.
+fn parents() -> [(Option<RawWindowHandle>, Input, bool); 5] {
     // These safe constructors do not borrow a native resource. The arbitrary XID
     // only distinguishes the Xlib variant; it is never passed to a native API.
     const XLIB_TOKEN: ffi::c_ulong = 1;
@@ -38,13 +40,6 @@ fn parents() -> [(Option<RawWindowHandle>, Input, bool); 6] {
         (
             Some(RawWindowHandle::Wayland(WaylandWindowHandle::new(
                 NonNull::<u8>::dangling().cast(),
-            ))),
-            Input::LogicalPosition,
-            false,
-        ),
-        (
-            Some(RawWindowHandle::Win32(Win32WindowHandle::new(
-                NonZeroIsize::MIN,
             ))),
             Input::LogicalPosition,
             false,

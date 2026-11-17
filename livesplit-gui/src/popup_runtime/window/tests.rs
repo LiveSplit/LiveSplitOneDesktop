@@ -514,36 +514,6 @@ fn wayland_placement_uses_origin_anchor_and_logical_offset_without_activation() 
 
 #[cfg(winit_backend)]
 #[test]
-fn win32_placement_uses_logical_anchor_and_flip_slide_adjustments() {
-    for &fixture in FIXTURES {
-        let popup = fixture.make();
-        let attributes = placement(&popup, Some(win32_handle()));
-        assert_common_attributes(&attributes);
-        assert_eq!(attributes.window_type, WindowType::Popup, "{fixture:?}");
-        assert_eq!(attributes.active, fixture.wants_focus(), "{fixture:?}");
-
-        assert_eq!(
-            attributes.positioner,
-            Some(WindowPositioner::new(
-                WindowAnchor::TopLeft,
-                (
-                    LogicalPosition::new(LOGICAL_X, LOGICAL_Y).into(),
-                    LogicalSize::new(1.0, 1.0).into(),
-                ),
-                LogicalPosition::new(0.0, 0.0).into(),
-                WindowGravity::BottomRight,
-                WindowConstraintAdjustment::FLIP_X
-                    | WindowConstraintAdjustment::FLIP_Y
-                    | WindowConstraintAdjustment::SLIDE_X
-                    | WindowConstraintAdjustment::SLIDE_Y,
-            )),
-            "{fixture:?}"
-        );
-    }
-}
-
-#[cfg(winit_backend)]
-#[test]
 fn desktop_fallback_preserves_physical_placement_and_common_window_flags() {
     for &fixture in FIXTURES {
         for parent in [Some(xlib_handle()), Some(xcb_handle()), None] {

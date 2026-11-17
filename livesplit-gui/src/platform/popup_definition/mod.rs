@@ -48,7 +48,7 @@ pub(crate) fn popup_definition_attributes(
 
     let is_anchored_popup = matches!(
         parent_window_handle,
-        Some(RawWindowHandle::Wayland(_) | RawWindowHandle::Win32(_) | RawWindowHandle::AppKit(_))
+        Some(RawWindowHandle::Wayland(_) | RawWindowHandle::AppKit(_))
     );
 
     let attributes = WindowAttributes::default()
@@ -64,8 +64,7 @@ pub(crate) fn popup_definition_attributes(
         // keeps editable popup IME sessions on their own native input view.
         .with_active(wants_focus() && !is_wayland_popup && !is_appkit_popup)
         .with_transparent(true)
-        // Wayland maps popup surfaces through the configure lifecycle;
-        // Windows finishes native styles before show() makes them visible.
+        // Wayland maps popup surfaces through the configure lifecycle.
         .with_visible(popup_initially_visible())
         .with_window_level(WindowLevel::AlwaysOnTop)
         .with_surface_size(logical_size());
