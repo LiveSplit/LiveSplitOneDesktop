@@ -532,6 +532,53 @@ impl HasWindowHandle for NativeWindow {
     }
 }
 
+impl NativeWindow {
+    fn monitor_area(&self, work_area: bool) -> MonitorBounds {
+        let mut info = MONITORINFO {
+            cbSize: mem::size_of::<MONITORINFO>() as u32,
+            rcMonitor: RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            },
+            rcWork: RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            },
+            dwFlags: 0,
+        };
+
+        // SAFETY: The nearest monitor always exists for a live window, and
+        // `info` is a writable MONITORINFO with its size set.
+        let found = unsafe {
+            let monitor = MonitorFromWindow(self.hwnd(), MONITOR_DEFAULTTONEAREST);
+            GetMonitorInfoW(monitor, &mut info)
+        } != 0;
+
+        // The nearest monitor always exists, so a failure leaves only its
+        // bounds unknown.
+        if !found {
+            return MonitorBounds::Unknown;
+        }
+
+        let bounds = if work_area {
+            info.rcWork
+        } else {
+            info.rcMonitor
+        };
+        MonitorBounds::Known(
+            PhysicalPosition::new(bounds.left, bounds.top),
+            PhysicalSize::new(
+                (bounds.right - bounds.left).max(0) as u32,
+                (bounds.bottom - bounds.top).max(0) as u32,
+            ),
+        )
+    }
+}
+
 impl NativeWindowOps for NativeWindow {
     fn id(&self) -> WindowId {
         procedure::window_id(self.hwnd())
@@ -619,44 +666,11 @@ impl NativeWindowOps for NativeWindow {
     }
 
     fn monitor_bounds(&self) -> MonitorBounds {
-        let mut info = MONITORINFO {
-            cbSize: mem::size_of::<MONITORINFO>() as u32,
-            rcMonitor: RECT {
-                left: 0,
-                top: 0,
-                right: 0,
-                bottom: 0,
-            },
-            rcWork: RECT {
-                left: 0,
-                top: 0,
-                right: 0,
-                bottom: 0,
-            },
-            dwFlags: 0,
-        };
+        self.monitor_area(false)
+    }
 
-        // SAFETY: The nearest monitor always exists for a live window, and
-        // `info` is a writable MONITORINFO with its size set.
-        let found = unsafe {
-            let monitor = MonitorFromWindow(self.hwnd(), MONITOR_DEFAULTTONEAREST);
-            GetMonitorInfoW(monitor, &mut info)
-        } != 0;
-
-        // The nearest monitor always exists, so a failure leaves only its
-        // bounds unknown.
-        if !found {
-            return MonitorBounds::Unknown;
-        }
-
-        let bounds = info.rcMonitor;
-        MonitorBounds::Known(
-            PhysicalPosition::new(bounds.left, bounds.top),
-            PhysicalSize::new(
-                (bounds.right - bounds.left).max(0) as u32,
-                (bounds.bottom - bounds.top).max(0) as u32,
-            ),
-        )
+    fn popup_area(&self) -> MonitorBounds {
+        self.monitor_area(true)
     }
 
     fn is_decorated(&self) -> bool {

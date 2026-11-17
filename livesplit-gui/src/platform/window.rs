@@ -16,5 +16,5 @@ pub(crate) use crate::platform::{
 // the same policy itself while creating windows.
 #[cfg(winit_backend)]
 pub(crate) use crate::platform::window_backend::{
-    apply_platform_window_attributes, native_owner_window,
+    apply_platform_window_attributes, native_owner_window, window_popup_area,
 };

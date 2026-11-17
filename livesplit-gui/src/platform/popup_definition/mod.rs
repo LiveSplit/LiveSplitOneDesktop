@@ -72,21 +72,12 @@ pub(crate) fn popup_definition_attributes(
         let position = logical_position();
         let zero = LogicalPosition::new(0.0, 0.0);
         let pixel = LogicalSize::new(1.0, 1.0);
-        let (corner, anchor_rect, offset, constraints) = if is_wayland_popup {
-            // Preserve the old fork's xdg_positioner requests exactly: a
-            // 1x1 anchor at the content origin, the requested position as
-            // an offset, and no compositor flip/slide adjustments. Applying
-            // Windows placement policy here would change Linux edge cases.
-            (
-                WindowAnchor::TopLeft,
-                (zero, pixel),
-                position,
-                WindowConstraintAdjustment::empty(),
-            )
-        } else {
+        let (corner, anchor_rect, offset, constraints) = {
             // AppKit applies the positioner against the monitor's work area,
             // using its native content origin and keeping panels clear of the
-            // menu bar and Dock, including when the owner moves.
+            // menu bar and Dock, including when the owner moves. Wayland
+            // likewise needs compositor flip/slide: a height-capped submenu
+            // anchored low on the screen otherwise still hides its last rows.
             let (corner, anchor_rect) = match anchor {
                 PopupAnchor::Point => (WindowAnchor::TopLeft, (position, pixel)),
                 // The span ends at the position: opening at its right edge

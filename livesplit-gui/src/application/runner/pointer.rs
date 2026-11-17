@@ -141,6 +141,7 @@ impl<A: Application> Runner<A> {
         popup_window_id: WindowId,
         position: PhysicalPosition<f64>,
     ) {
+        self.refresh_menu_child_geometry(popup_window_id);
         let scale_factor = self
             .popups
             .iter()

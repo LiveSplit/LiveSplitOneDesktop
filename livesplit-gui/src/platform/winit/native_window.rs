@@ -18,8 +18,8 @@ use crate::{
     },
     window::ResizeDirection,
 };
-use dpi::{PhysicalPosition, PhysicalSize, Size};
-use raw_window_handle::{HandleError, HasWindowHandle, WindowHandle};
+use dpi::{LogicalPosition, PhysicalPosition, PhysicalSize, Size};
+use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};
 use std::rc::{Rc, Weak};
 use winit::{cursor::Cursor, window as native};
 
@@ -88,6 +88,22 @@ impl NativeWindowOps for NativeWindow {
         self.0.outer_position().ok()
     }
 
+    fn popup_parent_position(&self) -> Option<LogicalPosition<f64>> {
+        // Wayland's popup implementation exposes xdg_popup.configure's
+        // parent-relative coordinates through outer_position. Toplevels on
+        // that protocol return no position. Never treat this as screen space.
+        if !matches!(
+            self.window_handle().ok()?.as_raw(),
+            RawWindowHandle::Wayland(_)
+        ) {
+            return None;
+        }
+        self.0
+            .outer_position()
+            .ok()
+            .map(|position| position.to_logical(self.scale_factor()))
+    }
+
     fn set_outer_position(&self, position: PhysicalPosition<i32>) {
         self.0.set_outer_position(position.into());
     }
@@ -109,6 +125,10 @@ impl NativeWindowOps for NativeWindow {
 
     fn title(&self) -> String {
         self.0.title()
+    }
+
+    fn popup_area(&self) -> MonitorBounds {
+        crate::platform::window::window_popup_area(self)
     }
 
     fn set_title(&self, title: &str) {

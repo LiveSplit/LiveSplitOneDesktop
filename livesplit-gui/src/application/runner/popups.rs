@@ -52,6 +52,35 @@ impl ClosingPopup for PopupState {
 }
 
 impl<A: Application> Runner<A> {
+    /// A compositor can configure a popup after creation and can reposition it
+    /// without changing its size. Refresh only when pointer motion actually
+    /// needs submenu aim geometry, never on unchanged drawing/idle frames.
+    pub(crate) fn refresh_menu_child_geometry(&mut self, parent_id: WindowId) {
+        let Some(source) = self
+            .popups
+            .iter()
+            .find(|popup| popup.id() == parent_id)
+            .and_then(|popup| popup.popup.submenu_source())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(child) = self
+            .popups
+            .iter()
+            .find(|popup| popup.popup.source_matches(&source))
+            .map(|popup| popup.window_state.window.duplicate())
+        else {
+            return;
+        };
+        if let Some(parent) = self.popups.iter_mut().find(|popup| popup.id() == parent_id) {
+            parent
+                .popup
+                .refresh_menu_geometry(&parent.window_state.window);
+            parent.popup.child_opened(&source, &child);
+        }
+    }
+
     /// Suggestion lists explicitly release editing keys. Close and publish any
     /// accepted row before routing the original event through ordinary owner
     /// dispatch. Other popups retain their existing modal keyboard ownership.
@@ -153,6 +182,13 @@ impl<A: Application> Runner<A> {
                         continue;
                     }
 
+                    popup.inherit_menu_placement(
+                        &Window::new(parent.window().clone()),
+                        self.popups
+                            .iter()
+                            .find(|entry| entry.id() == popup.owner_window_id())
+                            .map(|entry| &entry.popup),
+                    );
                     let window = event_loop.create_popup(
                         &popup.spec(self.context.surface_requirements()),
                         parent.window(),

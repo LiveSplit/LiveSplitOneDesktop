@@ -23,13 +23,17 @@ use crate::{
         tooltip::geometry::{self, Geometry},
     },
 };
-use dpi::PhysicalPosition;
+use dpi::{LogicalPosition, PhysicalPosition, PhysicalSize};
 use std::time::Instant;
 
 #[cfg(test)]
 mod tests;
 
 impl MenuPopup {
+    pub(crate) fn inherit_placement(&mut self, parent: &Self) {
+        self.monitor_bounds = parent.monitor_bounds;
+    }
+
     /// Open, replace or close the submenu for the hovered row at `now`,
     /// after the pointer moved by `motion` (from, to), or on a timer without.
     ///
@@ -51,6 +55,12 @@ impl MenuPopup {
         now: Instant,
         motion: Option<(Point, Point)>,
     ) -> bool {
+        // A timer may have been queued before a child closed. Only an armed
+        // pointer transition may switch rows without fresh pointer movement.
+        if motion.is_none() && self.submenu_aim.is_none() {
+            return false;
+        }
+
         if self.child_source_id.is_some()
             && self.open_submenu_index.is_some()
             && self.hovered_index != self.open_submenu_index
@@ -182,14 +192,24 @@ impl MenuPopup {
     /// Learn where the submenu opened by `source` actually is, once its
     /// window `window` is shown. Backends flip and slide submenus that do
     /// not fit, so the requested place is not always where it ended up.
-    /// Where screen positions are unknown (Wayland), submenus open exactly
-    /// where requested, which `child_rect` already holds.
+    /// A backend without desktop positions may instead expose the configured
+    /// popup position relative to this parent (Wayland). Before configuration,
+    /// the requested rectangle remains the best available estimate.
     pub(crate) fn child_opened(&mut self, source: &PopupSourceId, window: &Window) {
         if !self
             .child_source_id
             .as_ref()
             .is_some_and(|id| id.matches(source))
         {
+            return;
+        }
+
+        if let Some(position) = window.popup_parent_position() {
+            self.child_rect = Some(relative_child_bounds(
+                position,
+                window.surface_size(),
+                window.scale_factor(),
+            ));
             return;
         }
 
@@ -200,15 +220,21 @@ impl MenuPopup {
             return;
         };
 
-        let scale = self.scale_factor as f32;
-        let size = window.surface_size();
-        let child_scale = window.scale_factor() as f32;
-        self.child_rect = Some(Rect::from_xywh(
-            (child.x - own.x) as f32 / scale,
-            (child.y - own.y) as f32 / scale,
-            size.width as f32 / child_scale,
-            size.height as f32 / child_scale,
+        self.child_rect = Some(child_bounds(
+            own,
+            child,
+            window.surface_size(),
+            self.scale_factor,
         ));
+    }
+
+    /// Forget a matching child without queuing a second close. Pointer aim is
+    /// owned by that opening and must not survive Escape in the child.
+    pub(crate) fn forget_child(&mut self) {
+        self.child_source_id = None;
+        self.open_submenu_index = None;
+        self.submenu_aim = None;
+        self.child_rect = None;
     }
 
     pub(crate) fn close_child_popup(&mut self) -> bool {
@@ -530,12 +556,53 @@ impl MenuPopup {
 /// menu would keep the submenu for a row or more.
 const AIM_SLACK: f32 = 2.0;
 
+/// Protocol-relative positions are already in parent logical units. Unlike
+/// desktop geometry they have no physical desktop scale to divide out; the
+/// child's buffer size converts using its own surface's scale.
+fn relative_child_bounds(
+    position: LogicalPosition<f64>,
+    size: PhysicalSize<u32>,
+    scale: f64,
+) -> Rect {
+    let size = size.to_logical::<f64>(scale);
+    Rect::from_xywh(
+        position.x as f32,
+        position.y as f32,
+        size.width as f32,
+        size.height as f32,
+    )
+}
+
+/// Every component is measured in the parent's logical pixels. Using the
+/// child's scale for its size would shrink or enlarge the safe triangle on a
+/// mixed-DPI boundary even though its screen coordinates remained correct.
+fn child_bounds(
+    own: PhysicalPosition<i32>,
+    child: PhysicalPosition<i32>,
+    size: PhysicalSize<u32>,
+    parent_scale: f64,
+) -> Rect {
+    let scale = parent_scale as f32;
+    Rect::from_xywh(
+        (child.x - own.x) as f32 / scale,
+        (child.y - own.y) as f32 / scale,
+        size.width as f32 / scale,
+        size.height as f32 / scale,
+    )
+}
+
 /// Whether `point` lies in the triangle with `corners`, its edges included.
 /// The cross products of each edge with the point have the same sign, or
 /// are zero, exactly for points inside.
 fn triangle_contains(corners: [Point; 3], point: Point) -> bool {
     let side = |a: Point, b: Point| (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x);
     let [a, b, c] = corners;
+    // A flipped submenu can put all three corners on the same vertical line.
+    // The sign test alone accepts that entire infinite line as an interior.
+    if (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) == 0.0 {
+        return false;
+    }
+
     let sides = [side(a, b), side(b, c), side(c, a)];
     sides.iter().all(|&side| side >= 0.0) || sides.iter().all(|&side| side <= 0.0)
 }

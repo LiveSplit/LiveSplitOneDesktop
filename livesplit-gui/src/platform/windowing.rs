@@ -59,6 +59,13 @@ pub(crate) trait NativeWindowOps: HasWindowHandle + Clone {
     /// (Wayland does not).
     fn outer_position(&self) -> Option<PhysicalPosition<i32>>;
 
+    /// An anchored popup's configured position in its parent's logical units,
+    /// when the backend exposes relative positions instead of desktop ones.
+    /// Ordinary windows and backends with desktop geometry return None.
+    fn popup_parent_position(&self) -> Option<LogicalPosition<f64>> {
+        None
+    }
+
     fn set_outer_position(&self, position: PhysicalPosition<i32>);
 
     /// The outer window's size, including decorations.
@@ -66,6 +73,13 @@ pub(crate) trait NativeWindowOps: HasWindowHandle + Clone {
 
     /// What the backend knows about the monitor showing the window.
     fn monitor_bounds(&self) -> MonitorBounds;
+
+    /// The area the backend uses when fitting popups, in physical screen
+    /// pixels. Work-area reservations (taskbars, Dock) must constrain sizing
+    /// as well as placement. Backends without that capability use the monitor.
+    fn popup_area(&self) -> MonitorBounds {
+        self.monitor_bounds()
+    }
 
     /// Only Windows presenters choose window styles from this, so only
     /// Windows backends provide it.

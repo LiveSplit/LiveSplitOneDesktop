@@ -710,7 +710,7 @@ fn popup_request(
         ),
         logical_width,
         max_logical_height: window
-            .monitor_bounds()
+            .popup_area()
             .map(|(_, size)| menu_height_limit(size.height, scale_factor)),
         is_submenu: false,
         anchor: PopupAnchor::Point,

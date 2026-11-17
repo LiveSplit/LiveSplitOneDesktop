@@ -68,12 +68,14 @@ fn clamping_monitor(
     }
 }
 
+#[cfg(target_os = "windows")]
 pub(crate) fn fallback_surface_screen_position(window: &NativeWindow) -> PhysicalPosition<i32> {
     known_fallback_surface_screen_position(window).unwrap_or_else(|| window.surface_position())
 }
 
 /// Where the window's surface starts on screen, if the platform tells where
 /// its windows are. Wayland does not, so there is none to compare windows by.
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn known_fallback_surface_screen_position(
     window: &NativeWindow,
 ) -> Option<PhysicalPosition<i32>> {

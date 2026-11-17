@@ -758,6 +758,102 @@ fn a_triangle_contains_its_inside_and_edges_only() {
     }
 }
 
+#[test]
+fn a_degenerate_triangle_does_not_keep_a_flipped_submenu_open() {
+    assert!(!triangle_contains(
+        [
+            Point::new(8.0, 22.0),
+            Point::new(8.0, -171.0),
+            Point::new(8.0, 1.0)
+        ],
+        Point::new(8.0, 54.0),
+    ));
+
+    let queue = PopupCommandQueue::new();
+    let (mut parent, _) = aiming_menu(&queue);
+    parent.child_rect = Some(Rect::from_xywh(-192.0, -171.0, 200.0, 172.0));
+    parent.cursor_position = Point::new(6.0, 22.0);
+    parent.handle_cursor_moved(Point::new(8.0, 54.0));
+    assert!(parent.child_source_id.is_none());
+    assert!(parent.next_update_at().is_none());
+}
+
+#[test]
+fn closing_a_child_cancels_a_pending_pointer_transition() {
+    let queue = PopupCommandQueue::new();
+    let (mut parent, rows) = aiming_menu(&queue);
+    parent.handle_cursor_moved(Point::new(rows[0].x + 50.0, rows[1].y));
+    let deadline = parent.next_update_at().expect("the diagonal move arms aim");
+    parent.forget_child();
+    assert!(parent.child_rect.is_none());
+    assert!(parent.next_update_at().is_none());
+    assert!(!parent.handle_update(deadline).redraw_popup);
+    assert!(queue.drain().is_empty());
+}
+
+#[test]
+fn a_flipped_child_uses_parent_units_even_when_its_own_scale_is_doubled() {
+    // A 200%-scale child is 400x344 physical pixels; the parent is at 100%.
+    let bounds = child_bounds(
+        PhysicalPosition::new(300, 200),
+        PhysicalPosition::new(-92, 29),
+        PhysicalSize::new(400, 344),
+        1.0,
+    );
+    assert_eq!(bounds, Rect::from_xywh(-392.0, -171.0, 400.0, 344.0));
+    assert_eq!(
+        child_bounds(
+            PhysicalPosition::new(300, 200),
+            PhysicalPosition::new(-92, 29),
+            PhysicalSize::new(400, 344),
+            2.0
+        ),
+        Rect::from_xywh(-196.0, -85.5, 200.0, 172.0)
+    );
+}
+
+#[test]
+fn compositor_relative_positions_keep_a_flipped_child_in_parent_logical_units() {
+    assert_eq!(
+        relative_child_bounds(
+            LogicalPosition::new(-192.0, -171.0),
+            PhysicalSize::new(400, 344),
+            2.0
+        ),
+        Rect::from_xywh(-192.0, -171.0, 200.0, 172.0)
+    );
+}
+
+#[test]
+fn a_side_taskbar_caps_submenus_to_the_usable_width_and_height() {
+    let queue = PopupCommandQueue::new();
+    let appearance = LiveAppearance::new(Appearance::Dark);
+    let mut parent = menu(
+        Some(FontContext::new(FontMgr::new())),
+        appearance.reader(),
+        queue.producer(),
+    );
+    parent.scale_factor = 2.0;
+    parent.monitor_bounds = Some(ScreenBounds {
+        left: 80,
+        top: 40,
+        right: 800,
+        bottom: 1080,
+    });
+    let entries = [PopupMenuEntry::action(9, "fixture.long".repeat(100))];
+    assert_eq!(parent.submenu_width(&entries), 360.0);
+    assert_eq!(
+        parent.child_height_limit(),
+        Some(menu_height_limit(1040, 2.0))
+    );
+    let mut child = menu(None, appearance.reader(), queue.producer());
+    child.inherit_placement(&parent);
+    assert_eq!(
+        child.child_height_limit(),
+        Some(menu_height_limit(1040, 1.0))
+    );
+}
+
 /// The width the parent requests for a submenu holding `label`, measured with
 /// real fonts.
 #[track_caller]

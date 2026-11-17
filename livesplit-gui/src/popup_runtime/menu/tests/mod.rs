@@ -556,6 +556,8 @@ fn scrolling_closes_a_submenu_opened_beside_a_row_that_moved() {
 fn menus_fit_their_monitor_with_a_margin_but_keep_a_row() {
     // 1080 pixels at 150 % are 720 logical, less 8 above and below.
     assert_eq!(menu_height_limit(1080, 1.5), 704.0);
+    // A top taskbar reserves 40 physical pixels before native placement.
+    assert_eq!(menu_height_limit(1040, 1.0), 1024.0);
     assert_eq!(
         menu_height_limit(20, 1.0),
         f64::from(2.0 * MENU_PADDING + 32.0)

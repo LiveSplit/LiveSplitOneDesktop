@@ -316,16 +316,28 @@ impl MenuPopup {
         self.scale_factor = window.scale_factor();
         // Anchored windows report a parent-relative outer position on Windows.
         // Screen-space submenu fallback calculations still need the actual client origin.
-        self.screen_position = window.surface_screen_position();
         self.known_screen_position = window.known_surface_screen_position();
+        self.screen_position = self
+            .known_screen_position
+            .unwrap_or_else(|| window.surface_screen_position());
         self.monitor_bounds = window
-            .monitor_bounds()
+            .popup_area()
             .map(|(position, size)| ScreenBounds {
                 left: position.x,
                 top: position.y,
                 right: position.x + size.width as i32,
                 bottom: position.y + size.height as i32,
-            });
+            })
+            .or(self.monitor_bounds);
+
+        if let Some(bounds) = self.monitor_bounds {
+            let limit = menu_height_limit((bounds.bottom - bounds.top) as u32, self.scale_factor);
+            self.request.max_logical_height = Some(
+                self.request
+                    .max_logical_height
+                    .map_or(limit, |current| current.min(limit)),
+            );
+        }
     }
 
     pub(crate) fn popup_height(&self) -> f64 {

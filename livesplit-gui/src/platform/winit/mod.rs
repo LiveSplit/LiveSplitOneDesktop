@@ -16,5 +16,4 @@ pub(crate) mod native_window;
 pub(crate) mod window;
 
 pub(crate) use event_loop::{EventLoop, OwnedDisplay, run};
-pub(crate) use native_window::NativeWindow;
-pub(crate) use native_window::WeakNativeWindow;
+pub(crate) use native_window::{NativeWindow, WeakNativeWindow};

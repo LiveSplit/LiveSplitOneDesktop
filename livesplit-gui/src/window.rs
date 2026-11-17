@@ -22,7 +22,7 @@ use crate::{
         windowing::NativeWindowOps,
     },
 };
-use dpi::{PhysicalPosition, PhysicalSize, Size};
+use dpi::{LogicalPosition, PhysicalPosition, PhysicalSize, Size};
 use std::{cell::Cell, io, rc::Rc, sync::Arc};
 
 /// A native window lent to content for one event or callback.
@@ -106,9 +106,14 @@ impl Window {
         window_known_surface_screen_position(&self.native)
     }
 
-    /// The position and size of the monitor showing the window, if known.
-    pub(crate) fn monitor_bounds(&self) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)> {
-        self.native.monitor_bounds().known()
+    pub(crate) fn popup_parent_position(&self) -> Option<LogicalPosition<f64>> {
+        self.native.popup_parent_position()
+    }
+
+    /// The backend's usable popup placement area, if known. Sizing against the
+    /// same area as native placement keeps taskbars from hiding scrollable rows.
+    pub(crate) fn popup_area(&self) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)> {
+        self.native.popup_area().known()
     }
 }
 

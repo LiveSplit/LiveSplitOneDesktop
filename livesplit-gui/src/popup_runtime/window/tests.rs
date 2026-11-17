@@ -304,7 +304,7 @@ fn assert_common_attributes(attributes: &WindowAttributes) {
     assert!(!attributes.resizable);
     assert!(attributes.transparent);
     assert_eq!(attributes.window_level, WindowLevel::AlwaysOnTop);
-    assert_eq!(attributes.visible, !cfg!(target_os = "windows"));
+    assert!(attributes.visible);
     assert!(attributes.parent_window().is_none());
 }
 
@@ -491,7 +491,7 @@ fn retained_or_failed_handle_policy_does_not_rearm_consumed_owner_blur_suppressi
 
 #[cfg(winit_backend)]
 #[test]
-fn wayland_placement_uses_origin_anchor_and_logical_offset_without_activation() {
+fn wayland_placement_fits_anchored_popups_without_activation() {
     for &fixture in FIXTURES {
         let popup = fixture.make();
         let attributes = placement(&popup, Some(wayland_handle()));
@@ -504,12 +504,15 @@ fn wayland_placement_uses_origin_anchor_and_logical_offset_without_activation() 
             Some(WindowPositioner::new(
                 WindowAnchor::TopLeft,
                 (
-                    LogicalPosition::new(0.0, 0.0).into(),
+                    LogicalPosition::new(LOGICAL_X, LOGICAL_Y).into(),
                     LogicalSize::new(1.0, 1.0).into(),
                 ),
-                LogicalPosition::new(LOGICAL_X, LOGICAL_Y).into(),
+                LogicalPosition::new(0.0, 0.0).into(),
                 WindowGravity::BottomRight,
-                WindowConstraintAdjustment::empty(),
+                WindowConstraintAdjustment::FLIP_X
+                    | WindowConstraintAdjustment::FLIP_Y
+                    | WindowConstraintAdjustment::SLIDE_X
+                    | WindowConstraintAdjustment::SLIDE_Y,
             )),
             "{fixture:?}"
         );

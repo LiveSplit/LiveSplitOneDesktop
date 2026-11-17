@@ -321,7 +321,33 @@ impl PopupWindow {
         }
     }
 
-    pub(crate) fn child_closed(&mut self, child: &Self) {
+    pub(crate) fn submenu_source(&self) -> Option<&PopupSourceId> {
+        match &self.kind {
+            PopupKind::Menu(menu) => menu.child_source_id.as_ref(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn refresh_menu_geometry(&mut self, window: &Window) {
+        if let PopupKind::Menu(menu) = &mut self.kind {
+            menu.on_window_opened(window);
+        }
+    }
+
+    /// A Wayland popup may have no monitor until mapping. Inherit the opener's
+    /// usable area before sizing; descendants retain it when their native
+    /// window cannot yet report one. Application windows are queried directly.
+    pub(crate) fn inherit_menu_placement(&mut self, owner: &Window, parent: Option<&Self>) {
+        if let PopupKind::Menu(menu) = &mut self.kind {
+            if let Some(PopupKind::Menu(parent)) = parent.map(|popup| &popup.kind) {
+                menu.inherit_placement(parent);
+            }
+            menu.on_window_opened(owner);
+        }
+    }
+
+    pub(crate) fn child_closed(&mut self, child: &Self) -> bool {
+        let mut changed = false;
         if let PopupKind::Menu(menu) = &mut self.kind {
             // Match the source, not native focus: replacing a submenu can have
             // already recorded the new child by the time the old one closes.
@@ -332,8 +358,8 @@ impl PopupWindow {
                 .as_ref()
                 .is_some_and(|id| child.source_matches(id))
             {
-                menu.child_source_id = None;
-                menu.open_submenu_index = None;
+                menu.forget_child();
+                changed = true;
             }
 
             if menu
@@ -345,6 +371,8 @@ impl PopupWindow {
                 menu.open_tooltip_target = None;
             }
         }
+
+        changed
     }
 
     pub(crate) fn before_close(&self, window: &Window) {

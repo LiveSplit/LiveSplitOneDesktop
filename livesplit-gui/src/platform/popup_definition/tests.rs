@@ -68,7 +68,7 @@ fn parents() -> [(Option<RawWindowHandle>, Input, bool); 5] {
 #[test]
 fn content_queries_follow_selected_backend_order() {
     // This is the expected native role capability, independent of the production
-    // selector. Windows still exercises synthetic Wayland/X11 geometry variants.
+    // selector, using synthetic handles without native window creation.
     const NATIVE_X11_ROLES: bool = cfg!(all(
         unix,
         not(any(
@@ -184,8 +184,9 @@ fn submenus_flip_beside_their_parent_menu_where_the_positioner_flips() {
             .contains(WindowConstraintAdjustment::FLIP_X)
     );
 
-    // Wayland keeps its request as it was: no flips, so no span either.
+    // Wayland must fit long, scrollable menus through the compositor too.
     let wayland = attributes(wayland, PopupAnchor::After { span: 100.0 });
-    assert_eq!(wayland.anchor, WindowAnchor::TopLeft);
-    assert!(wayland.constraint_adjustment.is_empty());
+    assert_eq!(wayland.anchor, after.anchor);
+    assert_eq!(wayland.anchor_rect, after.anchor_rect);
+    assert_eq!(wayland.constraint_adjustment, after.constraint_adjustment);
 }

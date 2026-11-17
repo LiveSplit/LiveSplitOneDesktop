@@ -5,11 +5,17 @@
 //! on the UI thread and
 //! keep application modal/creation/visibility sequencing outside this backend.
 
+use crate::platform::backend::NativeWindow;
+#[cfg(not(target_os = "macos"))]
 use crate::platform::{
-    backend::NativeWindow,
-    window_geometry::{fallback_surface_screen_position, known_fallback_surface_screen_position},
+    window_geometry::known_fallback_surface_screen_position,
+    windowing::{MonitorBounds, NativeWindowOps},
 };
-use winit::{dpi::PhysicalPosition, window::WindowAttributes};
+#[cfg(not(target_os = "macos"))]
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+#[cfg(not(target_os = "macos"))]
+use winit::dpi::PhysicalPosition;
+use winit::window::WindowAttributes;
 
 #[cfg(test)]
 mod tests;
@@ -59,12 +65,29 @@ pub(crate) fn sync_modal_window_states<'window, K, I>(
 {
 }
 
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn window_surface_screen_position(window: &NativeWindow) -> PhysicalPosition<i32> {
-    fallback_surface_screen_position(window)
+    window_known_surface_screen_position(window).unwrap_or_else(|| window.surface_position())
 }
 
+/// Portable window managers expose monitor bounds here; their compositor's
+/// popup constraint path performs any finer work-area placement.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn window_popup_area(window: &NativeWindow) -> MonitorBounds {
+    window.monitor_bounds()
+}
+
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn window_known_surface_screen_position(
     window: &NativeWindow,
 ) -> Option<PhysicalPosition<i32>> {
+    // An xdg_popup position is relative to its parent, even though winit
+    // exposes it through outer_position. Wayland has no desktop coordinates.
+    if matches!(
+        window.window_handle().ok()?.as_raw(),
+        RawWindowHandle::Wayland(_)
+    ) {
+        return None;
+    }
     known_fallback_surface_screen_position(window)
 }
