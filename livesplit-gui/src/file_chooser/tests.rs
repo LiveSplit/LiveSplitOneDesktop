@@ -135,7 +135,7 @@ fn the_answer_is_taken_once_and_dropping_the_handle_ends_the_modal() {
     let state = ModalState::default();
     let level = Rc::new(Cell::new(WindowLevel::Normal));
     let (modal, _) = guard(&state, &level);
-    let mut pending = PendingFile::new(
+    let pending = PendingFile::new(
         executor.spawn(async { FileChoice::Selected("run.lss".into()) }),
         modal,
     );
@@ -143,10 +143,25 @@ fn the_answer_is_taken_once_and_dropping_the_handle_ends_the_modal() {
     wakes.recv_timeout(ANSWER_TIMEOUT).unwrap();
     assert!(state.is_open());
     assert_eq!(
-        pending.take_answer(),
+        pending.into_answer().ok(),
         Some(FileChoice::Selected("run.lss".into()))
     );
-    assert_eq!(pending.take_answer(), None);
+    // The modal ended with the handle, before the answer can start another.
+    assert!(!state.is_open());
+}
+
+#[test]
+fn a_chooser_without_an_answer_stays_pending_and_modal() {
+    let (executor, _runtime) = BackgroundExecutor::idle_for_tests().unwrap();
+    let state = ModalState::default();
+    let level = Rc::new(Cell::new(WindowLevel::Normal));
+    let (modal, _) = guard(&state, &level);
+    let pending = PendingFile::new(executor.spawn(std::future::pending()), modal);
+
+    let Err(pending) = pending.into_answer() else {
+        panic!("a chooser whose task never ran has no answer");
+    };
+    assert!(state.is_open());
 
     drop(pending);
     assert!(!state.is_open());
@@ -163,8 +178,8 @@ fn a_backend_that_panicked_reports_a_failure() {
     let state = ModalState::default();
     let level = Rc::new(Cell::new(WindowLevel::Normal));
     let (modal, _) = guard(&state, &level);
-    let mut pending = PendingFile::new(executor.spawn(async { panic!("fixture.chooser") }), modal);
+    let pending = PendingFile::new(executor.spawn(async { panic!("fixture.chooser") }), modal);
 
     wakes.recv_timeout(ANSWER_TIMEOUT).unwrap();
-    assert!(matches!(pending.take_answer(), Some(FileChoice::Failed(_))));
+    assert!(matches!(pending.into_answer(), Ok(FileChoice::Failed(_))));
 }

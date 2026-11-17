@@ -134,19 +134,29 @@ impl LiveSplitOne {
 
     /// Continue the open chooser's purpose if its answer arrived.
     pub fn take_file_choice_answer(&mut self) {
-        let Some(answer) = self
-            .file_choice
-            .as_mut()
-            .and_then(|choice| choice.pending.take_answer())
+        let Some(FileChoiceInProgress {
+            pending,
+            owner,
+            purpose,
+        }) = self.file_choice.take()
         else {
             return;
         };
-        let Some(choice) = self.file_choice.take() else {
-            return;
+
+        // Taking the answer consumes the chooser and its modal state, so
+        // continuing may start the next chooser.
+        let answer = match pending.into_answer() {
+            Ok(answer) => answer,
+            Err(pending) => {
+                self.file_choice = Some(FileChoiceInProgress {
+                    pending,
+                    owner,
+                    purpose,
+                });
+                return;
+            }
         };
 
-        // Released before continuing, which may start another chooser.
-        let FileChoiceInProgress { owner, purpose, .. } = choice;
         self.sync_main_window_dialog_state();
         self.finish_file_choice(owner, purpose, answer);
         self.global_redraw_requested = true;

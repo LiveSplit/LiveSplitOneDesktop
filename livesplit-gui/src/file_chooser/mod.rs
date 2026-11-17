@@ -155,16 +155,22 @@ impl PendingFile {
         }
     }
 
-    /// Never waits. The answer is returned once; drop the handle afterwards,
-    /// which ends the modal state.
-    pub fn take_answer(&mut self) -> Option<FileChoice> {
-        Some(match self.task.take_result()? {
-            Ok(choice) => choice,
+    /// The answer if it arrived, or the still pending chooser. Never waits.
+    ///
+    /// The handle is consumed with the answer, so the modal state has ended
+    /// before the caller acts on it. Acting on an answer often shows the next
+    /// chooser, such as opening a file after saving the previous one, and the
+    /// runner tracks only one native modal: a guard still alive at that point
+    /// would end the new chooser's input block when it was dropped.
+    pub fn into_answer(mut self) -> Result<FileChoice, Self> {
+        match self.task.take_result() {
+            Some(Ok(choice)) => Ok(choice),
             // The backend's task panicked. There is no path to act on, but
             // the user asked for a chooser, so this is reported, not treated
             // as a cancellation.
-            Err(error) => FileChoice::Failed(error.to_string()),
-        })
+            Some(Err(error)) => Ok(FileChoice::Failed(error.to_string())),
+            None => Err(self),
+        }
     }
 }
 

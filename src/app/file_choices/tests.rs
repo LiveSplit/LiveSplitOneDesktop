@@ -160,6 +160,11 @@ fn an_open_chooser_suspends_hotkeys_and_refuses_resets_and_other_choosers() {
     assert!(app.has_auxiliary_windows());
     assert!(app.hotkey_blocker.is_blocked());
 
+    // A wake without its answer keeps the chooser open.
+    app.take_file_choice_answer();
+    assert!(app.file_choice.is_some());
+    assert!(app.hotkey_blocker.is_blocked());
+
     let mut completion = ResetRequestCompletion::default();
     app.begin_main_window_reset(None, completion.clone());
     assert_matches!(
