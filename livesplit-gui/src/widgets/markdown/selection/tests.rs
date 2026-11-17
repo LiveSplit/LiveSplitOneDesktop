@@ -619,13 +619,25 @@ fn upward_movement_passes_blocks_without_lines_to_the_line_above() {
         }
     );
 
-    let paragraph = moved(&mut state, below, Movement::ParagraphUp);
-    assert!((3..6).contains(&paragraph.block), "{paragraph:?}");
-
     // A page shorter than a line still moves one line.
     state.set_viewport(Rect::from_wh(300.0, 10.0));
-    let paged = moved(&mut state, below, Movement::PageUp);
-    assert!((3..6).contains(&paged.block), "{paged:?}");
+    for movement in [Movement::ParagraphUp, Movement::PageUp] {
+        let mut focus = below;
+        for _ in 0..3 {
+            focus = moved(&mut state, focus, movement);
+            if focus.block < 4 {
+                break;
+            }
+        }
+        assert_eq!(
+            focus,
+            Position {
+                block: 3,
+                offset: 0
+            },
+            "{movement:?}"
+        );
+    }
 }
 
 #[test]
@@ -656,7 +668,14 @@ fn vertical_movement_starts_from_a_block_without_lines() {
     let end = state.index.end();
 
     for movement in [Movement::Up, Movement::PageUp, Movement::ParagraphUp] {
-        assert_eq!(moved(&mut state, end, movement).block, 1, "{movement:?}");
+        assert_eq!(
+            moved(&mut state, end, movement),
+            Position {
+                block: 1,
+                offset: 0
+            },
+            "{movement:?}"
+        );
     }
 }
 
