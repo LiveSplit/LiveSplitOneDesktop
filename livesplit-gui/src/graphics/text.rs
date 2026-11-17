@@ -17,6 +17,7 @@
 use crate::graphics::Rect;
 use std::{
     cell::{Cell, RefCell},
+    collections::HashMap,
     ops::{BitOr, BitOrAssign},
     rc::Rc,
 };
@@ -303,33 +304,76 @@ pub struct LineMetrics {
     pub line_number: usize,
 }
 
-/// The right edge of each line's text without its trailing whitespace, by
-/// line, or negative infinity for a line with no other text. Each backend's
-/// paragraph caches this once per layout behind
-/// `Paragraph::visible_line_right`.
+/// The right edge of one line's text without its trailing whitespace, or
+/// negative infinity for a line with no other text. Backends cache only lines
+/// requested by callers: a caret in a long field must not query every line.
 ///
 /// It comes from the lines' glyph boxes, not from line widths: Skia measures
 /// a line of nothing but whitespace with the whitespace, and the widest line
 /// says nothing about the others. Text editing limits a line's caret and
 /// selection with it on every frame (see `text_input::geometry`), so it is
-/// computed once per layout: one range query per line.
-pub(crate) fn visible_line_rights(paragraph: &Paragraph) -> Box<[f32]> {
-    paragraph
-        .get_line_metrics()
-        .iter()
-        .map(|line| {
-            paragraph
-                .get_rects_for_range(
-                    line.start_index..line.end_excluding_whitespaces,
-                    RectHeightStyle::Tight,
-                    RectWidthStyle::Tight,
-                )
-                .iter()
-                .fold(f32::NEG_INFINITY, |right, text_box| {
-                    right.max(text_box.rect.right)
-                })
-        })
-        .collect()
+/// computed on demand, once per requested line and layout.
+pub(crate) fn visible_line_right(paragraph: &Paragraph, line: usize) -> Option<f32> {
+    let line = paragraph.get_line_metrics_at(line)?;
+    Some(
+        paragraph
+            .get_rects_for_range(
+                line.start_index..line.end_excluding_whitespaces,
+                RectHeightStyle::Tight,
+                RectWidthStyle::Tight,
+            )
+            .iter()
+            .fold(f32::NEG_INFINITY, |right, text_box| {
+                right.max(text_box.rect.right)
+            }),
+    )
+}
+
+/// Sparse, per-layout line edges. The common caret-only query fits inline,
+/// without allocating another cache when Skia prepares a fresh field paragraph.
+/// Selections allocate only for additional queried lines, never all document
+/// lines. Callers invalidate this storage whenever their layout changes.
+#[derive(Default)]
+pub(crate) struct LineRightCache {
+    first: Cell<Option<(usize, f32)>>,
+    additional: RefCell<HashMap<usize, f32>>,
+}
+
+impl LineRightCache {
+    pub(crate) fn get_or_compute(
+        &self,
+        line: usize,
+        compute: impl FnOnce() -> Option<f32>,
+    ) -> Option<f32> {
+        match self.first.get() {
+            Some((cached, right)) if cached == line => return Some(right),
+            None => {
+                let right = compute()?;
+                self.first.set(Some((line, right)));
+                return Some(right);
+            }
+            Some(_) => {}
+        }
+        if let Some(&right) = self.additional.borrow().get(&line) {
+            return Some(right);
+        }
+        // Release the cache borrow before querying the paragraph: its range
+        // geometry may itself consult other retained layout resources.
+        let right = compute()?;
+        self.additional.borrow_mut().insert(line, right);
+        Some(right)
+    }
+
+    #[cfg(skia_backend)]
+    pub(crate) fn clear(&mut self) {
+        self.first.set(None);
+        self.additional.get_mut().clear();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn len(&self) -> usize {
+        usize::from(self.first.get().is_some()) + self.additional.borrow().len()
+    }
 }
 
 /// Which baseline a placeholder aligns with.

@@ -12,6 +12,7 @@ use crate::graphics::{
     text::{FontEdging, ParagraphBuilder, ParagraphStyle, TextStyle},
 };
 
+#[track_caller]
 fn shape(fonts: &FontContext) {
     // Logical-pixel dimensions are large enough for a nonempty shaped paragraph;
     // cache behavior must not depend on the current application theme or DPI.
@@ -27,6 +28,30 @@ fn shape(fonts: &FontContext) {
     let mut paragraph = builder.build();
     paragraph.layout(WIDTH);
     assert!(paragraph.height() > 0.0);
+}
+
+#[test]
+fn line_edges_are_queried_only_for_requested_lines_in_each_preparation() {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut style = TextStyle::new();
+    style.set_font_size(18.0);
+    let mut paragraph_style = ParagraphStyle::new();
+    paragraph_style.set_text_style(&style);
+    const LINES: usize = 1_000;
+    let text = "x\r\n".repeat(LINES);
+    for _ in 0..2 {
+        let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+        builder.add_text(&text);
+        let mut paragraph = builder.build();
+        paragraph.layout(200.0);
+        let right = paragraph.visible_line_right(0).unwrap();
+        assert_eq!(paragraph.visible_line_right(0), Some(right));
+        assert_eq!(paragraph.2.len(), 1, "a caret must not query every line");
+        paragraph.visible_line_right(LINES - 1).unwrap();
+        assert_eq!(paragraph.2.len(), 2);
+        paragraph.layout(100.0);
+        assert!(paragraph.2.len() == 0);
+    }
 }
 
 #[test]

@@ -330,7 +330,7 @@ pub(crate) struct Layout {
     shaped_extents: OnceCell<Vec<ShapedExtent>>,
     /// See [`Paragraph::visible_line_right`]. Equal paragraphs at the same
     /// width share it with the rest of the layout.
-    visible_line_rights: OnceCell<Box<[f32]>>,
+    visible_line_rights: text::LineRightCache,
 }
 
 /// The UTF-16 text one glyph run shapes, with its font's ascent and descent.
@@ -496,13 +496,10 @@ impl Paragraph {
 
     /// The right edge of the text on `line` without its trailing whitespace,
     /// or negative infinity if the line has no other text; see
-    /// [`text::visible_line_rights`]. `None` past the last line.
+    /// [`text::visible_line_right`]. `None` past the last line.
     pub fn visible_line_right(&self, line: usize) -> Option<f32> {
-        self.layout_ref()?
-            .visible_line_rights
-            .get_or_init(|| text::visible_line_rights(self))
-            .get(line)
-            .copied()
+        let cache = &self.layout_ref()?.visible_line_rights;
+        cache.get_or_compute(line, || text::visible_line_right(self, line))
     }
 
     /// Shape and break lines to fit `width`. An equal paragraph laid out at
@@ -759,7 +756,7 @@ impl Paragraph {
             baselines,
             glyph_runs: OnceCell::new(),
             shaped_extents: OnceCell::new(),
-            visible_line_rights: OnceCell::new(),
+            visible_line_rights: text::LineRightCache::default(),
         })
     }
 
@@ -1169,10 +1166,13 @@ impl Layout {
     }
 
     fn line_at(&self, position: u32) -> Option<&Line> {
-        self.lines
-            .iter()
-            .find(|line| position < line.end_including_newline())
-            .or(self.lines.last())
+        // Range queries often hit the last lines of long documents. Their
+        // ordered UTF-16 ends allow logarithmic lookup instead of rescanning
+        // the prefix for every glyph box.
+        let index = self
+            .lines
+            .partition_point(|line| position >= line.end_including_newline());
+        self.lines.get(index).or(self.lines.last())
     }
 
     fn line_metrics(&self, index: usize) -> LineMetrics {
@@ -1856,5 +1856,30 @@ mod tests {
         assert_eq!(offsets.to_utf16(3), 2);
         assert_eq!(offsets.to_utf16(7), 4);
         assert_eq!(offsets.to_utf16(8), 5);
+    }
+
+    #[test]
+    fn a_first_line_edge_does_not_query_the_rest_of_a_long_layout() {
+        let fonts = FontContext::new(FontMgr::new());
+        for count in [1_000, 5_000, 10_000] {
+            let text = "x\r\n".repeat(count);
+            let style = TextStyle::new();
+            let mut paragraph_style = ParagraphStyle::new();
+            paragraph_style.set_text_style(&style);
+            let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+            builder.add_text(&text);
+            let mut paragraph = builder.build();
+            paragraph.layout(200.0);
+            let started = std::time::Instant::now();
+            let first = paragraph.visible_line_right(0).unwrap();
+            assert_eq!(paragraph.visible_line_right(0), Some(first));
+            assert_eq!(paragraph.layout_ref().unwrap().visible_line_rights.len(), 1);
+            eprintln!("first edge in {count} lines: {:?}", started.elapsed());
+            let layout = paragraph.layout_ref().unwrap();
+            assert_eq!(
+                layout.line_at(((count - 1) * 3) as u32).unwrap().start,
+                ((count - 1) * 3) as u32
+            );
+        }
     }
 }

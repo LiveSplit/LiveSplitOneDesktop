@@ -523,6 +523,7 @@ mod tests {
     }
 
     /// `text` laid out at `width` with the default font at 18 units.
+    #[track_caller]
     fn paragraph(fonts: &FontContext, text: &str, width: f32) -> Paragraph {
         let mut text_style = TextStyle::new();
         text_style.set_font_size(18.0);
@@ -572,7 +573,7 @@ mod tests {
     #[test]
     fn a_caret_after_a_hard_break_starts_the_next_line_either_way() {
         // Upstream only keeps a caret on the line before at a soft wrap. After
-        // every break the renderers recognize, also as the last character,
+        // LF, CRLF and LINE SEPARATOR, also as the last character,
         // both affinities put it at the start of the following line.
         let fonts = FontContext::new(FontMgr::new());
 
