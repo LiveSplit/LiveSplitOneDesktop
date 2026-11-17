@@ -129,6 +129,54 @@ pub(crate) fn native_visible(window: &NativeWindow) -> bool {
     unsafe { WindowsAndMessaging::IsWindowVisible(hwnd) != 0 }
 }
 
+#[test]
+#[ignore = "creates hidden Win32 owner and dialog windows"]
+fn owned_dialogs_survive_owner_first_release_until_the_last_dialog_drops() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetWindow, IsWindow};
+
+    with_event_loop(|event_loop| {
+        let size = PhysicalSize::new(64, 48);
+        let surface = SurfaceRequirements::default();
+        for owner_first in [false, true] {
+            let owner = helper_window(event_loop, size, None, surface);
+            let dialog = helper_window(event_loop, size, Some(&owner), surface);
+            let prompt = helper_window(event_loop, size, Some(&dialog), surface);
+            let [owner_hwnd, dialog_hwnd, prompt_hwnd] =
+                [&owner, &dialog, &prompt].map(|window| window_hwnd(window).unwrap());
+            // SAFETY: These hidden windows belong to this thread. The test
+            // creates no more windows between releasing and probing them.
+            let exists = |hwnd| unsafe { IsWindow(hwnd) != 0 };
+            // SAFETY: Both dialogs are live and we only query their owners.
+            unsafe {
+                assert_eq!(GetWindow(dialog_hwnd, GW_OWNER), owner_hwnd);
+                assert_eq!(GetWindow(prompt_hwnd, GW_OWNER), dialog_hwnd);
+            }
+
+            if owner_first {
+                drop(owner);
+                drop(dialog);
+                assert!(
+                    exists(prompt_hwnd),
+                    "the retained dialog was destroyed with its owner"
+                );
+                assert!(exists(dialog_hwnd) && exists(owner_hwnd));
+                drop(prompt);
+            } else {
+                drop(prompt);
+                assert!(!exists(prompt_hwnd) && exists(dialog_hwnd));
+                drop(dialog);
+                assert!(!exists(dialog_hwnd) && exists(owner_hwnd));
+                drop(owner);
+            }
+            assert!(
+                ![prompt_hwnd, dialog_hwnd, owner_hwnd]
+                    .into_iter()
+                    .any(exists)
+            );
+        }
+    });
+}
+
 // Called by the hardware lifecycle test, inside its existing event loop. Winit
 // allows only one event loop per process, so a separate native #[test] could
 // fail depending on test ordering rather than on presentation behavior.

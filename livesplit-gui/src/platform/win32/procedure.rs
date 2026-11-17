@@ -529,7 +529,7 @@ mod tests {
         // The app theme preference arrives as WM_SETTINGCHANGE, high
         // contrast ends with WM_SYSCOLORCHANGE; both must re-read the theme.
         for message in [WM_SETTINGCHANGE, WM_SYSCOLORCHANGE] {
-            let data = WindowData::new(Weak::new(), Frame::Decorated, None);
+            let data = WindowData::new(Weak::new(), Frame::Decorated, None, None);
             let system = data.effective_theme();
             let stale = match system {
                 WindowTheme::Light => WindowTheme::Dark,
@@ -554,7 +554,7 @@ mod tests {
     fn a_window_that_cannot_resize_for_its_new_scale_still_takes_it() {
         const DPI_200_PERCENT: usize = 192;
 
-        let data = WindowData::new(Weak::new(), Frame::Decorated, None);
+        let data = WindowData::new(Weak::new(), Frame::Decorated, None, None);
         let suggested = RECT {
             left: 0,
             top: 0,

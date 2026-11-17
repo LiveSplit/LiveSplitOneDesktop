@@ -456,7 +456,7 @@ mod tests {
     }
 
     fn popup_data() -> WindowData {
-        let data = WindowData::new(Weak::new(), Frame::Popup, None);
+        let data = WindowData::new(Weak::new(), Frame::Popup, None, None);
         data.anchor.set(Some(Anchor {
             // No window: placement falls back to the screen's origin and the
             // nearest monitor, and moving the popup fails harmlessly.

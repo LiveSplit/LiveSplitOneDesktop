@@ -3,8 +3,8 @@
 //! [`NativeWindow`] owns one HWND: the window is destroyed when the last
 //! clone drops, which must happen on the UI thread that created it (the type
 //! is not `Send`). The runner's window state holds the clone that keeps a
-//! window open; presenters and platform services hold clones only while they
-//! serve that window.
+//! window open. Presenters, platform services and owned windows retain clones
+//! while they depend on that HWND.
 //!
 //! Each window's mutable state lives in a [`WindowData`] shared between the
 //! `NativeWindow` and the window itself: the window's user data holds one
@@ -118,6 +118,12 @@ pub(crate) struct WindowData {
     /// never while a window that could not be destroyed (a CBT hook can veto
     /// `DestroyWindow`) still shows it.
     icon: OnceCell<Icon>,
+    /// Destroying an owner also destroys its owned HWNDs. Hold the parent
+    /// through native teardown so a dialog's handle stays valid even if
+    /// shutdown releases the owner's registry entry first. A popup keeps
+    /// its anchor parent, whose ancestry includes the native menu owner.
+    /// Edges only point to already-created windows and cannot form a cycle.
+    _parent: Option<NativeWindow>,
 }
 
 impl WindowData {
@@ -125,6 +131,7 @@ impl WindowData {
         event_loop: Weak<EventLoop>,
         frame: Frame,
         min_surface_size: Option<Size>,
+        parent: Option<&NativeWindow>,
     ) -> Self {
         Self {
             event_loop,
@@ -145,6 +152,7 @@ impl WindowData {
             attached: Cell::new(false),
             touchpad: OnceCell::new(),
             icon: OnceCell::new(),
+            _parent: parent.cloned(),
         }
     }
 
@@ -241,6 +249,7 @@ pub(crate) fn create_window(
         event_loop,
         style::window_frame(definition),
         definition.min_surface_size,
+        spec.owner,
     );
     data.requested_theme.set(definition.theme);
 
@@ -301,7 +310,7 @@ pub(crate) fn create_popup(
     // Opening a popup is a single placement, so its fallbacks are always
     // worth reporting.
     fallbacks.report();
-    let data = WindowData::new(event_loop, Frame::Popup, None);
+    let data = WindowData::new(event_loop, Frame::Popup, None, Some(parent));
     data.anchor.set(Some(anchor));
     data.scale_factor.set(placement.scale_factor);
     let window = create(styles, "", owner, data, Some(placement), None)?;
@@ -900,7 +909,7 @@ mod tests {
         let source = WindowIcon::from_rgba(vec![255; 4 * 4 * 4], 4, 4).expect("valid RGBA");
         let icon = Icon::load(&source).expect("the system creates RGBA icons");
 
-        let data = Rc::new(WindowData::new(Weak::new(), Frame::Decorated, None));
+        let data = Rc::new(WindowData::new(Weak::new(), Frame::Decorated, None, None));
         let handle = data.icon.get_or_init(|| icon).raw();
         // What WM_NCCREATE takes and only WM_NCDESTROY releases.
         let window_reference = data.clone();
@@ -916,7 +925,7 @@ mod tests {
 
     #[test]
     fn system_setting_changes_retheme_only_windows_following_the_system() {
-        let data = WindowData::new(Weak::new(), Frame::Decorated, None);
+        let data = WindowData::new(Weak::new(), Frame::Decorated, None, None);
         data.theme.set(WindowTheme::Light);
 
         // The system's theme (or high contrast) changed: a window following
