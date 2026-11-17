@@ -303,26 +303,40 @@ pub fn known(entries: &[(&str, &str, &str)]) -> Vec<KnownSplits> {
 /// whether it is the open file.
 type FileRow = (String, usize, bool);
 
-/// A flattened view of `known_games`: each row's title and, for a game with
-/// several files, its categories.
-fn rows(state: &State) -> Vec<(String, Vec<FileRow>)> {
-    let file = |file: &KnownFile| {
-        let Command::OpenKnownSplits(index) = file.command else {
-            panic!("known files open known splits: {:?}", file.command);
-        };
-        (file.label.clone(), index, file.selected)
+/// A known splits file as the tests compare it.
+#[track_caller]
+fn known_splits_row(file: &KnownFile) -> FileRow {
+    let Command::OpenKnownSplits(index) = file.command else {
+        panic!("known files open known splits: {:?}", file.command);
     };
+    (file.label.clone(), index, file.selected)
+}
 
-    state
-        .known_games()
-        .iter()
-        .map(|game| match game {
-            KnownRow::File(single) => (game.title().to_owned(), vec![file(single)]),
-            KnownRow::Categories { files, .. } => {
-                (game.title().to_owned(), files.iter().map(file).collect())
+/// A flattened view of `known_games`: each row's title and, for a game with
+/// several files, its categories. Loops rather than iterator adapters keep
+/// the caller's location for a failure, which closures cannot track.
+#[track_caller]
+fn rows(state: &State) -> Vec<(String, Vec<FileRow>)> {
+    let mut rows = Vec::new();
+
+    for game in state.known_games() {
+        let mut files = Vec::new();
+
+        match &game {
+            KnownRow::File(single) => files.push(known_splits_row(single)),
+            KnownRow::Categories {
+                files: categories, ..
+            } => {
+                for file in categories {
+                    files.push(known_splits_row(file));
+                }
             }
-        })
-        .collect()
+        }
+
+        rows.push((game.title().to_owned(), files));
+    }
+
+    rows
 }
 
 #[test]
@@ -455,20 +469,21 @@ fn known_splits_turn_open_into_a_submenu_ending_with_from_file() {
 }
 
 /// The layouts' Open submenu rows as (label, index, selected).
+#[track_caller]
 fn layout_rows(state: &State) -> Vec<FileRow> {
-    state
-        .known_rows(FileTarget::Layout)
-        .iter()
-        .map(|row| {
-            let KnownRow::File(file) = row else {
-                panic!("layouts have no categories, so every row is a file");
-            };
-            let Command::OpenKnownLayout(index) = file.command else {
-                panic!("known layout rows open known layouts: {:?}", file.command);
-            };
-            (file.label.clone(), index, file.selected)
-        })
-        .collect()
+    let mut rows = Vec::new();
+
+    for row in state.known_rows(FileTarget::Layout) {
+        let KnownRow::File(file) = row else {
+            panic!("layouts have no categories, so every row is a file");
+        };
+        let Command::OpenKnownLayout(index) = file.command else {
+            panic!("known layout rows open known layouts: {:?}", file.command);
+        };
+        rows.push((file.label, index, file.selected));
+    }
+
+    rows
 }
 
 #[test]
