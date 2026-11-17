@@ -41,9 +41,10 @@ directories = "6.0.0"
 mime_guess = "2.0.5"
 serde = { version = "1.0.229", features = ["derive"] }
 # The preferences file. serde_yaml is unmaintained; serde-saphyr is maintained
-# and pure Rust. Comment retention is not needed, since the file is rewritten
-# from the parsed value.
-serde-saphyr = { version = "2.1.1", default-features = false, features = ["serialize", "deserialize"] }
+# and pure Rust. This fork adds opt-in typed scalar text compatibility for
+# serde_yaml's null-like strings and explicit numeric/boolean tags. Pin its
+# tested revision; comment retention is unnecessary because saves rewrite values.
+serde-saphyr = { git = "https://github.com/CryZe/serde-saphyr", rev = "a9db2dfcffcbe40b760d9ee9406f14232327241c", default-features = false, features = ["serialize", "deserialize"] }
 quick-xml = "0.42.0"
 tempfile = "3.27.0"
 tokio = { version = "1", features = ["time", "sync"] }

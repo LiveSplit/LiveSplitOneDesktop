@@ -721,6 +721,13 @@ impl Config {
             budget: None,
             duplicate_keys: serde_saphyr::DuplicateKeyPolicy::PassThrough,
             merge_keys: serde_saphyr::MergeKeyPolicy::AsOrdinary,
+            // The receiver's string type determines interpretation, as in
+            // serde_yaml: null-like categories, paths and explicitly tagged
+            // numeric names retain their scalar spelling. Option nulls do not.
+            scalar_text_for_strings: true,
+            // Unknown preferences are ignored even when they contain NaN or
+            // infinity. Type inference must not reject a value being skipped.
+            non_finite_float_policy: serde_saphyr::NonFiniteFloatPolicy::PassThrough,
         }
     }
 
@@ -1064,6 +1071,35 @@ hotkeys:
             let the_run = &config.general.the_run_gg_integration;
             assert_eq!(the_run.upload_key, "");
             assert!(!the_run.live_tracking);
+        }
+    }
+
+    #[test]
+    fn typed_scalar_names_and_paths_preserve_serde_yaml_spellings() {
+        for (key, text) in [
+            ("null", "null"),
+            ("~", "~"),
+            ("!!int 11", "11"),
+            ("!!bool true", "true"),
+        ] {
+            let config = load_accepted(&format!(
+                "splits:\n  history:\n    {key}:\n      {key}: [{key}]\ngeneral:\n  layout-history: [{key}]\n"
+            ));
+            assert_eq!(
+                config.splits.history[text][text],
+                BTreeSet::from([PathBuf::from(text)])
+            );
+            assert!(config.general.layout_history.contains(Path::new(text)));
+        }
+    }
+
+    #[test]
+    fn unknown_nonfinite_preferences_are_skipped() {
+        for value in [".nan", ".inf", "-.inf", "{nested: [.nan, .inf]}"] {
+            let config = load_accepted(&format!(
+                "unused: {value}\ngeneral:\n  save-on-reset: true\n"
+            ));
+            assert!(config.general.save_on_reset);
         }
     }
 
