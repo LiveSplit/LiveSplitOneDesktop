@@ -672,7 +672,7 @@ impl Config {
             }
         };
 
-        match serde_saphyr::from_slice(&buf) {
+        match serde_saphyr::from_slice_with_options(&buf, Self::yaml_options()) {
             Ok(config) => (config, None),
             Err(error) => {
                 // YAML errors can echo the offending scalar, including an upload
@@ -692,6 +692,31 @@ impl Config {
                 }
                 Self::recovery_defaults(path)
             }
+        }
+    }
+
+    /// Parse the preferences as leniently as serde_yaml did, which wrote
+    /// every existing file. A file rejected here sends the session to
+    /// defaults with saving blocked, so anything serde_yaml accepted must
+    /// keep loading:
+    ///
+    /// - Repeated keys go to the receiving type as serde_yaml passed them:
+    ///   maps keep the last entry, and keys that only compare equal as
+    ///   integers (`0xB` and `11` as game names) stay distinct strings.
+    ///   serde-saphyr's default rejects both.
+    /// - `<<` is an ordinary key. serde_yaml wrote a category named `<<`
+    ///   unquoted, which serde-saphyr would otherwise expand as a YAML 1.1
+    ///   merge of the paths filed under it, and reject.
+    /// - No size budget. The histories grow with every file opened and are
+    ///   never pruned, so a long-lived file can exceed the default budget's
+    ///   node count, and a file the application wrote itself would then fail
+    ///   on the next launch. The file is the user's own; alias expansion
+    ///   keeps its separate limits.
+    fn yaml_options() -> serde_saphyr::Options {
+        serde_saphyr::options! {
+            budget: None,
+            duplicate_keys: serde_saphyr::DuplicateKeyPolicy::PassThrough,
+            merge_keys: serde_saphyr::MergeKeyPolicy::AsOrdinary,
         }
     }
 
@@ -990,6 +1015,87 @@ hotkeys:
         let (reloaded, warning) = Config::load_from_path(&path);
         assert!(warning.is_none());
         assert_saved_by_serde_yaml(&reloaded);
+    }
+
+    /// Load `yaml` as the preferences file, which must not need recovery.
+    #[track_caller]
+    fn load_accepted(yaml: &str) -> Config {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("config.yml");
+        fs::write(&path, yaml).unwrap();
+        let (config, warning) = Config::load_from_path(&path);
+        assert!(warning.is_none(), "the file needs recovery:\n{yaml}");
+        config
+    }
+
+    #[test]
+    fn keys_serde_yaml_accepted_stay_accepted() {
+        // A category named `<<`, as serde_yaml wrote it, is no merge key.
+        let config =
+            load_accepted("splits:\n  history:\n    Game:\n      <<:\n      - /runs/merge.lss\n");
+        assert_eq!(
+            config.splits.history["Game"]["<<"],
+            BTreeSet::from([PathBuf::from("/runs/merge.lss")])
+        );
+
+        // Repeated keys keep the last entry, and numerically equal spellings
+        // stay distinct names.
+        let config = load_accepted(
+            "splits:\n  history:\n    Game:\n      Any%: [/runs/first.lss]\n      Any%: [/runs/last.lss]\n    0xB: {Any%: [/runs/hex.lss]}\n    11: {Any%: [/runs/decimal.lss]}\n",
+        );
+        let history = &config.splits.history;
+        assert_eq!(
+            history["Game"]["Any%"],
+            BTreeSet::from([PathBuf::from("/runs/last.lss")])
+        );
+        assert!(history.contains_key("0xB") && history.contains_key("11"));
+    }
+
+    #[test]
+    fn an_empty_upload_key_is_no_upload_key() {
+        for empty in ["", " ~", " null"] {
+            let config = load_accepted(&format!(
+                "general:\n  the-run-gg-integration:\n    upload-key:{empty}\n    live-tracking: false\n"
+            ));
+            let the_run = &config.general.the_run_gg_integration;
+            assert_eq!(the_run.upload_key, "");
+            assert!(!the_run.live_tracking);
+        }
+    }
+
+    #[test]
+    fn long_histories_the_application_saved_load_again() {
+        // Each path is filed in the history and remembered with its state,
+        // several hundred thousand YAML nodes in all.
+        const PATHS: usize = 40_000;
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("config.yml");
+        let mut config = Config::default();
+
+        for index in 0..PATHS {
+            let run = PathBuf::from(format!("/runs/{index}.lss"));
+            config.splits.remembered.insert(
+                run.clone(),
+                RememberedSplitsState {
+                    timing_method: Some(TimingMethod::RealTime),
+                    comparison: Some("Personal Best".to_owned()),
+                },
+            );
+            config
+                .splits
+                .history
+                .entry("Game".to_owned())
+                .or_default()
+                .entry("Any%".to_owned())
+                .or_default()
+                .insert(run);
+        }
+
+        config.write_config(&path).unwrap();
+        let (reloaded, warning) = Config::load_from_path(&path);
+        assert!(warning.is_none());
+        assert_eq!(reloaded.splits.remembered.len(), PATHS);
+        assert_eq!(reloaded.splits.history["Game"]["Any%"].len(), PATHS);
     }
 
     #[test]
