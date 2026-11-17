@@ -382,6 +382,43 @@ fn known_splits_list_one_row_per_game_ordered_ignoring_case() {
 }
 
 #[test]
+fn known_splits_that_would_read_the_same_are_told_apart_by_their_files() {
+    let mut state = snapshot(TimerPhase::NotRunning, None, 1);
+    state.known_splits = known(&[
+        ("", "Any%", "/runs/a/nameless.lss"),
+        ("", "Any%", "/runs/b/nameless.lss"),
+        ("", "", "/runs/a/loose.lss"),
+        ("", "", "/runs/b/loose.lss"),
+        ("Game", "Any%", "/runs/a/splits.lss"),
+        ("Game", "Any%", "/runs/b/splits.lss"),
+        ("Game", "Any%", "/runs/c/other.lss"),
+    ]);
+    let path = |path: &str| PathBuf::from(path).display().to_string();
+    let single = |label: String, index| (label.clone(), vec![(label, index, false)]);
+
+    assert_eq!(
+        rows(&state),
+        [
+            // A file name several files share gives way to their paths.
+            single(path("/runs/a/loose.lss"), 2),
+            single(path("/runs/b/loose.lss"), 3),
+            // So does a category whose files have the same names.
+            single(format!("Any% ({})", path("/runs/a/nameless.lss")), 0),
+            single(format!("Any% ({})", path("/runs/b/nameless.lss")), 1),
+            (
+                "Game".to_owned(),
+                vec![
+                    (format!("Any% ({})", path("/runs/a/splits.lss")), 4, false),
+                    (format!("Any% ({})", path("/runs/b/splits.lss")), 5, false),
+                    // A file name of its own is enough.
+                    ("Any% (other.lss)".to_owned(), 6, false),
+                ],
+            ),
+        ]
+    );
+}
+
+#[test]
 fn known_splits_turn_open_into_a_submenu_ending_with_from_file() {
     for &lang in SUPPORTED_LANGUAGES {
         let mut state = snapshot(TimerPhase::Running, Some(0), 1);

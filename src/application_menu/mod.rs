@@ -420,30 +420,30 @@ impl State {
 
     /// The known splits as Open submenu rows: one per game, ordered by title
     /// ignoring case. A game with one known file is that file's row, titled
-    /// "Game - Category"; a game with several is a submenu of its categories,
-    /// where a category known from several files adds the file name. Files
-    /// without a game name are rows of their own. Empty when nothing is known.
+    /// "Game - Category"; a game with several is a submenu of its categories.
+    /// Files without a game name are rows of their own. Rows of the same menu
+    /// that would read the same are told apart by their files; see
+    /// [`distinguish`]. Empty when nothing is known.
     ///
     /// The separators are punctuation between authored names, not translated
     /// text, so they are the same in every language.
     fn known_games(&self) -> Vec<KnownRow> {
         let mut games = BTreeMap::<&str, Vec<usize>>::new();
-        let mut rows = Vec::new();
+        let mut files = Vec::new();
 
         for (index, known) in self.known_splits.iter().enumerate() {
             if known.game.is_empty() {
-                rows.push(KnownRow::File(
-                    self.known_file(index, file_row_label(known)),
-                ));
+                files.push((index, file_row_label(known)));
             } else {
                 games.entry(&known.game).or_default().push(index);
             }
         }
 
+        let mut rows = Vec::new();
+
         for (game, mut indices) in games {
             if let [index] = indices[..] {
-                let label = file_row_label(&self.known_splits[index]);
-                rows.push(KnownRow::File(self.known_file(index, label)));
+                files.push((index, file_row_label(&self.known_splits[index])));
                 continue;
             }
 
@@ -452,36 +452,37 @@ impl State {
                 caseless(&left.category, &right.category).then_with(|| left.path.cmp(&right.path))
             });
 
-            let files = indices
+            let categories = indices
                 .iter()
                 .map(|&index| {
                     let known = &self.known_splits[index];
-                    let shared = indices
-                        .iter()
-                        .filter(|&&other| self.known_splits[other].category == known.category)
-                        .count()
-                        > 1;
-
-                    let label = match (known.category.is_empty(), shared) {
-                        (true, _) => file_name(&known.path),
-                        (false, false) => known.category.clone(),
-                        (false, true) => {
-                            format!("{} ({})", known.category, file_name(&known.path))
-                        }
+                    let label = if known.category.is_empty() {
+                        file_name(&known.path)
+                    } else {
+                        known.category.clone()
                     };
-
-                    self.known_file(index, label)
+                    (index, label)
                 })
                 .collect();
 
             rows.push(KnownRow::Categories {
                 game: game.to_owned(),
-                files,
+                files: self.known_files(categories),
             });
         }
 
+        rows.extend(self.known_files(files).into_iter().map(KnownRow::File));
         rows.sort_by(|left, right| caseless(left.title(), right.title()));
         rows
+    }
+
+    /// The rows of one menu's known splits, given by index and label.
+    fn known_files(&self, mut files: Vec<(usize, String)>) -> Vec<KnownFile> {
+        distinguish(&mut files, |index| &self.known_splits[index].path);
+        files
+            .into_iter()
+            .map(|(index, label)| self.known_file(index, label))
+            .collect()
     }
 
     /// The known layouts as Open submenu rows, one per file. A layout holds
@@ -536,6 +537,44 @@ impl State {
                 dirty: self.layout_modified,
             },
         ]
+    }
+}
+
+/// Tell apart the files of one menu whose labels read the same, as several
+/// files with the same game and category do, by adding their file names,
+/// and where those are the same as well, their whole paths, as nothing
+/// shorter is sure to tell them apart. A label that is the file name already
+/// becomes the path. `path` gives each entry's file.
+fn distinguish<'a, K: Copy>(entries: &mut [(K, String)], path: impl Fn(K) -> &'a Path) {
+    fn count(labels: &[String], label: &str) -> usize {
+        labels.iter().filter(|other| *other == label).count()
+    }
+
+    let labels: Vec<String> = entries.iter().map(|(_, label)| label.clone()).collect();
+    let named: Vec<String> = entries
+        .iter()
+        .map(|(key, label)| {
+            let name = file_name(path(*key));
+            if *label == name {
+                path(*key).display().to_string()
+            } else {
+                format!("{label} ({name})")
+            }
+        })
+        .collect();
+
+    for (index, (key, label)) in entries.iter_mut().enumerate() {
+        if count(&labels, label) == 1 {
+            continue;
+        }
+
+        *label = if count(&named, &named[index]) == 1 {
+            named[index].clone()
+        } else if *label == file_name(path(*key)) {
+            path(*key).display().to_string()
+        } else {
+            format!("{label} ({})", path(*key).display())
+        };
     }
 }
 
