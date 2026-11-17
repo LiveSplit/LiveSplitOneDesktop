@@ -24,7 +24,7 @@ use livesplit_core::{Lang, Run, Segment, Timer, event};
 use livesplit_gui::{
     Application, BackgroundExecutor, FontContext, IdleRuntime, QuitDecision, QuitReason,
     QuitResponse, WindowKey, defer_quit,
-    file_chooser::{FileChoice, FileChooser, PendingFile},
+    file_chooser::{ChooserFailure, FailureReason, FileChoice, FileChooser, PendingFile},
     graphics::text::FontMgr,
 };
 use std::{
@@ -78,9 +78,22 @@ fn a_save_that_cannot_show_its_chooser_reports_it_and_cancels_the_quit() {
         // the windowless fixture cannot show.
         respond(&mut app, &fonts, Label::Yes);
         let dialog = question(&app);
+        let dialog = app.dialogs.get_mut(&dialog).unwrap();
         assert_eq!(
-            app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
+            dialog.definition(None).title,
             resolve(Label::FileChooserFailedTitle, lang)
+        );
+        // The reason in the user's language; the technical detail only goes
+        // to diagnostics.
+        let (tree, _) = dialog
+            .accessibility_tree("fixture", &fonts, 500.0, 360.0)
+            .unwrap()
+            .into_parts();
+        let reason = resolve(Label::FileChooserUnavailable, lang);
+        assert!(
+            tree.nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some(reason))
         );
         assert_eq!(pending.decision(), Some(QuitDecision::Cancelled));
         assert!(app.file_choice.is_none());
@@ -122,7 +135,13 @@ fn a_chosen_save_path_resumes_the_waiting_workflow() {
 fn a_cancelled_or_failed_save_chooser_stops_the_waiting_workflow() {
     for (choice, reported) in [
         (FileChoice::Cancelled, false),
-        (FileChoice::Failed("fixture.portal: 診断".to_owned()), true),
+        (
+            FileChoice::Failed(ChooserFailure::new(
+                FailureReason::Interrupted,
+                "fixture.portal: 診断",
+            )),
+            true,
+        ),
     ] {
         let mut app = application(Lang::English);
         dirty_splits(&app);

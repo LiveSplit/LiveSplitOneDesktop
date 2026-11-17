@@ -25,7 +25,7 @@ use crate::{
 };
 use livesplit_gui::{
     WindowKey, diagnostics,
-    file_chooser::{FileChoice, FileChooser, PendingFile},
+    file_chooser::{ChooserFailure, FailureReason, FileChoice, FileChooser, PendingFile},
     widgets::Update,
 };
 use std::path::PathBuf;
@@ -105,7 +105,10 @@ impl LiveSplitOne {
             self.finish_file_choice(
                 owner,
                 purpose,
-                FileChoice::Failed("the window has no native window".to_owned()),
+                FileChoice::Failed(ChooserFailure::new(
+                    FailureReason::Unavailable,
+                    "the window has no native window",
+                )),
             );
             return;
         };
@@ -176,13 +179,21 @@ impl LiveSplitOne {
         let path = match choice {
             FileChoice::Selected(path) => Some(path),
             FileChoice::Cancelled => None,
-            FileChoice::Failed(description) => {
+            FileChoice::Failed(failure) => {
+                // The detail can name protocol internals or paths, so the user
+                // is told the reason and the detail goes to diagnostics.
+                diagnostics::report(format_args!("File chooser failed: {}", failure.detail));
+                let description = match failure.reason {
+                    FailureReason::Unavailable => Label::FileChooserUnavailable,
+                    FailureReason::Interrupted => Label::FileChooserInterrupted,
+                    FailureReason::NotLocal => Label::FileChooserNotLocal,
+                };
                 self.open_message_dialog(
                     owner,
                     self.ui_state
                         .resolve(Label::FileChooserFailedTitle)
                         .to_owned(),
-                    description,
+                    self.ui_state.resolve(description).to_owned(),
                     MessageDialogKind::Error,
                 );
                 None

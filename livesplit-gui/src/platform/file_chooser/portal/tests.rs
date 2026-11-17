@@ -1,7 +1,7 @@
 //! Portal request encoding and answer decoding, without a session bus.
 
 use crate::{
-    file_chooser::{FileChoice, FileChooser},
+    file_chooser::{FailureReason, FileChoice, FileChooser},
     platform::file_chooser::portal::*,
 };
 use std::{collections::HashMap, path::Path};
@@ -42,7 +42,7 @@ fn only_the_answer_to_the_returned_request_ends_it() {
             .unwrap(),
         FileChoice::Cancelled
     );
-    assert!(
+    assert_eq!(
         decide(
             &Event::Response {
                 request: handle.clone(),
@@ -53,7 +53,9 @@ fn only_the_answer_to_the_returned_request_ends_it() {
             ":1.7"
         )
         .unwrap()
-        .is_err()
+        .unwrap_err()
+        .reason,
+        FailureReason::Interrupted
     );
 }
 
@@ -70,7 +72,13 @@ fn the_portal_that_took_the_request_exiting_ends_it() {
     let exited = Event::PortalOwnerChanged {
         previous: ":1.7".to_owned(),
     };
-    assert!(decide(&exited, &handle, ":1.7").unwrap().is_err());
+    assert_eq!(
+        decide(&exited, &handle, ":1.7")
+            .unwrap()
+            .unwrap_err()
+            .reason,
+        FailureReason::Interrupted
+    );
 }
 
 #[test]
@@ -148,6 +156,14 @@ fn an_empty_selection_is_a_cancellation_and_other_uris_fail() {
         selected(&results(Vec::new())).unwrap(),
         FileChoice::Cancelled
     );
-    assert!(selected(&results(vec!["https://example.com/a.lss".to_owned()])).is_err());
-    assert!(selected(&HashMap::new()).is_err());
+    assert_eq!(
+        selected(&results(vec!["https://example.com/a.lss".to_owned()]))
+            .unwrap_err()
+            .reason,
+        FailureReason::NotLocal
+    );
+    assert_eq!(
+        selected(&HashMap::new()).unwrap_err().reason,
+        FailureReason::Interrupted
+    );
 }

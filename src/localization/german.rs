@@ -414,6 +414,13 @@ pub fn resolve(label: Label) -> &'static str {
         Label::ChangeImage => "Bild ändern…",
         Label::FailedToOpenImageTitle => "Bild konnte nicht geöffnet werden",
         Label::FileChooserFailedTitle => "Dateiauswahl konnte nicht angezeigt werden",
+        Label::FileChooserUnavailable => "Die Dateiauswahl konnte nicht geöffnet werden.",
+        Label::FileChooserInterrupted => {
+            "Die Dateiauswahl wurde geschlossen, ohne eine Datei zurückzugeben."
+        }
+        Label::FileChooserNotLocal => {
+            "Die ausgewählte Datei ist nicht auf diesem Computer gespeichert."
+        }
         Label::ChooseBackgroundImageTitle => "Hintergrundbild auswählen",
         Label::DeltaPlain => "Einfarbiges Delta",
         Label::DeltaVertical => "Vertikales Delta",

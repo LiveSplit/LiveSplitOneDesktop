@@ -4,7 +4,10 @@
 use crate::{
     BackgroundExecutor, WakeHandle, WindowLevel,
     background::BackgroundRuntime,
-    file_chooser::{FileChoice, FileChooser, Filter, ModalGuard, ModalState, Mode, PendingFile},
+    file_chooser::{
+        ChooserFailure, FailureReason, FileChoice, FileChooser, Filter, ModalGuard, ModalState,
+        Mode, PendingFile,
+    },
 };
 use std::{cell::Cell, cell::RefCell, path::Path, rc::Rc, sync::mpsc, time::Duration};
 
@@ -181,5 +184,11 @@ fn a_backend_that_panicked_reports_a_failure() {
     let pending = PendingFile::new(executor.spawn(async { panic!("fixture.chooser") }), modal);
 
     wakes.recv_timeout(ANSWER_TIMEOUT).unwrap();
-    assert!(matches!(pending.into_answer(), Ok(FileChoice::Failed(_))));
+    assert!(matches!(
+        pending.into_answer(),
+        Ok(FileChoice::Failed(ChooserFailure {
+            reason: FailureReason::Interrupted,
+            ..
+        }))
+    ));
 }

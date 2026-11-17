@@ -355,6 +355,11 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ChangeImage => "Afbeelding wijzigen…",
         Label::FailedToOpenImageTitle => "Afbeelding openen mislukt",
         Label::FileChooserFailedTitle => "Bestandskiezer weergeven mislukt",
+        Label::FileChooserUnavailable => "De bestandskiezer kon niet worden geopend.",
+        Label::FileChooserInterrupted => {
+            "De bestandskiezer is gesloten zonder een bestand terug te geven."
+        }
+        Label::FileChooserNotLocal => "Het gekozen bestand staat niet op deze computer.",
         Label::ChooseBackgroundImageTitle => "Achtergrondafbeelding kiezen",
         Label::SplitTime => "Splittijd",
         Label::BestSegment => "Beste segment",

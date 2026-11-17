@@ -26,10 +26,13 @@
 
 use crate::{
     BackgroundExecutor, BackgroundTask,
-    file_chooser::{FileChoice, FileChooser, Mode},
+    file_chooser::{ChooserFailure, FailureReason, FileChoice, FileChooser, Mode},
     platform::backend::NativeWindow,
 };
-use futures_lite::{StreamExt, stream};
+use futures_lite::{
+    StreamExt,
+    stream::{self, Or},
+};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::{
     collections::HashMap, ffi::OsStr, os::unix::ffi::OsStrExt, path::PathBuf, time::Duration,
@@ -76,9 +79,11 @@ pub(crate) fn show(
     let parent = owner.map_or_else(String::new, parent_window);
 
     executor.spawn(async move {
-        choose(&chooser, &parent)
-            .await
-            .unwrap_or_else(|error| FileChoice::Failed(error.to_string()))
+        match Request::start(&chooser, &parent).await {
+            Ok(request) => request.answer().await,
+            Err(error) => Err(ChooserFailure::new(FailureReason::Unavailable, error)),
+        }
+        .unwrap_or_else(FileChoice::Failed)
     })
 }
 
@@ -101,79 +106,103 @@ fn x11_parent(window: u64) -> String {
     format!("x11:{window:x}")
 }
 
-async fn choose(chooser: &FileChooser, parent: &str) -> zbus::Result<FileChoice> {
-    let connection = connection::Builder::session()?
-        .internal_executor(false)
-        .method_timeout(METHOD_TIMEOUT)
-        .build()
-        .await?;
-    let sender = connection
-        .unique_name()
-        .ok_or_else(|| zbus::Error::Failure("the session bus assigned no name".into()))?;
+/// A chooser the portal took, and the signals that can end it.
+struct Request {
+    /// Holds the private connection, which closes the request when dropped.
+    events: Or<MessageStream, MessageStream>,
+    handle: OwnedObjectPath,
+    /// The portal process that took the request, by the unique name an owner
+    /// change reports when it goes away.
+    portal: String,
+}
 
-    // Both subscriptions exist before the call, since the portal may answer,
-    // or exit, before the call's reply arrives. The responses cover every
-    // request published under this connection's name rather than the path
-    // the token asks for: portals older than version 0.9 ignore the token,
-    // and their path is only known from the reply.
-    let responses = signals(
-        &connection,
-        MatchRule::builder()
-            .msg_type(Type::Signal)
-            .sender(SERVICE)?
-            .path_namespace(request_namespace(sender.as_str()))?
-            .interface(REQUEST)?
-            .member(RESPONSE)?
-            .build(),
-    )
-    .await?;
-    let owner_changes = signals(
-        &connection,
-        MatchRule::builder()
-            .msg_type(Type::Signal)
-            .sender(BUS)?
-            .path(BUS_PATH)?
-            .interface(BUS)?
-            .member(NAME_OWNER_CHANGED)?
-            .arg(0, SERVICE)?
-            .build(),
-    )
-    .await?;
+impl Request {
+    /// Ask the portal for the chooser. A failure here means none was shown.
+    async fn start(chooser: &FileChooser, parent: &str) -> zbus::Result<Self> {
+        let connection = connection::Builder::session()?
+            .internal_executor(false)
+            .method_timeout(METHOD_TIMEOUT)
+            .build()
+            .await?;
+        let sender = connection
+            .unique_name()
+            .ok_or_else(|| zbus::Error::Failure("the session bus assigned no name".into()))?;
 
-    let method = match chooser.mode {
-        Mode::Open => "OpenFile",
-        Mode::Save => "SaveFile",
-    };
-    let reply = connection
-        .call_method(
-            Some(SERVICE),
-            PATH,
-            Some(FILE_CHOOSER),
-            method,
-            &(parent, chooser.title.as_str(), options(chooser)),
+        // Both subscriptions exist before the call, since the portal may answer,
+        // or exit, before the call's reply arrives. The responses cover every
+        // request published under this connection's name rather than the path
+        // the token asks for: portals older than version 0.9 ignore the token,
+        // and their path is only known from the reply.
+        let responses = signals(
+            &connection,
+            MatchRule::builder()
+                .msg_type(Type::Signal)
+                .sender(SERVICE)?
+                .path_namespace(request_namespace(sender.as_str()))?
+                .interface(REQUEST)?
+                .member(RESPONSE)?
+                .build(),
         )
         .await?;
-    // The portal process that took the request, by the unique name an owner
-    // change reports when it goes away. Owner changes before the reply, such
-    // as the bus starting the portal for this call, name an earlier owner and
-    // are ignored.
-    let portal = reply
-        .header()
-        .sender()
-        .ok_or_else(|| zbus::Error::Failure("the portal's reply names no sender".into()))?
-        .to_string();
-    let handle: OwnedObjectPath = reply.body().deserialize()?;
+        let owner_changes = signals(
+            &connection,
+            MatchRule::builder()
+                .msg_type(Type::Signal)
+                .sender(BUS)?
+                .path(BUS_PATH)?
+                .interface(BUS)?
+                .member(NAME_OWNER_CHANGED)?
+                .arg(0, SERVICE)?
+                .build(),
+        )
+        .await?;
 
-    let mut events = stream::or(responses, owner_changes);
-    while let Some(message) = events.next().await {
-        if let Some(outcome) = decide(&Event::read(&message?)?, &handle, &portal) {
-            return outcome;
-        }
+        let method = match chooser.mode {
+            Mode::Open => "OpenFile",
+            Mode::Save => "SaveFile",
+        };
+        let reply = connection
+            .call_method(
+                Some(SERVICE),
+                PATH,
+                Some(FILE_CHOOSER),
+                method,
+                &(parent, chooser.title.as_str(), options(chooser)),
+            )
+            .await?;
+        // Owner changes before the reply, such as the bus starting the portal
+        // for this call, name an earlier owner and are ignored.
+        let portal = reply
+            .header()
+            .sender()
+            .ok_or_else(|| zbus::Error::Failure("the portal's reply names no sender".into()))?
+            .to_string();
+        let handle: OwnedObjectPath = reply.body().deserialize()?;
+
+        Ok(Self {
+            events: stream::or(responses, owner_changes),
+            handle,
+            portal,
+        })
     }
 
-    Err(zbus::Error::Failure(
-        "the session bus closed the connection".into(),
-    ))
+    /// Wait for the user's answer, or for the portal to go away.
+    async fn answer(mut self) -> Result<FileChoice, ChooserFailure> {
+        let interrupted = |error| ChooserFailure::new(FailureReason::Interrupted, error);
+
+        while let Some(message) = self.events.next().await {
+            let event = message.and_then(|message| Event::read(&message));
+
+            if let Some(outcome) = decide(&event.map_err(interrupted)?, &self.handle, &self.portal)
+            {
+                return outcome;
+            }
+        }
+
+        Err(interrupted(zbus::Error::Failure(
+            "the session bus closed the connection".into(),
+        )))
+    }
 }
 
 /// Where the portal publishes the requests of `sender`: under its unique
@@ -232,7 +261,7 @@ fn decide(
     event: &Event,
     handle: &ObjectPath<'_>,
     portal: &str,
-) -> Option<zbus::Result<FileChoice>> {
+) -> Option<Result<FileChoice, ChooserFailure>> {
     match event {
         Event::Response {
             request,
@@ -240,20 +269,22 @@ fn decide(
             results,
         } => (request.as_str() == handle.as_str()).then(|| answer(*code, results)),
         Event::PortalOwnerChanged { previous } => (previous == portal).then(|| {
-            Err(zbus::Error::Failure(
-                "the desktop portal exited while the file chooser was open".into(),
+            Err(ChooserFailure::new(
+                FailureReason::Interrupted,
+                "the desktop portal exited while the file chooser was open",
             ))
         }),
     }
 }
 
-fn answer(code: u32, results: &HashMap<String, OwnedValue>) -> zbus::Result<FileChoice> {
+fn answer(code: u32, results: &HashMap<String, OwnedValue>) -> Result<FileChoice, ChooserFailure> {
     match code {
         RESPONSE_SUCCESS => selected(results),
         RESPONSE_CANCELLED => Ok(FileChoice::Cancelled),
-        _ => Err(zbus::Error::Failure(format!(
-            "the file chooser ended with response {code}"
-        ))),
+        _ => Err(ChooserFailure::new(
+            FailureReason::Interrupted,
+            format_args!("the file chooser ended with response {code}"),
+        )),
     }
 }
 
@@ -317,20 +348,30 @@ fn path_bytes(path: &OsStr) -> Vec<u8> {
     bytes
 }
 
-fn selected(results: &HashMap<String, OwnedValue>) -> zbus::Result<FileChoice> {
+fn selected(results: &HashMap<String, OwnedValue>) -> Result<FileChoice, ChooserFailure> {
+    let interrupted = |detail| ChooserFailure::new(FailureReason::Interrupted, detail);
     let uris = results
         .get("uris")
-        .ok_or_else(|| zbus::Error::Failure("the file chooser returned no file".into()))?;
-    let uris = <Vec<String>>::try_from(uris.try_clone()?)?;
+        .ok_or_else(|| {
+            interrupted(zbus::Error::Failure(
+                "the file chooser returned no file".into(),
+            ))
+        })?
+        .try_clone()
+        .map_err(|error| interrupted(error.into()))?;
+    let uris = <Vec<String>>::try_from(uris).map_err(|error| interrupted(error.into()))?;
 
     // Nothing to open is what a cancelled chooser means, whatever the code.
     let Some(uri) = uris.first() else {
         return Ok(FileChoice::Cancelled);
     };
 
-    file_path(uri)
-        .map(FileChoice::Selected)
-        .ok_or_else(|| zbus::Error::Failure(format!("the file chooser returned {uri}")))
+    file_path(uri).map(FileChoice::Selected).ok_or_else(|| {
+        ChooserFailure::new(
+            FailureReason::NotLocal,
+            format_args!("the file chooser returned {uri}"),
+        )
+    })
 }
 
 /// The local path of a `file://` URI. Sandboxed applications receive paths

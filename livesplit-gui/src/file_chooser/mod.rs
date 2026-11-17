@@ -19,6 +19,7 @@
 use crate::{BackgroundTask, WindowLevel};
 use std::{
     cell::Cell,
+    fmt,
     path::{Path, PathBuf},
     rc::Rc,
 };
@@ -129,9 +130,39 @@ impl FileChooser {
 pub enum FileChoice {
     Selected(PathBuf),
     Cancelled,
-    /// The chooser could not be shown or did not answer, with a technical
-    /// description for the caller to present under its own localized title.
-    Failed(String),
+    Failed(ChooserFailure),
+}
+
+/// Why a chooser ended without an answer to act on.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ChooserFailure {
+    /// What the application tells the user, in its own words.
+    pub reason: FailureReason,
+    /// What went wrong technically, for diagnostics. It may name protocol
+    /// details or paths, so it is not meant for the user.
+    pub detail: String,
+}
+
+impl ChooserFailure {
+    pub fn new(reason: FailureReason, detail: impl fmt::Display) -> Self {
+        Self {
+            reason,
+            detail: detail.to_string(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FailureReason {
+    /// No chooser could be shown, such as without a desktop portal or once
+    /// the requesting window is gone.
+    Unavailable,
+    /// The chooser was shown but ended without a usable answer, such as when
+    /// the process showing it exited.
+    Interrupted,
+    /// The user chose something that is not a file on this computer, such as
+    /// a location only the file manager can open.
+    NotLocal,
 }
 
 /// A chooser that is open, or whose answer has not been taken yet.
@@ -168,7 +199,10 @@ impl PendingFile {
             // The backend's task panicked. There is no path to act on, but
             // the user asked for a chooser, so this is reported, not treated
             // as a cancellation.
-            Some(Err(error)) => Ok(FileChoice::Failed(error.to_string())),
+            Some(Err(error)) => Ok(FileChoice::Failed(ChooserFailure::new(
+                FailureReason::Interrupted,
+                error,
+            ))),
             None => Err(self),
         }
     }

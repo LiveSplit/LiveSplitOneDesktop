@@ -355,6 +355,11 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ChangeImage => "Alterar imagem…",
         Label::FailedToOpenImageTitle => "Falha ao abrir a imagem",
         Label::FileChooserFailedTitle => "Falha ao mostrar o seletor de arquivos",
+        Label::FileChooserUnavailable => "Não foi possível abrir o seletor de arquivos.",
+        Label::FileChooserInterrupted => {
+            "O seletor de arquivos foi fechado sem retornar um arquivo."
+        }
+        Label::FileChooserNotLocal => "O arquivo escolhido não está salvo neste computador.",
         Label::ChooseBackgroundImageTitle => "Escolher imagem de fundo",
         Label::SplitTime => "Tempo do split",
         Label::BestSegment => "Melhor segmento",
