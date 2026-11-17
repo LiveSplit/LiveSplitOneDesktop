@@ -12,7 +12,13 @@
 //! unique without process-wide state, since the request's object path also
 //! contains the connection's unique name, and it closes a chooser whose answer
 //! is no longer wanted: the portal closes a sender's requests when the sender
-//! disconnects, which happens when the background task is dropped.
+//! disconnects, which happens when the background task is dropped. It also
+//! makes every request published under the connection's name this chooser's.
+//!
+//! The answer is a signal, so nothing fails on its own when the portal never
+//! sends it. The runner withholds input from every window until the chooser
+//! answers, so a portal that exits or is replaced while the chooser is open
+//! ends the chooser as a failure instead of leaving the application blocked.
 //!
 //! Desktops without a portal get a reported failure rather than a toolkit
 //! fallback. Every supported desktop ships one, and a fallback would need a
@@ -23,13 +29,13 @@ use crate::{
     file_chooser::{FileChoice, FileChooser, Mode},
     platform::backend::NativeWindow,
 };
-use futures_lite::StreamExt;
+use futures_lite::{StreamExt, stream};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::{
     collections::HashMap, ffi::OsStr, os::unix::ffi::OsStrExt, path::PathBuf, time::Duration,
 };
 use zbus::{
-    Connection, MatchRule, MessageStream, Proxy, connection,
+    Connection, MatchRule, Message, MessageStream, connection,
     message::Type,
     zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value},
 };
@@ -42,6 +48,10 @@ const PATH: &str = "/org/freedesktop/portal/desktop";
 const FILE_CHOOSER: &str = "org.freedesktop.portal.FileChooser";
 const REQUEST: &str = "org.freedesktop.portal.Request";
 const RESPONSE: &str = "Response";
+/// The bus itself, which announces when the portal's name changes owner.
+const BUS: &str = "org.freedesktop.DBus";
+const BUS_PATH: &str = "/org/freedesktop/DBus";
+const NAME_OWNER_CHANGED: &str = "NameOwnerChanged";
 /// The request path's last element. It only has to be unique per connection,
 /// and every chooser uses a connection of its own.
 const TOKEN: &str = "livesplit_one_file_chooser";
@@ -100,65 +110,151 @@ async fn choose(chooser: &FileChooser, parent: &str) -> zbus::Result<FileChoice>
     let sender = connection
         .unique_name()
         .ok_or_else(|| zbus::Error::Failure("the session bus assigned no name".into()))?;
-    let expected = request_path(sender.as_str());
 
-    // Subscribe before calling, since the portal may answer before the call's
-    // reply arrives.
-    let mut responses = responses(&connection, &expected).await?;
-    let proxy = Proxy::new(&connection, SERVICE, PATH, FILE_CHOOSER).await?;
+    // Both subscriptions exist before the call, since the portal may answer,
+    // or exit, before the call's reply arrives. The responses cover every
+    // request published under this connection's name rather than the path
+    // the token asks for: portals older than version 0.9 ignore the token,
+    // and their path is only known from the reply.
+    let responses = signals(
+        &connection,
+        MatchRule::builder()
+            .msg_type(Type::Signal)
+            .sender(SERVICE)?
+            .path_namespace(request_namespace(sender.as_str()))?
+            .interface(REQUEST)?
+            .member(RESPONSE)?
+            .build(),
+    )
+    .await?;
+    let owner_changes = signals(
+        &connection,
+        MatchRule::builder()
+            .msg_type(Type::Signal)
+            .sender(BUS)?
+            .path(BUS_PATH)?
+            .interface(BUS)?
+            .member(NAME_OWNER_CHANGED)?
+            .arg(0, SERVICE)?
+            .build(),
+    )
+    .await?;
+
     let method = match chooser.mode {
         Mode::Open => "OpenFile",
         Mode::Save => "SaveFile",
     };
-    let handle: OwnedObjectPath = proxy
-        .call(method, &(parent, chooser.title.as_str(), options(chooser)))
+    let reply = connection
+        .call_method(
+            Some(SERVICE),
+            PATH,
+            Some(FILE_CHOOSER),
+            method,
+            &(parent, chooser.title.as_str(), options(chooser)),
+        )
         .await?;
+    // The portal process that took the request, by the unique name an owner
+    // change reports when it goes away. Owner changes before the reply, such
+    // as the bus starting the portal for this call, name an earlier owner and
+    // are ignored.
+    let portal = reply
+        .header()
+        .sender()
+        .ok_or_else(|| zbus::Error::Failure("the portal's reply names no sender".into()))?
+        .to_string();
+    let handle: OwnedObjectPath = reply.body().deserialize()?;
 
-    // Portals older than version 0.9 ignore the token and pick their own
-    // path. They can answer before this subscription, but that only matters
-    // for a chooser that closes immediately.
-    if handle.as_str() != expected {
-        responses = responses_for(&connection, &handle).await?;
+    let mut events = stream::or(responses, owner_changes);
+    while let Some(message) = events.next().await {
+        if let Some(outcome) = decide(&Event::read(&message?)?, &handle, &portal) {
+            return outcome;
+        }
     }
 
-    let message = responses
-        .next()
-        .await
-        .ok_or_else(|| zbus::Error::Failure("the portal closed the connection".into()))??;
-    let (code, results): (u32, HashMap<String, OwnedValue>) = message.body().deserialize()?;
+    Err(zbus::Error::Failure(
+        "the session bus closed the connection".into(),
+    ))
+}
 
+/// Where the portal publishes the requests of `sender`: under its unique
+/// name without the colon, with dots replaced by underscores.
+fn request_namespace(sender: &str) -> String {
+    let sender = sender.trim_start_matches(':').replace('.', "_");
+    format!("{PATH}/request/{sender}")
+}
+
+async fn signals(connection: &Connection, rule: MatchRule<'_>) -> zbus::Result<MessageStream> {
+    MessageStream::for_match_rule(rule, connection, None).await
+}
+
+/// A signal that may end the request.
+#[derive(Debug)]
+enum Event {
+    /// A request of this connection answered.
+    Response {
+        request: OwnedObjectPath,
+        code: u32,
+        results: HashMap<String, OwnedValue>,
+    },
+    /// The portal's name changed owner, so the process that owned it before
+    /// no longer does.
+    PortalOwnerChanged { previous: String },
+}
+
+impl Event {
+    fn read(message: &Message) -> zbus::Result<Self> {
+        let header = message.header();
+
+        if header
+            .member()
+            .is_some_and(|member| member.as_str() == NAME_OWNER_CHANGED)
+        {
+            let (_, previous, _): (String, String, String) = message.body().deserialize()?;
+            return Ok(Self::PortalOwnerChanged { previous });
+        }
+
+        let request = header
+            .path()
+            .ok_or_else(|| zbus::Error::Failure("the portal answered without a path".into()))?
+            .to_owned()
+            .into();
+        let (code, results) = message.body().deserialize()?;
+        Ok(Self::Response {
+            request,
+            code,
+            results,
+        })
+    }
+}
+
+/// How `event` ends the request at `handle` taken by `portal`, if it does.
+fn decide(
+    event: &Event,
+    handle: &ObjectPath<'_>,
+    portal: &str,
+) -> Option<zbus::Result<FileChoice>> {
+    match event {
+        Event::Response {
+            request,
+            code,
+            results,
+        } => (request.as_str() == handle.as_str()).then(|| answer(*code, results)),
+        Event::PortalOwnerChanged { previous } => (previous == portal).then(|| {
+            Err(zbus::Error::Failure(
+                "the desktop portal exited while the file chooser was open".into(),
+            ))
+        }),
+    }
+}
+
+fn answer(code: u32, results: &HashMap<String, OwnedValue>) -> zbus::Result<FileChoice> {
     match code {
-        RESPONSE_SUCCESS => selected(&results),
+        RESPONSE_SUCCESS => selected(results),
         RESPONSE_CANCELLED => Ok(FileChoice::Cancelled),
         _ => Err(zbus::Error::Failure(format!(
             "the file chooser ended with response {code}"
         ))),
     }
-}
-
-/// Where the portal publishes a request made with [`TOKEN`] by `sender`:
-/// the unique name without its colon, with dots replaced by underscores.
-fn request_path(sender: &str) -> String {
-    let sender = sender.trim_start_matches(':').replace('.', "_");
-    format!("{PATH}/request/{sender}/{TOKEN}")
-}
-
-async fn responses(connection: &Connection, path: &str) -> zbus::Result<MessageStream> {
-    responses_for(connection, &ObjectPath::try_from(path)?).await
-}
-
-async fn responses_for(
-    connection: &Connection,
-    path: &ObjectPath<'_>,
-) -> zbus::Result<MessageStream> {
-    let rule = MatchRule::builder()
-        .msg_type(Type::Signal)
-        .sender(SERVICE)?
-        .path(path.clone())?
-        .interface(REQUEST)?
-        .member(RESPONSE)?
-        .build();
-    MessageStream::for_match_rule(rule, connection, None).await
 }
 
 fn options(chooser: &FileChooser) -> HashMap<&'static str, Value<'static>> {

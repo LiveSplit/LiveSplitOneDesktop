@@ -5,14 +5,72 @@ use crate::{
     platform::file_chooser::portal::*,
 };
 use std::{collections::HashMap, path::Path};
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
 
 #[test]
 fn requests_are_published_under_the_senders_escaped_name() {
     assert_eq!(
-        request_path(":1.42"),
-        "/org/freedesktop/portal/desktop/request/1_42/livesplit_one_file_chooser"
+        request_namespace(":1.42"),
+        "/org/freedesktop/portal/desktop/request/1_42"
     );
+}
+
+/// The request a portal published under this connection, at `token`.
+fn request(token: &str) -> OwnedObjectPath {
+    ObjectPath::try_from(format!(
+        "/org/freedesktop/portal/desktop/request/1_42/{token}"
+    ))
+    .unwrap()
+    .into()
+}
+
+#[test]
+fn only_the_answer_to_the_returned_request_ends_it() {
+    // A portal that ignored the token published the request elsewhere, and
+    // its cancellation may arrive before the call's reply.
+    let handle = request("ignored_token");
+    let cancelled = |request| Event::Response {
+        request,
+        code: 1,
+        results: HashMap::new(),
+    };
+
+    assert!(decide(&cancelled(request("other")), &handle, ":1.7").is_none());
+    assert_eq!(
+        decide(&cancelled(handle.clone()), &handle, ":1.7")
+            .unwrap()
+            .unwrap(),
+        FileChoice::Cancelled
+    );
+    assert!(
+        decide(
+            &Event::Response {
+                request: handle.clone(),
+                code: 2,
+                results: HashMap::new(),
+            },
+            &handle,
+            ":1.7"
+        )
+        .unwrap()
+        .is_err()
+    );
+}
+
+#[test]
+fn the_portal_that_took_the_request_exiting_ends_it() {
+    let handle = request("livesplit_one_file_chooser");
+
+    // The bus starting the portal for the call reports no previous owner.
+    let started = Event::PortalOwnerChanged {
+        previous: String::new(),
+    };
+    assert!(decide(&started, &handle, ":1.7").is_none());
+
+    let exited = Event::PortalOwnerChanged {
+        previous: ":1.7".to_owned(),
+    };
+    assert!(decide(&exited, &handle, ":1.7").unwrap().is_err());
 }
 
 #[test]
