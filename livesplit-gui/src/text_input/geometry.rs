@@ -406,11 +406,11 @@ mod tests {
     use crate::{
         FontContext,
         graphics::text::{
-            Affinity, FontMgr, ParagraphBuilder, ParagraphStyle, RectHeightStyle, RectWidthStyle,
-            TextDirection, TextStyle,
+            Affinity, FontMgr, Paragraph, ParagraphBuilder, ParagraphStyle, RectHeightStyle,
+            RectWidthStyle, TextDirection, TextStyle,
         },
         text_input::{
-            geometry::{CaretPosition, caret_rect_for_display},
+            geometry::{CaretPosition, caret_rect_for_display, line_at},
             text::utf8_range_to_utf16,
         },
     };
@@ -520,5 +520,100 @@ mod tests {
         };
         let caret = caret_rect_for_display(&paragraph, &text, after_spaces, 10.0, 1.0);
         assert!(caret.right <= width + 0.01, "{caret:?} in {width}");
+    }
+
+    /// `text` laid out at `width` with the default font at 18 units.
+    fn paragraph(fonts: &FontContext, text: &str, width: f32) -> Paragraph {
+        let mut text_style = TextStyle::new();
+        text_style.set_font_size(18.0);
+        let mut paragraph_style = ParagraphStyle::new();
+        paragraph_style.set_text_style(&text_style);
+        let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+        builder.add_text(text);
+        let mut paragraph = builder.build();
+        paragraph.layout(width);
+        paragraph
+    }
+
+    /// Assert that the caret at `offset` is on `line` with either affinity,
+    /// and is drawn in the same place on that line.
+    #[track_caller]
+    fn assert_starts_line(paragraph: &Paragraph, text: &str, offset: usize, line: usize) {
+        let carets = [Affinity::Downstream, Affinity::Upstream]
+            .map(|affinity| CaretPosition { offset, affinity });
+
+        for caret in carets {
+            assert_eq!(
+                line_at(paragraph, text, caret),
+                Some(line),
+                "{text:?} at {offset}, {:?}",
+                caret.affinity
+            );
+        }
+
+        let [downstream, upstream] =
+            carets.map(|caret| caret_rect_for_display(paragraph, text, caret, 10.0, 1.0));
+        assert!(
+            (downstream.left - upstream.left).abs() < 0.01
+                && (downstream.top - upstream.top).abs() < 0.01,
+            "{text:?} at {offset}: {downstream:?} and {upstream:?}"
+        );
+
+        let metrics = paragraph.get_line_metrics_at(line).unwrap();
+        let top = (metrics.baseline - metrics.ascent) as f32;
+        let bottom = (metrics.baseline + metrics.descent) as f32;
+        let center = downstream.center_y();
+        assert!(
+            (top - 0.5..=bottom + 0.5).contains(&center),
+            "{text:?} at {offset}: caret at {center}, line {line} spans {top}..{bottom}"
+        );
+    }
+
+    #[test]
+    fn a_caret_after_a_hard_break_starts_the_next_line_either_way() {
+        // Upstream only keeps a caret on the line before at a soft wrap. After
+        // every break the renderers recognize, also as the last character,
+        // both affinities put it at the start of the following line.
+        let fonts = FontContext::new(FontMgr::new());
+
+        for (text, breaks) in [
+            ("a\nb\n", [2, 4]),
+            ("a\r\nb\r\n", [3, 6]),
+            ("a\u{2028}b\u{2028}", [4, 8]),
+        ] {
+            let paragraph = paragraph(&fonts, text, 1000.0);
+
+            for (line, offset) in breaks.into_iter().enumerate() {
+                assert_starts_line(&paragraph, text, offset, line + 1);
+            }
+        }
+    }
+
+    #[test]
+    fn a_hard_break_right_after_a_soft_wrap_still_starts_its_own_line() {
+        let fonts = FontContext::new(FontMgr::new());
+        let text = "aaaa aaaa\ncc";
+        // Wide enough for one "aaaa" but not two, so the second wraps and its
+        // line ends in the break.
+        let width = paragraph(&fonts, "aaaa", 1000.0).longest_line() + 1.0;
+        let paragraph = paragraph(&fonts, text, width);
+        assert_eq!(paragraph.line_number(), 3);
+
+        // At the wrap, upstream stays on the first line.
+        let wrap = |affinity| {
+            line_at(
+                &paragraph,
+                text,
+                CaretPosition {
+                    offset: 5,
+                    affinity,
+                },
+            )
+        };
+        assert_eq!(wrap(Affinity::Upstream), Some(0));
+        assert_eq!(wrap(Affinity::Downstream), Some(1));
+
+        // After the break, both start the last line.
+        assert_starts_line(&paragraph, text, 10, 2);
     }
 }
