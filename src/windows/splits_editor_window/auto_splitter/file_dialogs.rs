@@ -1,45 +1,33 @@
-//! Owns native dialog assembly and runtime-file-filter conversion/description text.
+//! Owns file chooser assembly and runtime-file-filter conversion/description text.
 //! Settings-value conversion and selection workflows stay outside this module.
 //! Callers provide the current native path and runtime filters; authored descriptions
 //! remain verbatim, while generated application descriptions use their supplied
-//! resolved language. Language selection and native dialog invocation stay outside.
+//! resolved language. Language selection and showing the chooser stay outside.
 
-use crate::{
-    file_dialog,
-    localization::{Label, resolve},
-};
+use crate::localization::{Label, resolve};
 use livesplit_core::{Lang, auto_splitting::settings::FileFilter as AutoSplitterFileFilter};
-use rfd::FileDialog;
+use livesplit_gui::file_chooser::FileChooser;
 use std::path::Path;
 
-pub fn file_dialog_for_auto_splitter_filters(
+/// A chooser for a file setting, titled by the setting's description, which
+/// the auto splitter supplies.
+pub fn file_chooser_for_auto_splitter_filters(
+    title: &str,
     filters: &[AutoSplitterFileFilter],
     current_path: Option<&Path>,
     lang: Lang,
-) -> rfd::FileDialog {
-    let mut dialog = FileDialog::new();
+) -> FileChooser {
+    let mut chooser = FileChooser::open(title);
 
     for filter in filters {
         if let Some((description, extensions)) = auto_splitter_filter_extensions(filter, lang) {
-            let extension_refs = extensions.iter().map(String::as_str).collect::<Vec<_>>();
-
-            if !extension_refs.is_empty() {
-                dialog = dialog.add_filter(description, &extension_refs);
-            }
+            chooser = chooser.filter(description, &extensions);
         }
     }
 
-    file_dialog::with_initial_path(
-        dialog.add_filter(resolve(Label::AllFiles, lang), &["*"]),
-        current_path,
-    )
-}
-
-pub fn auto_splitter_file_dialog_with_initial_path(
-    dialog: rfd::FileDialog,
-    current_path: Option<&Path>,
-) -> rfd::FileDialog {
-    file_dialog::with_initial_path(dialog, current_path)
+    chooser
+        .filter(resolve(Label::AllFiles, lang), &["*"])
+        .initial_path(current_path)
 }
 
 pub fn auto_splitter_filter_extensions(

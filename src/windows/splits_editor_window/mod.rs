@@ -68,6 +68,7 @@ mod action;
 mod auto_splitter;
 mod comparisons;
 mod controller;
+pub use controller::SplitsEditorFile;
 mod layout;
 mod metadata;
 #[cfg(test)]

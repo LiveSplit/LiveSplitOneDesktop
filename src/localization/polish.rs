@@ -344,6 +344,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ChooseImage => "Wybierz obraz…",
         Label::ChangeImage => "Zmień obraz…",
         Label::FailedToOpenImageTitle => "Nie udało się otworzyć obrazu",
+        Label::FileChooserFailedTitle => "Nie udało się wyświetlić okna wyboru pliku",
         Label::ChooseBackgroundImageTitle => "Wybierz obraz tła",
         Label::SplitTime => "Czas splitu",
         Label::BestSegment => "Najlepszy segment",

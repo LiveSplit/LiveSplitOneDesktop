@@ -34,6 +34,7 @@ use crate::{
     the_run::TheRunSettings,
     windows::settings_window::*,
 };
+use livesplit_core::settings::ImageId;
 use livesplit_gui::{
     PopupCommandQueue,
     accesskit::{self, ActionRequest, Role, Toggled, TreeId},
@@ -370,7 +371,7 @@ fn integration_controls_survive_previews_and_mask_the_accessibility_value() {
         .the_run
         .key
         .with_field_mut(|field| field.input.set_text_and_reset_history(String::new()));
-    window.apply_control_updates(true, None);
+    window.apply_control_updates(true);
     let (tree, _) = window
         .accessibility_tree("Settings", &FontContext::new(FontMgr::new()), 520.0, 2000.0)
         .unwrap()
@@ -406,7 +407,7 @@ fn renderer_preference_is_applied_only_on_confirmation() {
     window.general_hardware_acceleration.set(false);
     // Theme/language preview and rebuilding must neither apply the renderer
     // choice nor discard the unconfirmed toggle state.
-    assert!(window.apply_control_updates(true, None).message.is_none());
+    assert!(window.apply_control_updates(true).message.is_none());
     window.rebuild_root();
     assert!(!window.general_hardware_acceleration.get());
     assert!(matches!(
@@ -440,7 +441,7 @@ fn restart_hint_tracks_startup_choice_across_reopening_and_rebuilding() {
 
             for selected in [saved, !startup, startup] {
                 window.general_hardware_acceleration.set(selected);
-                window.apply_control_updates(true, None);
+                window.apply_control_updates(true);
 
                 // Rebuilding for a theme/language change must preserve the
                 // startup baseline. Test both the live and rebuilt tree.
@@ -492,7 +493,7 @@ fn renderer_control_is_named_and_only_shown_on_supported_platforms() {
 }
 
 #[test]
-fn image_error_precedes_preview_and_survives_language_rebuilding_without_replay() {
+fn image_requests_reach_the_application_and_selections_apply_with_previews() {
     for &lang in localization::SUPPORTED_LANGUAGES {
         let queue = PopupCommandQueue::new();
 
@@ -516,14 +517,20 @@ fn image_error_precedes_preview_and_survives_language_rebuilding_without_replay(
         window
             .general_theme
             .set_selected(Some(theme_dropdown_selected_index(ThemePreference::Light)));
-        let update = window.handle_action(SettingsWindowAction::ImageError {
+        let row = ImageSelectButtonHandle::new(ImageId::default());
+        let update = window.handle_action(SettingsWindowAction::ChooseImage {
             lang: Lang::English,
-            description: "fixture.image: 診断".into(),
+            handle: row.clone(),
         });
-        assert!(update.needs_redraw);
         assert!(matches!(update.message,
-            Some(SettingsWindowCommand::OpenMessageDialog { title, description, kind: MessageDialogKind::Error })
-            if title == resolve(Label::FailedToOpenImageTitle, lang) && description == "fixture.image: 診断"));
+            Some(SettingsWindowCommand::ChooseImage(requested)) if requested == row));
+
+        // The application applies the rows once it selected the image, which
+        // publishes the previews the other rows' edits are waiting for.
+        assert!(matches!(
+            window.apply_settings_controls().message,
+            Some(SettingsWindowCommand::PreviewUiPreferences { .. })
+        ));
 
         assert_eq!(
             localization::get_locale_opt(window.preview_language),
@@ -531,7 +538,7 @@ fn image_error_precedes_preview_and_survives_language_rebuilding_without_replay(
         );
 
         assert_eq!(window.preview_theme, ThemePreference::Light);
-        assert!(window.apply_control_updates(false, None).message.is_none());
+        assert!(window.apply_control_updates(false).message.is_none());
         assert!(matches!(
             window
                 .handle_action(SettingsWindowAction::CancelClose(lang))

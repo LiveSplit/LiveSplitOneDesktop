@@ -1,22 +1,33 @@
 //! Image-selection button state, selected-image transport and widget presentation.
 //!
-//! Embedding windows receive value/error messages and apply settings. Shared
-//! handles and button callbacks stay on the UI thread with caller-supplied fonts
-//! and resolved language. Embedding windows rebuild row configuration on language
-//! changes; this widget never chooses a language or observes global preferences.
-//! Its caller's appearance reader supplies live button styles at the existing
-//! measure/draw boundary; selection/error transport does not depend on appearance.
+//! A click asks the embedding window for a chooser for this row's handle; the
+//! application shows it and selects the chosen image in the handle, then has
+//! the window apply its settings. Shared handles and button callbacks stay on
+//! the UI thread with caller-supplied fonts and resolved language. Embedding
+//! windows rebuild row configuration on language changes; this widget never
+//! chooses a language or observes global preferences. Its caller's appearance
+//! reader supplies live button styles at the existing measure/draw boundary.
 
 use crate::{
     file_dialog,
     localization::{Label, resolve},
     windows::settings_table::*,
 };
-use livesplit_gui::widgets::ButtonStyle;
+use livesplit_gui::{file_chooser::FileChooser, widgets::ButtonStyle};
 use std::{cell::RefCell, rc::Rc};
 
+/// A row's image, shared between its button and the window that applies it.
+/// Handles are equal if they are the same row's.
 #[derive(Clone)]
 pub struct ImageSelectButtonHandle(Rc<RefCell<ImageSelectButtonState>>);
+
+impl PartialEq for ImageSelectButtonHandle {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for ImageSelectButtonHandle {}
 
 impl ImageSelectButtonHandle {
     pub fn new(image_id: ImageId) -> Self {
@@ -37,6 +48,12 @@ impl ImageSelectButtonHandle {
 
     pub fn selected_image(&self) -> Option<SettingsImage> {
         self.0.borrow().selected_image.clone()
+    }
+
+    /// Select an image file's bytes, which the settings decode later. Returns
+    /// whether the selection changed.
+    pub fn select_image_bytes(&self, bytes: Vec<u8>) -> bool {
+        self.set_selected_image(SettingsImage::new(bytes.into(), SettingsImage::LARGE))
     }
 
     fn set_selected_image(&self, image: SettingsImage) -> bool {
@@ -84,23 +101,10 @@ impl<Message: Clone> ImageSelectButtonWidget<Message> {
         }
     }
 
-    fn apply_selection_result(
-        &mut self,
-        result: Result<Option<SettingsImage>, String>,
-    ) -> Update<Message> {
-        // Both success and failure leave with this event. The shared image model
-        // retains the editable value only; it cannot replay a previous error.
-        match result {
-            Ok(Some(image)) => {
-                if self.handle.set_selected_image(image) {
-                    Update::redraw_with(self.messages.apply.clone())
-                } else {
-                    Update::none()
-                }
-            }
-            Ok(None) => Update::none(),
-            Err(error) => Update::redraw_with((self.messages.image_error)(error)),
-        }
+    /// Ask for a chooser whose image this row shows. Nothing changes until
+    /// one was chosen, so there is nothing to redraw yet.
+    fn request_image(&self) -> Update<Message> {
+        Update::with_message((self.messages.choose_image)(self.handle.clone()))
     }
 
     fn style(&self) -> ButtonStyle {
@@ -156,7 +160,7 @@ impl<Message: Clone> Widget<Message> for ImageSelectButtonWidget<Message> {
                     return Update::none();
                 }
 
-                self.apply_selection_result(choose_background_image(self.lang))
+                self.request_image()
             }
             _ => Update::none(),
         }
@@ -209,10 +213,9 @@ impl<Message: Clone> Widget<Message> for ImageSelectButtonWidget<Message> {
     }
 }
 
-fn choose_background_image(lang: Lang) -> Result<Option<SettingsImage>, String> {
-    file_dialog::choose_image_bytes(resolve(Label::ChooseBackgroundImageTitle, lang), lang).map(
-        |selected| selected.map(|bytes| SettingsImage::new(bytes.into(), SettingsImage::LARGE)),
-    )
+/// The chooser for a settings row's image.
+pub fn background_image_chooser(lang: Lang) -> FileChooser {
+    file_dialog::image_chooser(resolve(Label::ChooseBackgroundImageTitle, lang), lang)
 }
 
 fn rect_contains(rect: Rect, point: Point) -> bool {
@@ -230,33 +233,41 @@ mod tests {
     use livesplit_gui::theme::LiveAppearance;
 
     #[test]
-    fn supplied_language_labels_follow_image_state_and_return_selection_actions() {
+    fn clicks_ask_for_a_chooser_for_their_row_and_labels_follow_the_selection() {
         for &lang in SUPPORTED_LANGUAGES {
             let handle = ImageSelectButtonHandle::new(ImageId::default());
+            let other = ImageSelectButtonHandle::new(ImageId::default());
 
-            let mut widget = ImageSelectButtonWidget::new(
+            let widget = ImageSelectButtonWidget::new(
                 handle.clone(),
                 lang,
                 LiveAppearance::new(Appearance::Dark).reader(),
-                SettingsPanelMessages::new("fixture.apply".to_owned(), |error| error),
+                SettingsPanelMessages::new(None, Some),
             );
 
             assert_eq!(widget.label(), resolve(Label::ChooseImage, lang));
+            let requested = widget.request_image();
+            assert!(!requested.needs_redraw);
+            assert!(
+                requested
+                    .message
+                    .flatten()
+                    .is_some_and(|row| row == handle && row != other)
+            );
+            // Asking changes nothing until the application selects the answer.
+            assert!(handle.selected_image().is_none());
+
             // The model identifies encoded bytes without decoding them. This
             // fixture only exercises selection transport, never image drawing.
-            let image = SettingsImage::new(b"fixture.image".to_vec().into(), SettingsImage::LARGE);
-            let selected = widget.apply_selection_result(Ok(Some(image.clone())));
-            assert!(selected.needs_redraw);
-            assert_eq!(selected.message.as_deref(), Some("fixture.apply"));
+            let bytes = b"fixture.image".to_vec();
+            let image = SettingsImage::new(bytes.clone().into(), SettingsImage::LARGE);
+            assert!(handle.select_image_bytes(bytes));
             assert_eq!(widget.label(), resolve(Label::ChangeImage, lang));
             assert_eq!(handle.image_id(), *image.id());
-
             assert_eq!(
                 handle.selected_image().as_ref().map(|image| *image.id()),
                 Some(*image.id())
             );
-
-            assert_eq!(widget.label(), resolve(Label::ChangeImage, lang));
         }
     }
 
@@ -294,27 +305,5 @@ mod tests {
         assert!(cache.lookup(image.id()).is_some());
         assert_eq!(control.image.image_id(), *image.id());
         assert!(control.image.selected_image().is_some());
-    }
-
-    #[test]
-    fn image_errors_return_without_mutating_the_value_or_replaying_on_cancel() {
-        for &lang in SUPPORTED_LANGUAGES {
-            let handle = ImageSelectButtonHandle::new(ImageId::default());
-
-            let mut widget = ImageSelectButtonWidget::new(
-                handle.clone(),
-                lang,
-                LiveAppearance::new(Appearance::Dark).reader(),
-                SettingsPanelMessages::new("fixture.apply".to_owned(), |error| error),
-            );
-
-            let failed = widget.apply_selection_result(Err("fixture.error: 診断".into()));
-            assert!(failed.needs_redraw);
-            assert_eq!(failed.message.as_deref(), Some("fixture.error: 診断"));
-            assert!(handle.image_id().is_empty());
-            assert!(handle.selected_image().is_none());
-            let cancelled = widget.apply_selection_result(Ok(None));
-            assert!(!cancelled.needs_redraw && cancelled.message.is_none());
-        }
     }
 }

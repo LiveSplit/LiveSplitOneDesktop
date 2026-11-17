@@ -16,7 +16,7 @@ use crate::{
             action::{SplitsEditorCommand, SplitsEditorTab},
             auto_splitter::AutoSplitterSettingBinding,
             comparisons::ComparisonsMenuAction,
-            controller::IconTarget,
+            controller::{IconTarget, SplitsEditorFile},
             segments::{EditorRowTarget, SegmentCellChrome, SegmentCommand},
             util::{RunEditorStateExt, sync_text_input},
         },
@@ -176,8 +176,6 @@ fn icon_read_failure_returns_a_localized_dialog_without_mutating_or_replaying() 
                 Some(SplitsEditorWindowCommand::OpenMessageDialog { title, description, kind: MessageDialogKind::Error })
                 if title == resolve(Label::FailedToOpenImageTitle, lang) && description == "fixture.icon: 診断"));
 
-            let cancelled = editor.apply_icon_selection(target, Ok(None));
-            assert!(!cancelled.needs_redraw && cancelled.message.is_none());
             let mut after = String::new();
             saver::livesplit::save_run(editor.run(), &mut after).unwrap();
             assert_eq!(after, before);
@@ -215,7 +213,7 @@ fn add_comparison_result_returns_its_prompt_without_another_owner_event() {
 }
 
 #[test]
-fn comparison_import_returns_error_cancel_or_prompt_without_a_handoff_slot() {
+fn comparison_import_returns_error_or_prompt_without_a_handoff_slot() {
     for &lang in localization::SUPPORTED_LANGUAGES {
         let editor = window_with_language(&LiveLanguage::new(lang));
         let update = editor
@@ -225,16 +223,11 @@ fn comparison_import_returns_error_cancel_or_prompt_without_a_handoff_slot() {
         assert!(matches!(update.message,
             Some(SplitsEditorWindowCommand::OpenMessageDialog { title, description, kind: MessageDialogKind::Error })
             if title == resolve(Label::OpenSplitsFailedTitle, lang) && description == "fixture.read: 診断"));
-        let cancelled = editor
-            .comparisons
-            .comparison_import_update(Ok(None), editor.language.get());
-        assert!(cancelled.needs_redraw && cancelled.message.is_none());
         let imported = editor.run().clone();
 
-        let update = editor.comparisons.comparison_import_update(
-            Ok(Some((imported, "fixture.name".into()))),
-            editor.language.get(),
-        );
+        let update = editor
+            .comparisons
+            .comparison_import_update(Ok((imported, "fixture.name".into())), editor.language.get());
 
         let Some(SplitsEditorWindowCommand::OpenTextPromptDialog { config }) = update.message
         else {
@@ -896,4 +889,78 @@ fn arrow_navigation_from_a_segment_icon_selects_the_next_semantic_row() {
             .collect::<Vec<_>>(),
         vec![1, 2]
     );
+}
+
+#[test]
+fn file_requests_describe_their_chooser_and_purpose_without_changing_the_run() {
+    for &lang in localization::SUPPORTED_LANGUAGES {
+        let editor = window_with_language(&LiveLanguage::new(lang));
+
+        for (update, title, row) in [
+            (editor.choose_game_icon(), Label::ChooseGameIconTitle, None),
+            (
+                editor.choose_segment_icon(EditorRowTarget::Segment(0)),
+                Label::ChooseSegmentIconTitle,
+                Some(EditorRowTarget::Segment(0)),
+            ),
+        ] {
+            // Asking changes nothing until the application has the answer.
+            assert!(!update.needs_redraw);
+            let Some(SplitsEditorWindowCommand::ChooseFile(chooser, requested)) = update.message
+            else {
+                panic!("an icon request asks the application for a chooser");
+            };
+            assert_eq!(chooser.title, resolve(title, lang));
+            match requested {
+                SplitsEditorFile::GameIcon => assert!(row.is_none()),
+                SplitsEditorFile::SegmentIcon(target) => assert!(row == Some(target)),
+                _ => panic!("an icon request is for that icon"),
+            }
+        }
+    }
+}
+
+#[test]
+fn chosen_files_continue_their_purpose() {
+    let mut editor = window();
+    let path = PathBuf::from("fixture.chosen.wasm");
+
+    // A chosen module is a complete path, so it applies without the typing
+    // debounce.
+    let update = editor.finish_file_choice(SplitsEditorFile::AutoSplitter, path.clone());
+    assert!(matches!(update.message,
+        Some(SplitsEditorWindowCommand::ApplyAutoSplitterSelection { auto_splitter_path: Some(actual) })
+        if actual == path));
+    assert!(
+        editor
+            .auto_splitter
+            .auto_splitter_path_edit_deadline
+            .is_none()
+    );
+
+    // The setting may be gone once the chooser answers.
+    let update = editor.finish_file_choice(
+        SplitsEditorFile::AutoSplitterSetting("fixture.missing".to_owned()),
+        path,
+    );
+    assert!(!update.needs_redraw && update.message.is_none());
+
+    let directory = tempfile::tempdir().unwrap();
+    let update = editor.finish_file_choice(
+        SplitsEditorFile::GameIcon,
+        directory.path().join("missing.png"),
+    );
+    assert!(matches!(update.message,
+        Some(SplitsEditorWindowCommand::OpenMessageDialog { title, kind: MessageDialogKind::Error, .. })
+        if title == resolve(Label::FailedToOpenImageTitle, Lang::English)));
+
+    let splits = directory.path().join("imported.lss");
+    let mut bytes = String::new();
+    saver::livesplit::save_run(editor.run(), &mut bytes).unwrap();
+    fs::write(&splits, bytes).unwrap();
+    let update = editor.finish_file_choice(SplitsEditorFile::ImportComparison, splits);
+    let Some(SplitsEditorWindowCommand::OpenTextPromptDialog { config }) = update.message else {
+        panic!("readable splits ask for the imported comparison's name");
+    };
+    assert_eq!(config.default_value, "imported");
 }

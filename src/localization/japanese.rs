@@ -346,6 +346,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ChooseImage => "画像を選択…",
         Label::ChangeImage => "画像を変更…",
         Label::FailedToOpenImageTitle => "画像を開けませんでした",
+        Label::FileChooserFailedTitle => "ファイル選択ダイアログを表示できませんでした",
         Label::ChooseBackgroundImageTitle => "背景画像を選択",
         Label::SplitTime => "スプリットタイム",
         Label::BestSegment => "区間ベスト",

@@ -12,7 +12,8 @@ use crate::{
     windows::{
         MainWindowWorkflow,
         main_window::{
-            FileActionResult, MainWindow, menu::presentation::build_main_window_menu_entries,
+            FileStep, MainWindow, MainWindowFile,
+            menu::presentation::build_main_window_menu_entries,
         },
     },
 };
@@ -38,11 +39,16 @@ fn keyboard_context_menu_anchor(size: PhysicalSize<u32>, scale_factor: f64) -> P
 }
 
 // File failures are returned with the selected action rather than stored for a
-// future menu selection. Workflow callers use the same owned error directly.
-fn file_action_update(result: FileActionResult) -> Update<MainWindowCommand> {
-    match result {
-        Ok(changed) => Update::redraw_if(changed),
-        Err(error) => Update::redraw_with(error.into_command()),
+// future menu selection. Workflow callers use the same owned error directly. A
+// save that needs a path asks the application for a chooser; nothing follows
+// it, since the menu starts no workflow.
+fn file_step_update(step: FileStep) -> Update<MainWindowCommand> {
+    match step {
+        FileStep::Finished(Ok(changed)) => Update::redraw_if(changed),
+        FileStep::Finished(Err(error)) => Update::redraw_with(error.into_command()),
+        FileStep::Choose(chooser, file) => {
+            Update::redraw_with(MainWindowCommand::ChooseFile(chooser, file))
+        }
     }
 }
 
@@ -179,10 +185,14 @@ impl MainWindow {
             Command::OpenLayout => Update::redraw_with(MainWindowCommand::BeginWorkflow(
                 MainWindowWorkflow::OpenLayout,
             )),
-            Command::SaveSplits => file_action_update(self.save_splits()),
-            Command::SaveSplitsAs => file_action_update(self.save_splits_as()),
-            Command::SaveLayout => file_action_update(self.save_layout()),
-            Command::SaveLayoutAs => file_action_update(self.save_layout_as()),
+            Command::SaveSplits => file_step_update(self.save_splits()),
+            Command::SaveSplitsAs => {
+                file_step_update(FileStep::choose(self, MainWindowFile::SaveSplits))
+            }
+            Command::SaveLayout => file_step_update(self.save_layout()),
+            Command::SaveLayoutAs => {
+                file_step_update(FileStep::choose(self, MainWindowFile::SaveLayout))
+            }
             Command::StartTimer | Command::Split => {
                 drop(self.command_sink.split_or_start());
                 Update::redraw()

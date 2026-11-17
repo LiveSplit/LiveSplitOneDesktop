@@ -312,6 +312,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ChooseImage => "选择图片…",
         Label::ChangeImage => "更改图片…",
         Label::FailedToOpenImageTitle => "无法打开图片",
+        Label::FileChooserFailedTitle => "无法显示文件选择器",
         Label::ChooseBackgroundImageTitle => "选择背景图片",
         Label::SplitTime => "累计时间",
         Label::BestSegment => "最佳分段",

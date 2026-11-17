@@ -12,9 +12,7 @@ use crate::{
         auto_splitter::{
             AutoSplitterEdit, AutoSplitterSettingBinding, AutoSplitterSettingsSyncResult,
             build_auto_splitter_settings_panel_content,
-            file_dialogs::{
-                auto_splitter_file_dialog_with_initial_path, file_dialog_for_auto_splitter_filters,
-            },
+            file_dialogs::file_chooser_for_auto_splitter_filters,
             values::{
                 auto_splitter_file_setting_display_value, auto_splitter_file_setting_value,
                 explicit_auto_splitter_bool_setting_change,
@@ -27,7 +25,7 @@ use crate::{
 use livesplit_core::{
     Run, StoredAutoSplitterSettings, auto_splitting::settings::Value as AutoSplitterSettingValue,
 };
-use rfd::FileDialog;
+use livesplit_gui::file_chooser::FileChooser;
 use std::{
     collections::HashMap,
     mem,
@@ -37,22 +35,17 @@ use std::{
 };
 
 impl AutoSplitterEdit<'_> {
-    pub fn choose_auto_splitter(&mut self) -> bool {
-        let dialog = auto_splitter_file_dialog_with_initial_path(
-            FileDialog::new()
-                .set_title(self.resolve(Label::ChooseAutoSplitterTitle))
-                .add_filter(self.resolve(Label::WebAssemblyModules), &["wasm"])
-                .add_filter(self.resolve(Label::AllFiles), &["*"]),
-            self.selected_auto_splitter_path().as_deref(),
-        );
+    /// The chooser for an auto splitter module, starting at the selected one.
+    pub fn auto_splitter_chooser(&self) -> FileChooser {
+        FileChooser::open(self.resolve(Label::ChooseAutoSplitterTitle))
+            .filter(self.resolve(Label::WebAssemblyModules), &["wasm"])
+            .filter(self.resolve(Label::AllFiles), &["*"])
+            .initial_path(self.selected_auto_splitter_path().as_deref())
+    }
 
-        let Some(path) = dialog.pick_file() else {
-            return false;
-        };
-
-        let path = path.to_string_lossy().into_owned();
-        sync_text_input(&self.state.auto_splitter_path, &path);
-        true
+    /// Show the module the user chose in the path field.
+    pub fn select_auto_splitter(&mut self, path: &Path) {
+        sync_text_input(&self.state.auto_splitter_path, &path.to_string_lossy());
     }
 
     pub fn sync_auto_splitter_selected_path(&mut self) -> bool {
@@ -516,27 +509,45 @@ impl AutoSplitterEdit<'_> {
         (!path.is_empty()).then(|| PathBuf::from(path))
     }
 
-    pub fn choose_auto_splitter_setting_file(&mut self, key: &str) -> bool {
-        let Some(AutoSplitterSettingBinding::FileSelect { filters, handle, .. }) = self.state.auto_splitter_settings
-            .bindings
-            .iter()
-            .find(|binding| matches!(binding, AutoSplitterSettingBinding::FileSelect { key: binding_key, .. } if binding_key == key))
+    /// The chooser for the file setting `key`, titled by the setting and
+    /// starting at its current value, or None if there is no such setting.
+    pub fn auto_splitter_setting_file_chooser(&self, key: &str) -> Option<FileChooser> {
+        let AutoSplitterSettingBinding::FileSelect {
+            description,
+            filters,
+            handle,
+            ..
+        } = self.file_setting(key)?
         else {
-            return false;
+            return None;
         };
 
         let current_path = handle.text();
-        let Some(path) = file_dialog_for_auto_splitter_filters(
+        let current_path = current_path.trim();
+        Some(file_chooser_for_auto_splitter_filters(
+            description,
             filters,
-            (!current_path.trim().is_empty()).then_some(Path::new(current_path.trim())),
+            (!current_path.is_empty()).then_some(Path::new(current_path)),
             self.state.language.get(),
-        )
-        .pick_file() else {
+        ))
+    }
+
+    /// Show the file the user chose in the setting `key`. Returns false if
+    /// the setting is gone, as after the auto splitter changed meanwhile.
+    pub fn select_auto_splitter_setting_file(&mut self, key: &str, path: &Path) -> bool {
+        let Some(AutoSplitterSettingBinding::FileSelect { handle, .. }) = self.file_setting(key)
+        else {
             return false;
         };
 
         sync_text_input(handle, &path.to_string_lossy());
         true
+    }
+
+    fn file_setting(&self, key: &str) -> Option<&AutoSplitterSettingBinding> {
+        self.state.auto_splitter_settings.bindings.iter().find(|binding| {
+            matches!(binding, AutoSplitterSettingBinding::FileSelect { key: binding_key, .. } if binding_key == key)
+        })
     }
 
     pub fn poll_auto_splitter_settings(&mut self, now: Instant, visible: bool) -> bool {

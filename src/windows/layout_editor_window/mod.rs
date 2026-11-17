@@ -10,7 +10,7 @@
 use crate::{
     localization::{Label, LanguageHandle, resolve},
     shared_layout::SharedLayout,
-    windows::settings_table::SettingBinding,
+    windows::settings_table::{ImageSelectButtonHandle, SettingBinding},
 };
 use livesplit_core::{
     SharedTimer, layout::editor::State as LayoutEditorState, settings::ImageCache,
@@ -233,7 +233,7 @@ impl SettingsTab {
 
 #[derive(Clone, PartialEq, Eq)]
 enum LayoutEditorCommand {
-    ImageError(String),
+    ChooseImage(ImageSelectButtonHandle),
     OpenAddComponentMenu,
     MoveComponentTo(usize),
     RemoveComponent,
@@ -262,7 +262,7 @@ impl LayoutEditorAction {
 impl ButtonData for LayoutEditorAction {
     fn label(&self) -> &str {
         let label = match self.command {
-            LayoutEditorCommand::ImageError(_) => Label::FailedToOpenImageTitle,
+            LayoutEditorCommand::ChooseImage(_) => Label::ChooseImage,
             LayoutEditorCommand::OpenAddComponentMenu => Label::AddComponent,
             LayoutEditorCommand::MoveComponentTo(_) => Label::MoveComponent,
             LayoutEditorCommand::RemoveComponent => Label::RemoveComponent,

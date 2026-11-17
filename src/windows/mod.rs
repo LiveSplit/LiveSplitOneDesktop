@@ -31,12 +31,15 @@ pub use crate::{
 };
 pub use about_window::AboutWindow;
 pub use layout_editor_window::LayoutEditorWindow;
-pub use main_window::{MainWindow, MainWindowLanguageInputs, finish_file_action};
+pub use main_window::{
+    FileStep, MainWindow, MainWindowFile, MainWindowLanguageInputs, finish_file_action,
+};
 pub use message_dialog_window::MessageDialogWindow;
+pub use settings_table::{ImageSelectButtonHandle, background_image_chooser};
 pub use settings_window::{
     SettingsWindow, SettingsWindowLanguageInputs, SettingsWindowThemeInputs,
 };
-pub use splits_editor_window::{SplitsEditorWindow, SplitsEditorWindowUiInputs};
+pub use splits_editor_window::{SplitsEditorFile, SplitsEditorWindow, SplitsEditorWindowUiInputs};
 pub use text_prompt_dialog_window::TextPromptDialogWindow;
 
 pub const MAIN_WINDOW_KEY: WindowKey = WindowKey::new(1);

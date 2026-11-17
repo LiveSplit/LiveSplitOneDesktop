@@ -39,7 +39,6 @@ livesplit-core = { workspace = true, features = ["auto-splitting", "networking",
 livesplit-gui = { path = "livesplit-gui" }
 directories = "6.0.0"
 mime_guess = "2.0.5"
-rfd = "0.18.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_yaml = "0.9.34"
 quick-xml = "0.42.0"

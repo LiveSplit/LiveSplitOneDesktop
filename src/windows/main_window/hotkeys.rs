@@ -15,7 +15,7 @@ use crate::{
         hotkey_access,
         input::{self, apply_global_hotkey_mode, global_hotkeys_active},
     },
-    timer_command_sink::{MainWindowCommandBlocker, MainWindowCommandSink},
+    timer_command_sink::MainWindowCommandSink,
     window_commands::MainWindowCommand,
     windows::main_window::MainWindow,
 };
@@ -27,68 +27,7 @@ use livesplit_core::{
 use livesplit_gui::{diagnostics, input::KeyEvent, widgets::Update};
 use std::sync::{Arc, Mutex};
 
-/// A native file picker runs a nested OS loop outside the application's window
-/// registry. Keep both native registrations and the hotkey producer suspended
-/// until that loop returns, without holding the hotkey mutex across OS callbacks.
-/// Restoring the previous state also preserves an existing editor's suspension.
-struct HotkeySuspension<'a, F: FnMut(bool)> {
-    blocker: &'a MainWindowCommandBlocker,
-    previous: bool,
-    registration: F,
-}
-
-impl<F: FnMut(bool)> Drop for HotkeySuspension<'_, F> {
-    fn drop(&mut self) {
-        self.blocker.set_blocked(self.previous);
-        (self.registration)(self.previous);
-    }
-}
-
-fn with_suspended_hotkeys<T>(
-    blocker: &MainWindowCommandBlocker,
-    registration: impl FnMut(bool),
-    show: impl FnOnce() -> T,
-) -> T {
-    let mut suspension = HotkeySuspension {
-        blocker,
-        previous: blocker.is_blocked(),
-        registration,
-    };
-
-    blocker.set_blocked(true);
-    (suspension.registration)(true);
-
-    show()
-}
-
 impl MainWindow {
-    /// Native pickers do not enter the logical window registry. Scope their
-    /// hotkey suspension explicitly; auto-splitter commands retain their own
-    /// independent admission policy while the UI thread waits for the picker.
-    pub fn with_native_file_dialog<T>(&self, show: impl FnOnce() -> T) -> T {
-        // The dialog blocks until it closes, so an always-on-top timer must be
-        // lowered around it directly: the window definition's suspension
-        // would only apply afterwards. Before the native window exists there
-        // is nothing to lower.
-        let show = || match &self.modal_host {
-            Some(host) => host.run(show),
-            None => show(),
-        };
-
-        with_suspended_hotkeys(
-            &self.hotkey_blocker,
-            |suspended| {
-                if let Some(system) = &self.hotkey_system {
-                    apply_global_hotkey_mode(
-                        system,
-                        self.hotkey_focus.global_mode().unless_suspended(suspended),
-                    );
-                }
-            },
-            show,
-        )
-    }
-
     pub fn set_focus_state(&mut self, focused: bool) {
         // Borrow fields separately: the backend commits focus before this
         // callback performs the existing native registration operation.
@@ -283,9 +222,7 @@ mod tests {
         localization::{AutomaticLanguage, LiveLanguage},
         shared_layout::SharedLayout,
         timer_command_sink::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
-        windows::main_window::{
-            MainWindow, MainWindowLanguageInputs, hotkeys::with_suspended_hotkeys,
-        },
+        windows::main_window::{MainWindow, MainWindowLanguageInputs},
     };
 
     use livesplit_core::{
@@ -295,10 +232,7 @@ mod tests {
 
     use livesplit_gui::PopupCommandQueue;
 
-    use std::{
-        cell::Cell,
-        panic::{AssertUnwindSafe, catch_unwind},
-    };
+    use std::cell::Cell;
 
     #[track_caller]
     fn main_without_hooks(config: SharedConfig) -> MainWindow {
@@ -382,60 +316,5 @@ mod tests {
         assert!(main.hotkey_system.is_none());
         assert!(main.hotkey_blocker.is_blocked());
         assert_eq!(main.config.read(Config::hotkeys).split, saved.split);
-    }
-
-    #[test]
-    fn native_picker_suspends_registration_and_restores_prior_policy() {
-        // The backend's normal mode can be active (portable/unfocused Windows)
-        // or inactive (focused Windows). An editor may already have suspended it.
-        for normally_active in [false, true] {
-            for previously_suspended in [false, true] {
-                let blocker = MainWindowCommandBlocker::default();
-                blocker.set_blocked(previously_suspended);
-                let active = Cell::new(normally_active && !previously_suspended);
-
-                // Cancellation, selection and an error all return through the
-                // same scope; no early return can leave hooks disabled.
-                for outcome in [Ok(None), Ok(Some("fixture")), Err("picker failure")] {
-                    let result = with_suspended_hotkeys(
-                        &blocker,
-                        |suspended| active.set(normally_active && !suspended),
-                        || {
-                            assert!(blocker.is_blocked());
-                            assert!(!active.get());
-                            outcome
-                        },
-                    );
-
-                    assert_eq!(result, outcome);
-                    assert_eq!(blocker.is_blocked(), previously_suspended);
-                    assert_eq!(active.get(), normally_active && !previously_suspended);
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn native_picker_unwind_restores_existing_suspension() {
-        for previous in [false, true] {
-            let blocker = MainWindowCommandBlocker::default();
-            blocker.set_blocked(previous);
-            let suspended = Cell::new(previous);
-            let result = catch_unwind(AssertUnwindSafe(|| {
-                with_suspended_hotkeys(
-                    &blocker,
-                    |value| suspended.set(value),
-                    || {
-                        assert!(blocker.is_blocked());
-                        assert!(suspended.get());
-                        panic!("fixture picker panic");
-                    },
-                );
-            }));
-
-            assert!(result.is_err());
-            assert_eq!(blocker.is_blocked(), previous);
-            assert_eq!(suspended.get(), previous);
-        }
     }
 }

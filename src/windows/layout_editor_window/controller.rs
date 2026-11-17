@@ -4,13 +4,9 @@
 //! extraction; close actions report the same explicit apply/discard commands to the app.
 
 use crate::{
-    localization,
     window_commands::LayoutEditorWindowCommand,
-    windows::{
-        MessageDialogKind,
-        layout_editor_window::{
-            LayoutEditorAction, LayoutEditorCommand, LayoutEditorWindow, SettingsSyncResult,
-        },
+    windows::layout_editor_window::{
+        LayoutEditorAction, LayoutEditorCommand, LayoutEditorWindow, SettingsSyncResult,
     },
 };
 use livesplit_gui::widgets::Update;
@@ -51,28 +47,30 @@ impl LayoutEditorWindow {
         }
     }
 
+    /// Apply the settings rows' values, as after an image was selected in
+    /// one. Returns whether that changed anything.
+    pub fn apply_settings_controls(&mut self) -> bool {
+        let settings_sync = self.sync_settings_from_controls();
+
+        if settings_sync.needs_rebuild() {
+            self.rebuild_root();
+        }
+
+        settings_sync.changed()
+    }
+
     pub fn handle_action(
         &mut self,
         action: LayoutEditorAction,
     ) -> Update<LayoutEditorWindowCommand> {
         match action.command {
-            LayoutEditorCommand::ImageError(description) => {
-                // Keep selection/tab synchronization ahead of value extraction.
-                // The owned error survives any rebuild and wins this event's
-                // message slot, as the chooser error did before.
-                self.apply_non_action_update(
-                    Update::redraw_with(LayoutEditorWindowCommand::OpenMessageDialog {
-                        title: localization::resolve(
-                            localization::Label::FailedToOpenImageTitle,
-                            self.language.get(),
-                        )
-                        .to_owned(),
-                        description,
-                        kind: MessageDialogKind::Error,
-                    }),
-                    false,
-                )
-            }
+            // Keep selection/tab synchronization ahead of value extraction;
+            // the request survives any rebuild and wins this event's message
+            // slot.
+            LayoutEditorCommand::ChooseImage(handle) => self.apply_non_action_update(
+                Update::with_message(LayoutEditorWindowCommand::ChooseImage(handle)),
+                false,
+            ),
             LayoutEditorCommand::OpenAddComponentMenu => Update::none(),
             LayoutEditorCommand::MoveComponentTo(index) => {
                 self.with_open_editor(|editor| editor.move_component(index));
@@ -117,13 +115,7 @@ impl LayoutEditorWindow {
                 Update::redraw()
             }
             LayoutEditorCommand::ApplySettingsControls => {
-                let settings_sync = self.sync_settings_from_controls();
-
-                if settings_sync.needs_rebuild() {
-                    self.rebuild_root();
-                }
-
-                Update::redraw_if(settings_sync.changed())
+                Update::redraw_if(self.apply_settings_controls())
             }
             LayoutEditorCommand::ConfirmClose => {
                 Update::redraw_with(LayoutEditorWindowCommand::Close { apply: true })

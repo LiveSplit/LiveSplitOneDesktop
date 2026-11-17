@@ -25,12 +25,8 @@ impl LiveSplitOne {
             WindowCommand::TextPrompt(command) => self.handle_text_prompt_command(command),
             WindowCommand::LayoutEditor(command) => match command {
                 LayoutEditorWindowCommand::Close { apply } => self.close_layout_editor(apply),
-                LayoutEditorWindowCommand::OpenMessageDialog {
-                    title,
-                    description,
-                    kind,
-                } => {
-                    self.open_message_dialog(LAYOUT_EDITOR_WINDOW_KEY, title, description, kind);
+                LayoutEditorWindowCommand::ChooseImage(handle) => {
+                    self.begin_image_choice(LAYOUT_EDITOR_WINDOW_KEY, handle);
                 }
             },
             WindowCommand::About(AboutWindowCommand::Close) => self.close_window(ABOUT_WINDOW_KEY),

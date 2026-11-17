@@ -1,0 +1,95 @@
+//! Portal request encoding and answer decoding, without a session bus.
+
+use crate::{
+    file_chooser::{FileChoice, FileChooser},
+    platform::file_chooser::portal::*,
+};
+use std::{collections::HashMap, path::Path};
+use zbus::zvariant::{OwnedValue, Value};
+
+#[test]
+fn requests_are_published_under_the_senders_escaped_name() {
+    assert_eq!(
+        request_path(":1.42"),
+        "/org/freedesktop/portal/desktop/request/1_42/livesplit_one_file_chooser"
+    );
+}
+
+#[test]
+fn x11_parents_are_hexadecimal_window_ids() {
+    assert_eq!(x11_parent(0x3a0_0007), "x11:3a00007");
+}
+
+#[test]
+fn filters_become_globs_and_the_first_is_selected() {
+    let chooser = FileChooser::open("Open")
+        .filter("Splits", &["lss"])
+        .filter("All Files", &["*"]);
+
+    assert_eq!(
+        filters(&chooser),
+        [
+            ("Splits".to_owned(), vec![(0, "*.lss".to_owned())]),
+            ("All Files".to_owned(), vec![(0, "*".to_owned())]),
+        ]
+    );
+
+    let options = options(&chooser);
+    assert_eq!(
+        options["current_filter"],
+        Value::from(("Splits".to_owned(), vec![(0_u32, "*.lss".to_owned())]))
+    );
+    assert_eq!(options["modal"], Value::from(true));
+}
+
+#[test]
+fn only_save_choosers_suggest_a_file_name() {
+    let path = Path::new("/home/runner/splits.lss");
+    let open = options(&FileChooser::open("Open").initial_path(Some(path)));
+    let save = options(&FileChooser::save("Save").initial_path(Some(path)));
+
+    assert!(!open.contains_key("current_name"));
+    assert_eq!(save["current_name"], Value::from("splits.lss"));
+
+    for options in [open, save] {
+        assert_eq!(
+            options["current_folder"],
+            Value::from(b"/home/runner\0".to_vec())
+        );
+        assert!(!options.contains_key("filters"));
+    }
+}
+
+#[test]
+fn the_first_returned_uri_is_the_selection() {
+    let results = HashMap::from([(
+        "uris".to_owned(),
+        OwnedValue::try_from(Value::from(vec![
+            "file:///home/runner/Speed%20Runs/a.lss".to_owned(),
+            "file:///home/runner/b.lss".to_owned(),
+        ]))
+        .unwrap(),
+    )]);
+
+    assert_eq!(
+        selected(&results).unwrap(),
+        FileChoice::Selected("/home/runner/Speed Runs/a.lss".into())
+    );
+}
+
+#[test]
+fn an_empty_selection_is_a_cancellation_and_other_uris_fail() {
+    let results = |uris: Vec<String>| {
+        HashMap::from([(
+            "uris".to_owned(),
+            OwnedValue::try_from(Value::from(uris)).unwrap(),
+        )])
+    };
+
+    assert_eq!(
+        selected(&results(Vec::new())).unwrap(),
+        FileChoice::Cancelled
+    );
+    assert!(selected(&results(vec!["https://example.com/a.lss".to_owned()])).is_err());
+    assert!(selected(&HashMap::new()).is_err());
+}

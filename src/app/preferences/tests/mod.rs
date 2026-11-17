@@ -56,6 +56,8 @@ fn application(config: Config) -> LiveSplitOne {
         settings_window: None,
         about_window: None,
         dialogs: HashMap::new(),
+        modal_hosts: HashMap::new(),
+        file_choice: None,
         workflow_dialogs: HashSet::new(),
         pending_quit: None,
         pending_documents: Default::default(),

@@ -431,6 +431,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ChooseImage => "Choose Image…",
         Label::ChangeImage => "Change Image…",
         Label::FailedToOpenImageTitle => "Open Image Failed",
+        Label::FileChooserFailedTitle => "File Chooser Failed",
         Label::ChooseBackgroundImageTitle => "Choose Background Image",
         Label::DeltaPlain => "Delta Plain",
         Label::DeltaVertical => "Delta Vertical",

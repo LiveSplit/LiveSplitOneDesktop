@@ -15,6 +15,7 @@ mod window_content;
 use crate::{
     FontContext, GuiResult, NativeModalHost, WindowDefinition, WindowId, WindowKey, WindowTheme,
     background::BackgroundRuntime,
+    file_chooser::ModalState,
     graphics::Point,
     input::{ImeHint, ImeSurrounding},
     menu_bar,
@@ -273,6 +274,9 @@ struct Runner<A> {
     kill_buffer: KillBuffer,
     // Native focus notifications, not per-frame OS queries, select menu context.
     focused_window: Option<WindowId>,
+    // Whether a native modal, such as a file chooser, is open. Shared with
+    // every window's modal host; while it is set, no window receives input.
+    native_modal: ModalState,
     context: RenderContext,
     accessibility_events: Arc<AccessibilityEventQueue>,
     frame_clock: FrameClock,

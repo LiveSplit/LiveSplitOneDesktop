@@ -97,6 +97,9 @@ impl LiveSplitOne {
                 }
             }
             SettingsWindowCommand::Close => self.close_window(SETTINGS_WINDOW_KEY),
+            SettingsWindowCommand::ChooseImage(handle) => {
+                self.begin_image_choice(SETTINGS_WINDOW_KEY, handle);
+            }
             SettingsWindowCommand::OpenMessageDialog {
                 title,
                 description,

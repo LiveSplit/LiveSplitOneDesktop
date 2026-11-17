@@ -13,6 +13,7 @@ use crate::{
         GuiResult, ImeCursorArea, accessibility_bridge::AccessibilityWindowState,
         frame_clock::WindowFrameClock, window_registry::RegisteredWindow,
     },
+    file_chooser::ModalState,
     graphics::{Canvas, Color, Point, text::TextAntialiasing},
     input::{CursorIcon, ElementState, ImeHint, ImeSurrounding, ModifiersState, MouseButton},
     platform::{
@@ -107,9 +108,14 @@ impl RegisteredWindow for WindowState {
 }
 
 impl WindowState {
-    /// A handle content may keep to run native modals for this window.
-    pub(crate) fn modal_host(&self) -> NativeModalHost {
-        NativeModalHost::new(self.window.native(), self.current_window_level.clone())
+    /// A handle content may keep to show native modals for this window,
+    /// which block input to every window through the runner's `modal`.
+    pub(crate) fn modal_host(&self, modal: ModalState) -> NativeModalHost {
+        NativeModalHost::new(
+            self.window.native(),
+            self.current_window_level.clone(),
+            modal,
+        )
     }
 
     pub(crate) fn new(

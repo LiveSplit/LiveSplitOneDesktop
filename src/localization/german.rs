@@ -413,6 +413,7 @@ pub fn resolve(label: Label) -> &'static str {
         Label::ChooseImage => "Bild auswählen…",
         Label::ChangeImage => "Bild ändern…",
         Label::FailedToOpenImageTitle => "Bild konnte nicht geöffnet werden",
+        Label::FileChooserFailedTitle => "Dateiauswahl konnte nicht angezeigt werden",
         Label::ChooseBackgroundImageTitle => "Hintergrundbild auswählen",
         Label::DeltaPlain => "Einfarbiges Delta",
         Label::DeltaVertical => "Vertikales Delta",

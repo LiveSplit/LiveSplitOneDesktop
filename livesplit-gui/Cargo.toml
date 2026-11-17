@@ -109,6 +109,12 @@ skia-safe = { version = "0.157.0", features = ["textlayout"] }
 # does not build this dependency.
 softbuffer = { git = "https://github.com/CryZe/softbuffer", rev = "189136fc4063958a803c74d03925c5f6bcf03e88" }
 
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+# The Windows and AppKit file choosers, which run their own nested event loop
+# on the UI thread. Linux talks to the xdg desktop portal itself instead (see
+# `platform::file_chooser`), so rfd's Linux features stay off there.
+rfd = "0.18.0"
+
 [target.'cfg(target_os = "linux")'.dependencies]
 # Publish HTML and plain text directly on native Wayland as well as X11.
 arboard = { workspace = true, features = ["wayland-data-control"] }

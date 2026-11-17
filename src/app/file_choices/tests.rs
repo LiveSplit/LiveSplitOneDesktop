@@ -1,0 +1,229 @@
+//! File chooser continuations through the real windowless application.
+//!
+//! No chooser is shown: the fixture has no native windows, so starting one
+//! fails as it does when its window is gone, and answers are delivered to the
+//! continuation directly. A chooser that never answers stands in for an open
+//! one. Saving uses a session configuration that is never persisted.
+
+use crate::{
+    app::{
+        LiveSplitOne,
+        documents::tests::application,
+        file_choices::{FileChoiceInProgress, FileFollowUp, FilePurpose},
+        test_support::{dirty_splits, question, respond},
+    },
+    localization::{Label, SUPPORTED_LANGUAGES, resolve},
+    run_workflow::{WorkflowAnswer, WorkflowSave, WorkflowStep},
+    timer_command_sink::ResetRequestCompletion,
+    window_commands::{MainWindowWorkflow, WorkflowCompletion},
+    windows::{ImageSelectButtonHandle, LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, MainWindowFile},
+};
+use livesplit_core::{Lang, event, settings::ImageId};
+use livesplit_gui::{
+    Application, BackgroundExecutor, FontContext, IdleRuntime, QuitDecision, QuitReason,
+    QuitResponse, WindowKey, defer_quit,
+    file_chooser::{FileChoice, FileChooser, PendingFile},
+    graphics::text::FontMgr,
+};
+use std::{
+    assert_matches, fs,
+    pin::Pin,
+    task::{Context, Poll, Waker},
+};
+
+/// The save step of quitting with modified splits, as the workflow reaches it.
+#[track_caller]
+fn quit_save(app: &LiveSplitOne) -> WorkflowSave {
+    let state = app.main_window.as_ref().unwrap().main_window_dialog_state();
+    let WorkflowStep::CheckSplits(workflow) = MainWindowWorkflow::Exit.begin(None, state) else {
+        panic!("quitting without new best times checks the splits first");
+    };
+    let WorkflowStep::Question(question) = workflow.check_splits(state) else {
+        panic!("modified splits ask whether to save them");
+    };
+    let WorkflowStep::Save(save) = question.answer(WorkflowAnswer::Yes) else {
+        panic!("answering yes saves the splits");
+    };
+    save
+}
+
+/// Leave a chooser open for `owner` that never answers.
+#[track_caller]
+fn open_chooser(app: &mut LiveSplitOne, owner: WindowKey) -> IdleRuntime {
+    let (executor, runtime): (BackgroundExecutor, IdleRuntime) =
+        BackgroundExecutor::idle_for_tests().unwrap();
+    app.file_choice = Some(FileChoiceInProgress {
+        pending: PendingFile::unanswered_for_tests(&executor),
+        owner,
+        purpose: FilePurpose::Main(MainWindowFile::OpenSplits, FileFollowUp::Nothing),
+    });
+    app.sync_main_window_dialog_state();
+    runtime
+}
+
+#[test]
+fn a_save_that_cannot_show_its_chooser_reports_it_and_cancels_the_quit() {
+    let fonts = FontContext::new(FontMgr::new());
+
+    for &lang in SUPPORTED_LANGUAGES {
+        let mut app = application(lang);
+        dirty_splits(&app);
+        let QuitResponse::Deferred(pending) = app.on_quit_requested(QuitReason::Application) else {
+            panic!("unsaved splits defer quitting");
+        };
+
+        // The splits have no file yet, so saving them needs a chooser, which
+        // the windowless fixture cannot show.
+        respond(&mut app, &fonts, Label::Yes);
+        let dialog = question(&app);
+        assert_eq!(
+            app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
+            resolve(Label::FileChooserFailedTitle, lang)
+        );
+        assert_eq!(pending.decision(), Some(QuitDecision::Cancelled));
+        assert!(app.file_choice.is_none());
+        assert!(app.has_window(MAIN_WINDOW_KEY));
+    }
+}
+
+#[test]
+fn a_chosen_save_path_resumes_the_waiting_workflow() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("chosen.lss");
+    let mut app = application(Lang::English);
+    dirty_splits(&app);
+    let save = quit_save(&app);
+    let (pending, completion) = defer_quit();
+
+    app.finish_file_choice(
+        MAIN_WINDOW_KEY,
+        FilePurpose::Main(
+            MainWindowFile::SaveSplits,
+            FileFollowUp::Workflow {
+                save,
+                completion: WorkflowCompletion::Quit(completion),
+            },
+        ),
+        FileChoice::Selected(path.clone()),
+    );
+
+    assert!(
+        fs::read_to_string(&path)
+            .unwrap()
+            .contains("fixture.unsaved-game")
+    );
+    assert_eq!(pending.decision(), Some(QuitDecision::Allowed));
+    assert!(!app.has_window(MAIN_WINDOW_KEY));
+}
+
+#[test]
+fn a_cancelled_or_failed_save_chooser_stops_the_waiting_workflow() {
+    for (choice, reported) in [
+        (FileChoice::Cancelled, false),
+        (FileChoice::Failed("fixture.portal: 診断".to_owned()), true),
+    ] {
+        let mut app = application(Lang::English);
+        dirty_splits(&app);
+        let save = quit_save(&app);
+        let (pending, completion) = defer_quit();
+
+        app.finish_file_choice(
+            MAIN_WINDOW_KEY,
+            FilePurpose::Main(
+                MainWindowFile::SaveSplits,
+                FileFollowUp::Workflow {
+                    save,
+                    completion: WorkflowCompletion::Quit(completion),
+                },
+            ),
+            choice,
+        );
+
+        assert_eq!(pending.decision(), Some(QuitDecision::Cancelled));
+        assert!(app.has_window(MAIN_WINDOW_KEY));
+        assert_eq!(app.dialogs.len(), usize::from(reported));
+        assert!(
+            app.main_window
+                .as_ref()
+                .unwrap()
+                .main_window_dialog_state()
+                .splits_modified
+        );
+    }
+}
+
+#[test]
+fn an_open_chooser_suspends_hotkeys_and_refuses_resets_and_other_choosers() {
+    let mut app = application(Lang::English);
+    let _runtime = open_chooser(&mut app, MAIN_WINDOW_KEY);
+
+    assert!(app.has_auxiliary_windows());
+    assert!(app.hotkey_blocker.is_blocked());
+
+    let mut completion = ResetRequestCompletion::default();
+    app.begin_main_window_reset(None, completion.clone());
+    assert_matches!(
+        Pin::new(&mut completion).poll(&mut Context::from_waker(Waker::noop())),
+        Poll::Ready(Err(event::Error::Busy))
+    );
+
+    // Another request is ignored rather than replacing the open chooser.
+    app.begin_file_choice(
+        MAIN_WINDOW_KEY,
+        FileChooser::open("fixture.second"),
+        FilePurpose::Main(MainWindowFile::OpenLayout, FileFollowUp::Nothing),
+    );
+    assert!(matches!(
+        app.file_choice.as_ref().map(|choice| &choice.purpose),
+        Some(FilePurpose::Main(MainWindowFile::OpenSplits, _))
+    ));
+    assert!(app.dialogs.is_empty());
+
+    app.abandon_file_choice_of(LAYOUT_EDITOR_WINDOW_KEY);
+    assert!(app.file_choice.is_some());
+    app.abandon_file_choice_of(MAIN_WINDOW_KEY);
+    app.sync_main_window_dialog_state();
+    assert!(app.file_choice.is_none());
+    assert!(!app.hotkey_blocker.is_blocked());
+}
+
+#[test]
+fn closing_the_owner_closes_its_chooser() {
+    let mut app = application(Lang::English);
+    let _runtime = open_chooser(&mut app, MAIN_WINDOW_KEY);
+
+    app.close_window(MAIN_WINDOW_KEY);
+    assert!(app.file_choice.is_none());
+}
+
+#[test]
+fn chosen_images_are_selected_and_unreadable_ones_reported() {
+    let directory = tempfile::tempdir().unwrap();
+    let image = directory.path().join("background.png");
+    fs::write(&image, b"fixture.image").unwrap();
+
+    for &lang in SUPPORTED_LANGUAGES {
+        let mut app = application(lang);
+        let row = ImageSelectButtonHandle::new(ImageId::default());
+        app.finish_file_choice(
+            LAYOUT_EDITOR_WINDOW_KEY,
+            FilePurpose::Image(row.clone()),
+            FileChoice::Selected(image.clone()),
+        );
+        assert!(row.selected_image().is_some());
+        assert!(app.dialogs.is_empty());
+
+        let other = ImageSelectButtonHandle::new(ImageId::default());
+        app.finish_file_choice(
+            MAIN_WINDOW_KEY,
+            FilePurpose::Image(other.clone()),
+            FileChoice::Selected(directory.path().join("missing.png")),
+        );
+        assert!(other.selected_image().is_none());
+        let dialog = question(&app);
+        assert_eq!(
+            app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
+            resolve(Label::FailedToOpenImageTitle, lang)
+        );
+    }
+}

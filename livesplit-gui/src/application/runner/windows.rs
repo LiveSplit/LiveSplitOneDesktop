@@ -85,10 +85,16 @@ impl<A: Application> Runner<A> {
                 }
 
                 if existing.current_window_level.get() != definition.window_level {
-                    existing
-                        .window
-                        .native()
-                        .set_window_level(definition.window_level);
+                    // A native modal keeps its owner lowered and restores the
+                    // level recorded here when it closes, so a change it
+                    // would undo is only recorded meanwhile.
+                    if !self.native_modal.is_open() {
+                        existing
+                            .window
+                            .native()
+                            .set_window_level(definition.window_level);
+                    }
+
                     existing.current_window_level.set(definition.window_level);
                 }
 
@@ -153,7 +159,7 @@ impl<A: Application> Runner<A> {
             // Content learns of the window once its state exists, so the
             // modal host shares the level this state tracks.
             self.app
-                .on_window_opened(definition.key, state.modal_host())?;
+                .on_window_opened(definition.key, state.modal_host(self.native_modal.clone()))?;
             state.observe_editing(&self.native_application)?;
 
             if NativeApplication::supports_menu_bar() && state.window.native().has_focus() {
@@ -610,6 +616,23 @@ pub(crate) fn ends_at_modal_guard(event: &WindowEvent) -> bool {
     matches!(event, WindowEvent::OtherPointerButton { .. })
 }
 
+/// Input that a native modal withholds from every window: what the user
+/// does with a pointer or keyboard, and closing a window. Focus, modifier
+/// and pointer-leave notifications pass, so windows still know their state
+/// once the modal closed.
+pub(crate) fn withheld_during_native_modal(event: &WindowEvent) -> bool {
+    matches!(
+        event,
+        WindowEvent::CloseRequested
+            | WindowEvent::PointerMoved(_)
+            | WindowEvent::MouseInput { .. }
+            | WindowEvent::OtherPointerButton { .. }
+            | WindowEvent::MouseWheel { .. }
+            | WindowEvent::Keyboard(_)
+            | WindowEvent::Ime(_)
+    )
+}
+
 fn should_block_for_modal_dialog(event: &WindowEvent) -> bool {
     matches!(
         event,
@@ -659,5 +682,34 @@ mod tests {
         assert!(!should_block_for_modal_dialog(
             &WindowEvent::RedrawRequested
         ));
+    }
+
+    #[test]
+    fn a_native_modal_withholds_input_but_not_state_notifications() {
+        for event in [
+            WindowEvent::CloseRequested,
+            WindowEvent::PointerMoved(PhysicalPosition::new(1.0, 2.0)),
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Left,
+                position: PhysicalPosition::new(1.0, 2.0),
+            },
+            WindowEvent::OtherPointerButton {
+                state: ElementState::Released,
+            },
+        ] {
+            assert!(withheld_during_native_modal(&event));
+        }
+
+        // A window that missed these would still believe it was unfocused,
+        // hovered or had modifiers held once the chooser closed.
+        for event in [
+            WindowEvent::Focused(true),
+            WindowEvent::Focused(false),
+            WindowEvent::PointerLeft,
+            WindowEvent::RedrawRequested,
+        ] {
+            assert!(!withheld_during_native_modal(&event));
+        }
     }
 }

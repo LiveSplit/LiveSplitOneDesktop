@@ -4,7 +4,7 @@
 //! failure and early returns before opening error dialogs or publishing redraws.
 
 use crate::{
-    app::LiveSplitOne,
+    app::{LiveSplitOne, file_choices::FilePurpose},
     localization,
     window_commands::{MessageDialogKind, SplitsEditorWindowCommand},
     windows::SPLITS_EDITOR_WINDOW_KEY,
@@ -55,6 +55,11 @@ impl LiveSplitOne {
                 }
             }
             SplitsEditorWindowCommand::Cancel => self.close_window(SPLITS_EDITOR_WINDOW_KEY),
+            SplitsEditorWindowCommand::ChooseFile(chooser, file) => self.begin_file_choice(
+                SPLITS_EDITOR_WINDOW_KEY,
+                chooser,
+                FilePurpose::SplitsEditor(file),
+            ),
             SplitsEditorWindowCommand::ApplyAutoSplitterSelection { auto_splitter_path } => {
                 if let Some(path) = auto_splitter_path {
                     if let Some(editor) = &mut self.splits_editor {

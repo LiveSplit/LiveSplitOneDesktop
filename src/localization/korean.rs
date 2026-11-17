@@ -336,6 +336,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ChooseImage => "이미지 선택…",
         Label::ChangeImage => "이미지 변경…",
         Label::FailedToOpenImageTitle => "이미지 열기 실패",
+        Label::FileChooserFailedTitle => "파일 선택기 표시 실패",
         Label::ChooseBackgroundImageTitle => "배경 이미지 선택",
         Label::SplitTime => "스플릿 시간",
         Label::BestSegment => "최고 세그먼트",

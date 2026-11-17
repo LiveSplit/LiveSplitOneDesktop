@@ -6,7 +6,6 @@
 
 mod command;
 use crate::{
-    file_dialog,
     localization::{Label, resolve},
     window_commands::SplitsEditorWindowCommand,
     windows::{MessageDialogKind, TextPromptDialogConfig, TextPromptSubmit},
@@ -18,10 +17,10 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     PopupSourceId, PopupValue,
+    file_chooser::FileChooser,
     widgets::{PopupMenuEntry, PopupMenuHandle, Update},
 };
-use rfd::FileDialog;
-use std::{cell::RefCell, fs, path::PathBuf, rc::Rc};
+use std::{cell::RefCell, fs, path::Path, rc::Rc};
 
 #[derive(Clone, Copy)]
 pub enum ComparisonHeaderMenuAction {
@@ -251,42 +250,37 @@ impl ComparisonsEditor {
         Some((action, name))
     }
 
-    pub fn choose_comparison_import_run(
-        &self,
-        current_splits_path: Option<PathBuf>,
-        lang: Lang,
-    ) -> Result<Option<(Run, String)>, String> {
-        let Some(path) = file_dialog::with_initial_path(
-            FileDialog::new()
-                .set_title(resolve(Label::OpenSplitsTitle, lang))
-                .add_filter(resolve(Label::LiveSplitSplits, lang), &["lss"])
-                .add_filter(resolve(Label::AllFiles, lang), &["*"]),
-            current_splits_path.as_deref(),
-        )
-        .pick_file() else {
-            return Ok(None);
-        };
+    /// The chooser for splits to import a comparison from, starting at the
+    /// current splits.
+    pub fn import_chooser(current_splits_path: Option<&Path>, lang: Lang) -> FileChooser {
+        FileChooser::open(resolve(Label::OpenSplitsTitle, lang))
+            .filter(resolve(Label::LiveSplitSplits, lang), &["lss"])
+            .filter(resolve(Label::AllFiles, lang), &["*"])
+            .initial_path(current_splits_path)
+    }
 
-        let file = fs::read(&path).map_err(|error| error.to_string())?;
-        let parsed =
-            composite::parse(&file, Some(path.as_path())).map_err(|error| error.to_string())?;
+    /// The run to import from the chosen splits, and the comparison name it
+    /// suggests, or why it cannot be read.
+    pub fn read_import_run(path: &Path) -> Result<(Run, String), String> {
+        let file = fs::read(path).map_err(|error| error.to_string())?;
+        let parsed = composite::parse(&file, Some(path)).map_err(|error| error.to_string())?;
         let default_name = path
             .file_stem()
             .and_then(|stem| stem.to_str())
             .map_or_else(String::new, ToOwned::to_owned);
-        Ok(Some((parsed.run, default_name)))
+        Ok((parsed.run, default_name))
     }
 
     pub fn comparison_import_update(
         &self,
-        result: Result<Option<(Run, String)>, String>,
+        result: Result<(Run, String), String>,
         lang: Lang,
     ) -> Update<SplitsEditorWindowCommand> {
         // A failed read/parse and a successful import are exclusive outcomes.
         // Return either dialog directly, rather than leaving an error to compete
         // with another menu action through a window-owned handoff slot.
         match result {
-            Ok(Some((run, default_name))) => {
+            Ok((run, default_name)) => {
                 Update::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
                     config: comparison_name_prompt_config(
                         Label::ImportComparison,
@@ -298,7 +292,6 @@ impl ComparisonsEditor {
                     ),
                 })
             }
-            Ok(None) => Update::redraw(),
             Err(description) => Update::redraw_with(SplitsEditorWindowCommand::OpenMessageDialog {
                 title: resolve(Label::OpenSplitsFailedTitle, lang).to_owned(),
                 description,

@@ -5,7 +5,10 @@
 //! the final auxiliary-window/topmost state; requested windows remain singletons.
 
 use crate::{
-    app::LiveSplitOne,
+    app::{
+        LiveSplitOne,
+        file_choices::{FileFollowUp, FilePurpose},
+    },
     config::Config,
     window_commands::{AuxiliaryWindow, MainWindowCommand},
     windows::{
@@ -26,6 +29,11 @@ impl LiveSplitOne {
             },
             MainWindowCommand::BeginWorkflow(workflow) => self.begin_main_window_workflow(workflow),
             MainWindowCommand::OpenKnown(kind, path) => self.open_known_document(kind, path),
+            MainWindowCommand::ChooseFile(chooser, file) => self.begin_file_choice(
+                MAIN_WINDOW_KEY,
+                chooser,
+                FilePurpose::Main(file, FileFollowUp::Nothing),
+            ),
             MainWindowCommand::OpenMessageDialog {
                 title,
                 description,

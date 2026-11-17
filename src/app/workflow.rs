@@ -6,7 +6,10 @@
 //! dialogs, and consume each owned effect before advancing to the next step.
 
 use crate::{
-    app::LiveSplitOne,
+    app::{
+        LiveSplitOne,
+        file_choices::{FileFollowUp, FilePurpose},
+    },
     config::Config,
     document::{Kind, OpenRequest, Prepared},
     localization,
@@ -14,12 +17,12 @@ use crate::{
     timer_command_sink::ResetRequestCompletion,
     window_commands::{DialogContinuation, MainWindowWorkflowResponse, WorkflowCompletion},
     windows::{
-        DialogButtonConfig, DialogButtonLabel, MAIN_WINDOW_KEY, MainWindow, MainWindowAction,
-        MainWindowDialogState, MainWindowWorkflow, QuestionDialogConfig, finish_file_action,
+        DialogButtonConfig, DialogButtonLabel, FileStep, MAIN_WINDOW_KEY, MainWindow,
+        MainWindowAction, MainWindowDialogState, MainWindowWorkflow, QuestionDialogConfig,
     },
 };
 use livesplit_core::event;
-use livesplit_gui::{QuitCompletion, QuitDecision, QuitReason, WindowKey, widgets::Update};
+use livesplit_gui::{QuitCompletion, QuitDecision, QuitReason, WindowKey};
 use std::{path::PathBuf, vec::IntoIter};
 
 impl LiveSplitOne {
@@ -30,17 +33,20 @@ impl LiveSplitOne {
             .unwrap_or_default()
     }
 
+    /// Perform `action`, showing a chooser if it needs a path, with nothing
+    /// waiting for its answer. Returns whether it finished and succeeded now.
     pub fn perform_main_window_action(&mut self, action: MainWindowAction) -> bool {
-        let result = self
-            .main_window
-            .as_mut()
-            .map(|window| window.perform_main_window_action(action))
-            .unwrap_or(Ok(false));
+        let step = self.main_window_file_step(action);
         // End the content borrow before constructing a modal owned by that same
         // window. A failed save stops its workflow only after publishing its error.
-        finish_file_action(result, |command| {
-            self.global_redraw_requested |= self.apply_update(Update::redraw_with(command));
-        })
+        self.continue_main_window_file(step, FileFollowUp::Nothing)
+    }
+
+    fn main_window_file_step(&mut self, action: MainWindowAction) -> FileStep {
+        self.main_window
+            .as_mut()
+            .map(|window| window.perform_main_window_action(action))
+            .unwrap_or(FileStep::Finished(Ok(false)))
     }
 
     fn complete_reset_request(&self, completion: &WorkflowCompletion, result: event::Result) {
@@ -59,12 +65,15 @@ impl LiveSplitOne {
             .main_window
             .as_mut()
             .map(|window| window.perform_reset_action(reset.update_times(), save_splits))
-            .unwrap_or((Err(event::Error::Unsupported), Ok(false)));
+            .unwrap_or((
+                Err(event::Error::Unsupported),
+                FileStep::Finished(Ok(false)),
+            ));
         // Saving follows the timer mutation. Report persistence errors now, but
         // keep the actual reset event as the queued caller's completion result.
-        finish_file_action(saved, |command| {
-            self.global_redraw_requested |= self.apply_update(Update::redraw_with(command));
-        });
+        // Splits that need a path are saved once the user chose one; the reset
+        // does not wait for that.
+        self.continue_main_window_file(saved, FileFollowUp::Nothing);
         self.complete_reset_request(completion, result);
         result.is_ok()
     }
@@ -178,7 +187,9 @@ impl LiveSplitOne {
         // A second reset cannot safely bypass an outstanding decision about
         // this run's best times or saves. Other dialogs are unrelated, and
         // game-time/variable updates continue even while this question is open.
-        if !self.workflow_dialogs.is_empty() {
+        // An open file chooser may be such a save, and a reset that saves on
+        // its own could need a second chooser.
+        if !self.workflow_dialogs.is_empty() || self.file_choice.is_some() {
             completion.complete(Err(event::Error::Busy));
             return;
         }
@@ -212,11 +223,28 @@ impl LiveSplitOne {
                     // Saving the current splits must precede the workflow's
                     // reset. Only the later reset step may mutate the timer,
                     // after every required save confirmation has finished.
-                    let succeeded = !save.requested()
-                        || self.perform_main_window_action(match save.target() {
+                    let succeeded = !save.requested() || {
+                        let step = self.main_window_file_step(match save.target() {
                             SaveTarget::Splits => MainWindowAction::SaveSplits,
                             SaveTarget::Layout => MainWindowAction::SaveLayout,
                         });
+
+                        // A save that needs a path suspends the workflow until
+                        // the chooser answered, which resumes it from here.
+                        if let FileStep::Choose(chooser, file) = step {
+                            self.begin_file_choice(
+                                MAIN_WINDOW_KEY,
+                                chooser,
+                                FilePurpose::Main(
+                                    file,
+                                    FileFollowUp::Workflow { save, completion },
+                                ),
+                            );
+                            return;
+                        }
+
+                        self.continue_main_window_file(step, FileFollowUp::Nothing)
+                    };
                     let Some(next) = save.complete(succeeded) else {
                         return;
                     };

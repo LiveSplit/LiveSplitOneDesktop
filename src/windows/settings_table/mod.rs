@@ -42,7 +42,8 @@ use crate::{
 };
 use dropdown_selection_visibility::DropdownSelectionVisibility;
 use hotkey_button::{HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget};
-use image_select_button::{ImageSelectButtonHandle, ImageSelectButtonWidget};
+use image_select_button::ImageSelectButtonWidget;
+pub use image_select_button::{ImageSelectButtonHandle, background_image_chooser};
 use livesplit_core::{
     Lang, TimingMethod,
     component::{
@@ -93,14 +94,19 @@ pub use text::{SettingTextChrome, TextSettingKind};
 #[derive(Clone)]
 pub struct SettingsPanelMessages<Message> {
     apply: Message,
-    image_error: Rc<dyn Fn(String) -> Message>,
+    /// Asks the embedding window for a chooser whose image the row of this
+    /// handle shows. The application selects it there once it was chosen.
+    choose_image: Rc<dyn Fn(ImageSelectButtonHandle) -> Message>,
 }
 
 impl<Message> SettingsPanelMessages<Message> {
-    pub fn new(apply: Message, image_error: impl Fn(String) -> Message + 'static) -> Self {
+    pub fn new(
+        apply: Message,
+        choose_image: impl Fn(ImageSelectButtonHandle) -> Message + 'static,
+    ) -> Self {
         Self {
             apply,
-            image_error: Rc::new(image_error),
+            choose_image: Rc::new(choose_image),
         }
     }
 }

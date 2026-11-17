@@ -9,6 +9,7 @@
 //! named `backend` here, so the rest of the crate never names it directly.
 
 pub mod application;
+pub(crate) mod file_chooser;
 pub(crate) mod input;
 #[cfg(target_os = "linux")]
 pub(crate) mod linux;

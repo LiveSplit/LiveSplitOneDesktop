@@ -75,6 +75,8 @@ impl Application for LiveSplitOne {
     }
 
     fn on_background_work(&mut self) {
+        self.take_file_choice_answer();
+
         if let Some(editor) = &mut self.splits_editor {
             let update = editor.take_speedrun_com_result();
             self.global_redraw_requested |= self.apply_update(update);
@@ -211,15 +213,9 @@ impl Application for LiveSplitOne {
     }
 
     fn on_window_opened(&mut self, key: WindowKey, modal_host: NativeModalHost) -> GuiResult<()> {
-        // The timer's file dialogs run through its host, which lowers an
-        // always-on-top timer while they are open. Auxiliary windows are
-        // never on top themselves, so their dialogs need no host.
-        if key == MAIN_WINDOW_KEY
-            && let Some(main) = &mut self.main_window
-        {
-            main.set_modal_host(modal_host);
-        }
-
+        // Any window may ask for a file chooser, which belongs to the window
+        // that asked; the host also lowers an always-on-top timer meanwhile.
+        self.modal_hosts.insert(key, modal_host);
         Ok(())
     }
 

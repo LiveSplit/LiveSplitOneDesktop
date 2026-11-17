@@ -6,10 +6,10 @@
 
 use crate::{
     localization::{Label, LiveLanguage, SUPPORTED_LANGUAGES, resolve},
-    window_commands::{LayoutEditorWindowCommand, MessageDialogKind},
-    windows::{WindowContent, WindowWidget, layout_editor_window::*},
+    window_commands::LayoutEditorWindowCommand,
+    windows::{ImageSelectButtonHandle, WindowContent, WindowWidget, layout_editor_window::*},
 };
-use livesplit_core::{Lang, Layout, LayoutEditor, Run, Segment, Timer};
+use livesplit_core::{Lang, Layout, LayoutEditor, Run, Segment, Timer, settings::ImageId};
 use livesplit_gui::{
     PopupCommandQueue, WindowPresentation,
     accesskit::{Action, ActionRequest, Role, TreeId},
@@ -278,7 +278,7 @@ fn command_payloads_and_component_selection_survive_language_refresh() {
 }
 
 #[test]
-fn image_error_survives_selection_rebuilding_and_does_not_replace_the_next_action() {
+fn image_chooser_request_survives_selection_rebuilding_and_does_not_replace_the_next_action() {
     let fonts = FontContext::new(FontMgr::new());
 
     for &lang in SUPPORTED_LANGUAGES {
@@ -286,14 +286,13 @@ fn image_error_survives_selection_rebuilding_and_does_not_replace_the_next_actio
         let mut editor = window(&language, &fonts);
         editor.component_list.set_selected(Some(1));
         editor.settings_tab.set_selected(1);
+        let row = ImageSelectButtonHandle::new(ImageId::default());
         let update = editor.handle_action(LayoutEditorAction::new(
-            LayoutEditorCommand::ImageError("fixture.image: 診断".into()),
+            LayoutEditorCommand::ChooseImage(row.clone()),
             language.reader(),
         ));
-        assert!(update.needs_redraw);
         assert!(matches!(update.message,
-            Some(LayoutEditorWindowCommand::OpenMessageDialog { title, description, kind: MessageDialogKind::Error })
-            if title == resolve(Label::FailedToOpenImageTitle, lang) && description == "fixture.image: 診断"));
+            Some(LayoutEditorWindowCommand::ChooseImage(requested)) if requested == row));
         assert_eq!(editor.editor_state().selected_component, 1);
         assert!(editor.active_settings_tab == SettingsTab::Component);
         let update = editor.handle_action(LayoutEditorAction::new(

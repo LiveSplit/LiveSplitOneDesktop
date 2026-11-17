@@ -17,8 +17,8 @@ use crate::{
     windows::{
         MessageDialogKind, SETTINGS_WINDOW_KEY, WindowContent, WindowWidget, main_window_icon,
         settings_table::{
-            SettingBinding, SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext,
-            build_settings_panel,
+            ImageSelectButtonHandle, SettingBinding, SettingsPanelAppearance,
+            SettingsPanelMessages, SettingsUiContext, build_settings_panel,
         },
     },
 };
@@ -235,7 +235,7 @@ impl SettingsWindow {
             &description,
             SettingsPanelMessages::new(
                 SettingsWindowAction::ApplySettingsControls(lang),
-                move |description| SettingsWindowAction::ImageError { lang, description },
+                move |handle| SettingsWindowAction::ChooseImage { lang, handle },
             ),
             self.hotkey_display_resolver.clone(),
             lang,
@@ -327,11 +327,12 @@ impl SettingsWindow {
         }
     }
 
-    fn apply_control_updates(
-        &mut self,
-        needs_redraw: bool,
-        image_error: Option<String>,
-    ) -> Update<SettingsWindowCommand> {
+    /// Apply the settings rows' values, as after an image was selected in one.
+    pub fn apply_settings_controls(&mut self) -> Update<SettingsWindowCommand> {
+        self.apply_control_updates(false)
+    }
+
+    fn apply_control_updates(&mut self, needs_redraw: bool) -> Update<SettingsWindowCommand> {
         let language_changed = self.sync_language_preview();
         let preview_theme = self.sync_theme_preview();
         let changed = self.sync_settings_from_controls().unwrap_or(true);
@@ -343,17 +344,7 @@ impl SettingsWindow {
             },
         );
 
-        // An owned chooser error takes this event's message slot ahead of a
-        // preference preview, preserving the existing error-first policy.
-        // Resolve its title after language synchronization and retain its payload
-        // across a control-tree rebuild; no binding can hide or replay it.
-        let message = image_error
-            .map(|description| SettingsWindowCommand::OpenMessageDialog {
-                title: resolve(Label::FailedToOpenImageTitle, self.effective_language()).to_owned(),
-                description,
-                kind: MessageDialogKind::Error,
-            })
-            .or(preview_preferences);
+        let message = preview_preferences;
 
         let integration_changed = self.the_run.sync_visibility(self.effective_language());
         let redraw = needs_redraw || changed || language_changed || integration_changed;
@@ -384,8 +375,8 @@ impl SettingsWindow {
             SettingsWindowAction::RequestHotkeyAccess(_) => {
                 Update::redraw_with(SettingsWindowCommand::RequestHotkeyAccess)
             }
-            SettingsWindowAction::ImageError { description, .. } => {
-                self.apply_control_updates(true, Some(description))
+            SettingsWindowAction::ChooseImage { handle, .. } => {
+                Update::with_message(SettingsWindowCommand::ChooseImage(handle))
             }
             SettingsWindowAction::OpenTheRunSetup(_) => {
                 match browser::open("https://therun.gg/livesplit") {
@@ -577,7 +568,7 @@ impl WindowWidget for SettingsWindow {
         }
 
         if event_can_change_controls {
-            self.apply_control_updates(update.needs_redraw, None)
+            self.apply_control_updates(update.needs_redraw)
         } else {
             Update {
                 needs_redraw: update.needs_redraw,
@@ -598,14 +589,17 @@ impl WindowWidget for SettingsWindow {
             return self.handle_action(action);
         }
 
-        self.apply_control_updates(update.needs_redraw, None)
+        self.apply_control_updates(update.needs_redraw)
     }
 }
 
 #[derive(Clone)]
 enum SettingsWindowAction {
     RequestHotkeyAccess(Lang),
-    ImageError { lang: Lang, description: String },
+    ChooseImage {
+        lang: Lang,
+        handle: ImageSelectButtonHandle,
+    },
     OpenTheRunSetup(Lang),
     ApplySettingsControls(Lang),
     ConfirmClose(Lang),
@@ -620,7 +614,7 @@ impl ButtonData for SettingsWindowAction {
     fn label(&self) -> &str {
         match self {
             Self::RequestHotkeyAccess(lang) => resolve(Label::EnableGlobalHotkeys, *lang),
-            Self::ImageError { lang, .. } => resolve(Label::FailedToOpenImageTitle, *lang),
+            Self::ChooseImage { lang, .. } => resolve(Label::ChooseImage, *lang),
             Self::OpenTheRunSetup(lang) => resolve(Label::TheRunGgSetup, *lang),
             Self::ApplySettingsControls(lang) => resolve(Label::ApplySettingsControls, *lang),
             Self::ConfirmClose(lang) => resolve(Label::Ok, *lang),

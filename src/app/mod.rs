@@ -39,6 +39,7 @@ mod cleaning;
 mod commands;
 mod dialogs;
 mod documents;
+mod file_choices;
 mod menu_bar;
 mod preferences;
 mod quit;
@@ -126,6 +127,10 @@ struct LiveSplitOne {
     settings_window: Option<SettingsWindow>,
     about_window: Option<AboutWindow>,
     dialogs: HashMap<WindowKey, Box<dyn window_dispatch::RoutedWindow>>,
+    // Every open window's host for native modals, such as file choosers.
+    modal_hosts: HashMap<WindowKey, livesplit_gui::NativeModalHost>,
+    // The file chooser that is open, if any, and what its answer continues.
+    file_choice: Option<file_choices::FileChoiceInProgress>,
     // Only run-changing workflow questions conflict with another reset request.
     // Editor dialogs and layout-only workflows do not gate auto splitters.
     workflow_dialogs: HashSet<WindowKey>,
@@ -192,6 +197,8 @@ impl LiveSplitOne {
             settings_window: None,
             about_window: None,
             dialogs: HashMap::new(),
+            modal_hosts: HashMap::new(),
+            file_choice: None,
             workflow_dialogs: HashSet::new(),
             pending_quit: None,
             pending_documents: VecDeque::new(),

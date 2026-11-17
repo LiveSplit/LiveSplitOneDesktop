@@ -11,11 +11,13 @@
 //! (level, buttons, theme, icon) when they create or update a native window.
 
 use crate::{
-    GuiResult,
+    BackgroundExecutor, GuiResult,
+    file_chooser::{FileChooser, ModalGuard, ModalState, PendingFile},
     graphics::text::TextAntialiasing,
     input::CursorIcon,
     platform::{
         backend::{NativeWindow, WeakNativeWindow},
+        file_chooser,
         window::window_surface_screen_position,
         windowing::NativeWindowOps,
     },
@@ -104,72 +106,53 @@ impl Window {
     }
 }
 
-/// Runs native modals, such as file choosers, for a window, and can be kept
+/// Shows native modals, such as file choosers, for a window, and can be kept
 /// by content between events.
 ///
-/// Native modals block the UI thread until they close, so a window definition
-/// changed before one opens is not applied until after it closed. A window
-/// that is always on top would cover the dialog and every other application
-/// meanwhile; the host lowers it for the duration instead. It holds no strong
-/// reference: once the runner removed the window, modals run without it.
+/// It holds no strong reference: once the runner removed the window, modals
+/// open without an owner.
 #[derive(Clone)]
 pub struct NativeModalHost {
     window: WeakNativeWindow,
-    /// The level the runner last applied, which the modal restores.
+    /// The level the runner last applied, which a modal restores.
     level: Rc<Cell<WindowLevel>>,
+    modal: ModalState,
 }
 
 impl NativeModalHost {
-    pub(crate) fn new(window: &NativeWindow, level: Rc<Cell<WindowLevel>>) -> Self {
+    pub(crate) fn new(
+        window: &NativeWindow,
+        level: Rc<Cell<WindowLevel>>,
+        modal: ModalState,
+    ) -> Self {
         Self {
             window: window.downgrade(),
             level,
+            modal,
         }
     }
 
-    /// Run `show`, a blocking native modal, for this window. An always-on-top
-    /// window is a normal window until `show` returns, so it covers neither
-    /// the modal nor other applications the user may switch to.
-    pub fn run<T>(&self, show: impl FnOnce() -> T) -> T {
-        let window = self.window.upgrade();
-
-        lowered_while(
-            self.level.get(),
-            |level| {
-                if let Some(window) = &window {
+    /// Show a file chooser for this window. Its answer arrives through
+    /// `executor`'s wake; drain it in `Application::on_background_work`.
+    ///
+    /// Until the returned handle is dropped, no window of the application
+    /// receives input, and an always-on-top window is a normal one, so it
+    /// covers neither the chooser nor other applications the user may switch
+    /// to. Show one chooser at a time.
+    pub fn choose_file(&self, chooser: FileChooser, executor: &BackgroundExecutor) -> PendingFile {
+        let owner = self.window.clone();
+        let modal = ModalGuard::open(
+            self.modal.clone(),
+            self.level.clone(),
+            Box::new(move |level| {
+                if let Some(window) = owner.upgrade() {
                     window.set_window_level(level);
                 }
-            },
-            show,
-        )
+            }),
+        );
+        let task = file_chooser::show(chooser, self.window.upgrade().as_ref(), executor);
+        PendingFile::new(task, modal)
     }
-}
-
-/// Run `show` with a window at `level` lowered to normal if it is always on
-/// top, setting levels through `set`, and restore it afterwards, also when
-/// `show` unwinds.
-fn lowered_while<T>(
-    level: WindowLevel,
-    mut set: impl FnMut(WindowLevel),
-    show: impl FnOnce() -> T,
-) -> T {
-    struct Restore<F: FnMut(WindowLevel)>(Option<F>, WindowLevel);
-
-    impl<F: FnMut(WindowLevel)> Drop for Restore<F> {
-        fn drop(&mut self) {
-            if let Some(set) = &mut self.0 {
-                set(self.1);
-            }
-        }
-    }
-
-    if level != WindowLevel::AlwaysOnTop {
-        return show();
-    }
-
-    set(WindowLevel::Normal);
-    let _restore = Restore(Some(set), level);
-    show()
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -468,48 +451,5 @@ mod tests {
         assert!(WindowIcon::from_rgba(vec![0; 2 * 3 * 4], 2, 3).is_ok());
         assert!(WindowIcon::from_rgba(vec![0; 2 * 3 * 4 - 1], 2, 3).is_err());
         assert!(WindowIcon::from_rgba(vec![0; 4], u32::MAX, u32::MAX).is_err());
-    }
-
-    #[test]
-    fn a_native_modal_lowers_an_always_on_top_window_until_it_closes() {
-        let levels = std::cell::RefCell::new(Vec::new());
-        let result = lowered_while(
-            WindowLevel::AlwaysOnTop,
-            |level| levels.borrow_mut().push(level),
-            || {
-                // The modal runs with the window already lowered.
-                assert_eq!(*levels.borrow(), [WindowLevel::Normal]);
-                42
-            },
-        );
-        assert_eq!(result, 42);
-        assert_eq!(
-            *levels.borrow(),
-            [WindowLevel::Normal, WindowLevel::AlwaysOnTop]
-        );
-    }
-
-    #[test]
-    fn a_native_modal_leaves_a_normal_window_alone() {
-        let mut set = Vec::new();
-        lowered_while(WindowLevel::Normal, |level| set.push(level), || ());
-        assert!(set.is_empty());
-    }
-
-    #[test]
-    fn a_native_modal_that_unwinds_still_restores_the_level() {
-        let levels = std::cell::RefCell::new(Vec::new());
-        let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            lowered_while(
-                WindowLevel::AlwaysOnTop,
-                |level| levels.borrow_mut().push(level),
-                || panic!("fixture.modal"),
-            )
-        }));
-        assert!(unwound.is_err());
-        assert_eq!(
-            *levels.borrow(),
-            [WindowLevel::Normal, WindowLevel::AlwaysOnTop]
-        );
     }
 }

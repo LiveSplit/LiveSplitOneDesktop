@@ -67,8 +67,10 @@ impl LiveSplitOne {
     }
 
     /// Logical auxiliary lifetimes, independent of native focus or hook state.
+    /// An open file chooser counts as one: it is modal to the whole application.
     pub fn has_auxiliary_windows(&self) -> bool {
-        self.splits_editor.is_some()
+        self.file_choice.is_some()
+            || self.splits_editor.is_some()
             || self.layout_editor.is_some()
             || self.settings_window.is_some()
             || self.about_window.is_some()
@@ -143,6 +145,9 @@ impl LiveSplitOne {
     // topmost while the owner and its remaining children are still closing.
     fn remove_window_tree(&mut self, key: WindowKey, apply_layout: bool) {
         self.workflow_dialogs.remove(&key);
+        self.modal_hosts.remove(&key);
+        // A chooser's answer would continue work of a window that is gone.
+        self.abandon_file_choice_of(key);
         let direct_owner = self.window_owner.get(&key).copied();
         let owned_windows = self.owned_windows.remove(&key).unwrap_or_default();
 

@@ -1,12 +1,13 @@
-//! Owns existing splits/layout new, open and save operations and their dialogs.
-//! Prompt sequencing remains with application workflows, while geometry and module
-//! activation live in sibling implementations. Calls run on the UI thread; preserve
-//! lock scopes, live-settings capture, saved flags and resize publication order.
+//! Owns existing splits/layout new, open and save operations and the file
+//! choosers they need. Showing a chooser, and continuing once it answered,
+//! belong to the application, as do prompt sequencing and workflows; geometry
+//! and module activation live in sibling implementations. Calls run on the UI
+//! thread; preserve lock scopes, live-settings capture, saved flags and resize
+//! publication order.
 
 use crate::{
     config::Config,
     document::{self, Prepared},
-    file_dialog,
     localization::Label,
     windows::main_window::{
         MainWindow,
@@ -14,8 +15,33 @@ use crate::{
     },
 };
 use livesplit_core::Layout;
-use rfd::FileDialog;
+use livesplit_gui::file_chooser::FileChooser;
 use std::path::{Path, PathBuf};
+
+/// A main window file operation that continues with a path the user chooses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MainWindowFile {
+    OpenSplits,
+    OpenLayout,
+    /// Save the splits to the chosen path, which they are then saved to.
+    SaveSplits,
+    /// Save the layout to the chosen path, which it is then saved to.
+    SaveLayout,
+}
+
+/// How far a file operation got without asking the user for a path.
+pub enum FileStep {
+    Finished(FileActionResult),
+    /// The operation continues with [`MainWindow::finish_file`] once the user
+    /// chose a path in this chooser.
+    Choose(FileChooser, MainWindowFile),
+}
+
+impl FileStep {
+    pub fn choose(window: &MainWindow, file: MainWindowFile) -> Self {
+        Self::Choose(window.file_chooser(file), file)
+    }
+}
 
 impl MainWindow {
     pub fn new_splits(&mut self) {
@@ -57,23 +83,46 @@ impl MainWindow {
         self.pending_programmatic_resize = Some(window_size);
     }
 
-    pub fn open_splits(&mut self) -> FileActionResult {
-        let current_splits_path = self.config.read(Config::current_splits_path);
-        let path = self.with_native_file_dialog(|| {
-            file_dialog::with_initial_path(
-                FileDialog::new()
-                    .set_title(self.resolve(Label::OpenSplitsTitle))
-                    .add_filter(self.resolve(Label::LiveSplitSplits), &["lss"])
-                    .add_filter(self.resolve(Label::AllFiles), &["*"]),
-                current_splits_path.as_deref(),
-            )
-            .pick_file()
-        });
-        let Some(path) = path else {
-            return Ok(false);
+    /// The chooser for `file`, starting at the current document, whose name
+    /// a save suggests.
+    pub fn file_chooser(&self, file: MainWindowFile) -> FileChooser {
+        let (chooser, current) = match file {
+            MainWindowFile::OpenSplits => (
+                FileChooser::open(self.resolve(Label::OpenSplitsTitle))
+                    .filter(self.resolve(Label::LiveSplitSplits), &["lss"]),
+                self.config.read(Config::current_splits_path),
+            ),
+            MainWindowFile::OpenLayout => (
+                FileChooser::open(self.resolve(Label::OpenLayoutTitle))
+                    .filter(self.resolve(Label::LiveSplitLayouts), &["lsl", "ls1l"]),
+                self.config.read(Config::current_layout_path),
+            ),
+            MainWindowFile::SaveSplits => (
+                FileChooser::save(self.resolve(Label::SaveSplitsTitle))
+                    .filter(self.resolve(Label::LiveSplitSplits), &["lss"]),
+                self.config.read(Config::current_splits_path),
+            ),
+            // Layouts are only written in the LiveSplit One format.
+            MainWindowFile::SaveLayout => (
+                FileChooser::save(self.resolve(Label::SaveLayoutTitle))
+                    .filter(self.resolve(Label::LiveSplitOneLayouts), &["ls1l"]),
+                self.config.read(Config::current_layout_path),
+            ),
         };
 
-        self.load_splits(path)
+        chooser
+            .filter(self.resolve(Label::AllFiles), &["*"])
+            .initial_path(current.as_deref())
+    }
+
+    /// Continue `file` with the path the user chose.
+    pub fn finish_file(&mut self, file: MainWindowFile, path: PathBuf) -> FileActionResult {
+        match file {
+            MainWindowFile::OpenSplits => self.load_splits(path),
+            MainWindowFile::OpenLayout => self.load_layout(&path),
+            MainWindowFile::SaveSplits => self.save_splits_to(path),
+            MainWindowFile::SaveLayout => self.save_layout_to(path),
+        }
     }
 
     pub fn load_splits(&mut self, path: PathBuf) -> FileActionResult {
@@ -155,25 +204,6 @@ impl MainWindow {
         }
     }
 
-    pub fn open_layout(&mut self) -> FileActionResult {
-        let current_layout_path = self.config.read(Config::current_layout_path);
-        let path = self.with_native_file_dialog(|| {
-            file_dialog::with_initial_path(
-                FileDialog::new()
-                    .set_title(self.resolve(Label::OpenLayoutTitle))
-                    .add_filter(self.resolve(Label::LiveSplitLayouts), &["lsl", "ls1l"])
-                    .add_filter(self.resolve(Label::AllFiles), &["*"]),
-                current_layout_path.as_deref(),
-            )
-            .pick_file()
-        });
-        let Some(path) = path else {
-            return Ok(false);
-        };
-
-        self.load_layout(&path)
-    }
-
     pub fn load_layout(&mut self, path: &Path) -> FileActionResult {
         let result = {
             let mut timer = self
@@ -207,9 +237,11 @@ impl MainWindow {
         }
     }
 
-    pub fn save_splits(&mut self) -> FileActionResult {
+    /// Save the splits where they came from, or ask where if their format
+    /// cannot be written back.
+    pub fn save_splits(&mut self) -> FileStep {
         if !self.config.read(Config::can_directly_save_splits) {
-            return self.save_splits_as();
+            return FileStep::choose(self, MainWindowFile::SaveSplits);
         }
 
         self.sync_live_auto_splitter_settings_into_timer();
@@ -222,31 +254,16 @@ impl MainWindow {
             self.config.update(|config| config.save_splits(&mut timer))
         };
 
-        match result {
+        FileStep::Finished(match result {
             Ok(()) => Ok(true),
             Err(error) => Err(FileActionError::new(
                 self.resolve(Label::SaveSplitsFailedTitle),
                 error,
             )),
-        }
+        })
     }
 
-    pub fn save_splits_as(&mut self) -> FileActionResult {
-        let current_splits_path = self.config.read(Config::current_splits_path);
-        let path = self.with_native_file_dialog(|| {
-            file_dialog::with_initial_path(
-                FileDialog::new()
-                    .set_title(self.resolve(Label::SaveSplitsTitle))
-                    .add_filter(self.resolve(Label::LiveSplitSplits), &["lss"])
-                    .add_filter(self.resolve(Label::AllFiles), &["*"]),
-                current_splits_path.as_deref(),
-            )
-            .save_file()
-        });
-        let Some(path) = path else {
-            return Ok(false);
-        };
-
+    fn save_splits_to(&mut self, path: PathBuf) -> FileActionResult {
         self.sync_live_auto_splitter_settings_into_timer();
 
         let result = {
@@ -267,9 +284,11 @@ impl MainWindow {
         }
     }
 
-    pub fn save_layout(&mut self) -> FileActionResult {
+    /// Save the layout where it came from, or ask where if its format cannot
+    /// be written back.
+    pub fn save_layout(&mut self) -> FileStep {
         if !self.config.read(Config::can_directly_save_layout) {
-            return self.save_layout_as();
+            return FileStep::choose(self, MainWindowFile::SaveLayout);
         }
 
         let result = self.config.update(|config| {
@@ -279,7 +298,7 @@ impl MainWindow {
             )
         });
 
-        match result {
+        FileStep::Finished(match result {
             Ok(()) => {
                 self.shared_layout.mark_as_saved();
                 Ok(true)
@@ -288,25 +307,10 @@ impl MainWindow {
                 self.resolve(Label::SaveLayoutFailedTitle),
                 error,
             )),
-        }
+        })
     }
 
-    pub fn save_layout_as(&mut self) -> FileActionResult {
-        let current_layout_path = self.config.read(Config::current_layout_path);
-        let path = self.with_native_file_dialog(|| {
-            file_dialog::with_initial_path(
-                FileDialog::new()
-                    .set_title(self.resolve(Label::SaveLayoutTitle))
-                    .add_filter(self.resolve(Label::LiveSplitOneLayouts), &["ls1l"])
-                    .add_filter(self.resolve(Label::AllFiles), &["*"]),
-                current_layout_path.as_deref(),
-            )
-            .save_file()
-        });
-        let Some(path) = path else {
-            return Ok(false);
-        };
-
+    fn save_layout_to(&mut self, path: PathBuf) -> FileActionResult {
         let settings = self.shared_layout.settings();
 
         let result = {

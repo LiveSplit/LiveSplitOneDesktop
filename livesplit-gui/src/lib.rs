@@ -18,6 +18,7 @@ pub use click::ClickSettings;
 pub mod diagnostics;
 pub mod drawing;
 mod error;
+pub mod file_chooser;
 pub use error::GuiResult;
 mod frame;
 pub use frame::FrameRequest;

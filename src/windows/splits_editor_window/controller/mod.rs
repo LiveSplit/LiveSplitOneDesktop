@@ -20,7 +20,7 @@ use crate::{
             auto_splitter::{AutoSplitterCommand, AutoSplitterSettingBinding},
             comparisons::{
                 CleaningMenuAction, ComparisonHeaderMenuAction, ComparisonsCommand,
-                ComparisonsMenuAction, comparison_name_prompt_config,
+                ComparisonsEditor, ComparisonsMenuAction, comparison_name_prompt_config,
             },
             layout::{SPLITS_EDITOR_MIN_HEIGHT, SPLITS_EDITOR_MIN_WIDTH},
             metadata::GameIconMenuAction,
@@ -45,6 +45,8 @@ use livesplit_gui::{
     widgets::{Event, RenderState, Update, Widget},
 };
 
+use std::path::PathBuf;
+
 // This module owns the imperative controller side of the splits editor:
 // commands, popup/menu handling, dialog bridging, and event dispatch. That is
 // distinct from the synchronization rules in `sync.rs`, so separating the two
@@ -55,6 +57,17 @@ use livesplit_gui::{
 enum IconTarget {
     Game,
     Row(EditorRowTarget),
+}
+
+/// What a file the user chooses for the splits editor is for.
+#[derive(Clone)]
+pub enum SplitsEditorFile {
+    GameIcon,
+    SegmentIcon(EditorRowTarget),
+    ImportComparison,
+    AutoSplitter,
+    /// The auto splitter's file setting with this key.
+    AutoSplitterSetting(String),
 }
 
 impl SplitsEditorWindow {
@@ -106,13 +119,13 @@ impl SplitsEditorWindow {
                     })
                 }
                 ComparisonsMenuAction::Import => {
-                    let result = self.comparisons.choose_comparison_import_run(
-                        self.config.read(Config::current_splits_path),
-                        self.language.get(),
-                    );
-
-                    self.comparisons
-                        .comparison_import_update(result, self.language.get())
+                    Update::with_message(SplitsEditorWindowCommand::ChooseFile(
+                        ComparisonsEditor::import_chooser(
+                            self.config.read(Config::current_splits_path).as_deref(),
+                            self.language.get(),
+                        ),
+                        SplitsEditorFile::ImportComparison,
+                    ))
                 }
                 ComparisonsMenuAction::GenerateGoal => {
                     Update::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
@@ -200,38 +213,73 @@ impl SplitsEditorWindow {
         None
     }
 
-    fn choose_game_icon(&mut self) -> Update<SplitsEditorWindowCommand> {
-        let selection = file_dialog::choose_image_bytes(
-            self.resolve(Label::ChooseGameIconTitle),
-            self.language.get(),
-        );
-
-        self.apply_icon_selection(IconTarget::Game, selection)
+    fn choose_game_icon(&self) -> Update<SplitsEditorWindowCommand> {
+        self.choose_file(Label::ChooseGameIconTitle, SplitsEditorFile::GameIcon)
     }
 
-    fn choose_segment_icon(
-        &mut self,
-        target: EditorRowTarget,
-    ) -> Update<SplitsEditorWindowCommand> {
-        let selection = file_dialog::choose_image_bytes(
-            self.resolve(Label::ChooseSegmentIconTitle),
-            self.language.get(),
-        );
+    fn choose_segment_icon(&self, target: EditorRowTarget) -> Update<SplitsEditorWindowCommand> {
+        self.choose_file(
+            Label::ChooseSegmentIconTitle,
+            SplitsEditorFile::SegmentIcon(target),
+        )
+    }
 
-        self.apply_icon_selection(IconTarget::Row(target), selection)
+    fn choose_file(
+        &self,
+        title: Label,
+        file: SplitsEditorFile,
+    ) -> Update<SplitsEditorWindowCommand> {
+        Update::with_message(SplitsEditorWindowCommand::ChooseFile(
+            file_dialog::image_chooser(self.resolve(title), self.language.get()),
+            file,
+        ))
+    }
+
+    /// Continue `file` with the path the user chose.
+    pub fn finish_file_choice(
+        &mut self,
+        file: SplitsEditorFile,
+        path: PathBuf,
+    ) -> Update<SplitsEditorWindowCommand> {
+        match file {
+            SplitsEditorFile::GameIcon => {
+                self.apply_icon_selection(IconTarget::Game, file_dialog::read_image(&path))
+            }
+            SplitsEditorFile::SegmentIcon(target) => {
+                self.apply_icon_selection(IconTarget::Row(target), file_dialog::read_image(&path))
+            }
+            SplitsEditorFile::ImportComparison => self.comparisons.comparison_import_update(
+                ComparisonsEditor::read_import_run(&path),
+                self.language.get(),
+            ),
+            SplitsEditorFile::AutoSplitter => {
+                self.auto_splitter_edit().select_auto_splitter(&path);
+                self.auto_splitter_selection_update(true)
+            }
+            SplitsEditorFile::AutoSplitterSetting(key) => {
+                let changed = self
+                    .auto_splitter_edit()
+                    .select_auto_splitter_setting_file(&key, &path);
+                let settings_changed = changed
+                    && self
+                        .auto_splitter_edit()
+                        .sync_auto_splitter_settings_from_controls();
+
+                Update::redraw_if(changed || settings_changed)
+            }
+        }
     }
 
     fn apply_icon_selection(
         &mut self,
         target: IconTarget,
-        selection: Result<Option<Vec<u8>>, String>,
+        selection: Result<Vec<u8>, String>,
     ) -> Update<SplitsEditorWindowCommand> {
-        // A failed read is an actionable result of this chooser invocation, not
-        // cancellation. Return its owned dialog before touching the run or its
-        // selection; the application can present it after releasing this borrow.
+        // A failed read is an actionable result of this chooser invocation.
+        // Return its owned dialog before touching the run or its selection;
+        // the application can present it after releasing this borrow.
         let bytes = match selection {
-            Ok(Some(bytes)) => bytes,
-            Ok(None) => return Update::none(),
+            Ok(bytes) => bytes,
             Err(description) => {
                 return Update::redraw_with(SplitsEditorWindowCommand::OpenMessageDialog {
                     title: self.resolve(Label::FailedToOpenImageTitle).to_owned(),
@@ -489,33 +537,37 @@ impl SplitsEditorWindow {
         }
     }
 
+    /// Publish a module the user chose: it is a complete path, so it applies
+    /// at once instead of after the typing debounce.
+    fn auto_splitter_selection_update(
+        &mut self,
+        changed: bool,
+    ) -> Update<SplitsEditorWindowCommand> {
+        let selection_changed = self.auto_splitter_edit().sync_auto_splitter_selected_path();
+
+        if selection_changed {
+            self.auto_splitter.auto_splitter_path_edit_deadline = None;
+            self.auto_splitter_edit()
+                .refresh_auto_splitter_settings_panel();
+
+            return Update::redraw_with(SplitsEditorWindowCommand::ApplyAutoSplitterSelection {
+                auto_splitter_path: self.auto_splitter_edit().selected_auto_splitter_path(),
+            });
+        }
+
+        Update::redraw_if(changed || selection_changed)
+    }
+
     fn handle_autosplitter_command(
         &mut self,
         action: AutoSplitterCommand,
     ) -> Update<SplitsEditorWindowCommand> {
         match action {
             AutoSplitterCommand::ChooseAutoSplitter => {
-                let changed = self.auto_splitter_edit().choose_auto_splitter();
-                let selection_changed =
-                    self.auto_splitter_edit().sync_auto_splitter_selected_path();
-
-                if selection_changed {
-                    // File-picker selections are complete paths and should not
-                    // wait for the manual typing debounce.
-                    self.auto_splitter.auto_splitter_path_edit_deadline = None;
-                    self.auto_splitter_edit()
-                        .refresh_auto_splitter_settings_panel();
-
-                    return Update::redraw_with(
-                        SplitsEditorWindowCommand::ApplyAutoSplitterSelection {
-                            auto_splitter_path: self
-                                .auto_splitter_edit()
-                                .selected_auto_splitter_path(),
-                        },
-                    );
-                }
-
-                Update::redraw_if(changed || selection_changed)
+                Update::with_message(SplitsEditorWindowCommand::ChooseFile(
+                    self.auto_splitter_edit().auto_splitter_chooser(),
+                    SplitsEditorFile::AutoSplitter,
+                ))
             }
             AutoSplitterCommand::LoadAutoSplitterCatalog => {
                 self.auto_splitter_edit().load_auto_splitter_catalog();
@@ -540,17 +592,16 @@ impl SplitsEditorWindow {
                 Update::redraw()
             }
             AutoSplitterCommand::ChooseAutoSplitterSettingFile(key) => {
-                let changed = self
+                match self
                     .auto_splitter_edit()
-                    .choose_auto_splitter_setting_file(&key);
-                let settings_changed = if changed {
-                    self.auto_splitter_edit()
-                        .sync_auto_splitter_settings_from_controls()
-                } else {
-                    false
-                };
-
-                Update::redraw_if(changed || settings_changed)
+                    .auto_splitter_setting_file_chooser(&key)
+                {
+                    Some(chooser) => Update::with_message(SplitsEditorWindowCommand::ChooseFile(
+                        chooser,
+                        SplitsEditorFile::AutoSplitterSetting(key),
+                    )),
+                    None => Update::none(),
+                }
             }
             AutoSplitterCommand::ResetAutoSplitterSettings => Update::redraw_if(
                 self.auto_splitter_edit()

@@ -13,9 +13,10 @@ use crate::{
     run_workflow::WorkflowStep,
     the_run::TheRunSettings,
     timer_command_sink::ResetRequestCompletion,
+    windows::{ImageSelectButtonHandle, MainWindowFile, SplitsEditorFile},
 };
 use livesplit_core::{HotkeyConfig, Lang, Run, TimingMethod};
-use livesplit_gui::{QuitCompletion, WindowKey};
+use livesplit_gui::{QuitCompletion, WindowKey, file_chooser::FileChooser};
 use std::path::PathBuf;
 
 pub use crate::{
@@ -55,6 +56,8 @@ pub enum SettingsWindowCommand {
         description: String,
         kind: MessageDialogKind,
     },
+    /// Show an image chooser and select its answer in this settings row.
+    ChooseImage(ImageSelectButtonHandle),
     Close,
 }
 
@@ -64,11 +67,8 @@ pub enum LayoutEditorWindowCommand {
     Close {
         apply: bool,
     },
-    OpenMessageDialog {
-        title: String,
-        description: String,
-        kind: MessageDialogKind,
-    },
+    /// Show an image chooser and select its answer in this settings row.
+    ChooseImage(ImageSelectButtonHandle),
 }
 
 /// About content reports link failures to its owner without dismissing itself.
@@ -195,6 +195,9 @@ pub enum MainWindowCommand {
     /// Open a known splits or layout file, asking about unsaved changes as
     /// Open does.
     OpenKnown(Kind, PathBuf),
+    /// Show this chooser and continue `MainWindowFile` with its answer. No
+    /// workflow waits for it.
+    ChooseFile(FileChooser, MainWindowFile),
     OpenMessageDialog {
         title: String,
         description: String,
@@ -223,6 +226,8 @@ pub enum SplitsEditorWindowCommand {
     ApplyAutoSplitterSelection {
         auto_splitter_path: Option<PathBuf>,
     },
+    /// Show this chooser and continue `SplitsEditorFile` with its answer.
+    ChooseFile(FileChooser, SplitsEditorFile),
 }
 
 /// A deferred workflow decision supplied by the application, then echoed by a

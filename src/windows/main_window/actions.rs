@@ -1,11 +1,11 @@
 //! Owns the existing timer/run actions and application workflow dispatch methods.
-//! File dialogs, prompt decisions and runtime implementation stay elsewhere. Callers
+//! File choosers, prompt decisions and runtime implementation stay elsewhere. Callers
 //! use the application's established command gate; reset publishes its successful
 //! event before optional saving, and comparison/timing preferences keep their order.
 
 use crate::windows::{
     MainWindowAction, MainWindowDialogState,
-    main_window::{FileActionResult, MainWindow},
+    main_window::{FileStep, MainWindow, MainWindowFile},
 };
 use livesplit_core::{
     Run, TimingMethod,
@@ -95,20 +95,25 @@ impl MainWindow {
         }
     }
 
-    pub fn perform_main_window_action(&mut self, action: MainWindowAction) -> FileActionResult {
-        match action {
+    /// Perform `action`, as far as it gets without a path from the user.
+    pub fn perform_main_window_action(&mut self, action: MainWindowAction) -> FileStep {
+        let result = match action {
             MainWindowAction::NewSplits => {
                 self.new_splits();
                 Ok(true)
             }
-            MainWindowAction::OpenSplits => self.open_splits(),
-            MainWindowAction::SaveSplits => self.save_splits(),
+            MainWindowAction::OpenSplits => {
+                return FileStep::choose(self, MainWindowFile::OpenSplits);
+            }
+            MainWindowAction::SaveSplits => return self.save_splits(),
             MainWindowAction::NewLayout => {
                 self.new_layout();
                 Ok(true)
             }
-            MainWindowAction::OpenLayout => self.open_layout(),
-            MainWindowAction::SaveLayout => self.save_layout(),
+            MainWindowAction::OpenLayout => {
+                return FileStep::choose(self, MainWindowFile::OpenLayout);
+            }
+            MainWindowAction::SaveLayout => return self.save_layout(),
             MainWindowAction::PreviousComparison => {
                 self.switch_to_previous_comparison();
                 Ok(true)
@@ -129,14 +134,16 @@ impl MainWindow {
                 self.set_current_timing_method(timing_method);
                 Ok(true)
             }
-        }
+        };
+
+        FileStep::Finished(result)
     }
 
     pub fn perform_reset_action(
         &mut self,
         update_times: bool,
         save_splits: bool,
-    ) -> (event::Result, FileActionResult) {
+    ) -> (event::Result, FileStep) {
         let mut timer = self
             .timer
             .write()
@@ -158,7 +165,7 @@ impl MainWindow {
         let saved = if save_splits {
             self.save_splits()
         } else {
-            Ok(false)
+            FileStep::Finished(Ok(false))
         };
         (result, saved)
     }

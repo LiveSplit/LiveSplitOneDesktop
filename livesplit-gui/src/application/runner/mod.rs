@@ -12,6 +12,7 @@ use crate::{
         content_dispatch, window_registry::WindowRegistry,
     },
     diagnostics,
+    file_chooser::ModalState,
     graphics::text::{FontMgr, FontStyle},
     input::ElementState,
     platform::{
@@ -89,6 +90,7 @@ impl<A: Application> Runner<A> {
         Ok(Self {
             kill_buffer: KillBuffer::default(),
             focused_window: None,
+            native_modal: ModalState::default(),
             context,
             accessibility_events: Arc::default(),
             frame_clock: FrameClock::new(frame_wake_scheduler),
@@ -220,6 +222,15 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
     }
 
     fn window_event(&mut self, event_loop: &EventLoop, window_id: WindowId, event: WindowEvent) {
+        // A native modal, such as a file chooser, belongs to the whole
+        // application: its answer continues a workflow that input to any
+        // window could otherwise overtake. Where the chooser does not run a
+        // nested event loop of its own, the event loop keeps delivering
+        // input, so it is withheld here, before popups or content see it.
+        if self.native_modal.is_open() && windows::withheld_during_native_modal(&event) {
+            return;
+        }
+
         // A press or a close commits an input method composition first, so its
         // text applies before the event. Native switch clicks and text edits
         // happened before this event, so they apply first too.
@@ -352,6 +363,10 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
 
                     self.sync_accessibility_for(key);
                 }
+                // Assistive technology acts for the user, so its actions
+                // wait for a native modal like any other input. Queued ones
+                // are dropped rather than replayed after the modal closed.
+                AccessKitWindowEvent::ActionRequested(_) if self.native_modal.is_open() => {}
                 AccessKitWindowEvent::ActionRequested(request) => {
                     let path = self
                         .windows

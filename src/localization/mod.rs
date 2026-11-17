@@ -464,6 +464,7 @@ pub enum Label {
     ChooseImage,
     ChangeImage,
     FailedToOpenImageTitle,
+    FileChooserFailedTitle,
     ChooseBackgroundImageTitle,
     DeltaPlain,
     DeltaVertical,
