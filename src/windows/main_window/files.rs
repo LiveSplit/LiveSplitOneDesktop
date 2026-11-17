@@ -11,7 +11,7 @@ use crate::{
     localization::Label,
     windows::main_window::{
         MainWindow,
-        file_action::{FileActionError, FileActionResult},
+        file_action::{FileAction, FileActionError, FileActionResult},
     },
 };
 use livesplit_core::Layout;
@@ -38,6 +38,14 @@ pub enum FileStep {
 }
 
 impl FileStep {
+    pub fn saved(&self) -> Option<&document::Saved> {
+        match self {
+            Self::Finished(Ok(FileAction::Saved(saved))) => Some(saved),
+            Self::Finished(Ok(FileAction::Unchanged | FileAction::Changed) | Err(_))
+            | Self::Choose(..) => None,
+        }
+    }
+
     pub fn choose(window: &MainWindow, file: MainWindowFile) -> Self {
         Self::Choose(window.file_chooser(file), file)
     }
@@ -197,11 +205,11 @@ impl MainWindow {
                     }
                 });
                 self.pending_programmatic_resize = Some(window_size);
-                Ok(true)
+                Ok(true.into())
             }
             Ok(None) => {
                 self.load_run_auto_splitter_state();
-                Ok(true)
+                Ok(true.into())
             }
             Err(error) => Err(FileActionError::new(
                 self.resolve(Label::OpenSplitsFailedTitle),
@@ -234,7 +242,7 @@ impl MainWindow {
                     }
                 });
                 self.pending_programmatic_resize = Some(window_size);
-                Ok(true)
+                Ok(true.into())
             }
             Err(error) => Err(FileActionError::new(
                 self.resolve(Label::OpenLayoutFailedTitle),
@@ -261,7 +269,7 @@ impl MainWindow {
         };
 
         FileStep::Finished(match result {
-            Ok(()) => Ok(true),
+            Ok(saved) => Ok(FileAction::saved(saved)),
             Err(error) => Err(FileActionError::new(
                 self.resolve(Label::SaveSplitsFailedTitle),
                 error,
@@ -282,7 +290,7 @@ impl MainWindow {
         };
 
         match result {
-            Ok(()) => Ok(true),
+            Ok(saved) => Ok(FileAction::Saved(saved)),
             Err(error) => Err(FileActionError::new(
                 self.resolve(Label::SaveSplitsFailedTitle),
                 error,
@@ -305,9 +313,9 @@ impl MainWindow {
         });
 
         FileStep::Finished(match result {
-            Ok(()) => {
+            Ok(saved) => {
                 self.shared_layout.mark_as_saved();
-                Ok(true)
+                Ok(FileAction::saved(saved))
             }
             Err(error) => Err(FileActionError::new(
                 self.resolve(Label::SaveLayoutFailedTitle),
@@ -330,9 +338,9 @@ impl MainWindow {
         };
 
         match result {
-            Ok(()) => {
+            Ok(saved) => {
                 self.shared_layout.mark_as_saved();
-                Ok(true)
+                Ok(FileAction::Saved(saved))
             }
             Err(error) => Err(FileActionError::new(
                 self.resolve(Label::SaveLayoutFailedTitle),

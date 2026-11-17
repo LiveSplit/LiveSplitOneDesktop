@@ -80,7 +80,7 @@ impl LiveSplitOne {
             .main_window
             .as_mut()
             .map(|window| window.apply_document(ready.document))
-            .unwrap_or(Ok(false));
+            .unwrap_or(Ok(false.into()));
         let succeeded = finish_file_action(result, |command| {
             self.global_redraw_requested |= self.apply_update(Update::redraw_with(command));
         });

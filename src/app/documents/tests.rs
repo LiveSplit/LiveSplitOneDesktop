@@ -288,6 +288,27 @@ fn saving_before_reopening_the_current_file_opens_what_was_saved() {
 }
 
 #[test]
+fn saving_before_reopening_the_current_layout_opens_the_saved_edit() {
+    let fonts = FontContext::new(FontMgr::new());
+    let directory = tempfile::tempdir().unwrap();
+    let current = directory.path().join("current.ls1l");
+    write_layout(&current);
+    let mut app = application(Lang::English);
+    app.handle_main_window_command(MainWindowCommand::OpenKnown(Kind::Layout, current.clone()));
+    app.shared_layout.open_editor();
+    app.shared_layout.try_with_editor_mut(|editor| {
+        editor.add_component(livesplit_core::component::Timer::default())
+    });
+    app.shared_layout.mark_editor_modified();
+    app.shared_layout.close_editor_and_commit();
+    assert_eq!(app.shared_layout.settings().components.len(), 2);
+    app.handle_main_window_command(MainWindowCommand::OpenKnown(Kind::Layout, current));
+    respond(&mut app, &fonts, Label::Yes);
+    assert_eq!(app.shared_layout.settings().components.len(), 2);
+    assert!(app.dialogs.is_empty());
+}
+
+#[test]
 fn a_known_file_that_cannot_be_read_reports_it_without_asking_first() {
     let directory = tempfile::tempdir().unwrap();
     let known = directory.path().join("moved-away.lss");

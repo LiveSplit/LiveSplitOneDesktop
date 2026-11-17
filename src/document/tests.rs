@@ -59,3 +59,73 @@ fn a_file_snapshot_is_owned_and_alternative_responses_deliver_it_only_once() {
     assert_eq!(ready.remaining_files.len(), 1);
     assert!(alternative.take().is_none());
 }
+
+#[test]
+fn a_save_through_an_alias_refreshes_from_written_bytes_despite_a_later_write() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("current.lss");
+    let alias = directory.path().join("alias.lss");
+    let mut run = default_run(Lang::English);
+    run.set_game_name("fixture.original");
+    write_run(&path, &run);
+    fs::hard_link(&path, &alias).unwrap();
+    let request = OpenRequest::new(
+        Prepared::read(alias, Lang::English).unwrap(),
+        Vec::new().into_iter(),
+    );
+    run.set_game_name("fixture.saved");
+    let mut bytes = String::new();
+    livesplit::save_run(&run, &mut bytes).unwrap();
+    let saved = Saved::write(Kind::Splits, &path, bytes.into_bytes()).unwrap();
+    run.set_game_name("fixture.external-writer");
+    write_run(&path, &run);
+    request.refresh_saved(&saved, Lang::English).unwrap();
+    let Prepared::Splits(file) = request.take().unwrap().document else {
+        panic!("splits remain splits");
+    };
+    assert_eq!(file.into_parts().0.game_name(), "fixture.saved");
+}
+
+#[test]
+fn saved_layouts_refresh_from_the_write_and_other_files_keep_their_snapshot() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("current.ls1l");
+    let other = directory.path().join("other.ls1l");
+    let mut original = Vec::new();
+    Layout::default_layout(Lang::English)
+        .settings()
+        .write_json(&mut original)
+        .unwrap();
+    fs::write(&path, &original).unwrap();
+    fs::write(&other, &original).unwrap();
+    let request = OpenRequest::new(
+        Prepared::read(path.clone(), Lang::English).unwrap(),
+        Vec::new().into_iter(),
+    );
+    let unrelated = OpenRequest::new(
+        Prepared::read(other, Lang::English).unwrap(),
+        Vec::new().into_iter(),
+    );
+    let mut settings = Layout::default_layout(Lang::English).settings();
+    settings.components.truncate(1);
+    let mut bytes = Vec::new();
+    settings.write_json(&mut bytes).unwrap();
+    let saved = Saved::write(Kind::Layout, &path, bytes).unwrap();
+    fs::write(path, b"external invalid contents").unwrap();
+    request.refresh_saved(&saved, Lang::English).unwrap();
+    unrelated.refresh_saved(&saved, Lang::English).unwrap();
+    let Prepared::Layout(file) = request.take().unwrap().document else {
+        panic!("layout remains layout");
+    };
+    assert_eq!(file.into_parts().0.settings().components.len(), 1);
+    let Prepared::Layout(file) = unrelated.take().unwrap().document else {
+        panic!("layout remains layout");
+    };
+    assert_eq!(
+        file.into_parts().0.settings().components.len(),
+        Layout::default_layout(Lang::English)
+            .settings()
+            .components
+            .len()
+    );
+}

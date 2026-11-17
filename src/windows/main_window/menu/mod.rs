@@ -44,7 +44,7 @@ fn keyboard_context_menu_anchor(size: PhysicalSize<u32>, scale_factor: f64) -> P
 // it, since the menu starts no workflow.
 fn file_step_update(step: FileStep) -> Update<MainWindowCommand> {
     match step {
-        FileStep::Finished(Ok(changed)) => Update::redraw_if(changed),
+        FileStep::Finished(Ok(outcome)) => Update::redraw_if(outcome.changed()),
         FileStep::Finished(Err(error)) => Update::redraw_with(error.into_command()),
         FileStep::Choose(chooser, file) => {
             Update::redraw_with(MainWindowCommand::ChooseFile(chooser, file))

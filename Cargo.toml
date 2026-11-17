@@ -47,6 +47,9 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde-saphyr = { git = "https://github.com/CryZe/serde-saphyr", rev = "a9db2dfcffcbe40b760d9ee9406f14232327241c", default-features = false, features = ["serialize", "deserialize"] }
 quick-xml = "0.42.0"
 tempfile = "3.27.0"
+# File identities preserve save-before-open across case aliases, hard links and
+# symlinks using each filesystem's semantics. Already present through walkdir.
+same-file = "1.0.6"
 tokio = { version = "1", features = ["time", "sync"] }
 
 [target.'cfg(windows)'.dependencies]

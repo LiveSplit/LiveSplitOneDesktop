@@ -100,7 +100,7 @@ impl MainWindow {
         let result = match action {
             MainWindowAction::NewSplits => {
                 self.new_splits();
-                Ok(true)
+                Ok(true.into())
             }
             MainWindowAction::OpenSplits => {
                 return FileStep::choose(self, MainWindowFile::OpenSplits);
@@ -108,7 +108,7 @@ impl MainWindow {
             MainWindowAction::SaveSplits => return self.save_splits(),
             MainWindowAction::NewLayout => {
                 self.new_layout();
-                Ok(true)
+                Ok(true.into())
             }
             MainWindowAction::OpenLayout => {
                 return FileStep::choose(self, MainWindowFile::OpenLayout);
@@ -116,23 +116,23 @@ impl MainWindow {
             MainWindowAction::SaveLayout => return self.save_layout(),
             MainWindowAction::PreviousComparison => {
                 self.switch_to_previous_comparison();
-                Ok(true)
+                Ok(true.into())
             }
             MainWindowAction::NextComparison => {
                 self.switch_to_next_comparison();
-                Ok(true)
+                Ok(true.into())
             }
             MainWindowAction::SetComparison(comparison) => {
                 self.set_current_comparison(comparison);
-                Ok(true)
+                Ok(true.into())
             }
             MainWindowAction::ToggleTimingMethod => {
                 self.toggle_timing_method();
-                Ok(true)
+                Ok(true.into())
             }
             MainWindowAction::SetTimingMethod(timing_method) => {
                 self.set_current_timing_method(timing_method);
-                Ok(true)
+                Ok(true.into())
             }
         };
 
@@ -165,7 +165,7 @@ impl MainWindow {
         let saved = if save_splits {
             self.save_splits()
         } else {
-            FileStep::Finished(Ok(false))
+            FileStep::Finished(Ok(false.into()))
         };
         (result, saved)
     }

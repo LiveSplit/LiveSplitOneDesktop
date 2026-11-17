@@ -517,24 +517,33 @@ impl Config {
         self.splits.current.is_some() && self.splits.can_save
     }
 
-    pub fn save_splits(&mut self, timer: &mut Timer) -> ConfigResult<()> {
+    pub fn save_splits(&mut self, timer: &mut Timer) -> ConfigResult<Option<document::Saved>> {
+        let mut saved = None;
         if let Some(path) = &self.splits.current {
             let mut buffer = String::new();
             save_timer(timer, &mut buffer)?;
-            fs::write(path, buffer)?;
+            saved = Some(document::Saved::write(
+                document::Kind::Splits,
+                path,
+                buffer.into_bytes(),
+            )?);
             timer.mark_as_unmodified();
             self.splits.capture_current_state(timer);
             self.splits.file_current(timer.run());
             self.save_config();
         }
 
-        Ok(())
+        Ok(saved)
     }
 
-    pub fn save_splits_as(&mut self, timer: &mut Timer, path: PathBuf) -> ConfigResult<()> {
+    pub fn save_splits_as(
+        &mut self,
+        timer: &mut Timer,
+        path: PathBuf,
+    ) -> ConfigResult<document::Saved> {
         let mut buffer = String::new();
         save_timer(timer, &mut buffer)?;
-        fs::write(&path, buffer)?;
+        let saved = document::Saved::write(document::Kind::Splits, &path, buffer.into_bytes())?;
         timer.mark_as_unmodified();
 
         if !self.splits.can_save {
@@ -550,7 +559,7 @@ impl Config {
         // its run.
         self.splits.file_current(timer.run());
         self.save_config();
-        Ok(())
+        Ok(saved)
     }
 
     pub fn can_directly_save_layout(&self) -> bool {
@@ -561,17 +570,22 @@ impl Config {
         &mut self,
         settings: LayoutSettings,
         window_size: LogicalSize<f64>,
-    ) -> ConfigResult<()> {
+    ) -> ConfigResult<Option<document::Saved>> {
+        let mut saved = None;
         if let Some(path) = &self.general.layout {
             let mut buffer = Vec::new();
             settings.write_json(&mut buffer)?;
-            fs::write(path, buffer)?;
+            saved = Some(document::Saved::write(
+                document::Kind::Layout,
+                path,
+                buffer,
+            )?);
         }
 
         self.general.window_size = Some(WindowSize::new(window_size.width, window_size.height));
         self.save_config();
 
-        Ok(())
+        Ok(saved)
     }
 
     pub fn save_layout_as(
@@ -580,16 +594,16 @@ impl Config {
         settings: LayoutSettings,
         window_size: LogicalSize<f64>,
         path: PathBuf,
-    ) -> ConfigResult<()> {
+    ) -> ConfigResult<document::Saved> {
         let mut buffer = Vec::new();
         settings.write_json(&mut buffer)?;
-        fs::write(&path, buffer)?;
+        let saved = document::Saved::write(document::Kind::Layout, &path, buffer)?;
         timer.layout_path_changed(path.to_str());
 
         self.general.set_layout(path, true);
         self.general.window_size = Some(WindowSize::new(window_size.width, window_size.height));
         self.save_config();
-        Ok(())
+        Ok(saved)
     }
 
     pub fn set_comparison(&mut self, comparison: String) -> bool {

@@ -46,7 +46,7 @@ impl LiveSplitOne {
         self.main_window
             .as_mut()
             .map(|window| window.perform_main_window_action(action))
-            .unwrap_or(FileStep::Finished(Ok(false)))
+            .unwrap_or(FileStep::Finished(Ok(false.into())))
     }
 
     fn complete_reset_request(&self, completion: &WorkflowCompletion, result: event::Result) {
@@ -67,7 +67,7 @@ impl LiveSplitOne {
             .map(|window| window.perform_reset_action(reset.update_times(), save_splits))
             .unwrap_or((
                 Err(event::Error::Unsupported),
-                FileStep::Finished(Ok(false)),
+                FileStep::Finished(Ok(false.into())),
             ));
         // Saving follows the timer mutation. Report persistence errors now, but
         // keep the actual reset event as the queued caller's completion result.
@@ -244,13 +244,8 @@ impl LiveSplitOne {
                             return;
                         }
 
-                        let saved = self.continue_main_window_file(step, FileFollowUp::Nothing);
-
-                        if saved {
-                            self.reread_saved_document(&completion, target);
-                        }
-
-                        saved
+                        self.refresh_saved_document(&completion, &step);
+                        self.continue_main_window_file(step, FileFollowUp::Nothing)
                     };
                     let Some(next) = save.complete(succeeded) else {
                         return;
@@ -296,22 +291,23 @@ impl LiveSplitOne {
 
     /// Let a document waiting to open see what the workflow saved, if it
     /// saved the file that document was read from.
-    pub fn reread_saved_document(&mut self, completion: &WorkflowCompletion, target: SaveTarget) {
+    pub fn refresh_saved_document(&mut self, completion: &WorkflowCompletion, step: &FileStep) {
         let WorkflowCompletion::OpenDocument(request) = completion else {
             return;
         };
-        let (kind, path) = match target {
-            SaveTarget::Splits => (Kind::Splits, self.config.read(Config::current_splits_path)),
-            SaveTarget::Layout => (Kind::Layout, self.config.read(Config::current_layout_path)),
-        };
-        let Some(path) = path else {
+        let Some(saved) = step.saved() else {
             return;
         };
 
-        if let Err(error) = request.reread_saved(kind, &path, self.ui_state.effective_language()) {
+        if let Err(error) = request.refresh_saved(saved, self.ui_state.effective_language()) {
             // The workflow still finishes, but has nothing left to open.
-            request.take();
-            self.report_unreadable_document(kind, &path, &*error);
+            if let Some(ready) = request.take() {
+                self.report_unreadable_document(
+                    ready.document.kind(),
+                    ready.document.path(),
+                    &*error,
+                );
+            }
         }
     }
 

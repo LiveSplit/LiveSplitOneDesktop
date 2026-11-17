@@ -3,12 +3,49 @@
 //! Errors leave the content borrow together with the operation result, so the
 //! application can display them before returning from a failed workflow step.
 
-use crate::window_commands::{MainWindowCommand, MessageDialogKind};
+use crate::{
+    document::Saved,
+    window_commands::{MainWindowCommand, MessageDialogKind},
+};
 use std::fmt::Display;
 
-/// Cancellation is `Ok(false)`; an I/O failure carries the already-localized
+/// No change is `Ok(FileAction::Unchanged)`; an I/O failure carries the localized
 /// title and the underlying diagnostic. Neither result requires another UI event.
-pub type FileActionResult = Result<bool, FileActionError>;
+pub type FileActionResult = Result<FileAction, FileActionError>;
+
+/// File effects leave the content borrow as explicit outcomes, including the
+/// bytes a save wrote so a pending open never needs to reread the destination.
+pub enum FileAction {
+    Unchanged,
+    Changed,
+    Saved(Saved),
+}
+
+impl FileAction {
+    pub fn changed(&self) -> bool {
+        !matches!(self, Self::Unchanged)
+    }
+
+    pub fn saved(saved: Option<Saved>) -> Self {
+        saved.map_or(Self::Unchanged, Self::Saved)
+    }
+}
+
+impl From<bool> for FileAction {
+    fn from(changed: bool) -> Self {
+        if changed {
+            Self::Changed
+        } else {
+            Self::Unchanged
+        }
+    }
+}
+
+impl From<Saved> for FileAction {
+    fn from(saved: Saved) -> Self {
+        Self::Saved(saved)
+    }
+}
 
 pub struct FileActionError {
     title: String,
@@ -40,7 +77,7 @@ pub fn finish_file_action(
     report: impl FnOnce(MainWindowCommand),
 ) -> bool {
     match result {
-        Ok(completed) => completed,
+        Ok(completed) => completed.changed(),
         Err(error) => {
             report(error.into_command());
             false
@@ -96,7 +133,7 @@ mod tests {
 
                 for completed in [true, false] {
                     assert_eq!(
-                        finish_file_action(Ok(completed), |_| {
+                        finish_file_action(Ok(completed.into()), |_| {
                             panic!("success or cancellation must not replay a previous error");
                         }),
                         completed

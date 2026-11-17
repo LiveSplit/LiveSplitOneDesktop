@@ -9,11 +9,12 @@ use livesplit_core::{
     layout::{self, LayoutSettings},
     run::parser::{TimerKind, composite},
 };
+use same_file::Handle;
 use std::{
     cell::RefCell,
     error::Error,
     fs,
-    io::{self, Cursor},
+    io::{self, Cursor, Read, Write},
     path::{Path, PathBuf},
     rc::Rc,
     vec::IntoIter,
@@ -66,21 +67,21 @@ pub struct RunFile {
     run: Run,
     path: PathBuf,
     native: bool,
+    identity: Handle,
 }
 
 impl RunFile {
     pub fn read(path: PathBuf, lang: Lang) -> Result<Self> {
-        let bytes = fs::read(&path)?;
-        let parsed = composite::parse(&bytes, Some(&path))?;
-
-        if parsed.run.is_empty() {
-            return Err(io::Error::other(resolve(Label::EmptySplitsError, lang)).into());
-        }
+        let mut identity = Handle::from_file(fs::File::open(&path)?)?;
+        let mut bytes = Vec::new();
+        identity.as_file_mut().read_to_end(&mut bytes)?;
+        let (run, native) = parse_run(&bytes, &path, lang)?;
 
         Ok(Self {
-            run: parsed.run,
+            run,
             path,
-            native: parsed.kind == TimerKind::LiveSplit,
+            native,
+            identity,
         })
     }
 
@@ -95,15 +96,20 @@ pub struct LayoutFile {
     layout: Layout,
     path: PathBuf,
     native: bool,
+    identity: Handle,
 }
 
 impl LayoutFile {
     pub fn read(path: PathBuf) -> Result<Self> {
-        let (layout, native) = read_layout(&path)?;
+        let mut identity = Handle::from_file(fs::File::open(&path)?)?;
+        let mut bytes = Vec::new();
+        identity.as_file_mut().read_to_end(&mut bytes)?;
+        let (layout, native) = parse_layout(&bytes)?;
         Ok(Self {
             layout,
             path,
             native,
+            identity,
         })
     }
 
@@ -117,7 +123,7 @@ impl LayoutFile {
 /// Confirmation continuations use these bytes' parsed content, without rereading
 /// a file that may have changed or disappeared while the question was open,
 /// unless the workflow's own save wrote that file (see
-/// [`OpenRequest::reread_saved`]).
+/// [`OpenRequest::refresh_saved`]).
 pub enum Prepared {
     Splits(RunFile),
     Layout(LayoutFile),
@@ -151,6 +157,37 @@ impl Prepared {
             Self::Layout(file) => &file.path,
         }
     }
+
+    fn identity(&self) -> &Handle {
+        match self {
+            Self::Splits(file) => &file.identity,
+            Self::Layout(file) => &file.identity,
+        }
+    }
+}
+
+/// A successful write's exact serialized bytes and filesystem identity.
+/// The handle keeps identity stable through renames and subsequent writes;
+/// callers forward this outcome explicitly to a waiting open continuation.
+pub struct Saved {
+    kind: Kind,
+    bytes: Vec<u8>,
+    identity: Handle,
+}
+
+impl Saved {
+    /// Write the serialized document and retain the bytes and identity of that
+    /// exact write. As with a normal filesystem write, an I/O error can leave
+    /// a partially modified destination; callers must not mark that save clean.
+    pub fn write(kind: Kind, path: &Path, bytes: Vec<u8>) -> Result<Self> {
+        let mut file = fs::File::create(path)?;
+        file.write_all(&bytes)?;
+        Ok(Self {
+            kind,
+            bytes,
+            identity: Handle::from_file(file)?,
+        })
+    }
 }
 
 /// One continuation's validated document and the unprocessed part of its batch.
@@ -182,21 +219,37 @@ impl OpenRequest {
         self.0.borrow_mut().take()
     }
 
-    /// Read the document again if it is `kind`'s file at `path`, which the
-    /// workflow waiting to open it just saved.
+    /// Refresh a matching document from the workflow's exact saved bytes.
     ///
     /// Opening the current file with unsaved changes asks whether to save
     /// them first. Saving writes the file this request read before asking,
     /// so its snapshot is older than what the user chose to keep, and opening
     /// it would silently undo the save. Any other file keeps its snapshot.
-    pub fn reread_saved(&self, kind: Kind, path: &Path, lang: Lang) -> Result<()> {
+    /// Filesystem identity handles case aliases and links without imposing a
+    /// platform-wide case rule on volumes that can have different semantics.
+    /// No disk read occurs after saving, so a watcher replacing the file cannot
+    /// substitute its content for what this workflow chose to preserve.
+    pub fn refresh_saved(&self, saved: &Saved, lang: Lang) -> Result<()> {
         let mut ready = self.0.borrow_mut();
         let Some(ready) = ready.as_mut() else {
             return Ok(());
         };
 
-        if ready.document.kind() == kind && ready.document.path() == path {
-            ready.document = Prepared::read_as(kind, path.to_owned(), lang)?;
+        if ready.document.kind() != saved.kind || ready.document.identity() != &saved.identity {
+            return Ok(());
+        }
+
+        match &mut ready.document {
+            Prepared::Splits(file) => {
+                let (run, native) = parse_run(&saved.bytes, &file.path, lang)?;
+                file.run = run;
+                file.native = native;
+            }
+            Prepared::Layout(file) => {
+                let (layout, native) = parse_layout(&saved.bytes)?;
+                file.layout = layout;
+                file.native = native;
+            }
         }
 
         Ok(())
@@ -206,7 +259,21 @@ impl OpenRequest {
 /// Read a non-empty JSON or XML layout and whether its format supports direct
 /// saving. Reject unusable content before callers publish a path or save access.
 pub fn read_layout(path: &Path) -> Result<(Layout, bool)> {
-    let file = fs::read_to_string(path)?;
+    parse_layout(&fs::read(path)?)
+}
+
+/// Disk reads and the workflow's serialized snapshot obey the same validation;
+/// changing either path alone must not admit a run the timer cannot activate.
+fn parse_run(bytes: &[u8], path: &Path, lang: Lang) -> Result<(Run, bool)> {
+    let parsed = composite::parse(bytes, Some(path))?;
+    if parsed.run.is_empty() {
+        return Err(io::Error::other(resolve(Label::EmptySplitsError, lang)).into());
+    }
+    Ok((parsed.run, parsed.kind == TimerKind::LiveSplit))
+}
+
+fn parse_layout(bytes: &[u8]) -> Result<(Layout, bool)> {
+    let file = std::str::from_utf8(bytes)?;
 
     if let Ok(settings) = LayoutSettings::from_json(Cursor::new(&file)) {
         // The XML parser already rejects component-free layouts, while JSON
@@ -219,7 +286,7 @@ pub fn read_layout(path: &Path) -> Result<(Layout, bool)> {
         return Ok((Layout::from_settings(settings), true));
     }
 
-    layout::parser::parse(&file)
+    layout::parser::parse(file)
         .map(|layout| (layout, false))
         .map_err(Into::into)
 }

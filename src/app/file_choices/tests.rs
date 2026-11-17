@@ -132,6 +132,109 @@ fn a_chosen_save_path_resumes_the_waiting_workflow() {
 }
 
 #[test]
+fn chooser_resumed_saves_refresh_prepared_splits_and_layouts() {
+    use crate::{
+        app::documents::tests::{game, write_layout, write_run},
+        document::{Kind, OpenRequest, Prepared},
+        run_workflow::MainWindowDialogState,
+    };
+    for kind in [Kind::Splits, Kind::Layout] {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join(if kind == Kind::Splits {
+            "saved.lss"
+        } else {
+            "saved.ls1l"
+        });
+        match kind {
+            Kind::Splits => write_run(&path, "fixture.old"),
+            Kind::Layout => write_layout(&path),
+        }
+        let request = OpenRequest::new(
+            Prepared::read_as(kind, path.clone(), Lang::English).unwrap(),
+            Vec::new().into_iter(),
+        );
+        let mut app = application(Lang::English);
+        let state = MainWindowDialogState {
+            splits_modified: kind == Kind::Splits,
+            layout_modified: kind == Kind::Layout,
+            ..Default::default()
+        };
+        let workflow = if kind == Kind::Splits {
+            MainWindowWorkflow::OpenSplits
+        } else {
+            MainWindowWorkflow::OpenLayout
+        };
+        let WorkflowStep::CheckSplits(confirmed) = workflow.begin(None, state) else {
+            panic!("opening inspects modified documents");
+        };
+        let step = if kind == Kind::Splits {
+            dirty_splits(&app);
+            confirmed.check_splits(state)
+        } else {
+            // The current unsaved layout has more components than the prepared
+            // destination, making a missed chooser refresh observable.
+            confirmed.check_layout(state)
+        };
+        let expected_components = app.shared_layout.settings().components.len();
+        let WorkflowStep::Question(question) = step else {
+            panic!("modified data asks to save");
+        };
+        let WorkflowStep::Save(save) = question.answer(WorkflowAnswer::Yes) else {
+            panic!("yes requests a save");
+        };
+        app.finish_file_choice(
+            MAIN_WINDOW_KEY,
+            FilePurpose::Main(
+                if kind == Kind::Splits {
+                    MainWindowFile::SaveSplits
+                } else {
+                    MainWindowFile::SaveLayout
+                },
+                FileFollowUp::Workflow {
+                    save,
+                    completion: WorkflowCompletion::OpenDocument(request.clone()),
+                },
+            ),
+            FileChoice::Selected(path),
+        );
+        assert!(request.take().is_none());
+        assert!(app.dialogs.is_empty());
+        match kind {
+            Kind::Splits => assert_eq!(game(&app), "fixture.unsaved-game"),
+            Kind::Layout => assert_eq!(
+                app.shared_layout.settings().components.len(),
+                expected_components
+            ),
+        }
+    }
+}
+
+#[test]
+fn an_invalid_saved_snapshot_drops_the_open_batch_and_reports_failure() {
+    use crate::{
+        app::documents::tests::write_run,
+        document::{Kind, OpenRequest, Prepared, Saved},
+        windows::FileStep,
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("saved.lss");
+    write_run(&path, "fixture.old");
+    let request = OpenRequest::new(
+        Prepared::read(path.clone(), Lang::English).unwrap(),
+        vec![directory.path().join("next.lss")].into_iter(),
+    );
+    let saved = Saved::write(Kind::Splits, &path, b"invalid serialized content".to_vec()).unwrap();
+    let mut app = application(Lang::English);
+    app.refresh_saved_document(
+        &WorkflowCompletion::OpenDocument(request.clone()),
+        &FileStep::Finished(Ok(saved.into())),
+    );
+    assert!(request.take().is_none());
+    assert_eq!(app.dialogs.len(), 1);
+    assert!(app.pending_documents.is_empty());
+}
+
+#[test]
 fn a_cancelled_or_failed_save_chooser_stops_the_waiting_workflow() {
     for (choice, reported) in [
         (FileChoice::Cancelled, false),

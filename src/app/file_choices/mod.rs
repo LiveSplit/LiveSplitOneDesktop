@@ -232,8 +232,12 @@ impl LiveSplitOne {
                     .main_window
                     .as_mut()
                     .map(|window| window.finish_file(file, path))
-                    .unwrap_or(Ok(false));
-                self.continue_main_window_file(FileStep::Finished(result), FileFollowUp::Nothing)
+                    .unwrap_or(Ok(false.into()));
+                let step = FileStep::Finished(result);
+                if let FileFollowUp::Workflow { completion, .. } = &follow_up {
+                    self.refresh_saved_document(completion, &step);
+                }
+                self.continue_main_window_file(step, FileFollowUp::Nothing)
             }
             None => false,
         };
@@ -241,10 +245,6 @@ impl LiveSplitOne {
         let FileFollowUp::Workflow { save, completion } = follow_up else {
             return;
         };
-
-        if succeeded {
-            self.reread_saved_document(&completion, save.target());
-        }
 
         if let Some(step) = save.complete(succeeded) {
             self.global_redraw_requested = true;
