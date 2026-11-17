@@ -162,7 +162,7 @@ impl WindowBitmap {
 
     pub(crate) fn pixels_mut(&mut self) -> &mut [u32] {
         // SAFETY: the top-down 32-bit DIB owns width * height initialized pixels.
-        // The mutable borrow excludes drawing/presentation until Skia releases
+        // The mutable borrow excludes drawing/presentation until the renderer releases
         // its borrowed surface; Drop frees the bitmap only after that borrow.
         unsafe { slice::from_raw_parts_mut(self.pixels, self.width * self.height) }
     }

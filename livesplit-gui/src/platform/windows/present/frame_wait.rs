@@ -1,8 +1,8 @@
-//! Bridge DXGI's frame-ready handle into winit without blocking the UI thread.
+//! Bridge DXGI's frame-ready handle into the runner without blocking the UI thread.
 //!
 //! Each swap chain has at most one outstanding wait. Idle windows do not wait
 //! or send wakeups. The waiter carries only kernel handles and a tiny mailbox;
-//! all Skia, DXGI and window operations stay on the event-loop thread.
+//! all renderer, DXGI and window operations stay on the event-loop thread.
 use crate::{GuiResult, diagnostics, wake::WakeHandle};
 use std::{
     io, mem,

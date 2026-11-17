@@ -2,7 +2,7 @@
 //!
 //! `native_text`: the platform's own text system edits every text box. The
 //! retained editing engine (pointer selection, keyboard and IME editing, the
-//! custom context menu and the Skia text body) is then not compiled at all, so
+//! custom context menu and the portable text body) is then not compiled at all, so
 //! no code path can fall back to it. Shared code selects its editing backend
 //! modules with this capability instead of naming operating systems. It must
 //! match the platforms for which `platform::text_editor` selects a native

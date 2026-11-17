@@ -3,8 +3,8 @@
 //! The Win32 backend reports a wheel notch as the system's lines (vertical)
 //! or characters (horizontal) per notch, read here. A whole number of notches
 //! glides; fractions come from high resolution wheels and scroll at once.
-//! Precision touchpads do not reach this policy: the backend hands their
-//! gestures to DirectManipulation and reports them as touchpad pixel deltas
+//! When DirectManipulation initialization and contact handling succeed,
+//! precision touchpads bypass this policy: the backend reports touchpad pixel deltas
 //! that follow the fingers and the system's fling, which never glide. The
 //! settings are read per wheel event, so a changed setting applies to the
 //! next notch without a cache to invalidate.
@@ -35,7 +35,7 @@ const WHEEL_PAGESCROLL: u32 = u32::MAX;
 
 /// Winit's fallback when a setting cannot be read, or when lines are set to
 /// "one screen at a time" (`WHEEL_PAGESCROLL`), which it does not support yet.
-/// The GUI's own backend uses the same value, so both scroll alike.
+/// Keep that established fallback in the GUI's native backend as well.
 const WINIT_DEFAULT_PER_NOTCH: f32 = 3.0;
 
 pub(crate) fn glides(delta: &MouseScrollDelta) -> bool {

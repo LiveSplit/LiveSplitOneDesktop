@@ -56,13 +56,11 @@ pub(crate) fn set_gpu_composition_style(window: &NativeWindow) -> GuiResult<()> 
     Ok(())
 }
 
-// Winit rebuilds GWL_STYLE/GWL_EXSTYLE from cached flags even for unrelated
-// changes such as Always on top. Its borderless top-level windows still carry
-// WS_CAPTION (hidden through WM_NCCALCSIZE), and its cache does not know about
-// our layered DIB surface. Repairing those bits on the next render is too late:
+// Native style changes must preserve the presenter's borderless layered DIB
+// contract. Repairing incompatible bits on the next render is too late:
 // removing WS_EX_LAYERED loses the surface, and the native caption can flash.
 // Filter the proposed bits *before* Windows applies them, leaving unrelated
-// flags (visibility, activation, resize, topmost, etc.) under winit's control.
+// flags (visibility, activation, resize, topmost, etc.) under the backend's control.
 const BORDERLESS: usize = 1;
 const LAYERED: usize = 2;
 const SOFTWARE_STYLE_SUBCLASS: usize = 1;
