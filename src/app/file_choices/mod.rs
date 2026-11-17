@@ -19,9 +19,8 @@ use crate::{
     run_workflow::WorkflowSave,
     window_commands::{MainWindowWorkflowResponse, MessageDialogKind, WorkflowCompletion},
     windows::{
-        FileStep, ImageSelectButtonHandle, LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY,
-        MainWindowFile, SETTINGS_WINDOW_KEY, SplitsEditorFile, background_image_chooser,
-        finish_file_action,
+        FileStep, ImageRow, LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, MainWindowFile,
+        SETTINGS_WINDOW_KEY, SplitsEditorFile, background_image_chooser, finish_file_action,
     },
 };
 use livesplit_gui::{
@@ -39,7 +38,7 @@ pub enum FilePurpose {
     Main(MainWindowFile, FileFollowUp),
     SplitsEditor(SplitsEditorFile),
     /// A settings image row of the window that asked.
-    Image(ImageSelectButtonHandle),
+    Image(ImageRow),
 }
 
 /// What continues once a main window file operation finished.
@@ -127,9 +126,9 @@ impl LiveSplitOne {
     }
 
     /// Show the image chooser for a settings row of `owner`.
-    pub fn begin_image_choice(&mut self, owner: WindowKey, handle: ImageSelectButtonHandle) {
+    pub fn begin_image_choice(&mut self, owner: WindowKey, row: ImageRow) {
         let chooser = background_image_chooser(self.ui_state.effective_language());
-        self.begin_file_choice(owner, chooser, FilePurpose::Image(handle));
+        self.begin_file_choice(owner, chooser, FilePurpose::Image(row));
     }
 
     /// Continue the open chooser's purpose if its answer arrived.
@@ -203,9 +202,9 @@ impl LiveSplitOne {
                     .unwrap_or_else(Update::none);
                 self.global_redraw_requested |= self.apply_update(update);
             }
-            FilePurpose::Image(handle) => {
+            FilePurpose::Image(row) => {
                 let Some(path) = path else { return };
-                self.finish_image_choice(owner, &handle, path);
+                self.finish_image_choice(owner, row, path);
             }
         }
     }
@@ -257,18 +256,32 @@ impl LiveSplitOne {
         }
     }
 
-    /// Select the chosen image in `handle`'s row and apply it as the row's
-    /// window does for its other controls, or report why it is unreadable.
-    fn finish_image_choice(
-        &mut self,
-        owner: WindowKey,
-        handle: &ImageSelectButtonHandle,
-        path: PathBuf,
-    ) {
+    /// Select the chosen image in `row` of `owner`'s settings and apply it as
+    /// the window does for its other controls, or report why it is unreadable.
+    fn finish_image_choice(&mut self, owner: WindowKey, row: ImageRow, path: PathBuf) {
         match file_dialog::read_image(&path) {
             Ok(bytes) => {
-                if handle.select_image_bytes(bytes) {
-                    self.apply_settings_controls(owner);
+                let selected = match owner {
+                    LAYOUT_EDITOR_WINDOW_KEY => self
+                        .layout_editor
+                        .as_ref()
+                        .and_then(|editor| editor.select_image(row, bytes)),
+                    SETTINGS_WINDOW_KEY => self
+                        .settings_window
+                        .as_ref()
+                        .and_then(|window| window.select_image(row, bytes)),
+                    _ => None,
+                };
+
+                match selected {
+                    Some(true) => self.apply_settings_controls(owner),
+                    Some(false) => {}
+                    // The window closed or shows other settings now. The
+                    // chooser belongs to the window and closes with it, so
+                    // this is not expected.
+                    None => diagnostics::report(format_args!(
+                        "Window {owner:?} no longer shows image row {row:?}"
+                    )),
                 }
             }
             Err(description) => self.open_message_dialog(

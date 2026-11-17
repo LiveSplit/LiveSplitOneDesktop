@@ -493,7 +493,7 @@ fn renderer_control_is_named_and_only_shown_on_supported_platforms() {
 }
 
 #[test]
-fn image_requests_reach_the_application_and_selections_apply_with_previews() {
+fn image_requests_from_rows_not_shown_are_ignored_and_applying_publishes_previews() {
     for &lang in localization::SUPPORTED_LANGUAGES {
         let queue = PopupCommandQueue::new();
 
@@ -517,13 +517,12 @@ fn image_requests_reach_the_application_and_selections_apply_with_previews() {
         window
             .general_theme
             .set_selected(Some(theme_dropdown_selected_index(ThemePreference::Light)));
-        let row = ImageSelectButtonHandle::new(ImageId::default());
+        // The hotkey settings have no image row, so this button is no row's.
         let update = window.handle_action(SettingsWindowAction::ChooseImage {
             lang: Lang::English,
-            handle: row.clone(),
+            handle: ImageSelectButtonHandle::new(ImageId::default()),
         });
-        assert!(matches!(update.message,
-            Some(SettingsWindowCommand::ChooseImage(requested)) if requested == row));
+        assert!(update.message.is_none());
 
         // The application applies the rows once it selected the image, which
         // publishes the previews the other rows' edits are waiting for.

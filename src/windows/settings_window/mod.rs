@@ -17,8 +17,9 @@ use crate::{
     windows::{
         MessageDialogKind, SETTINGS_WINDOW_KEY, WindowContent, WindowWidget, main_window_icon,
         settings_table::{
-            ImageSelectButtonHandle, SettingBinding, SettingsPanelAppearance,
-            SettingsPanelMessages, SettingsUiContext, build_settings_panel,
+            ImageRow, ImageSelectButtonHandle, SettingBinding, SettingsPanelAppearance,
+            SettingsPanelMessages, SettingsUiContext, build_settings_panel, image_row,
+            select_image,
         },
     },
 };
@@ -27,6 +28,7 @@ use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
     GuiResult, NativeSwitches, NativeTextBodies, WindowDefinition, WindowTheme,
     accesskit::ActionRequest,
+    diagnostics,
     dpi::LogicalSize,
     graphics::{Canvas, Rect},
     input::{CursorIcon, ModifiersState},
@@ -328,6 +330,12 @@ impl SettingsWindow {
     }
 
     /// Apply the settings rows' values, as after an image was selected in one.
+    /// Select an image file's bytes in `row` of the settings shown now; see
+    /// [`select_image`].
+    pub fn select_image(&self, row: ImageRow, bytes: Vec<u8>) -> Option<bool> {
+        select_image(&self.setting_bindings, row, bytes)
+    }
+
     pub fn apply_settings_controls(&mut self) -> Update<SettingsWindowCommand> {
         self.apply_control_updates(false)
     }
@@ -375,8 +383,17 @@ impl SettingsWindow {
             SettingsWindowAction::RequestHotkeyAccess(_) => {
                 Update::redraw_with(SettingsWindowCommand::RequestHotkeyAccess)
             }
+            // The row is named while the rows that showed the button exist.
             SettingsWindowAction::ChooseImage { handle, .. } => {
-                Update::with_message(SettingsWindowCommand::ChooseImage(handle))
+                match image_row(&self.setting_bindings, &handle) {
+                    Some(row) => Update::with_message(SettingsWindowCommand::ChooseImage(row)),
+                    None => {
+                        diagnostics::report(format_args!(
+                            "Ignored an image request from a settings row that no longer exists"
+                        ));
+                        Update::none()
+                    }
+                }
             }
             SettingsWindowAction::OpenTheRunSetup(_) => {
                 match browser::open("https://therun.gg/livesplit") {

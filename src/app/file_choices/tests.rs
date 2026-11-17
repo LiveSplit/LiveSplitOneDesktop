@@ -16,9 +16,11 @@ use crate::{
     run_workflow::{WorkflowAnswer, WorkflowSave, WorkflowStep},
     timer_command_sink::ResetRequestCompletion,
     window_commands::{MainWindowWorkflow, WorkflowCompletion},
-    windows::{ImageSelectButtonHandle, LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, MainWindowFile},
+    windows::{
+        ImageRow, LAYOUT_EDITOR_WINDOW_KEY, LayoutEditorWindow, MAIN_WINDOW_KEY, MainWindowFile,
+    },
 };
-use livesplit_core::{Lang, event, settings::ImageId};
+use livesplit_core::{Lang, Run, Segment, Timer, event};
 use livesplit_gui::{
     Application, BackgroundExecutor, FontContext, IdleRuntime, QuitDecision, QuitReason,
     QuitResponse, WindowKey, defer_quit,
@@ -201,30 +203,51 @@ fn closing_the_owner_closes_its_chooser() {
     assert!(app.file_choice.is_none());
 }
 
+/// Open the layout editor and ask for an image for its background row.
+#[track_caller]
+fn request_background_image(app: &mut LiveSplitOne, fonts: &FontContext) -> ImageRow {
+    let mut run = Run::new();
+    run.push_segment(Segment::new("fixture.segment"));
+    let timer = Timer::new(run)
+        .expect("the timer fixture contains one valid segment")
+        .into_shared();
+    let editor = app.layout_editor.insert(LayoutEditorWindow::new(
+        app.shared_layout.clone(),
+        timer,
+        Some(fonts.clone()),
+        app.ui_state.language.reader(),
+        app.ui_state.appearance.reader(),
+        &app.popups,
+    ));
+    editor
+        .request_shown_image()
+        .expect("the layout settings' background image row asks for a chooser")
+}
+
 #[test]
 fn chosen_images_are_selected_and_unreadable_ones_reported() {
+    let fonts = FontContext::new(FontMgr::new());
     let directory = tempfile::tempdir().unwrap();
     let image = directory.path().join("background.png");
     fs::write(&image, b"fixture.image").unwrap();
 
     for &lang in SUPPORTED_LANGUAGES {
         let mut app = application(lang);
-        let row = ImageSelectButtonHandle::new(ImageId::default());
+        let row = request_background_image(&mut app, &fonts);
         app.finish_file_choice(
             LAYOUT_EDITOR_WINDOW_KEY,
-            FilePurpose::Image(row.clone()),
+            FilePurpose::Image(row),
             FileChoice::Selected(image.clone()),
         );
-        assert!(row.selected_image().is_some());
+        let shown = app.layout_editor.as_ref().unwrap().shown_image().unwrap();
+        assert!(shown.selected_image().is_some());
         assert!(app.dialogs.is_empty());
 
-        let other = ImageSelectButtonHandle::new(ImageId::default());
         app.finish_file_choice(
-            MAIN_WINDOW_KEY,
-            FilePurpose::Image(other.clone()),
+            LAYOUT_EDITOR_WINDOW_KEY,
+            FilePurpose::Image(row),
             FileChoice::Selected(directory.path().join("missing.png")),
         );
-        assert!(other.selected_image().is_none());
         let dialog = question(&app);
         assert_eq!(
             app.dialogs.get_mut(&dialog).unwrap().definition(None).title,

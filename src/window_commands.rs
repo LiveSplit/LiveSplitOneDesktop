@@ -13,7 +13,7 @@ use crate::{
     run_workflow::WorkflowStep,
     the_run::TheRunSettings,
     timer_command_sink::ResetRequestCompletion,
-    windows::{ImageSelectButtonHandle, MainWindowFile, SplitsEditorFile},
+    windows::{ImageRow, MainWindowFile, SplitsEditorFile},
 };
 use livesplit_core::{HotkeyConfig, Lang, Run, TimingMethod};
 use livesplit_gui::{QuitCompletion, WindowKey, file_chooser::FileChooser};
@@ -57,7 +57,7 @@ pub enum SettingsWindowCommand {
         kind: MessageDialogKind,
     },
     /// Show an image chooser and select its answer in this settings row.
-    ChooseImage(ImageSelectButtonHandle),
+    ChooseImage(ImageRow),
     Close,
 }
 
@@ -68,7 +68,7 @@ pub enum LayoutEditorWindowCommand {
         apply: bool,
     },
     /// Show an image chooser and select its answer in this settings row.
-    ChooseImage(ImageSelectButtonHandle),
+    ChooseImage(ImageRow),
 }
 
 /// About content reports link failures to its owner without dismissing itself.

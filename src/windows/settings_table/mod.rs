@@ -83,7 +83,7 @@ use tooltip_label::TooltipLabel;
 
 pub use toggle_visibility::ToggleVisibility;
 
-pub use binding::SettingBinding;
+pub use binding::{ImageRow, SettingBinding, image_row, select_image};
 pub use dropdown::DropdownSettingKind;
 pub use signature::{SettingsPanelSignature, settings_panel_signature};
 pub use text::{SettingTextChrome, TextSettingKind};

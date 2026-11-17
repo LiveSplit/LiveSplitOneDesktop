@@ -9,10 +9,11 @@ use crate::{
     hotkey::HotkeyDisplayResolver,
     windows::settings_table::{
         ColorPickerHandle, DropdownHandle, DropdownSettingKind, HotkeyButtonHandle, ImageCache,
-        ModifiersState, SettingTextChrome, SettingsDescription, TextInputHandle, TextSettingKind,
-        ToggleHandle, Value, background::settings_color_from_color_value, font::FontBinding,
-        gradient::GradientBinding, hotkey_from_key_event,
-        layout_background::LayoutBackgroundBinding, optional_text::OptionalTextBinding,
+        ImageSelectButtonHandle, ModifiersState, SettingTextChrome, SettingsDescription,
+        TextInputHandle, TextSettingKind, ToggleHandle, Value,
+        background::settings_color_from_color_value, font::FontBinding, gradient::GradientBinding,
+        hotkey_from_key_event, layout_background::LayoutBackgroundBinding,
+        optional_text::OptionalTextBinding,
     },
 };
 use livesplit_gui::input::KeyEvent;
@@ -76,7 +77,45 @@ pub enum SettingBinding {
     },
 }
 
+/// An image row of a settings panel, by its setting's index.
+///
+/// Rebuilding a panel, as theme and language changes do, replaces its rows'
+/// handles but keeps their indices, and an image chooser can be open across
+/// such a rebuild. The chosen image would be selected in a handle no row
+/// shows anymore, so requests that outlive a rebuild name the row instead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ImageRow(usize);
+
+/// The row of `bindings` that shows `handle`.
+pub fn image_row(
+    bindings: &[SettingBinding],
+    handle: &ImageSelectButtonHandle,
+) -> Option<ImageRow> {
+    bindings
+        .iter()
+        .find(|binding| binding.image() == Some(handle))
+        .map(|binding| ImageRow(binding.index()))
+}
+
+/// Select an image file's bytes in `row` as `bindings` show it now. Returns
+/// whether the selection changed, or `None` if no image row has that index.
+pub fn select_image(bindings: &[SettingBinding], row: ImageRow, bytes: Vec<u8>) -> Option<bool> {
+    let handle = bindings
+        .iter()
+        .filter(|binding| binding.index() == row.0)
+        .find_map(SettingBinding::image)?;
+    Some(handle.select_image_bytes(bytes))
+}
+
 impl SettingBinding {
+    /// The image this row selects, for the rows that select one.
+    pub fn image(&self) -> Option<&ImageSelectButtonHandle> {
+        match self {
+            Self::LayoutBackground { control, .. } => Some(&control.image),
+            _ => None,
+        }
+    }
+
     /// Refresh native key labels in place; unrelated setting kinds are unchanged.
     pub fn set_hotkey_display_resolver(&self, resolver: Option<HotkeyDisplayResolver>) {
         if let Self::Hotkey { handle, .. } = self {

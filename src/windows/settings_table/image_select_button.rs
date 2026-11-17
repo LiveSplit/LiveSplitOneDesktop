@@ -1,8 +1,10 @@
 //! Image-selection button state, selected-image transport and widget presentation.
 //!
-//! A click asks the embedding window for a chooser for this row's handle; the
-//! application shows it and selects the chosen image in the handle, then has
-//! the window apply its settings. Shared handles and button callbacks stay on
+//! A click asks the embedding window for a chooser for this row's handle. The
+//! window names the row by its setting index, since its handles can be
+//! replaced while the chooser is open; the application selects the chosen
+//! image in that row as the window shows it then, and has the window apply
+//! its settings. Shared handles and button callbacks stay on
 //! the UI thread with caller-supplied fonts and resolved language. Embedding
 //! windows rebuild row configuration on language changes; this widget never
 //! chooses a language or observes global preferences. Its caller's appearance

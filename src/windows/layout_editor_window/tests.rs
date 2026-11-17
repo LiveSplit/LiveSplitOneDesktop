@@ -7,9 +7,12 @@
 use crate::{
     localization::{Label, LiveLanguage, SUPPORTED_LANGUAGES, resolve},
     window_commands::LayoutEditorWindowCommand,
-    windows::{ImageSelectButtonHandle, WindowContent, WindowWidget, layout_editor_window::*},
+    windows::{
+        WindowContent, WindowWidget, layout_editor_window::*,
+        settings_table::ImageSelectButtonHandle,
+    },
 };
-use livesplit_core::{Lang, Layout, LayoutEditor, Run, Segment, Timer, settings::ImageId};
+use livesplit_core::{Lang, Layout, LayoutEditor, Run, Segment, Timer};
 use livesplit_gui::{
     PopupCommandQueue, WindowPresentation,
     accesskit::{Action, ActionRequest, Role, TreeId},
@@ -277,6 +280,14 @@ fn command_payloads_and_component_selection_survive_language_refresh() {
     }
 }
 
+/// The handle of the image row the editor's settings show now.
+#[track_caller]
+fn shown_image(editor: &LayoutEditorWindow) -> ImageSelectButtonHandle {
+    editor
+        .shown_image()
+        .expect("the layout settings have a background image row")
+}
+
 #[test]
 fn image_chooser_request_survives_selection_rebuilding_and_does_not_replace_the_next_action() {
     let fonts = FontContext::new(FontMgr::new());
@@ -284,15 +295,17 @@ fn image_chooser_request_survives_selection_rebuilding_and_does_not_replace_the_
     for &lang in SUPPORTED_LANGUAGES {
         let language = LiveLanguage::new(lang);
         let mut editor = window(&language, &fonts);
+        let button = shown_image(&editor);
         editor.component_list.set_selected(Some(1));
         editor.settings_tab.set_selected(1);
-        let row = ImageSelectButtonHandle::new(ImageId::default());
         let update = editor.handle_action(LayoutEditorAction::new(
-            LayoutEditorCommand::ChooseImage(row.clone()),
+            LayoutEditorCommand::ChooseImage(button),
             language.reader(),
         ));
-        assert!(matches!(update.message,
-            Some(LayoutEditorWindowCommand::ChooseImage(requested)) if requested == row));
+        assert!(matches!(
+            update.message,
+            Some(LayoutEditorWindowCommand::ChooseImage(_))
+        ));
         assert_eq!(editor.editor_state().selected_component, 1);
         assert!(editor.active_settings_tab == SettingsTab::Component);
         let update = editor.handle_action(LayoutEditorAction::new(
@@ -304,6 +317,40 @@ fn image_chooser_request_survives_selection_rebuilding_and_does_not_replace_the_
             Some(LayoutEditorWindowCommand::Close { apply: true })
         ));
     }
+}
+
+#[test]
+fn a_chosen_image_reaches_its_row_after_a_theme_change_rebuilt_the_rows() {
+    let fonts = FontContext::new(FontMgr::new());
+    let language = LiveLanguage::new(Lang::English);
+    let mut editor = window(&language, &fonts);
+    let button = shown_image(&editor);
+    let update = editor.handle_action(LayoutEditorAction::new(
+        LayoutEditorCommand::ChooseImage(button.clone()),
+        language.reader(),
+    ));
+    let Some(LayoutEditorWindowCommand::ChooseImage(row)) = update.message else {
+        panic!("an image button asks for a chooser");
+    };
+
+    // The system theme changes while the chooser is open.
+    editor.theme_changed();
+    let rebuilt = shown_image(&editor);
+    assert!(rebuilt != button);
+
+    assert_eq!(
+        editor.select_image(row, b"fixture.image".to_vec()),
+        Some(true)
+    );
+    assert!(rebuilt.selected_image().is_some());
+    assert!(button.selected_image().is_none());
+
+    // A request from a row no panel shows is not passed on.
+    let update = editor.handle_action(LayoutEditorAction::new(
+        LayoutEditorCommand::ChooseImage(button),
+        language.reader(),
+    ));
+    assert!(update.message.is_none());
 }
 
 #[test]

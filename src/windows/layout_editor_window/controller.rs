@@ -5,11 +5,14 @@
 
 use crate::{
     window_commands::LayoutEditorWindowCommand,
-    windows::layout_editor_window::{
-        LayoutEditorAction, LayoutEditorCommand, LayoutEditorWindow, SettingsSyncResult,
+    windows::{
+        layout_editor_window::{
+            LayoutEditorAction, LayoutEditorCommand, LayoutEditorWindow, SettingsSyncResult,
+        },
+        settings_table::{ImageRow, image_row, select_image},
     },
 };
-use livesplit_gui::widgets::Update;
+use livesplit_gui::{diagnostics, widgets::Update};
 
 impl LayoutEditorWindow {
     pub fn apply_non_action_update(
@@ -49,6 +52,37 @@ impl LayoutEditorWindow {
 
     /// Apply the settings rows' values, as after an image was selected in
     /// one. Returns whether that changed anything.
+    /// Select an image file's bytes in `row` of the settings shown now; see
+    /// [`select_image`].
+    pub fn select_image(&self, row: ImageRow, bytes: Vec<u8>) -> Option<bool> {
+        select_image(&self.setting_bindings, row, bytes)
+    }
+
+    /// The handle of the first image row the settings show now.
+    #[cfg(test)]
+    pub fn shown_image(&self) -> Option<crate::windows::settings_table::ImageSelectButtonHandle> {
+        self.setting_bindings
+            .iter()
+            .find_map(crate::windows::settings_table::SettingBinding::image)
+            .cloned()
+    }
+
+    /// Press the first image row's button, as the application then receives
+    /// the request.
+    #[cfg(test)]
+    pub fn request_shown_image(&mut self) -> Option<ImageRow> {
+        let button = self.shown_image()?;
+        let update = self.handle_action(LayoutEditorAction::new(
+            LayoutEditorCommand::ChooseImage(button),
+            self.language.clone(),
+        ));
+
+        match update.message? {
+            LayoutEditorWindowCommand::ChooseImage(row) => Some(row),
+            LayoutEditorWindowCommand::Close { .. } => None,
+        }
+    }
+
     pub fn apply_settings_controls(&mut self) -> bool {
         let settings_sync = self.sync_settings_from_controls();
 
@@ -66,11 +100,21 @@ impl LayoutEditorWindow {
         match action.command {
             // Keep selection/tab synchronization ahead of value extraction;
             // the request survives any rebuild and wins this event's message
-            // slot.
-            LayoutEditorCommand::ChooseImage(handle) => self.apply_non_action_update(
-                Update::with_message(LayoutEditorWindowCommand::ChooseImage(handle)),
-                false,
-            ),
+            // slot. The row is named while the rows that showed the button
+            // still exist.
+            LayoutEditorCommand::ChooseImage(handle) => {
+                let Some(row) = image_row(&self.setting_bindings, &handle) else {
+                    diagnostics::report(format_args!(
+                        "Ignored an image request from a settings row that no longer exists"
+                    ));
+                    return Update::none();
+                };
+
+                self.apply_non_action_update(
+                    Update::with_message(LayoutEditorWindowCommand::ChooseImage(row)),
+                    false,
+                )
+            }
             LayoutEditorCommand::OpenAddComponentMenu => Update::none(),
             LayoutEditorCommand::MoveComponentTo(index) => {
                 self.with_open_editor(|editor| editor.move_component(index));
