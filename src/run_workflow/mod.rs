@@ -5,6 +5,8 @@
 //! state at inspection boundaries and reports save success before continuing.
 //! A reset step always proceeds to its final action, even if the timer rejects it.
 
+use crate::document::AttemptTimes;
+
 #[cfg(test)]
 mod tests;
 
@@ -66,7 +68,7 @@ pub enum WorkflowAnswer {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SaveTarget {
-    Splits,
+    Splits(AttemptTimes),
     Layout,
 }
 
@@ -185,7 +187,11 @@ impl WorkflowQuestion {
                 update_times: requested,
             }),
             Self::SaveSplits(workflow) => WorkflowStep::Save(WorkflowSave {
-                target: SaveTarget::Splits,
+                target: SaveTarget::Splits(if workflow.update_times {
+                    AttemptTimes::Include
+                } else {
+                    AttemptTimes::Discard
+                }),
                 requested,
                 workflow,
             }),
@@ -215,7 +221,7 @@ impl WorkflowSave {
         }
 
         Some(match self.target {
-            SaveTarget::Splits => WorkflowStep::CheckLayout(self.workflow),
+            SaveTarget::Splits(_) => WorkflowStep::CheckLayout(self.workflow),
             SaveTarget::Layout => self.workflow.ready(),
         })
     }

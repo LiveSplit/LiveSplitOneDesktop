@@ -12,6 +12,7 @@ use crate::{
         file_choices::{FileChoiceInProgress, FileFollowUp, FilePurpose},
         test_support::{dirty_splits, question, respond},
     },
+    document::AttemptTimes,
     localization::{Label, SUPPORTED_LANGUAGES, resolve},
     run_workflow::{WorkflowAnswer, WorkflowSave, WorkflowStep},
     timer_command_sink::ResetRequestCompletion,
@@ -149,7 +150,7 @@ fn a_chosen_save_path_resumes_the_waiting_workflow() {
     app.finish_file_choice(
         MAIN_WINDOW_KEY,
         FilePurpose::Main(
-            MainWindowFile::SaveSplits,
+            MainWindowFile::SaveSplits(AttemptTimes::Include),
             FileFollowUp::Workflow {
                 save,
                 completion: WorkflowCompletion::Quit(completion),
@@ -222,7 +223,7 @@ fn chooser_resumed_saves_refresh_prepared_splits_and_layouts() {
             MAIN_WINDOW_KEY,
             FilePurpose::Main(
                 if kind == Kind::Splits {
-                    MainWindowFile::SaveSplits
+                    MainWindowFile::SaveSplits(AttemptTimes::Include)
                 } else {
                     MainWindowFile::SaveLayout
                 },
@@ -290,7 +291,7 @@ fn a_cancelled_or_failed_save_chooser_stops_the_waiting_workflow() {
         app.finish_file_choice(
             MAIN_WINDOW_KEY,
             FilePurpose::Main(
-                MainWindowFile::SaveSplits,
+                MainWindowFile::SaveSplits(AttemptTimes::Include),
                 FileFollowUp::Workflow {
                     save,
                     completion: WorkflowCompletion::Quit(completion),
@@ -420,7 +421,10 @@ fn save_choosers_label_their_format_picker_in_the_users_language() {
         let app = application(lang);
         let window = app.main_window.as_ref().unwrap();
 
-        for file in [MainWindowFile::SaveSplits, MainWindowFile::SaveLayout] {
+        for file in [
+            MainWindowFile::SaveSplits(AttemptTimes::Include),
+            MainWindowFile::SaveLayout,
+        ] {
             assert_eq!(
                 window.file_chooser(file).format_label.as_deref(),
                 Some(resolve(Label::FileFormat, lang))

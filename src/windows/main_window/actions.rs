@@ -3,9 +3,12 @@
 //! use the application's established command gate; reset publishes its successful
 //! event before optional saving, and comparison/timing preferences keep their order.
 
-use crate::windows::{
-    MainWindowAction, MainWindowDialogState,
-    main_window::{FileStep, MainWindow, MainWindowFile},
+use crate::{
+    document::AttemptTimes,
+    windows::{
+        MainWindowAction, MainWindowDialogState,
+        main_window::{FileStep, MainWindow, MainWindowFile},
+    },
 };
 use livesplit_core::{
     Run, TimingMethod,
@@ -105,7 +108,7 @@ impl MainWindow {
             MainWindowAction::OpenSplits => {
                 return FileStep::choose(self, MainWindowFile::OpenSplits);
             }
-            MainWindowAction::SaveSplits => return self.save_splits(),
+            MainWindowAction::SaveSplits(times) => return self.save_splits(times),
             MainWindowAction::NewLayout => {
                 self.new_layout();
                 Ok(true.into())
@@ -163,7 +166,7 @@ impl MainWindow {
         // secondary to the actual timer mutation, so the timer event reported
         // back to queued callers reflects the real reset result.
         let saved = if save_splits {
-            self.save_splits()
+            self.save_splits(AttemptTimes::Include)
         } else {
             FileStep::Finished(Ok(false.into()))
         };

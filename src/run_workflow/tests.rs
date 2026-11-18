@@ -81,7 +81,15 @@ fn exit_saves_both_files_before_reset_and_retains_the_update_times_choice() {
         assert!(matches!(update_times, WorkflowQuestion::UpdateTimes(_)));
         let splits = question(update_times.answer(answer), initial);
         assert!(matches!(splits, WorkflowQuestion::SaveSplits(_)));
-        let save_splits = save(splits.answer(WorkflowAnswer::Yes), SaveTarget::Splits);
+        let expected_times = if matches!(answer, WorkflowAnswer::Yes) {
+            AttemptTimes::Include
+        } else {
+            AttemptTimes::Discard
+        };
+        let save_splits = save(
+            splits.answer(WorkflowAnswer::Yes),
+            SaveTarget::Splits(expected_times),
+        );
         assert!(save_splits.requested());
         let after_splits = save_splits.complete(true).unwrap();
         let layout = question(after_splits, initial);
@@ -108,13 +116,16 @@ fn either_failed_or_cancelled_save_stops_before_reset_and_final_action() {
 
     let save_splits = save(
         splits.clone().answer(WorkflowAnswer::Yes),
-        SaveTarget::Splits,
+        SaveTarget::Splits(AttemptTimes::Discard),
     );
 
     assert!(save_splits.complete(false).is_none());
-    let next = save(splits.answer(WorkflowAnswer::No), SaveTarget::Splits)
-        .complete(true)
-        .unwrap();
+    let next = save(
+        splits.answer(WorkflowAnswer::No),
+        SaveTarget::Splits(AttemptTimes::Discard),
+    )
+    .complete(true)
+    .unwrap();
     let layout = question(next, state);
 
     assert!(
@@ -136,9 +147,12 @@ fn cancellation_completes_only_the_update_times_question() {
         splits.clone().answer(WorkflowAnswer::Cancel),
         WorkflowStep::Stop
     ));
-    let next = save(splits.answer(WorkflowAnswer::No), SaveTarget::Splits)
-        .complete(true)
-        .unwrap();
+    let next = save(
+        splits.answer(WorkflowAnswer::No),
+        SaveTarget::Splits(AttemptTimes::Include),
+    )
+    .complete(true)
+    .unwrap();
     assert!(matches!(
         question(next, state).answer(WorkflowAnswer::Cancel),
         WorkflowStep::Stop
@@ -149,7 +163,10 @@ fn cancellation_completes_only_the_update_times_question() {
 fn no_skips_writing_but_still_advances_both_save_stages() {
     let state = dirty();
     let splits = question(MainWindowWorkflow::Exit.begin(Some(false), state), state);
-    let skipped = save(splits.answer(WorkflowAnswer::No), SaveTarget::Splits);
+    let skipped = save(
+        splits.answer(WorkflowAnswer::No),
+        SaveTarget::Splits(AttemptTimes::Discard),
+    );
     assert!(!skipped.requested());
     // No save result is required when the user declined writing the file.
     let layout = question(skipped.complete(false).unwrap(), state);
@@ -183,9 +200,12 @@ fn inspections_observe_changes_during_the_previous_question_or_save() {
         ..Default::default()
     };
 
-    let next = save(splits.answer(WorkflowAnswer::Yes), SaveTarget::Splits)
-        .complete(true)
-        .unwrap();
+    let next = save(
+        splits.answer(WorkflowAnswer::Yes),
+        SaveTarget::Splits(AttemptTimes::Include),
+    )
+    .complete(true)
+    .unwrap();
     assert!(matches!(
         question(next, after_save),
         WorkflowQuestion::SaveLayout(_)
@@ -213,7 +233,7 @@ fn each_action_checks_only_the_files_it_replaces_and_resets_only_when_required()
             step = inspect(
                 save(
                     WorkflowQuestion::SaveSplits(prepared).answer(WorkflowAnswer::No),
-                    SaveTarget::Splits,
+                    SaveTarget::Splits(AttemptTimes::Discard),
                 )
                 .complete(true)
                 .unwrap(),

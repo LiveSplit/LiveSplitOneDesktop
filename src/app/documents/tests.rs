@@ -258,6 +258,50 @@ fn known_splits_open_through_the_replacement_questions() {
 }
 
 #[test]
+fn saving_before_open_records_only_the_attempt_times_the_runner_accepts() {
+    let fonts = FontContext::new(FontMgr::new());
+    let directory = tempfile::tempdir().unwrap();
+    let current = directory.path().join("current.lss");
+    let incoming = directory.path().join("incoming.lss");
+    write_run(&incoming, "Incoming");
+
+    for (answer, include) in [(Label::No, false), (Label::Yes, true)] {
+        write_run(&current, "Current");
+        let mut app = application(Lang::English);
+        app.handle_main_window_command(MainWindowCommand::OpenKnown(Kind::Splits, current.clone()));
+        dirty_splits(&app);
+        let timer = app.main_window.as_ref().unwrap().shared_timer();
+        {
+            let mut timer = timer.write().unwrap();
+            timer.start().unwrap();
+            timer.split().unwrap();
+            assert!(timer.current_attempt_has_new_best_times());
+        }
+
+        app.handle_main_window_command(MainWindowCommand::OpenKnown(
+            Kind::Splits,
+            incoming.clone(),
+        ));
+        respond(&mut app, &fonts, answer);
+        respond(&mut app, &fonts, Label::Yes);
+        assert_eq!(game(&app), "Incoming");
+
+        let (run, _, _) = crate::document::RunFile::read(current.clone(), Lang::English)
+            .unwrap()
+            .into_parts();
+        assert_eq!(run.game_name(), "fixture.unsaved-game");
+        assert_eq!(
+            run.segment(0)
+                .personal_best_split_time()
+                .real_time
+                .is_some(),
+            include
+        );
+        assert_eq!(run.attempt_history().len(), usize::from(include));
+    }
+}
+
+#[test]
 fn saving_before_reopening_the_current_file_opens_what_was_saved() {
     let fonts = FontContext::new(FontMgr::new());
     let directory = tempfile::tempdir().unwrap();

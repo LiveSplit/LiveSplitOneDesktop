@@ -5,9 +5,12 @@
 
 use crate::localization::{Label, resolve};
 use livesplit_core::{
-    Lang, Layout, Run,
+    Lang, Layout, Run, Timer, TimerPhase,
     layout::{self, LayoutSettings},
-    run::parser::{TimerKind, composite},
+    run::{
+        parser::{TimerKind, composite},
+        saver::livesplit,
+    },
 };
 use same_file::Handle;
 use std::{
@@ -163,6 +166,37 @@ impl Prepared {
             Self::Splits(file) => &file.identity,
             Self::Layout(file) => &file.identity,
         }
+    }
+}
+
+/// Which attempt data a splits save includes. Ordinary saves include a running
+/// attempt. A save-before-reset must honor the answer to Update Times while
+/// leaving the live attempt available if a later confirmation is cancelled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AttemptTimes {
+    Include,
+    Discard,
+}
+
+impl AttemptTimes {
+    pub fn save(self, timer: &mut Timer, path: &Path) -> Result<Saved> {
+        let mut xml = String::new();
+        let discard_active =
+            self == Self::Discard && timer.current_phase() != TimerPhase::NotRunning;
+        if discard_active {
+            livesplit::save_run(&timer.clone().into_run(false), &mut xml)?;
+        } else {
+            livesplit::save_timer(timer, &mut xml)?;
+        }
+
+        let saved = Saved::write(Kind::Splits, path, xml.into_bytes())?;
+        // A later layout prompt can still cancel the reset. Keep the live
+        // attempt eligible for a save if the runner then chooses to keep it.
+        if !discard_active {
+            timer.mark_as_unmodified();
+        }
+
+        Ok(saved)
     }
 }
 

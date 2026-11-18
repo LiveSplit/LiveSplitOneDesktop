@@ -8,7 +8,7 @@
 
 use crate::{
     appearance::ThemePreference,
-    document::{Kind, OpenRequest},
+    document::{AttemptTimes, Kind, OpenRequest},
     localization,
     run_workflow::WorkflowStep,
     the_run::TheRunSettings,
@@ -86,7 +86,7 @@ pub enum AboutWindowCommand {
 pub enum MainWindowAction {
     NewSplits,
     OpenSplits,
-    SaveSplits,
+    SaveSplits(AttemptTimes),
     NewLayout,
     OpenLayout,
     SaveLayout,

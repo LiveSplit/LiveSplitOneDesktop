@@ -226,7 +226,7 @@ impl LiveSplitOne {
                     let target = save.target();
                     let succeeded = !save.requested() || {
                         let step = self.main_window_file_step(match target {
-                            SaveTarget::Splits => MainWindowAction::SaveSplits,
+                            SaveTarget::Splits(times) => MainWindowAction::SaveSplits(times),
                             SaveTarget::Layout => MainWindowAction::SaveLayout,
                         });
 

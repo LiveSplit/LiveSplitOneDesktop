@@ -19,7 +19,6 @@ use livesplit_core::{
     run::{
         LinkedLayout,
         parser::{TimerKind, composite},
-        saver::livesplit::save_timer,
     },
 };
 use livesplit_gui::{diagnostics, dpi::LogicalSize};
@@ -517,17 +516,14 @@ impl Config {
         self.splits.current.is_some() && self.splits.can_save
     }
 
-    pub fn save_splits(&mut self, timer: &mut Timer) -> ConfigResult<Option<document::Saved>> {
+    pub fn save_splits(
+        &mut self,
+        timer: &mut Timer,
+        times: document::AttemptTimes,
+    ) -> ConfigResult<Option<document::Saved>> {
         let mut saved = None;
         if let Some(path) = &self.splits.current {
-            let mut buffer = String::new();
-            save_timer(timer, &mut buffer)?;
-            saved = Some(document::Saved::write(
-                document::Kind::Splits,
-                path,
-                buffer.into_bytes(),
-            )?);
-            timer.mark_as_unmodified();
+            saved = Some(times.save(timer, path)?);
             self.splits.capture_current_state(timer);
             self.splits.file_current(timer.run());
             self.save_config();
@@ -540,11 +536,9 @@ impl Config {
         &mut self,
         timer: &mut Timer,
         path: PathBuf,
+        times: document::AttemptTimes,
     ) -> ConfigResult<document::Saved> {
-        let mut buffer = String::new();
-        save_timer(timer, &mut buffer)?;
-        let saved = document::Saved::write(document::Kind::Splits, &path, buffer.into_bytes())?;
-        timer.mark_as_unmodified();
+        let saved = times.save(timer, &path)?;
 
         if !self.splits.can_save {
             self.splits.remove_from_history();
@@ -1525,7 +1519,9 @@ hotkeys:
         assert_eq!(known(&config), filed);
 
         // Saving writes the new names, which the history then follows.
-        config.save_splits(&mut timer).unwrap();
+        config
+            .save_splits(&mut timer, document::AttemptTimes::Include)
+            .unwrap();
         assert_eq!(
             known(&config),
             [(
@@ -1560,7 +1556,9 @@ hotkeys:
         config
             .replace_run(&mut timer, edited, Lang::English)
             .unwrap();
-        config.save_splits_as(&mut timer, path.clone()).unwrap();
+        config
+            .save_splits_as(&mut timer, path.clone(), document::AttemptTimes::Include)
+            .unwrap();
 
         let renamed = (
             "fixture.renamed-game".to_owned(),
@@ -1579,7 +1577,9 @@ hotkeys:
         );
 
         // Saving over another known file replaces that file's entry too.
-        config.save_splits_as(&mut timer, other.clone()).unwrap();
+        config
+            .save_splits_as(&mut timer, other.clone(), document::AttemptTimes::Include)
+            .unwrap();
         assert_eq!(
             known(&config),
             [

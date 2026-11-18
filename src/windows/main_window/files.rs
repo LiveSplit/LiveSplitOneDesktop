@@ -7,7 +7,7 @@
 
 use crate::{
     config::Config,
-    document::{self, Prepared},
+    document::{self, AttemptTimes, Prepared},
     localization::Label,
     windows::main_window::{
         MainWindow,
@@ -24,7 +24,7 @@ pub enum MainWindowFile {
     OpenSplits,
     OpenLayout,
     /// Save the splits to the chosen path, which they are then saved to.
-    SaveSplits,
+    SaveSplits(AttemptTimes),
     /// Save the layout to the chosen path, which it is then saved to.
     SaveLayout,
 }
@@ -105,7 +105,7 @@ impl MainWindow {
                     .filter(self.resolve(Label::LiveSplitLayouts), &["lsl", "ls1l"]),
                 self.config.read(Config::current_layout_path),
             ),
-            MainWindowFile::SaveSplits => (
+            MainWindowFile::SaveSplits(_) => (
                 FileChooser::save(
                     self.resolve(Label::SaveSplitsTitle),
                     self.resolve(Label::FileFormat),
@@ -134,7 +134,7 @@ impl MainWindow {
         match file {
             MainWindowFile::OpenSplits => self.load_splits(path),
             MainWindowFile::OpenLayout => self.load_layout(&path),
-            MainWindowFile::SaveSplits => self.save_splits_to(path),
+            MainWindowFile::SaveSplits(times) => self.save_splits_to(path, times),
             MainWindowFile::SaveLayout => self.save_layout_to(path),
         }
     }
@@ -253,9 +253,9 @@ impl MainWindow {
 
     /// Save the splits where they came from, or ask where if their format
     /// cannot be written back.
-    pub fn save_splits(&mut self) -> FileStep {
+    pub fn save_splits(&mut self, times: AttemptTimes) -> FileStep {
         if !self.config.read(Config::can_directly_save_splits) {
-            return FileStep::choose(self, MainWindowFile::SaveSplits);
+            return FileStep::choose(self, MainWindowFile::SaveSplits(times));
         }
 
         self.sync_live_auto_splitter_settings_into_timer();
@@ -265,7 +265,8 @@ impl MainWindow {
                 .timer
                 .write()
                 .expect("timer lock should not be poisoned");
-            self.config.update(|config| config.save_splits(&mut timer))
+            self.config
+                .update(|config| config.save_splits(&mut timer, times))
         };
 
         FileStep::Finished(match result {
@@ -277,7 +278,7 @@ impl MainWindow {
         })
     }
 
-    fn save_splits_to(&mut self, path: PathBuf) -> FileActionResult {
+    fn save_splits_to(&mut self, path: PathBuf, times: AttemptTimes) -> FileActionResult {
         self.sync_live_auto_splitter_settings_into_timer();
 
         let result = {
@@ -286,7 +287,7 @@ impl MainWindow {
                 .write()
                 .expect("timer lock should not be poisoned");
             self.config
-                .update(|config| config.save_splits_as(&mut timer, path))
+                .update(|config| config.save_splits_as(&mut timer, path, times))
         };
 
         match result {

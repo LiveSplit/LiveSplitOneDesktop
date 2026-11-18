@@ -7,7 +7,7 @@
 
 use crate::{
     application_menu::{Command, KnownSplits, State},
-    document::Kind,
+    document::{AttemptTimes, Kind},
     window_commands::{AuxiliaryWindow, MainWindowCommand},
     windows::{
         MainWindowWorkflow,
@@ -185,10 +185,11 @@ impl MainWindow {
             Command::OpenLayout => Update::redraw_with(MainWindowCommand::BeginWorkflow(
                 MainWindowWorkflow::OpenLayout,
             )),
-            Command::SaveSplits => file_step_update(self.save_splits()),
-            Command::SaveSplitsAs => {
-                file_step_update(FileStep::choose(self, MainWindowFile::SaveSplits))
-            }
+            Command::SaveSplits => file_step_update(self.save_splits(AttemptTimes::Include)),
+            Command::SaveSplitsAs => file_step_update(FileStep::choose(
+                self,
+                MainWindowFile::SaveSplits(AttemptTimes::Include),
+            )),
             Command::SaveLayout => file_step_update(self.save_layout()),
             Command::SaveLayoutAs => {
                 file_step_update(FileStep::choose(self, MainWindowFile::SaveLayout))
