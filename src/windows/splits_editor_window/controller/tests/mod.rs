@@ -23,7 +23,7 @@ use crate::{
     },
 };
 use livesplit_core::{
-    Lang, Run, Segment, TimeSpan, Timer, auto_splitting,
+    Lang, Run, Segment, TimeSpan, auto_splitting,
     run::{editor::RowState as RunEditorRow, parser, saver},
     settings::Image as RunImage,
 };
@@ -241,7 +241,7 @@ fn comparison_import_returns_error_or_prompt_without_a_handoff_slot() {
 }
 
 #[test]
-fn manual_auto_splitter_path_returns_one_command_at_its_deadline() {
+fn manual_auto_splitter_path_becomes_due_once_at_its_deadline() {
     let mut editor = window();
     let path = PathBuf::from("fixture.first.wasm");
 
@@ -265,13 +265,15 @@ fn manual_auto_splitter_path_returns_one_command_at_its_deadline() {
     assert!(
         editor
             .auto_splitter_edit()
-            .auto_splitter_path_edit_command(deadline - Duration::from_nanos(1))
+            .take_due_auto_splitter_path(deadline - Duration::from_nanos(1))
             .is_none()
     );
 
-    assert!(
-        matches!(editor.auto_splitter_edit().auto_splitter_path_edit_command(deadline),
-        Some(SplitsEditorWindowCommand::ApplyAutoSplitterSelection { auto_splitter_path: Some(actual) }) if actual == path)
+    assert_eq!(
+        editor
+            .auto_splitter_edit()
+            .take_due_auto_splitter_path(deadline),
+        Some(path)
     );
 
     assert!(
@@ -284,7 +286,7 @@ fn manual_auto_splitter_path_returns_one_command_at_its_deadline() {
     assert!(
         editor
             .auto_splitter_edit()
-            .auto_splitter_path_edit_command(deadline)
+            .take_due_auto_splitter_path(deadline)
             .is_none()
     );
 }
@@ -310,17 +312,18 @@ fn clearing_or_applying_a_path_cancels_its_old_deferred_command() {
         .expect("the first manual path is debounced");
     sync_text_input(&editor.auto_splitter.auto_splitter_path, "");
     let update = editor.apply_non_action_update(Update::none());
-    assert!(matches!(
-        update.message,
-        Some(SplitsEditorWindowCommand::ApplyAutoSplitterSelection {
-            auto_splitter_path: None
-        })
-    ));
+    assert!(update.needs_redraw && update.message.is_none());
+    assert!(
+        editor
+            .auto_splitter_edit()
+            .selected_auto_splitter_path()
+            .is_none()
+    );
 
     assert!(
         editor
             .auto_splitter_edit()
-            .auto_splitter_path_edit_command(old_deadline)
+            .take_due_auto_splitter_path(old_deadline)
             .is_none()
     );
 
@@ -339,7 +342,9 @@ fn clearing_or_applying_a_path_cancels_its_old_deferred_command() {
         .auto_splitter
         .auto_splitter_path_edit_deadline
         .expect("the replacement manual path is debounced");
-    editor.apply_live_auto_splitter_selection(Some(PathBuf::from("fixture.picked.wasm")));
+    editor
+        .auto_splitter_edit()
+        .apply_live_auto_splitter_selection(Some(PathBuf::from("fixture.picked.wasm")));
 
     assert!(
         editor
@@ -351,7 +356,7 @@ fn clearing_or_applying_a_path_cancels_its_old_deferred_command() {
     assert!(
         editor
             .auto_splitter_edit()
-            .auto_splitter_path_edit_command(old_deadline)
+            .take_due_auto_splitter_path(old_deadline)
             .is_none()
     );
 
@@ -393,13 +398,9 @@ fn window_with_run_and_appearance_reader(
     language: &LiveLanguage,
     appearance: AppearanceHandle,
 ) -> SplitsEditorWindow {
-    let timer = Timer::new(run.clone()).unwrap().into_shared();
-
     let mut window = SplitsEditorWindow::new(
         run,
-        None,
         Arc::new(auto_splitting::Runtime::new()),
-        timer,
         SharedConfig::default(),
         PreparationGate::new(),
         SplitsEditorWindowUiInputs {
@@ -928,9 +929,14 @@ fn chosen_files_continue_their_purpose() {
     // A chosen module is a complete path, so it applies without the typing
     // debounce.
     let update = editor.finish_file_choice(SplitsEditorFile::AutoSplitter, path.clone());
-    assert!(matches!(update.message,
-        Some(SplitsEditorWindowCommand::ApplyAutoSplitterSelection { auto_splitter_path: Some(actual) })
-        if actual == path));
+    assert!(update.needs_redraw && update.message.is_none());
+    assert_eq!(
+        editor
+            .auto_splitter_edit()
+            .selected_auto_splitter_path()
+            .as_ref(),
+        Some(&path)
+    );
     assert!(
         editor
             .auto_splitter

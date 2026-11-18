@@ -204,7 +204,7 @@ pub enum MainWindowCommand {
 }
 
 /// Splits-editor effects; applying always carries a run and cancelling never does.
-/// Live auto-splitter selection is previewed independently of these commands.
+/// Auto-splitter edits remain in the editor until the application accepts that run.
 #[derive(Clone)]
 pub enum SplitsEditorWindowCommand {
     OpenMessageDialog {
@@ -218,12 +218,8 @@ pub enum SplitsEditorWindowCommand {
     BeginSumOfBestCleaning,
     Apply {
         run: Box<Run>,
-        auto_splitter_path: Option<PathBuf>,
     },
     Cancel,
-    ApplyAutoSplitterSelection {
-        auto_splitter_path: Option<PathBuf>,
-    },
     /// Show this chooser and continue `SplitsEditorFile` with its answer.
     ChooseFile(FileChooser, SplitsEditorFile),
 }

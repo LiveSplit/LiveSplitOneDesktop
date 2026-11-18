@@ -6,6 +6,8 @@
 
 use livesplit_gui::diagnostics;
 mod preparation;
+#[cfg(test)]
+pub mod test_support;
 use crate::timer_command_sink::{MainWindowCommandBlocker, MainWindowCommandSink};
 use livesplit_core::auto_splitting::{
     Runtime,
@@ -276,6 +278,11 @@ impl PreparedAutoSplitter {
         self
     }
 
+    /// Inspect or configure the candidate while its timer commands are gated.
+    pub fn runtime(&self) -> &Runtime<MainWindowCommandSink> {
+        &self.runtime
+    }
+
     pub fn activate(self) -> Arc<Runtime<MainWindowCommandSink>> {
         self.activation.set_blocked(false);
         self.runtime
@@ -470,10 +477,11 @@ mod tests {
         }
     }
 
-    use crate::{auto_splitter_catalog::*, timer_command_sink::PendingMainWindowCommandQueue};
-    use livesplit_core::{
-        Run, Segment, StoredAutoSplitterSettings, Timer, TimerPhase, auto_splitting,
+    use crate::auto_splitter_catalog::{
+        test_support::{START_TIMER_WASM, sink},
+        *,
     };
+    use livesplit_core::{StoredAutoSplitterSettings, TimerPhase, auto_splitting};
     use std::{collections::BTreeSet, fs, io, mem, thread, time::Instant};
     use tokio::runtime::Builder;
 
@@ -497,26 +505,6 @@ mod tests {
             <Website>file:///untrusted.exe</Website>
         </AutoSplitter>
     </AutoSplitters>"#;
-
-    // (module (import "env" "timer_start" (func))
-    //   (memory (export "memory") 1) (func (export "update") call 0))
-    // Real Wasm exercises compilation and command admission without network or
-    // process attachment, using only a private timer and temporary directory.
-    const WASM: &[u8] = b"\0asm\x01\0\0\0\x01\x04\x01\x60\0\0\x02\x13\x01\x03env\x0btimer_start\0\0\x03\x02\x01\0\x05\x03\x01\0\x01\x07\x13\x02\x06memory\x02\0\x06update\0\x01\x0a\x06\x01\x04\0\x10\0\x0b";
-
-    fn sink() -> (MainWindowCommandSink, livesplit_core::SharedTimer) {
-        let mut run = Run::new();
-        run.push_segment(Segment::new("Test"));
-        let timer = Timer::new(run).unwrap().into_shared();
-        (
-            MainWindowCommandSink::new(
-                timer.clone(),
-                PendingMainWindowCommandQueue::default(),
-                MainWindowCommandBlocker::default(),
-            ),
-            timer,
-        )
-    }
 
     #[test]
     fn game_lookup_is_case_insensitive_and_uses_cores_runtime_override() {
@@ -630,9 +618,9 @@ mod tests {
             .write()
             .unwrap()
             .set_stored_auto_splitter_settings(&stored);
-        drop(update_and_prepare(&path, Ok(WASM.to_vec()), sink.clone()).unwrap());
+        drop(update_and_prepare(&path, Ok(START_TIMER_WASM.to_vec()), sink.clone()).unwrap());
         // Append a valid custom section to model a new release at the same URL.
-        let mut updated = WASM.to_vec();
+        let mut updated = START_TIMER_WASM.to_vec();
         updated.extend_from_slice(b"\0\x02\x01x");
         let prepared = update_and_prepare(&path, Ok(updated.clone()), sink.clone()).unwrap();
         assert!(prepared.warning.is_none());
@@ -674,7 +662,7 @@ mod tests {
     fn preparing_a_local_module_keeps_it_inactive_until_adoption_and_never_rewrites_it() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("local.wasm");
-        fs::write(&path, WASM).unwrap();
+        fs::write(&path, START_TIMER_WASM).unwrap();
         let (sink, timer) = sink();
         let runtime = Builder::new_current_thread().enable_all().build().unwrap();
         let prepared = runtime
@@ -706,7 +694,7 @@ mod tests {
         }
 
         active.unload().unwrap();
-        assert_eq!(fs::read(path).unwrap(), WASM);
+        assert_eq!(fs::read(path).unwrap(), START_TIMER_WASM);
     }
 
     #[test]
@@ -739,7 +727,7 @@ mod tests {
 
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("local.wasm");
-        fs::write(&path, WASM).unwrap();
+        fs::write(&path, START_TIMER_WASM).unwrap();
         settings.set_script_path(Some(path.to_string_lossy().into_owned()));
         let mut different = settings.clone();
         different
@@ -778,7 +766,7 @@ mod tests {
             "local override must not consult the catalog"
         );
 
-        assert_eq!(fs::read(path).unwrap(), WASM);
+        assert_eq!(fs::read(path).unwrap(), START_TIMER_WASM);
     }
 
     #[test]

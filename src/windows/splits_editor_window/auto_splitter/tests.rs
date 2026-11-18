@@ -7,7 +7,7 @@ use crate::windows::splits_editor_window::auto_splitter::{
         auto_splitter_filter_extensions, auto_splitter_mime_description,
         auto_splitter_name_filter_description,
     },
-    values::{explicit_auto_splitter_bool_setting_change, reset_auto_splitter_settings_map},
+    values::explicit_auto_splitter_bool_setting_change,
 };
 use livesplit_core::{
     Lang, StoredAutoSplitterSettings,
@@ -102,29 +102,4 @@ fn toggle_changed_away_and_back_persists_explicit_default() {
         reparsed.settings_map().get(key),
         Some(AutoSplitterSettingValue::Bool(false))
     );
-}
-
-#[test]
-fn reset_removes_all_explicit_values_including_explicit_defaults() {
-    let mut settings_map = AutoSplitterSettingsMap::new();
-
-    settings_map.insert(
-        "start_automatically".into(),
-        AutoSplitterSettingValue::Bool(false),
-    );
-
-    settings_map.insert(
-        "route".into(),
-        AutoSplitterSettingValue::String("standard".into()),
-    );
-
-    let reset = reset_auto_splitter_settings_map(&settings_map)
-        .expect("a map with overrides should be resettable");
-    assert!(reset.is_empty());
-    let mut stored = StoredAutoSplitterSettings::new();
-    stored.set_settings_map(reset.clone());
-    assert!(stored.settings_map().is_empty());
-
-    // Once reset, there is no further state change to publish.
-    assert!(reset_auto_splitter_settings_map(&reset).is_none());
 }

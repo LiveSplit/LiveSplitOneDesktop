@@ -608,19 +608,15 @@ fn empty_cleaning_reports_localized_info_without_retaining_a_question_or_redrawi
     }
 }
 
+#[track_caller]
 fn open_editor(app: &mut LiveSplitOne, run: livesplit_core::Run) {
     use crate::{auto_splitter_catalog::PreparationGate, windows::SplitsEditorWindow};
-    use livesplit_core::{Timer, auto_splitting};
+    use livesplit_core::auto_splitting;
     use std::sync::Arc;
 
-    let timer = Timer::new(run.clone())
-        .expect("the editor fixture contains valid segments")
-        .into_shared();
     app.splits_editor = Some(SplitsEditorWindow::new(
         run,
-        None,
         Arc::new(auto_splitting::Runtime::new()),
-        timer,
         app.config.clone(),
         PreparationGate::new(),
         SplitsEditorWindowUiInputs {

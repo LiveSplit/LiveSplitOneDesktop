@@ -6,15 +6,13 @@
 mod command;
 use crate::{
     localization::{self, Label, LanguageHandle},
-    timer_command_sink::MainWindowCommandSink,
     windows::splits_editor_window::{action::SplitsEditorAction, layout},
 };
 pub use command::AutoSplitterCommand;
 use livesplit_core::{
-    RunEditor, SharedTimer,
-    auto_splitting::{
-        self,
-        settings::{Map as AutoSplitterSettingsMap, Widget as AutoSplitterSettingsWidget},
+    RunEditor,
+    auto_splitting::settings::{
+        Map as AutoSplitterSettingsMap, Widget as AutoSplitterSettingsWidget,
     },
 };
 use livesplit_gui::{
@@ -32,6 +30,8 @@ pub use text::{
 
 mod binding;
 pub mod catalog;
+mod draft;
+pub use draft::{AcceptedAutoSplitter, ModuleDraft};
 mod file_dialogs;
 mod panel;
 mod text;
@@ -112,14 +112,12 @@ pub fn build_auto_splitter_editor_content(
     )
 }
 
-/// Catalog, path and settings state for the editor's selected module. Runtime and
-/// timer handles retain their existing UI-thread adoption/publication contract;
-/// presentation readers are injected and cannot retain the application.
+/// Owns the editor's selected module and controls. Only a successful OK may
+/// publish the draft to the timer. Presentation handles stay on the UI thread.
 pub struct AutoSplitterEditor {
     pub catalog: catalog::AutoSplitterSelection,
     pub auto_splitter_path: TextInputHandle<AutoSplitterSettingTextChrome>,
-    pub active_auto_splitting_runtime: Arc<auto_splitting::Runtime<MainWindowCommandSink>>,
-    pub timer: SharedTimer,
+    pub module: ModuleDraft,
     pub auto_splitter_settings: AutoSplitterSettingsEditor,
     pub next_auto_splitter_settings_poll_at: Instant,
     pub auto_splitter_path_edit_deadline: Option<Instant>,

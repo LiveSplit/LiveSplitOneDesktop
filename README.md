@@ -33,7 +33,9 @@ Hotkeys…** in **Settings** if you need to grant Input Monitoring access.
   (`.lsl`) and save your changes as a LiveSplit One layout (`.ls1l`).
 - **Auto splitters.** For supported games, activate an auto splitter in the
   splits editor to split automatically at the end of each segment. You can also
-  load a local WebAssembly (`.wasm`) auto splitter.
+  load a local WebAssembly (`.wasm`) auto splitter. Select **OK** to apply the
+  module and its settings. **Cancel** discards those edits and keeps the current
+  auto splitter running.
 - **Online integrations.** The splits editor can look up game categories,
   variables, and rules on [Speedrun.com]. Enter your [therun.gg] upload key in
   **Settings** to share live splits or upload run statistics.

@@ -20,13 +20,13 @@ use crate::{
         catalog_error_text::catalog_error_text,
         splits_editor_window::{
             action::{SplitsEditorAction, SplitsEditorCommand},
-            auto_splitter::{AutoSplitterCommand, AutoSplitterEdit},
+            auto_splitter::{AutoSplitterCommand, AutoSplitterEdit, ModuleDraft},
             layout::{FixedSize, SPLITS_EDITOR_SIDE_BUTTON_WIDTH, side_button},
             util::sync_text_input,
         },
     },
 };
-use livesplit_core::{Lang, StoredAutoSplitterSettings, auto_splitting};
+use livesplit_core::{Lang, StoredAutoSplitterSettings};
 use livesplit_gui::{
     BackgroundExecutor, BackgroundTask,
     widgets::{
@@ -34,10 +34,7 @@ use livesplit_gui::{
         TextBlockStyle, TextInput, Toggle, ToggleHandle, VerticalAlign,
     },
 };
-use std::{
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::path::{Path, PathBuf};
 use tokio::task;
 
 type LookupTask = BackgroundTask<Result<Option<CatalogEntry>, CatalogError>>;
@@ -217,11 +214,12 @@ impl AutoSplitterEdit<'_> {
         self.refresh_catalog(self.state.language.get());
     }
 
-    /// Return true when the controller must clear the previously active module.
+    /// Return true when changing the game or source changed the editor selection.
     /// This runs on metadata changes regardless of which tab is currently open.
     pub fn sync_catalog_controls(&mut self, game: String) -> bool {
         if game != self.state.catalog.game && self.state.catalog.executor.is_some() {
             self.state.catalog.inactive_settings = None;
+            self.state.module = ModuleDraft::Disabled;
             self.state.auto_splitter_settings.active_runtime_path = None;
             self.state.auto_splitter_settings.selected_path = None;
             self.state.auto_splitter_settings.clear();
@@ -237,11 +235,8 @@ impl AutoSplitterEdit<'_> {
         let local = self.state.catalog.local_override.get();
 
         if local != self.state.catalog.was_local {
-            self.retain_inactive_settings();
-            self.state.catalog.cancel();
             self.state.catalog.was_local = local;
-            self.state.catalog.active = false;
-            self.refresh_catalog(self.state.language.get());
+            self.deactivate_auto_splitter();
             return true;
         }
 
@@ -250,23 +245,11 @@ impl AutoSplitterEdit<'_> {
 
     /// Retain settings for reactivation and updates, but never transfer one
     /// explicitly selected local module's settings to a different module.
-    fn settings_for_activation(&self, local_path: Option<&Path>) -> StoredAutoSplitterSettings {
-        let stored = if self
-            .state
-            .auto_splitter_settings
-            .active_runtime_path
-            .is_some()
-            && self.state.auto_splitter_settings.selected_path
-                == self.state.auto_splitter_settings.active_runtime_path
-        {
-            self.stored_auto_splitter_settings_snapshot()
-        } else {
-            self.state
-                .catalog
-                .inactive_settings
-                .clone()
-                .unwrap_or_else(|| self.stored_auto_splitter_settings_snapshot())
-        };
+    fn settings_for_activation(&mut self, local_path: Option<&Path>) -> StoredAutoSplitterSettings {
+        let stored = self
+            .active_settings()
+            .or_else(|| self.state.catalog.inactive_settings.clone())
+            .unwrap_or_default();
 
         let belongs = stored.script_path().is_none_or(|old| match local_path {
             Some(path) => Path::new(old) == path,
@@ -291,13 +274,13 @@ impl AutoSplitterEdit<'_> {
             return;
         };
 
+        let settings = self.settings_for_activation(None);
         let (Some(executor), Some(sink)) = (&self.state.catalog.executor, &self.state.catalog.sink)
         else {
             return;
         };
 
         let sink = sink.clone();
-        let settings = self.settings_for_activation(None);
         let preparation = self.state.catalog.preparation.clone();
         self.state.auto_splitter_path_edit_deadline = None;
         self.state.catalog.install = Some(executor.spawn(async move {
@@ -310,6 +293,8 @@ impl AutoSplitterEdit<'_> {
     }
 
     pub fn prepare_auto_splitter_path(&mut self, path: PathBuf) {
+        self.state.auto_splitter_path_edit_deadline = None;
+        let settings = self.settings_for_activation(Some(&path));
         let (Some(executor), Some(sink)) = (&self.state.catalog.executor, &self.state.catalog.sink)
         else {
             return;
@@ -318,7 +303,6 @@ impl AutoSplitterEdit<'_> {
         let sink = sink.clone();
         self.state.catalog.local_override.set(true);
         self.state.catalog.was_local = true;
-        let settings = self.settings_for_activation(Some(&path));
         let preparation = self.state.catalog.preparation.clone();
         self.state.catalog.install = Some(executor.spawn(async move {
             auto_splitter_catalog::prepare_local(path, sink, settings, preparation).await
@@ -329,23 +313,16 @@ impl AutoSplitterEdit<'_> {
         self.refresh_catalog(self.state.language.get());
     }
 
-    fn retain_inactive_settings(&mut self) {
-        // Clearing the path input may already have captured the previous module
-        // before clearing its widgets. Keep that identity in memory so choosing
-        // a different local module cannot inherit the old module's settings.
-        if self.selected_auto_splitter_path().is_some()
-            || self.state.catalog.inactive_settings.is_none()
-        {
-            self.state.catalog.inactive_settings =
-                Some(self.stored_auto_splitter_settings_snapshot());
-        }
-    }
-
     pub fn deactivate_auto_splitter(&mut self) {
-        self.retain_inactive_settings();
+        // Retain the path in memory to distinguish reactivation from selecting
+        // a different module. The path is stripped from the saved disabled run.
+        if let Some(settings) = self.active_settings() {
+            self.state.catalog.inactive_settings = Some(settings);
+        }
+
         self.state.catalog.cancel();
-        self.state.catalog.active = false;
-        self.refresh_catalog(self.state.language.get());
+        self.state.module = ModuleDraft::Disabled;
+        self.apply_live_auto_splitter_selection(None);
     }
 
     pub fn cancel_auto_splitter_download(&mut self) {
@@ -385,7 +362,7 @@ impl AutoSplitterEdit<'_> {
         }));
     }
 
-    pub fn take_background_result(&mut self) -> (bool, Option<PreparedAutoSplitter>) {
+    pub fn take_background_result(&mut self) -> bool {
         let mut changed = false;
 
         if let Some(result) = self
@@ -443,8 +420,6 @@ impl AutoSplitterEdit<'_> {
             }
         }
 
-        let mut prepared = None;
-
         if let Some(result) = self
             .state
             .catalog
@@ -467,7 +442,7 @@ impl AutoSplitterEdit<'_> {
                         self.state.catalog.error = Some(warning);
                     }
 
-                    prepared = Some(module);
+                    self.preview_auto_splitter(module);
                 }
                 Err(error) => {
                     self.state.catalog.status = Some(Label::LoadSelectedAutoSplitterFailed);
@@ -487,32 +462,28 @@ impl AutoSplitterEdit<'_> {
             self.refresh_catalog(self.state.language.get());
         }
 
-        (changed, prepared)
+        changed
     }
 
-    pub fn adopt_auto_splitter(
-        &mut self,
-        runtime: Arc<auto_splitting::Runtime<MainWindowCommandSink>>,
-    ) {
+    pub fn preview_auto_splitter(&mut self, module: PreparedAutoSplitter) {
+        let path = module.runtime().loaded_path();
         self.state.catalog.inactive_settings = None;
 
         if self.state.catalog.lookup_done
             && self.state.catalog.error.is_none()
-            && let Some(path) = runtime.loaded_path()
+            && let Some(path) = &path
         {
             let local =
                 !self.state.catalog.entry.as_ref().is_some_and(|entry| {
-                    auto_splitter_catalog::is_managed_installation(&path, entry)
+                    auto_splitter_catalog::is_managed_installation(path, entry)
                 });
             self.state.catalog.local_override.set(local);
             self.state.catalog.was_local = local;
         }
 
-        self.state.active_auto_splitting_runtime = runtime;
+        self.state.module = ModuleDraft::Prepared(module);
         self.state.auto_splitter_settings.clear();
-        self.apply_live_auto_splitter_selection(
-            self.state.active_auto_splitting_runtime.loaded_path(),
-        );
+        self.apply_live_auto_splitter_selection(path);
         self.refresh_auto_splitter_settings_panel();
     }
 
@@ -710,20 +681,20 @@ mod tests {
 
     mod appearance;
     mod presentation;
+    mod transaction;
 
+    #[track_caller]
     fn window() -> SplitsEditorWindow {
         window_with_appearance(LiveAppearance::new(Appearance::Dark).reader())
     }
 
+    #[track_caller]
     fn window_with_appearance(appearance: AppearanceHandle) -> SplitsEditorWindow {
         let mut run = Run::new();
         run.push_segment(Segment::new("Test"));
-        let timer = Timer::new(run.clone()).unwrap().into_shared();
         SplitsEditorWindow::new(
             run,
-            None,
             Arc::new(auto_splitting::Runtime::new()),
-            timer,
             SharedConfig::default(),
             PreparationGate::new(),
             SplitsEditorWindowUiInputs {
@@ -749,7 +720,7 @@ mod tests {
     };
 
     use livesplit_core::{
-        Lang, Run, Segment, StoredAutoSplitterSettings, Timer,
+        Lang, Run, Segment, StoredAutoSplitterSettings,
         auto_splitting::{
             self,
             settings::{Map as AutoSplitterSettingsMap, Value as AutoSplitterSettingValue},
@@ -960,7 +931,7 @@ mod tests {
         map.insert("custom".into(), AutoSplitterSettingValue::Bool(false));
         stored.set_settings_map(map);
         window.auto_splitter.catalog.inactive_settings = Some(stored.clone());
-        window.apply_live_auto_splitter_selection(None);
+        window.auto_splitter_edit().deactivate_auto_splitter();
         let disabled = window
             .auto_splitter_edit()
             .stored_auto_splitter_settings_snapshot();
@@ -971,18 +942,6 @@ mod tests {
         let restored = StoredAutoSplitterSettings::parse(&disabled.to_xml_string()).unwrap();
         assert!(restored.script_path().is_none());
         assert_eq!(restored.settings_map(), stored.settings_map());
-
-        assert_eq!(
-            window
-                .auto_splitter
-                .timer
-                .read()
-                .unwrap()
-                .run()
-                .stored_auto_splitter_settings()
-                .unwrap(),
-            disabled
-        );
 
         assert_eq!(
             window

@@ -1,22 +1,19 @@
-//! Coordinates auto-splitter selection, settings
-//! synchronization and persistence. Runtime implementation and control composition
-//! remain elsewhere. Operations borrow only the feature and core editor on the UI
-//! thread; path ownership, debounce,
-//! cancellation, CAS publication and save ordering happen there too.
+//! Synchronizes the path field, module-provided settings and editor controls.
+//! The draft owns pending edits. Only matching module settings may be displayed
+//! while a manual path change is debounced or its replacement is prepared.
 
 use crate::{
     localization::Label,
-    window_commands::SplitsEditorWindowCommand,
     windows::splits_editor_window::{
         AUTO_SPLITTER_PATH_EDIT_DEBOUNCE, AUTO_SPLITTER_SETTINGS_POLL_INTERVAL,
         auto_splitter::{
             AutoSplitterEdit, AutoSplitterSettingBinding, AutoSplitterSettingsSyncResult,
-            build_auto_splitter_settings_panel_content,
+            ModuleDraft, build_auto_splitter_settings_panel_content,
             file_dialogs::file_chooser_for_auto_splitter_filters,
             values::{
                 auto_splitter_file_setting_display_value, auto_splitter_file_setting_value,
                 explicit_auto_splitter_bool_setting_change,
-                explicit_auto_splitter_text_setting_change, reset_auto_splitter_settings_map,
+                explicit_auto_splitter_text_setting_change,
             },
         },
         util::sync_text_input,
@@ -56,54 +53,30 @@ impl AutoSplitterEdit<'_> {
             return false;
         }
 
-        if selected_path.is_none()
-            && self
-                .state
-                .auto_splitter_settings
-                .active_runtime_path
-                .is_some()
-        {
-            let mut settings = StoredAutoSplitterSettings::new();
-
-            settings.set_script_path(
-                self.state
-                    .auto_splitter_settings
-                    .active_runtime_path
-                    .as_ref()
-                    .map(|path| path.to_string_lossy().into_owned()),
-            );
-
-            settings.set_settings_map(self.state.auto_splitter_settings.settings_map.clone());
-            self.state.catalog.inactive_settings = Some(settings);
+        if selected_path.is_none() {
+            self.deactivate_auto_splitter();
+            return true;
         }
 
-        self.state.auto_splitter_settings.selected_path = selected_path.clone();
+        self.state.auto_splitter_settings.selected_path = selected_path;
         // Typing a new selection supersedes any in-flight download/compile.
         // Its private runtime remains gated even if blocking work finishes later.
         self.state.catalog.cancel();
-        self.state
-            .catalog
-            .confirm_enabled
-            .set(selected_path.is_none());
+        self.state.catalog.confirm_enabled.set(false);
 
         // A settings surface is meaningful only for the module that produced
         // it. Remove the old controls as soon as the text changes rather than
         // displaying stale settings while a manually entered path is being
-        // debounced or loaded by the application controller.
+        // debounced or prepared in the background.
         self.state.auto_splitter_settings.clear();
-        self.state.auto_splitter_path_edit_deadline = selected_path
-            .is_some()
-            .then(|| Instant::now() + AUTO_SPLITTER_PATH_EDIT_DEBOUNCE);
-        changed
+        self.state.auto_splitter_path_edit_deadline =
+            Some(Instant::now() + AUTO_SPLITTER_PATH_EDIT_DEBOUNCE);
+        true
     }
 
-    /// Deliver a manual path edit once its quiet period has elapsed. The only
-    /// retained state is the real scheduling deadline, not an undelivered result:
-    /// native picker/catalog selections cancel it and return their own command.
-    pub fn auto_splitter_path_edit_command(
-        &mut self,
-        now: Instant,
-    ) -> Option<SplitsEditorWindowCommand> {
+    /// Take the selected path once its typing debounce expires. A picker or a
+    /// later selection cancels the deadline before it can start stale work.
+    pub fn take_due_auto_splitter_path(&mut self, now: Instant) -> Option<PathBuf> {
         if self
             .state
             .auto_splitter_path_edit_deadline
@@ -113,30 +86,19 @@ impl AutoSplitterEdit<'_> {
         }
 
         self.state.auto_splitter_path_edit_deadline = None;
-        Some(SplitsEditorWindowCommand::ApplyAutoSplitterSelection {
-            auto_splitter_path: self.selected_auto_splitter_path(),
-        })
+        self.selected_auto_splitter_path()
     }
 
     pub fn sync_auto_splitter_settings_from_runtime(&mut self) -> AutoSplitterSettingsSyncResult {
-        let Some(settings_widgets) = self.state.active_auto_splitting_runtime.settings_widgets()
+        if self.state.auto_splitter_settings.selected_path
+            != self.state.auto_splitter_settings.active_runtime_path
+        {
+            return AutoSplitterSettingsSyncResult::default();
+        }
+
+        let widgets = self.state.module.widgets();
+        let Some((settings_widgets, settings_map)) = widgets.zip(self.state.module.settings())
         else {
-            let structure_changed = !self
-                .state
-                .auto_splitter_settings
-                .settings_widgets
-                .is_empty()
-                || !self.state.auto_splitter_settings.settings_map.is_empty()
-                || !self.state.auto_splitter_settings.bindings.is_empty();
-            self.state.auto_splitter_settings.clear();
-
-            return AutoSplitterSettingsSyncResult {
-                structure_changed,
-                values_changed: structure_changed,
-            };
-        };
-
-        let Some(settings_map) = self.state.active_auto_splitting_runtime.settings_map() else {
             let structure_changed = !self
                 .state
                 .auto_splitter_settings
@@ -255,9 +217,6 @@ impl AutoSplitterEdit<'_> {
             self.refresh_auto_splitter_settings_panel();
         }
 
-        // Publish UI-owned selection changes independently of command-sink
-        // blocking, including modules that never expose a settings widget.
-        self.sync_stored_auto_splitter_settings_to_run();
         self.refresh_catalog(self.state.language.get());
         runtime_sync.changed()
     }
@@ -280,131 +239,68 @@ impl AutoSplitterEdit<'_> {
         key: &str,
         value: AutoSplitterSettingValue,
     ) -> bool {
-        // The runtime may change the settings map between reads, so update it
-        // with the same compare-and-swap loop used by the reference tools.
-        //
-        // Presence in this map also records user intent. An absent entry means
-        // the control has never been edited and should continue inheriting the
-        // auto splitter's default. Once edited, the exact value must stay in
-        // the map even when it happens to equal today's default, otherwise a
-        // future default change would silently alter the user's saved choice.
-        loop {
-            let Some(old) = self.state.active_auto_splitting_runtime.settings_map() else {
-                return false;
-            };
-
-            let mut new = old.clone();
-            new.insert(key.to_owned().into(), value.clone());
-
-            match self
-                .state
-                .active_auto_splitting_runtime
-                .set_settings_map_if_unchanged(&old, new)
-            {
-                Some(true) => break,
-                Some(false) => continue,
-                None => return false,
-            }
-        }
-
-        let runtime_sync = self.sync_auto_splitter_settings_from_runtime();
-
-        if runtime_sync.structure_changed {
-            self.refresh_auto_splitter_settings_panel();
-        }
-
-        self.sync_stored_auto_splitter_settings_to_run();
+        // Even an edit back to today's default is explicit. A later module
+        // version may supply a different default for untouched entries.
+        self.state.module.set(key, value);
+        self.refresh_after_settings_edit();
         true
     }
 
     pub fn reset_active_auto_splitter_settings(&mut self) -> bool {
-        // Resetting is intentionally different from assigning each control's
-        // current default value. An empty map records that every setting is
-        // implicit, so a future version of the auto splitter can change its
-        // defaults without old splits pinning today's values. Use the same
-        // compare-and-swap loop as individual edits because the auto splitter
-        // is allowed to update its settings map concurrently with the UI.
-        loop {
-            let Some(old) = self.state.active_auto_splitting_runtime.settings_map() else {
-                return false;
-            };
-
-            let Some(defaults) = reset_auto_splitter_settings_map(&old) else {
-                return false;
-            };
-
-            match self
-                .state
-                .active_auto_splitting_runtime
-                .set_settings_map_if_unchanged(&old, defaults)
-            {
-                Some(true) => break,
-                Some(false) => continue,
-                None => return false,
-            }
+        if self.state.auto_splitter_settings.settings_map.is_empty() {
+            return false;
         }
 
-        let runtime_sync = self.sync_auto_splitter_settings_from_runtime();
-
-        if runtime_sync.structure_changed {
-            self.refresh_auto_splitter_settings_panel();
-        }
-
-        self.sync_stored_auto_splitter_settings_to_run();
+        self.state.module.reset();
+        self.refresh_after_settings_edit();
         true
     }
 
-    pub fn stored_auto_splitter_settings_snapshot(&self) -> StoredAutoSplitterSettings {
-        // The run's script path is the activation switch. Preserve the map when
-        // disabling so reactivation can recover settings, but omit the path so
-        // saving/reopening these splits cannot silently reactivate the module.
-        if self.selected_auto_splitter_path().is_none()
-            && let Some(settings) = &self.state.catalog.inactive_settings
+    fn refresh_after_settings_edit(&mut self) {
+        if self
+            .sync_auto_splitter_settings_from_runtime()
+            .structure_changed
         {
-            let mut settings = settings.clone();
-            settings.set_script_path(None::<String>);
+            self.refresh_auto_splitter_settings_panel();
+        }
+    }
+
+    /// Read the module even when the path field is halfway through a manual
+    /// edit. Its visible controls may already have been cleared at that point.
+    pub fn active_settings(&mut self) -> Option<StoredAutoSplitterSettings> {
+        let path = self
+            .state
+            .auto_splitter_settings
+            .active_runtime_path
+            .as_ref()?;
+        let mut settings = StoredAutoSplitterSettings::new();
+        settings.set_script_path(Some(path.to_string_lossy().into_owned()));
+        if let Some(map) = self.state.module.settings() {
+            settings.set_settings_map(map);
+        }
+        Some(settings)
+    }
+
+    pub fn stored_auto_splitter_settings_snapshot(&mut self) -> StoredAutoSplitterSettings {
+        if let Some(settings) = self.active_settings() {
             return settings;
         }
 
-        let mut stored_settings = StoredAutoSplitterSettings::new();
-
-        stored_settings.set_script_path(
-            self.selected_auto_splitter_path()
-                .map(|path| path.to_string_lossy().into_owned()),
-        );
-
-        // Only persist the live settings map when it belongs to the currently
-        // selected auto splitter. The paths can differ briefly during manual
-        // typing debounce; if Ok is pressed in that interval, the path is still
-        // applied immediately but must start with defaults rather than settings
-        // copied from the module that was just replaced.
-        if self.state.auto_splitter_settings.selected_path
-            == self.state.auto_splitter_settings.active_runtime_path
-            && !self.state.auto_splitter_settings.settings_map.is_empty()
-        {
-            stored_settings
-                .set_settings_map(self.state.auto_splitter_settings.settings_map.clone());
-        }
-
-        stored_settings
-    }
-
-    pub fn apply_auto_splitter_settings_to_run(&self, run: &mut Run) {
-        run.set_stored_auto_splitter_settings(&self.stored_auto_splitter_settings_snapshot());
-    }
-
-    pub fn sync_stored_auto_splitter_settings_to_run(&self) {
-        let mut timer = self
+        // The absence of a path disables the module on reopen. Keep its last
+        // map so deliberately reactivating it can recover the user's choices.
+        let mut settings = self
             .state
-            .timer
-            .write()
-            .expect("timer lock should not be poisoned");
+            .catalog
+            .inactive_settings
+            .clone()
+            .unwrap_or_default();
+        settings.set_script_path(None::<String>);
+        settings
+    }
 
-        // A preview for an edited game must not overwrite the original game's
-        // saved settings. Ok copies this editor snapshot into the replacement
-        // run; Cancel restores the original game's configured module.
-        if timer.run().game_name() == self.editor.run().game_name() {
-            timer.set_stored_auto_splitter_settings(&self.stored_auto_splitter_settings_snapshot());
+    pub fn apply_auto_splitter_settings_to_run(&mut self, run: &mut Run) {
+        if !matches!(self.state.module, ModuleDraft::Unloaded) {
+            run.set_stored_auto_splitter_settings(&self.stored_auto_splitter_settings_snapshot());
         }
     }
 
@@ -568,10 +464,6 @@ impl AutoSplitterEdit<'_> {
 
         if runtime_sync.structure_changed {
             self.refresh_auto_splitter_settings_panel();
-        }
-
-        if runtime_sync.changed() {
-            self.sync_stored_auto_splitter_settings_to_run();
         }
 
         runtime_sync.changed()

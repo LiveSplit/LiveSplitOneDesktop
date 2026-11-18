@@ -39,7 +39,9 @@ pub use settings_table::{ImageRow, background_image_chooser};
 pub use settings_window::{
     SettingsWindow, SettingsWindowLanguageInputs, SettingsWindowThemeInputs,
 };
-pub use splits_editor_window::{SplitsEditorFile, SplitsEditorWindow, SplitsEditorWindowUiInputs};
+pub use splits_editor_window::{
+    AcceptedAutoSplitter, SplitsEditorFile, SplitsEditorWindow, SplitsEditorWindowUiInputs,
+};
 pub use text_prompt_dialog_window::TextPromptDialogWindow;
 
 pub const MAIN_WINDOW_KEY: WindowKey = WindowKey::new(1);

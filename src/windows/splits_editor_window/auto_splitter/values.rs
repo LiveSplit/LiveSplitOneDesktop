@@ -3,10 +3,7 @@
 //! from file paths: text keeps empty/whitespace overrides, file paths use the
 //! existing trimming/WASI rules, and reset removes overrides rather than storing defaults.
 
-use livesplit_core::auto_splitting::{
-    settings::{Map as AutoSplitterSettingsMap, Value as AutoSplitterSettingValue},
-    wasi_path,
-};
+use livesplit_core::auto_splitting::{settings::Value as AutoSplitterSettingValue, wasi_path};
 use std::path::PathBuf;
 
 pub fn auto_splitter_file_setting_display_value(
@@ -44,16 +41,6 @@ pub fn explicit_auto_splitter_bool_setting_change(
     // edit. In particular, toggling away from a default and then back returns
     // `Some(default_value)` instead of asking the caller to remove the entry.
     (next_value != current_value).then_some(AutoSplitterSettingValue::Bool(next_value))
-}
-
-pub fn reset_auto_splitter_settings_map(
-    current: &AutoSplitterSettingsMap,
-) -> Option<AutoSplitterSettingsMap> {
-    // Avoid publishing a new empty map when the component is already using
-    // defaults. Besides making the disabled button a harmless no-op, this
-    // prevents an unnecessary identity change that the polling path would
-    // otherwise treat as a settings update.
-    (!current.is_empty()).then(AutoSplitterSettingsMap::new)
 }
 
 pub fn explicit_auto_splitter_text_setting_change(

@@ -88,15 +88,7 @@ impl Application for LiveSplitOne {
         }
 
         if let Some(editor) = &mut self.splits_editor {
-            let (changed, prepared) = editor.take_background_result();
-            self.global_redraw_requested |= changed;
-
-            if let Some(prepared) = prepared
-                && let Some(main) = &mut self.main_window
-            {
-                let runtime = main.adopt_auto_splitter(prepared);
-                editor.adopt_auto_splitter(runtime);
-            }
+            self.global_redraw_requested |= editor.take_background_result();
         }
     }
 

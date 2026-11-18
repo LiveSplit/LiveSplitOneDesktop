@@ -346,11 +346,10 @@ fn build_auto_splitter_bool_setting_row(
                 .grow(1.0)
                 .shrink(1.0),
             )
-            .push(Align::new(Toggle::<SplitsEditorAction>::new_with_style(
-                "",
-                handle,
-                appearance.toggle_style(),
-            ))),
+            .push(Align::new(
+                Toggle::<SplitsEditorAction>::new_with_style("", handle, appearance.toggle_style())
+                    .with_accessibility_label(description),
+            )),
     )
 }
 

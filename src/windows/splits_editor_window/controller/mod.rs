@@ -253,8 +253,14 @@ impl SplitsEditorWindow {
                 self.language.get(),
             ),
             SplitsEditorFile::AutoSplitter => {
-                self.auto_splitter_edit().select_auto_splitter(&path);
-                self.auto_splitter_selection_update(true)
+                let mut edit = self.auto_splitter_edit();
+                edit.select_auto_splitter(&path);
+                if edit.sync_auto_splitter_selected_path() {
+                    edit.refresh_auto_splitter_settings_panel();
+                    edit.prepare_auto_splitter_path(path);
+                }
+
+                Update::redraw()
             }
             SplitsEditorFile::AutoSplitterSetting(key) => {
                 let changed = self
@@ -424,10 +430,7 @@ impl SplitsEditorWindow {
                 let mut run = self.editor.run().clone();
                 self.auto_splitter_edit()
                     .apply_auto_splitter_settings_to_run(&mut run);
-                Update::redraw_with(SplitsEditorWindowCommand::Apply {
-                    run: Box::new(run),
-                    auto_splitter_path: self.auto_splitter_edit().selected_auto_splitter_path(),
-                })
+                Update::redraw_with(SplitsEditorWindowCommand::Apply { run: Box::new(run) })
             }
             SplitsEditorCommand::CancelClose => {
                 Update::redraw_with(SplitsEditorWindowCommand::Cancel)
@@ -537,27 +540,6 @@ impl SplitsEditorWindow {
         }
     }
 
-    /// Publish a module the user chose: it is a complete path, so it applies
-    /// at once instead of after the typing debounce.
-    fn auto_splitter_selection_update(
-        &mut self,
-        changed: bool,
-    ) -> Update<SplitsEditorWindowCommand> {
-        let selection_changed = self.auto_splitter_edit().sync_auto_splitter_selected_path();
-
-        if selection_changed {
-            self.auto_splitter.auto_splitter_path_edit_deadline = None;
-            self.auto_splitter_edit()
-                .refresh_auto_splitter_settings_panel();
-
-            return Update::redraw_with(SplitsEditorWindowCommand::ApplyAutoSplitterSelection {
-                auto_splitter_path: self.auto_splitter_edit().selected_auto_splitter_path(),
-            });
-        }
-
-        Update::redraw_if(changed || selection_changed)
-    }
-
     fn handle_autosplitter_command(
         &mut self,
         action: AutoSplitterCommand,
@@ -575,9 +557,7 @@ impl SplitsEditorWindow {
             }
             AutoSplitterCommand::DeactivateAutoSplitter => {
                 self.auto_splitter_edit().deactivate_auto_splitter();
-                Update::redraw_with(SplitsEditorWindowCommand::ApplyAutoSplitterSelection {
-                    auto_splitter_path: None,
-                })
+                Update::redraw()
             }
             AutoSplitterCommand::AutoSplitterWebsite => {
                 self.auto_splitter_edit().open_auto_splitter_website();
@@ -895,16 +875,18 @@ impl WindowWidget for SplitsEditorWindow {
 
         if let Some(now) = frame_now {
             let auto_splitter_visible = self.shell.active_tab == SplitsEditorTab::AutoSplitter;
-            let auto_splitter_path_command = self
-                .auto_splitter_edit()
-                .auto_splitter_path_edit_command(now);
+            let due = self.auto_splitter_edit().take_due_auto_splitter_path(now);
+            let preparing = due.is_some();
+            if let Some(path) = due {
+                self.auto_splitter_edit().prepare_auto_splitter_path(path);
+            }
 
+            let settings_changed = self
+                .auto_splitter_edit()
+                .poll_auto_splitter_settings(now, auto_splitter_visible);
             return Update {
-                needs_redraw: update.needs_redraw
-                    || self
-                        .auto_splitter_edit()
-                        .poll_auto_splitter_settings(now, auto_splitter_visible),
-                message: auto_splitter_path_command,
+                needs_redraw: update.needs_redraw || preparing || settings_changed,
+                message: None,
                 scroll_request: update.scroll_request,
             };
         }

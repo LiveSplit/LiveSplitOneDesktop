@@ -50,15 +50,13 @@ impl LiveSplitOne {
             // producer gate also rejects callbacks already waiting for the
             // timer lock; auto splitters keep their normal command path.
             self.set_main_window_hotkeys_suspended(true);
-            let (run, auto_splitter_path, auto_splitting_runtime, timer, preparation) = self
+            let (run, auto_splitting_runtime, preparation) = self
                 .main_window
                 .as_ref()
                 .map(|main_window| {
                     (
                         main_window.current_run(),
-                        main_window.current_auto_splitter_path(),
                         main_window.auto_splitting_runtime(),
-                        main_window.shared_timer(),
                         main_window.auto_splitter_preparation(),
                     )
                 })
@@ -67,9 +65,7 @@ impl LiveSplitOne {
             self.splits_editor = Some(
                 SplitsEditorWindow::new(
                     run,
-                    auto_splitter_path,
                     auto_splitting_runtime,
-                    timer,
                     self.config.clone(),
                     preparation,
                     SplitsEditorWindowUiInputs {

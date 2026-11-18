@@ -8,7 +8,7 @@
 //! window updates their styles while keeping the active tab and editing models.
 
 use crate::{
-    auto_splitter_catalog::{CatalogService, PreparationGate, PreparedAutoSplitter},
+    auto_splitter_catalog::{CatalogService, PreparationGate},
     config::SharedConfig,
     localization::{Label, LanguageHandle, resolve},
     timer_command_sink::MainWindowCommandSink,
@@ -16,7 +16,7 @@ use crate::{
     windows::splits_editor_window::{
         action::SplitsEditorTab,
         auto_splitter::{
-            AutoSplitterEdit, AutoSplitterEditor, AutoSplitterSettingsEditor,
+            AutoSplitterEdit, AutoSplitterEditor, AutoSplitterSettingsEditor, ModuleDraft,
             auto_splitter_compact_text_input_handle, build_auto_splitter_editor_content, catalog,
         },
         comparisons::{
@@ -42,8 +42,7 @@ use crate::{
     },
 };
 use livesplit_core::{
-    Run, RunEditor, SharedTimer, auto_splitting, run::editor::State as RunEditorState,
-    settings::ImageCache,
+    Run, RunEditor, auto_splitting, run::editor::State as RunEditorState, settings::ImageCache,
 };
 use livesplit_gui::{
     PopupSourceId, RichClipboard,
@@ -58,7 +57,6 @@ use livesplit_gui::{
 use std::{
     cell::RefCell,
     mem,
-    path::PathBuf,
     rc::Rc,
     sync::Arc,
     time::{Duration, Instant},
@@ -66,6 +64,7 @@ use std::{
 
 mod action;
 mod auto_splitter;
+pub use auto_splitter::AcceptedAutoSplitter;
 mod comparisons;
 mod controller;
 pub use controller::SplitsEditorFile;
@@ -120,9 +119,7 @@ impl SplitsEditorWindow {
     /// persistent controls cannot retain or mutate the application itself.
     pub fn new(
         run: Run,
-        auto_splitter_path: Option<PathBuf>,
         active_auto_splitting_runtime: Arc<auto_splitting::Runtime<MainWindowCommandSink>>,
-        timer: SharedTimer,
         config: SharedConfig,
         preparation: PreparationGate,
         ui: SplitsEditorWindowUiInputs,
@@ -225,6 +222,12 @@ impl SplitsEditorWindow {
             appearance.get(),
         );
 
+        let auto_splitter_path = active_auto_splitting_runtime.loaded_path();
+        let module = if auto_splitter_path.is_some() {
+            ModuleDraft::current(active_auto_splitting_runtime)
+        } else {
+            ModuleDraft::Unloaded
+        };
         let initial_auto_splitter_path = auto_splitter_path.clone();
 
         let auto_splitter_path = auto_splitter_compact_text_input_handle(
@@ -289,8 +292,7 @@ impl SplitsEditorWindow {
             auto_splitter: AutoSplitterEditor {
                 catalog,
                 auto_splitter_path,
-                active_auto_splitting_runtime,
-                timer,
+                module,
                 auto_splitter_settings,
                 next_auto_splitter_settings_poll_at: Instant::now(),
                 auto_splitter_path_edit_deadline: None,
@@ -367,24 +369,13 @@ impl SplitsEditorWindow {
             .enable_background(executor, sink, service, game);
     }
 
-    pub fn take_background_result(&mut self) -> (bool, Option<PreparedAutoSplitter>) {
+    pub fn take_background_result(&mut self) -> bool {
         self.auto_splitter_edit().take_background_result()
     }
 
-    pub fn adopt_auto_splitter(
-        &mut self,
-        runtime: Arc<auto_splitting::Runtime<MainWindowCommandSink>>,
-    ) {
-        self.auto_splitter_edit().adopt_auto_splitter(runtime);
-    }
-
-    pub fn prepare_auto_splitter_path(&mut self, path: PathBuf) {
-        self.auto_splitter_edit().prepare_auto_splitter_path(path);
-    }
-
-    pub fn apply_live_auto_splitter_selection(&mut self, path: Option<PathBuf>) -> bool {
-        self.auto_splitter_edit()
-            .apply_live_auto_splitter_selection(path)
+    /// Publish edits only once the timer has accepted the replacement run.
+    pub fn commit_auto_splitter(&mut self) -> AcceptedAutoSplitter {
+        mem::take(&mut self.auto_splitter.module).commit()
     }
 
     fn resolve(&self, label: Label) -> &'static str {
@@ -591,11 +582,6 @@ impl SplitsEditorWindow {
                     self.auto_splitter_edit()
                         .refresh_auto_splitter_settings_panel();
                 }
-
-                if runtime_sync.changed() {
-                    self.auto_splitter_edit()
-                        .sync_stored_auto_splitter_settings_to_run();
-                }
             }
 
             self.rebuild_root();
@@ -652,26 +638,9 @@ impl SplitsEditorWindow {
             self.auto_splitter_edit().sync_auto_splitter_selected_path();
 
         if auto_splitter_selection_changed {
-            if self
-                .auto_splitter_edit()
-                .selected_auto_splitter_path()
-                .is_none()
-            {
-                self.auto_splitter_edit().deactivate_auto_splitter();
-            }
-
             self.auto_splitter_edit()
                 .refresh_auto_splitter_settings_panel();
         }
-
-        let auto_splitter_path_command = auto_splitter_selection_changed
-            .then(|| self.auto_splitter_edit().selected_auto_splitter_path())
-            .filter(Option::is_none)
-            .map(
-                |auto_splitter_path| SplitsEditorWindowCommand::ApplyAutoSplitterSelection {
-                    auto_splitter_path,
-                },
-            );
 
         let auto_splitter_settings_changed = self
             .auto_splitter_edit()
@@ -723,13 +692,7 @@ impl SplitsEditorWindow {
                 || retry_requested
                 || auto_splitter_selection_changed
                 || auto_splitter_settings_changed,
-            message: if catalog_changed {
-                Some(SplitsEditorWindowCommand::ApplyAutoSplitterSelection {
-                    auto_splitter_path: None,
-                })
-            } else {
-                auto_splitter_path_command.or(update.message)
-            },
+            message: update.message,
             scroll_request: update.scroll_request,
         }
     }
