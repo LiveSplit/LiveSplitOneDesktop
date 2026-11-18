@@ -300,13 +300,20 @@ impl SharedLayout {
     pub fn set_window_size(&self, window_size: LogicalSize<f64>, scale_factor: f64) -> bool {
         let mut state = self.0.borrow_mut();
 
-        let changed = !window_sizes_equivalent(state.window_size, window_size, scale_factor);
-        state.window_size = window_size;
-        if changed {
-            state.size_modified =
-                !window_sizes_equivalent(window_size, state.saved_window_size, scale_factor);
+        if state.window_size == window_size {
+            return false;
         }
-        changed
+
+        // Native drags may arrive one physical pixel at a time. Compare the
+        // final size with the baseline even when successive events are within
+        // the tolerance used for redraws.
+        let changed = !window_sizes_equivalent(state.window_size, window_size, scale_factor);
+        let size_modified =
+            !window_sizes_equivalent(window_size, state.saved_window_size, scale_factor);
+        let dirty_changed = state.size_modified != size_modified;
+        state.window_size = window_size;
+        state.size_modified = size_modified;
+        changed || dirty_changed
     }
 
     pub fn sync_window_size(&self, window_size: LogicalSize<f64>) -> bool {
@@ -316,6 +323,11 @@ impl SharedLayout {
             return false;
         }
 
+        // Initial placement and DPI handoffs establish the clean size for
+        // subsequent user drags. A pending user resize still has its own baseline.
+        if !state.size_modified {
+            state.saved_window_size = window_size;
+        }
         state.window_size = window_size;
         true
     }
@@ -439,6 +451,24 @@ mod tests {
 
         shared.mark_as_saved();
         assert!(!shared.is_modified());
+    }
+
+    #[test]
+    fn single_pixel_drag_events_compare_with_the_synchronized_size() {
+        let shared = SharedLayout::new(
+            Layout::default_layout(Lang::English),
+            LogicalSize::new(250.0, 500.0),
+        );
+        assert!(shared.sync_window_size(LogicalSize::new(300.0, 500.0)));
+        for (width, dirty) in [
+            (301.0, false),
+            (302.0, true),
+            (301.0, false),
+            (300.0, false),
+        ] {
+            shared.set_window_size(LogicalSize::new(width, 500.0), 1.0);
+            assert_eq!(shared.is_modified(), dirty);
+        }
     }
 
     #[test]
