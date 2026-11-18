@@ -163,7 +163,8 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
         Appearance::Dark,
     );
 
-    let mut settings = AutoSplitterSettingsEditor::new(Some("fixture.wasm".into()));
+    let mut settings: AutoSplitterSettingsEditor =
+        AutoSplitterSettingsEditor::new(Some("fixture.wasm".into()));
     settings.bindings = vec![
         AutoSplitterSettingBinding::Title {
             key: "root".into(),

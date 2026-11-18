@@ -97,6 +97,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::InvalidAutoSplitterCatalog => "자동 스플리터 목록이 불완전하거나 유효하지 않습니다.",
         Label::AutoSplitterCatalogFailed => "자동 스플리터 목록을 불러오지 못했습니다.",
         Label::AutoSplitter => "자동 스플리터",
+        Label::AutoSplitterMenu => "자동 스플리터…",
+        Label::Apply => "적용",
         Label::ChooseAutoSplitterTitle => "자동 스플리터 선택",
         Label::WebAssemblyModules => "WebAssembly 모듈",
         Label::AutoSplitterPathPlaceholder => "비워서 비활성화하거나 .wasm 파일을 선택하세요",

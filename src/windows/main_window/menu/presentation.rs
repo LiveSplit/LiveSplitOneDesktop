@@ -197,9 +197,10 @@ fn file_menu(
         FileTarget::Layout => (Label::Layout, &LAYERS_ICON),
     };
 
-    // Each operation contributes one row; the sole divider separates Edit from
-    // the four file operations. The capacity covers exactly those entries.
-    let mut entries = Vec::with_capacity(FileOperation::ORDER.len() + 1);
+    // Keep both editors in the Splits submenu above the file operations.
+    let mut entries = Vec::with_capacity(
+        FileOperation::ORDER.len() + 1 + usize::from(description.target == FileTarget::Splits),
+    );
 
     for operation in FileOperation::ORDER {
         let icon = match operation {
@@ -210,6 +211,13 @@ fn file_menu(
         };
 
         if operation == FileOperation::New {
+            if description.target == FileTarget::Splits {
+                entries.push(action_entry(
+                    describe(state, Command::AutoSplitter, lang),
+                    Some(&SETTINGS_ICON),
+                    actions,
+                ));
+            }
             entries.push(PopupMenuEntry::separator());
         }
 

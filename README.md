@@ -31,11 +31,11 @@ Hotkeys…** in **Settings** if you need to grant Input Monitoring access.
 - **Layouts.** Open **Layout → Edit…** to arrange components such as the timer,
   splits, a pace graph, and Sum of Best. You can import a LiveSplit layout
   (`.lsl`) and save your changes as a LiveSplit One layout (`.ls1l`).
-- **Auto splitters.** For supported games, activate an auto splitter in the
-  splits editor to split automatically at the end of each segment. You can also
-  load a local WebAssembly (`.wasm`) auto splitter. Select **OK** to apply the
-  module and its settings. **Cancel** discards those edits and keeps the current
-  auto splitter running.
+- **Auto splitters.** Open **Splits → Auto Splitter…** to set up a supported
+  game's auto splitter or load a local WebAssembly (`.wasm`) module. Once a
+  module is active, the same menu opens its settings during an attempt. Select
+  **Apply** to test a change and keep timing. Closing the window discards edits
+  made since the last Apply. Edit Splits is available while the timer is idle.
 - **Online integrations.** The splits editor can look up game categories,
   variables, and rules on [Speedrun.com]. Enter your [therun.gg] upload key in
   **Settings** to share live splits or upload run statistics.

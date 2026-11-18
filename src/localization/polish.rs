@@ -99,6 +99,8 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::AutoSplitterCatalogFailed => "Nie udało się wczytać listy auto splitterów.",
         Label::AutoSplitter => "Auto splitter",
+        Label::AutoSplitterMenu => "Auto splitter…",
+        Label::Apply => "Zastosuj",
         Label::ChooseAutoSplitterTitle => "Wybierz auto splitter",
         Label::WebAssemblyModules => "Moduły WebAssembly",
         Label::AutoSplitterPathPlaceholder => {

@@ -107,6 +107,8 @@ pub fn resolve(label: Label) -> &'static str {
         }
         Label::AutoSplitterCatalogFailed => "Die Auto-Splitter-Liste konnte nicht geladen werden.",
         Label::AutoSplitter => "Auto-Splitter",
+        Label::AutoSplitterMenu => "Auto-Splitter…",
+        Label::Apply => "Übernehmen",
         Label::ChooseAutoSplitterTitle => "Auto-Splitter auswählen",
         Label::WebAssemblyModules => "WebAssembly-Module",
         Label::AutoSplitterPathPlaceholder => {

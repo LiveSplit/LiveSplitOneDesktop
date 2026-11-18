@@ -6,13 +6,11 @@
 
 use crate::windows::splits_editor_window::{
     SplitsEditorWindow,
-    auto_splitter::AutoSplitterSettingBinding,
     style::{
         auto_splitter_path_input_style, metadata_text_input_style, segment_cell_input_style,
         variable_value_input_style,
     },
 };
-use std::iter;
 
 impl SplitsEditorWindow {
     /// Update every retained input, including models whose tab is not mounted.
@@ -59,21 +57,13 @@ impl SplitsEditorWindow {
                 .with_field_mut(|field| field.data.style = variable_value_input_style(appearance));
         }
 
-        for handle in self
-            .auto_splitter
+        self.auto_splitter
             .auto_splitter_settings
-            .bindings
-            .iter()
-            .filter_map(|binding| match binding {
-                AutoSplitterSettingBinding::TextInput { handle, .. }
-                | AutoSplitterSettingBinding::FileSelect { handle, .. } => Some(handle),
-                _ => None,
-            })
-            .chain(iter::once(&self.auto_splitter.auto_splitter_path))
-        {
-            handle.with_field_mut(|field| {
-                field.data.style = auto_splitter_path_input_style(appearance)
+            .refresh_chrome(self.language.get(), appearance);
+        self.auto_splitter
+            .auto_splitter_path
+            .with_field_mut(|field| {
+                field.data.style = auto_splitter_path_input_style(appearance);
             });
-        }
     }
 }

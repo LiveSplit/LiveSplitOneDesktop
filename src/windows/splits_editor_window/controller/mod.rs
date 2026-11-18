@@ -17,7 +17,7 @@ use crate::{
         splits_editor_window::{
             SplitsEditorWindow,
             action::{SplitsEditorCommand, SplitsEditorTab},
-            auto_splitter::{AutoSplitterCommand, AutoSplitterSettingBinding},
+            auto_splitter::AutoSplitterCommand,
             comparisons::{
                 CleaningMenuAction, ComparisonHeaderMenuAction, ComparisonsCommand,
                 ComparisonsEditor, ComparisonsMenuAction, comparison_name_prompt_config,
@@ -264,7 +264,8 @@ impl SplitsEditorWindow {
             }
             SplitsEditorFile::AutoSplitterSetting(key) => {
                 let changed = self
-                    .auto_splitter_edit()
+                    .auto_splitter
+                    .auto_splitter_settings
                     .select_auto_splitter_setting_file(&key, &path);
                 let settings_changed = changed
                     && self
@@ -573,8 +574,9 @@ impl SplitsEditorWindow {
             }
             AutoSplitterCommand::ChooseAutoSplitterSettingFile(key) => {
                 match self
-                    .auto_splitter_edit()
-                    .auto_splitter_setting_file_chooser(&key)
+                    .auto_splitter
+                    .auto_splitter_settings
+                    .auto_splitter_setting_file_chooser(&key, self.language.get())
                 {
                     Some(chooser) => Update::with_message(SplitsEditorWindowCommand::ChooseFile(
                         chooser,
@@ -779,16 +781,6 @@ impl livesplit_gui::WindowPresentation for SplitsEditorWindow {
                 field.data.placeholder =
                     self.resolve(Label::AutoSplitterPathPlaceholder).to_owned();
             });
-
-        for binding in &self.auto_splitter.auto_splitter_settings.bindings {
-            if let AutoSplitterSettingBinding::FileSelect { handle, .. } = binding {
-                handle.with_field_mut(|field| {
-                    field.data.placeholder = self
-                        .resolve(Label::AutoSplitterDefaultPlaceholder)
-                        .to_owned();
-                });
-            }
-        }
 
         self.auto_splitter_edit()
             .refresh_auto_splitter_settings_panel();

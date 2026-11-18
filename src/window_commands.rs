@@ -71,6 +71,16 @@ pub enum LayoutEditorWindowCommand {
     ChooseImage(ImageRow),
 }
 
+/// Apply publishes pending settings to the same running module. Close discards
+/// remaining edits and focus changes update timer hotkey registration.
+#[derive(Clone)]
+pub enum AutoSplitterWindowCommand {
+    FocusChanged,
+    Apply,
+    Close,
+    ChooseFile(FileChooser, String),
+}
+
 /// About content reports link failures to its owner without dismissing itself.
 #[derive(Clone)]
 pub enum AboutWindowCommand {
@@ -179,6 +189,7 @@ pub struct TextPromptDialogConfig {
 /// An arbitrary logical key is not a valid menu destination.
 #[derive(Clone, Copy)]
 pub enum AuxiliaryWindow {
+    AutoSplitter,
     SplitsEditor,
     LayoutEditor,
     Settings,

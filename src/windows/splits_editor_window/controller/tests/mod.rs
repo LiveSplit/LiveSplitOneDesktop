@@ -399,7 +399,7 @@ fn window_with_run_and_appearance_reader(
     appearance: AppearanceHandle,
 ) -> SplitsEditorWindow {
     let mut window = SplitsEditorWindow::new(
-        run,
+        run.into(),
         Arc::new(auto_splitting::Runtime::new()),
         SharedConfig::default(),
         PreparationGate::new(),

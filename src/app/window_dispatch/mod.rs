@@ -8,8 +8,9 @@
 
 use crate::{
     window_commands::{
-        AboutWindowCommand, LayoutEditorWindowCommand, MainWindowCommand, MessageDialogCommand,
-        SettingsWindowCommand, SplitsEditorWindowCommand, TextPromptCommand,
+        AboutWindowCommand, AutoSplitterWindowCommand, LayoutEditorWindowCommand,
+        MainWindowCommand, MessageDialogCommand, SettingsWindowCommand, SplitsEditorWindowCommand,
+        TextPromptCommand,
     },
     windows::{WindowContent, WindowWidget},
 };
@@ -30,6 +31,7 @@ mod tests;
 pub enum WindowCommand {
     Main(MainWindowCommand),
     SplitsEditor(SplitsEditorWindowCommand),
+    AutoSplitter(AutoSplitterWindowCommand),
     Settings(SettingsWindowCommand),
     LayoutEditor(LayoutEditorWindowCommand),
     About(AboutWindowCommand),
@@ -184,6 +186,12 @@ impl livesplit_gui::WindowContent for RoutedContent<'_> {
 impl From<MainWindowCommand> for WindowCommand {
     fn from(command: MainWindowCommand) -> Self {
         Self::Main(command)
+    }
+}
+
+impl From<AutoSplitterWindowCommand> for WindowCommand {
+    fn from(command: AutoSplitterWindowCommand) -> Self {
+        Self::AutoSplitter(command)
     }
 }
 

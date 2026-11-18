@@ -9,7 +9,7 @@
 
 use crate::the_run::TheRunIntegration;
 use livesplit_core::{
-    SharedTimer, StoredAutoSplitterSettings, TimeSpan, Timer, TimingMethod,
+    Run, SharedTimer, StoredAutoSplitterSettings, TimeSpan, Timer, TimerPhase, TimingMethod,
     event::{self, CommandSink, TimerQuery},
 };
 use livesplit_gui::{WakeHandle, diagnostics};
@@ -44,6 +44,31 @@ pub struct ResetRequestCompletion(Arc<Mutex<ResetCompletionState>>);
 
 #[derive(Clone, Default)]
 pub struct MainWindowCommandBlocker(Arc<AtomicBool>);
+
+/// A full-run draft owns start admission until its final apply or discard.
+pub struct SplitsEditSession {
+    pub run: Run,
+    pub guard: AttemptStartGuard,
+}
+
+/// Only the owning draft releases this gate. All timer producers share it.
+pub struct AttemptStartGuard(MainWindowCommandBlocker);
+
+impl Drop for AttemptStartGuard {
+    fn drop(&mut self) {
+        self.0.set_blocked(false);
+    }
+}
+
+#[cfg(test)]
+impl From<Run> for SplitsEditSession {
+    fn from(run: Run) -> Self {
+        Self {
+            run,
+            guard: AttemptStartGuard(MainWindowCommandBlocker::default()),
+        }
+    }
+}
 
 impl MainWindowCommandBlocker {
     pub fn set_blocked(&self, blocked: bool) {
@@ -266,6 +291,7 @@ pub struct MainWindowCommandSink {
     pending_commands: PendingMainWindowCommandQueue,
     command_blocker: MainWindowCommandBlocker,
     activation_blocker: Option<MainWindowCommandBlocker>,
+    editing_splits: MainWindowCommandBlocker,
     the_run: TheRunIntegration,
 }
 
@@ -280,8 +306,48 @@ impl MainWindowCommandSink {
             pending_commands,
             command_blocker,
             activation_blocker: None,
+            editing_splits: MainWindowCommandBlocker::default(),
             the_run: TheRunIntegration::default(),
         }
+    }
+
+    /// The UI thread owns the single splits editor. Taking its snapshot and
+    /// stopping new attempts under the timer lock orders opening the editor
+    /// against every producer, including callbacks already waiting to start.
+    pub fn begin_splits_edit(&self) -> Option<SplitsEditSession> {
+        let timer = self
+            .timer
+            .read()
+            .expect("timer lock should not be poisoned");
+        if timer.current_phase() != TimerPhase::NotRunning
+            || self.editing_splits.0.swap(true, Ordering::Relaxed)
+        {
+            return None;
+        }
+
+        Some(SplitsEditSession {
+            run: timer.run().clone(),
+            guard: AttemptStartGuard(self.editing_splits.clone()),
+        })
+    }
+
+    pub fn editing_splits(&self) -> bool {
+        self.editing_splits.is_blocked()
+    }
+
+    fn attempt_command(&self, action: fn(&mut Timer) -> event::Result) -> Ready<event::Result> {
+        // Reject a start even if it would otherwise wait for the editor's final
+        // write. Recheck under the lock for the opposite race with opening it.
+        if self.editing_splits() {
+            return ready(Err(event::Error::Busy));
+        }
+        self.ready_timer_command(|timer| {
+            if self.editing_splits() {
+                Err(event::Error::Busy)
+            } else {
+                action(timer)
+            }
+        })
     }
 
     pub fn the_run(&self) -> &TheRunIntegration {
@@ -374,7 +440,7 @@ impl MainWindowCommandSink {
 
 impl CommandSink for MainWindowCommandSink {
     fn start(&self) -> impl Future<Output = event::Result> + 'static {
-        self.ready_timer_command(Timer::start)
+        self.attempt_command(Timer::start)
     }
 
     fn split(&self) -> impl Future<Output = event::Result> + 'static {
@@ -382,7 +448,7 @@ impl CommandSink for MainWindowCommandSink {
     }
 
     fn split_or_start(&self) -> impl Future<Output = event::Result> + 'static {
-        self.ready_timer_command(Timer::split_or_start)
+        self.attempt_command(Timer::split_or_start)
     }
 
     fn reset(&self, save_attempt: Option<bool>) -> impl Future<Output = event::Result> + 'static {
@@ -414,7 +480,7 @@ impl CommandSink for MainWindowCommandSink {
     }
 
     fn toggle_pause_or_start(&self) -> impl Future<Output = event::Result> + 'static {
-        self.ready_timer_command(Timer::toggle_pause_or_start)
+        self.attempt_command(Timer::toggle_pause_or_start)
     }
 
     fn pause(&self) -> impl Future<Output = event::Result> + 'static {
@@ -530,6 +596,32 @@ impl TimerQuery for MainWindowCommandSink {
 mod tests {
     use crate::timer_command_sink::*;
     use livesplit_core::{Run, Segment, TimerPhase};
+
+    #[test]
+    fn opening_a_run_draft_and_starting_an_attempt_are_mutually_exclusive() {
+        use std::{sync::Barrier, thread};
+
+        let mut run = Run::new();
+        run.push_segment(Segment::new("Test"));
+        let timer = Timer::new(run).unwrap().into_shared();
+        let sink =
+            MainWindowCommandSink::new(timer.clone(), Default::default(), Default::default());
+        // Release both callers together. Keep the draft (if acquired) alive
+        // until the start has finished, just as the window owns it in the app.
+        let barrier = Barrier::new(2);
+        let draft = thread::scope(|scope| {
+            scope.spawn(|| {
+                barrier.wait();
+                drop(sink.split_or_start());
+            });
+            barrier.wait();
+            sink.begin_splits_edit()
+        });
+        let started = timer.read().unwrap().current_phase() == TimerPhase::Running;
+        assert_ne!(draft.is_some(), started);
+        drop(draft);
+        assert!(!sink.editing_splits());
+    }
 
     #[test]
     fn a_candidate_stays_blocked_when_the_editor_closes() {

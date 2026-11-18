@@ -6,8 +6,8 @@
 use crate::{
     app::{LiveSplitOne, window_dispatch::RoutedWindow},
     windows::{
-        ABOUT_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY,
-        SPLITS_EDITOR_WINDOW_KEY,
+        ABOUT_WINDOW_KEY, AUTO_SPLITTER_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY,
+        SETTINGS_WINDOW_KEY, SPLITS_EDITOR_WINDOW_KEY,
     },
 };
 use livesplit_gui::WindowKey;
@@ -16,6 +16,7 @@ impl LiveSplitOne {
     pub fn has_window(&self, key: WindowKey) -> bool {
         match key {
             MAIN_WINDOW_KEY => self.main_window.is_some(),
+            AUTO_SPLITTER_WINDOW_KEY => self.auto_splitter_settings.is_some(),
             SPLITS_EDITOR_WINDOW_KEY => self.splits_editor.is_some(),
             LAYOUT_EDITOR_WINDOW_KEY => self.layout_editor.is_some(),
             SETTINGS_WINDOW_KEY => self.settings_window.is_some(),
@@ -28,6 +29,10 @@ impl LiveSplitOne {
         match key {
             MAIN_WINDOW_KEY => self
                 .main_window
+                .as_ref()
+                .map(|window| window as &dyn RoutedWindow),
+            AUTO_SPLITTER_WINDOW_KEY => self
+                .auto_splitter_settings
                 .as_ref()
                 .map(|window| window as &dyn RoutedWindow),
             SPLITS_EDITOR_WINDOW_KEY => self
@@ -54,21 +59,29 @@ impl LiveSplitOne {
     }
 
     pub fn sync_main_window_dialog_state(&mut self) {
-        // Use logical lifetimes rather than native focus: the timer can lose
-        // focus to either a game or an editor, and regaining it does not close
-        // that editor. Every auxiliary window and nested dialog participates;
-        // closing one must not enable hotkeys or topmost while another remains.
-        let auxiliary_open = self.has_auxiliary_windows();
-        self.set_main_window_hotkeys_suspended(auxiliary_open);
+        // Ordinary editors and modal dialogs own input until they close. The
+        // modeless module settings own it only while focused: returning to the
+        // game must restore both global hotkeys and the timer's topmost level.
+        let settings_focused = self
+            .auto_splitter_settings
+            .as_ref()
+            .is_some_and(|window| window.focused());
+        let suspended = self.has_other_auxiliary_windows() || settings_focused;
+        self.set_main_window_hotkeys_suspended(suspended);
 
         if let Some(window) = self.main_window.as_mut() {
-            window.set_always_on_top_suspended(auxiliary_open);
+            window.editing_auto_splitter = self.auto_splitter_settings.is_some();
+            window.set_always_on_top_suspended(suspended);
         }
     }
 
     /// Logical auxiliary lifetimes, independent of native focus or hook state.
     /// An open file chooser counts as one: it is modal to the whole application.
     pub fn has_auxiliary_windows(&self) -> bool {
+        self.auto_splitter_settings.is_some() || self.has_other_auxiliary_windows()
+    }
+
+    pub fn has_other_auxiliary_windows(&self) -> bool {
         self.file_choice.is_some()
             || self.splits_editor.is_some()
             || self.layout_editor.is_some()
@@ -102,6 +115,10 @@ impl LiveSplitOne {
         let window = match key {
             MAIN_WINDOW_KEY => self
                 .main_window
+                .as_mut()
+                .map(|window| window as &mut dyn RoutedWindow),
+            AUTO_SPLITTER_WINDOW_KEY => self
+                .auto_splitter_settings
                 .as_mut()
                 .map(|window| window as &mut dyn RoutedWindow),
             SPLITS_EDITOR_WINDOW_KEY => self
@@ -168,6 +185,9 @@ impl LiveSplitOne {
 
         match key {
             MAIN_WINDOW_KEY => {
+                if self.auto_splitter_settings.is_some() {
+                    self.remove_window_tree(AUTO_SPLITTER_WINDOW_KEY, false);
+                }
                 self.main_window = None;
 
                 if self.splits_editor.is_some() {
@@ -186,6 +206,7 @@ impl LiveSplitOne {
                     self.remove_window_tree(ABOUT_WINDOW_KEY, false);
                 }
             }
+            AUTO_SPLITTER_WINDOW_KEY => self.auto_splitter_settings = None,
             SPLITS_EDITOR_WINDOW_KEY => {
                 self.sum_of_best_cleaning = None;
                 self.splits_editor = None;

@@ -22,7 +22,7 @@ use crate::{
 use livesplit_gui::{
     theme::{Appearance, FONT_SIZE_BODY, FONT_SIZE_CONTROL, FONT_SIZE_MENU, FONT_SIZE_TEXT_BOX},
     widgets::{
-        Align, Button, CollapsibleSection, Column, Dropdown, DropdownHandle, Flexible,
+        Align, Button, ButtonData, CollapsibleSection, Column, Dropdown, DropdownHandle, Flexible,
         HorizontalAlign, Insets, Padding, Row, TextBlock, TextBlockStyle, TextInput,
         TextInputHandle, Toggle, ToggleHandle, Tooltip, VerticalAlign,
     },
@@ -31,12 +31,30 @@ use livesplit_gui::{
 #[cfg(test)]
 mod appearance_tests;
 
-pub fn build_auto_splitter_settings_panel_content(
-    auto_splitter_settings: &AutoSplitterSettingsEditor,
+/// Each owner supplies only the two button actions the module settings can emit.
+pub trait SettingsButtons: ButtonData + Clone + 'static {
+    fn reset(language: &LanguageHandle) -> Self;
+    fn choose_file(key: String, language: &LanguageHandle) -> Self;
+}
+
+impl SettingsButtons for SplitsEditorAction {
+    fn reset(language: &LanguageHandle) -> Self {
+        SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::ResetAutoSplitterSettings)
+            .with_language(language)
+    }
+
+    fn choose_file(key: String, language: &LanguageHandle) -> Self {
+        SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::ChooseAutoSplitterSettingFile(key))
+            .with_language(language)
+    }
+}
+
+pub fn build_auto_splitter_settings_panel_content<A: SettingsButtons>(
+    auto_splitter_settings: &AutoSplitterSettingsEditor<A>,
     language: LanguageHandle,
     appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
-) -> Column<SplitsEditorAction> {
+) -> Column<A> {
     if auto_splitter_settings.active_runtime_path.is_none()
         || auto_splitter_settings.bindings.is_empty()
     {
@@ -56,27 +74,21 @@ pub fn build_auto_splitter_settings_panel_content(
         ))
         .push(
             Align::new(
-                Button::with_style(
-                    SplitsEditorCommand::AutoSplitter(
-                        AutoSplitterCommand::ResetAutoSplitterSettings,
-                    )
-                    .with_language(&language),
-                    appearance.dialog_button_style(),
-                )
-                .with_enabled_handle(auto_splitter_settings.reset_enabled.clone()),
+                Button::with_style(A::reset(&language), appearance.dialog_button_style())
+                    .with_enabled_handle(auto_splitter_settings.reset_enabled.clone()),
             )
             .horizontal(HorizontalAlign::End),
         )
 }
 
-fn build_auto_splitter_settings_group_content(
+fn build_auto_splitter_settings_group_content<A: SettingsButtons>(
     bindings: &[AutoSplitterSettingBinding],
     index: &mut usize,
     parent_heading_level: Option<u32>,
     language: &LanguageHandle,
     appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
-) -> Column<SplitsEditorAction> {
+) -> Column<A> {
     let mut content = Column::new().spacing(16.0);
     let current_content_indent_level = 0;
     let nested_section_indent = if parent_heading_level.is_some() {
@@ -229,12 +241,12 @@ fn build_auto_splitter_settings_group_content(
     content
 }
 
-fn build_auto_splitter_setting_label(
+fn build_auto_splitter_setting_label<A: SettingsButtons>(
     description: &str,
     tooltip: Option<&str>,
     appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
-) -> Tooltip<SplitsEditorAction> {
+) -> Tooltip<A> {
     build_auto_splitter_setting_label_with_style(
         description,
         tooltip,
@@ -247,13 +259,13 @@ fn build_auto_splitter_setting_label(
     )
 }
 
-fn build_auto_splitter_setting_label_with_style(
+fn build_auto_splitter_setting_label_with_style<A: SettingsButtons>(
     description: &str,
     tooltip: Option<&str>,
     text_style: TextBlockStyle,
     appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
-) -> Tooltip<SplitsEditorAction> {
+) -> Tooltip<A> {
     // The auto splitter runtime can refresh these settings frequently. Keeping
     // the help text in hover tooltips preserves a compact, stable layout while
     // still exposing the runtime-provided descriptions when the user needs
@@ -266,13 +278,13 @@ fn build_auto_splitter_setting_label_with_style(
     )
 }
 
-fn build_auto_splitter_setting_title_header(
+fn build_auto_splitter_setting_title_header<A: SettingsButtons>(
     description: &str,
     tooltip: Option<&str>,
     heading_level: u32,
     appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
-) -> Padding<SplitsEditorAction> {
+) -> Padding<A> {
     let top_inset = if heading_level == 0 { 4.0 } else { 0.0 };
     Padding::new(
         Insets {
@@ -320,14 +332,14 @@ fn auto_splitter_setting_title_text_style(
     }
 }
 
-fn build_auto_splitter_bool_setting_row(
+fn build_auto_splitter_bool_setting_row<A: SettingsButtons>(
     description: &str,
     tooltip: Option<&str>,
     indent_level: u32,
     handle: ToggleHandle,
     appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
-) -> Padding<SplitsEditorAction> {
+) -> Padding<A> {
     Padding::new(
         Insets {
             left: auto_splitter_setting_indent(indent_level),
@@ -347,13 +359,13 @@ fn build_auto_splitter_bool_setting_row(
                 .shrink(1.0),
             )
             .push(Align::new(
-                Toggle::<SplitsEditorAction>::new_with_style("", handle, appearance.toggle_style())
+                Toggle::<A>::new_with_style("", handle, appearance.toggle_style())
                     .with_accessibility_label(description),
             )),
     )
 }
 
-fn build_auto_splitter_choice_setting_row(
+fn build_auto_splitter_choice_setting_row<A: SettingsButtons>(
     description: &str,
     tooltip: Option<&str>,
     indent_level: u32,
@@ -361,7 +373,7 @@ fn build_auto_splitter_choice_setting_row(
     language: &LanguageHandle,
     appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
-) -> Padding<SplitsEditorAction> {
+) -> Padding<A> {
     Padding::new(
         Insets {
             left: auto_splitter_setting_indent(indent_level),
@@ -392,7 +404,7 @@ fn build_auto_splitter_choice_setting_row(
 // keep the language/style/transport inputs explicit instead of bundling them
 // with module data merely to shorten this construction boundary.
 #[allow(clippy::too_many_arguments)]
-fn build_auto_splitter_file_setting_row(
+fn build_auto_splitter_file_setting_row<A: SettingsButtons>(
     key: &str,
     description: &str,
     tooltip: Option<&str>,
@@ -401,7 +413,7 @@ fn build_auto_splitter_file_setting_row(
     language: &LanguageHandle,
     appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
-) -> Padding<SplitsEditorAction> {
+) -> Padding<A> {
     Padding::new(
         Insets {
             left: auto_splitter_setting_indent(indent_level),
@@ -426,10 +438,7 @@ fn build_auto_splitter_file_setting_row(
                     )
                     .push(FixedSize::new(
                         Button::with_style(
-                            SplitsEditorCommand::AutoSplitter(
-                                AutoSplitterCommand::ChooseAutoSplitterSettingFile(key.to_owned()),
-                            )
-                            .with_language(language),
+                            A::choose_file(key.to_owned(), language),
                             appearance.dialog_button_style(),
                         ),
                         96.0,

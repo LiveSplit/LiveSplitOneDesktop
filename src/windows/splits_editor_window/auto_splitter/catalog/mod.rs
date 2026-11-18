@@ -693,7 +693,7 @@ mod tests {
         let mut run = Run::new();
         run.push_segment(Segment::new("Test"));
         SplitsEditorWindow::new(
-            run,
+            run.into(),
             Arc::new(auto_splitting::Runtime::new()),
             SharedConfig::default(),
             PreparationGate::new(),

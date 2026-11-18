@@ -32,11 +32,14 @@ mod binding;
 pub mod catalog;
 mod draft;
 pub use draft::{AcceptedAutoSplitter, ModuleDraft};
+mod controls;
 mod file_dialogs;
 mod panel;
 mod text;
 mod values;
+mod window;
 mod workflow;
+pub use window::AutoSplitterWindow;
 
 #[cfg(test)]
 mod presentation_tests;
@@ -51,17 +54,17 @@ mod text_setting_tests;
 // list into a nested disclosure UI. The window shell coordinates tabs, while this
 // component keeps the runtime's values and the controls that edit them together.
 
-pub struct AutoSplitterSettingsEditor {
+pub struct AutoSplitterSettingsEditor<A = SplitsEditorAction> {
     pub active_runtime_path: Option<PathBuf>,
     pub selected_path: Option<PathBuf>,
     pub settings_widgets: Arc<Vec<AutoSplitterSettingsWidget>>,
     pub settings_map: AutoSplitterSettingsMap,
     pub bindings: Vec<AutoSplitterSettingBinding>,
-    pub settings_panel: SlotHandle<SplitsEditorAction>,
+    pub settings_panel: SlotHandle<A>,
     pub reset_enabled: ButtonEnabledHandle,
 }
 
-impl AutoSplitterSettingsEditor {
+impl<A: panel::SettingsButtons> AutoSplitterSettingsEditor<A> {
     pub fn new(active_runtime_path: Option<PathBuf>) -> Self {
         Self {
             selected_path: active_runtime_path.clone(),

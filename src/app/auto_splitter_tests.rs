@@ -3,20 +3,23 @@
 
 use crate::{
     app::{LiveSplitOne, test_support},
+    application_menu::Command,
     auto_splitter_catalog::prepare_local,
     config::Config,
     localization::{Label, resolve},
     window_commands::{AuxiliaryWindow, MainWindowCommand, SplitsEditorWindowCommand},
-    windows::SPLITS_EDITOR_WINDOW_KEY,
+    windows::{AUTO_SPLITTER_WINDOW_KEY, SPLITS_EDITOR_WINDOW_KEY, WindowContent},
 };
 use livesplit_core::{
-    Lang, Run, SharedTimer, StoredAutoSplitterSettings, auto_splitting::settings::Value,
+    Lang, Run, SharedTimer, StoredAutoSplitterSettings, TimerPhase,
+    auto_splitting::settings::Value, event::CommandSink,
 };
 use livesplit_gui::{
     Application, BackgroundExecutor, FontContext,
     accesskit::{Action, ActionRequest, Role, TreeId},
     dispatch_accessibility_action,
     graphics::text::FontMgr,
+    widgets::Event,
 };
 use std::{
     fs, thread,
@@ -30,7 +33,17 @@ const WASM: &[u8] = b"\0asm\x01\0\0\0\x01\x0d\x02`\x05\x7f\x7f\x7f\x7f\x7f\x01\x
 
 #[track_caller]
 fn click(app: &mut LiveSplitOne, fonts: &FontContext, role: Role, label: &str) {
-    let key = SPLITS_EDITOR_WINDOW_KEY;
+    click_window(app, fonts, SPLITS_EDITOR_WINDOW_KEY, role, label);
+}
+
+#[track_caller]
+fn click_window(
+    app: &mut LiveSplitOne,
+    fonts: &FontContext,
+    key: livesplit_gui::WindowKey,
+    role: Role,
+    label: &str,
+) {
     // Fit the full editor, including its footer, without creating a surface.
     let (tree, paths) = app
         .window_mut(key)
@@ -232,4 +245,168 @@ fn accepting_an_unrelated_edit_preserves_unloaded_module_data_verbatim() {
             .auto_splitter_settings(),
         original
     );
+}
+
+#[test]
+fn settings_apply_and_cancel_preserve_the_attempt_and_module() {
+    let lang = Lang::German;
+    let (mut app, _files) = application_with_module(lang);
+    let fonts = FontContext::new(FontMgr::new());
+    let main = app.main_window.as_ref().unwrap();
+    let sink = main.auto_splitter_command_sink();
+    let timer = main.shared_timer();
+    let runtime = main.auto_splitting_runtime();
+    let key = AUTO_SPLITTER_WINDOW_KEY;
+
+    // Use the same menu dispatch as a user. Starting while the settings are
+    // open must be possible, just like opening them after an attempt starts.
+    let update = app
+        .main_window
+        .as_mut()
+        .unwrap()
+        .apply_menu_command(Command::AutoSplitter);
+    app.apply_update(update);
+    assert!(app.has_window(key));
+    assert!(!app.has_window(SPLITS_EDITOR_WINDOW_KEY));
+    assert!(app.hotkey_blocker.is_blocked());
+    for focused in [false, true] {
+        let update = app
+            .window_mut(key)
+            .unwrap()
+            .dispatch_event(Event::WindowFocused(focused));
+        app.apply_update(update);
+        assert_eq!(app.hotkey_blocker.is_blocked(), focused);
+    }
+
+    drop(sink.start());
+    assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Running);
+    let attempt = timer.read().unwrap().run().attempt_count();
+
+    for expected in [true, false] {
+        click_window(&mut app, &fonts, key, Role::Switch, "Route");
+        click_window(
+            &mut app,
+            &fonts,
+            key,
+            Role::Button,
+            resolve(Label::Apply, lang),
+        );
+        assert!(app.has_window(key));
+        assert_eq!(
+            runtime.settings_map().unwrap().get("Route"),
+            Some(&Value::Bool(expected))
+        );
+        assert_eq!(
+            stored_settings(&timer).settings_map(),
+            &runtime.settings_map().unwrap()
+        );
+        let timer = timer.read().unwrap();
+        assert_eq!(timer.current_phase(), TimerPhase::Running);
+        assert_eq!(timer.current_split_index(), Some(0));
+        assert_eq!(timer.run().attempt_count(), attempt);
+    }
+
+    click_window(&mut app, &fonts, key, Role::Switch, "Route");
+    click_window(
+        &mut app,
+        &fonts,
+        key,
+        Role::Button,
+        resolve(Label::Cancel, lang),
+    );
+    assert_eq!(
+        runtime.settings_map().unwrap().get("Route"),
+        Some(&Value::Bool(false))
+    );
+
+    let update = app
+        .main_window
+        .as_mut()
+        .unwrap()
+        .apply_menu_command(Command::AutoSplitter);
+    app.apply_update(update);
+    assert!(app.has_window(key));
+    click_window(&mut app, &fonts, key, Role::Switch, "Route");
+    assert!(app.on_window_close_requested(key));
+    assert_eq!(
+        stored_settings(&timer).settings_map().get("Route"),
+        Some(&Value::Bool(false))
+    );
+    assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Running);
+}
+
+#[test]
+fn menu_opens_setup_only_while_idle_when_no_module_is_loaded() {
+    let lang = Lang::French;
+    let mut app = test_support::application(lang);
+    let fonts = FontContext::new(FontMgr::new());
+    let update = app
+        .main_window
+        .as_mut()
+        .unwrap()
+        .apply_menu_command(Command::AutoSplitter);
+    app.apply_update(update);
+    let (tree, _) = app
+        .splits_editor
+        .as_mut()
+        .unwrap()
+        .accessibility_tree("setup", &fonts, 1000.0, 700.0)
+        .unwrap()
+        .into_parts();
+    assert!(tree.nodes.iter().any(|(_, node)| node.role() == Role::Tab
+        && node.label() == Some(resolve(Label::AutoSplitter, lang))
+        && node.is_selected() == Some(true)));
+    app.close_window(SPLITS_EDITOR_WINDOW_KEY);
+    let main = app.main_window.as_mut().unwrap();
+    drop(main.auto_splitter_command_sink().start());
+    assert!(
+        !main
+            .menu_state()
+            .describe(Command::AutoSplitter, lang)
+            .unwrap()
+            .enabled
+    );
+    let stale = main.apply_menu_command(Command::AutoSplitter);
+    app.apply_update(stale);
+    assert!(!app.has_window(SPLITS_EDITOR_WINDOW_KEY));
+    assert!(!app.has_window(AUTO_SPLITTER_WINDOW_KEY));
+}
+
+#[test]
+fn replacing_the_module_rejects_settings_from_the_previous_instance_at_the_same_path() {
+    let lang = Lang::English;
+    let (mut app, _files) = application_with_module(lang);
+    let fonts = FontContext::new(FontMgr::new());
+    app.handle_main_window_command(MainWindowCommand::OpenWindow(AuxiliaryWindow::AutoSplitter));
+    click_window(
+        &mut app,
+        &fonts,
+        AUTO_SPLITTER_WINDOW_KEY,
+        Role::Switch,
+        "Route",
+    );
+
+    let main = app.main_window.as_mut().unwrap();
+    let timer = main.shared_timer();
+    let path = main.auto_splitting_runtime().loaded_path().unwrap();
+    let candidate = Builder::new_current_thread()
+        .build()
+        .unwrap()
+        .block_on(prepare_local(
+            path,
+            main.auto_splitter_command_sink(),
+            StoredAutoSplitterSettings::new(),
+            main.auto_splitter_preparation(),
+        ))
+        .unwrap();
+    main.adopt_auto_splitter(candidate);
+    click_window(
+        &mut app,
+        &fonts,
+        AUTO_SPLITTER_WINDOW_KEY,
+        Role::Button,
+        resolve(Label::Apply, lang),
+    );
+    assert!(!app.has_window(AUTO_SPLITTER_WINDOW_KEY));
+    assert!(stored_settings(&timer).settings_map().is_empty());
 }

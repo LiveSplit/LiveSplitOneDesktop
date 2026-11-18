@@ -23,6 +23,7 @@ pub mod tests;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     EditSplits,
+    AutoSplitter,
     NewSplits,
     OpenSplits,
     SaveSplits,
@@ -107,6 +108,9 @@ pub struct KnownFile {
 /// Owned names release the timer read lock before localization or popup effects.
 pub struct State {
     pub current_phase: TimerPhase,
+    pub auto_splitter_active: bool,
+    pub editing_splits: bool,
+    pub editing_auto_splitter: bool,
     pub current_split_index: Option<usize>,
     pub segment_count: usize,
     pub current_comparison: String,
@@ -285,6 +289,7 @@ impl State {
     // strings or unnecessarily tying those labels to the run snapshot.
     fn describe_fixed(&self, command: Command, lang: Lang) -> Option<Description<'static>> {
         let label = match command {
+            Command::AutoSplitter => Label::AutoSplitterMenu,
             Command::EditSplits | Command::EditLayout => Label::Edit,
             Command::NewSplits | Command::NewLayout => Label::New,
             // With known files, opening one from a file is the last item of
@@ -324,7 +329,8 @@ impl State {
             label: resolve(label, lang),
             enabled,
             selected: matches!(command, Command::SetTimingMethod(method) if method == self.current_timing_method),
-            disabled_reason: (command == Command::EditSplits && !enabled)
+            disabled_reason: (command == Command::EditSplits
+                && self.current_phase != TimerPhase::NotRunning)
                 .then(|| resolve(Label::EditWhileRunningError, lang)),
         })
     }
@@ -334,8 +340,14 @@ impl State {
     // for commands hidden by the context menu while no attempt is running.
     fn enabled(&self, command: Command) -> bool {
         match command {
-            Command::StartTimer | Command::EditSplits => {
-                self.current_phase == TimerPhase::NotRunning
+            Command::StartTimer => {
+                self.current_phase == TimerPhase::NotRunning && !self.editing_splits
+            }
+            Command::EditSplits => {
+                self.current_phase == TimerPhase::NotRunning && !self.editing_auto_splitter
+            }
+            Command::AutoSplitter => {
+                self.auto_splitter_active || self.current_phase == TimerPhase::NotRunning
             }
             Command::Split => self.current_phase == TimerPhase::Running,
             Command::UndoSplit => {

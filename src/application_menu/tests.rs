@@ -8,6 +8,9 @@ use std::path::PathBuf;
 pub fn snapshot(phase: TimerPhase, index: Option<usize>, segment_count: usize) -> State {
     State {
         current_phase: phase,
+        auto_splitter_active: false,
+        editing_splits: false,
+        editing_auto_splitter: false,
         current_split_index: index,
         segment_count,
         current_comparison: "authored.β".to_owned(),

@@ -16,8 +16,9 @@ use crate::{
         MainWindowCommandBlocker, MainWindowCommandSink, PendingMainWindowCommandQueue,
     },
     windows::{
-        AboutWindow, FIRST_DIALOG_WINDOW_KEY_RAW, LayoutEditorWindow, MAIN_WINDOW_KEY, MainWindow,
-        MainWindowLanguageInputs, MessageDialogKind, SettingsWindow, SplitsEditorWindow,
+        AboutWindow, AutoSplitterWindow, FIRST_DIALOG_WINDOW_KEY_RAW, LayoutEditorWindow,
+        MAIN_WINDOW_KEY, MainWindow, MainWindowLanguageInputs, MessageDialogKind, SettingsWindow,
+        SplitsEditorWindow,
     },
 };
 use livesplit_core::{HotkeySystem, Lang, Timer, hotkey::Result as HotkeyResult};
@@ -125,6 +126,7 @@ struct LiveSplitOne {
     owned_windows: HashMap<WindowKey, Vec<WindowKey>>,
     main_window: Option<MainWindow>,
     splits_editor: Option<SplitsEditorWindow>,
+    auto_splitter_settings: Option<AutoSplitterWindow>,
     layout_editor: Option<LayoutEditorWindow>,
     settings_window: Option<SettingsWindow>,
     about_window: Option<AboutWindow>,
@@ -195,6 +197,7 @@ impl LiveSplitOne {
             owned_windows: HashMap::new(),
             main_window: Some(main_window),
             splits_editor: None,
+            auto_splitter_settings: None,
             layout_editor: None,
             settings_window: None,
             about_window: None,

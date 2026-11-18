@@ -151,6 +151,10 @@ impl Application for LiveSplitOne {
             windows.push(window.definition(theme));
         }
 
+        if let Some(window) = &self.auto_splitter_settings {
+            windows.push(window.definition(theme));
+        }
+
         if let Some(window) = self.splits_editor.as_ref() {
             windows.push(window.definition(theme));
         }

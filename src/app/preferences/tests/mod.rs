@@ -52,6 +52,7 @@ fn application(config: Config) -> LiveSplitOne {
         owned_windows: HashMap::new(),
         main_window: None,
         splits_editor: None,
+        auto_splitter_settings: None,
         layout_editor: None,
         settings_window: None,
         about_window: None,
@@ -615,7 +616,7 @@ fn open_editor(app: &mut LiveSplitOne, run: livesplit_core::Run) {
     use std::sync::Arc;
 
     app.splits_editor = Some(SplitsEditorWindow::new(
-        run,
+        run.into(),
         Arc::new(auto_splitting::Runtime::new()),
         app.config.clone(),
         PreparationGate::new(),

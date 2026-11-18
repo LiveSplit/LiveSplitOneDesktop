@@ -83,6 +83,9 @@ impl MainWindow {
 
         State {
             current_phase: timer.current_phase(),
+            auto_splitter_active: self.auto_splitter_path.is_some(),
+            editing_splits: self.command_sink.editing_splits(),
+            editing_auto_splitter: self.editing_auto_splitter,
             current_split_index: timer.current_split_index(),
             segment_count: timer.run().len(),
             current_comparison: timer.current_comparison().to_owned(),
@@ -121,7 +124,11 @@ impl MainWindow {
                 && state.current_layout_path.as_deref() == config.current_layout()
         });
 
-        if !known_matches {
+        if !known_matches
+            || state.auto_splitter_active != self.auto_splitter_path.is_some()
+            || state.editing_splits != self.command_sink.editing_splits()
+            || state.editing_auto_splitter != self.editing_auto_splitter
+        {
             return false;
         }
 
@@ -161,6 +168,9 @@ impl MainWindow {
     /// delivery, never reenter window content while it is borrowed.
     pub fn apply_menu_command(&mut self, command: Command) -> Update<MainWindowCommand> {
         match command {
+            Command::AutoSplitter => {
+                Update::redraw_with(MainWindowCommand::OpenWindow(AuxiliaryWindow::AutoSplitter))
+            }
             Command::EditSplits => {
                 Update::redraw_with(MainWindowCommand::OpenWindow(AuxiliaryWindow::SplitsEditor))
             }

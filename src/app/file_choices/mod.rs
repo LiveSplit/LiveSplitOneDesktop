@@ -37,6 +37,7 @@ mod tests;
 pub enum FilePurpose {
     Main(MainWindowFile, FileFollowUp),
     SplitsEditor(SplitsEditorFile),
+    AutoSplitterSetting(String),
     /// A settings image row of the window that asked.
     Image(ImageRow),
 }
@@ -212,6 +213,11 @@ impl LiveSplitOne {
                     .map(|editor| editor.finish_file_choice(file, path))
                     .unwrap_or_else(Update::none);
                 self.global_redraw_requested |= self.apply_update(update);
+            }
+            FilePurpose::AutoSplitterSetting(key) => {
+                if let (Some(path), Some(window)) = (path, &mut self.auto_splitter_settings) {
+                    self.global_redraw_requested |= window.select_file(&key, &path);
+                }
             }
             FilePurpose::Image(row) => {
                 let Some(path) = path else { return };

@@ -78,6 +78,7 @@ impl MainWindow {
         });
     }
 
+    #[cfg(test)]
     pub fn current_run(&self) -> Run {
         self.timer
             .read()

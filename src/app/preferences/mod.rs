@@ -189,6 +189,10 @@ impl LiveSplitOne {
             window.theme_changed();
         }
 
+        if let Some(window) = &mut self.auto_splitter_settings {
+            window.theme_changed();
+        }
+
         if let Some(window) = self.splits_editor.as_mut() {
             window.theme_changed();
         }

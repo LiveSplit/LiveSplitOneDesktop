@@ -107,6 +107,8 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::AutoSplitterCatalogFailed => "Impossibile caricare l’elenco degli auto splitter.",
         Label::AutoSplitter => "Auto splitter",
+        Label::AutoSplitterMenu => "Auto splitter…",
+        Label::Apply => "Applica",
         Label::ChooseAutoSplitterTitle => "Scegli l’auto splitter",
         Label::WebAssemblyModules => "Moduli WebAssembly",
         Label::AutoSplitterPathPlaceholder => "Lascia vuoto per disattivare o scegli un file .wasm",

@@ -118,10 +118,9 @@ impl Cache {
 impl LiveSplitOne {
     /// Publish current timer-command admission without mutating window content.
     pub fn refresh_native_menu(&mut self) {
-        // File/timer actions target the timer, not an editor's unsaved draft.
-        // Disable those while auxiliary content owns the interaction; global
-        // Settings/About stay available. Auto-splitter admission is unchanged.
-        let permitted = !self.has_auxiliary_windows();
+        // The live module settings can stay open while operating the timer.
+        // Modal workflows and full editors continue to own their interaction.
+        let permitted = !self.has_other_auxiliary_windows();
 
         self.menu_bar.refresh(
             self.main_window.as_ref(),

@@ -4,9 +4,9 @@
 //! only selects their typed vocabulary and preserves widget redraw metadata.
 
 use crate::{
-    app::{LiveSplitOne, window_dispatch::WindowCommand},
-    window_commands::{AboutWindowCommand, LayoutEditorWindowCommand},
-    windows::{ABOUT_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY},
+    app::{LiveSplitOne, file_choices::FilePurpose, window_dispatch::WindowCommand},
+    window_commands::{AboutWindowCommand, AutoSplitterWindowCommand, LayoutEditorWindowCommand},
+    windows::{ABOUT_WINDOW_KEY, AUTO_SPLITTER_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY},
 };
 use livesplit_gui::widgets::Update;
 
@@ -20,6 +20,26 @@ impl LiveSplitOne {
         match command {
             WindowCommand::Main(command) => self.handle_main_window_command(command),
             WindowCommand::SplitsEditor(command) => self.handle_splits_editor_command(command),
+            WindowCommand::AutoSplitter(command) => match command {
+                AutoSplitterWindowCommand::FocusChanged => self.sync_main_window_dialog_state(),
+                AutoSplitterWindowCommand::Close => self.close_window(AUTO_SPLITTER_WINDOW_KEY),
+                AutoSplitterWindowCommand::ChooseFile(chooser, key) => self.begin_file_choice(
+                    AUTO_SPLITTER_WINDOW_KEY,
+                    chooser,
+                    FilePurpose::AutoSplitterSetting(key),
+                ),
+                AutoSplitterWindowCommand::Apply => {
+                    if let (Some(main), Some(window)) =
+                        (&self.main_window, &mut self.auto_splitter_settings)
+                    {
+                        if window.apply(&main.auto_splitting_runtime()) {
+                            main.sync_live_auto_splitter_settings_into_timer();
+                        } else {
+                            self.close_window(AUTO_SPLITTER_WINDOW_KEY);
+                        }
+                    }
+                }
+            },
             WindowCommand::Settings(command) => self.handle_settings_command(command),
             WindowCommand::MessageDialog(command) => self.handle_message_dialog_command(command),
             WindowCommand::TextPrompt(command) => self.handle_text_prompt_command(command),

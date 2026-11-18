@@ -102,6 +102,9 @@ fn saved_menu_language_preserves_timer_controls_comparisons_and_dirty_indicators
 
             let state = State {
                 current_phase: phase,
+                auto_splitter_active: false,
+                editing_splits: false,
+                editing_auto_splitter: false,
                 current_split_index: index,
                 segment_count: 2,
                 current_comparison: comparisons[1].clone(),
@@ -275,8 +278,19 @@ fn assert_file_menu(
     assert_eq!(label, resolve(title, lang));
     assert_eq!(*actual_dirty, dirty);
     assert_icon(icon, expected_icon);
-    let [edit, PopupMenuEntry::Separator, new, open, save, save_as] = entries.as_slice() else {
-        panic!("Edit is separated from the four file operations")
+    let (edit, files) = entries.split_first().unwrap();
+    let files = if matches!(title, Label::Splits) {
+        let (settings, files) = files.split_first().unwrap();
+        assert!(
+            matches!(settings, PopupMenuEntry::Action { label, enabled, .. }
+            if label == resolve(Label::AutoSplitterMenu, lang) && *enabled == edit_enabled)
+        );
+        files
+    } else {
+        files
+    };
+    let [PopupMenuEntry::Separator, new, open, save, save_as] = files else {
+        panic!("Editor commands are separated from the four file operations")
     };
 
     for (index, (actual, (id, label, expected_icon))) in [edit, new, open, save, save_as]

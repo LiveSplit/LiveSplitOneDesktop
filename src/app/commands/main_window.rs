@@ -12,9 +12,9 @@ use crate::{
     config::Config,
     window_commands::{AuxiliaryWindow, MainWindowCommand},
     windows::{
-        AboutWindow, LayoutEditorWindow, MAIN_WINDOW_KEY, MainWindow, SettingsWindow,
-        SettingsWindowLanguageInputs, SettingsWindowThemeInputs, SplitsEditorWindow,
-        SplitsEditorWindowUiInputs,
+        AboutWindow, AutoSplitterWindow, LayoutEditorWindow, MAIN_WINDOW_KEY, MainWindow,
+        SettingsWindow, SettingsWindowLanguageInputs, SettingsWindowThemeInputs,
+        SplitsEditorWindow, SplitsEditorWindowUiInputs,
     },
 };
 
@@ -22,6 +22,7 @@ impl LiveSplitOne {
     pub fn handle_main_window_command(&mut self, command: MainWindowCommand) {
         match command {
             MainWindowCommand::OpenWindow(window) => match window {
+                AuxiliaryWindow::AutoSplitter => self.open_auto_splitter_settings(),
                 AuxiliaryWindow::SplitsEditor => self.open_splits_editor(),
                 AuxiliaryWindow::LayoutEditor => self.open_layout_editor(),
                 AuxiliaryWindow::Settings => self.open_settings(),
@@ -44,27 +45,53 @@ impl LiveSplitOne {
         }
     }
 
+    fn open_auto_splitter_settings(&mut self) {
+        if self.auto_splitter_settings.is_some() {
+            return;
+        }
+        if let Some(editor) = &mut self.splits_editor {
+            editor.show_auto_splitter();
+            return;
+        }
+
+        let Some(main) = &self.main_window else {
+            return;
+        };
+        let runtime = main.auto_splitting_runtime();
+        if let Some(path) = runtime.loaded_path() {
+            self.auto_splitter_settings = Some(AutoSplitterWindow::new(
+                runtime,
+                path,
+                self.ui_state.language.reader(),
+                self.ui_state.appearance.reader(),
+                self.popups.clone(),
+            ));
+            self.sync_main_window_dialog_state();
+        } else {
+            // Installation edits the game's module selection. Reuse the idle
+            // editor for setup; an in-flight start still wins under the timer lock.
+            self.open_splits_editor();
+            if let Some(editor) = &mut self.splits_editor {
+                editor.show_auto_splitter();
+            }
+        }
+    }
+
     fn open_splits_editor(&mut self) {
-        if self.splits_editor.is_none() {
-            // Unregister global hooks before taking the draft. The hotkey-only
-            // producer gate also rejects callbacks already waiting for the
-            // timer lock; auto splitters keep their normal command path.
+        if self.splits_editor.is_none() && self.auto_splitter_settings.is_none() {
+            let Some(main) = self.main_window.as_ref() else {
+                return;
+            };
+            let Some(session) = main.auto_splitter_command_sink().begin_splits_edit() else {
+                return;
+            };
+            let auto_splitting_runtime = main.auto_splitting_runtime();
+            let preparation = main.auto_splitter_preparation();
             self.set_main_window_hotkeys_suspended(true);
-            let (run, auto_splitting_runtime, preparation) = self
-                .main_window
-                .as_ref()
-                .map(|main_window| {
-                    (
-                        main_window.current_run(),
-                        main_window.auto_splitting_runtime(),
-                        main_window.auto_splitter_preparation(),
-                    )
-                })
-                .expect("main window should provide the current run");
 
             self.splits_editor = Some(
                 SplitsEditorWindow::new(
-                    run,
+                    session,
                     auto_splitting_runtime,
                     self.config.clone(),
                     preparation,

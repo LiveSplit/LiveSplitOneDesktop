@@ -11,7 +11,7 @@ use crate::{
     auto_splitter_catalog::{CatalogService, PreparationGate},
     config::SharedConfig,
     localization::{Label, LanguageHandle, resolve},
-    timer_command_sink::MainWindowCommandSink,
+    timer_command_sink::{AttemptStartGuard, MainWindowCommandSink, SplitsEditSession},
     window_commands::SplitsEditorWindowCommand,
     windows::splits_editor_window::{
         action::SplitsEditorTab,
@@ -42,7 +42,7 @@ use crate::{
     },
 };
 use livesplit_core::{
-    Run, RunEditor, auto_splitting, run::editor::State as RunEditorState, settings::ImageCache,
+    RunEditor, auto_splitting, run::editor::State as RunEditorState, settings::ImageCache,
 };
 use livesplit_gui::{
     PopupSourceId, RichClipboard,
@@ -64,7 +64,7 @@ use std::{
 
 mod action;
 mod auto_splitter;
-pub use auto_splitter::AcceptedAutoSplitter;
+pub use auto_splitter::{AcceptedAutoSplitter, AutoSplitterWindow};
 mod comparisons;
 mod controller;
 pub use controller::SplitsEditorFile;
@@ -95,6 +95,7 @@ pub struct SplitsEditorWindow {
     language: LanguageHandle,
     shell: EditorShell,
     editor: RunEditor,
+    _attempt_start_guard: AttemptStartGuard,
     image_cache: ImageCache,
     segments: SegmentsEditor,
     variables: VariablesEditor,
@@ -118,7 +119,7 @@ impl SplitsEditorWindow {
     /// Open with the application's live language and appearance. Reader clones in
     /// persistent controls cannot retain or mutate the application itself.
     pub fn new(
-        run: Run,
+        session: SplitsEditSession,
         active_auto_splitting_runtime: Arc<auto_splitting::Runtime<MainWindowCommandSink>>,
         config: SharedConfig,
         preparation: PreparationGate,
@@ -130,7 +131,8 @@ impl SplitsEditorWindow {
             appearance,
             popups,
         } = ui;
-        let editor = RunEditor::new(run).expect("current run should open in the run editor");
+        let editor =
+            RunEditor::new(session.run).expect("current run should open in the run editor");
         let mut image_cache = ImageCache::new();
         let initial_state = editor.state(&mut image_cache, language.get());
         let active_tab = SplitsEditorTab::from_timing_method(initial_state.timing_method);
@@ -262,6 +264,7 @@ impl SplitsEditorWindow {
             popups,
             language,
             editor,
+            _attempt_start_guard: session.guard,
             image_cache,
             config,
             appearance,
@@ -547,6 +550,13 @@ impl SplitsEditorWindow {
     pub fn editor_state(&mut self) -> RunEditorState {
         self.editor
             .state(&mut self.image_cache, self.language.get())
+    }
+
+    pub fn show_auto_splitter(&mut self) {
+        self.shell
+            .timing_tabs
+            .set_selected(SplitsEditorTab::AutoSplitter.index(self.speedrun_com.enabled()));
+        self.apply_non_action_update(Update::none());
     }
 
     fn sync_active_tab_from_tabs(&mut self) -> bool {

@@ -99,6 +99,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::InvalidAutoSplitterCatalog => "オートスプリッターの一覧が不完全か無効です。",
         Label::AutoSplitterCatalogFailed => "オートスプリッターの一覧を読み込めませんでした。",
         Label::AutoSplitter => "オートスプリッター",
+        Label::AutoSplitterMenu => "オートスプリッター…",
+        Label::Apply => "適用",
         Label::ChooseAutoSplitterTitle => "オートスプリッターを選択",
         Label::WebAssemblyModules => "WebAssembly モジュール",
         Label::AutoSplitterPathPlaceholder => {

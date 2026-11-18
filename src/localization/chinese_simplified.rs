@@ -87,6 +87,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::InvalidAutoSplitterCatalog => "自动分段器列表不完整或无效。",
         Label::AutoSplitterCatalogFailed => "无法加载自动分段器列表。",
         Label::AutoSplitter => "自动分段器",
+        Label::AutoSplitterMenu => "自动分段器…",
+        Label::Apply => "应用",
         Label::ChooseAutoSplitterTitle => "选择自动分段器",
         Label::WebAssemblyModules => "WebAssembly 模块",
         Label::AutoSplitterPathPlaceholder => "留空以禁用，或选择 .wasm 文件",

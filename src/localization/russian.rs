@@ -95,6 +95,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::InvalidAutoSplitterCatalog => "Список автосплиттеров неполон или некорректен.",
         Label::AutoSplitterCatalogFailed => "Не удалось загрузить список автосплиттеров.",
         Label::AutoSplitter => "Автосплиттер",
+        Label::AutoSplitterMenu => "Автосплиттер…",
+        Label::Apply => "Применить",
         Label::ChooseAutoSplitterTitle => "Выбрать автосплиттер",
         Label::WebAssemblyModules => "Модули WebAssembly",
         Label::AutoSplitterPathPlaceholder => {

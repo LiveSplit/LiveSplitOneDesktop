@@ -80,6 +80,10 @@ fn unavailable_global_hooks_use_saved_local_bindings_and_respect_auxiliary_windo
 
     for (window, key) in AUXILIARY_WINDOWS {
         app.handle_main_window_command(MainWindowCommand::OpenWindow(window));
+        if key == SPLITS_EDITOR_WINDOW_KEY && phase != TimerPhase::NotRunning {
+            assert!(!app.has_window(key));
+            continue;
+        }
         let main = app.main_window.as_mut().unwrap();
         // Even a click back into the timer must not reactivate local bindings
         // while any editor/dialog owns the interaction.
@@ -276,6 +280,23 @@ fn every_auxiliary_window_suspends_only_hotkeys_and_matches_topmost() {
         app.handle_main_window_command(MainWindowCommand::OpenWindow(window));
         assert_hotkeys_suspended(&app, &hotkeys);
 
+        if key == SPLITS_EDITOR_WINDOW_KEY {
+            assert_busy(auto_splitter.start());
+            assert_busy(auto_splitter.split_or_start());
+            assert_busy(auto_splitter.toggle_pause_or_start());
+            assert_eq!(
+                auto_splitter.get_timer().current_phase(),
+                TimerPhase::NotRunning
+            );
+            assert!(app.on_window_close_requested(key));
+            assert_ok(auto_splitter.start());
+            app.handle_main_window_command(MainWindowCommand::OpenWindow(
+                AuxiliaryWindow::SplitsEditor,
+            ));
+            assert!(!app.has_window(key));
+            continue;
+        }
+
         // Auto-splitter mutations, including Start, retain ordinary semantics
         // while editing. No broad application-window blocker is attached.
         assert_ok(auto_splitter.start());
@@ -382,7 +403,14 @@ fn owner_teardown_does_not_restore_hotkeys_while_another_window_remains() {
 
 #[test]
 fn queued_hotkeys_are_rejected_but_auto_splitter_resets_and_timing_changes_pass() {
-    for target in AUXILIARY_WINDOWS.map(Some).into_iter().chain([None]) {
+    // Only windows that may open during an attempt can suspend an already
+    // queued reset. The full splits editor rejects opening in this phase.
+    for target in AUXILIARY_WINDOWS
+        .into_iter()
+        .filter(|(_, key)| *key != SPLITS_EDITOR_WINDOW_KEY)
+        .map(Some)
+        .chain([None])
+    {
         let (mut app, hotkeys, auto_splitter) = application();
         assert_ok(auto_splitter.start());
         let mut hotkey_reset = hotkeys.reset(Some(false));

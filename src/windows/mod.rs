@@ -40,7 +40,8 @@ pub use settings_window::{
     SettingsWindow, SettingsWindowLanguageInputs, SettingsWindowThemeInputs,
 };
 pub use splits_editor_window::{
-    AcceptedAutoSplitter, SplitsEditorFile, SplitsEditorWindow, SplitsEditorWindowUiInputs,
+    AcceptedAutoSplitter, AutoSplitterWindow, SplitsEditorFile, SplitsEditorWindow,
+    SplitsEditorWindowUiInputs,
 };
 pub use text_prompt_dialog_window::TextPromptDialogWindow;
 
@@ -49,6 +50,7 @@ pub const SPLITS_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(2);
 pub const LAYOUT_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(3);
 pub const SETTINGS_WINDOW_KEY: WindowKey = WindowKey::new(4);
 pub const ABOUT_WINDOW_KEY: WindowKey = WindowKey::new(5);
+pub const AUTO_SPLITTER_WINDOW_KEY: WindowKey = WindowKey::new(6);
 pub const FIRST_DIALOG_WINDOW_KEY_RAW: u64 = 10_000;
 
 /// Application definition and fallible, windowless accessibility construction.

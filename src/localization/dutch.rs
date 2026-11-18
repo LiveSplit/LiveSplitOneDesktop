@@ -103,6 +103,8 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::AutoSplitterCatalogFailed => "De lijst met auto splitters kon niet worden geladen.",
         Label::AutoSplitter => "Auto splitter",
+        Label::AutoSplitterMenu => "Auto splitter…",
+        Label::Apply => "Toepassen",
         Label::ChooseAutoSplitterTitle => "Auto splitter kiezen",
         Label::WebAssemblyModules => "WebAssembly-modules",
         Label::AutoSplitterPathPlaceholder => {

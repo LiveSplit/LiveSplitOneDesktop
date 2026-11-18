@@ -156,7 +156,7 @@ impl Builder<'_> {
             .file_menus()
             .into_iter()
             .map(|file| {
-                let items = FileOperation::ORDER
+                let mut items: Vec<_> = FileOperation::ORDER
                     .into_iter()
                     .map(|operation| {
                         let shortcut = match (file.target, operation) {
@@ -183,6 +183,10 @@ impl Builder<'_> {
                         }
                     })
                     .collect();
+                if file.target == FileTarget::Splits {
+                    // Follow Edit in the same group as the timer's context menu.
+                    items.insert(1, self.action(Command::AutoSplitter, None));
+                }
                 let title = self.label(match file.target {
                     FileTarget::Splits => Label::Splits,
                     FileTarget::Layout => Label::Layout,

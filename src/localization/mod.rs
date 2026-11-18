@@ -174,6 +174,8 @@ pub enum Label {
     AutoSplitterDataDirectoryUnavailable,
     InvalidAutoSplitterCatalog,
     AutoSplitter,
+    AutoSplitterMenu,
+    Apply,
     ChooseAutoSplitterTitle,
     WebAssemblyModules,
     AutoSplitterPathPlaceholder,

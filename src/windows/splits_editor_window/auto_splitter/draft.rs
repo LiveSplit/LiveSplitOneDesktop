@@ -140,6 +140,27 @@ impl ModuleDraft {
         }
     }
 
+    /// The settings window may outlive a document switch or module reload.
+    /// Path equality is insufficient when two runs select the same file.
+    pub fn applies_to(&self, active: &Arc<Runtime<MainWindowCommandSink>>) -> bool {
+        matches!(self, Self::Current { runtime, .. } if Arc::ptr_eq(runtime, active) && runtime.settings_widgets().is_some())
+    }
+
+    /// Apply without replacing the run, and start the next group of edits
+    /// against the same module instance so its timing state survives.
+    pub fn apply_current(&mut self) {
+        if let Self::Current {
+            runtime,
+            edits,
+            cached,
+        } = self
+        {
+            edits.publish(runtime);
+            *edits = SettingsEdits::default();
+            *cached = None;
+        }
+    }
+
     /// Called only after successful run replacement. Dropping the draft on
     /// any other close path leaves the original module and timer untouched.
     pub fn commit(self) -> AcceptedAutoSplitter {
