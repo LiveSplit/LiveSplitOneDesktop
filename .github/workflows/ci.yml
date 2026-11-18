@@ -1,0 +1,89 @@
+name: Workspace checks
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workspace-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  workspace:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      # A failure in one renderer should leave the other backend's result available.
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows Direct2D
+            os: windows-2025
+            toolchain: stable
+            features: ''
+          - name: Windows Skia
+            os: windows-2025
+            toolchain: stable
+            features: 'skia-windows'
+          - name: Linux (minimum Rust)
+            os: ubuntu-24.04
+            # Keep this together with workspace.package.rust-version.
+            toolchain: '1.100.0'
+            features: ''
+    env:
+      RUSTUP_TOOLCHAIN: ${{ matrix.toolchain }}
+      CARGO_INCREMENTAL: '0'
+      # The two Rust profiles otherwise keep full debug information for Skia
+      # and Wasmtime in these disposable builds.
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_BUILD_JOBS: '3'
+      WORKSPACE_FEATURES: ${{ matrix.features }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
+
+      - name: Check formatting with stable rustfmt
+        if: runner.os == 'Linux'
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt
+          cargo +stable fmt --all -- --check
+
+      - name: Install Linux build and test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libfontconfig-dev libfreetype-dev dbus-daemon
+
+      - name: Check all targets with Clippy
+        env:
+          CARGO_BUILD_WARNINGS: deny
+        run: cargo clippy --locked --workspace --all-targets --features "$WORKSPACE_FEATURES"
+
+      - name: Build the application and libraries
+        run: cargo build --locked --workspace --features "$WORKSPACE_FEATURES"
+
+      - name: Run windowless workspace tests
+        run: cargo test --locked --workspace --features "$WORKSPACE_FEATURES"
+
+      - name: Test portal preference changes on a private bus
+        if: runner.os == 'Linux'
+        run: |
+          dbus-run-session -- env LSO_PRIVATE_DBUS_TEST=1 cargo test --locked -p livesplit-gui --lib \
+            platform::linux::preferences::portal::tests::private_bus_preferences_follow_changes_provider_replacement_and_drop -- --exact --ignored | tee "$RUNNER_TEMP/portal-test.log"
+          # Cargo succeeds if a renamed test no longer matches its filter.
+          grep -Fq '1 passed; 0 failed;' "$RUNNER_TEMP/portal-test.log"
