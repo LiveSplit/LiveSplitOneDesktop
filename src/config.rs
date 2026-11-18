@@ -10,7 +10,11 @@
 //! session; recovery is re-evaluated only on the next application launch.
 
 use crate::{
-    appearance::ThemePreference, constants, document, localization, the_run::TheRunSettings,
+    appearance::ThemePreference,
+    constants, document,
+    file_replacement::{self, Contents},
+    localization,
+    the_run::TheRunSettings,
 };
 use directories::ProjectDirs;
 use livesplit_core::{
@@ -29,7 +33,7 @@ use std::{
     error::Error,
     fmt,
     fs::{self, create_dir_all},
-    io,
+    io::{self, Write},
     path::{Path, PathBuf},
     rc::Rc,
 };
@@ -761,7 +765,9 @@ impl Config {
             .ok_or_else(|| io::Error::other("configuration path has no parent"))?;
         create_dir_all(parent)?;
         let buf = serde_saphyr::to_string(self)?;
-        fs::write(path, buf)?;
+        file_replacement::write(path, Contents::Preferences, |file| {
+            file.write_all(buf.as_bytes())
+        })?;
         Ok(())
     }
 

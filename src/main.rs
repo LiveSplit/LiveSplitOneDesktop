@@ -11,6 +11,7 @@ mod config;
 mod constants;
 mod document;
 mod file_dialog;
+mod file_replacement;
 mod hotkey;
 mod localization;
 mod platform;

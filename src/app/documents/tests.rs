@@ -563,3 +563,48 @@ fn a_failed_layout_save_aborts_a_linked_open_before_reset() {
     assert!(app.shared_layout.is_modified());
     assert_eq!(app.config.read(Config::current_layout_path), Some(current));
 }
+
+#[test]
+fn a_failed_splits_save_preserves_the_file_and_live_edits_for_retry() {
+    let fonts = FontContext::new(FontMgr::new());
+    let dir = tempfile::tempdir().unwrap();
+    let current = dir.path().join("current.lss");
+    let incoming = dir.path().join("incoming.lss");
+    write_run(&current, "Original");
+    write_run(&incoming, "Incoming");
+    let original = fs::read(&current).unwrap();
+    let mut app = application(Lang::English);
+    app.open_document(Kind::Splits, current.clone());
+    dirty_splits(&app);
+
+    let writable = fs::metadata(&current).unwrap().permissions();
+    let mut read_only = writable.clone();
+    read_only.set_readonly(true);
+    fs::set_permissions(&current, read_only).unwrap();
+    app.open_document(Kind::Splits, incoming.clone());
+    respond(&mut app, &fonts, Label::Yes);
+    let dialog = question(&app);
+    assert_eq!(
+        app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
+        resolve(Label::SaveSplitsFailedTitle, Lang::English)
+    );
+    assert_eq!(fs::read(&current).unwrap(), original);
+    assert_eq!(game(&app), "fixture.unsaved-game");
+    assert!(
+        app.main_window
+            .as_ref()
+            .unwrap()
+            .current_run()
+            .has_been_modified()
+    );
+
+    fs::set_permissions(&current, writable).unwrap();
+    app.close_window(dialog);
+    app.open_document(Kind::Splits, incoming);
+    respond(&mut app, &fonts, Label::Yes);
+    assert_eq!(game(&app), "Incoming");
+    let (run, _, _, _) = crate::document::RunFile::read(current, Lang::English)
+        .unwrap()
+        .into_parts();
+    assert_eq!(run.game_name(), "fixture.unsaved-game");
+}

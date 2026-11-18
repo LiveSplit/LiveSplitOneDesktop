@@ -61,7 +61,7 @@ fn a_file_snapshot_is_owned_and_alternative_responses_deliver_it_only_once() {
 }
 
 #[test]
-fn a_save_through_an_alias_refreshes_from_written_bytes_despite_a_later_write() {
+fn replacing_one_hard_link_keeps_the_other_entry_and_its_pending_snapshot() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("current.lss");
     let alias = directory.path().join("alias.lss");
@@ -70,7 +70,7 @@ fn a_save_through_an_alias_refreshes_from_written_bytes_despite_a_later_write() 
     write_run(&path, &run);
     fs::hard_link(&path, &alias).unwrap();
     let request = OpenRequest::new(
-        Prepared::read(alias, Lang::English).unwrap(),
+        Prepared::read(alias.clone(), Lang::English).unwrap(),
         Vec::new().into_iter(),
     );
     run.set_game_name("fixture.saved");
@@ -83,7 +83,15 @@ fn a_save_through_an_alias_refreshes_from_written_bytes_despite_a_later_write() 
     let Prepared::Splits(file) = request.take().unwrap().document else {
         panic!("splits remain splits");
     };
-    assert_eq!(file.into_parts().0.game_name(), "fixture.saved");
+    assert_eq!(file.into_parts().0.game_name(), "fixture.original");
+    assert_eq!(
+        RunFile::read(alias, Lang::English)
+            .unwrap()
+            .into_parts()
+            .0
+            .game_name(),
+        "fixture.original"
+    );
 }
 
 #[test]
@@ -151,4 +159,35 @@ fn saving_splits_with_a_changed_layout_link_updates_the_pending_replacement() {
         request.refresh_saved(&saved, Lang::English).unwrap();
         assert_eq!(request.replaces_linked_layout(), replaces);
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn opening_a_symlink_and_saving_its_target_uses_the_exact_saved_bytes() {
+    use std::os::unix::fs::symlink;
+
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("run.lss");
+    let alias = dir.path().join("alias.lss");
+    let mut run = default_run(Lang::English);
+    write_run(&target, &run);
+    symlink("run.lss", &alias).unwrap();
+    let request = OpenRequest::new(
+        Prepared::read(alias, Lang::English).unwrap(),
+        Vec::new().into_iter(),
+    );
+    run.set_game_name("fixture.saved");
+    let mut xml = String::new();
+    livesplit::save_run(&run, &mut xml).unwrap();
+    let saved = Saved::write(Kind::Splits, &target, xml.into_bytes()).unwrap();
+    // Changing the directory entry after the save cannot substitute a
+    // different version for what the runner just agreed to keep.
+    fs::remove_file(&target).unwrap();
+    run.set_game_name("fixture.external");
+    write_run(&target, &run);
+    request.refresh_saved(&saved, Lang::English).unwrap();
+    let Prepared::Splits(file) = request.take().unwrap().document else {
+        panic!("expected splits");
+    };
+    assert_eq!(file.into_parts().0.game_name(), "fixture.saved");
 }

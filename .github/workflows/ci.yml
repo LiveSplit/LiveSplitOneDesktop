@@ -31,6 +31,7 @@ jobs:
             os: windows-2025
             toolchain: stable
             features: ''
+            acl_test: file_replacement::windows::tests::protected_preferences_keep_their_explicit_acl_on_replacement
           - name: Windows Skia
             os: windows-2025
             toolchain: stable
@@ -40,6 +41,7 @@ jobs:
             # Keep this together with workspace.package.rust-version.
             toolchain: '1.100.0'
             features: ''
+            acl_test: file_replacement::linux::tests::replacement_preserves_explicit_acl_and_excludes_unwanted_inherited_acl
     env:
       RUSTUP_TOOLCHAIN: ${{ matrix.toolchain }}
       CARGO_INCREMENTAL: '0'
@@ -67,7 +69,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libfontconfig-dev libfreetype-dev dbus-daemon
+          sudo apt-get install -y build-essential pkg-config libfontconfig-dev libfreetype-dev dbus-daemon acl
 
       - name: Check all targets with Clippy
         env:
@@ -79,6 +81,14 @@ jobs:
 
       - name: Run windowless workspace tests
         run: cargo test --locked --workspace --features "$WORKSPACE_FEATURES"
+
+      - name: Verify replacement on a filesystem with native ACLs
+        if: matrix.acl_test
+        env:
+          ACL_TEST: ${{ matrix.acl_test }}
+        run: |
+          cargo test --locked -p LiveSplitOne --bin LiveSplitOne "$ACL_TEST" -- --ignored --exact | tee "$RUNNER_TEMP/acl-test.log"
+          grep -Fq '1 passed; 0 failed;' "$RUNNER_TEMP/acl-test.log"
 
       - name: Test portal preference changes on a private bus
         if: runner.os == 'Linux'

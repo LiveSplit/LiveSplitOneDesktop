@@ -2,7 +2,10 @@
 //! and preferences. Pending opens retain their parsed content and file identity.
 //! Callers own confirmation and activation, and publish documents after success.
 
-use crate::localization::{Label, resolve};
+use crate::{
+    file_replacement::{self, Contents, Replacement, Source},
+    localization::{Label, resolve},
+};
 use livesplit_core::{
     Lang, Layout, Run, Timer, TimerPhase,
     layout::{self, LayoutSettings},
@@ -13,7 +16,6 @@ use livesplit_core::{
     },
 };
 use livesplit_gui::diagnostics;
-use same_file::Handle;
 use std::{
     cell::RefCell,
     error::Error,
@@ -72,14 +74,14 @@ pub struct RunFile {
     linked_layout: Option<LayoutReplacement>,
     path: PathBuf,
     native: bool,
-    identity: Handle,
+    source: Source,
 }
 
 impl RunFile {
     pub fn read(path: PathBuf, lang: Lang) -> Result<Self> {
-        let mut identity = Handle::from_file(fs::File::open(&path)?)?;
+        let (source, mut file) = Source::open(&path)?;
         let mut bytes = Vec::new();
-        identity.as_file_mut().read_to_end(&mut bytes)?;
+        file.read_to_end(&mut bytes)?;
         let (run, native) = parse_run(&bytes, &path, lang)?;
 
         Ok(Self {
@@ -87,7 +89,7 @@ impl RunFile {
             run,
             path,
             native,
-            identity,
+            source,
         })
     }
 
@@ -126,26 +128,29 @@ pub struct LayoutFile {
     layout: Layout,
     path: PathBuf,
     native: bool,
-    identity: Handle,
+    source: Source,
 }
 
 impl LayoutFile {
     pub fn read(path: PathBuf) -> Result<Self> {
-        let mut identity = Handle::from_file(fs::File::open(&path)?)?;
+        let (source, mut file) = Source::open(&path)?;
         let mut bytes = Vec::new();
-        identity.as_file_mut().read_to_end(&mut bytes)?;
+        file.read_to_end(&mut bytes)?;
         let (layout, native) = parse_layout(&bytes)?;
         Ok(Self {
             layout,
             path,
             native,
-            identity,
+            source,
         })
     }
 
     fn refresh_saved(&mut self, saved: &Saved) -> Result<()> {
-        if saved.kind == Kind::Layout && self.identity == saved.identity {
+        if saved.kind == Kind::Layout
+            && let Some(source) = saved.replacement.successor(&self.source)?
+        {
             (self.layout, self.native) = parse_layout(&saved.bytes)?;
+            self.source = source;
         }
         Ok(())
     }
@@ -227,26 +232,22 @@ impl AttemptTimes {
     }
 }
 
-/// A successful write's exact serialized bytes and filesystem identity.
-/// The handle keeps identity stable through renames and subsequent writes;
-/// callers forward this outcome explicitly to a waiting open continuation.
+/// A completed save retains its exact serialized bytes and the identity of
+/// the replaced directory entry for workflows waiting to open that document.
 pub struct Saved {
     kind: Kind,
     bytes: Vec<u8>,
-    identity: Handle,
+    replacement: Replacement,
 }
 
 impl Saved {
-    /// Write the serialized document and retain the bytes and identity of that
-    /// exact write. As with a normal filesystem write, an I/O error can leave
-    /// a partially modified destination; callers must not mark that save clean.
     pub fn write(kind: Kind, path: &Path, bytes: Vec<u8>) -> Result<Self> {
-        let mut file = fs::File::create(path)?;
-        file.write_all(&bytes)?;
+        let replacement =
+            file_replacement::write(path, Contents::Document, |file| file.write_all(&bytes))?;
         Ok(Self {
             kind,
             bytes,
-            identity: Handle::from_file(file)?,
+            replacement,
         })
     }
 }
@@ -296,10 +297,9 @@ impl OpenRequest {
     /// them first. Saving writes the file this request read before asking,
     /// so its snapshot is older than what the user chose to keep, and opening
     /// it would silently undo the save. Any other file keeps its snapshot.
-    /// Filesystem identity handles case aliases and links without imposing a
-    /// platform-wide case rule on volumes that can have different semantics.
-    /// No disk read occurs after saving, so a watcher replacing the file cannot
-    /// substitute its content for what this workflow chose to preserve.
+    /// Symbolic links resolve to their target. An independent hard-linked
+    /// entry retains the old file. Content is always taken from the save
+    /// receipt, even if another process has since rewritten the destination.
     pub fn refresh_saved(&self, saved: &Saved, lang: Lang) -> Result<()> {
         let mut ready = self.0.borrow_mut();
         let Some(ready) = ready.as_mut() else {
@@ -308,11 +308,14 @@ impl OpenRequest {
 
         match &mut ready.document {
             Prepared::Splits(file) => {
-                if saved.kind == Kind::Splits && file.identity == saved.identity {
+                if saved.kind == Kind::Splits
+                    && let Some(source) = saved.replacement.successor(&file.source)?
+                {
                     let (run, native) = parse_run(&saved.bytes, &file.path, lang)?;
                     if file.run.linked_layout() != run.linked_layout() {
                         file.linked_layout = LayoutReplacement::prepare(&run);
                     }
+                    file.source = source;
                     file.run = run;
                     file.native = native;
                 } else if let Some(LayoutReplacement::File(layout)) = &mut file.linked_layout {

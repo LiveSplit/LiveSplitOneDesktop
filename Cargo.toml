@@ -10,6 +10,7 @@ resolver = "3"
 rust-version = "1.100"
 
 [workspace.dependencies]
+windows-sys = "0.61.2"
 arboard = "3.7.0"
 # Parse CommonMark rather than maintaining a partial Markdown grammar in widgets.
 pulldown-cmark = { version = "0.13.6", default-features = false }
@@ -47,13 +48,18 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde-saphyr = { git = "https://github.com/CryZe/serde-saphyr", rev = "a9db2dfcffcbe40b760d9ee9406f14232327241c", default-features = false, features = ["serialize", "deserialize"] }
 quick-xml = "0.42.0"
 tempfile = "3.27.0"
-# File identities preserve save-before-open across case aliases, hard links and
-# symlinks using each filesystem's semantics. Already present through walkdir.
+# File identities distinguish a replaced entry from surviving hard links during
+# save-before-open. Already present through walkdir.
 same-file = "1.0.6"
 tokio = { version = "1", features = ["time", "sync"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { workspace = true, features = ["Win32_Security", "Win32_Storage_FileSystem", "Win32_Foundation", "Win32_UI_Shell", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
+
+# Preserve existing file access controls when replacing a document or preferences.
+# xattr is already locked through native build dependencies.
+[target.'cfg(target_os = "linux")'.dependencies]
+xattr = "1.7.0"
 
 [features]
 # Draw with Skia on Windows instead of Direct2D; see livesplit-gui's
