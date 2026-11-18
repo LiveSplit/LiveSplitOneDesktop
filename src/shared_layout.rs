@@ -1,3 +1,7 @@
+//! Shares the timer layout and its editor preview on the UI thread. A save
+//! records the displayed layout and size. Cancelling the editor restores the
+//! committed content independently of any window resizes.
+
 use livesplit_core::{
     Lang, Layout, LayoutEditor,
     layout::{LayoutSettings, LayoutState},
@@ -12,8 +16,8 @@ pub struct SharedLayout(Rc<RefCell<SharedLayoutState>>);
 
 struct SharedLayoutState {
     session: LayoutSession,
-    is_modified: bool,
-    editor_modified: bool,
+    content_modified: bool,
+    size_modified: bool,
     // Whether the timer window's rendering of the session is stale. A stopped
     // timer repaints only on request, and the editor's changes arrive in
     // another window (or one of its popups, like a color picker held open
@@ -33,7 +37,17 @@ enum LayoutSession {
     Open {
         committed_layout: Layout,
         editor: Box<LayoutEditor>,
+        changes: DraftChanges,
     },
+}
+
+// A saved draft and the layout restored by Cancel can differ. Remember which
+// one was written even if more edits or resizes happen before the editor closes.
+#[derive(Clone, Copy)]
+enum DraftChanges {
+    Unchanged,
+    Edited,
+    Saved,
 }
 
 impl LayoutSession {
@@ -52,21 +66,23 @@ impl LayoutSession {
             *self = Self::Open {
                 committed_layout,
                 editor,
+                changes: DraftChanges::Unchanged,
             };
         }
     }
 
-    fn close_and_commit(&mut self) -> bool {
-        match self {
-            Self::Closed(_) => false,
-            Self::Open { .. } => {
-                let next = match mem::replace(self, Self::Closed(Layout::default())) {
-                    Self::Open { editor, .. } => editor.close(),
-                    Self::Closed(layout) => layout,
-                };
-                *self = Self::Closed(next);
-                true
-            }
+    fn close_and_commit(&mut self) -> DraftChanges {
+        if let Self::Open { .. } = self {
+            let Self::Open {
+                editor, changes, ..
+            } = mem::replace(self, Self::Closed(Layout::default()))
+            else {
+                unreachable!()
+            };
+            *self = Self::Closed(editor.close());
+            changes
+        } else {
+            DraftChanges::Unchanged
         }
     }
 
@@ -96,6 +112,7 @@ impl LayoutSession {
                 Self::Open {
                     committed_layout,
                     editor,
+                    changes: DraftChanges::Unchanged,
                 }
             }
         };
@@ -116,6 +133,7 @@ impl LayoutSession {
         let Self::Open {
             committed_layout,
             editor,
+            changes,
         } = mem::replace(self, Self::Closed(Layout::default()))
         else {
             unreachable!()
@@ -131,6 +149,7 @@ impl LayoutSession {
         *self = Self::Open {
             committed_layout,
             editor,
+            changes,
         };
 
         result
@@ -175,8 +194,8 @@ impl SharedLayout {
     pub fn new(layout: Layout, window_size: LogicalSize<f64>) -> Self {
         Self(Rc::new(RefCell::new(SharedLayoutState {
             session: LayoutSession::new(layout),
-            is_modified: false,
-            editor_modified: false,
+            content_modified: false,
+            size_modified: false,
             preview_changed: false,
             window_size,
             saved_window_size: window_size,
@@ -188,7 +207,6 @@ impl SharedLayout {
 
         if !state.session.has_editor() {
             state.session.open();
-            state.editor_modified = false;
             // The preview now outlines the editor's selected component.
             state.preview_changed = true;
         }
@@ -197,11 +215,12 @@ impl SharedLayout {
     pub fn close_editor_and_commit(&self) {
         let mut state = self.0.borrow_mut();
 
-        if state.session.close_and_commit() && state.editor_modified {
-            state.is_modified = true;
+        match state.session.close_and_commit() {
+            DraftChanges::Edited => state.content_modified = true,
+            DraftChanges::Saved => state.content_modified = false,
+            DraftChanges::Unchanged => {}
         }
 
-        state.editor_modified = false;
         // The selection outline disappears with the editor.
         state.preview_changed = true;
     }
@@ -209,7 +228,6 @@ impl SharedLayout {
     pub fn close_editor_and_discard(&self) {
         let mut state = self.0.borrow_mut();
         state.session.close_and_discard();
-        state.editor_modified = false;
         // The committed layout replaces every edit, and the outline goes.
         state.preview_changed = true;
     }
@@ -217,8 +235,8 @@ impl SharedLayout {
     pub fn replace(&self, layout: Layout, window_size: LogicalSize<f64>) {
         let mut state = self.0.borrow_mut();
         state.session.replace_layout(layout);
-        state.is_modified = false;
-        state.editor_modified = false;
+        state.content_modified = false;
+        state.size_modified = false;
         state.window_size = window_size;
         state.saved_window_size = window_size;
     }
@@ -237,8 +255,8 @@ impl SharedLayout {
     pub fn mark_editor_modified(&self) {
         let mut state = self.0.borrow_mut();
 
-        if state.session.has_editor() {
-            state.editor_modified = true;
+        if let LayoutSession::Open { changes, .. } = &mut state.session {
+            *changes = DraftChanges::Edited;
             state.preview_changed = true;
         }
     }
@@ -260,7 +278,19 @@ impl SharedLayout {
     }
 
     pub fn is_modified(&self) -> bool {
-        self.0.borrow().is_modified
+        let state = self.0.borrow();
+        let content_modified = match &state.session {
+            LayoutSession::Open {
+                changes: DraftChanges::Saved,
+                ..
+            } => false,
+            LayoutSession::Open {
+                changes: DraftChanges::Edited,
+                ..
+            } => true,
+            _ => state.content_modified,
+        };
+        content_modified || state.size_modified
     }
 
     pub fn window_size(&self) -> LogicalSize<f64> {
@@ -270,15 +300,13 @@ impl SharedLayout {
     pub fn set_window_size(&self, window_size: LogicalSize<f64>, scale_factor: f64) -> bool {
         let mut state = self.0.borrow_mut();
 
-        if window_sizes_equivalent(state.window_size, window_size, scale_factor) {
-            state.window_size = window_size;
-            return false;
-        }
-
+        let changed = !window_sizes_equivalent(state.window_size, window_size, scale_factor);
         state.window_size = window_size;
-        state.is_modified = state.editor_modified
-            || !window_sizes_equivalent(state.window_size, state.saved_window_size, scale_factor);
-        true
+        if changed {
+            state.size_modified =
+                !window_sizes_equivalent(window_size, state.saved_window_size, scale_factor);
+        }
+        changed
     }
 
     pub fn sync_window_size(&self, window_size: LogicalSize<f64>) -> bool {
@@ -295,7 +323,19 @@ impl SharedLayout {
     pub fn mark_as_saved(&self) {
         let mut state = self.0.borrow_mut();
         state.saved_window_size = state.window_size;
-        state.is_modified = false;
+        state.size_modified = false;
+        // settings() serializes the displayed draft. If it differs from the
+        // committed layout, cancelling will restore content that needs saving.
+        state.content_modified = match &mut state.session {
+            LayoutSession::Open {
+                changes: changes @ (DraftChanges::Edited | DraftChanges::Saved),
+                ..
+            } => {
+                *changes = DraftChanges::Saved;
+                true
+            }
+            _ => false,
+        };
     }
 
     pub fn update_state(
@@ -373,6 +413,55 @@ mod tests {
 
         shared.close_editor_and_discard();
         assert_eq!(shared.settings().components.len(), original_count);
+    }
+
+    #[test]
+    fn returning_to_the_saved_size_clears_only_resize_changes() {
+        let saved = LogicalSize::new(300.0, 500.0);
+        let larger = LogicalSize::new(350.0, 500.0);
+        let shared = SharedLayout::new(Layout::default_layout(Lang::English), saved);
+
+        for commit in [false, true] {
+            shared.open_editor();
+            shared.try_with_editor_mut(LayoutEditor::duplicate_component);
+            shared.mark_editor_modified();
+            if commit {
+                shared.close_editor_and_commit();
+            } else {
+                shared.close_editor_and_discard();
+            }
+
+            assert!(shared.set_window_size(larger, 1.0));
+            assert!(shared.is_modified());
+            assert!(shared.set_window_size(saved, 1.0));
+            assert_eq!(shared.is_modified(), commit);
+        }
+
+        shared.mark_as_saved();
+        assert!(!shared.is_modified());
+    }
+
+    #[test]
+    fn saving_a_draft_marks_the_layout_restored_by_cancel_as_modified() {
+        for commit in [false, true] {
+            let shared = SharedLayout::new(
+                Layout::default_layout(Lang::English),
+                LogicalSize::new(300.0, 500.0),
+            );
+            shared.open_editor();
+            shared.try_with_editor_mut(LayoutEditor::duplicate_component);
+            shared.mark_editor_modified();
+            let saved = shared.settings().components.len();
+            shared.mark_as_saved();
+            assert!(!shared.is_modified());
+            if commit {
+                shared.close_editor_and_commit();
+            } else {
+                shared.close_editor_and_discard();
+            }
+            assert_eq!(shared.settings().components.len() == saved, commit);
+            assert_eq!(shared.is_modified(), !commit);
+        }
     }
 
     #[test]
