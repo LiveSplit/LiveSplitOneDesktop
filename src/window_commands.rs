@@ -85,10 +85,8 @@ pub enum AboutWindowCommand {
 #[derive(Clone, PartialEq, Eq)]
 pub enum MainWindowAction {
     NewSplits,
-    OpenSplits,
     SaveSplits(AttemptTimes),
     NewLayout,
-    OpenLayout,
     SaveLayout,
     PreviousComparison,
     NextComparison,

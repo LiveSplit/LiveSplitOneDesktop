@@ -15,7 +15,10 @@ use crate::{
     window_commands::{AuxiliaryWindow, MainWindowCommand, MessageDialogKind},
     windows::{MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY},
 };
-use livesplit_core::{Lang, Layout, TimerPhase, run::saver::livesplit};
+use livesplit_core::{
+    Lang, Layout, LayoutEditor, TimerPhase,
+    run::{LinkedLayout, saver::livesplit},
+};
 use livesplit_gui::{Application, FontContext, graphics::text::FontMgr};
 use std::{fs, path::Path};
 
@@ -29,8 +32,14 @@ pub fn application(lang: Lang) -> LiveSplitOne {
 
 #[track_caller]
 pub fn write_run(path: &Path, game: &str) {
+    write_linked_run(path, game, None);
+}
+
+#[track_caller]
+pub fn write_linked_run(path: &Path, game: &str, link: Option<LinkedLayout>) {
     let mut run = default_run(Lang::English);
     run.set_game_name(game);
+    run.set_linked_layout(link);
     let mut bytes = String::new();
     livesplit::save_run(&run, &mut bytes).unwrap();
     fs::write(path, bytes).unwrap();
@@ -286,7 +295,7 @@ fn saving_before_open_records_only_the_attempt_times_the_runner_accepts() {
         respond(&mut app, &fonts, Label::Yes);
         assert_eq!(game(&app), "Incoming");
 
-        let (run, _, _) = crate::document::RunFile::read(current.clone(), Lang::English)
+        let (run, _, _, _) = crate::document::RunFile::read(current.clone(), Lang::English)
             .unwrap()
             .into_parts();
         assert_eq!(run.game_name(), "fixture.unsaved-game");
@@ -387,8 +396,11 @@ fn a_forgotten_known_index_opens_nothing() {
 }
 
 #[track_caller]
-fn modify_layout(app: &LiveSplitOne) {
+pub fn modify_layout(app: &LiveSplitOne) {
     app.shared_layout.open_editor();
+    app.shared_layout
+        .try_with_editor_mut(LayoutEditor::duplicate_component)
+        .unwrap();
     app.shared_layout.mark_editor_modified();
     app.shared_layout.close_editor_and_commit();
 }
@@ -456,4 +468,98 @@ fn a_known_layout_that_cannot_be_read_reports_it_without_asking_first() {
         app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
         resolve(Label::OpenLayoutFailedTitle, Lang::French)
     );
+}
+
+#[test]
+fn a_linked_layout_uses_the_snapshot_or_the_runners_own_save() {
+    let fonts = FontContext::new(FontMgr::new());
+    let dir = tempfile::tempdir().unwrap();
+    let layout = dir.path().join("current.ls1l");
+    let splits = dir.path().join("linked.lss");
+    write_linked_run(
+        &splits,
+        "Incoming",
+        Some(LinkedLayout::Path(layout.to_str().unwrap().into())),
+    );
+
+    for (answer, components) in [(Label::Yes, 2), (Label::No, 1)] {
+        write_layout(&layout);
+        let mut app = application(Lang::Japanese);
+        app.open_document(Kind::Layout, layout.clone());
+        modify_layout(&app);
+        app.on_open_files(vec![splits.clone()]);
+        app.on_lifecycle_work();
+        let key = question(&app);
+        assert_eq!(
+            app.dialogs.get_mut(&key).unwrap().definition(None).title,
+            resolve(Label::SaveLayoutQuestionTitle, Lang::Japanese)
+        );
+        // Another writer cannot change what No installs. Yes must install
+        // the exact edited layout saved over that same file.
+        fs::write(&layout, b"external change").unwrap();
+        respond(&mut app, &fonts, answer);
+        assert_eq!(game(&app), "Incoming");
+        assert_eq!(app.shared_layout.settings().components.len(), components);
+        assert_eq!(
+            app.config.read(Config::current_layout_path),
+            Some(layout.clone())
+        );
+        assert!(!app.shared_layout.is_modified());
+    }
+}
+
+#[test]
+fn unusable_or_absent_links_leave_the_dirty_layout_in_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let splits = dir.path().join("incoming.lss");
+    let missing = dir.path().join("missing.ls1l");
+    let invalid = dir.path().join("invalid.ls1l");
+    fs::write(&invalid, b"invalid").unwrap();
+    for link in [None, Some(missing), Some(invalid)] {
+        let mut app = application(Lang::English);
+        modify_layout(&app);
+        let count = app.shared_layout.settings().components.len();
+        write_linked_run(
+            &splits,
+            "Incoming",
+            link.map(|path| LinkedLayout::Path(path.to_str().unwrap().into())),
+        );
+        app.open_document(Kind::Splits, splits.clone());
+        assert!(app.dialogs.is_empty());
+        assert_eq!(game(&app), "Incoming");
+        assert_eq!(app.shared_layout.settings().components.len(), count);
+        assert!(app.shared_layout.is_modified());
+    }
+}
+
+#[test]
+fn a_failed_layout_save_aborts_a_linked_open_before_reset() {
+    let fonts = FontContext::new(FontMgr::new());
+    let dir = tempfile::tempdir().unwrap();
+    let current = dir.path().join("current.ls1l");
+    let incoming = dir.path().join("incoming.lss");
+    write_layout(&current);
+    write_linked_run(&incoming, "Incoming", Some(LinkedLayout::Default));
+    let mut app = application(Lang::English);
+    app.open_document(Kind::Layout, current.clone());
+    modify_layout(&app);
+    let previous = game(&app);
+    let timer = app.main_window.as_ref().unwrap().shared_timer();
+    timer.write().unwrap().start().unwrap();
+    app.open_document(Kind::Splits, incoming);
+    respond(&mut app, &fonts, Label::No); // Skip saving the running splits.
+
+    // A directory at the save destination fails equally on all supported systems.
+    fs::remove_file(&current).unwrap();
+    fs::create_dir(&current).unwrap();
+    respond(&mut app, &fonts, Label::Yes);
+    let key = question(&app);
+    assert_eq!(
+        app.dialogs.get_mut(&key).unwrap().definition(None).title,
+        resolve(Label::SaveLayoutFailedTitle, Lang::English)
+    );
+    assert_eq!(game(&app), previous);
+    assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Running);
+    assert!(app.shared_layout.is_modified());
+    assert_eq!(app.config.read(Config::current_layout_path), Some(current));
 }

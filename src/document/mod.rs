@@ -1,17 +1,18 @@
-//! Validated application document loading, independent of windows and preferences.
-//!
-//! Readers own file decoding and content invariants, not activation, confirmation
-//! workflows or persistence. Callers publish a returned layout only after success.
+//! Reads, validates and writes application documents independently of windows
+//! and preferences. Pending opens retain their parsed content and file identity.
+//! Callers own confirmation and activation, and publish documents after success.
 
 use crate::localization::{Label, resolve};
 use livesplit_core::{
     Lang, Layout, Run, Timer, TimerPhase,
     layout::{self, LayoutSettings},
     run::{
+        LinkedLayout,
         parser::{TimerKind, composite},
         saver::livesplit,
     },
 };
+use livesplit_gui::diagnostics;
 use same_file::Handle;
 use std::{
     cell::RefCell,
@@ -68,6 +69,7 @@ impl Kind {
 /// callers from substituting unvalidated content while a confirmation is open.
 pub struct RunFile {
     run: Run,
+    linked_layout: Option<LayoutReplacement>,
     path: PathBuf,
     native: bool,
     identity: Handle,
@@ -81,6 +83,7 @@ impl RunFile {
         let (run, native) = parse_run(&bytes, &path, lang)?;
 
         Ok(Self {
+            linked_layout: LayoutReplacement::prepare(&run),
             run,
             path,
             native,
@@ -89,8 +92,32 @@ impl RunFile {
     }
 
     /// Consume the validated content, source path and direct-save permission.
-    pub fn into_parts(self) -> (Run, PathBuf, bool) {
-        (self.run, self.path, self.native)
+    pub fn into_parts(self) -> (Run, PathBuf, bool, Option<LayoutReplacement>) {
+        (self.run, self.path, self.native, self.linked_layout)
+    }
+}
+
+/// The layout an incoming run can actually install. A missing or unreadable
+/// link keeps the current layout and therefore requires no save question.
+pub enum LayoutReplacement {
+    Default,
+    File(Box<LayoutFile>),
+}
+
+impl LayoutReplacement {
+    fn prepare(run: &Run) -> Option<Self> {
+        match run.linked_layout()? {
+            LinkedLayout::Default => Some(Self::Default),
+            LinkedLayout::Path(path) => match LayoutFile::read(path.into()) {
+                Ok(file) => Some(Self::File(Box::new(file))),
+                Err(error) => {
+                    diagnostics::report(format_args!(
+                        "Cannot open linked layout {path}: {error}; retaining the current layout"
+                    ));
+                    None
+                }
+            },
+        }
     }
 }
 
@@ -114,6 +141,13 @@ impl LayoutFile {
             native,
             identity,
         })
+    }
+
+    fn refresh_saved(&mut self, saved: &Saved) -> Result<()> {
+        if saved.kind == Kind::Layout && self.identity == saved.identity {
+            (self.layout, self.native) = parse_layout(&saved.bytes)?;
+        }
+        Ok(())
     }
 
     /// Consume the validated content, source path and direct-save permission.
@@ -158,13 +192,6 @@ impl Prepared {
         match self {
             Self::Splits(file) => &file.path,
             Self::Layout(file) => &file.path,
-        }
-    }
-
-    fn identity(&self) -> &Handle {
-        match self {
-            Self::Splits(file) => &file.identity,
-            Self::Layout(file) => &file.identity,
         }
     }
 }
@@ -253,6 +280,16 @@ impl OpenRequest {
         self.0.borrow_mut().take()
     }
 
+    /// Check at the layout confirmation boundary. Saving the splits waiting to
+    /// be reopened may itself have changed their link.
+    pub fn replaces_linked_layout(&self) -> bool {
+        self.0.borrow().as_ref().is_some_and(|ready| {
+            matches!(
+                &ready.document, Prepared::Splits(file) if file.linked_layout.is_some()
+            )
+        })
+    }
+
     /// Refresh a matching document from the workflow's exact saved bytes.
     ///
     /// Opening the current file with unsaved changes asks whether to save
@@ -269,23 +306,21 @@ impl OpenRequest {
             return Ok(());
         };
 
-        if ready.document.kind() != saved.kind || ready.document.identity() != &saved.identity {
-            return Ok(());
-        }
-
         match &mut ready.document {
             Prepared::Splits(file) => {
-                let (run, native) = parse_run(&saved.bytes, &file.path, lang)?;
-                file.run = run;
-                file.native = native;
+                if saved.kind == Kind::Splits && file.identity == saved.identity {
+                    let (run, native) = parse_run(&saved.bytes, &file.path, lang)?;
+                    if file.run.linked_layout() != run.linked_layout() {
+                        file.linked_layout = LayoutReplacement::prepare(&run);
+                    }
+                    file.run = run;
+                    file.native = native;
+                } else if let Some(LayoutReplacement::File(layout)) = &mut file.linked_layout {
+                    layout.refresh_saved(saved)?;
+                }
             }
-            Prepared::Layout(file) => {
-                let (layout, native) = parse_layout(&saved.bytes)?;
-                file.layout = layout;
-                file.native = native;
-            }
+            Prepared::Layout(file) => file.refresh_saved(saved)?,
         }
-
         Ok(())
     }
 }

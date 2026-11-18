@@ -52,7 +52,7 @@ fn a_file_snapshot_is_owned_and_alternative_responses_deliver_it_only_once() {
     let Prepared::Splits(file) = ready.document else {
         panic!("the run keeps its document identity")
     };
-    let (loaded, loaded_path, native) = file.into_parts();
+    let (loaded, loaded_path, native, _) = file.into_parts();
     assert_eq!(loaded.game_name(), "fixture.prepared-game");
     assert_eq!(loaded_path, path);
     assert!(native);
@@ -128,4 +128,27 @@ fn saved_layouts_refresh_from_the_write_and_other_files_keep_their_snapshot() {
             .components
             .len()
     );
+}
+
+#[test]
+fn saving_splits_with_a_changed_layout_link_updates_the_pending_replacement() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("current.lss");
+    let mut run = default_run(Lang::English);
+    write_run(&path, &run);
+    let request = OpenRequest::new(
+        Prepared::read(path.clone(), Lang::English).unwrap(),
+        Vec::new().into_iter(),
+    );
+    assert!(!request.replaces_linked_layout());
+
+    for link in [Some(LinkedLayout::Default), None] {
+        let replaces = link.is_some();
+        run.set_linked_layout(link);
+        let mut bytes = String::new();
+        livesplit::save_run(&run, &mut bytes).unwrap();
+        let saved = Saved::write(Kind::Splits, &path, bytes.into_bytes()).unwrap();
+        request.refresh_saved(&saved, Lang::English).unwrap();
+        assert_eq!(request.replaces_linked_layout(), replaces);
+    }
 }

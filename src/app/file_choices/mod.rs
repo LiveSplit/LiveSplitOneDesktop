@@ -228,14 +228,24 @@ impl LiveSplitOne {
     ) {
         let succeeded = match path {
             Some(path) => {
-                let result = self
-                    .main_window
-                    .as_mut()
-                    .map(|window| window.finish_file(file, path))
-                    .unwrap_or(Ok(false.into()));
+                let Some(window) = self.main_window.as_mut() else {
+                    return;
+                };
+                let result = match file {
+                    MainWindowFile::Open(kind) => {
+                        // Read the selected file before any prompts or reset. Only
+                        // validated splits can say whether a layout will be replaced.
+                        self.open_document(kind, path);
+                        return;
+                    }
+                    MainWindowFile::SaveSplits(times) => window.save_splits_to(path, times),
+                    MainWindowFile::SaveLayout => window.save_layout_to(path),
+                };
                 let step = FileStep::Finished(result);
-                if let FileFollowUp::Workflow { completion, .. } = &follow_up {
-                    self.refresh_saved_document(completion, &step);
+                if let FileFollowUp::Workflow { completion, .. } = &follow_up
+                    && !self.refresh_saved_document(completion, &step)
+                {
+                    return;
                 }
                 self.continue_main_window_file(step, FileFollowUp::Nothing)
             }

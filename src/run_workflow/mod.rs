@@ -129,15 +129,19 @@ impl ConfirmedWorkflow {
         }
     }
 
-    pub fn check_layout(self, state: MainWindowDialogState) -> WorkflowStep {
-        if state.layout_modified
-            && matches!(
-                self.workflow,
-                MainWindowWorkflow::NewLayout
-                    | MainWindowWorkflow::OpenLayout
-                    | MainWindowWorkflow::Exit
-            )
-        {
+    pub fn check_layout(
+        self,
+        state: MainWindowDialogState,
+        replaces_linked_layout: bool,
+    ) -> WorkflowStep {
+        let replaces_layout = match self.workflow {
+            MainWindowWorkflow::OpenSplits => replaces_linked_layout,
+            MainWindowWorkflow::NewLayout
+            | MainWindowWorkflow::OpenLayout
+            | MainWindowWorkflow::Exit => true,
+            MainWindowWorkflow::Reset | MainWindowWorkflow::NewSplits => false,
+        };
+        if state.layout_modified && replaces_layout {
             WorkflowStep::Question(WorkflowQuestion::SaveLayout(self))
         } else {
             self.ready()

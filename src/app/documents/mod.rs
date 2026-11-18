@@ -50,13 +50,13 @@ impl LiveSplitOne {
         }
     }
 
-    /// Open a known splits or layout file from the menu. It goes through the
+    /// Open a file chosen by path or selected from the document history. It goes through the
     /// same validation and replacement workflow as a file the system hands
     /// over: the file is read first, so a moved or broken file reports its
     /// error without asking about unsaved changes, and the questions then act
-    /// on the content that was read. The history it came from says its kind,
+    /// on the content that was read. The menu command supplies its kind,
     /// so its extension is not consulted.
-    pub fn open_known_document(&mut self, kind: Kind, path: PathBuf) {
+    pub fn open_document(&mut self, kind: Kind, path: PathBuf) {
         let lang = self.ui_state.effective_language();
 
         match Prepared::read_as(kind, path.clone(), lang) {

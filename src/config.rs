@@ -440,16 +440,6 @@ impl Config {
         Layout::default_layout(lang)
     }
 
-    /// Load splits, using `lang` for errors and a linked default layout, if any.
-    pub fn open_splits(
-        &mut self,
-        timer: &mut Timer,
-        path: PathBuf,
-        lang: Lang,
-    ) -> ConfigResult<Option<Layout>> {
-        self.apply_splits_file(timer, document::RunFile::read(path, lang)?, lang)
-    }
-
     /// Activate already-validated splits after their replacement confirmations.
     pub fn apply_splits_file(
         &mut self,
@@ -457,7 +447,7 @@ impl Config {
         file: document::RunFile,
         lang: Lang,
     ) -> ConfigResult<Option<Layout>> {
-        let (run, path, native) = file.into_parts();
+        let (run, path, native, linked_layout) = file.into_parts();
         timer.set_run(run).map_err(|_| {
             io::Error::other(localization::resolve(
                 localization::Label::EmptySplitsError,
@@ -473,26 +463,10 @@ impl Config {
         self.splits.file_current(timer.run());
         self.save_config();
 
-        let layout = if let Some(linked_layout) = timer.run().linked_layout() {
-            match linked_layout {
-                LinkedLayout::Default => Some(self.new_layout(None, lang)),
-                LinkedLayout::Path(path) => self.open_layout(None, Path::new(path))
-                    .inspect_err(|error| {
-                        diagnostics::report(format_args!(
-                            "Cannot open linked layout {path}: {error}; retaining the current layout"
-                        ));
-                    })
-                    .ok(),
-            }
-        } else {
-            None
-        };
-
-        Ok(layout)
-    }
-
-    pub fn open_layout(&mut self, timer: Option<&mut Timer>, path: &Path) -> ConfigResult<Layout> {
-        Ok(self.apply_layout_file(timer, document::LayoutFile::read(path.into())?))
+        Ok(linked_layout.map(|layout| match layout {
+            document::LayoutReplacement::Default => self.new_layout(None, lang),
+            document::LayoutReplacement::File(file) => self.apply_layout_file(None, *file),
+        }))
     }
 
     /// Publish only validated layout content and its matching source identity.
@@ -899,6 +873,21 @@ mod tests {
 
     use livesplit_core::{layout, run::saver::livesplit};
     use std::{assert_matches, slice};
+
+    impl Config {
+        fn open_splits(
+            &mut self,
+            timer: &mut Timer,
+            path: PathBuf,
+            lang: Lang,
+        ) -> ConfigResult<Option<Layout>> {
+            self.apply_splits_file(timer, document::RunFile::read(path, lang)?, lang)
+        }
+
+        fn open_layout(&mut self, timer: Option<&mut Timer>, path: &Path) -> ConfigResult<Layout> {
+            Ok(self.apply_layout_file(timer, document::LayoutFile::read(path.into())?))
+        }
+    }
 
     #[test]
     fn speedrun_com_defaults_to_enabled_and_round_trips_an_explicit_choice() {

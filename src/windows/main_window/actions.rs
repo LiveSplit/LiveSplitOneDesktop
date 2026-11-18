@@ -7,7 +7,7 @@ use crate::{
     document::AttemptTimes,
     windows::{
         MainWindowAction, MainWindowDialogState,
-        main_window::{FileStep, MainWindow, MainWindowFile},
+        main_window::{FileStep, MainWindow},
     },
 };
 use livesplit_core::{
@@ -105,16 +105,10 @@ impl MainWindow {
                 self.new_splits();
                 Ok(true.into())
             }
-            MainWindowAction::OpenSplits => {
-                return FileStep::choose(self, MainWindowFile::OpenSplits);
-            }
             MainWindowAction::SaveSplits(times) => return self.save_splits(times),
             MainWindowAction::NewLayout => {
                 self.new_layout();
                 Ok(true.into())
-            }
-            MainWindowAction::OpenLayout => {
-                return FileStep::choose(self, MainWindowFile::OpenLayout);
             }
             MainWindowAction::SaveLayout => return self.save_layout(),
             MainWindowAction::PreviousComparison => {

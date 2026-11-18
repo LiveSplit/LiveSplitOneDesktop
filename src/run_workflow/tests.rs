@@ -9,7 +9,7 @@ fn inspect(mut step: WorkflowStep, state: MainWindowDialogState) -> WorkflowStep
     loop {
         step = match step {
             WorkflowStep::CheckSplits(workflow) => workflow.check_splits(state),
-            WorkflowStep::CheckLayout(workflow) => workflow.check_layout(state),
+            WorkflowStep::CheckLayout(workflow) => workflow.check_layout(state, false),
             other => return other,
         };
     }

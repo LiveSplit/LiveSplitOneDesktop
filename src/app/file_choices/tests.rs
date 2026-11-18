@@ -12,7 +12,7 @@ use crate::{
         file_choices::{FileChoiceInProgress, FileFollowUp, FilePurpose},
         test_support::{dirty_splits, question, respond},
     },
-    document::AttemptTimes,
+    document::{AttemptTimes, Kind},
     localization::{Label, SUPPORTED_LANGUAGES, resolve},
     run_workflow::{WorkflowAnswer, WorkflowSave, WorkflowStep},
     timer_command_sink::ResetRequestCompletion,
@@ -58,7 +58,7 @@ fn open_chooser(app: &mut LiveSplitOne, owner: WindowKey) -> IdleRuntime {
     app.file_choice = Some(FileChoiceInProgress {
         pending: PendingFile::unanswered_for_tests(&executor),
         owner,
-        purpose: FilePurpose::Main(MainWindowFile::OpenSplits, FileFollowUp::Nothing),
+        purpose: FilePurpose::Main(MainWindowFile::Open(Kind::Splits), FileFollowUp::Nothing),
     });
     app.sync_main_window_dialog_state();
     runtime
@@ -114,7 +114,7 @@ fn every_chooser_failure_shows_only_its_localized_reason() {
             let mut app = application(lang);
             app.finish_file_choice(
                 MAIN_WINDOW_KEY,
-                FilePurpose::Main(MainWindowFile::OpenSplits, FileFollowUp::Nothing),
+                FilePurpose::Main(MainWindowFile::Open(Kind::Splits), FileFollowUp::Nothing),
                 FileChoice::Failed(ChooserFailure::new(reason, "fixture.technical-detail")),
             );
             let key = question(&app);
@@ -210,7 +210,7 @@ fn chooser_resumed_saves_refresh_prepared_splits_and_layouts() {
         } else {
             // The current unsaved layout has more components than the prepared
             // destination, making a missed chooser refresh observable.
-            confirmed.check_layout(state)
+            confirmed.check_layout(state, false)
         };
         let expected_components = app.shared_layout.settings().components.len();
         let WorkflowStep::Question(question) = step else {
@@ -337,11 +337,11 @@ fn an_open_chooser_suspends_hotkeys_and_refuses_resets_and_other_choosers() {
     app.begin_file_choice(
         MAIN_WINDOW_KEY,
         FileChooser::open("fixture.second"),
-        FilePurpose::Main(MainWindowFile::OpenLayout, FileFollowUp::Nothing),
+        FilePurpose::Main(MainWindowFile::Open(Kind::Layout), FileFollowUp::Nothing),
     );
     assert!(matches!(
         app.file_choice.as_ref().map(|choice| &choice.purpose),
-        Some(FilePurpose::Main(MainWindowFile::OpenSplits, _))
+        Some(FilePurpose::Main(MainWindowFile::Open(Kind::Splits), _))
     ));
     assert!(app.dialogs.is_empty());
 
@@ -432,8 +432,87 @@ fn save_choosers_label_their_format_picker_in_the_users_language() {
         }
 
         assert_eq!(
-            window.file_chooser(MainWindowFile::OpenSplits).format_label,
+            window
+                .file_chooser(MainWindowFile::Open(Kind::Splits))
+                .format_label,
             None
         );
     }
+}
+
+#[test]
+fn choosing_splits_linked_to_the_default_layout_checks_before_reset() {
+    use crate::app::documents::tests::{game, modify_layout, write_linked_run};
+    use livesplit_core::{Layout, TimerPhase, run::LinkedLayout};
+
+    let fonts = FontContext::new(FontMgr::new());
+    let dir = tempfile::tempdir().unwrap();
+    let splits = dir.path().join("incoming.lss");
+    let current = dir.path().join("current.lss");
+    write_linked_run(&splits, "Incoming", Some(LinkedLayout::Default));
+    for answer in [Label::Cancel, Label::No] {
+        let mut app = application(Lang::English);
+        write_linked_run(&current, "Current", None);
+        app.open_document(Kind::Splits, current.clone());
+        modify_layout(&app);
+        let edited_count = app.shared_layout.settings().components.len();
+        let timer = app.main_window.as_ref().unwrap().shared_timer();
+        timer.write().unwrap().start().unwrap();
+        timer.write().unwrap().split().unwrap();
+        let open = || FilePurpose::Main(MainWindowFile::Open(Kind::Splits), FileFollowUp::Nothing);
+        app.finish_file_choice(MAIN_WINDOW_KEY, open(), FileChoice::Cancelled);
+        assert!(app.dialogs.is_empty());
+        assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Ended);
+
+        app.finish_file_choice(
+            MAIN_WINDOW_KEY,
+            open(),
+            FileChoice::Selected(splits.clone()),
+        );
+        respond(&mut app, &fonts, Label::No); // Discard this attempt's times.
+        respond(&mut app, &fonts, Label::Yes); // Save current splits.
+        let key = question(&app);
+        assert_eq!(
+            app.dialogs.get_mut(&key).unwrap().definition(None).title,
+            resolve(Label::SaveLayoutQuestionTitle, Lang::English)
+        );
+        respond(&mut app, &fonts, answer);
+        if matches!(answer, Label::Cancel) {
+            assert_eq!(game(&app), "Current");
+            assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Ended);
+            assert!(timer.read().unwrap().run().has_been_modified());
+            assert_eq!(app.shared_layout.settings().components.len(), edited_count);
+            assert!(app.shared_layout.is_modified());
+        } else {
+            assert_eq!(game(&app), "Incoming");
+            assert_eq!(
+                timer.read().unwrap().current_phase(),
+                TimerPhase::NotRunning
+            );
+            assert_eq!(
+                app.shared_layout.settings().components.len(),
+                Layout::default_layout(Lang::English).components.len()
+            );
+            assert!(!app.shared_layout.is_modified());
+        }
+    }
+}
+
+#[test]
+fn an_open_command_waits_for_a_chosen_document_before_touching_the_timer() {
+    let mut app = application(Lang::Dutch);
+    let timer = app.main_window.as_ref().unwrap().shared_timer();
+    timer.write().unwrap().start().unwrap();
+    app.begin_main_window_workflow(MainWindowWorkflow::OpenSplits);
+    // No native window is attached, so the chooser reports unavailability.
+    // A save prompt here would mean Open inspected the live run too early.
+    let key = question(&app);
+    assert_eq!(
+        app.dialogs.get_mut(&key).unwrap().definition(None).title,
+        resolve(Label::FileChooserFailedTitle, Lang::Dutch)
+    );
+    assert_eq!(
+        timer.read().unwrap().current_phase(),
+        livesplit_core::TimerPhase::Running
+    );
 }

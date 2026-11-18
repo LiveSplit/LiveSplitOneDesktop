@@ -18,7 +18,8 @@ use crate::{
     window_commands::{DialogContinuation, MainWindowWorkflowResponse, WorkflowCompletion},
     windows::{
         DialogButtonConfig, DialogButtonLabel, FileStep, MAIN_WINDOW_KEY, MainWindow,
-        MainWindowAction, MainWindowDialogState, MainWindowWorkflow, QuestionDialogConfig,
+        MainWindowAction, MainWindowDialogState, MainWindowFile, MainWindowWorkflow,
+        QuestionDialogConfig,
     },
 };
 use livesplit_core::event;
@@ -141,12 +142,27 @@ impl LiveSplitOne {
     }
 
     pub fn begin_main_window_workflow(&mut self, workflow: MainWindowWorkflow) {
-        if workflow == MainWindowWorkflow::Exit {
-            drop(self.request_quit(QuitReason::Application));
-            return;
-        }
+        let kind = match workflow {
+            MainWindowWorkflow::OpenSplits => Kind::Splits,
+            MainWindowWorkflow::OpenLayout => Kind::Layout,
+            MainWindowWorkflow::Exit => {
+                drop(self.request_quit(QuitReason::Application));
+                return;
+            }
+            MainWindowWorkflow::NewSplits
+            | MainWindowWorkflow::NewLayout
+            | MainWindowWorkflow::Reset => {
+                self.begin_workflow(workflow, WorkflowCompletion::None);
+                return;
+            }
+        };
 
-        self.begin_workflow(workflow, WorkflowCompletion::None);
+        // A pathless Open is only a chooser request. Its selected document
+        // determines which replacement confirmations the workflow needs.
+        if let Some(window) = &self.main_window {
+            let step = FileStep::choose(window, MainWindowFile::Open(kind));
+            self.continue_main_window_file(step, FileFollowUp::Nothing);
+        }
     }
 
     pub fn begin_quit_workflow(&mut self, completion: QuitCompletion) {
@@ -213,7 +229,8 @@ impl LiveSplitOne {
                     workflow.check_splits(self.main_window_dialog_state())
                 }
                 WorkflowStep::CheckLayout(workflow) => {
-                    workflow.check_layout(self.main_window_dialog_state())
+                    let replaces_linked_layout = matches!(&completion, WorkflowCompletion::OpenDocument(request) if request.replaces_linked_layout());
+                    workflow.check_layout(self.main_window_dialog_state(), replaces_linked_layout)
                 }
                 WorkflowStep::Question(question) => {
                     self.open_main_window_workflow_question(question, completion);
@@ -244,7 +261,9 @@ impl LiveSplitOne {
                             return;
                         }
 
-                        self.refresh_saved_document(&completion, &step);
+                        if !self.refresh_saved_document(&completion, &step) {
+                            return;
+                        }
                         self.continue_main_window_file(step, FileFollowUp::Nothing)
                     };
                     let Some(next) = save.complete(succeeded) else {
@@ -291,16 +310,20 @@ impl LiveSplitOne {
 
     /// Let a document waiting to open see what the workflow saved, if it
     /// saved the file that document was read from.
-    pub fn refresh_saved_document(&mut self, completion: &WorkflowCompletion, step: &FileStep) {
+    pub fn refresh_saved_document(
+        &mut self,
+        completion: &WorkflowCompletion,
+        step: &FileStep,
+    ) -> bool {
         let WorkflowCompletion::OpenDocument(request) = completion else {
-            return;
+            return true;
         };
         let Some(saved) = step.saved() else {
-            return;
+            return true;
         };
 
         if let Err(error) = request.refresh_saved(saved, self.ui_state.effective_language()) {
-            // The workflow still finishes, but has nothing left to open.
+            // Parsing failed before activation. Stop before resetting the live timer.
             if let Some(ready) = request.take() {
                 self.report_unreadable_document(
                     ready.document.kind(),
@@ -308,16 +331,18 @@ impl LiveSplitOne {
                     &*error,
                 );
             }
+            return false;
         }
+        true
     }
 
     fn finish_main_window_workflow(&mut self, workflow: MainWindowWorkflow) {
         let action = match workflow {
             MainWindowWorkflow::Reset => return,
             MainWindowWorkflow::NewSplits => MainWindowAction::NewSplits,
-            MainWindowWorkflow::OpenSplits => MainWindowAction::OpenSplits,
+            // Open actions consume their prepared document in the completion above.
+            MainWindowWorkflow::OpenSplits | MainWindowWorkflow::OpenLayout => return,
             MainWindowWorkflow::NewLayout => MainWindowAction::NewLayout,
-            MainWindowWorkflow::OpenLayout => MainWindowAction::OpenLayout,
             MainWindowWorkflow::Exit => {
                 self.close_window(MAIN_WINDOW_KEY);
                 return;

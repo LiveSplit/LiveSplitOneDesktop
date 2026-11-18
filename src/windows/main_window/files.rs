@@ -7,7 +7,7 @@
 
 use crate::{
     config::Config,
-    document::{self, AttemptTimes, Prepared},
+    document::{self, AttemptTimes, Kind, Prepared},
     localization::Label,
     windows::main_window::{
         MainWindow,
@@ -16,13 +16,12 @@ use crate::{
 };
 use livesplit_core::Layout;
 use livesplit_gui::file_chooser::FileChooser;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// A main window file operation that continues with a path the user chooses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MainWindowFile {
-    OpenSplits,
-    OpenLayout,
+    Open(Kind),
     /// Save the splits to the chosen path, which they are then saved to.
     SaveSplits(AttemptTimes),
     /// Save the layout to the chosen path, which it is then saved to.
@@ -32,7 +31,7 @@ pub enum MainWindowFile {
 /// How far a file operation got without asking the user for a path.
 pub enum FileStep {
     Finished(FileActionResult),
-    /// The operation continues with [`MainWindow::finish_file`] once the user
+    /// The application resumes the operation once the user
     /// chose a path in this chooser.
     Choose(FileChooser, MainWindowFile),
 }
@@ -68,7 +67,7 @@ impl MainWindow {
     }
 
     pub fn new_layout(&mut self) {
-        let mut layout = {
+        let layout = {
             let mut timer = self
                 .timer
                 .write()
@@ -81,6 +80,10 @@ impl MainWindow {
             })
         };
 
+        self.install_layout(layout);
+    }
+
+    fn install_layout(&mut self, mut layout: Layout) {
         let window_size = self.recommended_window_size_for_layout(&mut layout);
         self.shared_layout.replace(layout, window_size);
         self.config.update(|config| {
@@ -95,12 +98,12 @@ impl MainWindow {
     /// a save suggests.
     pub fn file_chooser(&self, file: MainWindowFile) -> FileChooser {
         let (chooser, current) = match file {
-            MainWindowFile::OpenSplits => (
+            MainWindowFile::Open(Kind::Splits) => (
                 FileChooser::open(self.resolve(Label::OpenSplitsTitle))
                     .filter(self.resolve(Label::LiveSplitSplits), &["lss"]),
                 self.config.read(Config::current_splits_path),
             ),
-            MainWindowFile::OpenLayout => (
+            MainWindowFile::Open(Kind::Layout) => (
                 FileChooser::open(self.resolve(Label::OpenLayoutTitle))
                     .filter(self.resolve(Label::LiveSplitLayouts), &["lsl", "ls1l"]),
                 self.config.read(Config::current_layout_path),
@@ -129,35 +132,7 @@ impl MainWindow {
             .initial_path(current.as_deref())
     }
 
-    /// Continue `file` with the path the user chose.
-    pub fn finish_file(&mut self, file: MainWindowFile, path: PathBuf) -> FileActionResult {
-        match file {
-            MainWindowFile::OpenSplits => self.load_splits(path),
-            MainWindowFile::OpenLayout => self.load_layout(&path),
-            MainWindowFile::SaveSplits(times) => self.save_splits_to(path, times),
-            MainWindowFile::SaveLayout => self.save_layout_to(path),
-        }
-    }
-
-    pub fn load_splits(&mut self, path: PathBuf) -> FileActionResult {
-        let result = {
-            let mut timer = self
-                .timer
-                .write()
-                .expect("timer lock should not be poisoned");
-            self.config.update(|config| {
-                config.open_splits(
-                    &mut timer,
-                    path,
-                    Self::configured_language(config, &self.automatic_language),
-                )
-            })
-        };
-
-        self.finish_splits_load(result)
-    }
-
-    /// Activate the file snapshot retained by an external-open confirmation.
+    /// Activate the document and linked layout retained by the open confirmation.
     /// Preparation already finished before this method takes the timer lock.
     pub fn apply_document(&mut self, document: Prepared) -> FileActionResult {
         match document {
@@ -176,7 +151,13 @@ impl MainWindow {
                     })
                 };
 
-                self.finish_splits_load(result)
+                let layout = result.map_err(|error| {
+                    FileActionError::new(self.resolve(Label::OpenSplitsFailedTitle), error)
+                })?;
+                self.load_run_auto_splitter_state();
+                if let Some(layout) = layout {
+                    self.install_layout(layout);
+                }
             }
             Prepared::Layout(file) => {
                 let layout = {
@@ -188,67 +169,10 @@ impl MainWindow {
                         .update(|config| config.apply_layout_file(Some(&mut timer), file))
                 };
 
-                self.finish_layout_load(Ok(layout))
+                self.install_layout(layout);
             }
         }
-    }
-
-    fn finish_splits_load(&mut self, result: document::Result<Option<Layout>>) -> FileActionResult {
-        match result {
-            Ok(Some(mut layout)) => {
-                self.load_run_auto_splitter_state();
-                let window_size = self.recommended_window_size_for_layout(&mut layout);
-                self.shared_layout.replace(layout, window_size);
-                self.config.update(|config| {
-                    if config.set_main_window_size(window_size) {
-                        config.persist();
-                    }
-                });
-                self.pending_programmatic_resize = Some(window_size);
-                Ok(true.into())
-            }
-            Ok(None) => {
-                self.load_run_auto_splitter_state();
-                Ok(true.into())
-            }
-            Err(error) => Err(FileActionError::new(
-                self.resolve(Label::OpenSplitsFailedTitle),
-                error,
-            )),
-        }
-    }
-
-    pub fn load_layout(&mut self, path: &Path) -> FileActionResult {
-        let result = {
-            let mut timer = self
-                .timer
-                .write()
-                .expect("timer lock should not be poisoned");
-            self.config
-                .update(|config| config.open_layout(Some(&mut timer), path))
-        };
-
-        self.finish_layout_load(result)
-    }
-
-    fn finish_layout_load(&mut self, result: document::Result<Layout>) -> FileActionResult {
-        match result {
-            Ok(mut layout) => {
-                let window_size = self.recommended_window_size_for_layout(&mut layout);
-                self.shared_layout.replace(layout, window_size);
-                self.config.update(|config| {
-                    if config.set_main_window_size(window_size) {
-                        config.persist();
-                    }
-                });
-                self.pending_programmatic_resize = Some(window_size);
-                Ok(true.into())
-            }
-            Err(error) => Err(FileActionError::new(
-                self.resolve(Label::OpenLayoutFailedTitle),
-                error,
-            )),
-        }
+        Ok(true.into())
     }
 
     /// Save the splits where they came from, or ask where if their format
@@ -278,7 +202,7 @@ impl MainWindow {
         })
     }
 
-    fn save_splits_to(&mut self, path: PathBuf, times: AttemptTimes) -> FileActionResult {
+    pub fn save_splits_to(&mut self, path: PathBuf, times: AttemptTimes) -> FileActionResult {
         self.sync_live_auto_splitter_settings_into_timer();
 
         let result = {
@@ -325,7 +249,7 @@ impl MainWindow {
         })
     }
 
-    fn save_layout_to(&mut self, path: PathBuf) -> FileActionResult {
+    pub fn save_layout_to(&mut self, path: PathBuf) -> FileActionResult {
         let settings = self.shared_layout.settings();
 
         let result = {
