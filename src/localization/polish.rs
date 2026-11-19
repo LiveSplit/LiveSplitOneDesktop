@@ -235,6 +235,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveLayoutTitle => "Zapisz układ",
         Label::OpenSplitsFailedTitle => "Nie udało się otworzyć splitów",
         Label::OpenLayoutFailedTitle => "Nie udało się otworzyć układu",
+        Label::FileSavedAsDifferentType => {
+            "Ten plik został właśnie zapisany jako dokument innego typu."
+        }
         Label::SaveSplitsFailedTitle => "Nie udało się zapisać splitów",
         Label::SaveLayoutFailedTitle => "Nie udało się zapisać układu",
         Label::UpdateTimesQuestionTitle => "Zaktualizować czasy?",

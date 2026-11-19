@@ -213,6 +213,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveLayoutTitle => "儲存版面配置",
         Label::OpenSplitsFailedTitle => "無法開啟分段",
         Label::OpenLayoutFailedTitle => "無法開啟版面配置",
+        Label::FileSavedAsDifferentType => "此檔案剛剛被儲存為另一種類型的文件。",
         Label::SaveSplitsFailedTitle => "無法儲存分段",
         Label::SaveLayoutFailedTitle => "無法儲存版面配置",
         Label::UpdateTimesQuestionTitle => "更新時間？",

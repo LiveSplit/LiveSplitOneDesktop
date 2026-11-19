@@ -245,6 +245,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveLayoutTitle => "Lay-out opslaan",
         Label::OpenSplitsFailedTitle => "Splits openen mislukt",
         Label::OpenLayoutFailedTitle => "Lay-out openen mislukt",
+        Label::FileSavedAsDifferentType => {
+            "Dit bestand is zojuist als een ander documenttype opgeslagen."
+        }
         Label::SaveSplitsFailedTitle => "Splits opslaan mislukt",
         Label::SaveLayoutFailedTitle => "Lay-out opslaan mislukt",
         Label::UpdateTimesQuestionTitle => "Tijden bijwerken?",

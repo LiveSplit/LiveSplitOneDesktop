@@ -233,6 +233,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveLayoutTitle => "Сохранить макет",
         Label::OpenSplitsFailedTitle => "Не удалось открыть сплиты",
         Label::OpenLayoutFailedTitle => "Не удалось открыть макет",
+        Label::FileSavedAsDifferentType => {
+            "Этот файл только что был сохранён как документ другого типа."
+        }
         Label::SaveSplitsFailedTitle => "Не удалось сохранить сплиты",
         Label::SaveLayoutFailedTitle => "Не удалось сохранить макет",
         Label::UpdateTimesQuestionTitle => "Обновить времена?",

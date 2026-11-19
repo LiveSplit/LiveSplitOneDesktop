@@ -10,7 +10,7 @@ use crate::{
         test_support::{self, dirty_splits, question, respond},
     },
     config::Config,
-    document::{Kind, Prepared, default_run},
+    document::{self, Kind, Prepared, default_run},
     localization::{Label, SUPPORTED_LANGUAGES, resolve},
     run_workflow::SplitsSave,
     window_commands::{AuxiliaryWindow, MainWindowCommand, MessageDialogKind},
@@ -778,6 +778,78 @@ fn unusable_or_absent_links_leave_the_dirty_layout_in_place() {
         assert_eq!(app.shared_layout.settings().components.len(), count);
         assert!(app.shared_layout.is_modified());
     }
+}
+
+#[test]
+fn saving_a_layout_over_the_pending_splits_stops_before_reset() {
+    let lang = Lang::French;
+    let fonts = FontContext::new(FontMgr::new());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("shared.lss");
+    let next = dir.path().join("next.lss");
+    write_layout(&path);
+    write_run(&next, "Next");
+    let mut app = application(lang);
+    app.open_document(Kind::Layout, path.clone());
+    modify_layout(&app);
+    let previous = game(&app);
+    let timer = app.main_window.as_ref().unwrap().shared_timer();
+    timer.write().unwrap().start().unwrap();
+
+    // Another program reused the open layout's filename for splits. Saving
+    // our edits during the open question makes it a layout again.
+    write_linked_run(&path, "Incoming", Some(LinkedLayout::Default));
+    app.on_open_files(vec![path.clone(), next]);
+    app.on_lifecycle_work();
+    respond(&mut app, &fonts, Label::No);
+    respond(&mut app, &fonts, Label::Yes);
+
+    assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Running);
+    assert_eq!(game(&app), previous);
+    assert!(app.pending_documents.is_empty());
+    let key = question(&app);
+    assert_eq!(
+        app.dialogs.get_mut(&key).unwrap().definition(None).title,
+        resolve(Label::OpenSplitsFailedTitle, lang)
+    );
+    let (saved, _) = document::read_layout(&path).unwrap();
+    assert_eq!(saved.components.len(), 2);
+}
+
+#[test]
+fn saving_splits_over_an_incoming_layout_link_preserves_layout_edits() {
+    let lang = Lang::English;
+    let fonts = FontContext::new(FontMgr::new());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("outgoing.lss");
+    let incoming = dir.path().join("incoming.lss");
+    write_run(&path, "Outgoing");
+    let mut app = application(lang);
+    app.open_document(Kind::Splits, path.clone());
+    dirty_splits(&app);
+    modify_layout(&app);
+    let edited = app.shared_layout.settings().components.len();
+
+    write_layout(&path);
+    write_linked_run(
+        &incoming,
+        "Incoming",
+        Some(LinkedLayout::Path(path.to_str().unwrap().into())),
+    );
+    app.open_document(Kind::Splits, incoming);
+    respond(&mut app, &fonts, Label::Yes);
+
+    // The splits save succeeded, so its destination can no longer supply a
+    // linked layout. Opening the run must leave our edited layout in place.
+    assert_eq!(game(&app), "Incoming");
+    assert!(app.dialogs.is_empty());
+    assert_eq!(app.shared_layout.settings().components.len(), edited);
+    assert!(app.shared_layout.is_modified());
+    assert!(app.config.read(Config::current_layout_path).is_none());
+    assert_eq!(
+        document::read_run(&path, lang).unwrap().0.game_name(),
+        "fixture.unsaved-game"
+    );
 }
 
 #[test]

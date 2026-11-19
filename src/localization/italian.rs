@@ -249,6 +249,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveLayoutTitle => "Salva layout",
         Label::OpenSplitsFailedTitle => "Impossibile aprire gli split",
         Label::OpenLayoutFailedTitle => "Impossibile aprire il layout",
+        Label::FileSavedAsDifferentType => {
+            "Il file è appena stato salvato come documento di un altro tipo."
+        }
         Label::SaveSplitsFailedTitle => "Impossibile salvare gli split",
         Label::SaveLayoutFailedTitle => "Impossibile salvare il layout",
         Label::UpdateTimesQuestionTitle => "Aggiornare i tempi?",

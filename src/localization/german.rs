@@ -258,6 +258,9 @@ pub fn resolve(label: Label) -> &'static str {
         Label::SaveLayoutTitle => "Layout speichern",
         Label::OpenSplitsFailedTitle => "Splits konnten nicht geöffnet werden",
         Label::OpenLayoutFailedTitle => "Layout konnte nicht geöffnet werden",
+        Label::FileSavedAsDifferentType => {
+            "Diese Datei wurde gerade als anderer Dokumenttyp gespeichert."
+        }
         Label::SaveSplitsFailedTitle => "Splits konnten nicht gespeichert werden",
         Label::SaveLayoutFailedTitle => "Layout konnte nicht gespeichert werden",
         Label::UpdateTimesQuestionTitle => "Zeiten aktualisieren?",

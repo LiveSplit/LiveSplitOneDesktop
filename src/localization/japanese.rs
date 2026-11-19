@@ -239,6 +239,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveLayoutTitle => "レイアウトを保存",
         Label::OpenSplitsFailedTitle => "スプリットを開けませんでした",
         Label::OpenLayoutFailedTitle => "レイアウトを開けませんでした",
+        Label::FileSavedAsDifferentType => {
+            "このファイルは別の種類のドキュメントとして保存されました。"
+        }
         Label::SaveSplitsFailedTitle => "スプリットを保存できませんでした",
         Label::SaveLayoutFailedTitle => "レイアウトを保存できませんでした",
         Label::UpdateTimesQuestionTitle => "タイムを更新しますか？",

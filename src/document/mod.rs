@@ -148,13 +148,9 @@ impl LayoutFile {
         })
     }
 
-    fn refresh_saved(&mut self, saved: &Saved) -> Result<()> {
-        if saved.kind == Kind::Layout
-            && let Some(source) = saved.replacement.successor(&self.source)?
-        {
-            (self.layout, self.native) = parse_layout(&saved.bytes)?;
-            self.source = source;
-        }
+    fn replace_snapshot(&mut self, bytes: &[u8], source: Source) -> Result<()> {
+        (self.layout, self.native) = parse_layout(bytes)?;
+        self.source = source;
         Ok(())
     }
 
@@ -200,6 +196,13 @@ impl Prepared {
         match self {
             Self::Splits(file) => &file.path,
             Self::Layout(file) => &file.path,
+        }
+    }
+
+    fn source(&self) -> &Source {
+        match self {
+            Self::Splits(file) => &file.source,
+            Self::Layout(file) => &file.source,
         }
     }
 }
@@ -420,11 +423,16 @@ impl OpenRequest {
             return Ok(());
         };
 
-        match &mut ready.document {
-            Prepared::Splits(file) => {
-                if saved.kind == Kind::Splits
-                    && let Some(source) = saved.replacement.successor(&file.source)?
-                {
+        if let Some(source) = saved.replacement.successor(ready.document.source())? {
+            // Save As can overwrite the pending file with the other document
+            // type. Activating its old contents would reset the live timer and
+            // give the stale document direct-save access to the new file.
+            if ready.document.kind() != saved.kind {
+                return Err(resolve(Label::FileSavedAsDifferentType, lang).into());
+            }
+
+            match &mut ready.document {
+                Prepared::Splits(file) => {
                     let (run, native) = parse_run(&saved.bytes, &file.path, lang)?;
                     if file.run.linked_layout() != run.linked_layout() {
                         file.linked_layout = LayoutReplacement::prepare(&run);
@@ -432,11 +440,25 @@ impl OpenRequest {
                     file.source = source;
                     file.run = run;
                     file.native = native;
-                } else if let Some(LayoutReplacement::File(layout)) = &mut file.linked_layout {
-                    layout.refresh_saved(saved)?;
+                }
+                Prepared::Layout(file) => file.replace_snapshot(&saved.bytes, source)?,
+            }
+        } else if let Prepared::Splits(file) = &mut ready.document
+            && let Some(LayoutReplacement::File(layout)) = &mut file.linked_layout
+            && let Some(source) = saved.replacement.successor(&layout.source)?
+        {
+            match saved.kind {
+                Kind::Layout => layout.replace_snapshot(&saved.bytes, source)?,
+                Kind::Splits => {
+                    // An unusable optional link keeps the current layout, just
+                    // as it would if these splits were opened after the save.
+                    diagnostics::report(format_args!(
+                        "Linked layout {} was replaced with splits; retaining the current layout",
+                        layout.path.display()
+                    ));
+                    file.linked_layout = None;
                 }
             }
-            Prepared::Layout(file) => file.refresh_saved(saved)?,
         }
         Ok(())
     }

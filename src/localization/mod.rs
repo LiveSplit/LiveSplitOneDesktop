@@ -298,6 +298,7 @@ pub enum Label {
     SaveLayoutTitle,
     OpenSplitsFailedTitle,
     OpenLayoutFailedTitle,
+    FileSavedAsDifferentType,
     SaveSplitsFailedTitle,
     SaveLayoutFailedTitle,
     UpdateTimesQuestionTitle,

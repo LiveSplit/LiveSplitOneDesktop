@@ -229,6 +229,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveLayoutTitle => "레이아웃 저장",
         Label::OpenSplitsFailedTitle => "스플릿 열기 실패",
         Label::OpenLayoutFailedTitle => "레이아웃 열기 실패",
+        Label::FileSavedAsDifferentType => "이 파일은 방금 다른 문서 형식으로 저장되었습니다.",
         Label::SaveSplitsFailedTitle => "스플릿 저장 실패",
         Label::SaveLayoutFailedTitle => "레이아웃 저장 실패",
         Label::UpdateTimesQuestionTitle => "기록을 업데이트할까요?",

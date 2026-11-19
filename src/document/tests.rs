@@ -284,6 +284,36 @@ fn saved_layouts_refresh_from_the_write_and_other_files_keep_their_snapshot() {
 }
 
 #[test]
+fn splits_saved_over_a_pending_layout_invalidate_only_the_replaced_entry() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("pending.ls1l");
+    let alias = directory.path().join("alias.ls1l");
+    let lang = Lang::English;
+    Saved::write_layout(&path, &Layout::default_layout(lang).settings()).unwrap();
+    fs::hard_link(&path, &alias).unwrap();
+    let pending = |path| {
+        Prepared::read(path, lang)
+            .map(|document| OpenRequest::new(document, Vec::new().into_iter()))
+    };
+    let replaced = pending(path.clone()).unwrap();
+    let retained = pending(alias).unwrap();
+    let timer = Timer::new(default_run(lang)).unwrap().into_shared();
+    let saved = snapshot(&timer).save(path, |_, _| {}).unwrap();
+
+    for &lang in SUPPORTED_LANGUAGES {
+        assert_eq!(
+            replaced
+                .refresh_saved(&saved, lang)
+                .unwrap_err()
+                .to_string(),
+            resolve(Label::FileSavedAsDifferentType, lang)
+        );
+    }
+    retained.refresh_saved(&saved, lang).unwrap();
+    assert_eq!(retained.take().unwrap().document.kind(), Kind::Layout);
+}
+
+#[test]
 fn saving_splits_with_a_changed_layout_link_updates_the_pending_replacement() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("current.lss");

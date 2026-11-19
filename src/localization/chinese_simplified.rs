@@ -211,6 +211,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveLayoutTitle => "保存布局",
         Label::OpenSplitsFailedTitle => "无法打开分段",
         Label::OpenLayoutFailedTitle => "无法打开布局",
+        Label::FileSavedAsDifferentType => "此文件刚刚被保存为另一种类型的文档。",
         Label::SaveSplitsFailedTitle => "无法保存分段",
         Label::SaveLayoutFailedTitle => "无法保存布局",
         Label::UpdateTimesQuestionTitle => "更新时间？",
