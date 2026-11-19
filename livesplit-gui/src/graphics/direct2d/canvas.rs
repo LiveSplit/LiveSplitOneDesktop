@@ -91,8 +91,7 @@ struct State {
     pushed: Vec<(u64, NativePush)>,
     next_clip_id: u64,
     drawing: bool,
-    /// Whether text uses ClearType, which also makes layers start from
-    /// their background so text inside them keeps it.
+    /// Whether the target supports ClearType. Transparent groups suspend it.
     subpixel_text: bool,
     native_transform: Option<Matrix>,
     native_antialias: Option<bool>,
@@ -107,6 +106,9 @@ struct Save {
 }
 
 struct Clip {
+    // Propagate isolation through nested masks. Both layer setup and glyph
+    // rendering can then query the current background in constant time.
+    isolated: bool,
     id: u64,
     kind: ClipKind,
     transform: Matrix,
@@ -208,7 +210,8 @@ impl Canvas {
 
     /// The text antialiasing currently selected for glyph runs.
     pub(crate) fn text_antialias_mode(&self) -> D2D1_TEXT_ANTIALIAS_MODE {
-        if self.state.borrow().subpixel_text {
+        let state = self.state.borrow();
+        if state.subpixel_text && !state.clips.last().is_some_and(|clip| clip.isolated) {
             D2D1_TEXT_ANTIALIAS_MODE_CLEARTYPE
         } else {
             D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE
@@ -264,6 +267,7 @@ impl Canvas {
         for index in common..state.clips.len() {
             let clip = &state.clips[index];
             let (id, transform, anti_alias) = (clip.id, clip.transform, clip.anti_alias);
+            let copy_background = state.subpixel_text && !clip.isolated;
             let push = match &clip.kind {
                 ClipKind::Rect(rect) if is_axis_aligned(&transform) => {
                     // Push in device space with Skia's edge snapping applied.
@@ -280,17 +284,17 @@ impl Canvas {
                 }
                 ClipKind::Rect(rect) => {
                     let mask = Path::rect(rect).native().cloned();
-                    self.push_layer(state, transform, mask, anti_alias, 1.0);
+                    self.push_layer(state, transform, mask, anti_alias, 1.0, copy_background);
                     NativePush::Layer
                 }
                 ClipKind::RRect(rrect) => {
                     let mask = rrect_geometry(rrect);
-                    self.push_layer(state, transform, mask, anti_alias, 1.0);
+                    self.push_layer(state, transform, mask, anti_alias, 1.0, copy_background);
                     NativePush::Layer
                 }
                 ClipKind::Layer { opacity } => {
                     let opacity = *opacity;
-                    self.push_layer(state, transform, None, true, opacity);
+                    self.push_layer(state, transform, None, true, opacity, false);
                     NativePush::Layer
                 }
             };
@@ -313,6 +317,7 @@ impl Canvas {
         mask: Option<ID2D1Geometry>,
         anti_alias: bool,
         opacity: f32,
+        copy_background: bool,
     ) {
         // The mask is in the coordinates the clip was made in: Direct2D maps
         // it through the world transform current at the push.
@@ -324,11 +329,11 @@ impl Canvas {
             maskTransform: Matrix3x2::identity(),
             opacity,
             opacityBrush: std::mem::ManuallyDrop::new(None),
-            // Direct2D drops ClearType to grayscale inside a layer unless the
-            // layer starts as a copy of what lies behind it. That copy costs
-            // a blit per push, so only ClearType canvases pay it. Compositing
-            // the copied background back over itself leaves it unchanged.
-            layerOptions: if state.subpixel_text {
+            // A mask over an opaque target can copy its backdrop for ClearType.
+            // Explicit groups must start transparent: destination-dependent
+            // blends, such as background-image brightness, may only affect
+            // pixels drawn into the group.
+            layerOptions: if copy_background {
                 D2D1_LAYER_OPTIONS1_INITIALIZE_FROM_BACKGROUND
             } else {
                 D2D1_LAYER_OPTIONS1_NONE
@@ -797,7 +802,10 @@ impl Canvas {
         let id = state.next_clip_id;
         state.next_clip_id += 1;
         let transform = state.transform;
+        let isolated = matches!(kind, ClipKind::Layer { .. })
+            || state.clips.last().is_some_and(|clip| clip.isolated);
         state.clips.push(Clip {
+            isolated,
             id,
             kind,
             transform,
@@ -1076,13 +1084,36 @@ fn map_rect(matrix: &Matrix, rect: &Rect) -> Rect {
 #[cfg(test)]
 mod tests {
     use crate::graphics::{
-        Color, Matrix, Point, Rect, Sampling,
+        AlphaType, BlendMode, Color, ColorType, ImageInfo, Matrix, Paint, Point, Rect, Sampling,
         direct2d::canvas::{
             D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_INTERPOLATION_MODE_LINEAR,
             interpolation,
         },
         surfaces,
     };
+
+    #[test]
+    fn isolated_groups_on_a_cleartype_canvas_leave_the_backdrop_out_of_blends() {
+        let mut surface = surfaces::raster_n32_premul((8, 8)).unwrap();
+        let canvas = surface.canvas();
+        canvas.set_subpixel_text(true);
+        canvas.clear(Color::WHITE);
+        let rect = Rect::from_wh(8.0, 8.0);
+        let depth = canvas.save_layer_alpha(rect, u8::MAX);
+        let mut paint = Paint::default();
+        paint.set_color(Color::RED);
+        canvas.draw_rect(Rect::from_wh(4.0, 8.0), &paint);
+        paint.set_color(Color::BLACK);
+        paint.set_blend_mode(BlendMode::Modulate);
+        canvas.draw_rect(rect, &paint);
+        canvas.restore_to_count(depth);
+        let info = ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Premul);
+        let mut pixel = [0; 4];
+        assert!(canvas.read_pixels(&info, &mut pixel, 4, (1, 4)));
+        assert_eq!(pixel, [0, 0, 0, 255]);
+        assert!(canvas.read_pixels(&info, &mut pixel, 4, (6, 4)));
+        assert_eq!(pixel, [255; 4]);
+    }
 
     #[test]
     fn mipmap_sampling_prefilters_only_reductions() {
