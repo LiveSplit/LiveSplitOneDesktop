@@ -238,11 +238,23 @@ impl WindowSize {
 
 impl General {
     /// Make `path` the current layout, read from or written to that file, and
-    /// remember it. `can_save` says whether Save may write it directly.
-    fn set_layout(&mut self, path: PathBuf, can_save: bool) {
+    /// remember it. Return whether the stored selection or history changed.
+    /// Direct-save eligibility is derived from the file on each load.
+    fn set_layout(&mut self, path: PathBuf, can_save: bool) -> bool {
         self.can_save_layout = can_save;
-        self.layout_history.insert(path.clone());
-        self.layout = Some(path);
+        let selection_changed = self.layout.as_ref() != Some(&path);
+        if selection_changed {
+            self.layout = Some(path.clone());
+        }
+
+        // Older preferences can select a layout without listing it in history.
+        self.layout_history.insert(path) || selection_changed
+    }
+
+    /// Select the built-in layout and report whether this cleared a stored path.
+    fn clear_layout(&mut self) -> bool {
+        self.can_save_layout = false;
+        self.layout.take().is_some()
     }
 }
 
@@ -417,8 +429,7 @@ impl Config {
     /// Select the default layout in memory. Its eventual window size belongs
     /// in the same preference write as the new selection.
     pub fn new_layout(&mut self, timer: Option<&mut Timer>, lang: Lang) -> Layout {
-        self.general.can_save_layout = false;
-        self.general.layout = None;
+        self.general.clear_layout();
 
         if let Some(timer) = timer {
             timer.layout_path_changed(None::<&str>);
@@ -717,9 +728,9 @@ impl Config {
         if let Some(linked_layout) = timer.run().linked_layout() {
             match linked_layout {
                 LinkedLayout::Default => {
-                    self.general.can_save_layout = false;
-                    self.general.layout = None;
-                    self.save_config();
+                    if self.general.clear_layout() {
+                        self.save_config();
+                    }
                     return None;
                 }
                 LinkedLayout::Path(path) => {
@@ -730,8 +741,9 @@ impl Config {
                             ));
                         })
                     {
-                        self.general.set_layout(path.into(), can_save);
-                        self.save_config();
+                        if self.general.set_layout(path.into(), can_save) {
+                            self.save_config();
+                        }
                         return Some(layout);
                     }
                 }
@@ -781,7 +793,7 @@ mod tests {
         layout::{self, LayoutSettings},
         run::saver::livesplit,
     };
-    use std::{assert_matches, slice};
+    use std::{assert_matches, cell::Cell, slice};
 
     impl Config {
         fn open_splits(
@@ -1593,6 +1605,55 @@ hotkeys:
         config.general.layout = Some(configured);
         config.parse_layout_or_default(&timer, Lang::English);
         assert!(known_layouts(&config).is_empty());
+    }
+
+    #[test]
+    fn restoring_a_linked_layout_writes_only_changes_to_selection_or_history() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("linked.ls1l");
+        let lang = Lang::English;
+        fs::write(
+            &path,
+            layout_bytes(&Layout::default_layout(lang).settings()),
+        )
+        .unwrap();
+        let mut run = default_run(lang);
+        run.set_linked_layout(Some(LinkedLayout::Path(path.to_str().unwrap().into())));
+        let file = Timer::new(run).unwrap();
+        let mut run = default_run(lang);
+        run.set_linked_layout(Some(LinkedLayout::Default));
+        let default = Timer::new(run).unwrap();
+
+        let mut config = Config::session_defaults_for_test();
+        // Older preferences can already name the file but lack its history entry.
+        config.general.layout = Some(path.clone());
+        let writes = Rc::new(Cell::new(0));
+        config.set_test_writer({
+            let writes = writes.clone();
+            move |_| writes.set(writes.get() + 1)
+        });
+        config.parse_layout_or_default(&file, lang);
+        assert_eq!(known_layouts(&config), slice::from_ref(&path));
+        assert_eq!(writes.get(), 1);
+
+        // Direct-save eligibility is derived again at every launch. Restoring
+        // that session-only bit must not write an otherwise identical file.
+        config.general.can_save_layout = false;
+        config.parse_layout_or_default(&file, lang);
+        assert_eq!(config.direct_layout_save_path().as_ref(), Some(&path));
+        assert_eq!(writes.get(), 1);
+
+        config.parse_layout_or_default(&default, lang);
+        assert!(config.current_layout().is_none());
+        assert!(config.direct_layout_save_path().is_none());
+        assert_eq!(writes.get(), 2);
+        config.parse_layout_or_default(&default, lang);
+        assert_eq!(writes.get(), 2);
+
+        config.parse_layout_or_default(&file, lang);
+        assert_eq!(config.current_layout(), Some(path.as_path()));
+        assert_eq!(known_layouts(&config), slice::from_ref(&path));
+        assert_eq!(writes.get(), 3);
     }
 
     #[test]
