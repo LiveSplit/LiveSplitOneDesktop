@@ -332,6 +332,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DefaultFont => "Police par défaut",
         Label::CustomFont => "Police personnalisée",
         Label::FontPreview => "Aperçu de la police",
+        Label::FontVariantUnavailable => "Cette famille de polices ne propose pas cette variante.",
         Label::ImagePreview => "Aperçu de l’image",
         Label::ImagePreviewUnavailable => "Aperçu de l’image indisponible",
         Label::Brightness => "Luminosité",

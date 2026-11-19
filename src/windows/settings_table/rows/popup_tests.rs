@@ -262,6 +262,77 @@ fn saved_and_replacement_images_preview_live_brightness_opacity_and_blur() {
 }
 
 #[test]
+fn font_chooser_describes_missing_faces_but_keeps_them_selectable() {
+    let fonts = FontContext::new(FontMgr::new());
+    let lang = Lang::German;
+    let queue = PopupCommandQueue::new();
+    let model = FontBinding::new(
+        Some(&SettingsFont {
+            family: layout_fonts::TEXT_FAMILY.into(),
+            ..SettingsFont::default()
+        }),
+        [
+            layout_fonts::TEXT_FAMILY.to_owned(),
+            "fixture.missing.family".into(),
+        ],
+        lang,
+    );
+    let mut panel = font_form(
+        &model,
+        Appearance::Dark,
+        lang,
+        &queue.producer(),
+        Some(&fonts),
+    );
+    let fields = [
+        (Label::Style, Label::Italic),
+        (Label::Weight, Label::Bold),
+        (Label::Stretch, Label::Condensed),
+    ];
+    for (field, variant) in fields {
+        let name = tr(field, lang);
+        let update = activate(
+            &mut panel,
+            &fonts,
+            Role::ComboBox,
+            name,
+            Some(ActionData::Value(tr(variant, lang).into())),
+        );
+        assert_eq!(update.result, Some(PopupValue::Custom(EDITED)));
+        let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
+        let node = find(&tree, Role::ComboBox, name).1;
+        assert!(!node.is_disabled());
+        assert_eq!(
+            node.description(),
+            Some(tr(Label::FontVariantUnavailable, lang))
+        );
+        activate(
+            &mut panel,
+            &fonts,
+            Role::ComboBox,
+            name,
+            Some(ActionData::Value(tr(Label::Normal, lang).into())),
+        );
+        let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
+        assert!(find(&tree, Role::ComboBox, name).1.description().is_none());
+    }
+    activate(
+        &mut panel,
+        &fonts,
+        Role::ComboBox,
+        tr(Label::FontFamilyPlaceholder, lang),
+        Some(ActionData::Value("fixture.missing.family".into())),
+    );
+    let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
+    for (field, _) in fields {
+        assert_eq!(
+            find(&tree, Role::ComboBox, tr(field, lang)).1.description(),
+            Some(tr(Label::FontVariantUnavailable, lang))
+        );
+    }
+}
+
+#[test]
 fn font_form_edits_the_retained_selection_and_publishes_each_change_once() {
     let fonts = FontContext::new(FontMgr::new());
     let queue = PopupCommandQueue::new();
@@ -271,7 +342,15 @@ fn font_form_edits_the_retained_selection_and_publishes_each_change_once() {
             ["fixture.family".into()],
             lang,
         );
-        let open = || font_form(&model, Appearance::Dark, lang, &queue.producer());
+        let open = || {
+            font_form(
+                &model,
+                Appearance::Dark,
+                lang,
+                &queue.producer(),
+                Some(&fonts),
+            )
+        };
         let mut panel = open();
         let fields = [
             (Label::FontFamilyPlaceholder, &model.family, 0),
@@ -450,7 +529,7 @@ fn panel_controls_follow_material_changes_and_high_contrast_in_both_themes() {
     );
     for theme in [Appearance::Light, Appearance::Dark] {
         for appearance in [theme, theme.with_contrast(Contrast::Increased)] {
-            let mut chooser = font_form(&font, appearance, lang, &queue.producer());
+            let mut chooser = font_form(&font, appearance, lang, &queue.producer(), Some(&fonts));
             let mut image = image_form(&image.image, None, &image.percentages, appearance, lang);
             for (panel, role, label) in [
                 (&mut image, Role::Button, Label::ChooseImage),

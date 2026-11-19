@@ -36,6 +36,7 @@ pub fn build_font_row<Message: Clone + 'static>(
     );
 
     let model = control.clone();
+    let fonts = fonts.cloned();
     let popups = row.controls.popups.clone();
     let value = FontValue::new(row.label, control.clone(), lang);
     let style = live.clone();
@@ -50,7 +51,7 @@ pub fn build_font_row<Message: Clone + 'static>(
     let button = EditorButton::from_action(
         action,
         live,
-        move |appearance| font_form(&model, appearance, lang, &popups),
+        move |appearance| font_form(&model, appearance, lang, &popups, fonts.as_ref()),
         move |action| (action == editor_popup::EDITED).then(|| apply_message.clone()),
     );
 
@@ -70,8 +71,21 @@ pub fn font_form(
     appearance: Appearance,
     lang: Lang,
     popups: &PopupCommandProducer,
+    fonts: Option<&FontContext>,
 ) -> PopupPanel<Caption> {
     let selection = model.clone();
+    let fonts = fonts.cloned();
+    let refresh = move |model: &FontBinding| {
+        if let Some(fonts) = &fonts {
+            let faces = model
+                .family
+                .selected_text()
+                .map_or_else(Vec::new, |name| fonts.family_styles(&name));
+            model.describe_faces(&faces, lang);
+        }
+    };
+    refresh(model);
+    let mut family = model.family.selected_index();
     let mut previous = model.selection_key();
     editor_popup::form(
         appearance,
@@ -119,6 +133,13 @@ pub fn font_form(
                 .push(grid)
         },
         move || {
+            // Enumerate only on a family change, never during painting or while
+            // navigating weights, styles and stretches in the same family.
+            let next_family = selection.family.selected_index();
+            if family != next_family {
+                family = next_family;
+                refresh(&selection);
+            }
             let next = selection.selection_key();
             std::mem::replace(&mut previous, next) != next
         },

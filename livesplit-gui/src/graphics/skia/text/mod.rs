@@ -103,8 +103,13 @@ pub struct FontContext(Rc<FontResources>);
 
 struct FontResources {
     manager: FontMgr,
-    collection: OnceCell<sk_text::FontCollection>,
+    collection: OnceCell<ParagraphFonts>,
     locale: LayoutLocale,
+}
+
+struct ParagraphFonts {
+    native: sk_text::FontCollection,
+    assets: sk::FontMgr,
 }
 
 impl FontContext {
@@ -152,6 +157,30 @@ impl FontContext {
         Rc::ptr_eq(&self.0, &other.0)
     }
 
+    /// Styles advertised by the family that paragraph shaping will use.
+    /// An asset alias takes precedence over an installed family of that name.
+    /// A missing family has no faces, even though text will use a fallback.
+    pub(crate) fn advertised_styles(&self, family: &str) -> Vec<FontStyle> {
+        let mut set = self.paragraph_fonts().assets.match_family(family);
+        if set.count() == 0 {
+            set = self.manager().0.match_family(family);
+        }
+        (0..set.count())
+            .map(|index| {
+                let native = set.style(index).0;
+                FontStyle::new(
+                    (*native.weight()).into(),
+                    (*native.width()).into(),
+                    match native.slant() {
+                        sk::font_style::Slant::Upright => Slant::Upright,
+                        sk::font_style::Slant::Italic => Slant::Italic,
+                        sk::font_style::Slant::Oblique => Slant::Oblique,
+                    },
+                )
+            })
+            .collect()
+    }
+
     /// Share the paragraph collection, initializing embedded families once.
     ///
     /// Returned native clones share the paragraph cache. Consumers must not replace
@@ -162,30 +191,32 @@ impl FontContext {
     /// Panics if the supplied manager cannot decode the valid bundled font assets.
     /// The runtime validates its manager before warming this resource.
     pub fn collection(&self) -> FontCollection {
-        let native = self
-            .0
-            .collection
-            .get_or_init(|| {
-                let font_manager = self.manager();
-                let default_text_typeface = embedded_typeface(font_manager, TEXT_FONT, "Fira Sans");
-                let default_timer_typeface =
-                    embedded_typeface(font_manager, TIMER_FONT, "LiveSplit Timer");
-                let mut asset_font_manager = sk_text::TypefaceFontProvider::new();
-                asset_font_manager.register_typeface(default_text_typeface.0, Some("Fira Sans"));
-                asset_font_manager
-                    .register_typeface(default_timer_typeface.0, Some("LiveSplit Timer"));
-
-                let mut font_collection = sk_text::FontCollection::new();
-                font_collection.set_asset_font_manager(Some(asset_font_manager.into()));
-                font_collection.set_default_font_manager(font_manager.0.clone(), None);
-                font_collection.enable_font_fallback();
-                font_collection
-            })
-            .clone();
         FontCollection {
-            native,
+            native: self.paragraph_fonts().native.clone(),
             locale: self.0.locale.tag(),
         }
+    }
+
+    fn paragraph_fonts(&self) -> &ParagraphFonts {
+        self.0.collection.get_or_init(|| {
+            let font_manager = self.manager();
+            let default_text_typeface = embedded_typeface(font_manager, TEXT_FONT, "Fira Sans");
+            let default_timer_typeface =
+                embedded_typeface(font_manager, TIMER_FONT, "LiveSplit Timer");
+            let mut asset_font_manager = sk_text::TypefaceFontProvider::new();
+            asset_font_manager.register_typeface(default_text_typeface.0, Some("Fira Sans"));
+            asset_font_manager.register_typeface(default_timer_typeface.0, Some("LiveSplit Timer"));
+
+            let mut font_collection = sk_text::FontCollection::new();
+            let assets: sk::FontMgr = asset_font_manager.into();
+            font_collection.set_asset_font_manager(Some(assets.clone()));
+            font_collection.set_default_font_manager(font_manager.0.clone(), None);
+            font_collection.enable_font_fallback();
+            ParagraphFonts {
+                native: font_collection,
+                assets,
+            }
+        })
     }
 }
 

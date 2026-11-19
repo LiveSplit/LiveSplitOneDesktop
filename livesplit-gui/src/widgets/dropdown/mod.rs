@@ -28,6 +28,28 @@ use std::{cell::RefCell, rc::Rc, time::Instant};
 struct DropdownState {
     items: Vec<String>,
     selected: Option<usize>,
+    hints: ItemHints,
+}
+
+/// Immutable advisory descriptions shared by the control and an open list.
+#[derive(Clone, Default)]
+pub(crate) struct ItemHints(Option<Rc<MutedOptions>>);
+
+struct MutedOptions {
+    rows: Box<[bool]>,
+    description: Box<str>,
+}
+
+impl ItemHints {
+    pub(crate) fn get(&self, index: usize) -> Option<&str> {
+        let hints = self.0.as_ref()?;
+        hints
+            .rows
+            .get(index)
+            .copied()
+            .unwrap_or(false)
+            .then_some(&hints.description)
+    }
 }
 
 pub struct DropdownHandle(Rc<RefCell<DropdownState>>);
@@ -46,7 +68,11 @@ impl DropdownHandle {
     {
         let items = items.into_iter().map(Into::into).collect::<Vec<_>>();
         let selected = selected.filter(|index| *index < items.len());
-        Self(Rc::new(RefCell::new(DropdownState { items, selected })))
+        Self(Rc::new(RefCell::new(DropdownState {
+            items,
+            selected,
+            hints: ItemHints::default(),
+        })))
     }
 
     pub fn selected_index(&self) -> Option<usize> {
@@ -62,6 +88,21 @@ impl DropdownHandle {
 
     pub fn items(&self) -> Vec<String> {
         self.0.borrow().items.clone()
+    }
+
+    /// De-emphasize the indicated options and describe them to assistive
+    /// technology. They keep their normal selection and navigation behavior.
+    pub fn set_muted_options(&self, description: &str, muted: impl FnMut(usize) -> bool) {
+        let count = self.0.borrow().items.len();
+        let rows = (0..count).map(muted).collect();
+        self.0.borrow_mut().hints = ItemHints(Some(Rc::new(MutedOptions {
+            rows,
+            description: description.into(),
+        })));
+    }
+
+    pub(crate) fn item_hints(&self) -> ItemHints {
+        self.0.borrow().hints.clone()
     }
 
     pub fn set_selected(&self, selected: Option<usize>) -> bool {
@@ -84,7 +125,12 @@ impl DropdownHandle {
         let mut state = self.0.borrow_mut();
         let items = items.into_iter().map(Into::into).collect::<Vec<_>>();
         let selected = state.selected.filter(|index| *index < items.len());
-        let changed = state.items != items || state.selected != selected;
+        let items_changed = state.items != items;
+        let changed = items_changed || state.selected != selected;
+        if items_changed {
+            // Hints refer to indices in the old list.
+            state.hints = ItemHints::default();
+        }
         state.items = items;
         state.selected = selected;
         changed
@@ -95,6 +141,7 @@ impl DropdownHandle {
 pub(crate) struct DropdownPopupRequest {
     pub style: DropdownStyle,
     pub items: Vec<String>,
+    pub hints: ItemHints,
     pub selected: Option<usize>,
     pub logical_position: Point,
     pub screen_position: PhysicalPosition<i32>,
@@ -211,6 +258,7 @@ impl Dropdown {
         Some(DropdownPopupRequest {
             style: self.style.clone(),
             items: self.handle.items(),
+            hints: self.handle.item_hints(),
             selected: self.handle.selected_index(),
             logical_position,
             screen_position,
@@ -408,6 +456,12 @@ impl<Message> Widget<Message> for Dropdown {
             node.set_label(label);
         }
 
+        {
+            let state = self.handle.0.borrow();
+            if let Some(hint) = state.selected.and_then(|i| state.hints.get(i)) {
+                node.set_description(hint);
+            }
+        }
         node.set_bounds(rect_to_accesskit(layout.rect));
         node.set_has_popup(HasPopup::Listbox);
         node.set_expanded(false);
@@ -622,7 +676,16 @@ impl<Message> Widget<Message> for Dropdown {
         );
 
         let (display_text, text_color) = if let Some(text) = self.handle.selected_text() {
-            (text, self.style.colors.text)
+            let state = self.handle.0.borrow();
+            let muted = state.selected.and_then(|i| state.hints.get(i)).is_some();
+            (
+                text,
+                if muted {
+                    self.style.colors.disabled_text
+                } else {
+                    self.style.colors.text
+                },
+            )
         } else {
             (self.placeholder.clone(), self.style.colors.placeholder)
         };

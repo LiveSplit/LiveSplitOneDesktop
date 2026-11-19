@@ -296,6 +296,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DefaultFont => "預設字型",
         Label::CustomFont => "自訂字型",
         Label::FontPreview => "字型預覽",
+        Label::FontVariantUnavailable => "此字型家族沒有相符的樣式。",
         Label::ImagePreview => "圖片預覽",
         Label::ImagePreviewUnavailable => "無法預覽圖片",
         Label::Brightness => "亮度",

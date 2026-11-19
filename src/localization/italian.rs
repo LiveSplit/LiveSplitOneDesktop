@@ -334,6 +334,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DefaultFont => "Carattere predefinito",
         Label::CustomFont => "Carattere personalizzato",
         Label::FontPreview => "Anteprima del carattere",
+        Label::FontVariantUnavailable => {
+            "Questa famiglia di caratteri non include una variante corrispondente."
+        }
         Label::ImagePreview => "Anteprima immagine",
         Label::ImagePreviewUnavailable => "Anteprima immagine non disponibile",
         Label::Brightness => "Luminosità",

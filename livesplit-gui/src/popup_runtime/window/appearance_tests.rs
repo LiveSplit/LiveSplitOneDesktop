@@ -225,6 +225,7 @@ fn dropdown_open(source_id: PopupSourceId) -> PopupOpen {
         source_id,
         owner_window_id: WindowId::from_raw(OWNER_TOKEN),
         request: Box::new(DropdownPopupRequest {
+            hints: Default::default(),
             style: Appearance::Dark.dropdown_style(),
             items,
             selected: Some(ITEM_COUNT - 1),

@@ -322,6 +322,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DefaultFont => "Czcionka domyślna",
         Label::CustomFont => "Czcionka niestandardowa",
         Label::FontPreview => "Podgląd czcionki",
+        Label::FontVariantUnavailable => "Ta rodzina czcionek nie zawiera pasującej odmiany.",
         Label::ImagePreview => "Podgląd obrazu",
         Label::ImagePreviewUnavailable => "Podgląd obrazu niedostępny",
         Label::Brightness => "Jasność",

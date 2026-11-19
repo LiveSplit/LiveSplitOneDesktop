@@ -61,13 +61,23 @@ pub fn text_style(font: Option<&LayoutFont>, kind: FontKind) -> TextStyle {
 }
 
 fn face_style(font: &LayoutFont) -> FontStyle {
-    let slant = match font.style {
+    FontStyle::new(
+        Weight::from(font.weight.to_u16() as i32),
+        width(font.stretch),
+        slant(font.style),
+    )
+}
+
+pub fn slant(style: LayoutStyle) -> Slant {
+    match style {
         LayoutStyle::Normal => Slant::Upright,
         LayoutStyle::Italic => Slant::Italic,
         LayoutStyle::Oblique => Slant::Oblique,
-    };
+    }
+}
 
-    let width = match font.stretch {
+pub fn width(stretch: LayoutStretch) -> Width {
+    match stretch {
         LayoutStretch::UltraCondensed => Width::ULTRA_CONDENSED,
         LayoutStretch::ExtraCondensed => Width::EXTRA_CONDENSED,
         LayoutStretch::Condensed => Width::CONDENSED,
@@ -77,7 +87,5 @@ fn face_style(font: &LayoutFont) -> FontStyle {
         LayoutStretch::Expanded => Width::EXPANDED,
         LayoutStretch::ExtraExpanded => Width::EXTRA_EXPANDED,
         LayoutStretch::UltraExpanded => Width::ULTRA_EXPANDED,
-    };
-
-    FontStyle::new(Weight::from(font.weight.to_u16() as i32), width, slant)
+    }
 }

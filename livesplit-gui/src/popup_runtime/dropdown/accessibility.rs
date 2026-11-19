@@ -27,6 +27,9 @@ impl DropdownPopup {
                 .map(|(index, item)| {
                     let mut node = Node::new(Role::ListBoxOption);
                     node.set_label(item.as_str());
+                    if let Some(hint) = self.request.hints.get(index) {
+                        node.set_description(hint);
+                    }
                     node.set_bounds(rect_to_accesskit(self.item_rect_with_metrics(
                         index,
                         content_width,

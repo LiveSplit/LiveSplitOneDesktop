@@ -361,6 +361,9 @@ pub fn resolve(label: Label) -> &'static str {
         Label::DefaultFont => "Standardschrift",
         Label::CustomFont => "Eigene Schrift",
         Label::FontPreview => "Schriftvorschau",
+        Label::FontVariantUnavailable => {
+            "Diese Schriftfamilie enthält keinen passenden Schriftschnitt."
+        }
         Label::ImagePreview => "Bildvorschau",
         Label::ImagePreviewUnavailable => "Bildvorschau nicht verfügbar",
         Label::Brightness => "Helligkeit",

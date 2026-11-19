@@ -104,6 +104,7 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
             dropdown_source.clone(),
             owner,
             DropdownPopupRequest {
+                hints: Default::default(),
                 style: Appearance::Dark.dropdown_style(),
                 items: handle.items(),
                 selected: handle.selected_index(),

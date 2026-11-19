@@ -27,6 +27,20 @@ pub use crate::graphics::backend::text::{
     Typeface,
 };
 
+impl FontContext {
+    /// Styles advertised by the selected family, with bundled aliases resolved
+    /// in paragraph lookup order. Missing or invalid names have no faces.
+    pub fn family_styles(&self, family: &str) -> Vec<FontStyle> {
+        // Native lookups take zero-terminated names. A saved layout can supply
+        // arbitrary text, including a NUL that would be truncated or rejected.
+        if family.is_empty() || family.as_bytes().contains(&0) {
+            Vec::new()
+        } else {
+            self.advertised_styles(family)
+        }
+    }
+}
+
 /// Horizontal alignment of lines within the paragraph's layout width.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TextAlign {
@@ -138,6 +152,12 @@ impl Width {
     pub const EXPANDED: Self = Self(7);
     pub const EXTRA_EXPANDED: Self = Self(8);
     pub const ULTRA_EXPANDED: Self = Self(9);
+}
+
+impl From<i32> for Width {
+    fn from(width: i32) -> Self {
+        Self(width.clamp(1, 9))
+    }
 }
 
 impl From<Width> for i32 {

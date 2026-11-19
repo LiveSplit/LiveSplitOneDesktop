@@ -14,7 +14,7 @@ use crate::{
     },
 };
 
-use livesplit_gui::widgets::SegmentedControlHandle;
+use livesplit_gui::{graphics::text::FontStyle, widgets::SegmentedControlHandle};
 
 /// Own font choices together so hiding the override cannot discard a draft or
 /// re-enumerate installed fonts. Enumeration remains a bounded construction cost;
@@ -102,6 +102,28 @@ impl FontBinding {
             weight: font_weight_from_index(self.weight.selected_index()?)?,
             stretch: font_stretch_from_index(self.stretch.selected_index()?)?,
         })
+    }
+
+    /// Describe the actual faces in each axis of the selected family. Keep
+    /// the axes independent: choosing a synthesized stretch must not make all
+    /// of a family's real weights look unavailable as well.
+    pub fn describe_faces(&self, faces: &[FontStyle], lang: Lang) {
+        let hint = tr(Label::FontVariantUnavailable, lang);
+        self.style.set_muted_options(hint, |i| {
+            !font_style_from_index(i)
+                .is_some_and(|s| faces.iter().any(|f| f.slant() == layout_fonts::slant(s)))
+        });
+        self.weight.set_muted_options(hint, |i| {
+            !font_weight_from_index(i).is_some_and(|w| {
+                faces
+                    .iter()
+                    .any(|f| i32::from(f.weight()) == i32::from(w.to_u16()))
+            })
+        });
+        self.stretch.set_muted_options(hint, |i| {
+            !font_stretch_from_index(i)
+                .is_some_and(|s| faces.iter().any(|f| f.width() == layout_fonts::width(s)))
+        });
     }
 
     pub fn current_value(&self, current: &Value) -> Option<Value> {

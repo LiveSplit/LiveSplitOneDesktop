@@ -320,6 +320,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DefaultFont => "Шрифт по умолчанию",
         Label::CustomFont => "Свой шрифт",
         Label::FontPreview => "Предпросмотр шрифта",
+        Label::FontVariantUnavailable => "В этом семействе шрифтов нет подходящего начертания.",
         Label::ImagePreview => "Предпросмотр изображения",
         Label::ImagePreviewUnavailable => "Предпросмотр изображения недоступен",
         Label::Brightness => "Яркость",

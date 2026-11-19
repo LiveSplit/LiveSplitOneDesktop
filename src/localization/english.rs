@@ -379,6 +379,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DefaultFont => "Default font",
         Label::CustomFont => "Custom font",
         Label::FontPreview => "Font preview",
+        Label::FontVariantUnavailable => "This font family has no matching face.",
         Label::ImagePreview => "Image preview",
         Label::ImagePreviewUnavailable => "Image preview unavailable",
         Label::Brightness => "Brightness",

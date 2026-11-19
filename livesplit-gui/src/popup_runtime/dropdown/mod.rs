@@ -79,6 +79,7 @@ impl SuggestionRequest {
 
     pub(crate) fn into_dropdown(self, appearance: &AppearanceHandle) -> DropdownPopupRequest {
         DropdownPopupRequest {
+            hints: Default::default(),
             items: self.items,
             selected: self.selected,
             logical_position: self.logical_position,
@@ -661,6 +662,8 @@ impl DropdownPopup {
                 style.colors.popup_hover_text
             } else if self.active_index == Some(index) {
                 style.colors.popup_selected_text
+            } else if self.request.hints.get(index).is_some() {
+                style.colors.disabled_text
             } else {
                 style.colors.text
             };

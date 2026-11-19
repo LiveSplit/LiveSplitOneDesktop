@@ -31,10 +31,10 @@ use windows::{
     Win32::{
         Foundation::DWRITE_E_FILEFORMAT,
         Graphics::DirectWrite::{
-            DWRITE_FONT_METRICS, DWRITE_FONT_STRETCH, DWRITE_FONT_STYLE, DWRITE_FONT_STYLE_ITALIC,
-            DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STYLE_OBLIQUE, DWRITE_FONT_WEIGHT,
-            IDWriteFontCollection1, IDWriteFontFace3, IDWriteFontFamily, IDWriteLocalizedStrings,
-            IDWriteTextRenderer,
+            DWRITE_FONT_METRICS, DWRITE_FONT_SIMULATIONS_NONE, DWRITE_FONT_STRETCH,
+            DWRITE_FONT_STYLE, DWRITE_FONT_STYLE_ITALIC, DWRITE_FONT_STYLE_NORMAL,
+            DWRITE_FONT_STYLE_OBLIQUE, DWRITE_FONT_WEIGHT, IDWriteFontCollection1,
+            IDWriteFontFace3, IDWriteFontFamily, IDWriteLocalizedStrings, IDWriteTextRenderer,
         },
     },
     core::HSTRING,
@@ -324,6 +324,22 @@ fn find_family(collection: &IDWriteFontCollection1, name: &str) -> Option<IDWrit
     direct2d::reported(family, "read a font family").map(Into::into)
 }
 
+fn face_style(
+    weight: DWRITE_FONT_WEIGHT,
+    stretch: DWRITE_FONT_STRETCH,
+    style: DWRITE_FONT_STYLE,
+) -> FontStyle {
+    FontStyle::new(
+        weight.0.into(),
+        stretch.0.into(),
+        match style {
+            DWRITE_FONT_STYLE_ITALIC => Slant::Italic,
+            DWRITE_FONT_STYLE_OBLIQUE => Slant::Oblique,
+            _ => Slant::Upright,
+        },
+    )
+}
+
 fn native_style(style: FontStyle) -> (DWRITE_FONT_WEIGHT, DWRITE_FONT_STRETCH, DWRITE_FONT_STYLE) {
     // DirectWrite stretches use the same 1–9 scale as the graphics widths.
     (
@@ -574,6 +590,40 @@ impl FontContext {
     /// contexts still have independent fallback collections.
     pub(crate) fn shares_resources(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.0, &other.0)
+    }
+
+    /// Styles advertised by the family used for shaping. A synthesized
+    /// oblique or bold is selectable but is not an installed face.
+    pub(crate) fn advertised_styles(&self, family: &str) -> Vec<FontStyle> {
+        let collection = self.collection();
+        if let Some((_, face)) = collection
+            .shared
+            .bundled
+            .iter()
+            .find(|(name, _)| *name == family)
+        {
+            return vec![face_style(face.0.weight, face.0.stretch, face.0.style)];
+        }
+        let Some(family) = collection
+            .shared
+            .system
+            .as_ref()
+            .and_then(|system| find_family(system, generic_family(family)))
+        else {
+            return Vec::new();
+        };
+        // SAFETY: The family is live throughout enumeration, and each index
+        // comes from its own count. All font property getters return values.
+        unsafe {
+            (0..family.GetFontCount())
+                .filter_map(|i| {
+                    let font =
+                        direct2d::reported(family.GetFont(i), "read a family's font styles")?;
+                    (font.GetSimulations() == DWRITE_FONT_SIMULATIONS_NONE)
+                        .then(|| face_style(font.GetWeight(), font.GetStretch(), font.GetStyle()))
+                })
+                .collect()
+        }
     }
 
     /// Share the paragraph collection, initializing embedded families once.

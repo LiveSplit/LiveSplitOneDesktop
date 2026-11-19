@@ -131,6 +131,7 @@ impl Fixture {
                 source,
                 owner,
                 DropdownPopupRequest {
+                    hints: Default::default(),
                     // A one-pixel row preserves the empty fixture's height without
                     // depending on font initialization or shaping.
                     style: DropdownStyle {
@@ -335,6 +336,7 @@ fn completion_lists_keep_owner_focus_and_close_before_composition_delivery() {
             PopupSourceId::new(),
             WindowId::from_raw(1),
             DropdownPopupRequest {
+                hints: Default::default(),
                 style: Appearance::Dark.dropdown_style(),
                 items: vec!["fixture.choice".into()],
                 selected: None,
@@ -388,6 +390,7 @@ fn a_native_owner_composition_closes_completion_lists_like_a_preedit() {
         PopupSourceId::new(),
         WindowId::from_raw(1),
         DropdownPopupRequest {
+            hints: Default::default(),
             style: Appearance::Dark.dropdown_style(),
             items: vec!["fixture.choice".into()],
             selected: None,

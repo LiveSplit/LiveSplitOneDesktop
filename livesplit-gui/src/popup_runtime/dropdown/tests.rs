@@ -178,6 +178,44 @@ const ROW_HEIGHT: f32 = 20.0;
 const WIDTH: f32 = 120.0;
 
 #[test]
+fn muted_options_keep_their_selection_actions_and_use_the_advisory_color() -> GuiResult<()> {
+    use crate::widgets::DropdownHandle;
+
+    let fonts = FontContext::new(FontMgr::new());
+    let mut input = request("fixture.row");
+    input.selected = Some(0);
+    let model = DropdownHandle::new(input.items.clone(), input.selected);
+    model.set_muted_options("fixture.hint", |index| index == 1);
+    let mut popup = DropdownPopup::new(
+        input,
+        Some(fonts.clone()),
+        LiveAppearance::new(Appearance::Dark).reader(),
+    );
+    let normal = pixels(&mut popup, &fonts)?;
+    popup.request.hints = model.item_hints();
+    assert!(pixels(&mut popup, &fonts)? != normal);
+    let mut builder = AccessibilityBuilder::new("", Rect::from_wh(WIDTH, 200.0));
+    let nodes = popup.accessibility_nodes(&mut builder);
+    let (tree, _) = builder.finish(nodes).into_parts();
+    let option = &tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.description() == Some("fixture.hint"))
+        .unwrap()
+        .1;
+    assert!(!option.is_disabled());
+    assert!(option.supports_action(crate::accesskit::Action::Click));
+    popup.handle_keyboard_input(&key(Key::Named(NamedKey::ArrowDown)));
+    assert_eq!(
+        popup
+            .handle_keyboard_input(&key(Key::Named(NamedKey::Enter)))
+            .result,
+        Some(PopupValue::Dropdown(1))
+    );
+    Ok(())
+}
+
+#[test]
 fn changing_the_highlight_recolors_only_affected_visible_paragraphs() -> GuiResult<()> {
     let fonts = FontContext::new(FontMgr::new());
     let mut input = request("fixture.row");
@@ -316,6 +354,7 @@ fn row_navigation_wraps_scrolls_and_commits_without_changing_the_model_early() {
 fn request(text: &str) -> DropdownPopupRequest {
     let items = vec![String::from(text); ITEM_COUNT];
     DropdownPopupRequest {
+        hints: Default::default(),
         style: DropdownStyle {
             popup_item_height: ROW_HEIGHT,
             ..Appearance::Dark.dropdown_style()
