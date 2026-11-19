@@ -24,7 +24,7 @@ pub trait TableBodyInteraction<Message> {
     /// for the supplied row list; repeated observations need not indicate a change.
     fn hovered_row_changed(&self, row: Option<usize>);
 
-    /// Synchronize selection after first/last focus or Tab enters another row.
+    /// Synchronize selection when traversal or an accessibility action enters a row.
     /// Cell borrows have ended before this notification runs.
     fn row_focused(&self, row: usize);
 
@@ -300,7 +300,21 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
         path: &[usize],
         request: &ActionRequest,
     ) -> Update<Message> {
-        self.root.handle_accessibility_action(path, request)
+        // The root column has one child per row. Subcontrols can take focus
+        // through actions other than Focus, so observe the addressed row across
+        // dispatch. An edit that leaves focus in place preserves multi-selection.
+        let row = path
+            .first()
+            .and_then(|&index| self.row_handles.get(index).map(|row| (index, row)));
+        let was_focused = row.is_some_and(|(_, row)| row.has_focus());
+        let update = self.root.handle_accessibility_action(path, request);
+        if let Some((index, row)) = row
+            && !was_focused
+            && row.has_focus()
+        {
+            self.interaction.row_focused(index);
+        }
+        update
     }
 
     fn set_viewport(&mut self, viewport: Rect) {
@@ -349,8 +363,10 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
         if changed {
             let next_row = self.focused_cell().map(|(row_index, _)| row_index);
 
-            if next_row != previous_row {
-                self.sync_row_focus();
+            if let Some(row) = next_row
+                && next_row != previous_row
+            {
+                self.interaction.row_focused(row);
             }
         }
 

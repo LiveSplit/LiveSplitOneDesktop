@@ -15,7 +15,10 @@ use crate::{
 pub use command::{EditorRowTarget, SegmentCommand};
 use livesplit_core::{
     Lang, RunEditor,
-    run::editor::{SegmentState as RunEditorSegment, SelectionState, State as RunEditorState},
+    run::editor::{
+        RowState as RunEditorRow, SegmentState as RunEditorSegment, SelectionState,
+        State as RunEditorState,
+    },
     settings::ImageCache,
 };
 use livesplit_gui::{
@@ -26,10 +29,7 @@ use livesplit_gui::{
         ButtonEnabledHandle, PopupMenuEntry, PopupMenuHandle, TextInputChrome, TextInputHandle,
     },
 };
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
+use std::{cell::RefCell, rc::Rc};
 
 mod editor;
 
@@ -93,11 +93,17 @@ pub struct PendingSegmentCellCommit {
     pub value: String,
 }
 
-#[derive(Clone)]
-pub struct SelectedSegmentHandle {
-    states: Rc<RefCell<Vec<SelectionState>>>,
-    groups: Rc<RefCell<Vec<bool>>>,
-    focused_group: Rc<Cell<Option<usize>>>,
+/// UI-thread selection shared by the grid's cells and the run editor.
+#[derive(Clone, Default)]
+pub struct SelectedSegmentHandle(Rc<RefCell<SegmentSelection>>);
+
+// Rows paint the selection last published by core. Moving focus records an
+// intent separately so a blur can still commit against the previous selection.
+#[derive(Default)]
+struct SegmentSelection {
+    states: Vec<SelectionState>,
+    groups: Vec<bool>,
+    pending_focus: Option<EditorRowTarget>,
 }
 
 #[derive(Clone, Default)]
@@ -117,11 +123,12 @@ impl SelectedSegmentHandle {
     pub fn is_group_selected(&self, index: usize) -> bool {
         // Core already computes group selection. Keep drawing O(1) per row
         // instead of rescanning all of a group's segments on every frame.
-        self.groups.borrow().get(index).copied().unwrap_or(false)
+        self.0.borrow().groups.get(index).copied().unwrap_or(false)
     }
 
-    pub fn request_group_focus(&self, index: usize) {
-        self.focused_group.set(Some(index));
+    /// Queue the last row entered before dispatch completes and drafts commit.
+    pub fn request_focus(&self, target: EditorRowTarget) {
+        self.0.borrow_mut().pending_focus = Some(target);
     }
 
     pub fn is_target_selected(&self, target: EditorRowTarget) -> bool {
@@ -131,44 +138,45 @@ impl SelectedSegmentHandle {
         }
     }
 
-    pub fn new(selection_states: Vec<SelectionState>) -> Self {
-        Self {
-            states: Rc::new(RefCell::new(selection_states)),
-            groups: Rc::new(RefCell::new(Vec::new())),
-            focused_group: Rc::new(Cell::new(None)),
+    fn take_focus_change(&self) -> Option<EditorRowTarget> {
+        let mut selection = self.0.borrow_mut();
+        let target = selection.pending_focus.take()?;
+        if let EditorRowTarget::Segment(index) = target
+            && selection.states.get(index) == Some(&SelectionState::Active)
+            && !selection.states.contains(&SelectionState::Selected)
+        {
+            return None;
         }
-    }
-
-    pub fn active_index(&self) -> Option<usize> {
-        self.states
-            .borrow()
-            .iter()
-            .position(|state| *state == SelectionState::Active)
+        Some(target)
     }
 
     pub fn selection_state(&self, index: usize) -> SelectionState {
-        self.states
+        self.0
             .borrow()
+            .states
             .get(index)
             .cloned()
             .unwrap_or(SelectionState::NotSelected)
     }
 
-    pub fn set_active_only(&self, index: usize) {
-        self.focused_group.set(None);
-        let mut states = self.states.borrow_mut();
-
-        for state in states.iter_mut() {
-            *state = SelectionState::NotSelected;
-        }
-
-        if let Some(state) = states.get_mut(index) {
-            *state = SelectionState::Active;
+    fn sync_from_rows(&self, rows: &[RunEditorRow]) {
+        let mut selection = self.0.borrow_mut();
+        // A rebuild or explicit selection supersedes focus from the old grid.
+        // Retain both buffers across updates, as each row shares this mirror.
+        selection.pending_focus = None;
+        selection.states.clear();
+        selection.groups.clear();
+        for row in rows {
+            match row {
+                RunEditorRow::Segment(segment) => selection.states.push(segment.selected.clone()),
+                RunEditorRow::SegmentGroup(group) => selection.groups.push(group.selected),
+            }
         }
     }
 
+    #[cfg(test)]
     pub fn set_states(&self, selection_states: Vec<SelectionState>) {
-        *self.states.borrow_mut() = selection_states;
+        self.0.borrow_mut().states = selection_states;
     }
 }
 

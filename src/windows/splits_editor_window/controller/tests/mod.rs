@@ -926,6 +926,78 @@ fn grouped_editor_renders_header_rows_and_controls() {
 }
 
 #[test]
+fn focusing_the_active_segment_of_a_range_removes_only_that_segment() {
+    let mut window = window();
+    for command in [
+        SegmentCommand::SelectSegment(2),
+        SegmentCommand::SelectSegmentRange(0),
+    ] {
+        window.handle_action(SplitsEditorCommand::Segments(command));
+    }
+
+    assert!(window.shell.editor_panel.focus_first());
+    window.apply_non_action_update(Update::none());
+    assert!(
+        !window
+            .segments
+            .selected_segment
+            .is_target_selected(EditorRowTarget::Segment(1))
+    );
+    window.handle_action(SplitsEditorCommand::Segments(
+        SegmentCommand::RemoveSegments,
+    ));
+    assert_eq!(
+        window
+            .run()
+            .segments()
+            .iter()
+            .map(Segment::name)
+            .collect::<Vec<_>>(),
+        ["Subsplit A", "Subsplit B", "Finish"]
+    );
+}
+
+#[test]
+fn accessibility_focus_selects_the_segment_that_receives_focus() {
+    use livesplit_gui::accesskit::{Action, ActionRequest, Role, TreeId};
+
+    let mut window = grouped_window();
+    let (tree, paths) = window
+        .accessibility_tree("fixture", &FontContext::new(FontMgr::new()), 1000.0, 700.0)
+        .unwrap()
+        .into_parts();
+    let (id, _) = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == Role::TextInput && node.value() == Some("Finish"))
+        .unwrap();
+    window.handle_accessibility_action(
+        &paths[id],
+        &ActionRequest {
+            action: Action::Focus,
+            target_tree: TreeId::ROOT,
+            target_node: *id,
+            data: None,
+        },
+    );
+
+    let state = window.editor_state();
+    for segment in state.segments() {
+        assert_eq!(
+            segment.selected.is_selected_or_active(),
+            segment.name == "Finish"
+        );
+        assert_eq!(
+            window
+                .segments
+                .selected_segment
+                .selection_state(segment.segment_index),
+            segment.selected
+        );
+    }
+}
+
+#[test]
 fn tabbing_into_a_group_header_commits_the_previous_cell_and_selects_the_group() {
     let mut window = grouped_window();
     window.handle_action(SplitsEditorCommand::Segments(

@@ -4,6 +4,7 @@
 //! synthetic platform key event, popup or GPU participates in these contracts.
 
 use crate::{
+    accesskit::{Action, TreeId},
     graphics::text::FontMgr,
     widgets::{Row, containers::editable_table_body::*},
 };
@@ -19,6 +20,15 @@ struct CellWidget {
 impl Widget<usize> for CellWidget {
     fn handle_event(&mut self, _event: Event<'_>) -> Update<usize> {
         Update::none()
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> Update<usize> {
+        // Some accessible subcontrols focus their owner when activated.
+        Update::redraw_if(path.is_empty() && request.action == Action::Click && self.focus_first())
     }
 
     fn has_focus(&self) -> bool {
@@ -125,6 +135,33 @@ fn vertical_navigation_clamps_to_short_rows_without_wrapping_at_edges() {
     assert_eq!(body.move_focus_vertical(true), Some(0));
     assert_eq!(body.move_focus_vertical(true), None);
     assert_eq!(body.focused_cell(), Some((0, 0)));
+}
+
+#[test]
+fn accessible_actions_report_only_focus_entering_a_different_row() {
+    let interaction = Interaction::default();
+    let mut body = EditableTableBody::new(ROW_HEIGHT, [row(1), row(2)], interaction.clone());
+    assert!(body.focus_first());
+    assert_eq!(interaction.focused.take(), Some(0));
+
+    for (path, action, expected_row) in [
+        (&[1, 0][..], Action::SetValue, None),
+        (&[1, 9], Action::Click, None),
+        (&[1, 0], Action::Click, Some(1)),
+        (&[1, 1], Action::Click, None),
+    ] {
+        body.handle_accessibility_action(
+            path,
+            &ActionRequest {
+                action,
+                target_tree: TreeId::ROOT,
+                target_node: NodeId(0),
+                data: None,
+            },
+        );
+        assert_eq!(interaction.focused.take(), expected_row);
+    }
+    assert_eq!(body.focused_cell(), Some((1, 1)));
 }
 
 #[test]

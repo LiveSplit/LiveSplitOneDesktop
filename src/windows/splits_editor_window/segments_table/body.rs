@@ -34,10 +34,7 @@ impl TableBodyInteraction<SplitsEditorAction> for SegmentTableInteraction {
     }
 
     fn row_focused(&self, row: usize) {
-        match self.row_indices[row] {
-            EditorRowTarget::Segment(index) => self.selected_segment.set_active_only(index),
-            EditorRowTarget::Group(index) => self.selected_segment.request_group_focus(index),
-        }
+        self.selected_segment.request_focus(self.row_indices[row]);
     }
 
     fn select_row(&self, row: usize) -> SplitsEditorAction {

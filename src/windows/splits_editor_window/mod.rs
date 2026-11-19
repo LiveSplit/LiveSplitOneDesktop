@@ -166,12 +166,8 @@ impl SplitsEditorWindow {
 
         let hovered_segment_row = HoveredSegmentRowHandle::default();
 
-        let selected_segment = SelectedSegmentHandle::new(
-            initial_state
-                .segments()
-                .map(|segment| segment.selected.clone())
-                .collect(),
-        );
+        // The initial root rebuild publishes core's selection before drawing.
+        let selected_segment = SelectedSegmentHandle::default();
 
         let segment_rows = initial_state
             .segments()
@@ -697,35 +693,24 @@ impl SplitsEditorWindow {
             .auto_splitter_edit()
             .sync_auto_splitter_settings_from_controls();
 
-        let (segment_validation_changed, segment_changed, selection_changed, variable_changed) =
+        let (segment_validation_changed, segment_changed, variable_changed) =
             match self.shell.active_tab {
                 SplitsEditorTab::RealTime | SplitsEditorTab::GameTime => (
                     self.segments_edit().sync_segment_input_validation(),
                     self.segments_edit().sync_editor_from_segment_inputs(),
-                    self.segments_edit()
-                        .sync_editor_selection_from_selected_row(),
                     false,
                 ),
-                SplitsEditorTab::Variables => (false, false, false, self.apply_variable_inputs()),
-                SplitsEditorTab::AutoSplitter | SplitsEditorTab::Rules => {
-                    (false, false, false, false)
-                }
+                SplitsEditorTab::Variables => (false, false, self.apply_variable_inputs()),
+                SplitsEditorTab::AutoSplitter | SplitsEditorTab::Rules => (false, false, false),
             };
 
         if site_metadata_changed {
             self.refresh_speedrun_content();
         }
 
-        if selection_changed || segment_changed {
-            let state = self.editor_state();
-            self.segments_edit()
-                .sync_selection_state_from_editor(&state);
-        }
-
         Update {
             needs_redraw: update.needs_redraw
                 || catalog_changed
-                || selection_changed
                 || segment_validation_changed
                 || site_metadata_changed
                 || numeric_metadata_changed

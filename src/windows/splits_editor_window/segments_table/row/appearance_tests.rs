@@ -44,6 +44,7 @@ const BOUNDS: Rect = Rect {
     bottom: 30.0,
 };
 
+#[track_caller]
 fn row(reader: AppearanceHandle) -> (SegmentsTableRowWidget, TextInputHandle<SegmentCellChrome>) {
     let mut run = Run::new();
     run.push_segment(Segment::new("start"));
@@ -51,7 +52,7 @@ fn row(reader: AppearanceHandle) -> (SegmentsTableRowWidget, TextInputHandle<Seg
     let editor = RunEditor::new(run).expect("two segments form a valid run");
     let state = editor.state(&mut ImageCache::new(), Lang::Japanese);
     let segment = state.segments().nth(1).expect("the second segment exists");
-    let selected = SelectedSegmentHandle::new(vec![SelectionState::NotSelected; 2]);
+    let selected = SelectedSegmentHandle::default();
     let inputs = segment_row_input_handles_from_values(segment, selected.clone(), &reader);
     let name = inputs.name.clone();
 

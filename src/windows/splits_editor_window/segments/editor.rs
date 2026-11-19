@@ -6,8 +6,8 @@
 
 use crate::windows::splits_editor_window::{
     segments::{
-        PendingSegmentCellCommit, SegmentCellChrome, SegmentCellKind, SegmentsEdit,
-        segment_cell_input_handle, segment_row_input_handles_from_values,
+        EditorRowTarget, PendingSegmentCellCommit, SegmentCellChrome, SegmentCellKind,
+        SegmentsEdit, segment_cell_input_handle, segment_row_input_handles_from_values,
     },
     util::{RunEditorStateExt, active_segment_index, sync_segment_cell_invalid_state},
 };
@@ -104,7 +104,12 @@ impl SegmentsEdit<'_> {
         }
 
         if commits.is_empty() {
-            return false;
+            if !self.apply_row_focus() {
+                return false;
+            }
+            let state = self.editor_state();
+            self.sync_selection_state_from_editor(&state);
+            return true;
         }
 
         let state = self.editor_state();
@@ -147,13 +152,12 @@ impl SegmentsEdit<'_> {
             self.editor.select_additionally(active);
         }
 
+        // The new focus takes effect after the old fields have committed. One
+        // snapshot now supplies both derived times and the resulting selection.
+        self.apply_row_focus();
         let state = self.editor_state();
         self.sync_segment_inputs(&state, drafts);
-        // Focus may already have moved to another row. Ordinary event
-        // dispatch consumes that selection after it processes the blurs.
-        if matches!(drafts, Drafts::All) {
-            self.sync_selection_state_from_editor(&state);
-        }
+        self.sync_selection_state_from_editor(&state);
         true
     }
 
@@ -249,46 +253,27 @@ impl SegmentsEdit<'_> {
     }
 
     pub fn sync_selection_state_from_editor(&self, state: &RunEditorState) {
-        self.state.selected_segment.groups.replace(
-            state
-                .rows
-                .iter()
-                .filter_map(|row| match row {
-                    RunEditorRow::SegmentGroup(group) => Some(group.selected),
-                    _ => None,
-                })
-                .collect(),
-        );
-
-        self.state.selected_segment.set_states(
-            state
-                .segments()
-                .map(|segment| segment.selected.clone())
-                .collect(),
-        );
-
+        self.state.selected_segment.sync_from_rows(&state.rows);
         self.sync_action_buttons(&state.buttons);
     }
 
-    pub fn sync_editor_selection_from_selected_row(&mut self) -> bool {
-        // Tab focus does not emit a mouse selection action. Consume its group
-        // identity here after the previous cell's blur has committed.
-        if let Some(index) = self.state.selected_segment.focused_group.take() {
-            return self.editor.select_segment_group(index).is_ok();
+    fn apply_row_focus(&mut self) -> bool {
+        match self.state.selected_segment.take_focus_change() {
+            None => false,
+            Some(EditorRowTarget::Segment(index)) => {
+                self.editor.select_only(index);
+                true
+            }
+            Some(EditorRowTarget::Group(index)) => {
+                if let Err(error) = self.editor.select_segment_group(index) {
+                    diagnostics::report(format_args!(
+                        "Cannot change segment group {index} selection: {error}"
+                    ));
+                    return false;
+                }
+                true
+            }
         }
-
-        let Some(selected_index) = self.state.selected_segment.active_index() else {
-            return false;
-        };
-
-        let state = self.editor_state();
-
-        if active_segment_index(&state) == selected_index {
-            return false;
-        }
-
-        self.editor.select_only(selected_index);
-        true
     }
 
     pub fn sync_segment_input_validation(&mut self) -> bool {
