@@ -7,14 +7,128 @@
 use crate::{
     localization::{Label, resolve},
     window_commands::SplitsEditorWindowCommand,
-    windows::{WindowContent, WindowWidget, splits_editor_window::controller::tests::window},
+    windows::{
+        WindowContent, WindowWidget,
+        splits_editor_window::{
+            comparisons::ComparisonHeaderMenuAction, controller::tests::window,
+        },
+    },
 };
-use livesplit_core::Lang;
+use livesplit_core::{Lang, TimeSpan, TimingMethod};
 use livesplit_gui::{
-    FontContext,
+    FontContext, PopupResult, PopupSourceId, PopupValue,
     accesskit::{Action, ActionData, ActionRequest, Role, TreeId},
     graphics::text::FontMgr,
 };
+
+#[test]
+fn comparison_header_actions_preserve_drafts_under_the_original_column_names() {
+    for action in [
+        ComparisonHeaderMenuAction::Remove,
+        ComparisonHeaderMenuAction::Copy,
+        ComparisonHeaderMenuAction::Rename,
+    ] {
+        let mut editor = window();
+        for name in ["Disposable", "Route"] {
+            editor.editor.add_comparison(name).unwrap();
+        }
+        editor.rebuild_root();
+
+        // An unfocused edit can precede a context-menu action without a left
+        // click or blur. Removing the first column also shifts Route's index.
+        let row = &editor.segments.segment_rows[1];
+        row.name
+            .with_field_mut(|field| field.input.set_text_and_reset_history("Checkpoint".into()));
+        row.comparison_times[1]
+            .with_field_mut(|field| field.input.set_text_and_reset_history("17".into()));
+
+        let id = PopupValue::Menu(action.id());
+        editor.popup_result(&PopupResult::new(PopupSourceId::new(), id));
+        assert_ne!(editor.run().segment(1).name(), "Checkpoint");
+
+        let target = match action {
+            ComparisonHeaderMenuAction::Remove => "Disposable",
+            _ => "Route",
+        };
+        editor
+            .comparisons
+            .comparison_header_menu_name
+            .replace(Some(target.into()));
+        let result = PopupResult::new(editor.comparisons.comparison_header_menu_source.clone(), id);
+        let update = editor.popup_result(&result);
+        let name = match action {
+            ComparisonHeaderMenuAction::Rename => {
+                let Some(SplitsEditorWindowCommand::OpenTextPromptDialog { config }) =
+                    update.message
+                else {
+                    panic!("Rename must open the naming prompt");
+                };
+                editor
+                    .submit_text_prompt(config.submit, "Renamed".into())
+                    .unwrap();
+                "Renamed".into()
+            }
+            ComparisonHeaderMenuAction::Copy => {
+                format!("Route{}", editor.resolve(Label::CopySuffix))
+            }
+            ComparisonHeaderMenuAction::Remove => {
+                assert!(!editor.run().comparisons().any(|name| name == "Disposable"));
+                "Route".into()
+            }
+        };
+
+        let row = editor.run().segment(1);
+        assert_eq!(row.name(), "Checkpoint");
+        assert_eq!(
+            row.comparison(&name).real_time,
+            Some(TimeSpan::from_seconds(17.0))
+        );
+        assert_eq!(row.comparison(&name).game_time, None);
+    }
+}
+
+#[test]
+fn switching_timing_tabs_commits_the_outgoing_methods_split_time() {
+    let mut editor = window();
+    let fonts = FontContext::new(FontMgr::new());
+
+    for (tab, method, value) in [
+        (Label::GameTime, TimingMethod::RealTime, "23"),
+        (Label::RealTime, TimingMethod::GameTime, "19"),
+    ] {
+        let (tree, paths) = editor
+            .accessibility_tree("fixture", &fonts, 1000.0, 700.0)
+            .unwrap()
+            .into_parts();
+        let (id, _) = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == Role::Tab && node.label() == Some(editor.resolve(tab)))
+            .unwrap();
+        editor.segments.segment_rows[0]
+            .split_time
+            .with_field_mut(|field| {
+                field.input.set_text_and_reset_history(value.into());
+            });
+        assert_eq!(
+            editor.run().segment(0).personal_best_split_time()[method],
+            None
+        );
+        editor.handle_accessibility_action(
+            &paths[id],
+            &ActionRequest {
+                action: Action::Click,
+                target_tree: TreeId::ROOT,
+                target_node: *id,
+                data: None,
+            },
+        );
+        assert_ne!(editor.editor.selected_timing_method(), method);
+    }
+    let times = editor.run().segment(0).personal_best_split_time();
+    assert_eq!(times.real_time, Some(TimeSpan::from_seconds(23.0)));
+    assert_eq!(times.game_time, Some(TimeSpan::from_seconds(19.0)));
+}
 
 #[test]
 fn accessibility_ok_commits_all_segment_drafts_without_pointer_or_blur_events() {

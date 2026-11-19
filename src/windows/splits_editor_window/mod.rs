@@ -570,17 +570,23 @@ impl SplitsEditorWindow {
             self.speedrun_com.enabled(),
         );
 
-        let changed = self.shell.active_tab != next_tab;
-        self.shell.active_tab = next_tab;
-
-        if let Some(next_method) = next_tab.timing_method()
-            && self.editor.selected_timing_method() != next_method
-        {
-            self.editor.select_timing_method(next_method);
-            return true;
+        let new_method = next_tab
+            .timing_method()
+            .filter(|&method| method != self.editor.selected_timing_method());
+        if self.shell.active_tab == next_tab && new_method.is_none() {
+            return false;
         }
 
-        changed
+        // Tab activation through the keyboard or accessibility need not blur
+        // a cell. Its text still belongs to the outgoing timing method.
+        if self.shell.active_tab.timing_method().is_some() {
+            self.segments_edit().commit_segment_drafts();
+        }
+        self.shell.active_tab = next_tab;
+        if let Some(method) = new_method {
+            self.editor.select_timing_method(method);
+        }
+        true
     }
 
     pub fn apply_non_action_update(

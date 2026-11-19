@@ -209,7 +209,6 @@ fn validation_commits_and_core_state_use_the_originating_language_reader() {
             );
 
             if valid {
-                editor.segments_edit().queue_segment_drafts();
                 editor.segments_edit().commit_segment_drafts();
 
                 assert_eq!(

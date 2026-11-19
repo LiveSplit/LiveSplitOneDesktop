@@ -36,7 +36,7 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
-    GuiResult, NativeSwitches, NativeTextBodies, WindowDefinition, WindowTheme,
+    GuiResult, NativeSwitches, NativeTextBodies, PopupResult, WindowDefinition, WindowTheme,
     accesskit::ActionRequest,
     command_modifier_active, diagnostics,
     dpi::LogicalSize,
@@ -59,6 +59,16 @@ enum IconTarget {
     Row(EditorRowTarget),
 }
 
+/// A menu command owned by the editor. Other popup results belong to the
+/// widget that opened them, including text-field editing commands.
+enum MenuAction {
+    GameIcon(GameIconMenuAction),
+    SegmentIcon(SegmentIconMenuAction, EditorRowTarget),
+    Comparisons(ComparisonsMenuAction),
+    Cleaning(CleaningMenuAction),
+    Header(ComparisonHeaderMenuAction, String),
+}
+
 /// What a file the user chooses for the splits editor is for.
 #[derive(Clone)]
 pub enum SplitsEditorFile {
@@ -75,37 +85,48 @@ impl SplitsEditorWindow {
         self.editor.run()
     }
 
+    fn menu_action(&self, result: &PopupResult) -> Option<MenuAction> {
+        if let Some(action) = self.metadata.icon_action(result) {
+            Some(MenuAction::GameIcon(action))
+        } else if let Some((action, target)) = self.segments.icon_action(result) {
+            Some(MenuAction::SegmentIcon(action, target))
+        } else if let Some(action) = self.comparisons.menu_action(result) {
+            Some(MenuAction::Comparisons(action))
+        } else if let Some(action) = self.comparisons.cleaning_action(result) {
+            Some(MenuAction::Cleaning(action))
+        } else {
+            self.comparisons
+                .header_action(result)
+                .map(|(action, name)| MenuAction::Header(action, name))
+        }
+    }
+
     fn apply_popup_result(
         &mut self,
-        result: &livesplit_gui::PopupResult,
+        result: &PopupResult,
     ) -> Option<Update<SplitsEditorWindowCommand>> {
-        if let Some(action) = self.metadata.icon_action(result) {
-            let update = match action {
+        let action = self.menu_action(result)?;
+        // Menu delivery can bypass both the owner's left-click handler and a
+        // field blur. Capture edits before a command reads or rebuilds the grid.
+        self.segments_edit().commit_segment_drafts();
+
+        Some(match action {
+            MenuAction::GameIcon(action) => match action {
                 GameIconMenuAction::SetIcon => self.choose_game_icon(),
                 GameIconMenuAction::RemoveIcon => {
                     self.editor.remove_game_icon();
                     self.rebuild_root();
                     Update::redraw()
                 }
-            };
-
-            return Some(update);
-        }
-
-        if let Some((action, row_index)) = self.segments.icon_action(result) {
-            let update = match action {
+            },
+            MenuAction::SegmentIcon(action, row_index) => match action {
                 SegmentIconMenuAction::SetIcon => self.choose_segment_icon(row_index),
                 SegmentIconMenuAction::RemoveIcon => {
                     self.remove_segment_icon(row_index);
                     Update::redraw()
                 }
-            };
-
-            return Some(update);
-        }
-
-        if let Some(action) = self.comparisons.menu_action(result) {
-            let update = match action {
+            },
+            MenuAction::Comparisons(action) => match action {
                 ComparisonsMenuAction::Add => {
                     Update::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
                         config: comparison_name_prompt_config(
@@ -154,13 +175,8 @@ impl SplitsEditorWindow {
                         ),
                     })
                 }
-            };
-
-            return Some(update);
-        }
-
-        if let Some(action) = self.comparisons.cleaning_action(result) {
-            let update = match action {
+            },
+            MenuAction::Cleaning(action) => match action {
                 CleaningMenuAction::ClearOnlyHistory => {
                     self.clear_history();
                     Update::redraw()
@@ -172,13 +188,8 @@ impl SplitsEditorWindow {
                 CleaningMenuAction::CleanSumOfBest => {
                     Update::redraw_with(SplitsEditorWindowCommand::BeginSumOfBestCleaning)
                 }
-            };
-
-            return Some(update);
-        }
-
-        if let Some((action, comparison_name)) = self.comparisons.header_action(result) {
-            let update = match action {
+            },
+            MenuAction::Header(action, comparison_name) => match action {
                 ComparisonHeaderMenuAction::Rename => {
                     Update::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
                         config: TextPromptDialogConfig {
@@ -214,12 +225,8 @@ impl SplitsEditorWindow {
                     self.rebuild_root();
                     Update::redraw()
                 }
-            };
-
-            return Some(update);
-        }
-
-        None
+            },
+        })
     }
 
     fn choose_game_icon(&self) -> Update<SplitsEditorWindowCommand> {
@@ -418,9 +425,7 @@ impl SplitsEditorWindow {
         // Accessibility can edit an unfocused field and activate an action
         // without a pointer event or blur. Gather every visible draft at this
         // command boundary before committing or changing canonical row owners.
-        let mut segments = self.segments_edit();
-        segments.queue_segment_drafts();
-        segments.commit_segment_drafts();
+        self.segments_edit().commit_segment_drafts();
 
         match action {
             SplitsEditorCommand::Segments(command) => self.handle_segments_command(command),
@@ -841,7 +846,6 @@ impl WindowWidget for SplitsEditorWindow {
             // Commit even when clicking the same cell or Ctrl-clicking another
             // row without moving focus. Do not wait for blur after selection:
             // core's active-segment APIs would then target the newly clicked row.
-            self.segments_edit().queue_segment_drafts();
             self.segments_edit().commit_segment_drafts();
             let preserve_focus = command_modifier_active(self.shell.modifiers)
                 && self

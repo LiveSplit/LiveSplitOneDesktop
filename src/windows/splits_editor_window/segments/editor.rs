@@ -20,17 +20,28 @@ use livesplit_core::run::editor::{
 use livesplit_gui::{diagnostics, widgets::TextInputHandle};
 
 impl SegmentsEdit<'_> {
-    pub fn queue_segment_drafts(&self) {
-        let queue = |handle: &TextInputHandle<SegmentCellChrome>| {
+    /// Commit every visible edit while row, comparison and timing-method
+    /// identities still match the fields. Menu and accessibility actions can
+    /// change those identities without first moving focus through the grid.
+    pub fn commit_segment_drafts(&mut self) {
+        let mut commits = Vec::new();
+        let mut collect = |handle: &TextInputHandle<SegmentCellChrome>| {
             handle.with_field_mut(|field| {
+                // The displayed text supersedes any earlier queued blur, even
+                // if an edit restored the stored value before this command.
+                field.data.pending_value.borrow_mut().take();
                 if field.input.text() != field.data.stored_value.borrow().as_str() {
-                    *field.data.pending_value.borrow_mut() = Some(field.input.text().to_owned());
+                    commits.push(PendingSegmentCellCommit {
+                        row_index: field.data.row_index,
+                        kind: field.data.kind,
+                        value: field.input.text().to_owned(),
+                    });
                 }
             });
         };
 
         for handle in &self.state.group_names {
-            queue(handle);
+            collect(handle);
         }
 
         for row in &self.state.segment_rows {
@@ -40,23 +51,12 @@ impl SegmentsEdit<'_> {
                 &row.segment_time,
                 &row.best_segment_time,
             ] {
-                queue(handle);
+                collect(handle);
             }
 
             for handle in &row.comparison_times {
-                queue(handle);
+                collect(handle);
             }
-        }
-    }
-
-    pub fn commit_segment_drafts(&mut self) {
-        // A commit may temporarily activate a different owner (for example a
-        // focused row preserved by Ctrl selection). Restore the whole selection
-        // before applying the click, not just its active segment.
-        let mut commits = Vec::new();
-
-        while let Some(commit) = self.take_pending_segment_commit() {
-            commits.push(commit);
         }
 
         if commits.is_empty() {
@@ -81,6 +81,9 @@ impl SegmentsEdit<'_> {
             }
         }
 
+        // A commit may temporarily activate a different owner (for example
+        // a focused row preserved by Ctrl selection). Restore the selection
+        // before the caller acts on it.
         let active = active_segment_index(&state);
         self.editor.select_only(active);
 

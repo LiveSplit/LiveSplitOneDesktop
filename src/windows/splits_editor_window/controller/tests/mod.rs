@@ -824,7 +824,6 @@ fn clicking_same_cell_commits_without_a_blur() {
         .with_field_mut(|field| {
             field.input.set_text_and_reset_history("15".to_owned());
         });
-    window.segments_edit().queue_segment_drafts();
     window.segments_edit().commit_segment_drafts();
 
     assert_eq!(
