@@ -262,7 +262,7 @@ fn saved_and_replacement_images_preview_live_brightness_opacity_and_blur() {
 }
 
 #[test]
-fn font_chooser_describes_missing_faces_but_keeps_them_selectable() {
+fn font_chooser_hints_match_the_rendered_variants_and_keep_them_selectable() {
     let fonts = FontContext::new(FontMgr::new());
     let lang = Lang::German;
     let queue = PopupCommandQueue::new();
@@ -284,12 +284,18 @@ fn font_chooser_describes_missing_faces_but_keeps_them_selectable() {
         &queue.producer(),
         Some(&fonts),
     );
-    let fields = [
+    // The bundled family has just one regular face. Every visible change
+    // here comes from the active backend's matching and synthesis.
+    let mut preview = FontPreview::new(model.clone(), Appearance::Dark, lang);
+    let bounds = Rect::from_xywh(0.0, 0.0, 350.0, 76.0);
+    let regular = paint(&mut preview, &fonts, bounds);
+    for (field, variant) in [
         (Label::Style, Label::Italic),
+        (Label::Style, Label::Oblique),
         (Label::Weight, Label::Bold),
+        (Label::Weight, Label::Light),
         (Label::Stretch, Label::Condensed),
-    ];
-    for (field, variant) in fields {
+    ] {
         let name = tr(field, lang);
         let update = activate(
             &mut panel,
@@ -302,9 +308,17 @@ fn font_chooser_describes_missing_faces_but_keeps_them_selectable() {
         let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
         let node = find(&tree, Role::ComboBox, name).1;
         assert!(!node.is_disabled());
+        let visibly_changed = paint(&mut preview, &fonts, bounds) != regular;
+        match variant {
+            Label::Bold | Label::Italic => assert!(visibly_changed, "expected a synthesized face"),
+            Label::Light | Label::Condensed => assert!(!visibly_changed),
+            _ => {} // Oblique synthesis depends on the paragraph backend.
+        }
         assert_eq!(
             node.description(),
-            Some(tr(Label::FontVariantUnavailable, lang))
+            (!visibly_changed).then(|| tr(Label::FontVariantUnavailable, lang)),
+            "chooser hint disagrees with rendered {}",
+            tr(variant, lang)
         );
         activate(
             &mut panel,
@@ -324,7 +338,7 @@ fn font_chooser_describes_missing_faces_but_keeps_them_selectable() {
         Some(ActionData::Value("fixture.missing.family".into())),
     );
     let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
-    for (field, _) in fields {
+    for field in [Label::Style, Label::Weight, Label::Stretch] {
         assert_eq!(
             find(&tree, Role::ComboBox, tr(field, lang)).1.description(),
             Some(tr(Label::FontVariantUnavailable, lang))

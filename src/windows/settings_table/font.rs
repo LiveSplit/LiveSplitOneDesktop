@@ -14,7 +14,7 @@ use crate::{
     },
 };
 
-use livesplit_gui::{graphics::text::FontStyle, widgets::SegmentedControlHandle};
+use livesplit_gui::{graphics::text::FamilyStyles, widgets::SegmentedControlHandle};
 
 /// Own font choices together so hiding the override cannot discard a draft or
 /// re-enumerate installed fonts. Enumeration remains a bounded construction cost;
@@ -104,25 +104,31 @@ impl FontBinding {
         })
     }
 
-    /// Describe the actual faces in each axis of the selected family. Keep
-    /// the axes independent: choosing a synthesized stretch must not make all
-    /// of a family's real weights look unavailable as well.
-    pub fn describe_faces(&self, faces: &[FontStyle], lang: Lang) {
+    /// Query each axis independently. A fallback stretch must not make a
+    /// family's real or synthesized weights look unavailable as well.
+    pub fn describe_faces(&self, mut family: Option<FamilyStyles>, lang: Lang) {
         let hint = tr(Label::FontVariantUnavailable, lang);
         self.style.set_muted_options(hint, |i| {
-            !font_style_from_index(i)
-                .is_some_and(|s| faces.iter().any(|f| f.slant() == layout_fonts::slant(s)))
+            !family
+                .as_mut()
+                .zip(font_style_from_index(i))
+                .is_some_and(|(family, style)| family.supports_slant(layout_fonts::slant(style)))
         });
         self.weight.set_muted_options(hint, |i| {
-            !font_weight_from_index(i).is_some_and(|w| {
-                faces
-                    .iter()
-                    .any(|f| i32::from(f.weight()) == i32::from(w.to_u16()))
-            })
+            !family
+                .as_mut()
+                .zip(font_weight_from_index(i))
+                .is_some_and(|(family, weight)| {
+                    family.supports_weight(i32::from(weight.to_u16()).into())
+                })
         });
         self.stretch.set_muted_options(hint, |i| {
-            !font_stretch_from_index(i)
-                .is_some_and(|s| faces.iter().any(|f| f.width() == layout_fonts::width(s)))
+            !family
+                .as_mut()
+                .zip(font_stretch_from_index(i))
+                .is_some_and(|(family, stretch)| {
+                    family.supports_width(layout_fonts::width(stretch))
+                })
         });
     }
 

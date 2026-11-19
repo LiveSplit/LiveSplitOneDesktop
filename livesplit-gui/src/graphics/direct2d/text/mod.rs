@@ -20,7 +20,9 @@ mod render;
 use crate::graphics::{
     Color, Paint,
     direct2d::{self, factories},
-    text::{FontEdging, FontMetrics, FontStyle, LayoutLocale, Slant, TextAlign, TextDecoration},
+    text::{
+        FontEdging, FontMetrics, FontStyle, LayoutLocale, Slant, TextAlign, TextDecoration, Weight,
+    },
 };
 use livesplit_core::rendering::{TEXT_FONT, TIMER_FONT};
 use std::{
@@ -31,10 +33,11 @@ use windows::{
     Win32::{
         Foundation::DWRITE_E_FILEFORMAT,
         Graphics::DirectWrite::{
-            DWRITE_FONT_METRICS, DWRITE_FONT_SIMULATIONS_NONE, DWRITE_FONT_STRETCH,
-            DWRITE_FONT_STYLE, DWRITE_FONT_STYLE_ITALIC, DWRITE_FONT_STYLE_NORMAL,
-            DWRITE_FONT_STYLE_OBLIQUE, DWRITE_FONT_WEIGHT, IDWriteFontCollection1,
-            IDWriteFontFace3, IDWriteFontFamily, IDWriteLocalizedStrings, IDWriteTextRenderer,
+            DWRITE_FONT_METRICS, DWRITE_FONT_SIMULATIONS_BOLD, DWRITE_FONT_SIMULATIONS_NONE,
+            DWRITE_FONT_SIMULATIONS_OBLIQUE, DWRITE_FONT_STRETCH, DWRITE_FONT_STYLE,
+            DWRITE_FONT_STYLE_ITALIC, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STYLE_OBLIQUE,
+            DWRITE_FONT_WEIGHT, IDWriteFontCollection1, IDWriteFontFace3, IDWriteFontFamily,
+            IDWriteLocalizedStrings, IDWriteTextRenderer,
         },
     },
     core::HSTRING,
@@ -480,27 +483,34 @@ impl FontCollection {
     }
 }
 
-/// `typeface` as `requested` asks for it.
-///
-/// The face's own style is requested, so DirectWrite selects exactly it,
-/// except where SkParagraph would fake the requested style on it: emboldening
-/// a face at least 200 weight units lighter than a semibold or heavier
-/// request, and slanting an upright face for an italic or oblique one. Text
-/// asks for bold of the regular bundled faces (the layout's times, Markdown's
-/// strong text), so the requested weight or slant is passed on there and
-/// DirectWrite's matching applies its bold or oblique simulation to the face.
-/// In a system collection the request may instead select the family's real
-/// bold or italic face, which is the better rendering of the same request.
+/// Bind an explicit face by its native family name and collection.
 fn resolved_typeface(typeface: &Typeface, requested: FontStyle) -> ResolvedFont {
-    /// SkParagraph's thresholds for faking bold (`OneLineShaper`).
-    const FAKE_BOLD_MIN_WEIGHT: i32 = 600;
-    const FAKE_BOLD_MIN_DIFFERENCE: i32 = 200;
+    let data = &typeface.0;
+    let (weight, stretch, style) = typeface_request(typeface, requested);
+    let metrics = typeface.metrics(1.0);
+    ResolvedFont {
+        collection: Some(data.collection.clone()),
+        family: HSTRING::from(data.family.as_str()),
+        weight,
+        stretch,
+        style,
+        metrics,
+    }
+}
 
+/// DirectWrite selects explicit faces by family and style. Keep the face's
+/// own stretch and preserve its weight and slant unless the caller asks for
+/// emboldening or for an upright face to be slanted. This lets regular-only
+/// bundled fonts use DirectWrite's simulations. An installed family can
+/// also satisfy the same request with a real face. Use the same request
+/// when querying chooser hints and when creating the text layout.
+fn typeface_request(
+    typeface: &Typeface,
+    requested: FontStyle,
+) -> (DWRITE_FONT_WEIGHT, DWRITE_FONT_STRETCH, DWRITE_FONT_STYLE) {
     let data = &typeface.0;
     let (wanted_weight, _, wanted_style) = native_style(requested);
-    let weight = if wanted_weight.0 >= FAKE_BOLD_MIN_WEIGHT
-        && wanted_weight.0 - data.weight.0 >= FAKE_BOLD_MIN_DIFFERENCE
-    {
+    let weight = if requested.weight().needs_emboldening(data.weight.0.into()) {
         wanted_weight
     } else {
         data.weight
@@ -511,14 +521,59 @@ fn resolved_typeface(typeface: &Typeface, requested: FontStyle) -> ResolvedFont 
         data.style
     };
 
-    let metrics = typeface.metrics(1.0);
-    ResolvedFont {
-        collection: Some(data.collection.clone()),
-        family: HSTRING::from(data.family.as_str()),
-        weight,
-        stretch: data.stretch,
-        style,
-        metrics,
+    (weight, data.stretch, style)
+}
+
+/// The native family used for shaping, with an explicit face for asset aliases.
+pub(crate) struct FamilyMatcher {
+    family: IDWriteFontFamily,
+    bundled: Option<Typeface>,
+}
+
+impl FamilyMatcher {
+    pub(crate) fn advertised_styles(&mut self) -> Vec<FontStyle> {
+        // SAFETY: Each index comes from the live family's own count. The
+        // getters read value properties of a font retained for this iteration.
+        unsafe {
+            (0..self.family.GetFontCount())
+                .filter_map(|i| {
+                    let font =
+                        direct2d::reported(self.family.GetFont(i), "read a family's font styles")?;
+                    (font.GetSimulations() == DWRITE_FONT_SIMULATIONS_NONE)
+                        .then(|| face_style(font.GetWeight(), font.GetStretch(), font.GetStyle()))
+                })
+                .collect()
+        }
+    }
+
+    pub(crate) fn rendered_style(&mut self, requested: FontStyle) -> Option<FontStyle> {
+        let (weight, width, slant) = match &self.bundled {
+            Some(face) => typeface_request(face, requested),
+            None => native_style(requested),
+        };
+        // SAFETY: The family is live and the input values are plain enums.
+        let font = direct2d::reported(
+            unsafe { self.family.GetFirstMatchingFont(weight, width, slant) },
+            "match a font variant",
+        )?;
+        // SAFETY: These properties describe the matched font, including
+        // DirectWrite's simulated face when one was selected.
+        unsafe {
+            let simulations = font.GetSimulations();
+            let weight = if simulations.contains(DWRITE_FONT_SIMULATIONS_BOLD)
+                && requested.weight() >= Weight::SEMI_BOLD
+            {
+                weight
+            } else {
+                font.GetWeight()
+            };
+            let slant = if simulations.contains(DWRITE_FONT_SIMULATIONS_OBLIQUE) {
+                DWRITE_FONT_STYLE_OBLIQUE
+            } else {
+                font.GetStyle()
+            };
+            Some(face_style(weight, font.GetStretch(), slant))
+        }
     }
 }
 
@@ -598,9 +653,7 @@ impl FontContext {
         Rc::ptr_eq(&self.0, &other.0)
     }
 
-    /// Styles advertised by the family used for shaping. A synthesized
-    /// oblique or bold is selectable but is not an installed face.
-    pub(crate) fn advertised_styles(&self, family: &str) -> Vec<FontStyle> {
+    pub(crate) fn family_matcher(&self, family: &str) -> Option<FamilyMatcher> {
         let collection = self.collection();
         if let Some((_, face)) = collection
             .shared
@@ -608,28 +661,15 @@ impl FontContext {
             .iter()
             .find(|(name, _)| *name == family)
         {
-            return vec![face_style(face.0.weight, face.0.stretch, face.0.style)];
+            return Some(FamilyMatcher {
+                family: find_family(&face.0.collection, &face.0.family)?,
+                bundled: Some(face.clone()),
+            });
         }
-        let Some(family) = collection
-            .shared
-            .system
-            .as_ref()
-            .and_then(|system| find_family(system, generic_family(family)))
-        else {
-            return Vec::new();
-        };
-        // SAFETY: The family is live throughout enumeration, and each index
-        // comes from its own count. All font property getters return values.
-        unsafe {
-            (0..family.GetFontCount())
-                .filter_map(|i| {
-                    let font =
-                        direct2d::reported(family.GetFont(i), "read a family's font styles")?;
-                    (font.GetSimulations() == DWRITE_FONT_SIMULATIONS_NONE)
-                        .then(|| face_style(font.GetWeight(), font.GetStretch(), font.GetStyle()))
-                })
-                .collect()
-        }
+        Some(FamilyMatcher {
+            family: find_family(collection.shared.system.as_ref()?, generic_family(family))?,
+            bundled: None,
+        })
     }
 
     /// Share the paragraph collection, initializing embedded families once.

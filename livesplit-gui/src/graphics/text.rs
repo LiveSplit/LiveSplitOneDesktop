@@ -14,7 +14,7 @@
 //! [`Paragraph::get_line_number_at`] takes a UTF-8 byte offset. A backend must
 //! keep both.
 
-use crate::graphics::Rect;
+use crate::graphics::{Rect, backend::text::FamilyMatcher};
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
@@ -31,13 +31,61 @@ impl FontContext {
     /// Styles advertised by the selected family, with bundled aliases resolved
     /// in paragraph lookup order. Missing or invalid names have no faces.
     pub fn family_styles(&self, family: &str) -> Vec<FontStyle> {
-        // Native lookups take zero-terminated names. A saved layout can supply
-        // arbitrary text, including a NUL that would be truncated or rejected.
+        self.match_family(family)
+            .map_or_else(Vec::new, |f| f.advertised)
+    }
+
+    /// Resolve a named family in paragraph lookup order. Missing families
+    /// have no variants even when their characters can use a fallback font.
+    pub fn match_family(&self, family: &str) -> Option<FamilyStyles> {
+        // A saved layout can contain a NUL that a native name lookup would
+        // truncate or reject. It must not match a different family.
         if family.is_empty() || family.as_bytes().contains(&0) {
-            Vec::new()
-        } else {
-            self.advertised_styles(family)
+            return None;
         }
+
+        let mut matcher = self.family_matcher(family)?;
+        Some(FamilyStyles {
+            advertised: matcher.advertised_styles(),
+            matcher,
+        })
+    }
+}
+
+/// Independent style choices for one named family on the active backend.
+/// Retains the native family so a chooser can query its options together.
+pub struct FamilyStyles {
+    advertised: Vec<FontStyle>,
+    matcher: FamilyMatcher,
+}
+
+impl FamilyStyles {
+    /// Includes a bold simulation when the backend applies it to this request.
+    pub fn supports_weight(&mut self, weight: Weight) -> bool {
+        self.advertised.iter().any(|f| f.weight() == weight)
+            || self
+                .matcher
+                .rendered_style(FontStyle::new(weight, Width::NORMAL, Slant::Upright))
+                .is_some_and(|f| f.weight() == weight)
+    }
+
+    /// Italic and oblique may substitute for each other. Both produce
+    /// visibly slanted text, including when the backend synthesizes it.
+    pub fn supports_slant(&mut self, slant: Slant) -> bool {
+        self.advertised.iter().any(|f| f.slant() == slant)
+            || self
+                .matcher
+                .rendered_style(FontStyle::new(Weight::NORMAL, Width::NORMAL, slant))
+                .is_some_and(|f| (f.slant() == Slant::Upright) == (slant == Slant::Upright))
+    }
+
+    /// A stretch requires a matching width from the family or its matcher.
+    pub fn supports_width(&mut self, width: Width) -> bool {
+        self.advertised.iter().any(|f| f.width() == width)
+            || self
+                .matcher
+                .rendered_style(FontStyle::new(Weight::NORMAL, width, Slant::Upright))
+                .is_some_and(|f| f.width() == width)
     }
 }
 
@@ -124,6 +172,14 @@ impl Weight {
     pub const EXTRA_BOLD: Self = Self(800);
     pub const BLACK: Self = Self(900);
     pub const EXTRA_BLACK: Self = Self(1000);
+
+    /// SkParagraph's OneLineShaper requests synthetic bold for semibold and
+    /// heavier text when the matched face is at least two weight steps lighter.
+    /// The DirectWrite backend follows this policy for explicitly bound faces.
+    pub(crate) fn needs_emboldening(self, matched: Self) -> bool {
+        const TWO_WEIGHT_STEPS: i32 = 200;
+        self >= Self::SEMI_BOLD && self.0.saturating_sub(matched.0) >= TWO_WEIGHT_STEPS
+    }
 }
 
 impl From<i32> for Weight {

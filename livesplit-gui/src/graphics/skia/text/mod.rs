@@ -114,6 +114,47 @@ impl FontCollection {
     }
 }
 
+/// The same family style set that SkParagraph uses to choose its primary face.
+pub(crate) struct FamilyMatcher(sk::FontStyleSet);
+
+impl FamilyMatcher {
+    pub(crate) fn advertised_styles(&mut self) -> Vec<FontStyle> {
+        (0..self.0.count())
+            .map(|index| face_style(self.0.style(index).0))
+            .collect()
+    }
+
+    pub(crate) fn rendered_style(&mut self, requested: FontStyle) -> Option<FontStyle> {
+        let face = self.0.match_style(font_style(requested))?;
+        let matched = face_style(face.font_style());
+        // SkParagraph's OneLineShaper applies these simulations *after* the
+        // platform manager matches a face. It skews italic requests only.
+        let weight = if requested.weight().needs_emboldening(matched.weight()) {
+            requested.weight()
+        } else {
+            matched.weight()
+        };
+        let slant = if requested.slant() == Slant::Italic {
+            Slant::Italic
+        } else {
+            matched.slant()
+        };
+        Some(FontStyle::new(weight, matched.width(), slant))
+    }
+}
+
+fn face_style(native: sk::FontStyle) -> FontStyle {
+    FontStyle::new(
+        (*native.weight()).into(),
+        (*native.width()).into(),
+        match native.slant() {
+            sk::font_style::Slant::Upright => Slant::Upright,
+            sk::font_style::Slant::Italic => Slant::Italic,
+            sk::font_style::Slant::Oblique => Slant::Oblique,
+        },
+    )
+}
+
 /// Font manager and cached paragraph resources for one UI resource domain.
 ///
 /// Clones share resources without discovering or decoding fonts again; constructing
@@ -178,28 +219,12 @@ impl FontContext {
         Rc::ptr_eq(&self.0, &other.0)
     }
 
-    /// Styles advertised by the family that paragraph shaping will use.
-    /// An asset alias takes precedence over an installed family of that name.
-    /// A missing family has no faces, even though text will use a fallback.
-    pub(crate) fn advertised_styles(&self, family: &str) -> Vec<FontStyle> {
+    pub(crate) fn family_matcher(&self, family: &str) -> Option<FamilyMatcher> {
         let mut set = self.paragraph_fonts().assets.match_family(family);
         if set.count() == 0 {
             set = self.manager().0.match_family(family);
         }
-        (0..set.count())
-            .map(|index| {
-                let native = set.style(index).0;
-                FontStyle::new(
-                    (*native.weight()).into(),
-                    (*native.width()).into(),
-                    match native.slant() {
-                        sk::font_style::Slant::Upright => Slant::Upright,
-                        sk::font_style::Slant::Italic => Slant::Italic,
-                        sk::font_style::Slant::Oblique => Slant::Oblique,
-                    },
-                )
-            })
-            .collect()
+        (set.count() != 0).then_some(FamilyMatcher(set))
     }
 
     /// Share the paragraph collection, initializing embedded families once.

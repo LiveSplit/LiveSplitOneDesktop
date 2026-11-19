@@ -77,11 +77,11 @@ pub fn font_form(
     let fonts = fonts.cloned();
     let refresh = move |model: &FontBinding| {
         if let Some(fonts) = &fonts {
-            let faces = model
+            let family = model
                 .family
                 .selected_text()
-                .map_or_else(Vec::new, |name| fonts.family_styles(&name));
-            model.describe_faces(&faces, lang);
+                .and_then(|name| fonts.match_family(&name));
+            model.describe_faces(family, lang);
         }
     };
     refresh(model);
