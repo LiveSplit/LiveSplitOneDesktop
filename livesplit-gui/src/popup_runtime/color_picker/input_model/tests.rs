@@ -142,6 +142,40 @@ fn channel_limits_and_invalid_drafts_return_validation_without_a_color_effect() 
     }
 }
 
+#[test]
+fn numeric_drafts_parse_the_whole_spelling_and_keep_it_while_focused() {
+    let mut color = PickedColor::new(ORIGINAL);
+    let mut fields = ColorInputFields::new(ColorPickerMode::Rgb, color);
+
+    for (draft, red) in [
+        ("-1", None),
+        ("1e2", Some(100.0)),
+        ("1e", None),
+        ("+1,25e2", Some(125.0)),
+        ("1e3", None),
+        ("12%3", None),
+    ] {
+        fields.fields_mut()[0].input.replace_text(draft);
+        let edit = fields.parsed_edit(0, color);
+        assert_eq!(
+            edit.map(|c| c.color().r),
+            red.map(|r| r / RGB_SCALE),
+            "{draft}"
+        );
+        if let Some(next) = edit {
+            color = next;
+        }
+
+        // The picker resynchronizes all channels after input. Keep an
+        // incomplete exponent editable, and keep the user's notation even
+        // when the value could already be displayed as a rounded integer.
+        fields.synchronize(color, Some(0));
+        let field = &fields.fields()[0];
+        assert_eq!(field.input.text(), draft);
+        assert_eq!(field.data.invalid(), red.is_none());
+    }
+}
+
 // Compositions and undo history belong to the portable engine's model.
 #[cfg(not(native_text))]
 #[test]

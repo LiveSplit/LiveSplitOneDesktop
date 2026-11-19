@@ -275,8 +275,9 @@ impl ColorInputFields {
 }
 
 fn parse_bounded_number(text: &str, max: f32) -> Option<f32> {
-    // Accept both decimal separators used by the supported languages. Only
-    // normalize an actual comma; ordinary numeric input needs no allocation.
+    // Parse the complete floating-point spelling, including a sign or
+    // exponent. The channel has already removed its own optional unit.
+    // Decimal commas need normalization; ordinary input needs no allocation.
     let value: f32 = if text.contains(',') {
         text.replace(',', ".").parse().ok()?
     } else {
