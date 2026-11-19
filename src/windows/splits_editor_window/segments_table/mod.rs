@@ -10,14 +10,17 @@
 
 use crate::{
     localization::LanguageHandle,
-    windows::splits_editor_window::{
-        action::SplitsEditorAction,
-        segments::{
-            EditorRowTarget, HoveredSegmentRowHandle, SegmentCellChrome, SegmentRowInputHandles,
-            SelectedSegmentHandle,
+    windows::{
+        EditorControls,
+        splits_editor_window::{
+            action::SplitsEditorAction,
+            segments::{
+                EditorRowTarget, HoveredSegmentRowHandle, SegmentCellChrome,
+                SegmentRowInputHandles, SelectedSegmentHandle,
+            },
+            segments_table::header::segments_table_header,
+            util::decode_cached_icon,
         },
-        segments_table::header::segments_table_header,
-        util::decode_cached_icon,
     },
 };
 use livesplit_core::{
@@ -64,7 +67,7 @@ struct SegmentsTableRowData {
 }
 
 pub struct SegmentsTableHandles {
-    pub popups: livesplit_gui::PopupCommandProducer,
+    pub controls: EditorControls,
     pub hovered_row: HoveredSegmentRowHandle,
     pub selected_segment: SelectedSegmentHandle,
     pub segment_icon_menu: PopupMenuHandle,
@@ -75,11 +78,12 @@ pub struct SegmentsTableHandles {
     pub comparison_header_menu_name: Rc<RefCell<Option<String>>>,
 }
 
-// Menu ownership and the semantic target travel together through row assembly.
+// Every cell shares the editor session. Icon cells also need the menu and
+// semantic target so a selection can be routed back to the right row.
 // Shared handles remain UI-thread confined; opening publishes the target first.
 #[derive(Clone)]
-struct SegmentIconMenuHandles {
-    popups: livesplit_gui::PopupCommandProducer,
+struct SegmentRowControls {
+    controls: EditorControls,
     menu: PopupMenuHandle,
     source: PopupSourceId,
     row: Rc<RefCell<Option<EditorRowTarget>>>,
@@ -95,7 +99,7 @@ pub fn build_segments_table(
     appearance: AppearanceHandle,
 ) -> impl Widget<SplitsEditorAction> + use<> {
     let SegmentsTableHandles {
-        popups,
+        controls,
         hovered_row,
         selected_segment,
         segment_icon_menu,
@@ -139,7 +143,7 @@ pub fn build_segments_table(
         comparison_header_menu_name,
         language.clone(),
         appearance.clone(),
-        &popups,
+        &controls.popups,
     );
 
     let table = body::build(
@@ -150,8 +154,8 @@ pub fn build_segments_table(
         },
         hovered_row,
         selected_segment,
-        SegmentIconMenuHandles {
-            popups,
+        SegmentRowControls {
+            controls,
             menu: segment_icon_menu,
             source: segment_icon_menu_source,
             row: segment_icon_menu_row,

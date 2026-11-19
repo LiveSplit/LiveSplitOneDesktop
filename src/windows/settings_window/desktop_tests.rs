@@ -3,9 +3,9 @@
 //! This fixture owns its hidden Windows event loop and must run alone with an
 //! available desktop. Windowless preference behavior is tested separately.
 
-use crate::windows::settings_window::*;
+use crate::windows::{EditorControls, settings_window::*};
 use livesplit_gui::{
-    PopupCommandQueue, WindowPresentation,
+    WindowPresentation,
     graphics::text::FontMgr,
     theme::{Appearance, LiveAppearance},
     widgets::RenderState,
@@ -43,7 +43,7 @@ fn settings_pointer_movement_only_redraws_visual_changes() {
             false,
             true,
             None,
-            &PopupCommandQueue::new().producer(),
+            &EditorControls::for_tests(),
         );
 
         let fonts = FontContext::new(FontMgr::new());

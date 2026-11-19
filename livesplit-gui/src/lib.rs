@@ -12,7 +12,7 @@ pub use background::IdleRuntime;
 pub use background::{BackgroundExecutor, BackgroundTask};
 mod click;
 mod clipboard;
-pub use clipboard::RichClipboard;
+pub use clipboard::{RichClipboard, TextClipboard};
 mod color_model;
 pub use click::ClickSettings;
 pub mod diagnostics;

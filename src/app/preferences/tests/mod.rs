@@ -10,12 +10,12 @@ use crate::{
     shared_layout::SharedLayout,
     timer_command_sink::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
     windows::{
-        FIRST_DIALOG_WINDOW_KEY_RAW, MAIN_WINDOW_KEY, MessageDialogKind, MessageDialogWindow,
-        SplitsEditorWindowUiInputs,
+        EditorControls, FIRST_DIALOG_WINDOW_KEY_RAW, MAIN_WINDOW_KEY, MessageDialogKind,
+        MessageDialogWindow, SplitsEditorWindowUiInputs,
     },
 };
 use livesplit_core::Layout;
-use livesplit_gui::{Application, PopupCommandQueue, RichClipboard, WindowKey};
+use livesplit_gui::{Application, RichClipboard, WindowKey};
 use std::{
     collections::{HashMap, HashSet},
     rc::Rc,
@@ -67,7 +67,7 @@ fn application(config: Config) -> LiveSplitOne {
         global_redraw_requested: false,
         next_dialog_key: FIRST_DIALOG_WINDOW_KEY_RAW,
         fonts: None,
-        popups: PopupCommandQueue::new().producer(),
+        controls: EditorControls::for_tests(),
     }
 }
 
@@ -623,7 +623,7 @@ fn open_editor(app: &mut LiveSplitOne, run: livesplit_core::Run) {
         PreparationGate::new(),
         SplitsEditorWindowUiInputs {
             clipboard: RichClipboard::default(),
-            popups: PopupCommandQueue::new().producer(),
+            controls: EditorControls::for_tests(),
             language: app.ui_state.language.reader(),
             appearance: app.ui_state.appearance.reader(),
         },

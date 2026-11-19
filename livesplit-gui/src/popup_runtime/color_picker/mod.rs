@@ -186,7 +186,11 @@ impl PopupContent for ColorPickerPopup {
 
 impl ColorPickerPopup {
     pub(crate) fn new(request: ColorPickerPopupRequest, producer: PopupCommandProducer) -> Self {
-        let inputs = ColorPickerInputs::new(ColorPickerMode::Hex, request.color);
+        let inputs = ColorPickerInputs::new(
+            ColorPickerMode::Hex,
+            request.color,
+            request.clipboard.clone(),
+        );
         Self {
             request,
             drag_target: None,

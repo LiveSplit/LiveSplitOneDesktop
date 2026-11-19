@@ -7,7 +7,7 @@ use crate::{
     timer_command_sink::MainWindowCommandSink,
     window_commands::AutoSplitterWindowCommand,
     windows::{
-        AUTO_SPLITTER_WINDOW_KEY, WindowContent, WindowWidget, main_window_icon,
+        AUTO_SPLITTER_WINDOW_KEY, EditorControls, WindowContent, WindowWidget, main_window_icon,
         splits_editor_window::{
             AUTO_SPLITTER_SETTINGS_POLL_INTERVAL,
             auto_splitter::{AutoSplitterSettingsEditor, ModuleDraft, panel::SettingsButtons},
@@ -17,8 +17,7 @@ use crate::{
 use livesplit_core::auto_splitting::Runtime;
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
-    GuiResult, NativeSwitches, NativeTextBodies, PopupCommandProducer, WindowDefinition,
-    WindowPresentation, WindowTheme,
+    GuiResult, NativeSwitches, NativeTextBodies, WindowDefinition, WindowPresentation, WindowTheme,
     accesskit::ActionRequest,
     dpi::LogicalSize,
     graphics::{Canvas, Rect},
@@ -81,7 +80,7 @@ pub struct AutoSplitterWindow {
     focused: bool,
     language: LanguageHandle,
     appearance: AppearanceHandle,
-    popups: PopupCommandProducer,
+    controls: EditorControls,
 }
 
 impl AutoSplitterWindow {
@@ -90,7 +89,7 @@ impl AutoSplitterWindow {
         path: PathBuf,
         language: LanguageHandle,
         appearance: AppearanceHandle,
-        popups: PopupCommandProducer,
+        controls: EditorControls,
     ) -> Self {
         let settings = AutoSplitterSettingsEditor::new(Some(path));
         let apply_enabled = ButtonEnabledHandle::new(false);
@@ -104,7 +103,7 @@ impl AutoSplitterWindow {
             focused: true,
             language,
             appearance,
-            popups,
+            controls,
         };
         window.settings.sync(
             &mut window.draft,
@@ -151,7 +150,7 @@ impl AutoSplitterWindow {
             ));
         } else {
             self.settings
-                .refresh_panel(&self.language, self.appearance.get(), &self.popups);
+                .refresh_panel(&self.language, self.appearance.get(), &self.controls);
         }
     }
 

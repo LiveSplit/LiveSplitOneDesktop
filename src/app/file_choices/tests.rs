@@ -376,7 +376,7 @@ fn request_background_image(app: &mut LiveSplitOne, fonts: &FontContext) -> Imag
         Some(fonts.clone()),
         app.ui_state.language.reader(),
         app.ui_state.appearance.reader(),
-        &app.popups,
+        &app.controls,
     ));
     editor
         .request_shown_image()

@@ -115,7 +115,7 @@ impl livesplit_gui::WindowPresentation for LayoutEditorWindow {
             self.settings_panel.clone(),
             self.language.clone(),
             self.appearance.clone(),
-            &self.popups,
+            &self.controls.popups,
         ));
         self.rebuild_root();
     }

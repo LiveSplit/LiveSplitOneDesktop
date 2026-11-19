@@ -14,11 +14,11 @@ use crate::{
     window_commands::{
         AuxiliaryWindow, LayoutEditorWindowCommand, MainWindowCommand, SettingsWindowCommand,
     },
-    windows::{LayoutEditorWindow, WindowContent, WindowWidget},
+    windows::{EditorControls, LayoutEditorWindow, WindowContent, WindowWidget},
 };
 use livesplit_core::{Run, Segment, Timer};
 use livesplit_gui::{
-    FontContext, PopupCommandQueue, WindowPresentation,
+    FontContext, WindowPresentation,
     accesskit::{Action, ActionRequest, Role, TreeId},
     dpi::LogicalSize,
     graphics::text::FontMgr,
@@ -178,7 +178,7 @@ fn layout_editor_with_reader(
         Some(fonts.clone()),
         language,
         appearance,
-        &PopupCommandQueue::new().producer(),
+        &EditorControls::for_tests(),
     )
 }
 

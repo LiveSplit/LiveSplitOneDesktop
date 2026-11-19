@@ -6,10 +6,9 @@
 
 use crate::{
     localization::{self, SUPPORTED_LANGUAGES},
-    windows::settings_table::*,
+    windows::{EditorControls, settings_table::*},
 };
 use livesplit_gui::{
-    PopupCommandQueue,
     accesskit::{Role, TreeUpdate},
     graphics::text::FontMgr,
     theme::LiveAppearance,
@@ -115,7 +114,7 @@ fn build(description: &SettingsDescription, lang: Lang) -> BuiltSettingsPanel<()
         SettingsPanelMessages::new((), |_| ()),
         None,
         lang,
-        &SettingsUiContext::new(&PopupCommandQueue::new().producer()),
+        &SettingsUiContext::new(&EditorControls::for_tests()),
         SettingsPanelAppearance::capture(&LiveAppearance::new(Appearance::Dark).reader()),
     )
 }

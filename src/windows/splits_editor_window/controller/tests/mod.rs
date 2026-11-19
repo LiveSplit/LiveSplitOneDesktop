@@ -10,7 +10,7 @@ use crate::{
     localization::{self, Label, LiveLanguage, resolve},
     window_commands::SplitsEditorWindowCommand,
     windows::{
-        MessageDialogKind, TextPromptSubmit, WindowContent, WindowWidget,
+        EditorControls, MessageDialogKind, TextPromptSubmit, WindowContent, WindowWidget,
         splits_editor_window::{
             SplitsEditorWindow, SplitsEditorWindowUiInputs,
             action::{SplitsEditorCommand, SplitsEditorTab},
@@ -28,7 +28,7 @@ use livesplit_core::{
     settings::Image as RunImage,
 };
 use livesplit_gui::{
-    FontContext, PopupCommandQueue, PopupResult, PopupValue, RichClipboard, WindowPresentation,
+    FontContext, PopupResult, PopupValue, RichClipboard, WindowPresentation,
     graphics::{Rect, surfaces, text::FontMgr},
     input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     theme::{self, Appearance, AppearanceHandle},
@@ -405,7 +405,7 @@ fn window_with_run_and_appearance_reader(
         PreparationGate::new(),
         SplitsEditorWindowUiInputs {
             clipboard: RichClipboard::default(),
-            popups: PopupCommandQueue::new().producer(),
+            controls: EditorControls::for_tests(),
             language: language.reader(),
             appearance,
         },

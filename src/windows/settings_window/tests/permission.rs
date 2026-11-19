@@ -9,7 +9,7 @@ use crate::{
     localization::{self, AutomaticLanguage, Label, resolve},
     window_commands::SettingsWindowCommand,
     windows::{
-        WindowContent, WindowWidget,
+        EditorControls, WindowContent, WindowWidget,
         settings_table::SettingBinding,
         settings_window::{
             SettingsWindow, SettingsWindowLanguageInputs, SettingsWindowThemeInputs,
@@ -50,7 +50,7 @@ fn explicit_access_action_is_localized_accessible_and_preserves_drafts() {
                 false,
                 false,
                 None,
-                &queue.producer(),
+                &EditorControls::new(queue.producer()),
             );
 
             let key = "00000000-0000-0000-0000-000000000000";

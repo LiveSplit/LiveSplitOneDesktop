@@ -122,7 +122,7 @@ impl SplitsEditorWindow {
                 self.speedrun_fields.content(
                     self.language.get(),
                     self.appearance.get(),
-                    &self.popups,
+                    &self.controls.popups,
                 ),
             ));
         }
@@ -249,7 +249,7 @@ impl SplitsEditorWindow {
                 self.speedrun_rules.document.clone(),
                 self.speedrun_rules.image_handle.clone(),
                 appearance.markdown_style(),
-                &self.popups,
+                &self.controls.popups,
                 MarkdownLabels {
                     document: resolve(Label::Rules, self.language.get()),
                     copy: resolve(Label::Copy, self.language.get()),

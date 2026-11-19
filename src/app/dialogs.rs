@@ -91,7 +91,7 @@ impl LiveSplitOne {
                 config,
                 self.ui_state.language.reader(),
                 self.ui_state.appearance.reader(),
-                &self.popups,
+                &self.controls,
             )),
         );
 

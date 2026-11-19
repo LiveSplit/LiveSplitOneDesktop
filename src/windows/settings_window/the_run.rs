@@ -9,6 +9,7 @@ use crate::{
     localization::{Label, resolve},
     the_run::TheRunSettings,
     windows::{
+        EditorControls,
         editor_common::{compact_action_icon_style, compact_action_link_style},
         settings_window::{SettingsWindowAction, view::general_label_cell},
     },
@@ -20,7 +21,7 @@ use livesplit_gui::{
     theme::{Appearance, AppearanceHandle, COMPACT_ICON_SIZE, FONT_SIZE_CONTROL},
     widgets::{
         Align, Column, Flexible, HorizontalAlign, Icon, Link, Row, Slot, SlotHandle, Table,
-        TextInput, TextInputChrome, TextInputHandle, Toggle, ToggleHandle, Tooltip, VerticalAlign,
+        TextInputChrome, TextInputHandle, Toggle, ToggleHandle, Tooltip, VerticalAlign,
     },
 };
 use std::cell::Cell;
@@ -62,7 +63,7 @@ impl Controls {
     pub fn new(
         settings: TheRunSettings,
         appearance: AppearanceHandle,
-        popups: &livesplit_gui::PopupCommandProducer,
+        controls: &EditorControls,
     ) -> Self {
         let key_present = Cell::new(!settings.upload_key.is_empty());
 
@@ -83,7 +84,8 @@ impl Controls {
         // its value. Its controller owns focus/selection, so rebuilding it on
         // the first typed character would interrupt entry of the upload key.
         let key_widget = SlotHandle::new(
-            TextInput::new(key.clone(), popups)
+            controls
+                .input(key.clone())
                 .with_secret_tooltip(appearance.get().tooltip_style()),
         );
 
@@ -95,7 +97,7 @@ impl Controls {
             key_widget,
             table: SlotHandle::new(Table::with_style(appearance.get().table_style())),
             appearance,
-            popups: popups.clone(),
+            popups: controls.popups.clone(),
         }
     }
 
@@ -241,9 +243,7 @@ mod tests {
     //! CPU key-controller, visibility and captured/live appearance coverage. Native
     //! windows, uploads and preference globals are outside these fixtures.
     use crate::windows::settings_window::the_run::*;
-    use livesplit_gui::{
-        FontContext, PopupCommandQueue, graphics::text::FontMgr, theme, widgets::Widget,
-    };
+    use livesplit_gui::{FontContext, graphics::text::FontMgr, theme, widgets::Widget};
 
     #[test]
     fn initial_empty_table_captures_owner_before_panel_population() {
@@ -256,13 +256,13 @@ mod tests {
         let controls = Controls::new(
             TheRunSettings::default(),
             owner.reader(),
-            &PopupCommandQueue::new().producer(),
+            &EditorControls::for_tests(),
         );
 
         let independent = Controls::new(
             TheRunSettings::default(),
             other.reader(),
-            &PopupCommandQueue::new().producer(),
+            &EditorControls::for_tests(),
         );
 
         // panel() replaces the slot. Observe the actual initial child first;
@@ -296,7 +296,7 @@ mod tests {
         let fresh = Controls::new(
             TheRunSettings::default(),
             owner.reader(),
-            &PopupCommandQueue::new().producer(),
+            &EditorControls::for_tests(),
         );
 
         let mut fresh_slot = Slot::new(fresh.table.clone());
@@ -322,13 +322,13 @@ mod tests {
         let controls = Controls::new(
             TheRunSettings::default(),
             owner.reader(),
-            &PopupCommandQueue::new().producer(),
+            &EditorControls::for_tests(),
         );
 
         let independent = Controls::new(
             TheRunSettings::default(),
             other.reader(),
-            &PopupCommandQueue::new().producer(),
+            &EditorControls::for_tests(),
         );
 
         let mut panel = controls.panel(lang);
@@ -460,7 +460,7 @@ mod tests {
             let controls = Controls::new(
                 TheRunSettings::default(),
                 appearance,
-                &PopupCommandQueue::new().producer(),
+                &EditorControls::for_tests(),
             );
 
             // Use the real label initialization and actual retained controller;
@@ -560,7 +560,7 @@ mod tests {
         let controls = Controls::new(
             TheRunSettings::default(),
             theme::LiveAppearance::new(Appearance::Dark).reader(),
-            &PopupCommandQueue::new().producer(),
+            &EditorControls::for_tests(),
         );
 
         let lang = Lang::English;

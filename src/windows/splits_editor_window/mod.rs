@@ -13,31 +13,36 @@ use crate::{
     localization::{Label, LanguageHandle, resolve},
     timer_command_sink::{AttemptStartGuard, MainWindowCommandSink, SplitsEditSession},
     window_commands::SplitsEditorWindowCommand,
-    windows::splits_editor_window::{
-        action::SplitsEditorTab,
-        auto_splitter::{
-            AutoSplitterEdit, AutoSplitterEditor, AutoSplitterSettingsEditor, ModuleDraft,
-            auto_splitter_compact_text_input_handle, build_auto_splitter_editor_content, catalog,
-        },
-        comparisons::{
-            ComparisonsEditor, build_cleaning_menu_entries, build_comparisons_menu_entries,
-        },
-        layout::{EditorShell, build_active_side_panel, splits_editor_root},
-        metadata::{
-            MetadataEditor, MetadataInputHandles, build_game_icon_menu_entries,
-            build_splits_editor_metadata_section, metadata_text_input_handle,
-        },
-        segments::{
-            HoveredSegmentRowHandle, SegmentActionHandles, SegmentsEdit, SegmentsEditor,
-            SelectedSegmentHandle, segment_row_input_handles_from_values,
-        },
-        segments_table::{SegmentsTableHandles, build_segments_table},
-        util::{
-            RunEditorStateExt, decode_cached_icon, default_category_suggestions,
-            permanent_custom_variables, set_metadata_input_suggestions,
-        },
-        variables::{
-            VariablesEditor, build_variables_editor_content, variable_row_input_handles_from_values,
+    windows::{
+        EditorControls,
+        splits_editor_window::{
+            action::SplitsEditorTab,
+            auto_splitter::{
+                AutoSplitterEdit, AutoSplitterEditor, AutoSplitterSettingsEditor, ModuleDraft,
+                auto_splitter_compact_text_input_handle, build_auto_splitter_editor_content,
+                catalog,
+            },
+            comparisons::{
+                ComparisonsEditor, build_cleaning_menu_entries, build_comparisons_menu_entries,
+            },
+            layout::{EditorShell, build_active_side_panel, splits_editor_root},
+            metadata::{
+                MetadataEditor, MetadataInputHandles, build_game_icon_menu_entries,
+                build_splits_editor_metadata_section, metadata_text_input_handle,
+            },
+            segments::{
+                HoveredSegmentRowHandle, SegmentActionHandles, SegmentsEdit, SegmentsEditor,
+                SelectedSegmentHandle, segment_row_input_handles_from_values,
+            },
+            segments_table::{SegmentsTableHandles, build_segments_table},
+            util::{
+                RunEditorStateExt, decode_cached_icon, default_category_suggestions,
+                permanent_custom_variables, set_metadata_input_suggestions,
+            },
+            variables::{
+                VariablesEditor, build_variables_editor_content,
+                variable_row_input_handles_from_values,
+            },
         },
     },
 };
@@ -85,12 +90,12 @@ pub struct SplitsEditorWindowUiInputs {
     pub clipboard: RichClipboard,
     pub language: LanguageHandle,
     pub appearance: AppearanceHandle,
-    pub popups: livesplit_gui::PopupCommandProducer,
+    pub controls: EditorControls,
 }
 
 pub struct SplitsEditorWindow {
     clipboard: RichClipboard,
-    popups: livesplit_gui::PopupCommandProducer,
+    controls: EditorControls,
     auto_splitter: AutoSplitterEditor,
     language: LanguageHandle,
     shell: EditorShell,
@@ -129,7 +134,7 @@ impl SplitsEditorWindow {
             clipboard,
             language,
             appearance,
-            popups,
+            controls,
         } = ui;
         let editor =
             RunEditor::new(session.run).expect("current run should open in the run editor");
@@ -257,11 +262,11 @@ impl SplitsEditorWindow {
 
         let auto_splitter_language = language.clone();
         let auto_splitter_appearance = appearance.clone();
-        let auto_splitter_popups = popups.clone();
+        let auto_splitter_controls = controls.clone();
 
         let mut window = Self {
             clipboard,
-            popups,
+            controls,
             language,
             editor,
             _attempt_start_guard: session.guard,
@@ -301,7 +306,7 @@ impl SplitsEditorWindow {
                 auto_splitter_path_edit_deadline: None,
                 language: auto_splitter_language,
                 appearance: auto_splitter_appearance,
-                popups: auto_splitter_popups,
+                controls: auto_splitter_controls,
             },
             comparisons: ComparisonsEditor {
                 comparisons_menu,
@@ -418,7 +423,7 @@ impl SplitsEditorWindow {
                     &self.segments.segment_rows,
                     &self.segments.group_names,
                     SegmentsTableHandles {
-                        popups: self.popups.clone(),
+                        controls: self.controls.clone(),
                         hovered_row: self.segments.hovered_segment_row.clone(),
                         selected_segment: self.segments.selected_segment.clone(),
                         segment_icon_menu: self.segments.segment_icon_menu.clone(),
@@ -447,7 +452,7 @@ impl SplitsEditorWindow {
                         network_content,
                         self.language.clone(),
                         &self.appearance,
-                        &self.popups,
+                        &self.controls,
                     ));
             }
             SplitsEditorTab::AutoSplitter => {
@@ -499,7 +504,7 @@ impl SplitsEditorWindow {
                 },
                 self.language.get(),
                 self.appearance.get(),
-                &self.popups,
+                &self.controls,
             ));
     }
 
@@ -527,7 +532,7 @@ impl SplitsEditorWindow {
             self.auto_splitter.catalog.actions.clone(),
             &self.language,
             self.appearance.get(),
-            &self.popups,
+            &self.controls.popups,
         ));
 
         self.shell.active_side_panel = Some(next_side_panel);

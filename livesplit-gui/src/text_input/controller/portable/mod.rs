@@ -2,10 +2,10 @@
 //!
 //! Interprets pointer presses and drags into carets and selections (with click
 //! counting), keyboard input, IME events and translated edit commands, and
-//! backs the custom context menu. Clipboard ownership stays local to the
-//! controller, preserving secret-field export and focused-field action
-//! semantics. Logical focus and focus traversal belong to the parent module;
-//! platforms with a native text editor do not compile this engine.
+//! backs the custom context menu. The caller owns the clipboard session; the
+//! controller enforces secret-field export and focused-field action semantics.
+//! Logical focus and traversal belong to the parent module. Platforms with a
+//! native text editor do not compile this engine.
 
 mod commands;
 // Windows and Linux key bindings; macOS bindings have their own tests.
@@ -15,7 +15,7 @@ mod keyboard_tests;
 mod tests;
 
 use crate::{
-    ClickSettings, clipboard, diagnostics,
+    ClickSettings, TextClipboard, diagnostics,
     graphics::Point,
     input::{ElementState, Ime, ImeSurrounding, Key, KeyEvent, MouseButton, NamedKey},
     platform,
@@ -26,12 +26,11 @@ use crate::{
     },
     words::drag_by_units,
 };
-use arboard::Error as ClipboardError;
 use std::{ops::Range, rc::Rc, time::Instant};
 
 /// The engine's state between events.
 pub(crate) struct Engine {
-    clipboard: Option<clipboard::System>,
+    clipboard: Option<TextClipboard>,
     drag_state: Option<DragState>,
     last_click: Option<ClickState>,
     // Allocated lazily for standalone controllers; application callers inject a
@@ -40,12 +39,12 @@ pub(crate) struct Engine {
 }
 
 impl Engine {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(clipboard: TextClipboard) -> Self {
         Self {
             // Building a form may construct many editors. A clipboard service
             // is only needed to transfer selected text or validate Paste when
             // opening the context menu. Keep ordinary capability queries local.
-            clipboard: Some(clipboard::System::default()),
+            clipboard: Some(clipboard),
             ..Self::hermetic()
         }
     }
@@ -335,33 +334,14 @@ impl TextInputController {
     }
 
     fn clipboard_set_text(&mut self, text: String) -> bool {
-        let Some(clipboard) = self
-            .engine
+        self.engine
             .clipboard
-            .as_mut()
-            .and_then(clipboard::System::connect)
-        else {
-            return false;
-        };
-
-        clipboard
-            .set_text(text)
-            .inspect_err(|error| {
-                diagnostics::report(format_args!("Cannot copy text to clipboard: {error}"))
-            })
-            .is_ok()
+            .as_ref()
+            .is_some_and(|clipboard| clipboard.set_text(text))
     }
 
     fn clipboard_get_text(&mut self) -> Option<String> {
-        match self.engine.clipboard.as_mut()?.connect()?.get_text() {
-            Ok(text) => Some(text),
-            // Availability probes are normal when another app has no text.
-            Err(ClipboardError::ContentNotAvailable) => None,
-            Err(error) => {
-                diagnostics::report(format_args!("Cannot read text from clipboard: {error}"));
-                None
-            }
-        }
+        self.engine.clipboard.as_ref()?.get_text()
     }
 
     fn clipboard_has_pasteable_text(&mut self, multiline: bool) -> bool {

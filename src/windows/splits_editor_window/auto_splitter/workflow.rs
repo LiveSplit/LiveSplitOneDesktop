@@ -121,7 +121,7 @@ impl AutoSplitterEdit<'_> {
         self.state.auto_splitter_settings.refresh_panel(
             &self.state.language,
             self.state.appearance.get(),
-            &self.state.popups,
+            &self.state.controls,
         );
     }
 

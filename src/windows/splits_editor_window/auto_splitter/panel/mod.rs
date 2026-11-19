@@ -9,22 +9,25 @@
 
 use crate::{
     localization::{Label, LanguageHandle, resolve},
-    windows::splits_editor_window::{
-        action::{SplitsEditorAction, SplitsEditorCommand},
-        auto_splitter::{
-            AutoSplitterCommand, AutoSplitterSettingBinding, AutoSplitterSettingTextChrome,
-            AutoSplitterSettingsEditor,
+    windows::{
+        EditorControls,
+        splits_editor_window::{
+            action::{SplitsEditorAction, SplitsEditorCommand},
+            auto_splitter::{
+                AutoSplitterCommand, AutoSplitterSettingBinding, AutoSplitterSettingTextChrome,
+                AutoSplitterSettingsEditor,
+            },
+            layout::FixedSize,
+            style::auto_splitter_setting_section_style,
         },
-        layout::FixedSize,
-        style::auto_splitter_setting_section_style,
     },
 };
 use livesplit_gui::{
     theme::{Appearance, FONT_SIZE_BODY, FONT_SIZE_CONTROL, FONT_SIZE_MENU, FONT_SIZE_TEXT_BOX},
     widgets::{
         Align, Button, ButtonData, CollapsibleSection, Column, Dropdown, DropdownHandle, Flexible,
-        HorizontalAlign, Insets, Padding, Row, TextBlock, TextBlockStyle, TextInput,
-        TextInputHandle, Toggle, ToggleHandle, Tooltip, VerticalAlign,
+        HorizontalAlign, Insets, Padding, Row, TextBlock, TextBlockStyle, TextInputHandle, Toggle,
+        ToggleHandle, Tooltip, VerticalAlign,
     },
 };
 
@@ -53,7 +56,7 @@ pub fn build_auto_splitter_settings_panel_content<A: SettingsButtons>(
     auto_splitter_settings: &AutoSplitterSettingsEditor<A>,
     language: LanguageHandle,
     appearance: Appearance,
-    popups: &livesplit_gui::PopupCommandProducer,
+    controls: &EditorControls,
 ) -> Column<A> {
     if auto_splitter_settings.active_runtime_path.is_none()
         || auto_splitter_settings.bindings.is_empty()
@@ -70,7 +73,7 @@ pub fn build_auto_splitter_settings_panel_content<A: SettingsButtons>(
             None,
             &language,
             appearance,
-            popups,
+            controls,
         ))
         .push(
             Align::new(
@@ -87,7 +90,7 @@ fn build_auto_splitter_settings_group_content<A: SettingsButtons>(
     parent_heading_level: Option<u32>,
     language: &LanguageHandle,
     appearance: Appearance,
-    popups: &livesplit_gui::PopupCommandProducer,
+    controls: &EditorControls,
 ) -> Column<A> {
     let mut content = Column::new().spacing(16.0);
     let current_content_indent_level = 0;
@@ -128,7 +131,7 @@ fn build_auto_splitter_settings_group_content<A: SettingsButtons>(
                     tooltip.as_deref(),
                     heading_level,
                     appearance,
-                    popups,
+                    &controls.popups,
                 );
                 *index += 1;
 
@@ -138,7 +141,7 @@ fn build_auto_splitter_settings_group_content<A: SettingsButtons>(
                     Some(heading_level),
                     language,
                     appearance,
-                    popups,
+                    controls,
                 );
 
                 content = content.push(Padding::new(
@@ -169,7 +172,7 @@ fn build_auto_splitter_settings_group_content<A: SettingsButtons>(
                     current_content_indent_level,
                     handle.clone(),
                     appearance,
-                    popups,
+                    &controls.popups,
                 ));
                 *index += 1;
             }
@@ -187,7 +190,7 @@ fn build_auto_splitter_settings_group_content<A: SettingsButtons>(
                     handle.clone(),
                     language,
                     appearance,
-                    popups,
+                    &controls.popups,
                 ));
                 *index += 1;
             }
@@ -209,9 +212,9 @@ fn build_auto_splitter_settings_group_content<A: SettingsButtons>(
                             description,
                             tooltip.as_deref(),
                             appearance,
-                            popups,
+                            &controls.popups,
                         ))
-                        .push(TextInput::retained(handle.clone(), popups)),
+                        .push(controls.retained_input(handle.clone())),
                 ));
                 *index += 1;
             }
@@ -231,7 +234,7 @@ fn build_auto_splitter_settings_group_content<A: SettingsButtons>(
                     handle.clone(),
                     language,
                     appearance,
-                    popups,
+                    controls,
                 ));
                 *index += 1;
             }
@@ -412,7 +415,7 @@ fn build_auto_splitter_file_setting_row<A: SettingsButtons>(
     handle: TextInputHandle<AutoSplitterSettingTextChrome>,
     language: &LanguageHandle,
     appearance: Appearance,
-    popups: &livesplit_gui::PopupCommandProducer,
+    controls: &EditorControls,
 ) -> Padding<A> {
     Padding::new(
         Insets {
@@ -425,14 +428,14 @@ fn build_auto_splitter_file_setting_row<A: SettingsButtons>(
                 description,
                 tooltip,
                 appearance,
-                popups,
+                &controls.popups,
             ))
             .push(
                 Row::new()
                     .spacing(12.0)
                     .vertical_align(VerticalAlign::Center)
                     .push(
-                        Flexible::new(TextInput::retained(handle, popups))
+                        Flexible::new(controls.retained_input(handle))
                             .grow(1.0)
                             .shrink(1.0),
                     )

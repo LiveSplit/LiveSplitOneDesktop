@@ -177,6 +177,7 @@ impl Fixture {
                 source,
                 owner,
                 ColorPickerPopupRequest {
+                    clipboard: Default::default(),
                     color: ColorValue::new(0.25, 0.5, 0.75, 1.0),
                     style: Appearance::Dark.color_picker_style(),
                     labels: Rc::new(ColorPickerLabels::for_tests()),

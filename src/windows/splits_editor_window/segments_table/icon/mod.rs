@@ -13,7 +13,7 @@ use crate::{
         layout::FixedSize,
         segments::{EditorRowTarget, SegmentCommand, build_segment_icon_menu_entries},
         segments_table::{
-            SEGMENT_TABLE_ICON_CELL_WIDTH, SEGMENT_TABLE_ROW_HEIGHT, SegmentIconMenuHandles,
+            SEGMENT_TABLE_ICON_CELL_WIDTH, SEGMENT_TABLE_ROW_HEIGHT, SegmentRowControls,
         },
     },
 };
@@ -37,7 +37,7 @@ pub fn segments_table_icon_cell(
     index: EditorRowTarget,
     icon: Option<RasterImage>,
     has_explicit_icon: bool,
-    menu: SegmentIconMenuHandles,
+    menu: SegmentRowControls,
     language: LanguageHandle,
     appearance: Appearance,
 ) -> FixedSize<SplitsEditorAction> {
@@ -68,12 +68,12 @@ impl SegmentIconCellWidget {
         index: EditorRowTarget,
         icon: Option<RasterImage>,
         has_explicit_icon: bool,
-        menu: SegmentIconMenuHandles,
+        menu: SegmentRowControls,
         language: LanguageHandle,
         appearance: Appearance,
     ) -> Self {
-        let SegmentIconMenuHandles {
-            popups,
+        let SegmentRowControls {
+            controls,
             menu: popup_menu,
             source: popup_source_id,
             row: popup_row,
@@ -118,7 +118,7 @@ impl SegmentIconCellWidget {
                     target
                 }
             },
-            popups,
+            popups: controls.popups,
             index,
             language,
             has_icon,

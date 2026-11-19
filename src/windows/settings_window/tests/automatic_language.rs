@@ -5,9 +5,9 @@
 
 use crate::{
     localization::{SUPPORTED_LANGUAGES, get_locale_opt, locale},
-    windows::settings_window::tests::*,
+    windows::{EditorControls, settings_window::tests::*},
 };
-use livesplit_gui::{PopupCommandQueue, graphics::text::FontMgr};
+use livesplit_gui::graphics::text::FontMgr;
 use std::{cell::Cell, rc::Rc};
 
 #[test]
@@ -33,7 +33,7 @@ fn automatic_settings_text_and_apply_cancel_keep_optional_selection_identity() {
             false,
             true,
             None,
-            &PopupCommandQueue::new().producer(),
+            &EditorControls::for_tests(),
         );
 
         assert_eq!(observations.get(), 0);
@@ -99,7 +99,7 @@ fn automatic_settings_text_and_apply_cancel_keep_optional_selection_identity() {
             false,
             true,
             None,
-            &PopupCommandQueue::new().producer(),
+            &EditorControls::for_tests(),
         );
 
         assert!(reopened.original_language.is_none());

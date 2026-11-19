@@ -51,7 +51,7 @@ pub fn build_hotkey_row<Message: 'static>(
                 HotkeyButtonWidget::new(handle.clone(), appearance.clone(), lang),
                 tr(Label::HotkeyButtonTooltip, lang),
                 row.appearance.tooltip_style(),
-                row.popups,
+                &row.controls.popups,
             ))
             .grow(1.0),
         )
@@ -59,7 +59,7 @@ pub fn build_hotkey_row<Message: 'static>(
             handle.clone(),
             appearance.clone(),
             tr(Label::ClearHotkey, lang),
-            row.popups,
+            &row.controls.popups,
         ));
     (
         row.widgets(setting_value_cell(control)),
@@ -152,7 +152,7 @@ pub fn build_comparison_row<Message: Clone + 'static>(
             handle.clone(),
             tr(Label::SelectOption, lang),
             row.appearance.dropdown_style(),
-            row.popups,
+            &row.controls.popups,
         ))),
         Some(SettingBinding::Comparison {
             index: row.index,
@@ -182,7 +182,7 @@ pub fn build_custom_variable_row<Message: 'static>(
                     ),
                     tr(Label::CustomVariableNoneAvailableTooltip, lang),
                     row.appearance.tooltip_style(),
-                    row.popups,
+                    &row.controls.popups,
                 ))
                 .horizontal(HorizontalAlign::Center),
             )),
@@ -213,7 +213,7 @@ pub fn build_custom_variable_row<Message: 'static>(
             handle.clone(),
             tr(Label::SelectOption, lang),
             row.appearance.dropdown_style(),
-            row.popups,
+            &row.controls.popups,
         ))),
         Some(SettingBinding::CustomVariable {
             index: row.index,
@@ -245,7 +245,7 @@ pub fn build_dropdown_row<Message: 'static>(
             handle.clone(),
             tr(Label::SelectOption, lang),
             row.appearance.dropdown_style(),
-            row.popups,
+            &row.controls.popups,
         ))),
         Some(SettingBinding::Dropdown {
             index: row.index,

@@ -3,24 +3,28 @@
 
 use crate::{
     localization::{Label, LanguageHandle, resolve},
-    windows::splits_editor_window::{
-        auto_splitter::{
-            AutoSplitterSettingBinding, AutoSplitterSettingsEditor, AutoSplitterSettingsSyncResult,
-            ModuleDraft, build_auto_splitter_settings_panel_content,
-            file_dialogs::file_chooser_for_auto_splitter_filters,
-            panel::SettingsButtons,
-            values::{
-                auto_splitter_file_setting_display_value, auto_splitter_file_setting_value,
-                explicit_auto_splitter_bool_setting_change,
-                explicit_auto_splitter_text_setting_change,
+    windows::{
+        EditorControls,
+        splits_editor_window::{
+            auto_splitter::{
+                AutoSplitterSettingBinding, AutoSplitterSettingsEditor,
+                AutoSplitterSettingsSyncResult, ModuleDraft,
+                build_auto_splitter_settings_panel_content,
+                file_dialogs::file_chooser_for_auto_splitter_filters,
+                panel::SettingsButtons,
+                values::{
+                    auto_splitter_file_setting_display_value, auto_splitter_file_setting_value,
+                    explicit_auto_splitter_bool_setting_change,
+                    explicit_auto_splitter_text_setting_change,
+                },
             },
+            style::auto_splitter_path_input_style,
+            util::sync_text_input,
         },
-        style::auto_splitter_path_input_style,
-        util::sync_text_input,
     },
 };
 use livesplit_core::{Lang, auto_splitting::settings::Value as AutoSplitterSettingValue};
-use livesplit_gui::{PopupCommandProducer, file_chooser::FileChooser, theme::Appearance};
+use livesplit_gui::{file_chooser::FileChooser, theme::Appearance};
 use std::{collections::HashMap, mem, path::Path, sync::Arc};
 
 impl<A: SettingsButtons> AutoSplitterSettingsEditor<A> {
@@ -28,14 +32,14 @@ impl<A: SettingsButtons> AutoSplitterSettingsEditor<A> {
         &self,
         language: &LanguageHandle,
         appearance: Appearance,
-        popups: &PopupCommandProducer,
+        controls: &EditorControls,
     ) {
         self.settings_panel
             .set_child(build_auto_splitter_settings_panel_content(
                 self,
                 language.clone(),
                 appearance,
-                popups,
+                controls,
             ));
     }
 

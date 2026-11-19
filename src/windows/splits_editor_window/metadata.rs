@@ -9,15 +9,19 @@
 
 use crate::{
     localization::{Label, resolve, text_input_action_labels},
-    windows::splits_editor_window::{
-        action::SplitsEditorAction,
-        layout::{FixedSize, SPLITS_EDITOR_COLUMN_GAP, SPLITS_EDITOR_COLUMN_WIDTH},
-        style::{
-            metadata_icon_card_style, metadata_input_row_table_style, metadata_text_input_style,
-            no_game_icon_text_style,
-        },
-        util::{
-            set_metadata_input_invalid, set_metadata_input_stored_value, sync_metadata_text_input,
+    windows::{
+        EditorControls,
+        splits_editor_window::{
+            action::SplitsEditorAction,
+            layout::{FixedSize, SPLITS_EDITOR_COLUMN_GAP, SPLITS_EDITOR_COLUMN_WIDTH},
+            style::{
+                metadata_icon_card_style, metadata_input_row_table_style,
+                metadata_text_input_style, no_game_icon_text_style,
+            },
+            util::{
+                set_metadata_input_invalid, set_metadata_input_stored_value,
+                sync_metadata_text_input,
+            },
         },
     },
 };
@@ -36,7 +40,7 @@ use livesplit_gui::{
     widgets::{
         Align, Card, Column, Event, FlexProperties, Flexible, HorizontalAlign, Image, ImageStyle,
         Measure, MenuTarget, PopupMenuEntry, PopupMenuHandle, Row, Spacer, SuggestionOrder, Table,
-        TextBlock, TextInput, TextInputChrome, TextInputHandle, Update, VerticalAlign, Widget,
+        TextBlock, TextInputChrome, TextInputHandle, Update, VerticalAlign, Widget,
     },
 };
 use std::{cell::RefCell, rc::Rc};
@@ -144,7 +148,7 @@ pub fn build_splits_editor_metadata_section(
     inputs: MetadataInputHandles,
     lang: Lang,
     appearance: Appearance,
-    popups: &livesplit_gui::PopupCommandProducer,
+    controls: &EditorControls,
 ) -> Row<SplitsEditorAction> {
     Row::new()
         .spacing(SPLITS_EDITOR_COLUMN_GAP)
@@ -156,7 +160,7 @@ pub fn build_splits_editor_metadata_section(
                 game_icon_menu_source,
                 lang,
                 appearance,
-                popups,
+                &controls.popups,
             ),
             SPLITS_EDITOR_COLUMN_WIDTH,
             SPLITS_EDITOR_COLUMN_WIDTH,
@@ -170,7 +174,7 @@ pub fn build_splits_editor_metadata_section(
                         inputs.offset,
                         lang,
                         appearance,
-                        popups,
+                        controls,
                     ))
                     .push(Flexible::new(Spacer::new(0.0)).grow(1.0).min_height(0.0))
                     .push(metadata_input_row(
@@ -178,7 +182,7 @@ pub fn build_splits_editor_metadata_section(
                         inputs.attempts,
                         lang,
                         appearance,
-                        popups,
+                        controls,
                     )),
             )
             .grow(1.0)
@@ -191,12 +195,13 @@ fn metadata_input_row(
     right: TextInputHandle<MetadataFieldChrome>,
     lang: Lang,
     appearance: Appearance,
-    popups: &livesplit_gui::PopupCommandProducer,
+    controls: &EditorControls,
 ) -> Table<SplitsEditorAction> {
     Table::with_style(metadata_input_row_table_style()).push_row(
-        TextInput::retained(left, popups)
+        controls
+            .retained_input(left)
             .with_action_tooltips(text_input_action_labels(lang), appearance.tooltip_style()),
-        TextInput::retained(right, popups),
+        controls.retained_input(right),
     )
 }
 

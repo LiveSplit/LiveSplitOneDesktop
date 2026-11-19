@@ -11,14 +11,15 @@ use crate::{
         AboutWindowCommand, DialogContinuation, MessageDialogCommand, TextPromptCommand,
     },
     windows::{
-        AboutWindow, DialogButtonConfig, DialogButtonLabel, FIRST_DIALOG_WINDOW_KEY_RAW,
-        MAIN_WINDOW_KEY, MessageDialogWindow, QuestionDialogConfig, SumOfBestCleaningDecision,
-        TextPromptDialogConfig, TextPromptDialogWindow, TextPromptSubmit, dialog_shell::*,
+        AboutWindow, DialogButtonConfig, DialogButtonLabel, EditorControls,
+        FIRST_DIALOG_WINDOW_KEY_RAW, MAIN_WINDOW_KEY, MessageDialogWindow, QuestionDialogConfig,
+        SumOfBestCleaningDecision, TextPromptDialogConfig, TextPromptDialogWindow,
+        TextPromptSubmit, dialog_shell::*,
     },
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
-    PopupCommandQueue, WindowPresentation,
+    WindowPresentation,
     accesskit::{Action, NodeId, Role, TreeId, TreeUpdate},
     graphics::{surfaces, text::FontMgr},
     input::{KeyEvent, KeyLocation, PhysicalKey},
@@ -371,7 +372,7 @@ fn prompt_focus_exposes_ime_and_preserves_owned_text_on_default_and_cancel() {
         },
         LiveLanguage::new(Lang::German).reader(),
         LiveAppearance::new(Appearance::Dark).reader(),
-        &PopupCommandQueue::new().producer(),
+        &EditorControls::for_tests(),
     );
 
     let base = Instant::now();

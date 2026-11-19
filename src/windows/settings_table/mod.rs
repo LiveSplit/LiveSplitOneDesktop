@@ -39,6 +39,7 @@ mod widget_contract_tests;
 use crate::{
     hotkey::{HotkeyDisplayResolver, hotkey_from_key_event},
     localization::{Label, resolve},
+    windows::EditorControls,
 };
 use dropdown_selection_visibility::DropdownSelectionVisibility;
 use hotkey_button::{HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget};
@@ -136,7 +137,7 @@ impl<'a> SettingsPanelAppearance<'a> {
 }
 
 pub struct SettingsUiContext<'a> {
-    pub popups: &'a livesplit_gui::PopupCommandProducer,
+    pub controls: &'a EditorControls,
     // Hints intentionally let the setting description ask for richer controls
     // than the raw serialized value alone can describe. Comparison-backed
     // settings need the current run's comparison list from the embedding
@@ -151,9 +152,9 @@ pub struct SettingsUiContext<'a> {
 }
 
 impl<'a> SettingsUiContext<'a> {
-    pub fn new(popups: &'a livesplit_gui::PopupCommandProducer) -> Self {
+    pub fn new(controls: &'a EditorControls) -> Self {
         Self {
-            popups,
+            controls,
             comparisons: &[],
             custom_variables: &[],
             fonts: None,

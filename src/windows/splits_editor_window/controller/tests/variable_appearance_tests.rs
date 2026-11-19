@@ -6,21 +6,24 @@
 
 use crate::{
     localization::LiveLanguage,
-    windows::splits_editor_window::{
-        SplitsEditorWindow,
-        action::SplitsEditorTab,
-        controller::tests::{
-            input_style::assert_text_input_style,
-            shell_appearance_tests::{PIXEL_BYTES, WIDTH, paint, tree},
-            window_with_appearance_reader, window_with_run_and_appearance_reader,
+    windows::{
+        EditorControls,
+        splits_editor_window::{
+            SplitsEditorWindow,
+            action::SplitsEditorTab,
+            controller::tests::{
+                input_style::assert_text_input_style,
+                shell_appearance_tests::{PIXEL_BYTES, WIDTH, paint, tree},
+                window_with_appearance_reader, window_with_run_and_appearance_reader,
+            },
+            style::variable_value_input_style,
+            variables::build_variables_editor_content,
         },
-        style::variable_value_input_style,
-        variables::build_variables_editor_content,
     },
 };
 use livesplit_core::{Lang, Run, Segment};
 use livesplit_gui::{
-    FontContext, PopupCommandQueue, WindowPresentation,
+    FontContext, WindowPresentation,
     accesskit::{Role, TreeUpdate},
     graphics::text::FontMgr,
     theme::{Appearance, AppearanceHandle, LiveAppearance},
@@ -208,7 +211,7 @@ fn both_editor_tab_frames_capture_owner_on_rebuild_without_changing_content_geom
             None,
             language.reader(),
             &other.reader(),
-            &PopupCommandQueue::new().producer(),
+            &EditorControls::for_tests(),
         );
 
         let independent_pixels = paint(&mut independent, &fonts);

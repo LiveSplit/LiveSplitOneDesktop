@@ -13,7 +13,7 @@ pub use command::VariablesCommand;
 use crate::{
     localization::{Label, LanguageHandle, resolve},
     windows::{
-        TextPromptDialogConfig, TextPromptSubmit,
+        EditorControls, TextPromptDialogConfig, TextPromptSubmit,
         editor_common::compact_remove_button,
         splits_editor_window::{
             action::{SplitsEditorAction, SplitsEditorCommand},
@@ -30,7 +30,7 @@ use livesplit_gui::{
     theme::{Appearance, AppearanceHandle},
     widgets::{
         ActionButton, Align, Card, Column, Flexible, Insets, Padding, Row, Slot, Table, TextBlock,
-        TextBlockStyle, TextInput, TextInputChrome, TextInputHandle, Tooltip, VerticalAlign,
+        TextBlockStyle, TextInputChrome, TextInputHandle, Tooltip, VerticalAlign,
     },
 };
 
@@ -89,7 +89,7 @@ pub fn build_variables_editor_content(
     metadata_content: Option<Slot<SplitsEditorAction>>,
     language: LanguageHandle,
     appearance: &AppearanceHandle,
-    popups: &livesplit_gui::PopupCommandProducer,
+    controls: &EditorControls,
 ) -> Card<SplitsEditorAction> {
     let lang = language.get();
     // The view is a snapshot; only its remove controls keep the live reader.
@@ -111,7 +111,7 @@ pub fn build_variables_editor_content(
             &language,
             captured,
             appearance,
-            popups,
+            controls,
         ));
     }
 
@@ -144,18 +144,18 @@ fn build_variables_table(
     language: &LanguageHandle,
     captured: Appearance,
     appearance: &AppearanceHandle,
-    popups: &livesplit_gui::PopupCommandProducer,
+    controls: &EditorControls,
 ) -> Table<SplitsEditorAction> {
     let mut table = Table::with_style(variables_table_style(captured));
 
     for row in variable_rows {
         table = table.push_row(
-            build_variable_name_cell(row.name.clone(), language.get(), captured, popups),
+            build_variable_name_cell(row.name.clone(), language.get(), captured, &controls.popups),
             Row::new()
                 .spacing(8.0)
                 .vertical_align(VerticalAlign::Center)
                 .push(
-                    Flexible::new(TextInput::retained(row.value.clone(), popups))
+                    Flexible::new(controls.retained_input(row.value.clone()))
                         .grow(1.0)
                         .shrink(1.0),
                 )
@@ -163,7 +163,7 @@ fn build_variables_table(
                     row.name.clone(),
                     language,
                     appearance.clone(),
-                    popups,
+                    &controls.popups,
                 )),
         );
     }

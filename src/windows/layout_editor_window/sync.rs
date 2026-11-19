@@ -67,7 +67,7 @@ impl LayoutEditorWindow {
             None,
             self.language.get(),
             &SettingsUiContext {
-                popups: &self.popups,
+                controls: &self.controls,
                 comparisons: &comparisons,
                 custom_variables: &self.add_component_custom_variables,
                 fonts: self.fonts.as_ref(),

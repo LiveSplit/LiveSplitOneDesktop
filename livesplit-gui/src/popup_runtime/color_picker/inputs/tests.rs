@@ -40,7 +40,7 @@ fn draw(inputs: &mut ColorPickerInputs, caret_visible: bool) -> io::Result<Point
 #[test]
 fn channel_multiple_clicks_use_the_supplied_limits() -> io::Result<()> {
     let repeated = ClickSettings::within_radius(Duration::from_secs(60), 6.0).unwrap();
-    let mut inputs = ColorPickerInputs::new(ColorPickerMode::Hex, ORIGINAL);
+    let mut inputs = ColorPickerInputs::new(ColorPickerMode::Hex, ORIGINAL, Default::default());
     let point = draw(&mut inputs, true)?;
     inputs.handle_cursor_moved(point);
 
@@ -65,7 +65,7 @@ fn retained_form_preserves_focused_drafts_and_ime_and_resets_focus_when_mode_cha
         ColorPickerMode::Rgb,
         ColorPickerMode::Hsv,
     ] {
-        let mut inputs = ColorPickerInputs::new(mode, ORIGINAL);
+        let mut inputs = ColorPickerInputs::new(mode, ORIGINAL, Default::default());
         assert!(matches!(
             inputs.edited_color(ORIGINAL),
             ColorInputEdit::Unfocused

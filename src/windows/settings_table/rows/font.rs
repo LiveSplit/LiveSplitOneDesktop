@@ -45,7 +45,7 @@ pub fn build_font_row<Message: Clone + 'static>(
                 handle.clone(),
                 tr(Label::SelectOption, lang),
                 row.appearance.dropdown_style(),
-                row.popups,
+                &row.controls.popups,
             ),
         ));
     }
@@ -70,7 +70,7 @@ pub fn build_font_row<Message: Clone + 'static>(
                 control.family.clone(),
                 tr(Label::FontFamilyPlaceholder, lang),
                 row.appearance.dropdown_style(),
-                row.popups,
+                &row.controls.popups,
             ))
             .grow(1.0),
             control.enabled.clone(),

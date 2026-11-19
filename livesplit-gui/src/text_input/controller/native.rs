@@ -10,6 +10,7 @@
 //! none of its own.
 
 use crate::{
+    TextClipboard,
     input::{ElementState, MouseButton},
     text_input::{
         EditCommand, TextInput, TextInputController, TextInputField, TextInputLayout, editing,
@@ -20,7 +21,7 @@ use crate::{
 pub(crate) struct Engine;
 
 impl Engine {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(_clipboard: TextClipboard) -> Self {
         Self
     }
 

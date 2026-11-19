@@ -187,7 +187,7 @@ fn layout_footer_routes_commit_and_discard_to_the_shared_session() {
             Some(fonts.clone()),
             app.ui_state.language.reader(),
             app.ui_state.appearance.reader(),
-            &app.popups,
+            &app.controls,
         ));
         app.shared_layout
             .try_with_editor_mut(|editor| editor.duplicate_component())

@@ -8,7 +8,7 @@ use crate::{
     localization::{Label, LiveLanguage, resolve},
     window_commands::SplitsEditorWindowCommand,
     windows::{
-        WindowWidget,
+        EditorControls, WindowWidget,
         splits_editor_window::{
             SplitsEditorWindow,
             controller::tests::{
@@ -28,7 +28,7 @@ use crate::{
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
-    FontContext, PopupCommandQueue, PopupSourceId, WindowPresentation,
+    FontContext, PopupSourceId, WindowPresentation,
     accesskit::{Action, ActionRequest, Role, TreeId, TreeUpdate},
     graphics::{Color, surfaces, text::FontMgr},
     text_input::TextInputContent,
@@ -102,7 +102,7 @@ fn metadata_cards_capture_each_palette_for_images_and_placeholders_without_resty
                 inputs.clone(),
                 Lang::Japanese,
                 appearance,
-                &PopupCommandQueue::new().producer(),
+                &EditorControls::for_tests(),
             )
         };
 

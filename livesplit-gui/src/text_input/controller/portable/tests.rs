@@ -68,22 +68,28 @@ fn declaring_clipboard_actions_does_not_open_a_connection() {
 #[test]
 #[ignore = "reads and overwrites a disposable desktop session's clipboard"]
 fn copy_cut_and_paste_across_controllers_use_the_system_clipboard() {
-    let mut source = TextInputController::new();
-    let mut target = TextInputController::new();
-    let mut from = [TextInputField::new((), "split 中".into(), false)];
-    let mut to = [TextInputField::new((), String::new(), false)];
-    source.apply_edit_command(&mut from, &[], EditCommand::SelectAll);
-    source.apply_edit_command(&mut from, &[], EditCommand::Copy);
-    assert!(target.focused_context_menu_state(&to).unwrap().can_paste);
-    assert!(target.apply_edit_command(&mut to, &[], EditCommand::Paste));
-    assert_eq!(to[0].input.text(), "split 中");
+    let clipboard = TextClipboard::default();
+    for (command, expected) in [(EditCommand::Copy, "split 中"), (EditCommand::Cut, "split")] {
+        // No other editor has opened the clipboard when the source closes. On
+        // managerless X11 only the application's connection can serve the data.
+        {
+            let mut source = TextInputController::with_clipboard(clipboard.clone());
+            let mut from = [TextInputField::new((), "split 中".into(), false)];
+            from[0].input.set_selection(0, expected.len());
+            source.apply_edit_command(&mut from, &[], command);
+            if command == EditCommand::Cut {
+                assert_eq!(from[0].input.text(), " 中");
+            }
+        }
 
-    from[0].input.set_selection(0, "split".len());
-    assert!(source.apply_edit_command(&mut from, &[], EditCommand::Cut));
-    assert_eq!(from[0].input.text(), " 中");
-    target.apply_edit_command(&mut to, &[], EditCommand::SelectAll);
-    assert!(target.apply_edit_command(&mut to, &[], EditCommand::Paste));
-    assert_eq!(to[0].input.text(), "split");
+        // An independent controller reads the actual system selection. A cache
+        // of what the application last wrote could not satisfy this paste.
+        let mut target = TextInputController::new();
+        let mut to = [TextInputField::new((), String::new(), false)];
+        assert!(target.focused_context_menu_state(&to).unwrap().can_paste);
+        assert!(target.apply_edit_command(&mut to, &[], EditCommand::Paste));
+        assert_eq!(to[0].input.text(), expected);
+    }
 }
 
 #[test]

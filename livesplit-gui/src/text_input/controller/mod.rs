@@ -12,7 +12,7 @@
 //! - `portable`: this crate's own editing engine, for platforms without a
 //!   native text editor. It hit-tests pointer presses and drags into carets
 //!   and selections, edits through keyboard input, IME events and commands,
-//!   owns the clipboard and kill buffer, and backs the custom context menu.
+//!   uses the clipboard and kill buffer, and backs the custom context menu.
 //! - `native`: the platform's text system edits every field (see
 //!   `platform::text_editor`). A press here only moves focus; the native view
 //!   then interprets it, and only focus traversal comes back as commands. The
@@ -33,7 +33,7 @@ mod portable;
 use portable::Engine;
 
 use crate::{
-    ImeCursorArea,
+    ImeCursorArea, TextClipboard,
     graphics::Point,
     input::{KeyEvent, ModifiersState},
     platform,
@@ -84,7 +84,14 @@ impl Default for TextInputController {
 
 impl TextInputController {
     pub fn new() -> Self {
-        Self::with_engine(Engine::new())
+        Self::with_clipboard(TextClipboard::default())
+    }
+
+    /// Share the application's lazy clipboard connection. Keep an owning clone
+    /// outside individual views so closing the last editor preserves a selection.
+    /// Native text editors use their platform pasteboard directly.
+    pub fn with_clipboard(clipboard: TextClipboard) -> Self {
+        Self::with_engine(Engine::new(clipboard))
     }
 
     fn with_engine(engine: Engine) -> Self {

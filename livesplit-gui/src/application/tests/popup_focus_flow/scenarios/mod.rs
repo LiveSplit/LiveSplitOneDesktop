@@ -571,6 +571,7 @@ pub(crate) fn complete_menu_and_open_color(
         source.clone(),
         owner,
         ColorPickerPopupRequest {
+            clipboard: Default::default(),
             color: handle.get(),
             style: Appearance::Dark.color_picker_style(),
             labels: Rc::new(ColorPickerLabels::for_tests()),

@@ -31,7 +31,7 @@ use livesplit_gui::{
     BackgroundExecutor, BackgroundTask,
     widgets::{
         Button, ButtonEnabledHandle, Column, Flexible, Row, Slot, SlotHandle, Spacer, TextBlock,
-        TextBlockStyle, TextInput, Toggle, ToggleHandle, VerticalAlign,
+        TextBlockStyle, Toggle, ToggleHandle, VerticalAlign,
     },
 };
 use std::path::{Path, PathBuf};
@@ -631,10 +631,11 @@ impl AutoSplitterEdit<'_> {
                         .spacing(12.0)
                         .vertical_align(VerticalAlign::Center)
                         .push(
-                            Flexible::new(TextInput::retained(
-                                self.state.auto_splitter_path.clone(),
-                                &self.state.popups,
-                            ))
+                            Flexible::new(
+                                self.state
+                                    .controls
+                                    .retained_input(self.state.auto_splitter_path.clone()),
+                            )
                             .grow(1.0)
                             .shrink(1.0),
                         )
@@ -690,7 +691,7 @@ mod tests {
             PreparationGate::new(),
             SplitsEditorWindowUiInputs {
                 clipboard: Default::default(),
-                popups: PopupCommandQueue::new().producer(),
+                controls: EditorControls::for_tests(),
                 language: LiveLanguage::new(Lang::English).reader(),
                 appearance,
             },
@@ -702,7 +703,7 @@ mod tests {
         config::SharedConfig,
         localization::{Label, LiveLanguage},
         windows::{
-            WindowContent, WindowWidget,
+            EditorControls, WindowContent, WindowWidget,
             splits_editor_window::{
                 SplitsEditorWindow, SplitsEditorWindowUiInputs, action::SplitsEditorTab,
                 util::sync_text_input,
@@ -719,7 +720,7 @@ mod tests {
     };
 
     use livesplit_gui::{
-        FontContext, NativeSwitch, PopupCommandQueue,
+        FontContext, NativeSwitch,
         graphics::{surfaces, text::FontMgr},
         theme::{Appearance, AppearanceHandle, LiveAppearance},
         widgets::{Event, Widget},

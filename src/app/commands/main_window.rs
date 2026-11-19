@@ -64,7 +64,7 @@ impl LiveSplitOne {
                 path,
                 self.ui_state.language.reader(),
                 self.ui_state.appearance.reader(),
-                self.popups.clone(),
+                self.controls.clone(),
             ));
             self.sync_main_window_dialog_state();
         } else {
@@ -98,7 +98,7 @@ impl LiveSplitOne {
                     SplitsEditorWindowUiInputs {
                         language: self.ui_state.language.reader(),
                         appearance: self.ui_state.appearance.reader(),
-                        popups: self.popups.clone(),
+                        controls: self.controls.clone(),
                         clipboard: self.ui_state.rich_clipboard.clone(),
                     },
                 )
@@ -137,7 +137,7 @@ impl LiveSplitOne {
                 self.fonts.clone(),
                 self.ui_state.language.reader(),
                 self.ui_state.appearance.reader(),
-                &self.popups,
+                &self.controls,
             ));
             self.sync_main_window_dialog_state();
         }
@@ -171,7 +171,7 @@ impl LiveSplitOne {
                     self.config.read(Config::save_on_reset),
                     self.config.read(Config::hardware_acceleration),
                     hotkey_display_resolver.clone(),
-                    &self.popups,
+                    &self.controls,
                 )
                 .with_hotkey_permission_help(permission_help)
                 .with_startup_hardware_acceleration(self.ui_state.startup_hardware_acceleration)

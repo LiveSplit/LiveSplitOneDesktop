@@ -6,17 +6,21 @@
 
 use crate::{
     localization::{Label, LiveLanguage, SUPPORTED_LANGUAGES, resolve},
-    windows::splits_editor_window::{
-        action::SplitsEditorAction,
-        layout::SPLITS_EDITOR_COLUMN_WIDTH,
-        metadata::{
-            MetadataInputHandles, build_splits_editor_metadata_section, metadata_text_input_handle,
+    windows::{
+        EditorControls,
+        splits_editor_window::{
+            action::SplitsEditorAction,
+            layout::SPLITS_EDITOR_COLUMN_WIDTH,
+            metadata::{
+                MetadataInputHandles, build_splits_editor_metadata_section,
+                metadata_text_input_handle,
+            },
+            variables::{build_variables_editor_content, variable_row_input_handles_from_values},
         },
-        variables::{build_variables_editor_content, variable_row_input_handles_from_values},
     },
 };
 use livesplit_gui::{
-    AccessibilityBuilder, FontContext, PopupCommandQueue, PopupSourceId,
+    AccessibilityBuilder, FontContext, PopupSourceId,
     accesskit::{self, Role, TreeUpdate},
     graphics::{Rect, surfaces, text::FontMgr},
     text_input::TextInputContent,
@@ -89,7 +93,7 @@ fn metadata_icon_text_uses_supplied_language_without_changing_field_drafts_or_hi
                 inputs.clone(),
                 lang,
                 Appearance::Dark,
-                &PopupCommandQueue::new().producer(),
+                &EditorControls::for_tests(),
             );
 
             let tree = content_tree(&mut content, &fonts);
@@ -179,7 +183,7 @@ fn variable_content_uses_supplied_language_and_retains_authored_models() {
             None,
             LiveLanguage::new(lang).reader(),
             &LiveAppearance::new(Appearance::Dark).reader(),
-            &PopupCommandQueue::new().producer(),
+            &EditorControls::for_tests(),
         );
 
         let empty_tree = content_tree(&mut empty, &fonts);
@@ -196,7 +200,7 @@ fn variable_content_uses_supplied_language_and_retains_authored_models() {
             None,
             LiveLanguage::new(lang).reader(),
             &LiveAppearance::new(Appearance::Dark).reader(),
-            &PopupCommandQueue::new().producer(),
+            &EditorControls::for_tests(),
         );
 
         let tree = content_tree(&mut content, &fonts);

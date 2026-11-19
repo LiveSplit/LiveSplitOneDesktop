@@ -6,25 +6,28 @@
 
 use crate::{
     localization::LiveLanguage,
-    windows::splits_editor_window::{
-        action::SplitsEditorCommand,
-        segments::{
-            EditorRowTarget, SegmentCellChrome, SegmentCommand, SelectedSegmentHandle,
-            segment_row_input_handles_from_values,
+    windows::{
+        EditorControls,
+        splits_editor_window::{
+            action::SplitsEditorCommand,
+            segments::{
+                EditorRowTarget, SegmentCellChrome, SegmentCommand, SelectedSegmentHandle,
+                segment_row_input_handles_from_values,
+            },
+            segments_table::{
+                SegmentRowControls, SegmentsTableRowData, TableRowInputs,
+                appearance_tests::{draw, layout, rasterize},
+                row::SegmentsTableRowWidget,
+            },
+            util::RunEditorStateExt,
         },
-        segments_table::{
-            SegmentIconMenuHandles, SegmentsTableRowData, TableRowInputs,
-            appearance_tests::{draw, layout, rasterize},
-            row::SegmentsTableRowWidget,
-        },
-        util::RunEditorStateExt,
     },
 };
 use livesplit_core::{
     Lang, Run, RunEditor, Segment, run::editor::SelectionState, settings::ImageCache,
 };
 use livesplit_gui::{
-    FontContext, PopupCommandQueue, PopupSourceId,
+    FontContext, PopupSourceId,
     drawing::draw_vertical_gradient_rect,
     graphics::{Color, Paint, Point, Rect, text::FontMgr},
     input::ModifiersState,
@@ -63,8 +66,8 @@ fn row(reader: AppearanceHandle) -> (SegmentsTableRowWidget, TextInputHandle<Seg
         false,
         selected,
         TableRowInputs::Segment(inputs),
-        SegmentIconMenuHandles {
-            popups: PopupCommandQueue::new().producer(),
+        SegmentRowControls {
+            controls: EditorControls::for_tests(),
             menu: PopupMenuHandle::new(Vec::new()),
             source: PopupSourceId::new(),
             row: Rc::new(RefCell::new(None)),

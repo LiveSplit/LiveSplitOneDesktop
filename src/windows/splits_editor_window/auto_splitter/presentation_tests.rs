@@ -6,10 +6,14 @@
 
 use crate::{
     localization::{Label, LiveLanguage, SUPPORTED_LANGUAGES, resolve},
-    windows::splits_editor_window::auto_splitter::{
-        AutoSplitterSettingBinding, AutoSplitterSettingsEditor,
-        auto_splitter_compact_text_input_handle, auto_splitter_setting_text_input_handle,
-        build_auto_splitter_settings_panel_content, file_dialogs::auto_splitter_filter_extensions,
+    windows::{
+        EditorControls,
+        splits_editor_window::auto_splitter::{
+            AutoSplitterSettingBinding, AutoSplitterSettingsEditor,
+            auto_splitter_compact_text_input_handle, auto_splitter_setting_text_input_handle,
+            build_auto_splitter_settings_panel_content,
+            file_dialogs::auto_splitter_filter_extensions,
+        },
     },
 };
 use livesplit_core::{
@@ -17,7 +21,7 @@ use livesplit_core::{
     auto_splitting::settings::{FileFilter, Value},
 };
 use livesplit_gui::{
-    AccessibilityBuilder, FontContext, PopupCommandQueue,
+    AccessibilityBuilder, FontContext,
     accesskit::Role,
     graphics::{Rect, text::FontMgr},
     theme::Appearance,
@@ -230,7 +234,7 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
             &settings,
             LiveLanguage::new(lang).reader(),
             Appearance::Dark,
-            &PopupCommandQueue::new().producer(),
+            &EditorControls::for_tests(),
         );
 
         panel
@@ -284,7 +288,7 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
         &settings,
         LiveLanguage::new(Lang::German).reader(),
         Appearance::Dark,
-        &PopupCommandQueue::new().producer(),
+        &EditorControls::for_tests(),
     );
 
     panel

@@ -8,13 +8,13 @@ use crate::{
     localization::{Label, LiveLanguage, SUPPORTED_LANGUAGES, resolve},
     window_commands::LayoutEditorWindowCommand,
     windows::{
-        WindowContent, WindowWidget, layout_editor_window::*,
+        EditorControls, WindowContent, WindowWidget, layout_editor_window::*,
         settings_table::ImageSelectButtonHandle,
     },
 };
 use livesplit_core::{Lang, Layout, LayoutEditor, Run, Segment, Timer};
 use livesplit_gui::{
-    PopupCommandQueue, WindowPresentation,
+    WindowPresentation,
     accesskit::{Action, ActionRequest, Role, TreeId},
     dpi::LogicalSize,
     graphics::text::FontMgr,
@@ -45,7 +45,7 @@ fn window_with_appearance(
         Some(fonts.clone()),
         language.reader(),
         LiveAppearance::new(appearance).reader(),
-        &PopupCommandQueue::new().producer(),
+        &EditorControls::for_tests(),
     )
 }
 

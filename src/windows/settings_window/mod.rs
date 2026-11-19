@@ -14,7 +14,8 @@ use crate::{
     the_run::TheRunSettings,
     window_commands::SettingsWindowCommand,
     windows::{
-        MessageDialogKind, SETTINGS_WINDOW_KEY, WindowContent, WindowWidget, main_window_icon,
+        EditorControls, MessageDialogKind, SETTINGS_WINDOW_KEY, WindowContent, WindowWidget,
+        main_window_icon,
         settings_table::{
             ImageRow, ImageSelectButtonHandle, SettingBinding, SettingsPanelAppearance,
             SettingsPanelMessages, SettingsUiContext, build_settings_panel, image_row,
@@ -67,7 +68,7 @@ pub struct SettingsWindowThemeInputs {
 }
 
 pub struct SettingsWindow {
-    popups: livesplit_gui::PopupCommandProducer,
+    controls: EditorControls,
     root: Column<SettingsWindowAction>,
     hotkeys: HotkeyConfig,
     hotkey_display_resolver: Option<HotkeyDisplayResolver>,
@@ -105,7 +106,7 @@ impl SettingsWindow {
         save_on_reset: bool,
         hardware_acceleration: bool,
         hotkey_display_resolver: Option<HotkeyDisplayResolver>,
-        popups: &livesplit_gui::PopupCommandProducer,
+        controls: &EditorControls,
     ) -> Self {
         // Automatic is a selection policy, not a translation-table key. Resolve
         // it once for this control tree while keeping the opening selection
@@ -131,7 +132,7 @@ impl SettingsWindow {
         let root = settings_window_root(lang, settings_panel.clone(), theme.appearance.get());
 
         let mut window = Self {
-            popups: popups.clone(),
+            controls: controls.clone(),
             root,
             hotkeys,
             hotkey_display_resolver,
@@ -150,7 +151,7 @@ impl SettingsWindow {
             the_run: the_run::Controls::new(
                 TheRunSettings::default(),
                 theme.appearance.clone(),
-                popups,
+                controls,
             ),
             startup_hardware_acceleration: hardware_acceleration,
             settings_panel,
@@ -207,7 +208,7 @@ impl SettingsWindow {
     }
 
     pub fn with_the_run_settings(mut self, settings: TheRunSettings) -> Self {
-        self.the_run = the_run::Controls::new(settings, self.appearance.clone(), &self.popups);
+        self.the_run = the_run::Controls::new(settings, self.appearance.clone(), &self.controls);
         self.rebuild_root();
         self
     }
@@ -240,7 +241,7 @@ impl SettingsWindow {
             ),
             self.hotkey_display_resolver.clone(),
             lang,
-            &SettingsUiContext::new(&self.popups),
+            &SettingsUiContext::new(&self.controls),
             SettingsPanelAppearance::capture(&self.appearance),
         );
 
@@ -262,7 +263,7 @@ impl SettingsWindow {
                 startup_hardware_acceleration: self.startup_hardware_acceleration,
             },
             appearance,
-            &self.popups,
+            &self.controls.popups,
         );
 
         self.settings_panel.set_child(build_settings_sections(
@@ -271,7 +272,7 @@ impl SettingsWindow {
             hotkeys_panel,
             self.the_run.panel(lang),
             appearance,
-            &self.popups,
+            &self.controls.popups,
         ));
     }
 

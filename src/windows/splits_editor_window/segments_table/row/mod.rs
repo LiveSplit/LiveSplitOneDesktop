@@ -7,14 +7,17 @@
 
 use crate::{
     localization::LanguageHandle,
-    windows::splits_editor_window::{
-        action::{SplitsEditorAction, SplitsEditorCommand},
-        layout::FixedSize,
-        segments::{EditorRowTarget, SegmentCellChrome, SegmentCommand, SelectedSegmentHandle},
-        segments_table::{
-            SEGMENT_TABLE_COMPARISON_CELL_WIDTH, SEGMENT_TABLE_ICON_CELL_WIDTH,
-            SegmentIconMenuHandles, SegmentsTableRowData, TableRowInputs,
-            icon::segments_table_icon_cell, segments_table_columns_rect,
+    windows::{
+        EditorControls,
+        splits_editor_window::{
+            action::{SplitsEditorAction, SplitsEditorCommand},
+            layout::FixedSize,
+            segments::{EditorRowTarget, SegmentCellChrome, SegmentCommand, SelectedSegmentHandle},
+            segments_table::{
+                SEGMENT_TABLE_COMPARISON_CELL_WIDTH, SEGMENT_TABLE_ICON_CELL_WIDTH,
+                SegmentRowControls, SegmentsTableRowData, TableRowInputs,
+                icon::segments_table_icon_cell, segments_table_columns_rect,
+            },
         },
     },
 };
@@ -28,8 +31,8 @@ use livesplit_gui::{
     input::{CursorIcon, ElementState, ModifiersState, MouseButton},
     theme::AppearanceHandle,
     widgets::{
-        Event, Flexible, Insets, Measure, Padding, Row, Slot, SlotHandle, TextInput,
-        TextInputHandle, Update, VerticalAlign, Widget,
+        Event, Flexible, Insets, Measure, Padding, Row, Slot, SlotHandle, TextInputHandle, Update,
+        VerticalAlign, Widget,
     },
 };
 
@@ -54,11 +57,11 @@ impl SegmentsTableRowWidget {
         even: bool,
         selected_segment: SelectedSegmentHandle,
         inputs: TableRowInputs,
-        segment_icon_menu: SegmentIconMenuHandles,
+        segment_icon_menu: SegmentRowControls,
         language: LanguageHandle,
         appearance: AppearanceHandle,
     ) -> (Self, Vec<SlotHandle<SplitsEditorAction>>) {
-        let popups = segment_icon_menu.popups.clone();
+        let controls = segment_icon_menu.controls.clone();
         // Icons now own keyboard focus too. Include the same retained slot in
         // traversal and column identity so Up/Down can leave an icon cell and
         // group-row focus still selects its semantic target.
@@ -80,13 +83,13 @@ impl SegmentsTableRowWidget {
         match inputs {
             TableRowInputs::Segment(row_inputs) => {
                 let name_cell =
-                    segments_table_name_input_cell(row_inputs.name, row.is_indented, &popups);
+                    segments_table_name_input_cell(row_inputs.name, row.is_indented, &controls);
                 let split_time_cell =
-                    segments_table_time_input_cell(row_inputs.split_time, &popups);
+                    segments_table_time_input_cell(row_inputs.split_time, &controls);
                 let segment_time_cell =
-                    segments_table_time_input_cell(row_inputs.segment_time, &popups);
+                    segments_table_time_input_cell(row_inputs.segment_time, &controls);
                 let best_segment_time_cell =
-                    segments_table_time_input_cell(row_inputs.best_segment_time, &popups);
+                    segments_table_time_input_cell(row_inputs.best_segment_time, &controls);
                 cell_handles.extend([
                     name_cell.1,
                     split_time_cell.1,
@@ -100,13 +103,13 @@ impl SegmentsTableRowWidget {
                     .push(best_segment_time_cell.0);
 
                 for handle in row_inputs.comparison_times {
-                    let comparison_cell = segments_table_comparison_input_cell(handle, &popups);
+                    let comparison_cell = segments_table_comparison_input_cell(handle, &controls);
                     cell_handles.push(comparison_cell.1);
                     content = content.push(comparison_cell.0);
                 }
             }
             TableRowInputs::Group(group_name) => {
-                let cell = segments_table_name_input_cell(group_name, false, &popups);
+                let cell = segments_table_name_input_cell(group_name, false, &controls);
                 cell_handles.push(cell.1);
                 content = content.push(cell.0);
             }
@@ -424,9 +427,9 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
 fn segments_table_name_input_cell(
     handle: TextInputHandle<SegmentCellChrome>,
     indented: bool,
-    popups: &livesplit_gui::PopupCommandProducer,
+    controls: &EditorControls,
 ) -> (Flexible<SplitsEditorAction>, SlotHandle<SplitsEditorAction>) {
-    let slot = SlotHandle::new(TextInput::retained(handle, popups));
+    let slot = SlotHandle::new(controls.retained_input(handle));
     (
         Flexible::new(Padding::new(
             Insets {
@@ -444,23 +447,23 @@ fn segments_table_name_input_cell(
 
 fn segments_table_time_input_cell(
     handle: TextInputHandle<SegmentCellChrome>,
-    popups: &livesplit_gui::PopupCommandProducer,
+    controls: &EditorControls,
 ) -> (
     FixedSize<SplitsEditorAction>,
     SlotHandle<SplitsEditorAction>,
 ) {
-    let slot = SlotHandle::new(TextInput::retained(handle, popups));
+    let slot = SlotHandle::new(controls.retained_input(handle));
     (FixedSize::new(Slot::new(slot.clone()), 110.0, 30.0), slot)
 }
 
 fn segments_table_comparison_input_cell(
     handle: TextInputHandle<SegmentCellChrome>,
-    popups: &livesplit_gui::PopupCommandProducer,
+    controls: &EditorControls,
 ) -> (
     FixedSize<SplitsEditorAction>,
     SlotHandle<SplitsEditorAction>,
 ) {
-    let slot = SlotHandle::new(TextInput::retained(handle, popups));
+    let slot = SlotHandle::new(controls.retained_input(handle));
     (
         FixedSize::new(
             Slot::new(slot.clone()),

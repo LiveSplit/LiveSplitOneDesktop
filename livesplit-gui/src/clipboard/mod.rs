@@ -34,20 +34,57 @@ impl RichClipboard {
     }
 }
 
+/// Keep a clone on the UI thread for as long as copied text should be available.
+#[derive(Clone, Default)]
+pub struct TextClipboard {
+    // AppKit fields edit the pasteboard directly and need no arboard connection.
+    #[cfg(not(native_text))]
+    system: Rc<RefCell<System>>,
+}
+
+#[cfg(not(native_text))]
+impl TextClipboard {
+    pub(crate) fn set_text(&self, text: String) -> bool {
+        let mut system = self.system.borrow_mut();
+        let Some(clipboard) = system.connect() else {
+            return false;
+        };
+
+        clipboard
+            .set_text(text)
+            .inspect_err(|error| {
+                diagnostics::report(format_args!("Cannot copy text to clipboard: {error}"))
+            })
+            .is_ok()
+    }
+
+    pub(crate) fn get_text(&self) -> Option<String> {
+        match self.system.borrow_mut().connect()?.get_text() {
+            Ok(text) => Some(text),
+            // Another application may have copied an image or nothing at all.
+            Err(arboard::Error::ContentNotAvailable) => None,
+            Err(error) => {
+                diagnostics::report(format_args!("Cannot read text from clipboard: {error}"));
+                None
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_connected(&self) -> bool {
+        self.system.borrow().native.is_some()
+    }
+}
+
 /// Keep a successful connection alive with its owner. A failed open leaves
 /// the slot empty so the next clipboard operation can try the service again.
 #[derive(Default)]
-pub(crate) struct System {
+struct System {
     native: Option<Clipboard>,
 }
 
 impl System {
-    #[cfg(all(test, not(native_text)))]
-    pub(crate) fn is_connected(&self) -> bool {
-        self.native.is_some()
-    }
-
-    pub(crate) fn connect(&mut self) -> Option<&mut Clipboard> {
+    fn connect(&mut self) -> Option<&mut Clipboard> {
         open_on_demand(&mut self.native, Clipboard::new)
             .inspect_err(|error| {
                 diagnostics::report(format_args!("Cannot initialize clipboard: {error}"))

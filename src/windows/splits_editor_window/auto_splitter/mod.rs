@@ -6,7 +6,10 @@
 mod command;
 use crate::{
     localization::{self, Label, LanguageHandle},
-    windows::splits_editor_window::{action::SplitsEditorAction, layout},
+    windows::{
+        EditorControls,
+        splits_editor_window::{action::SplitsEditorAction, layout},
+    },
 };
 pub use command::AutoSplitterCommand;
 use livesplit_core::{
@@ -126,7 +129,7 @@ pub struct AutoSplitterEditor {
     pub auto_splitter_path_edit_deadline: Option<Instant>,
     pub language: LanguageHandle,
     pub appearance: AppearanceHandle,
-    pub popups: livesplit_gui::PopupCommandProducer,
+    pub controls: EditorControls,
 }
 
 /// A bounded core-editor borrow for auto-splitter operations. No metadata widget

@@ -10,7 +10,7 @@
 //! across edit notifications and popup cleanup.
 
 use crate::{
-    PopupCommandProducer,
+    PopupCommandProducer, TextClipboard,
     graphics::{Point, Rect},
     popup_runtime::PopupSourceId,
     text_input::{
@@ -52,7 +52,7 @@ pub use retained::RetainedTextInput;
 
 // The model does not own its mounted view. A weak link allows an explicit
 // retained mount to reuse its controller during tree replacement, then releases
-// the clipboard, menus and view state normally when the last mount disappears.
+// its controller, menus and view state when the last mount disappears.
 struct Model<T> {
     field: RefCell<TextInputField<T>>,
     view: RefCell<Weak<RefCell<TextInput<T>>>>,
@@ -158,9 +158,35 @@ where
         model: TextInputHandle<T>,
         popups: &PopupCommandProducer,
     ) -> RetainedTextInput<T> {
+        Self::retained_with(model, TextInputController::new, popups)
+    }
+
+    /// Mount a field that shares clipboard ownership with the rest of its
+    /// application. Retained mounts must belong to the same editing session.
+    pub fn retained_with_clipboard(
+        model: TextInputHandle<T>,
+        popups: &PopupCommandProducer,
+        clipboard: &TextClipboard,
+    ) -> RetainedTextInput<T> {
+        Self::retained_with(
+            model,
+            || TextInputController::with_clipboard(clipboard.clone()),
+            popups,
+        )
+    }
+
+    fn retained_with(
+        model: TextInputHandle<T>,
+        controller: impl FnOnce() -> TextInputController,
+        popups: &PopupCommandProducer,
+    ) -> RetainedTextInput<T> {
         let existing = model.0.view.borrow().upgrade();
         let view = existing.unwrap_or_else(|| {
-            let view = Rc::new(RefCell::new(Self::new(model.clone(), popups)));
+            let view = Rc::new(RefCell::new(Self::with_controller(
+                model.clone(),
+                popups,
+                controller(),
+            )));
             *model.0.view.borrow_mut() = Rc::downgrade(&view);
             view
         });
@@ -172,6 +198,19 @@ where
     /// suggestions cannot select an unrelated runtime from ambient state.
     pub fn new(model: TextInputHandle<T>, popups: &PopupCommandProducer) -> Self {
         Self::with_controller(model, popups, TextInputController::new())
+    }
+
+    /// Create a field using the clipboard retained by its caller.
+    pub fn with_clipboard(
+        model: TextInputHandle<T>,
+        popups: &PopupCommandProducer,
+        clipboard: &TextClipboard,
+    ) -> Self {
+        Self::with_controller(
+            model,
+            popups,
+            TextInputController::with_clipboard(clipboard.clone()),
+        )
     }
 
     // Keep controller ownership explicit so windowless editing tests can omit

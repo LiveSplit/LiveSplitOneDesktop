@@ -11,13 +11,16 @@ mod font;
 
 use crate::{
     localization::{color_picker_labels, text_input_action_labels},
-    windows::settings_table::{
-        Align, Appearance, ColorPicker, ColorPickerHandle, Dropdown, DropdownHandle,
-        DropdownSelectionVisibility, DropdownSettingKind, Field, FieldHint, Flexible,
-        HorizontalAlign, HotkeyDisplayResolver, Label, Lang, Row, SettingBinding,
-        SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext, TextBlock,
-        TextBlockStyle, TextSettingKind, Toggle, ToggleHandle, Tooltip, TooltipLabel, Value,
-        VerticalAlign, Widget, tr,
+    windows::{
+        EditorControls,
+        settings_table::{
+            Align, Appearance, ColorPicker, ColorPickerHandle, Dropdown, DropdownHandle,
+            DropdownSelectionVisibility, DropdownSettingKind, Field, FieldHint, Flexible,
+            HorizontalAlign, HotkeyDisplayResolver, Label, Lang, Row, SettingBinding,
+            SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext, TextBlock,
+            TextBlockStyle, TextSettingKind, Toggle, ToggleHandle, Tooltip, TooltipLabel, Value,
+            VerticalAlign, Widget, tr,
+        },
     },
 };
 use basic::{
@@ -42,7 +45,7 @@ pub struct SettingRowWidgets<Message> {
 /// live button readers, fonts and dynamic run options remain separate inputs.
 #[derive(Clone, Copy)]
 struct SettingRow<'a> {
-    popups: &'a livesplit_gui::PopupCommandProducer,
+    controls: &'a EditorControls,
     index: usize,
     label: &'a str,
     tooltip: &'a str,
@@ -62,7 +65,7 @@ pub fn build_setting_row<Message: Clone + 'static>(
     let apply_message = messages.apply.clone();
 
     let row = SettingRow {
-        popups: context.popups,
+        controls: context.controls,
         index,
         lang,
         label: field.text.as_ref(),
@@ -191,7 +194,7 @@ fn dropdown_only_variant<Message: 'static>(
             kind.clone(),
             tr(Label::SelectOption, lang),
             row.appearance.dropdown_style(),
-            row.popups,
+            &row.controls.popups,
         ))
         .grow(1.0),
         kind,
@@ -215,7 +218,7 @@ fn dropdown_trailing_variant<Message: 'static>(
                     kind.clone(),
                     tr(Label::SelectOption, lang),
                     row.appearance.dropdown_style(),
-                    row.popups,
+                    &row.controls.popups,
                 ))
                 .grow(1.0),
             )
@@ -227,7 +230,7 @@ fn dropdown_trailing_variant<Message: 'static>(
 
 impl SettingRow<'_> {
     fn text_input<T: TextInputChrome>(self, handle: TextInputHandle<T>) -> TextInput<T> {
-        TextInput::new(handle, self.popups).with_action_tooltips(
+        self.controls.input(handle).with_action_tooltips(
             text_input_action_labels(self.lang),
             self.appearance.tooltip_style(),
         )
@@ -241,8 +244,9 @@ impl SettingRow<'_> {
             label,
             Rc::new(color_picker_labels(self.lang)),
             self.appearance.color_picker_style(),
-            self.popups,
+            &self.controls.popups,
         )
+        .with_text_clipboard(self.controls.clipboard.clone())
     }
 
     fn widgets<Message: 'static>(
@@ -254,7 +258,7 @@ impl SettingRow<'_> {
                 self.label.to_owned(),
                 self.tooltip.to_owned(),
                 self.appearance,
-                self.popups,
+                &self.controls.popups,
             )),
             value: Box::new(value),
         }

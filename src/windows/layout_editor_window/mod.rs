@@ -9,7 +9,10 @@
 use crate::{
     localization::{Label, LanguageHandle, resolve},
     shared_layout::SharedLayout,
-    windows::settings_table::{ImageSelectButtonHandle, SettingBinding},
+    windows::{
+        EditorControls,
+        settings_table::{ImageSelectButtonHandle, SettingBinding},
+    },
 };
 use livesplit_core::{
     SharedTimer, layout::editor::State as LayoutEditorState, settings::ImageCache,
@@ -52,7 +55,7 @@ impl SettingsSyncResult {
 }
 
 pub struct LayoutEditorWindow {
-    popups: livesplit_gui::PopupCommandProducer,
+    controls: EditorControls,
     root: Column<LayoutEditorAction>,
     shared_layout: SharedLayout,
     timer: SharedTimer,
@@ -111,7 +114,7 @@ impl LayoutEditorWindow {
         fonts: Option<FontContext>,
         language: LanguageHandle,
         appearance: AppearanceHandle,
-        popups: &livesplit_gui::PopupCommandProducer,
+        controls: &EditorControls,
     ) -> Self {
         shared_layout.open_editor();
         let action_buttons = ActionRailHandles::new();
@@ -138,11 +141,11 @@ impl LayoutEditorWindow {
             settings_panel.clone(),
             language.clone(),
             appearance.clone(),
-            popups,
+            &controls.popups,
         );
 
         let mut window = Self {
-            popups: popups.clone(),
+            controls: controls.clone(),
             root,
             shared_layout,
             // Comparison-backed component settings depend on the run that the

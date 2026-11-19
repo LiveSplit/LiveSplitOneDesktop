@@ -8,7 +8,7 @@ use crate::{
     localization::{Label, LanguageHandle, resolve},
     window_commands::TextPromptCommand,
     windows::{
-        TextPromptDialogConfig, TextPromptSubmit,
+        EditorControls, TextPromptDialogConfig, TextPromptSubmit,
         dialog_buttons::confirmation_row,
         dialog_shell::{
             ActivationPolicy, DialogContent, DialogGeometry, DialogInteraction, DialogWindow,
@@ -23,7 +23,7 @@ use livesplit_gui::{
     theme::{Appearance, AppearanceHandle, FONT_SIZE_TEXT_BOX},
     widgets::{
         Align, Button, ButtonData, Column, DialogScaffold, Flexible, HorizontalAlign, Spacer,
-        TextBlock, TextInput, TextInputChrome, TextInputHandle, Update, VerticalAlign,
+        TextBlock, TextInputChrome, TextInputHandle, Update, VerticalAlign,
     },
 };
 use std::borrow::Cow;
@@ -37,7 +37,7 @@ pub struct TextPromptContent {
     description: String,
     confirm_label: String,
     language: LanguageHandle,
-    popups: livesplit_gui::PopupCommandProducer,
+    controls: EditorControls,
 }
 
 // Logical client bounds give the prompt's input and footer their intended size.
@@ -53,7 +53,7 @@ impl TextPromptDialogWindow {
         config: TextPromptDialogConfig,
         language: LanguageHandle,
         appearance: AppearanceHandle,
-        popups: &livesplit_gui::PopupCommandProducer,
+        controls: &EditorControls,
     ) -> Self {
         let input = TextInputHandle::new(
             TextPromptFieldChrome {
@@ -81,7 +81,7 @@ impl TextPromptDialogWindow {
                 description: config.description,
                 confirm_label: config.confirm_label,
                 language,
-                popups: popups.clone(),
+                controls: controls.clone(),
             },
             appearance,
         )
@@ -109,7 +109,7 @@ impl DialogContent for TextPromptContent {
             self.input.clone(),
             self.language.clone(),
             appearance,
-            &self.popups,
+            &self.controls,
         )
     }
 
@@ -201,13 +201,13 @@ fn text_prompt_dialog_root(
     input: TextInputHandle<TextPromptFieldChrome>,
     language: LanguageHandle,
     appearance: Appearance,
-    popups: &livesplit_gui::PopupCommandProducer,
+    controls: &EditorControls,
 ) -> DialogScaffold<TextPromptDialogAction> {
     DialogScaffold::new(
         Column::new()
             .spacing(12.0)
             .push(TextBlock::new(description, appearance.muted_text_style()))
-            .push(TextInput::retained(input, popups))
+            .push(controls.retained_input(input))
             .push(Flexible::new(Spacer::new(0.0)).grow(1.0).min_height(0.0)),
         Align::new(confirmation_row(
             Button::with_style(
@@ -239,10 +239,7 @@ mod tests {
 
     use livesplit_core::Lang;
 
-    use livesplit_gui::{
-        PopupCommandQueue,
-        theme::{CaretWidth, LiveAppearance},
-    };
+    use livesplit_gui::theme::{CaretWidth, LiveAppearance};
 
     #[test]
     fn only_the_goal_time_prompt_holds_a_number() {
@@ -270,7 +267,7 @@ mod tests {
                 },
                 LiveLanguage::new(Lang::English).reader(),
                 LiveAppearance::new(Appearance::Dark).reader(),
-                &PopupCommandQueue::new().producer(),
+                &EditorControls::for_tests(),
             );
 
             prompt.content().input.with_field_mut(|field| {
@@ -298,7 +295,7 @@ mod tests {
             },
             language.reader(),
             appearance.reader(),
-            &PopupCommandQueue::new().producer(),
+            &EditorControls::for_tests(),
         );
 
         prompt.content().input.with_field_mut(|field| {

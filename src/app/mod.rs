@@ -16,9 +16,9 @@ use crate::{
         MainWindowCommandBlocker, MainWindowCommandSink, PendingMainWindowCommandQueue,
     },
     windows::{
-        AboutWindow, AutoSplitterWindow, FIRST_DIALOG_WINDOW_KEY_RAW, LayoutEditorWindow,
-        MAIN_WINDOW_KEY, MainWindow, MainWindowLanguageInputs, MessageDialogKind, SettingsWindow,
-        SplitsEditorWindow,
+        AboutWindow, AutoSplitterWindow, EditorControls, FIRST_DIALOG_WINDOW_KEY_RAW,
+        LayoutEditorWindow, MAIN_WINDOW_KEY, MainWindow, MainWindowLanguageInputs,
+        MessageDialogKind, SettingsWindow, SplitsEditorWindow,
     },
 };
 use livesplit_core::{HotkeySystem, Lang, Timer, hotkey::Result as HotkeyResult};
@@ -155,7 +155,7 @@ struct LiveSplitOne {
     // Unavailable during application construction; the runtime supplies its
     // validated font context before window callbacks. Clones stay on the UI thread.
     fonts: Option<livesplit_gui::FontContext>,
-    popups: livesplit_gui::PopupCommandProducer,
+    controls: EditorControls,
 }
 
 impl LiveSplitOne {
@@ -214,7 +214,7 @@ impl LiveSplitOne {
             global_redraw_requested: false,
             next_dialog_key: FIRST_DIALOG_WINDOW_KEY_RAW,
             fonts: None,
-            popups,
+            controls: EditorControls::new(popups),
         };
 
         if let Some(path) = bootstrap.config_recovery_path {

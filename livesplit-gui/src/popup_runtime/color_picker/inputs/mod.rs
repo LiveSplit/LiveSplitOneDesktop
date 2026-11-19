@@ -9,7 +9,7 @@
 //! current mode; drawing reuses layout storage without copying validity or bounds.
 
 use crate::{
-    EditingContext, FontContext, ImeCursorArea,
+    EditingContext, FontContext, ImeCursorArea, TextClipboard,
     color_model::ColorValue,
     graphics::{Canvas, Color, Point, Size},
     input::ModifiersState,
@@ -62,8 +62,8 @@ fn bodies_for(fields: &ColorInputFields) -> Vec<NativeBody> {
 }
 
 impl ColorPickerInputs {
-    pub(crate) fn new(mode: ColorPickerMode, color: ColorValue) -> Self {
-        Self::with_controller(mode, color, TextInputController::new())
+    pub(crate) fn new(mode: ColorPickerMode, color: ColorValue, clipboard: TextClipboard) -> Self {
+        Self::with_controller(mode, color, TextInputController::with_clipboard(clipboard))
     }
 
     #[cfg(all(test, not(native_text)))]

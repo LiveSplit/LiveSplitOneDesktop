@@ -34,6 +34,7 @@ fn picker() -> (ColorPickerPopup, PopupCommandQueue) {
     // Exact byte channels keep focus-time formatting out of dismissal checks.
     let picker = ColorPickerPopup::new(
         ColorPickerPopupRequest {
+            clipboard: Default::default(),
             color: ColorValue::new(0.2, 0.4, 0.6, 1.0),
             logical_width: f64::from(style.popup_width),
             style,
@@ -241,6 +242,7 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
 
     let mut picker = ColorPickerPopup::new(
         ColorPickerPopupRequest {
+            clipboard: Default::default(),
             color: original,
             style,
             labels: Rc::new(ColorPickerLabels::for_tests()),
@@ -411,6 +413,7 @@ fn context_menu_publication_uses_the_picker_queue_and_preserves_selection_only_o
 
     let mut picker = ColorPickerPopup::new(
         ColorPickerPopupRequest {
+            clipboard: Default::default(),
             color: ColorValue::new(0.25, 0.5, 0.75, 1.0),
             style: Appearance::Dark.color_picker_style(),
             labels: Rc::new(ColorPickerLabels::for_tests()),

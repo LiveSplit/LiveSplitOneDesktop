@@ -7,7 +7,7 @@
 //! re-exports here; shared checkerboard painting belongs to drawing primitives.
 
 use crate::{
-    AccessibilityBuilder, FontContext, PopupCommandProducer, PopupValue, Window,
+    AccessibilityBuilder, FontContext, PopupCommandProducer, PopupValue, TextClipboard, Window,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     diagnostics,
     drawing::{draw_checkerboard, draw_round_rect_stroke},
@@ -109,6 +109,7 @@ impl ColorPickerLabels {
 
 #[derive(Clone)]
 pub(crate) struct ColorPickerPopupRequest {
+    pub clipboard: TextClipboard,
     pub color: ColorValue,
     pub style: ColorPickerStyle,
     /// Shared with the widget, which opens a request with them every time.
@@ -131,6 +132,7 @@ pub struct ColorPicker {
     accessible_label: String,
     labels: Rc<ColorPickerLabels>,
     popups: PopupCommandProducer,
+    clipboard: Option<TextClipboard>,
 }
 
 impl ColorPicker {
@@ -160,9 +162,16 @@ impl ColorPicker {
             focused: false,
             focus_visible: false,
             popups: popups.clone(),
+            clipboard: None,
             accessible_label: accessible_label.into(),
             labels,
         }
+    }
+
+    /// Keep text copied from a channel field available after the popup closes.
+    pub fn with_text_clipboard(mut self, clipboard: TextClipboard) -> Self {
+        self.clipboard = Some(clipboard);
+        self
     }
 
     pub fn with_style(mut self, style: ColorPickerStyle) -> Self {
@@ -175,7 +184,7 @@ impl ColorPicker {
         self
     }
 
-    fn popup_request(&self, window: &Window) -> Option<ColorPickerPopupRequest> {
+    fn popup_request(&mut self, window: &Window) -> Option<ColorPickerPopupRequest> {
         let layout = self.layout.as_ref()?;
         let inner_position = window.surface_screen_position();
         let scale_factor = window.scale_factor();
@@ -186,6 +195,7 @@ impl ColorPicker {
         );
 
         Some(ColorPickerPopupRequest {
+            clipboard: self.clipboard.get_or_insert_default().clone(),
             color: self.handle.get(),
             style: self.style.clone(),
             labels: self.labels.clone(),

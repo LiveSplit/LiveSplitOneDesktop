@@ -32,7 +32,7 @@ fn speedrun_com_choice_is_local_until_confirmation() {
 use crate::{
     localization::{self, Label},
     the_run::TheRunSettings,
-    windows::settings_window::*,
+    windows::{EditorControls, settings_window::*},
 };
 use livesplit_core::settings::ImageId;
 use livesplit_gui::{
@@ -71,7 +71,7 @@ fn resolved_preview_language_reaches_settings_labels_and_apply_selection() {
             false,
             true,
             None,
-            &PopupCommandQueue::new().producer(),
+            &EditorControls::for_tests(),
         )
         .with_the_run_settings(TheRunSettings {
             upload_key: "test-upload-key".to_owned(),
@@ -139,7 +139,7 @@ fn automatic_and_explicit_matching_language_keep_distinct_apply_and_cancel_state
         false,
         true,
         None,
-        &PopupCommandQueue::new().producer(),
+        &EditorControls::for_tests(),
     );
 
     let resolved = window.effective_language();
@@ -189,7 +189,7 @@ fn window(accelerated: bool) -> SettingsWindow {
         false,
         accelerated,
         None,
-        &PopupCommandQueue::new().producer(),
+        &EditorControls::for_tests(),
     )
 }
 
@@ -508,7 +508,7 @@ fn image_requests_from_rows_not_shown_are_ignored_and_applying_publishes_preview
             false,
             true,
             None,
-            &queue.producer(),
+            &EditorControls::new(queue.producer()),
         );
 
         window

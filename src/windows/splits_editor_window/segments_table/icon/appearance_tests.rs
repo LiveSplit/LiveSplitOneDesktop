@@ -6,18 +6,21 @@
 
 use crate::{
     localization::LiveLanguage,
-    windows::splits_editor_window::{
-        segments::EditorRowTarget,
-        segments_table::{
-            SegmentIconMenuHandles,
-            appearance_tests::{draw, layout, pixel},
-            icon::SegmentIconCellWidget,
+    windows::{
+        EditorControls,
+        splits_editor_window::{
+            segments::EditorRowTarget,
+            segments_table::{
+                SegmentRowControls,
+                appearance_tests::{draw, layout, pixel},
+                icon::SegmentIconCellWidget,
+            },
         },
     },
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
-    FontContext, FrameRequest, PopupCommandQueue, PopupSourceId,
+    FontContext, FrameRequest, PopupSourceId,
     graphics::{Color, Rect, surfaces, text::FontMgr},
     input::CursorIcon,
     theme::{Appearance, LiveAppearance},
@@ -42,8 +45,8 @@ fn icon_cells_keep_empty_explicit_and_inherited_geometry_alpha_and_targets_acros
                     EditorRowTarget::Group(1),
                     has_icon.then(|| image.clone()),
                     explicit,
-                    SegmentIconMenuHandles {
-                        popups: PopupCommandQueue::new().producer(),
+                    SegmentRowControls {
+                        controls: EditorControls::for_tests(),
                         menu: PopupMenuHandle::new(Vec::new()),
                         source: PopupSourceId::new(),
                         row: target.clone(),
