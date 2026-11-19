@@ -1463,10 +1463,9 @@ hotkeys:
 
     #[track_caller]
     fn save_named_run(config: &mut Config, timer: &SharedTimer, path: PathBuf) {
-        document::AttemptTimes::Include
-            .save(timer, path, |path, source| {
-                config.record_splits_save(path, source)
-            })
+        document::SplitsSnapshot::capture(timer, |_| Some(document::AttemptTimes::Include))
+            .unwrap()
+            .save(path, |path, source| config.record_splits_save(path, source))
             .unwrap();
     }
 

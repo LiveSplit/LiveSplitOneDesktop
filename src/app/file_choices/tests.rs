@@ -12,9 +12,9 @@ use crate::{
         file_choices::{FileChoiceInProgress, FileFollowUp, FilePurpose},
         test_support::{dirty_splits, question, respond},
     },
-    document::{AttemptTimes, Kind},
+    document::{AttemptTimes, Kind, SplitsSnapshot},
     localization::{Label, SUPPORTED_LANGUAGES, resolve},
-    run_workflow::{WorkflowAnswer, WorkflowSave, WorkflowStep},
+    run_workflow::{SaveTarget, SplitsSave, WorkflowAnswer, WorkflowSave, WorkflowStep},
     timer_command_sink::ResetRequestCompletion,
     window_commands::{MainWindowWorkflow, MainWindowWorkflowResponse, WorkflowCompletion},
     windows::{
@@ -49,6 +49,13 @@ fn quit_save(app: &LiveSplitOne) -> WorkflowSave {
         panic!("answering yes saves the splits");
     };
     save
+}
+
+fn file_to_save(save: &WorkflowSave) -> MainWindowFile {
+    match save.target() {
+        SaveTarget::Splits(policy) => MainWindowFile::SaveSplits(policy),
+        SaveTarget::Layout => MainWindowFile::SaveLayout,
+    }
 }
 
 /// Leave a chooser open for `owner` that never answers.
@@ -151,7 +158,7 @@ fn a_chosen_save_path_resumes_the_waiting_workflow() {
     app.finish_file_choice(
         MAIN_WINDOW_KEY,
         FilePurpose::Main(
-            MainWindowFile::SaveSplits(AttemptTimes::Include),
+            file_to_save(&save),
             FileFollowUp::Workflow {
                 save,
                 completion: WorkflowCompletion::Quit(completion),
@@ -195,7 +202,15 @@ fn layout_save_as_during_quit_offers_to_save_the_new_run_link() {
 
         // The runner declined the new PB, saved the splits, then agreed to
         // save the modified layout. Resume the real chooser with its new name.
-        assert!(window.save_splits(AttemptTimes::Discard).saved().is_some());
+        assert!(
+            window
+                .save_splits(SplitsSave::Confirmed(
+                    AttemptTimes::Discard,
+                    window.main_window_dialog_state().attempt
+                ))
+                .saved()
+                .is_some()
+        );
         let state = window.main_window_dialog_state();
         let WorkflowStep::CheckSplits(confirmed) =
             MainWindowWorkflow::Exit.begin(Some(false), state)
@@ -292,8 +307,9 @@ fn a_finish_during_save_before_quit_gets_its_own_update_times_question() {
 
     // Complete the attempt during the preferences part of the real save. The
     // user had agreed to write an unfinished attempt, before the PB existed.
-    let saved = AttemptTimes::Include
-        .save(&timer, dir.path().join("attempt.lss"), |path, source| {
+    let saved = SplitsSnapshot::capture(&timer, |_| Some(AttemptTimes::Include))
+        .unwrap()
+        .save(dir.path().join("attempt.lss"), |path, source| {
             timer.try_write().unwrap().split().unwrap();
             app.config
                 .update(|config| config.record_splits_save(path, source));
@@ -315,6 +331,49 @@ fn a_finish_during_save_before_quit_gets_its_own_update_times_question() {
     assert_eq!(pending.decision(), Some(QuitDecision::Cancelled));
     assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Ended);
     assert!(timer.read().unwrap().run().has_been_modified());
+}
+
+#[test]
+fn a_finish_before_selecting_a_splits_destination_leaves_the_file_alone() {
+    use livesplit_core::event::CommandSink;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("existing.lss");
+    let original = b"previous contents";
+    fs::write(&path, original).unwrap();
+    let lang = Lang::Dutch;
+    let mut app = application(lang);
+    let window = app.main_window.as_ref().unwrap();
+    let auto_splitter = window.auto_splitter_command_sink();
+    let timer = window.shared_timer();
+    drop(auto_splitter.start());
+    let save = quit_save(&app);
+    let (pending, completion) = defer_quit();
+
+    // The runner agreed to save an unfinished attempt. The new PB must be
+    // confirmed even if a native chooser already approved overwriting a file.
+    drop(auto_splitter.split());
+    app.finish_file_choice(
+        MAIN_WINDOW_KEY,
+        FilePurpose::Main(
+            file_to_save(&save),
+            FileFollowUp::Workflow {
+                save,
+                completion: WorkflowCompletion::Quit(completion),
+            },
+        ),
+        FileChoice::Selected(path.clone()),
+    );
+    assert_eq!(fs::read(path).unwrap(), original);
+    assert_eq!(pending.decision(), None);
+    let times = question(&app);
+    assert_eq!(
+        app.dialogs.get_mut(&times).unwrap().definition(None).title,
+        resolve(Label::UpdateTimesQuestionTitle, lang)
+    );
+    respond(&mut app, &FontContext::new(FontMgr::new()), Label::Cancel);
+    assert_eq!(pending.decision(), Some(QuitDecision::Cancelled));
+    assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Ended);
 }
 
 #[test]
@@ -371,11 +430,7 @@ fn chooser_resumed_saves_refresh_prepared_splits_and_layouts() {
         app.finish_file_choice(
             MAIN_WINDOW_KEY,
             FilePurpose::Main(
-                if kind == Kind::Splits {
-                    MainWindowFile::SaveSplits(AttemptTimes::Include)
-                } else {
-                    MainWindowFile::SaveLayout
-                },
+                file_to_save(&save),
                 FileFollowUp::Workflow {
                     save,
                     completion: WorkflowCompletion::OpenDocument(request.clone()),
@@ -439,7 +494,7 @@ fn a_cancelled_or_failed_save_chooser_stops_the_waiting_workflow() {
         app.finish_file_choice(
             MAIN_WINDOW_KEY,
             FilePurpose::Main(
-                MainWindowFile::SaveSplits(AttemptTimes::Include),
+                file_to_save(&save),
                 FileFollowUp::Workflow {
                     save,
                     completion: WorkflowCompletion::Quit(completion),
@@ -570,7 +625,7 @@ fn save_choosers_label_their_format_picker_in_the_users_language() {
         let window = app.main_window.as_ref().unwrap();
 
         for file in [
-            MainWindowFile::SaveSplits(AttemptTimes::Include),
+            MainWindowFile::SaveSplits(SplitsSave::Current),
             MainWindowFile::SaveLayout,
         ] {
             assert_eq!(

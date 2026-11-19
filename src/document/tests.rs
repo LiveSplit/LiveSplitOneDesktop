@@ -6,6 +6,11 @@ use livesplit_core::{Segment, TimeSpan, run::saver::livesplit};
 use std::thread;
 
 #[track_caller]
+fn snapshot(timer: &SharedTimer) -> SplitsSnapshot<'_> {
+    SplitsSnapshot::capture(timer, |_| Some(AttemptTimes::Include)).unwrap()
+}
+
+#[track_caller]
 fn write_run(path: &Path, run: &Run) {
     let mut bytes = String::new();
     livesplit::save_run(run, &mut bytes).unwrap();
@@ -21,8 +26,8 @@ fn a_split_during_persistence_stays_unsaved_until_the_next_write() {
         .into_shared();
     timer.write().unwrap().start().unwrap();
 
-    let first = AttemptTimes::Include
-        .persist_snapshot(&timer, |_, bytes| {
+    let first = snapshot(&timer)
+        .persist_snapshot(|_, bytes| {
             // The writer has received its bytes but cannot finish until the command
             // returns. try_write makes a regression fail without hanging the suite.
             thread::scope(|scope| {
@@ -47,8 +52,8 @@ fn a_split_during_persistence_stays_unsaved_until_the_next_write() {
             .is_none()
     );
 
-    let second = AttemptTimes::Include
-        .persist_snapshot(&timer, |_, bytes| Saved::write(Kind::Splits, &path, bytes))
+    let second = snapshot(&timer)
+        .persist_snapshot(|_, bytes| Saved::write(Kind::Splits, &path, bytes))
         .unwrap();
     assert!(!second.has_newer_splits());
     assert!(!timer.read().unwrap().run().has_been_modified());
@@ -66,8 +71,8 @@ fn skipping_a_split_during_a_write_is_detected_even_if_the_run_data_matches() {
     run.push_segment(Segment::new("fixture.finish"));
     let timer = Timer::new(run).unwrap().into_shared();
     timer.write().unwrap().start().unwrap();
-    let saved = AttemptTimes::Include
-        .persist_snapshot(&timer, |source, bytes| {
+    let saved = snapshot(&timer)
+        .persist_snapshot(|source, bytes| {
             let mut live = timer.try_write().unwrap();
             live.skip_split().unwrap();
             assert_eq!(source.run(), live.run());
@@ -89,7 +94,7 @@ fn a_paused_attempt_can_be_saved_without_waiting_for_the_clock_to_stop() {
     timer.write().unwrap().start().unwrap();
     timer.write().unwrap().pause().unwrap();
 
-    let saved = AttemptTimes::Include.save(&timer, path, |_, _| {}).unwrap();
+    let saved = snapshot(&timer).save(path, |_, _| {}).unwrap();
     assert!(!saved.has_newer_splits());
     assert!(!timer.read().unwrap().run().has_been_modified());
 }
@@ -107,8 +112,8 @@ fn only_persistent_variable_updates_during_a_save_require_another_write() {
     timer.write().unwrap().start().unwrap();
 
     for (name, changed) in [("temporary", false), ("permanent", true)] {
-        let saved = AttemptTimes::Include
-            .persist_snapshot(&timer, |_, bytes| {
+        let saved = snapshot(&timer)
+            .persist_snapshot(|_, bytes| {
                 let mut live = timer.try_write().unwrap();
                 live.set_game_time(TimeSpan::from_seconds(2.0)).unwrap();
                 live.set_custom_variable(name, "new");

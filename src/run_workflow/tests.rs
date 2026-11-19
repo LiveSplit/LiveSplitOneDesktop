@@ -33,8 +33,13 @@ fn save(step: WorkflowStep, target: SaveTarget) -> WorkflowSave {
     save
 }
 
+fn confirmed_splits(times: AttemptTimes) -> SaveTarget {
+    SaveTarget::Splits(SplitsSave::Confirmed(times, AttemptRevision::default()))
+}
+
 fn dirty() -> MainWindowDialogState {
     MainWindowDialogState {
+        attempt: Default::default(),
         current_attempt_has_new_best_times: true,
         splits_modified: true,
         layout_modified: true,
@@ -108,7 +113,7 @@ fn exit_saves_both_files_before_reset_and_retains_the_update_times_choice() {
         };
         let save_splits = save(
             splits.answer(WorkflowAnswer::Yes),
-            SaveTarget::Splits(expected_times),
+            confirmed_splits(expected_times),
         );
         assert!(save_splits.requested());
         let after_splits = save_splits.complete(true).unwrap();
@@ -136,13 +141,13 @@ fn either_failed_or_cancelled_save_stops_before_reset_and_final_action() {
 
     let save_splits = save(
         splits.clone().answer(WorkflowAnswer::Yes),
-        SaveTarget::Splits(AttemptTimes::Discard),
+        confirmed_splits(AttemptTimes::Discard),
     );
 
     assert!(save_splits.complete(false).is_none());
     let next = save(
         splits.answer(WorkflowAnswer::No),
-        SaveTarget::Splits(AttemptTimes::Discard),
+        confirmed_splits(AttemptTimes::Discard),
     )
     .complete(true)
     .unwrap();
@@ -169,7 +174,7 @@ fn cancellation_completes_only_the_update_times_question() {
     ));
     let next = save(
         splits.answer(WorkflowAnswer::No),
-        SaveTarget::Splits(AttemptTimes::Include),
+        confirmed_splits(AttemptTimes::Include),
     )
     .complete(true)
     .unwrap();
@@ -185,7 +190,7 @@ fn no_skips_writing_but_still_advances_both_save_stages() {
     let splits = question(MainWindowWorkflow::Exit.begin(Some(false), state), state);
     let skipped = save(
         splits.answer(WorkflowAnswer::No),
-        SaveTarget::Splits(AttemptTimes::Discard),
+        confirmed_splits(AttemptTimes::Discard),
     );
     assert!(!skipped.requested());
     // No save result is required when the user declined writing the file.
@@ -222,7 +227,7 @@ fn inspections_observe_changes_during_the_previous_question_or_save() {
 
     let next = save(
         splits.answer(WorkflowAnswer::Yes),
-        SaveTarget::Splits(AttemptTimes::Include),
+        confirmed_splits(AttemptTimes::Include),
     )
     .complete(true)
     .unwrap();
@@ -253,7 +258,7 @@ fn each_action_checks_only_the_files_it_replaces_and_resets_only_when_required()
             step = inspect(
                 save(
                     WorkflowQuestion::SaveSplits(prepared).answer(WorkflowAnswer::No),
-                    SaveTarget::Splits(AttemptTimes::Discard),
+                    confirmed_splits(AttemptTimes::Discard),
                 )
                 .complete(true)
                 .unwrap(),

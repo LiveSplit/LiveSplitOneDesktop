@@ -4,7 +4,7 @@
 //! event before optional saving, and comparison/timing preferences keep their order.
 
 use crate::{
-    document::AttemptTimes,
+    run_workflow::{SplitsSave, WorkflowReset},
     windows::{
         MainWindowAction, MainWindowDialogState,
         main_window::{FileStep, MainWindow},
@@ -93,6 +93,7 @@ impl MainWindow {
             .read()
             .expect("timer lock should not be poisoned");
         MainWindowDialogState {
+            attempt: self.command_sink.attempt_revision(&timer),
             current_attempt_has_new_best_times: timer.current_attempt_has_new_best_times(),
             splits_modified: timer.run().has_been_modified(),
             layout_modified: self.shared_layout.is_modified(),
@@ -137,35 +138,27 @@ impl MainWindow {
         FileStep::Finished(result)
     }
 
+    /// Return no outcome if the runner's decision was overtaken. A core error
+    /// is an attempted reset and still belongs to the original reset requester.
     pub fn perform_reset_action(
         &mut self,
-        update_times: bool,
+        reset: &WorkflowReset,
         save_splits: bool,
-    ) -> (event::Result, FileStep) {
-        let mut timer = self
-            .timer
-            .write()
-            .expect("timer lock should not be poisoned");
-        let result = timer.reset(update_times);
+    ) -> Option<(event::Result, FileStep)> {
+        let result = self
+            .command_sink
+            .reset_if_current(reset.expected_attempt(), reset.update_times())?;
 
-        if let Ok(event) = result {
-            // Reset bypasses the command sink while the app resolves prompts.
-            // Capture it here only after a successful reset, before saving or
-            // opening another run can change the timer used for the upload.
-            self.command_sink.the_run().handle_event(event, &timer);
-        }
-
-        drop(timer);
         // The web app's save-on-reset persists after the reset event has been
         // applied, so the native port does the same here. Saving the splits is
         // secondary to the actual timer mutation, so the timer event reported
         // back to queued callers reflects the real reset result.
         let saved = if save_splits {
-            self.save_splits(AttemptTimes::Include)
+            self.save_splits(SplitsSave::Current)
         } else {
             FileStep::Finished(Ok(false.into()))
         };
-        (result, saved)
+        Some((result, saved))
     }
 
     pub fn replace_run(&mut self, run: Run) -> Result<(), String> {

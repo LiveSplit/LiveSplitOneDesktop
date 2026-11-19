@@ -210,18 +210,36 @@ pub enum AttemptTimes {
     Discard,
 }
 
-impl AttemptTimes {
+/// The authorized attempt and the live timer that must acknowledge this write.
+/// A stale timing choice must be rejected before creating or replacing a file.
+pub struct SplitsSnapshot<'a> {
+    live: &'a SharedTimer,
+    source: Timer,
+    times: AttemptTimes,
+}
+
+impl<'a> SplitsSnapshot<'a> {
+    /// Select the timing policy and copy the timer under one read lock. A
+    /// rejected decision costs no run clone and has no persistence effects.
+    /// The selector must use the supplied timer view without reacquiring its lock.
+    pub fn capture(
+        live: &'a SharedTimer,
+        choose: impl FnOnce(&Timer) -> Option<AttemptTimes>,
+    ) -> Option<Self> {
+        let timer = live.read().expect("timer lock should not be poisoned");
+        Some(Self {
+            live,
+            times: choose(&timer)?,
+            source: timer.clone(),
+        })
+    }
+
     /// Write a single snapshot and file its history before acknowledging the
     /// save. The UI thread owns document replacement and serializes saves.
     /// Hotkeys and auto splitters can still mutate the shared timer throughout
     /// serialization, file replacement and preference persistence.
-    pub fn save(
-        self,
-        timer: &SharedTimer,
-        path: PathBuf,
-        record: impl FnOnce(PathBuf, &Timer),
-    ) -> Result<Saved> {
-        self.persist_snapshot(timer, |source, bytes| {
+    pub fn save(self, path: PathBuf, record: impl FnOnce(PathBuf, &Timer)) -> Result<Saved> {
+        self.persist_snapshot(|source, bytes| {
             let saved = Saved::write(Kind::Splits, &path, bytes)?;
             record(path, source);
             Ok(saved)
@@ -230,16 +248,16 @@ impl AttemptTimes {
 
     fn persist_snapshot(
         self,
-        timer: &SharedTimer,
         persist: impl FnOnce(&Timer, Vec<u8>) -> Result<Saved>,
     ) -> Result<Saved> {
-        let mut source = timer
-            .read()
-            .expect("timer lock should not be poisoned")
-            .clone();
+        let Self {
+            live,
+            mut source,
+            times,
+        } = self;
         let mut xml = String::new();
         let discard_active =
-            self == Self::Discard && source.current_phase() != TimerPhase::NotRunning;
+            times == AttemptTimes::Discard && source.current_phase() != TimerPhase::NotRunning;
         if discard_active {
             livesplit::save_run(&source.clone().into_run(false), &mut xml)?;
         } else {
@@ -247,7 +265,7 @@ impl AttemptTimes {
         }
 
         let mut saved = persist(&source, xml.into_bytes())?;
-        let mut live = timer.write().expect("timer lock should not be poisoned");
+        let mut live = live.write().expect("timer lock should not be poisoned");
 
         saved.newer_splits = !same_splits(&mut source, &live);
 
@@ -262,8 +280,8 @@ impl AttemptTimes {
 }
 
 /// Compare save inputs under the same lock that acknowledges them. Only
-/// explicit saves pay for the snapshot and comparison. Normal timer commands
-/// and drawing require no revision counter or additional synchronization.
+/// explicit saves pay for the snapshot and comparison. Check the document
+/// itself here because metadata can change without advancing the attempt.
 fn same_splits(source: &mut Timer, live: &Timer) -> bool {
     // Skipping an empty segment can advance the cursor with identical run
     // data. The timing method selects the PB when finalizing an active run.

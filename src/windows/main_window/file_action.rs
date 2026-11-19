@@ -18,6 +18,8 @@ pub type FileActionResult = Result<FileAction, FileActionError>;
 pub enum FileAction {
     Unchanged,
     Changed,
+    /// The attempt advanced before the confirmed save could take its snapshot.
+    AttemptChanged,
     Saved(Saved),
     /// The layout reached disk and choosing its path also edited the run.
     SavedAndRelinked(Saved),
@@ -25,7 +27,7 @@ pub enum FileAction {
 
 impl FileAction {
     pub fn changed(&self) -> bool {
-        !matches!(self, Self::Unchanged)
+        !matches!(self, Self::Unchanged | Self::AttemptChanged)
     }
 }
 

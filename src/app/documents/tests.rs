@@ -225,6 +225,50 @@ fn overwriting_the_current_layout_preserves_the_runs_independent_link() {
 }
 
 #[test]
+fn a_finish_during_layout_persistence_delays_an_incoming_run() {
+    use livesplit_core::event::CommandSink;
+
+    let lang = Lang::Dutch;
+    let fonts = FontContext::new(FontMgr::new());
+    let dir = tempfile::tempdir().unwrap();
+    let layout = dir.path().join("current.ls1l");
+    let incoming = dir.path().join("incoming.lss");
+    let current = dir.path().join("current.lss");
+    write_layout(&layout);
+    write_run(&current, "Current");
+    write_linked_run(&incoming, "Incoming", Some(LinkedLayout::Default));
+    let mut app = application(lang);
+    app.open_document(Kind::Splits, current);
+    app.open_document(Kind::Layout, layout);
+    modify_layout(&app);
+    let window = app.main_window.as_ref().unwrap();
+    let auto_splitter = window.auto_splitter_command_sink();
+    let timer = window.shared_timer();
+    drop(auto_splitter.start());
+    app.open_document(Kind::Splits, incoming);
+    respond(&mut app, &fonts, Label::No);
+
+    // Finish in the actual layout save, after the question has been answered.
+    // The incoming file has been prepared but must not replace the new PB.
+    app.config.update(|config| {
+        config.set_test_writer(move |_| {
+            drop(auto_splitter.split());
+        })
+    });
+    respond(&mut app, &fonts, Label::Yes);
+    assert_eq!(game(&app), "Current");
+    assert!(!app.shared_layout.is_modified());
+    let times = question(&app);
+    assert_eq!(
+        app.dialogs.get_mut(&times).unwrap().definition(None).title,
+        resolve(Label::UpdateTimesQuestionTitle, lang)
+    );
+    respond(&mut app, &fonts, Label::Cancel);
+    assert_eq!(game(&app), "Current");
+    assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Ended);
+}
+
+#[test]
 fn invalid_documents_report_errors_before_confirmation_or_timer_mutation() {
     let directory = tempfile::tempdir().unwrap();
     let splits = directory.path().join("broken.lss");

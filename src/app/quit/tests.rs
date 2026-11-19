@@ -164,3 +164,84 @@ fn an_unavailable_save_never_authorizes_native_termination() {
     respond(&mut app, &fonts, Label::Yes);
     assert_eq!(pending.decision(), Some(QuitDecision::Cancelled));
 }
+
+#[test]
+fn a_finish_while_quit_waits_for_a_layout_decision_keeps_the_attempt() {
+    use crate::app::documents::tests::modify_layout;
+    use livesplit_core::{TimerPhase, event::CommandSink};
+
+    let lang = Lang::Dutch;
+    let fonts = FontContext::new(FontMgr::new());
+    let mut app = application(lang);
+    modify_layout(&app);
+    let window = app.main_window.as_ref().unwrap();
+    let timer = window.shared_timer();
+    let auto_splitter = window.auto_splitter_command_sink();
+    drop(auto_splitter.start());
+    let quit = pending(app.on_quit_requested(QuitReason::Application));
+    respond(&mut app, &fonts, Label::No); // Skip saving the unfinished attempt.
+    let layout = question(&app);
+    assert_eq!(
+        app.dialogs.get_mut(&layout).unwrap().definition(None).title,
+        resolve(Label::SaveLayoutQuestionTitle, lang)
+    );
+
+    drop(auto_splitter.split());
+    respond(&mut app, &fonts, Label::No);
+    assert_eq!(quit.decision(), None);
+    let times = question(&app);
+    assert_eq!(
+        app.dialogs.get_mut(&times).unwrap().definition(None).title,
+        resolve(Label::UpdateTimesQuestionTitle, lang)
+    );
+    respond(&mut app, &fonts, Label::Cancel);
+    assert_eq!(quit.decision(), Some(QuitDecision::Cancelled));
+    assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Ended);
+}
+
+#[test]
+fn quit_rechecks_a_pause_after_saving_but_allows_live_clock_updates() {
+    use crate::{
+        app::documents::tests::{application, modify_layout, write_run},
+        document::Kind,
+    };
+    use livesplit_core::{TimeSpan, event::CommandSink};
+
+    let lang = Lang::French;
+    let fonts = FontContext::new(FontMgr::new());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("current.lss");
+    for pause in [false, true] {
+        write_run(&path, "Current");
+        let mut app = application(lang);
+        app.open_document(Kind::Splits, path.clone());
+        modify_layout(&app);
+        let window = app.main_window.as_ref().unwrap();
+        let auto_splitter = window.auto_splitter_command_sink();
+        let timer = window.shared_timer();
+        drop(auto_splitter.start());
+        let quit = pending(app.on_quit_requested(QuitReason::Application));
+        respond(&mut app, &fonts, Label::Yes);
+        assert!(!timer.read().unwrap().run().has_been_modified());
+
+        drop(auto_splitter.set_game_time(TimeSpan::from_seconds(1.0)));
+        drop(auto_splitter.set_custom_variable("display".into(), "updated".into()));
+        if pause {
+            drop(auto_splitter.pause());
+        }
+        respond(&mut app, &fonts, Label::No);
+
+        if pause {
+            assert_eq!(quit.decision(), None);
+            let splits = question(&app);
+            assert_eq!(
+                app.dialogs.get_mut(&splits).unwrap().definition(None).title,
+                resolve(Label::SaveSplitsQuestionTitle, lang)
+            );
+            respond(&mut app, &fonts, Label::Cancel);
+            assert_eq!(quit.decision(), Some(QuitDecision::Cancelled));
+        } else {
+            assert_eq!(quit.decision(), Some(QuitDecision::Allowed));
+        }
+    }
+}

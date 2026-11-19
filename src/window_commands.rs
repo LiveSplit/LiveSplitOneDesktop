@@ -8,9 +8,9 @@
 
 use crate::{
     appearance::ThemePreference,
-    document::{AttemptTimes, Kind, OpenRequest},
+    document::{Kind, OpenRequest},
     localization,
-    run_workflow::WorkflowStep,
+    run_workflow::{SplitsSave, WorkflowStep},
     the_run::TheRunSettings,
     timer_command_sink::ResetRequestCompletion,
     windows::{ImageRow, MainWindowFile, SplitsEditorFile},
@@ -93,7 +93,7 @@ pub enum AboutWindowCommand {
 #[derive(Clone, PartialEq, Eq)]
 pub enum MainWindowAction {
     NewSplits,
-    SaveSplits(AttemptTimes),
+    SaveSplits(SplitsSave),
     NewLayout,
     SaveLayout,
     PreviousComparison,

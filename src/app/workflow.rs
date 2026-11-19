@@ -60,25 +60,29 @@ impl LiveSplitOne {
 
     fn perform_main_window_reset(
         &mut self,
-        reset: &WorkflowReset,
+        reset: WorkflowReset,
         completion: &WorkflowCompletion,
-    ) -> bool {
+    ) -> WorkflowStep {
         let save_splits = reset.save_on_reset_applies() && self.config.read(Config::save_on_reset);
-        let (result, saved) = self
-            .main_window
-            .as_mut()
-            .map(|window| window.perform_reset_action(reset.update_times(), save_splits))
-            .unwrap_or((
+        let (result, saved) = if let Some(window) = self.main_window.as_mut() {
+            let Some(outcome) = window.perform_reset_action(&reset, save_splits) else {
+                return reset.reconsider(window.main_window_dialog_state());
+            };
+            outcome
+        } else {
+            (
                 Err(event::Error::Unsupported),
                 FileStep::Finished(Ok(false.into())),
-            ));
+            )
+        };
         // Saving follows the timer mutation. Report persistence errors now, but
         // keep the actual reset event as the queued caller's completion result.
         // Splits that need a path are saved once the user chose one; the reset
         // does not wait for that.
         self.continue_main_window_file(saved, FileFollowUp::Nothing);
         self.complete_reset_request(completion, result);
-        result.is_ok()
+        self.global_redraw_requested |= result.is_ok();
+        reset.complete()
     }
 
     fn open_main_window_workflow_question(
@@ -270,11 +274,7 @@ impl LiveSplitOne {
                     self.global_redraw_requested = true;
                     next
                 }
-                WorkflowStep::Reset(reset) => {
-                    self.global_redraw_requested |=
-                        self.perform_main_window_reset(&reset, &completion);
-                    reset.complete()
-                }
+                WorkflowStep::Reset(reset) => self.perform_main_window_reset(reset, &completion),
                 WorkflowStep::Finish(workflow) => {
                     if let WorkflowCompletion::OpenDocument(request) = completion {
                         self.finish_document_open(request);
@@ -318,7 +318,7 @@ impl LiveSplitOne {
             return None;
         }
 
-        if step.saved().is_some_and(|saved| saved.has_newer_splits()) {
+        if step.has_newer_splits() {
             return Some(save.reconsider(self.main_window_dialog_state()));
         }
 

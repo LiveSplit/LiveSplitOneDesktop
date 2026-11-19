@@ -7,8 +7,9 @@
 
 use crate::{
     config::Config,
-    document::{self, AttemptTimes, Kind, Prepared},
+    document::{self, Kind, Prepared, SplitsSnapshot},
     localization::Label,
+    run_workflow::SplitsSave,
     windows::main_window::{
         MainWindow,
         file_action::{FileAction, FileActionError, FileActionResult},
@@ -23,7 +24,7 @@ use std::path::PathBuf;
 pub enum MainWindowFile {
     Open(Kind),
     /// Save the splits to the chosen path, which they are then saved to.
-    SaveSplits(AttemptTimes),
+    SaveSplits(SplitsSave),
     /// Save the layout to the chosen path, which it is then saved to.
     SaveLayout,
 }
@@ -49,9 +50,19 @@ impl FileStep {
             Self::Finished(Ok(FileAction::Saved(saved) | FileAction::SavedAndRelinked(saved))) => {
                 Some(saved)
             }
-            Self::Finished(Ok(FileAction::Unchanged | FileAction::Changed) | Err(_))
+            Self::Finished(
+                Ok(FileAction::Unchanged | FileAction::Changed | FileAction::AttemptChanged)
+                | Err(_),
+            )
             | Self::Choose(..) => None,
         }
+    }
+
+    /// A stale answer is rejected before writing. A completed write may also
+    /// have been overtaken while it was persisting its authorized snapshot.
+    pub fn has_newer_splits(&self) -> bool {
+        matches!(self, Self::Finished(Ok(FileAction::AttemptChanged)))
+            || self.saved().is_some_and(|saved| saved.has_newer_splits())
     }
 
     /// Save As can make a previously confirmed splits file dirty. Ordinary
@@ -196,18 +207,38 @@ impl MainWindow {
 
     /// Save the splits where they came from, or ask where if their format
     /// cannot be written back.
-    pub fn save_splits(&mut self, times: AttemptTimes) -> FileStep {
+    pub fn save_splits(&mut self, save: SplitsSave) -> FileStep {
         let Some(path) = self.config.read(Config::direct_splits_save_path) else {
-            return FileStep::choose(self, MainWindowFile::SaveSplits(times));
+            // The answer could already be stale when the user pressed Yes.
+            // Avoid asking for a destination until the timing choice is valid;
+            // capture checks again when the asynchronous chooser returns.
+            let timer = self
+                .timer
+                .read()
+                .expect("timer lock should not be poisoned");
+            if save
+                .times(self.command_sink.attempt_revision(&timer))
+                .is_none()
+            {
+                return FileStep::Finished(Ok(FileAction::AttemptChanged));
+            }
+            drop(timer);
+            return FileStep::choose(self, MainWindowFile::SaveSplits(save));
         };
-        FileStep::Finished(self.save_splits_to(path, times))
+        FileStep::Finished(self.save_splits_to(path, save))
     }
 
-    pub fn save_splits_to(&mut self, path: PathBuf, times: AttemptTimes) -> FileActionResult {
+    pub fn save_splits_to(&mut self, path: PathBuf, save: SplitsSave) -> FileActionResult {
         self.sync_live_auto_splitter_settings_into_timer();
 
-        times
-            .save(&self.timer, path, |path, source| {
+        let Some(snapshot) = SplitsSnapshot::capture(&self.timer, |timer| {
+            save.times(self.command_sink.attempt_revision(timer))
+        }) else {
+            return Ok(FileAction::AttemptChanged);
+        };
+
+        snapshot
+            .save(path, |path, source| {
                 self.config
                     .update(|config| config.record_splits_save(path, source));
             })

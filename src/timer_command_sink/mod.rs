@@ -20,7 +20,7 @@ use std::{
     pin::Pin,
     sync::{
         Arc, Mutex, OnceLock, RwLockReadGuard,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     task::{self, Context, Poll},
 };
@@ -287,7 +287,17 @@ pub struct MainWindowCommandSink {
     command_blocker: MainWindowCommandBlocker,
     activation_blocker: Option<MainWindowCommandBlocker>,
     editing_splits: MainWindowCommandBlocker,
+    attempt_changes: Arc<AtomicU64>,
     the_run: TheRunIntegration,
+}
+
+/// Identifies the attempt progress a save or reset decision concerned. The
+/// timing method affects which PB core would adopt during an attempt. Changing
+/// it while idle is a display preference and leaves the splits file alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AttemptRevision {
+    changes: u64,
+    timing_method: Option<TimingMethod>,
 }
 
 impl MainWindowCommandSink {
@@ -302,8 +312,69 @@ impl MainWindowCommandSink {
             command_blocker,
             activation_blocker: None,
             editing_splits: MainWindowCommandBlocker::default(),
+            attempt_changes: Arc::default(),
             the_run: TheRunIntegration::default(),
         }
+    }
+
+    /// Sample while holding this sink's timer lock. Commands advance the
+    /// counter under the same lock, so checking it and taking a save snapshot
+    /// or applying a reset are one ordered operation.
+    pub fn attempt_revision(&self, timer: &Timer) -> AttemptRevision {
+        AttemptRevision {
+            changes: self.attempt_changes.load(Ordering::Relaxed),
+            timing_method: (timer.current_phase() != TimerPhase::NotRunning)
+                .then(|| timer.current_timing_method()),
+        }
+    }
+
+    /// Execute a UI-approved reset under the same lock as its final revision
+    /// check. An explicit reset policy has no pending interactive decision.
+    /// Only a reset that reached core can complete the caller's request.
+    pub fn reset_if_current(
+        &self,
+        expected: Option<AttemptRevision>,
+        update_times: bool,
+    ) -> Option<event::Result> {
+        let mut timer = self
+            .timer
+            .write()
+            .expect("timer lock should not be poisoned");
+        if expected.is_some_and(|revision| revision != self.attempt_revision(&timer)) {
+            return None;
+        }
+
+        let result = timer.reset(update_times);
+        if let Ok(event) = result {
+            // Capture the upload before a save or document replacement can
+            // change which run the successful reset belongs to.
+            self.handle_event(event, &timer);
+        }
+        Some(result)
+    }
+
+    /// A split or pause invalidates an earlier timing decision even if the
+    /// cursor subsequently returns to the same segment. Game-clock ticks and
+    /// display-variable updates can run every frame while a dialog is open.
+    /// Neither changes the recorded split times used by that decision.
+    fn handle_event(&self, event: event::Event, timer: &Timer) {
+        use event::Event;
+        if matches!(
+            event,
+            Event::Started
+                | Event::Splitted
+                | Event::Finished
+                | Event::SplitUndone
+                | Event::SplitSkipped
+                | Event::Paused
+                | Event::Resumed
+                | Event::PausesUndone
+                | Event::PausesUndoneAndResumed
+                | Event::Reset
+        ) {
+            self.attempt_changes.fetch_add(1, Ordering::Relaxed);
+        }
+        self.the_run.handle_event(event, timer);
     }
 
     /// The UI thread owns the single splits editor. Taking its snapshot and
@@ -400,7 +471,7 @@ impl MainWindowCommandSink {
             let result = action(&mut timer);
 
             if let Ok(event) = result {
-                self.the_run.handle_event(event, &timer);
+                self.handle_event(event, &timer);
             }
 
             result
@@ -591,6 +662,24 @@ impl TimerQuery for MainWindowCommandSink {
 mod tests {
     use crate::timer_command_sink::*;
     use livesplit_core::{Run, Segment, TimerPhase};
+
+    #[test]
+    fn switching_timing_method_invalidates_only_an_active_attempt_decision() {
+        let mut run = Run::new();
+        run.push_segment(Segment::new("fixture.finish"));
+        let timer = Timer::new(run).unwrap().into_shared();
+        let sink =
+            MainWindowCommandSink::new(timer.clone(), Default::default(), Default::default());
+        let mut live = timer.write().unwrap();
+        let idle = sink.attempt_revision(&live);
+        live.toggle_timing_method();
+        assert_eq!(idle, sink.attempt_revision(&live));
+
+        live.start().unwrap();
+        let running = sink.attempt_revision(&live);
+        live.toggle_timing_method();
+        assert_ne!(running, sink.attempt_revision(&live));
+    }
 
     #[test]
     fn opening_a_run_draft_and_starting_an_attempt_are_mutually_exclusive() {
