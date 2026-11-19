@@ -29,7 +29,7 @@ pub(crate) struct ChildEventRouter {
 
 // Cancellation carries no movement. Keep its immutable borrowed payload here
 // so focus cleanup does not allocate or need a native window.
-const CANCELLED_WHEEL_DELTA: MouseScrollDelta = MouseScrollDelta::LineDelta(0.0, 0.0);
+const CANCELLED_WHEEL_DELTA: MouseScrollDelta = MouseScrollDelta::wheel_steps(0.0, 0.0);
 
 impl ChildEventRouter {
     /// Select the common collection policy without taking ownership of children.

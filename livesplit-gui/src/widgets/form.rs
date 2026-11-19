@@ -321,7 +321,7 @@ impl ScrollState {
         }
 
         let scroll_amount = match delta {
-            MouseScrollDelta::LineDelta(_, y) => *y * SCROLL_LINE_DISTANCE,
+            MouseScrollDelta::LineDelta { lines: (_, y), .. } => *y * SCROLL_LINE_DISTANCE,
             MouseScrollDelta::PixelDelta(delta) => delta.y as f32,
         };
 

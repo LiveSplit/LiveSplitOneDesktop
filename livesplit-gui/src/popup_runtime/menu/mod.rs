@@ -373,7 +373,7 @@ impl MenuPopup {
     /// opened beside a row that moved closes.
     pub(crate) fn handle_mouse_wheel(&mut self, delta: &MouseScrollDelta) -> PopupUpdate {
         let amount = match delta {
-            MouseScrollDelta::LineDelta(_, y) => *y * WHEEL_LINE_HEIGHT,
+            MouseScrollDelta::LineDelta { lines: (_, y), .. } => *y * WHEEL_LINE_HEIGHT,
             MouseScrollDelta::PixelDelta(delta) => delta.y as f32,
         };
         let next = (self.scroll_offset - amount).clamp(0.0, self.max_scroll_offset());

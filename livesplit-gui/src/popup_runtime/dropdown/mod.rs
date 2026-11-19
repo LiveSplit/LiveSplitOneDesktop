@@ -370,7 +370,9 @@ impl DropdownPopup {
         let scroll_amount = match delta {
             // Even though rows may wrap to multiple lines, wheel "line" deltas
             // should still feel like advancing by roughly one nominal row.
-            MouseScrollDelta::LineDelta(_, y) => *y * self.request.style.popup_item_height,
+            MouseScrollDelta::LineDelta { lines: (_, y), .. } => {
+                *y * self.request.style.popup_item_height
+            }
             MouseScrollDelta::PixelDelta(delta) => delta.y as f32,
         };
 

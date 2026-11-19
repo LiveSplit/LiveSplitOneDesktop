@@ -454,7 +454,7 @@ fn long_menu(queue: &PopupCommandQueue, rows: usize, submenus: bool, limit: f64)
 
 /// One wheel line toward the end (negative) or the start (positive).
 fn wheel(lines: f32) -> MouseScrollDelta {
-    MouseScrollDelta::LineDelta(0.0, lines)
+    MouseScrollDelta::wheel_steps(0.0, lines)
 }
 
 /// 20 action rows of 32 and the padding are 652 tall; the menu may be 200,

@@ -1,8 +1,8 @@
 //! Conversions from winit's input events to the GUI's input types.
 //!
-//! The conversions are field-by-field copies: the GUI's types mirror winit's
-//! shape, so translating costs no more than the copy of a key event's short
-//! strings. Native scan codes are dropped because nothing reads them. Winit
+//! Most fields translate directly. The wheel backend supplies discrete steps
+//! alongside content distance for line input. Native scan codes are dropped
+//! because nothing reads them. Winit
 //! cannot tell a wheel from a touchpad, so every scroll is of an unknown
 //! source and the wheel policy keeps judging the delta itself.
 
@@ -11,7 +11,10 @@ use crate::{
         ElementState, Ime, ImeHint, ImeSurrounding, Key, KeyEvent, ModifiersState, MouseButton,
         MouseScrollDelta, PhysicalKey, ScrollSource, TouchPhase,
     },
-    platform::windowing::{ImeArea, ImeRequest, ImeRequestError},
+    platform::{
+        input::wheel,
+        windowing::{ImeArea, ImeRequest, ImeRequestError},
+    },
 };
 use dpi::{Position, Size};
 use winit::{event, keyboard, window};
@@ -43,7 +46,7 @@ pub(crate) fn mouse_button(button: event::MouseButton) -> MouseButton {
 /// it scrolls, so the event is dropped as consumers previously ignored it.
 pub(crate) fn scroll_delta(delta: event::MouseScrollDelta) -> Option<MouseScrollDelta> {
     match delta {
-        event::MouseScrollDelta::LineDelta(x, y) => Some(MouseScrollDelta::LineDelta(x, y)),
+        event::MouseScrollDelta::LineDelta(x, y) => Some(wheel::from_winit_lines(x, y)),
         event::MouseScrollDelta::PixelDelta(position) => {
             Some(MouseScrollDelta::PixelDelta(position))
         }

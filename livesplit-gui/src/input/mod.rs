@@ -14,7 +14,8 @@
 //! winit backend passes them through unchanged. The event types mirror the
 //! shape and names of winit's, which keeps the winit translation a field-by-
 //! field copy, but omit what nothing in the GUI reads, such as native scan
-//! codes, and add what winit cannot express, such as the scroll source.
+//! codes, and add what native backends can supply, such as the scroll source
+//! and wheel rotation independent of the user's content scroll distance.
 
 mod ime;
 mod keyboard;

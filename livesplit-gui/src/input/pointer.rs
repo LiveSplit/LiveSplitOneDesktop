@@ -23,13 +23,30 @@ pub enum MouseButton {
 /// content right and down, revealing more of it to the left and above.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum MouseScrollDelta {
-    /// Lines (vertical) or characters (horizontal), as notched wheels report
-    /// them. Each consumer decides how far a line moves its content.
-    LineDelta(f32, f32),
+    /// Both pairs are (horizontal, vertical). Continuous scroll areas use
+    /// `lines` (characters on the horizontal axis). Discrete controls use
+    /// `steps`, in wheel notches where the backend knows the rotation.
+    /// Keeping both preserves fractional notches even when the user's scroll
+    /// preference maps one notch to several lines. A disabled axis is zero
+    /// in both pairs.
+    LineDelta {
+        lines: (f32, f32),
+        steps: (f64, f64),
+    },
     /// Pixels, as touchpads and some high resolution wheels report them.
     /// Backends report physical pixels; the runner converts them to logical
     /// window units before widgets receive them.
     PixelDelta(PhysicalPosition<f64>),
+}
+
+impl MouseScrollDelta {
+    /// A wheel that reports one line per notch, including fractional notches.
+    pub const fn wheel_steps(x: f32, y: f32) -> Self {
+        Self::LineDelta {
+            lines: (x, y),
+            steps: (x as f64, y as f64),
+        }
+    }
 }
 
 /// The progress of a continuous gesture, such as a touchpad scroll.

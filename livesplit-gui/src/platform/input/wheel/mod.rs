@@ -41,120 +41,75 @@ cfg_select! {
     }
 }
 
+#[cfg(winit_backend)]
+pub(crate) use backend::from_winit_lines;
 pub(crate) use backend::{GLIDES, LINE_DISTANCE};
 // The GUI's own Windows backend scales wheel notches itself.
 #[cfg(win32_backend)]
 pub(crate) use backend::{characters_per_notch, lines_per_notch};
 
-/// Whether a wheel delta glides on the following frames rather than landing at
-/// once. Callers also honor the style's resolved policy (`GLIDES` and the
-/// user's motion preference); this decides only for the event itself.
+/// Whether a delta starts a glide when the user's motion preference allows it.
 pub(crate) fn glides(delta: &MouseScrollDelta, source: ScrollSource) -> bool {
-    glides_with(delta, source, backend::glides)
-}
-
-/// [`glides`] with the platform's policy for wheel deltas as `platform`. Split
-/// out because that policy reads the system's wheel settings, which tests
-/// must not depend on.
-fn glides_with(
-    delta: &MouseScrollDelta,
-    source: ScrollSource,
-    platform: impl FnOnce(&MouseScrollDelta) -> bool,
-) -> bool {
-    match source {
-        // Touchpads scroll smoothly on their own, including their inertia,
-        // even when the platform reports their motion in whole lines.
-        ScrollSource::Touchpad => false,
-        ScrollSource::Wheel | ScrollSource::Unknown => platform(delta),
-    }
-}
-
-/// Tolerance for recognizing a whole number of notches in a line delta. Winit
-/// divides the raw wheel delta by `WHEEL_DELTA` and multiplies by the lines
-/// per notch in `f32`; a fine-grained delta is at least one raw unit (1/120 of
-/// a notch) away from a whole number, far beyond this rounding error.
-#[cfg(any(not(target_os = "macos"), test))]
-const NOTCH_EPSILON: f32 = 1e-3;
-
-/// Whether a line delta is a whole, nonzero number of notches of `per_notch`
-/// lines each.
-#[cfg(any(not(target_os = "macos"), test))]
-fn whole_notches(lines: f32, per_notch: f32) -> bool {
-    if per_notch <= 0.0 || lines == 0.0 {
+    if !GLIDES || source == ScrollSource::Touchpad {
         return false;
     }
-    let notches = lines / per_notch;
-    (notches - notches.round()).abs() < NOTCH_EPSILON
-}
 
-/// The line delta of a wheel event, or None for any other delta unit.
-#[cfg(any(not(target_os = "macos"), test))]
-fn line_delta(delta: &MouseScrollDelta) -> Option<(f32, f32)> {
+    // Prefer vertical motion for diagonal events, as scroll areas do. Using
+    // the steps from this event also avoids reading Windows preferences again
+    // after translation, when the setting may already have changed.
     match *delta {
-        MouseScrollDelta::LineDelta(x, y) => Some((x, y)),
-        // Pixel deltas come from devices that already scroll smoothly; a
-        // future delta unit glides only once its conversion is known.
-        _ => None,
+        MouseScrollDelta::LineDelta { steps: (x, y), .. } => {
+            let steps = if y != 0.0 { y } else { x };
+            let nearest = steps.round();
+            nearest != 0.0 && (steps - nearest).abs() < NOTCH_EPSILON
+        }
+        MouseScrollDelta::PixelDelta(_) => false,
     }
 }
+
+/// Tolerance for a whole wheel notch after the device's unit conversion.
+/// Even one Windows wheel unit (1/120 of a notch) exceeds this tolerance.
+const NOTCH_EPSILON: f64 = 1e-3;
 
 #[cfg(test)]
 mod tests {
     use crate::{
         input::{MouseScrollDelta, ScrollSource},
-        platform::input::wheel::{glides_with, line_delta, whole_notches},
+        platform::input::wheel::{GLIDES, glides},
     };
     use dpi::PhysicalPosition;
 
     #[test]
-    fn whole_notches_glide_but_fine_steps_do_not() {
-        // Three lines per notch: one and two notches, up or down.
-        for lines in [3.0, -3.0, 6.0, -6.0] {
-            assert!(whole_notches(lines, 3.0), "{lines}");
+    fn only_whole_wheel_notches_glide_on_platforms_with_gliding() {
+        for (steps, whole) in [
+            (0.0, false),
+            (0.0001, false),
+            (1.0 / 120.0, false),
+            (-0.5, false),
+            (1.0, true),
+            (-2.0, true),
+        ] {
+            // At four lines per notch, even an integral line distance can
+            // be fine-grained wheel input. Check both axes.
+            let lines = (4.0 * steps) as f32;
+            for delta in [
+                MouseScrollDelta::LineDelta {
+                    lines: (0.0, lines),
+                    steps: (0.0, steps),
+                },
+                MouseScrollDelta::LineDelta {
+                    lines: (lines, 0.0),
+                    steps: (steps, 0.0),
+                },
+            ] {
+                for source in [ScrollSource::Wheel, ScrollSource::Unknown] {
+                    assert_eq!(glides(&delta, source), GLIDES && whole);
+                }
+                assert!(!glides(&delta, ScrollSource::Touchpad));
+            }
         }
-        // A precision touchpad's raw delta of 40 or 1 unit.
-        for lines in [1.0, 3.0 / 120.0, -0.5] {
-            assert!(!whole_notches(lines, 3.0), "{lines}");
-        }
-        assert!(!whole_notches(0.0, 3.0));
-        assert!(!whole_notches(3.0, 0.0));
-    }
 
-    #[test]
-    fn touchpads_never_glide_even_in_whole_notches() {
-        // Several notches at the common lines-per-notch settings.
-        let notches = MouseScrollDelta::LineDelta(0.0, -12.0);
-
-        // Whatever the platform's policy decides for the delta (it reads
-        // the system's wheel settings: on Windows, 12 lines are whole
-        // notches at 3 lines per notch but not at 5), a touchpad does not
-        // glide, while a wheel or an unknown device follows the policy.
-        for platform in [true, false] {
-            let policy = |delta: &MouseScrollDelta| {
-                assert_eq!(*delta, notches);
-                platform
-            };
-
-            assert!(!glides_with(&notches, ScrollSource::Touchpad, policy));
-            assert_eq!(glides_with(&notches, ScrollSource::Wheel, policy), platform);
-            assert_eq!(
-                glides_with(&notches, ScrollSource::Unknown, policy),
-                platform
-            );
-        }
-    }
-
-    #[test]
-    fn pixel_deltas_have_no_line_delta() {
-        assert_eq!(
-            line_delta(&MouseScrollDelta::LineDelta(0.0, -3.0)),
-            Some((0.0, -3.0))
-        );
-        assert_eq!(
-            line_delta(&MouseScrollDelta::PixelDelta(PhysicalPosition::new(
-                0.0, 4.0
-            ))),
-            None
-        );
+        let pixels = MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, 4.0));
+        assert!(!glides(&pixels, ScrollSource::Wheel));
     }
 }

@@ -1,9 +1,7 @@
 //! Converts timer-window wheel input into discrete split-scroll steps.
 //!
-//! This state owns only fractional pixels, not layout mutation or native input.
-//! Callers supply logical pixels and reset it on focus loss. Line wheels retain
-//! the timer's existing one-row-per-event behavior; trackpad event frequency must
-//! not determine how far a swipe scrolls.
+//! The window supplies native wheel steps or logical pixels and clears the
+//! remainder on focus loss. The caller applies whole steps to its layout.
 
 use livesplit_gui::input::{MouseScrollDelta, TouchPhase};
 
@@ -18,7 +16,15 @@ const MAX_STEPS_PER_EVENT: i32 = 128;
 
 #[derive(Default)]
 pub struct SplitScroll {
-    pixels: f64,
+    pending: Distance,
+}
+
+#[derive(Default)]
+enum Distance {
+    #[default]
+    None,
+    Wheel(f64),
+    Pixels(f64),
 }
 
 impl SplitScroll {
@@ -33,30 +39,38 @@ impl SplitScroll {
             return 0;
         }
 
-        let steps = match delta {
-            MouseScrollDelta::LineDelta(_, y) => {
-                self.clear();
+        let whole = match *delta {
+            MouseScrollDelta::LineDelta { steps: (_, y), .. } if y.is_finite() => {
+                let total = match self.pending {
+                    Distance::Wheel(previous) => previous + y,
+                    _ => y,
+                };
 
-                if *y > 0.0 && y.is_finite() {
-                    1
-                } else if *y < 0.0 && y.is_finite() {
-                    -1
+                // X11 exposes fractions in f32 and Win32 divides raw wheel
+                // units by 120. Their sum can land just short of a complete
+                // notch. Snap only at nonzero integers so fine motion around
+                // zero keeps accumulating.
+                let nearest = total.round();
+                let total = if nearest != 0.0 && (nearest - total).abs() <= f64::from(f32::EPSILON)
+                {
+                    nearest
                 } else {
-                    0
-                }
+                    total
+                };
+                self.pending = Distance::Wheel(total.fract());
+                total.trunc()
             }
             MouseScrollDelta::PixelDelta(delta) if delta.y.is_finite() => {
-                self.pixels += delta.y;
-                let whole_steps = (self.pixels / PIXELS_PER_STEP).trunc();
-                self.pixels %= PIXELS_PER_STEP;
-                whole_steps.clamp(
-                    -f64::from(MAX_STEPS_PER_EVENT),
-                    f64::from(MAX_STEPS_PER_EVENT),
-                ) as i32
+                let total = match self.pending {
+                    Distance::Pixels(previous) => previous + delta.y,
+                    _ => delta.y,
+                };
+                self.pending = Distance::Pixels(total % PIXELS_PER_STEP);
+                (total / PIXELS_PER_STEP).trunc()
             }
             _ => {
                 self.clear();
-                0
+                return 0;
             }
         };
 
@@ -64,11 +78,14 @@ impl SplitScroll {
             self.clear();
         }
 
-        steps
+        whole.clamp(
+            -f64::from(MAX_STEPS_PER_EVENT),
+            f64::from(MAX_STEPS_PER_EVENT),
+        ) as i32
     }
 
     pub fn clear(&mut self) {
-        self.pixels = 0.0;
+        self.pending = Distance::None;
     }
 }
 
@@ -79,6 +96,59 @@ mod tests {
 
     fn pixels(y: f64) -> MouseScrollDelta {
         MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, y))
+    }
+
+    fn wheel(steps: f64) -> MouseScrollDelta {
+        // Three lines per notch, a typical Windows preference. The timer
+        // should cover the same rows for any configured number of lines.
+        MouseScrollDelta::LineDelta {
+            lines: (0.0, steps as f32 * 3.0),
+            steps: (0.0, steps),
+        }
+    }
+
+    #[test]
+    fn fractional_wheel_packets_scroll_one_split_per_complete_notch() {
+        let mut scroll = SplitScroll::default();
+        for direction in [-1, 1] {
+            for pieces in [1, 4, 120] {
+                let packet = wheel(f64::from(direction) / f64::from(pieces));
+                for _ in 1..pieces {
+                    assert_eq!(scroll.steps(&packet, TouchPhase::Moved), 0);
+                }
+                assert_eq!(scroll.steps(&packet, TouchPhase::Moved), direction);
+            }
+            assert_eq!(
+                scroll.steps(&wheel(3.0 * f64::from(direction)), TouchPhase::Moved),
+                3 * direction
+            );
+        }
+    }
+
+    #[test]
+    fn wheel_remainders_follow_direction_and_end_at_input_boundaries() {
+        let mut scroll = SplitScroll::default();
+        assert_eq!(scroll.steps(&wheel(0.75), TouchPhase::Moved), 0);
+        assert_eq!(scroll.steps(&wheel(-1.25), TouchPhase::Moved), 0);
+        assert_eq!(scroll.steps(&wheel(-0.5), TouchPhase::Ended), -1);
+
+        for boundary in [
+            TouchPhase::Started,
+            TouchPhase::Ended,
+            TouchPhase::Cancelled,
+        ] {
+            scroll.steps(&wheel(0.75), TouchPhase::Moved);
+            assert_eq!(scroll.steps(&wheel(0.0), boundary), 0);
+            assert_eq!(scroll.steps(&wheel(0.25), TouchPhase::Moved), 0);
+            scroll.clear();
+        }
+
+        scroll.steps(&wheel(0.75), TouchPhase::Moved);
+        scroll.clear();
+        assert_eq!(scroll.steps(&wheel(0.25), TouchPhase::Moved), 0);
+        assert_eq!(scroll.steps(&pixels(55.0), TouchPhase::Moved), 0);
+        assert_eq!(scroll.steps(&wheel(0.75), TouchPhase::Moved), 0);
+        assert_eq!(scroll.steps(&pixels(1.0), TouchPhase::Moved), 0);
     }
 
     #[test]
@@ -105,7 +175,7 @@ mod tests {
         assert_eq!(scroll.steps(&pixels(0.0), TouchPhase::Moved), 0);
 
         assert_eq!(
-            scroll.steps(&MouseScrollDelta::LineDelta(3.0, 0.0), TouchPhase::Moved),
+            scroll.steps(&MouseScrollDelta::wheel_steps(3.0, 0.0), TouchPhase::Moved),
             0
         );
     }
@@ -128,10 +198,7 @@ mod tests {
         scroll.clear();
         assert_eq!(scroll.steps(&pixels(16.0), TouchPhase::Moved), 0);
 
-        assert_eq!(
-            scroll.steps(&MouseScrollDelta::LineDelta(0.0, -3.0), TouchPhase::Moved),
-            -1
-        );
+        assert_eq!(scroll.steps(&wheel(-1.0), TouchPhase::Moved), -1);
 
         assert_eq!(scroll.steps(&pixels(40.0), TouchPhase::Moved), 0);
         assert_eq!(scroll.steps(&pixels(16.0), TouchPhase::Ended), 1);
@@ -144,8 +211,20 @@ mod tests {
 
         for y in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
             assert_eq!(scroll.steps(&pixels(y), TouchPhase::Moved), 0);
+            scroll.steps(&wheel(0.75), TouchPhase::Moved);
+            assert_eq!(scroll.steps(&wheel(y), TouchPhase::Moved), 0);
+            assert_eq!(scroll.steps(&wheel(0.25), TouchPhase::Moved), 0);
+            scroll.clear();
         }
 
+        assert_eq!(
+            scroll.steps(&wheel(f64::MAX), TouchPhase::Moved),
+            MAX_STEPS_PER_EVENT
+        );
+        assert_eq!(
+            scroll.steps(&wheel(-f64::MAX), TouchPhase::Moved),
+            -MAX_STEPS_PER_EVENT
+        );
         assert_eq!(
             scroll.steps(&pixels(f64::MAX), TouchPhase::Moved),
             MAX_STEPS_PER_EVENT

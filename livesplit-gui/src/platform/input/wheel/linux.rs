@@ -1,9 +1,6 @@
 //! Linux wheel policy: Chrome's distance per wheel click, gliding whole clicks.
 
-use crate::{
-    input::MouseScrollDelta,
-    platform::input::wheel::{line_delta, whole_notches},
-};
+use crate::input::MouseScrollDelta;
 
 /// Logical pixels per wheel line. Winit reports one X11 or Wayland wheel click
 /// as one line; Chrome scrolls 120 pixels per click on both: X11 clicks become
@@ -16,11 +13,7 @@ pub(crate) const LINE_DISTANCE: f32 = 120.0;
 /// Whole wheel clicks glide (see `scroll::Glide`).
 pub(crate) const GLIDES: bool = true;
 
-/// One wheel click is one line, so whole lines glide. High resolution wheels
-/// report fractions of a click, and touchpads report fractions or pixels.
-pub(crate) fn glides(delta: &MouseScrollDelta) -> bool {
-    let Some((x, y)) = line_delta(delta) else {
-        return false;
-    };
-    whole_notches(if y != 0.0 { y } else { x }, 1.0)
+/// X11 and Wayland report one line per click, including fractional clicks.
+pub(crate) fn from_winit_lines(x: f32, y: f32) -> MouseScrollDelta {
+    MouseScrollDelta::wheel_steps(x, y)
 }

@@ -512,22 +512,35 @@ fn in_client_area(hwnd: HWND, position: PhysicalPosition<f64>) -> bool {
 
 /// The wheel rotation a wheel message carries, in notches. Precision devices
 /// report fractions of a notch.
-fn wheel_notches(wparam: WPARAM) -> f32 {
-    f32::from(high_word(wparam) as i16) / WHEEL_DELTA as f32
+fn wheel_notches(wparam: WPARAM) -> f64 {
+    f64::from(high_word(wparam) as i16) / f64::from(WHEEL_DELTA)
 }
 
 /// A vertical wheel delta in lines. Windows reports rotation away from the
 /// user as positive, which reveals content above, as positive line deltas do.
-fn vertical_delta(notches: f32, lines_per_notch: f32) -> MouseScrollDelta {
-    MouseScrollDelta::LineDelta(0.0, notches * lines_per_notch)
+fn vertical_delta(notches: f64, lines_per_notch: f32) -> MouseScrollDelta {
+    // A zero preference disables this axis for discrete controls as well.
+    let steps = if lines_per_notch == 0.0 { 0.0 } else { notches };
+    MouseScrollDelta::LineDelta {
+        lines: (0.0, notches as f32 * lines_per_notch),
+        steps: (0.0, steps),
+    }
 }
 
 /// A horizontal wheel delta in characters. Windows reports tilting right as
 /// positive, which reveals content to the right, the opposite of positive
 /// line deltas, so the sign flips (as in winit; see
 /// https://github.com/rust-windowing/winit/pull/2105).
-fn horizontal_delta(notches: f32, characters_per_notch: f32) -> MouseScrollDelta {
-    MouseScrollDelta::LineDelta(-notches * characters_per_notch, 0.0)
+fn horizontal_delta(notches: f64, characters_per_notch: f32) -> MouseScrollDelta {
+    let steps = if characters_per_notch == 0.0 {
+        0.0
+    } else {
+        -notches
+    };
+    MouseScrollDelta::LineDelta {
+        lines: (-notches as f32 * characters_per_notch, 0.0),
+        steps: (steps, 0.0),
+    }
 }
 
 /// The hit-test code whose press starts the system move (None) or resize.
@@ -596,18 +609,42 @@ mod tests {
         assert_eq!(wheel_notches(raw(120)), 1.0);
         assert_eq!(
             vertical_delta(wheel_notches(raw(120)), 3.0),
-            MouseScrollDelta::LineDelta(0.0, 3.0)
+            MouseScrollDelta::LineDelta {
+                lines: (0.0, 3.0),
+                steps: (0.0, 1.0)
+            }
         );
         assert_eq!(
             vertical_delta(wheel_notches(raw(-240)), 3.0),
-            MouseScrollDelta::LineDelta(0.0, -6.0)
+            MouseScrollDelta::LineDelta {
+                lines: (0.0, -6.0),
+                steps: (0.0, -2.0)
+            }
         );
         // A precision touchpad's small step stays a fraction.
         assert_eq!(wheel_notches(raw(30)), 0.25);
+        assert_eq!(
+            vertical_delta(wheel_notches(raw(30)), 4.0),
+            MouseScrollDelta::LineDelta {
+                lines: (0.0, 1.0),
+                steps: (0.0, 0.25)
+            }
+        );
+        assert_eq!(
+            vertical_delta(1.0, 0.0),
+            MouseScrollDelta::wheel_steps(0.0, 0.0)
+        );
+        assert_eq!(
+            horizontal_delta(1.0, 0.0),
+            MouseScrollDelta::wheel_steps(0.0, 0.0)
+        );
         // Tilting right reveals content to the right.
         assert_eq!(
             horizontal_delta(wheel_notches(raw(120)), 3.0),
-            MouseScrollDelta::LineDelta(-3.0, 0.0)
+            MouseScrollDelta::LineDelta {
+                lines: (-3.0, 0.0),
+                steps: (-1.0, 0.0)
+            }
         );
     }
 

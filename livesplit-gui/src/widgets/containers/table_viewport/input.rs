@@ -249,7 +249,7 @@ impl<Message, P> TableViewport<Message, P> {
         // Whole notches glide on the following frames where the platform and
         // the motion preference allow it; everything else lands at once.
         let glide = match delta {
-            MouseScrollDelta::LineDelta(x, y)
+            MouseScrollDelta::LineDelta { lines: (x, y), .. }
                 if self.style.wheel_glide && wheel::glides(delta, source) =>
             {
                 Some((x, y))
@@ -289,7 +289,7 @@ impl<Message, P> TableViewport<Message, P> {
         let mut changed = false;
 
         match delta {
-            MouseScrollDelta::LineDelta(x, y) => {
+            MouseScrollDelta::LineDelta { lines: (x, y), .. } => {
                 let next_scroll_y = (self.scroll_offset_y - y * SCROLL_LINE_DISTANCE)
                     .clamp(0.0, self.max_scroll_offset_y);
                 changed |= (next_scroll_y - self.scroll_offset_y).abs() > f32::EPSILON;

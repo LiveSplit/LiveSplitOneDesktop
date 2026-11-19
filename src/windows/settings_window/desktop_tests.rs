@@ -79,7 +79,7 @@ fn settings_pointer_movement_only_redraws_visual_changes() {
         assert!(
             settings
                 .handle_event(Event::MouseWheel {
-                    delta: &MouseScrollDelta::LineDelta(0.0, -1.0),
+                    delta: &MouseScrollDelta::wheel_steps(0.0, -1.0),
                     phase: TouchPhase::Moved,
                     source: ScrollSource::Unknown,
                 })

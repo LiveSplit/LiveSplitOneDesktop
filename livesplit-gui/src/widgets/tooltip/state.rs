@@ -348,7 +348,7 @@ mod tests {
         old.measure(&fonts);
         old.handle_event(Event::PointerPosition { position: point });
         old.popup_visible = true;
-        let delta = MouseScrollDelta::LineDelta(0.0, -1.0);
+        let delta = MouseScrollDelta::wheel_steps(0.0, -1.0);
         old.handle_event(Event::MouseWheel {
             delta: &delta,
             phase: TouchPhase::Moved,
@@ -378,7 +378,7 @@ mod tests {
 
         let fonts = FontContext::new(FontMgr::new());
         let commands = PopupCommandQueue::new();
-        let delta = MouseScrollDelta::LineDelta(0.0, -1.0);
+        let delta = MouseScrollDelta::wheel_steps(0.0, -1.0);
 
         for visible in [false, true] {
             let mut state = State::new(
