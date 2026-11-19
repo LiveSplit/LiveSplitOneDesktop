@@ -114,12 +114,68 @@ impl fmt::Display for ConfigRecoveryRequired {
 
 impl Error for ConfigRecoveryRequired {}
 
+/// Preferences remember the path to retry on launch. Only a successful read
+/// or save associates the displayed document with that path. Keep the path's
+/// existing scalar representation on disk and derive access anew each session.
+#[derive(Deserialize, Serialize)]
+#[serde(transparent)]
+struct SelectedFile {
+    path: PathBuf,
+    #[serde(skip)]
+    status: FileStatus,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum FileStatus {
+    #[default]
+    Unloaded,
+    Imported,
+    Native,
+}
+
+impl FileStatus {
+    fn loaded(can_save: bool) -> Self {
+        if can_save {
+            Self::Native
+        } else {
+            Self::Imported
+        }
+    }
+}
+
+impl SelectedFile {
+    fn loaded(path: PathBuf, can_save: bool) -> Self {
+        Self {
+            path,
+            status: FileStatus::loaded(can_save),
+        }
+    }
+
+    /// A failed load leaves the path available for retry. Only a successful
+    /// parser can identify a source as imported or eligible for direct saves.
+    fn restore<T>(
+        &mut self,
+        read: impl FnOnce(&Path) -> document::Result<(T, bool)>,
+    ) -> document::Result<T> {
+        self.status = FileStatus::Unloaded;
+        let (document, can_save) = read(&self.path)?;
+        self.status = FileStatus::loaded(can_save);
+        Ok(document)
+    }
+
+    fn active_path(&self) -> Option<&Path> {
+        (self.status != FileStatus::Unloaded).then_some(self.path.as_path())
+    }
+
+    fn direct_save_path(&self) -> Option<PathBuf> {
+        (self.status == FileStatus::Native).then(|| self.path.clone())
+    }
+}
+
 #[derive(Default, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 struct Splits {
-    current: Option<PathBuf>,
-    #[serde(skip)]
-    can_save: bool,
+    current: Option<SelectedFile>,
     /// Every splits file opened or saved here, by the game and category saved
     /// in it. Only reading or writing the file files it, never an unsaved edit
     /// of the run: an entry must describe the file it opens.
@@ -140,7 +196,7 @@ impl Splits {
     /// File the current file under `run`'s names, replacing wherever it was
     /// filed before. `run` must be the file's content as read or written.
     fn file_current(&mut self, run: &Run) {
-        let Some(current) = &self.current else {
+        let Some(current) = self.current.as_ref().and_then(SelectedFile::active_path) else {
             return;
         };
 
@@ -157,17 +213,17 @@ impl Splits {
             .or_default()
             .entry(run.extended_category_name(false, false, true).to_string())
             .or_default()
-            .insert(current.clone());
+            .insert(current.to_owned());
     }
 
     fn current_state(&self) -> Option<&RememberedSplitsState> {
-        let current = self.current.as_ref()?;
+        let current = self.current.as_ref()?.active_path()?;
         self.remembered.get(current)
     }
 
     fn current_state_mut(&mut self) -> Option<&mut RememberedSplitsState> {
-        let current = self.current.clone()?;
-        Some(self.remembered.entry(current).or_default())
+        let current = self.current.as_ref()?.active_path()?;
+        Some(self.remembered.entry(current.to_owned()).or_default())
     }
 
     fn capture_current_state(&mut self, timer: &Timer) {
@@ -198,9 +254,7 @@ impl Splits {
 #[derive(Default, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 struct General {
-    layout: Option<PathBuf>,
-    #[serde(skip)]
-    can_save_layout: bool,
+    layout: Option<SelectedFile>,
     /// Every layout file opened or saved here. Unlike splits, a layout holds
     /// no names to file it under, so the paths are the whole history.
     #[serde(default)]
@@ -241,11 +295,16 @@ impl General {
     /// remember it. Return whether the stored selection or history changed.
     /// Direct-save eligibility is derived from the file on each load.
     fn set_layout(&mut self, path: PathBuf, can_save: bool) -> bool {
-        self.can_save_layout = can_save;
-        let selection_changed = self.layout.as_ref() != Some(&path);
-        if selection_changed {
-            self.layout = Some(path.clone());
-        }
+        let selection_changed = match &mut self.layout {
+            Some(selected) if selected.path == path => {
+                selected.status = FileStatus::loaded(can_save);
+                false
+            }
+            selection => {
+                *selection = Some(SelectedFile::loaded(path.clone(), can_save));
+                true
+            }
+        };
 
         // Older preferences can select a layout without listing it in history.
         self.layout_history.insert(path) || selection_changed
@@ -253,7 +312,6 @@ impl General {
 
     /// Select the built-in layout and report whether this cleared a stored path.
     fn clear_layout(&mut self) -> bool {
-        self.can_save_layout = false;
         self.layout.take().is_some()
     }
 }
@@ -271,27 +329,21 @@ impl Config {
 
     /// Load the configured run, or create a default using the caller's language.
     pub fn parse_run_or_default(&mut self, lang: Lang) -> Run {
-        let loaded = self.splits.current.as_deref().and_then(|path| {
-            document::read_run(path, lang)
-                .inspect_err(|error| {
-                    diagnostics::report(format_args!(
-                        "Cannot load configured splits {}: {error}; using a default run",
-                        path.display()
-                    ));
-                })
-                .ok()
-        });
-
-        match loaded {
-            Some((run, can_save)) => {
-                self.splits.can_save = can_save;
-                // A file opened before the history existed, or renamed since,
-                // is filed as it is now. Persisted with the next write.
+        let Some(selected) = &mut self.splits.current else {
+            return document::default_run(lang);
+        };
+        match selected.restore(|path| document::read_run(path, lang)) {
+            Ok(run) => {
+                // Refile renamed runs and files opened before history existed.
+                // The next preference write will persist the entry.
                 self.splits.file_current(&run);
                 run
             }
-            None => {
-                self.splits.can_save = false;
+            Err(error) => {
+                diagnostics::report(format_args!(
+                    "Cannot load configured splits {}: {error}; using a default run",
+                    selected.path.display()
+                ));
                 document::default_run(lang)
             }
         }
@@ -299,13 +351,8 @@ impl Config {
 
     /// Resolve linked/configured layouts, using `lang` only for a default layout.
     pub fn parse_layout_or_default(&mut self, timer: &Timer, lang: Lang) -> Layout {
-        self.parse_layout(timer).unwrap_or_else(|| {
-            // The displayed default did not come from the configured file. As
-            // with default splits, Save must ask for a destination rather than
-            // overwrite an unreadable file with replacement content.
-            self.general.can_save_layout = false;
-            Layout::default_layout(lang)
-        })
+        self.parse_layout(timer)
+            .unwrap_or_else(|| Layout::default_layout(lang))
     }
 
     pub fn main_window_size(&self) -> LogicalSize<f64> {
@@ -422,7 +469,6 @@ impl Config {
     /// New Splits has no source or direct-save destination. Previously opened
     /// documents keep their history entries and remembered timer preferences.
     pub fn clear_current_splits(&mut self) {
-        self.splits.can_save = false;
         self.splits.current = None;
     }
 
@@ -449,8 +495,7 @@ impl Config {
         let (run, path, native, linked_layout) = file.into_parts();
         document::replace_run(timer, run, lang)?;
 
-        self.splits.can_save = native;
-        self.splits.current = Some(path);
+        self.splits.current = Some(SelectedFile::loaded(path, native));
         self.splits.apply_current_state(timer);
         // The file may be filed under other names, from an older version or
         // because it changed elsewhere; what was just read is what it holds.
@@ -481,18 +526,13 @@ impl Config {
     /// Imported formats need Save As until the first native splits file is
     /// written. The caller owns this path across the configuration update.
     pub fn direct_splits_save_path(&self) -> Option<PathBuf> {
-        self.splits
-            .current
-            .as_ref()
-            .filter(|_| self.splits.can_save)
-            .cloned()
+        self.splits.current.as_ref()?.direct_save_path()
     }
 
     /// Record a successful write using the names and timing preferences from
     /// its snapshot. A later command can already have changed the live timer.
     pub fn record_splits_save(&mut self, path: PathBuf, source: &Timer) {
-        self.splits.can_save = true;
-        self.splits.current = Some(path);
+        self.splits.current = Some(SelectedFile::loaded(path, true));
         self.splits.capture_current_state(source);
         // Refile only the destination. After Save As the source, including
         // an imported file, still belongs under the names last read from it.
@@ -503,11 +543,7 @@ impl Config {
     /// Return the native layout destination. Imported layouts and defaults
     /// need a chosen path before their settings can be written.
     pub fn direct_layout_save_path(&self) -> Option<PathBuf> {
-        self.general
-            .layout
-            .as_ref()
-            .filter(|_| self.general.can_save_layout)
-            .cloned()
+        self.general.layout.as_ref()?.direct_save_path()
     }
 
     /// File the layout only after its replacement succeeded. The saved size
@@ -545,13 +581,23 @@ impl Config {
     }
 
     pub fn current_splits_path(&self) -> Option<PathBuf> {
-        self.splits.current.clone()
+        self.current_splits().map(Path::to_owned)
+    }
+
+    /// Start Open where the user last selected a file, including when they
+    /// may need to locate a file that moved. Save As uses the active path.
+    pub fn last_selected_path(&self, kind: document::Kind) -> Option<PathBuf> {
+        let file = match kind {
+            document::Kind::Splits => self.splits.current.as_ref(),
+            document::Kind::Layout => self.general.layout.as_ref(),
+        }?;
+        Some(file.path.clone())
     }
 
     /// The open splits file's path, borrowed for comparisons that must not
     /// allocate, such as the native menu's change checks.
     pub fn current_splits(&self) -> Option<&Path> {
-        self.splits.current.as_deref()
+        self.splits.current.as_ref()?.active_path()
     }
 
     /// Every splits file opened or saved here, as (game, category, path), by
@@ -568,13 +614,13 @@ impl Config {
     }
 
     pub fn current_layout_path(&self) -> Option<PathBuf> {
-        self.general.layout.clone()
+        self.current_layout().map(Path::to_owned)
     }
 
     /// The open layout file's path, borrowed for comparisons that must not
     /// allocate, such as the native menu's change checks.
     pub fn current_layout(&self) -> Option<&Path> {
-        self.general.layout.as_deref()
+        self.general.layout.as_ref()?.active_path()
     }
 
     /// Every layout file opened or saved here, by path.
@@ -750,19 +796,22 @@ impl Config {
             }
         }
 
-        let path = self.general.layout.clone()?;
-        let (layout, can_save) = document::read_layout(&path)
+        let selected = self.general.layout.as_mut()?;
+        let layout = selected
+            .restore(document::read_layout)
             .inspect_err(|error| {
                 diagnostics::report(format_args!(
                     "Cannot load configured layout {}: {error}; using the default layout",
-                    path.display()
+                    selected.path.display()
                 ));
             })
             .ok()?;
         // A layout opened before the history existed is remembered now, so the
         // one the timer starts with is known without opening it again.
         // Persisted with the next write.
-        self.general.set_layout(path, can_save);
+        if !self.general.layout_history.contains(&selected.path) {
+            self.general.layout_history.insert(selected.path.clone());
+        }
         Some(layout)
     }
 }
@@ -794,6 +843,13 @@ mod tests {
         run::saver::livesplit,
     };
     use std::{assert_matches, cell::Cell, slice};
+
+    fn remembered(path: PathBuf) -> SelectedFile {
+        SelectedFile {
+            path,
+            status: FileStatus::Unloaded,
+        }
+    }
 
     impl Config {
         fn open_splits(
@@ -894,7 +950,7 @@ hotkeys:
         let a = Path::new("/speed runs/a.lss");
         let b = Path::new(r"C:\Runs\b.lss");
 
-        assert_eq!(config.splits.current.as_deref(), Some(a));
+        assert_eq!(config.splits.current.as_ref().unwrap().path, a);
         assert_eq!(
             config.splits.history["Game"]["Any% (No Major Glitches)"],
             BTreeSet::from([a.to_owned(), b.to_owned()])
@@ -907,8 +963,8 @@ hotkeys:
 
         let general = &config.general;
         assert_eq!(
-            general.layout.as_deref(),
-            Some(Path::new("/speed runs/layout.ls1l"))
+            general.layout.as_ref().unwrap().path,
+            Path::new("/speed runs/layout.ls1l")
         );
         assert_eq!(general.layout_history.len(), 1);
         assert_eq!(general.lang.as_deref(), Some("de"));
@@ -1244,8 +1300,8 @@ hotkeys:
             for &lang in SUPPORTED_LANGUAGES {
                 for linked in [false, true] {
                     let mut config = Config::default();
-                    config.general.layout = (!linked).then(|| path.clone());
-                    config.general.can_save_layout = true;
+                    config.general.layout =
+                        (!linked).then(|| SelectedFile::loaded(path.clone(), true));
                     let mut run = default_run(lang);
 
                     if linked {
@@ -1259,7 +1315,10 @@ hotkeys:
                     let expected = layout_bytes(&Layout::default_layout(lang).settings());
                     assert_eq!(layout_bytes(&recovered.settings()), expected);
                     assert!(config.direct_layout_save_path().is_none());
-                    assert_eq!(config.general.layout, (!linked).then(|| path.clone()));
+                    assert_eq!(
+                        config.general.layout.as_ref().map(|file| &file.path),
+                        (!linked).then_some(&path)
+                    );
 
                     // Exercise the same editor session/cancel storage as the UI,
                     // without fonts, native windows or a GPU. The recovery must
@@ -1294,8 +1353,7 @@ hotkeys:
         for (path, original) in empty_layout_files(directory.path()) {
             assert_empty_layout_rejected(&path);
             let mut config = Config::default();
-            config.general.layout = Some(previous.clone());
-            config.general.can_save_layout = true;
+            config.general.layout = Some(SelectedFile::loaded(previous.clone(), true));
             let before = serde_saphyr::to_string(&config).unwrap();
             let mut run = default_run(Lang::English);
             run.set_linked_layout(Some(LinkedLayout::Path(previous.to_str().unwrap().into())));
@@ -1330,14 +1388,14 @@ hotkeys:
                 let contents = layout_bytes(&configured.settings());
                 fs::write(&configured_path, &contents).unwrap();
                 let mut config = Config::default();
-                config.general.layout = Some(configured_path.clone());
+                config.general.layout = Some(remembered(configured_path.clone()));
                 let mut run = default_run(lang);
                 run.set_linked_layout(Some(LinkedLayout::Path(path.to_str().unwrap().into())));
                 let timer = Timer::new(run).unwrap();
                 let loaded = config.parse_layout_or_default(&timer, lang);
                 assert_eq!(layout_bytes(&loaded.settings()), contents);
                 assert!(config.direct_layout_save_path().is_some());
-                assert_eq!(config.general.layout.as_ref(), Some(&configured_path));
+                assert_eq!(config.current_layout(), Some(configured_path.as_path()));
                 assert_eq!(fs::read(&configured_path).unwrap(), contents);
             }
 
@@ -1356,8 +1414,7 @@ hotkeys:
 
         for &lang in SUPPORTED_LANGUAGES {
             let mut config = Config::default();
-            config.splits.current = Some(previous.clone());
-            config.splits.can_save = true;
+            config.splits.current = Some(SelectedFile::loaded(previous.clone(), true));
             let before = serde_saphyr::to_string(&config).unwrap();
             let mut run = default_run(lang);
             run.set_game_name("fixture.previous-game");
@@ -1501,8 +1558,7 @@ hotkeys:
         fs::write(&path, bytes).unwrap();
         let lang = Lang::English;
         let mut startup = Config::session_defaults_for_test();
-        startup.splits.current = Some(path.clone());
-        startup.splits.can_save = true;
+        startup.splits.current = Some(SelectedFile::loaded(path.clone(), true));
         let run = startup.parse_run_or_default(lang);
 
         let mut opened = Config::session_defaults_for_test();
@@ -1588,21 +1644,21 @@ hotkeys:
         // At startup, the layout the timer loads is known too, whether the
         // splits link it or the configuration names it.
         let mut config = Config::session_defaults_for_test();
-        config.general.layout = Some(configured.clone());
+        config.general.layout = Some(remembered(configured.clone()));
         let mut run = default_run(Lang::English);
         run.set_linked_layout(Some(LinkedLayout::Path(linked.to_str().unwrap().into())));
         config.parse_layout_or_default(&Timer::new(run).unwrap(), Lang::English);
         assert_eq!(known_layouts(&config), slice::from_ref(&linked));
 
         let mut config = Config::session_defaults_for_test();
-        config.general.layout = Some(configured.clone());
+        config.general.layout = Some(remembered(configured.clone()));
         config.parse_layout_or_default(&timer, Lang::English);
         assert_eq!(known_layouts(&config), slice::from_ref(&configured));
 
         // A configured layout that cannot be read is not known.
         fs::remove_file(&configured).unwrap();
         let mut config = Config::session_defaults_for_test();
-        config.general.layout = Some(configured);
+        config.general.layout = Some(remembered(configured));
         config.parse_layout_or_default(&timer, Lang::English);
         assert!(known_layouts(&config).is_empty());
     }
@@ -1626,7 +1682,7 @@ hotkeys:
 
         let mut config = Config::session_defaults_for_test();
         // Older preferences can already name the file but lack its history entry.
-        config.general.layout = Some(path.clone());
+        config.general.layout = Some(remembered(path.clone()));
         let writes = Rc::new(Cell::new(0));
         config.set_test_writer({
             let writes = writes.clone();
@@ -1636,9 +1692,8 @@ hotkeys:
         assert_eq!(known_layouts(&config), slice::from_ref(&path));
         assert_eq!(writes.get(), 1);
 
-        // Direct-save eligibility is derived again at every launch. Restoring
-        // that session-only bit must not write an otherwise identical file.
-        config.general.can_save_layout = false;
+        // Restoring the session's file status must not rewrite identical preferences.
+        config.general.layout = Some(remembered(path.clone()));
         config.parse_layout_or_default(&file, lang);
         assert_eq!(config.direct_layout_save_path().as_ref(), Some(&path));
         assert_eq!(writes.get(), 1);
@@ -1738,11 +1793,64 @@ hotkeys:
         fs::write(file.path(), xml).unwrap();
 
         let mut config = Config::default();
-        config.splits.current = Some(file.path().to_owned());
-        config.splits.can_save = true;
+        config.splits.current = Some(SelectedFile::loaded(file.path().to_owned(), true));
         let run = config.parse_run_or_default(Lang::English);
-        assert!(!run.is_empty() && !config.splits.can_save);
+        assert!(!run.is_empty() && config.direct_splits_save_path().is_none());
         assert!(Timer::new(run).is_ok());
+    }
+
+    #[test]
+    fn startup_defaults_do_not_claim_unavailable_files_or_their_timer_preferences() {
+        let directory = tempfile::tempdir().unwrap();
+        let splits = directory.path().join("known.lss");
+        let layout = directory.path().join("known.ls1l");
+        let prefs = directory.path().join("config.yml");
+        let lang = Lang::English;
+        write_named_run(&splits, "Game", "Category");
+        let layout_bytes = layout_bytes(&Layout::default_layout(lang).settings());
+        fs::write(&layout, &layout_bytes).unwrap();
+        let mut config = Config::default();
+        let mut timer = Timer::new(default_run(lang)).unwrap();
+        config
+            .open_splits(&mut timer, splits.clone(), lang)
+            .unwrap();
+        config.open_layout(None, &layout).unwrap();
+        let comparison = timer.run().comparisons().nth(1).unwrap().to_owned();
+        assert!(config.set_comparison(comparison.clone()));
+        assert!(config.set_timing_method(TimingMethod::GameTime));
+        config.write_config(&prefs).unwrap();
+
+        fs::remove_file(&splits).unwrap();
+        fs::write(&layout, b"invalid layout").unwrap();
+        let (mut config, warning) = Config::load_from_path(&prefs);
+        assert!(warning.is_none());
+        let mut fallback = Timer::new(config.parse_run_or_default(lang)).unwrap();
+        let default_comparison = fallback.current_comparison().to_owned();
+        config.configure_timer(&mut fallback);
+        config.parse_layout_or_default(&fallback, lang);
+        assert_eq!(fallback.current_timing_method(), TimingMethod::RealTime);
+        assert_eq!(fallback.current_comparison(), default_comparison);
+        assert!(config.current_splits_path().is_none());
+        assert!(config.current_layout_path().is_none());
+        assert!(!config.set_comparison(default_comparison));
+        assert!(!config.set_timing_method(TimingMethod::RealTime));
+
+        // Even an unrelated preference write must keep both retry paths and
+        // the original file's settings. Repair the files before the next boot.
+        config.set_main_window_size(LogicalSize::new(400.0, 500.0));
+        config.write_config(&prefs).unwrap();
+        write_named_run(&splits, "Recovered", "Category");
+        fs::write(&layout, layout_bytes).unwrap();
+        let (mut config, warning) = Config::load_from_path(&prefs);
+        assert!(warning.is_none());
+        let mut restored = Timer::new(config.parse_run_or_default(lang)).unwrap();
+        config.configure_timer(&mut restored);
+        config.parse_layout_or_default(&restored, lang);
+        assert_eq!(restored.run().game_name(), "Recovered");
+        assert_eq!(restored.current_comparison(), comparison);
+        assert_eq!(restored.current_timing_method(), TimingMethod::GameTime);
+        assert_eq!(config.direct_splits_save_path(), Some(splits));
+        assert_eq!(config.direct_layout_save_path(), Some(layout));
     }
 
     #[test]
@@ -1756,10 +1864,8 @@ hotkeys:
         for &lang in SUPPORTED_LANGUAGES {
             for path in [&invalid, &missing] {
                 let mut config = Config::default();
-                config.splits.current = Some(path.clone());
-                config.splits.can_save = true;
-                config.general.layout = Some(path.clone());
-                config.general.can_save_layout = true;
+                config.splits.current = Some(SelectedFile::loaded(path.clone(), true));
+                config.general.layout = Some(SelectedFile::loaded(path.clone(), true));
                 let run = config.parse_run_or_default(lang);
                 assert_eq!(run.segment(0).name(), resolve(Label::Time, lang));
                 let timer = Timer::new(run).unwrap();
@@ -1772,7 +1878,8 @@ hotkeys:
                     .write_json(&mut expected)
                     .unwrap();
                 assert_eq!(actual, expected);
-                assert!(!config.splits.can_save && !config.general.can_save_layout);
+                assert!(config.direct_splits_save_path().is_none());
+                assert!(config.direct_layout_save_path().is_none());
             }
         }
 
@@ -1798,15 +1905,14 @@ hotkeys:
     }
 
     #[test]
-    fn default_run_uses_explicit_language_and_clears_save_permission() {
+    fn default_run_uses_explicit_language_and_requires_save_as() {
         for &lang in SUPPORTED_LANGUAGES {
             let mut config = config_with_other_language(lang);
-            config.splits.can_save = true;
             let run = config.parse_run_or_default(lang);
 
             assert_eq!(run.len(), 1);
             assert_eq!(run.segment(0).name(), resolve(Label::Time, lang));
-            assert!(!config.splits.can_save);
+            assert!(config.direct_splits_save_path().is_none());
         }
     }
 

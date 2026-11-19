@@ -8,7 +8,7 @@
 use crate::{
     app::{
         LiveSplitOne,
-        documents::tests::application,
+        documents::tests::{application, write_layout, write_run},
         file_choices::{FileChoiceInProgress, FileFollowUp, FilePurpose},
         test_support::{dirty_splits, question, respond},
     },
@@ -384,7 +384,7 @@ fn a_finish_before_selecting_a_splits_destination_leaves_the_file_alone() {
 #[test]
 fn chooser_resumed_saves_refresh_prepared_splits_and_layouts() {
     use crate::{
-        app::documents::tests::{game, write_layout, write_run},
+        app::documents::tests::game,
         document::{Kind, OpenRequest, Prepared},
         run_workflow::MainWindowDialogState,
     };
@@ -460,10 +460,7 @@ fn chooser_resumed_saves_refresh_prepared_splits_and_layouts() {
 
 #[test]
 fn an_invalid_saved_snapshot_drops_the_open_batch_and_reports_failure() {
-    use crate::{
-        app::documents::tests::write_run,
-        document::{Kind, OpenRequest, Prepared, Saved},
-    };
+    use crate::document::{Kind, OpenRequest, Prepared, Saved};
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("saved.lss");
     write_run(&path, "fixture.old");
@@ -676,6 +673,42 @@ fn chosen_images_are_selected_and_unreadable_ones_reported() {
             app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
             resolve(Label::FailedToOpenImageTitle, lang)
         );
+    }
+}
+
+#[test]
+fn only_open_choosers_suggest_the_last_file_after_startup_recovery() {
+    let lang = Lang::English;
+    let directory = tempfile::tempdir().unwrap();
+    let splits = directory.path().join("missing.lss");
+    let layout = directory.path().join("missing.ls1l");
+    write_run(&splits, "Game");
+    write_layout(&layout);
+    let mut app = application(lang);
+    app.open_document(Kind::Splits, splits.clone());
+    app.open_document(Kind::Layout, layout.clone());
+    fs::remove_file(&splits).unwrap();
+    fs::remove_file(&layout).unwrap();
+    app.config.update(|config| {
+        let fallback = Timer::new(config.parse_run_or_default(lang)).unwrap();
+        config.parse_layout_or_default(&fallback, lang);
+    });
+
+    let window = app.main_window.as_ref().unwrap();
+    let menu = window.menu_state();
+    assert!(menu.current_splits_path.is_none() && menu.current_layout_path.is_none());
+    for (kind, save, name) in [
+        (
+            Kind::Splits,
+            MainWindowFile::SaveSplits(SplitsSave::Current),
+            "missing.lss",
+        ),
+        (Kind::Layout, MainWindowFile::SaveLayout, "missing.ls1l"),
+    ] {
+        let open = window.file_chooser(MainWindowFile::Open(kind));
+        assert_eq!(open.directory.as_deref(), Some(directory.path()));
+        assert_eq!(open.file_name.as_deref(), Some(name));
+        assert!(window.file_chooser(save).file_name.is_none());
     }
 }
 

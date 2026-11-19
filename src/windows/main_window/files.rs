@@ -133,19 +133,21 @@ impl MainWindow {
         self.pending_programmatic_resize = Some(window_size);
     }
 
-    /// The chooser for `file`, starting at the current document, whose name
-    /// a save suggests.
+    /// Open starts at the last selection, even if startup could not load it.
+    /// Save As suggests a name only when the displayed document has a source.
     pub fn file_chooser(&self, file: MainWindowFile) -> FileChooser {
         let (chooser, current) = match file {
             MainWindowFile::Open(Kind::Splits) => (
                 FileChooser::open(self.resolve(Label::OpenSplitsTitle))
                     .filter(self.resolve(Label::LiveSplitSplits), &["lss"]),
-                self.config.read(Config::current_splits_path),
+                self.config
+                    .read(|config| config.last_selected_path(Kind::Splits)),
             ),
             MainWindowFile::Open(Kind::Layout) => (
                 FileChooser::open(self.resolve(Label::OpenLayoutTitle))
                     .filter(self.resolve(Label::LiveSplitLayouts), &["lsl", "ls1l"]),
-                self.config.read(Config::current_layout_path),
+                self.config
+                    .read(|config| config.last_selected_path(Kind::Layout)),
             ),
             MainWindowFile::SaveSplits(_) => (
                 FileChooser::save(
