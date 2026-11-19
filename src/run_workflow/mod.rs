@@ -216,6 +216,12 @@ impl WorkflowSave {
         self.requested
     }
 
+    /// A newer split, or even a new personal best, may have arrived during
+    /// the write. Re-evaluate the questions before resetting or replacing it.
+    pub fn reconsider(self, state: MainWindowDialogState) -> WorkflowStep {
+        self.workflow.workflow.begin(None, state)
+    }
+
     /// None stops the workflow after a failed/cancelled requested save. A skipped
     /// save needs no result. Some also authorizes the established redraw request.
     pub fn complete(self, succeeded: bool) -> Option<WorkflowStep> {

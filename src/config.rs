@@ -1,4 +1,4 @@
-//! Owns persisted preferences, splits/layout files and their timer integration.
+//! Owns persisted preferences, document history and startup timer integration.
 //!
 //! Live UI preferences and automatic-language observation belong to callers. Pass
 //! the resolved persisted language to operations that create defaults or errors;
@@ -490,48 +490,29 @@ impl Config {
         layout
     }
 
-    pub fn can_directly_save_splits(&self) -> bool {
-        self.splits.current.is_some() && self.splits.can_save
+    /// Imported formats need Save As until the first native splits file is
+    /// written. The caller owns this path across the configuration update.
+    pub fn direct_splits_save_path(&self) -> Option<PathBuf> {
+        self.splits
+            .current
+            .as_ref()
+            .filter(|_| self.splits.can_save)
+            .cloned()
     }
 
-    pub fn save_splits(
-        &mut self,
-        timer: &mut Timer,
-        times: document::AttemptTimes,
-    ) -> ConfigResult<Option<document::Saved>> {
-        let mut saved = None;
-        if let Some(path) = &self.splits.current {
-            saved = Some(times.save(timer, path)?);
-            self.splits.capture_current_state(timer);
-            self.splits.file_current(timer.run());
-            self.save_config();
-        }
-
-        Ok(saved)
-    }
-
-    pub fn save_splits_as(
-        &mut self,
-        timer: &mut Timer,
-        path: PathBuf,
-        times: document::AttemptTimes,
-    ) -> ConfigResult<document::Saved> {
-        let saved = times.save(timer, &path)?;
-
+    /// Record a successful write using the names and timing preferences from
+    /// its snapshot. A later command can already have changed the live timer.
+    pub fn record_splits_save(&mut self, path: PathBuf, source: &Timer) {
         if !self.splits.can_save {
             self.splits.remove_from_history();
         }
 
         self.splits.can_save = true;
         self.splits.current = Some(path);
-        self.splits.capture_current_state(timer);
-        // The destination may already be filed, under the names it held
-        // before it was overwritten; it holds the run's names now. That is
-        // also the case for the current file itself after the editor renamed
-        // its run.
-        self.splits.file_current(timer.run());
+        self.splits.capture_current_state(source);
+        // Overwriting another known file can also replace its game/category.
+        self.splits.file_current(source.run());
         self.save_config();
-        Ok(saved)
     }
 
     pub fn can_directly_save_layout(&self) -> bool {
@@ -877,7 +858,7 @@ mod tests {
         shared_layout::SharedLayout,
     };
 
-    use livesplit_core::{layout, run::saver::livesplit};
+    use livesplit_core::{SharedTimer, layout, run::saver::livesplit};
     use std::{assert_matches, slice};
 
     impl Config {
@@ -1181,7 +1162,7 @@ hotkeys:
                 let mut timer = Timer::new(run).unwrap();
                 let layout = config.parse_layout_or_default(&timer, lang);
                 assert!(!layout.components.is_empty());
-                assert!(!config.can_directly_save_splits());
+                assert!(config.direct_splits_save_path().is_none());
                 assert!(!config.can_directly_save_layout());
                 timer.start().unwrap();
 
@@ -1460,7 +1441,7 @@ hotkeys:
             assert_eq!(error.to_string(), resolve(Label::EmptySplitsError, lang));
             assert_eq!(retained_run, original_run);
             assert_eq!(serde_saphyr::to_string(&config).unwrap(), before);
-            assert!(config.can_directly_save_splits());
+            assert!(config.direct_splits_save_path().is_some());
         }
 
         assert_eq!(fs::read_to_string(path).unwrap(), contents);
@@ -1483,6 +1464,15 @@ hotkeys:
             .known_splits()
             .map(|(game, category, path)| (game.to_owned(), category.to_owned(), path.to_owned()))
             .collect()
+    }
+
+    #[track_caller]
+    fn save_named_run(config: &mut Config, timer: &SharedTimer, path: PathBuf) {
+        document::AttemptTimes::Include
+            .save(timer, path, |path, source| {
+                config.record_splits_save(path, source)
+            })
+            .unwrap();
     }
 
     #[test]
@@ -1514,9 +1504,7 @@ hotkeys:
         assert_eq!(known(&config), filed);
 
         // Saving writes the new names, which the history then follows.
-        config
-            .save_splits(&mut timer, document::AttemptTimes::Include)
-            .unwrap();
+        save_named_run(&mut config, &timer.into_shared(), path.clone());
         assert_eq!(
             known(&config),
             [(
@@ -1551,9 +1539,8 @@ hotkeys:
         config
             .replace_run(&mut timer, edited, Lang::English)
             .unwrap();
-        config
-            .save_splits_as(&mut timer, path.clone(), document::AttemptTimes::Include)
-            .unwrap();
+        let timer = timer.into_shared();
+        save_named_run(&mut config, &timer, path.clone());
 
         let renamed = (
             "fixture.renamed-game".to_owned(),
@@ -1572,9 +1559,7 @@ hotkeys:
         );
 
         // Saving over another known file replaces that file's entry too.
-        config
-            .save_splits_as(&mut timer, other.clone(), document::AttemptTimes::Include)
-            .unwrap();
+        save_named_run(&mut config, &timer, other.clone());
         assert_eq!(
             known(&config),
             [

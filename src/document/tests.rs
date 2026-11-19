@@ -2,13 +2,132 @@
 //! Fixtures use temporary documents; malformed files are never rewritten.
 
 use crate::{config::default_run, document::*, localization::SUPPORTED_LANGUAGES};
-use livesplit_core::run::saver::livesplit;
+use livesplit_core::{Segment, TimeSpan, run::saver::livesplit};
+use std::thread;
 
 #[track_caller]
 fn write_run(path: &Path, run: &Run) {
     let mut bytes = String::new();
     livesplit::save_run(run, &mut bytes).unwrap();
     fs::write(path, bytes).unwrap();
+}
+
+#[test]
+fn a_split_during_persistence_stays_unsaved_until_the_next_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("attempt.lss");
+    let timer = Timer::new(default_run(Lang::English))
+        .unwrap()
+        .into_shared();
+    timer.write().unwrap().start().unwrap();
+
+    let first = AttemptTimes::Include
+        .persist_snapshot(&timer, |_, bytes| {
+            // The writer has received its bytes but cannot finish until the command
+            // returns. try_write makes a regression fail without hanging the suite.
+            thread::scope(|scope| {
+                scope
+                    .spawn(|| timer.try_write().unwrap().split().unwrap())
+                    .join()
+                    .unwrap();
+            });
+            Saved::write(Kind::Splits, &path, bytes)
+        })
+        .unwrap();
+    assert!(first.has_newer_splits());
+    assert!(timer.read().unwrap().run().has_been_modified());
+    let disk = RunFile::read(path.clone(), Lang::English)
+        .unwrap()
+        .into_parts()
+        .0;
+    assert!(
+        disk.segment(0)
+            .personal_best_split_time()
+            .real_time
+            .is_none()
+    );
+
+    let second = AttemptTimes::Include
+        .persist_snapshot(&timer, |_, bytes| Saved::write(Kind::Splits, &path, bytes))
+        .unwrap();
+    assert!(!second.has_newer_splits());
+    assert!(!timer.read().unwrap().run().has_been_modified());
+    let disk = RunFile::read(path, Lang::English).unwrap().into_parts().0;
+    assert_eq!(
+        disk.segment(0).personal_best_split_time(),
+        timer.read().unwrap().run().segment(0).split_time()
+    );
+}
+
+#[test]
+fn skipping_a_split_during_a_write_is_detected_even_if_the_run_data_matches() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut run = default_run(Lang::English);
+    run.push_segment(Segment::new("fixture.finish"));
+    let timer = Timer::new(run).unwrap().into_shared();
+    timer.write().unwrap().start().unwrap();
+    let saved = AttemptTimes::Include
+        .persist_snapshot(&timer, |source, bytes| {
+            let mut live = timer.try_write().unwrap();
+            live.skip_split().unwrap();
+            assert_eq!(source.run(), live.run());
+            drop(live);
+            Saved::write(Kind::Splits, &dir.path().join("skip.lss"), bytes)
+        })
+        .unwrap();
+    assert!(saved.has_newer_splits());
+    assert!(timer.read().unwrap().run().has_been_modified());
+}
+
+#[test]
+fn a_paused_attempt_can_be_saved_without_waiting_for_the_clock_to_stop() {
+    let timer = Timer::new(default_run(Lang::English))
+        .unwrap()
+        .into_shared();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("paused.lss");
+    timer.write().unwrap().start().unwrap();
+    timer.write().unwrap().pause().unwrap();
+
+    let saved = AttemptTimes::Include.save(&timer, path, |_, _| {}).unwrap();
+    assert!(!saved.has_newer_splits());
+    assert!(!timer.read().unwrap().run().has_been_modified());
+}
+
+#[test]
+fn only_persistent_variable_updates_during_a_save_require_another_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("variables.lss");
+    let mut run = default_run(Lang::English);
+    run.metadata_mut()
+        .custom_variable_mut("permanent")
+        .permanent()
+        .set_value("old");
+    let timer = Timer::new(run).unwrap().into_shared();
+    timer.write().unwrap().start().unwrap();
+
+    for (name, changed) in [("temporary", false), ("permanent", true)] {
+        let saved = AttemptTimes::Include
+            .persist_snapshot(&timer, |_, bytes| {
+                let mut live = timer.try_write().unwrap();
+                live.set_game_time(TimeSpan::from_seconds(2.0)).unwrap();
+                live.set_custom_variable(name, "new");
+                drop(live);
+                Saved::write(Kind::Splits, &path, bytes)
+            })
+            .unwrap();
+        assert_eq!(saved.has_newer_splits(), changed);
+        assert_eq!(timer.read().unwrap().run().has_been_modified(), changed);
+        let disk = RunFile::read(path.clone(), Lang::English)
+            .unwrap()
+            .into_parts()
+            .0;
+        assert_eq!(disk.metadata().custom_variable_value("temporary"), None);
+        assert_eq!(
+            disk.metadata().custom_variable_value("permanent"),
+            Some("old")
+        );
+    }
 }
 
 #[test]

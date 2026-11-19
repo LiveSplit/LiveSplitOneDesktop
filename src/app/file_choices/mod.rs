@@ -232,39 +232,34 @@ impl LiveSplitOne {
         follow_up: FileFollowUp,
         path: Option<PathBuf>,
     ) {
-        let succeeded = match path {
-            Some(path) => {
-                let Some(window) = self.main_window.as_mut() else {
-                    return;
-                };
-                let result = match file {
-                    MainWindowFile::Open(kind) => {
-                        // Read the selected file before any prompts or reset. Only
-                        // validated splits can say whether a layout will be replaced.
-                        self.open_document(kind, path);
-                        return;
-                    }
-                    MainWindowFile::SaveSplits(times) => window.save_splits_to(path, times),
-                    MainWindowFile::SaveLayout => window.save_layout_to(path),
-                };
-                let step = FileStep::Finished(result);
-                if let FileFollowUp::Workflow { completion, .. } = &follow_up
-                    && !self.refresh_saved_document(completion, &step)
-                {
-                    return;
-                }
-                self.continue_main_window_file(step, FileFollowUp::Nothing)
-            }
-            None => false,
-        };
-
-        let FileFollowUp::Workflow { save, completion } = follow_up else {
+        let Some(path) = path else { return };
+        let Some(window) = self.main_window.as_mut() else {
             return;
         };
+        let result = match file {
+            MainWindowFile::Open(kind) => {
+                // Only validated splits can say whether a layout will be replaced.
+                self.open_document(kind, path);
+                return;
+            }
+            MainWindowFile::SaveSplits(times) => window.save_splits_to(path, times),
+            MainWindowFile::SaveLayout => window.save_layout_to(path),
+        };
+        let step = FileStep::Finished(result);
 
-        if let Some(step) = save.complete(succeeded) {
-            self.global_redraw_requested = true;
-            self.continue_main_window_workflow(MainWindowWorkflowResponse { step, completion });
+        match follow_up {
+            FileFollowUp::Nothing => {
+                self.continue_main_window_file(step, FileFollowUp::Nothing);
+            }
+            FileFollowUp::Workflow { save, completion } => {
+                if let Some(step) = self.finish_workflow_save(save, &completion, step) {
+                    self.global_redraw_requested = true;
+                    self.continue_main_window_workflow(MainWindowWorkflowResponse {
+                        step,
+                        completion,
+                    });
+                }
+            }
         }
     }
 

@@ -7,7 +7,7 @@ use crate::{
     localization::{Label, resolve},
 };
 use livesplit_core::{
-    Lang, Layout, Run, Timer, TimerPhase,
+    Lang, Layout, Run, SharedTimer, Timer, TimerPhase,
     layout::{self, LayoutSettings},
     run::{
         LinkedLayout,
@@ -211,25 +211,93 @@ pub enum AttemptTimes {
 }
 
 impl AttemptTimes {
-    pub fn save(self, timer: &mut Timer, path: &Path) -> Result<Saved> {
+    /// Write a single snapshot and file its history before acknowledging the
+    /// save. The UI thread owns document replacement and serializes saves.
+    /// Hotkeys and auto splitters can still mutate the shared timer throughout
+    /// serialization, file replacement and preference persistence.
+    pub fn save(
+        self,
+        timer: &SharedTimer,
+        path: PathBuf,
+        record: impl FnOnce(PathBuf, &Timer),
+    ) -> Result<Saved> {
+        self.persist_snapshot(timer, |source, bytes| {
+            let saved = Saved::write(Kind::Splits, &path, bytes)?;
+            record(path, source);
+            Ok(saved)
+        })
+    }
+
+    fn persist_snapshot(
+        self,
+        timer: &SharedTimer,
+        persist: impl FnOnce(&Timer, Vec<u8>) -> Result<Saved>,
+    ) -> Result<Saved> {
+        let mut source = timer
+            .read()
+            .expect("timer lock should not be poisoned")
+            .clone();
         let mut xml = String::new();
         let discard_active =
-            self == Self::Discard && timer.current_phase() != TimerPhase::NotRunning;
+            self == Self::Discard && source.current_phase() != TimerPhase::NotRunning;
         if discard_active {
-            livesplit::save_run(&timer.clone().into_run(false), &mut xml)?;
+            livesplit::save_run(&source.clone().into_run(false), &mut xml)?;
         } else {
-            livesplit::save_timer(timer, &mut xml)?;
+            livesplit::save_timer(&source, &mut xml)?;
         }
 
-        let saved = Saved::write(Kind::Splits, path, xml.into_bytes())?;
-        // A later layout prompt can still cancel the reset. Keep the live
-        // attempt eligible for a save if the runner then chooses to keep it.
-        if !discard_active {
-            timer.mark_as_unmodified();
-        }
+        let mut saved = persist(&source, xml.into_bytes())?;
+        let mut live = timer.write().expect("timer lock should not be poisoned");
 
+        saved.newer_splits = !same_splits(&mut source, &live);
+
+        // A later layout question can still cancel the reset. A deliberately
+        // excluded attempt remains eligible for a future save even when no
+        // command arrived during this write.
+        if !saved.newer_splits && !discard_active {
+            live.mark_as_unmodified();
+        }
         Ok(saved)
     }
+}
+
+/// Compare save inputs under the same lock that acknowledges them. Only
+/// explicit saves pay for the snapshot and comparison. Normal timer commands
+/// and drawing require no revision counter or additional synchronization.
+fn same_splits(source: &mut Timer, live: &Timer) -> bool {
+    // Skipping an empty segment can advance the cursor with identical run
+    // data. The timing method selects the PB when finalizing an active run.
+    if source.current_split_index() != live.current_split_index()
+        || source.current_phase() != live.current_phase()
+        || source.current_timing_method() != live.current_timing_method()
+    {
+        return false;
+    }
+
+    // A pause followed by a resume changes the pause time written to history
+    // even when the final phase is the same. While still paused, compare the
+    // frozen real time instead, as the duration of that pause keeps growing.
+    let same_pauses = if live.current_phase() == TimerPhase::Paused {
+        source.snapshot().current_time().real_time == live.snapshot().current_time().real_time
+    } else {
+        source.get_pause_time() == live.get_pause_time()
+    };
+    if !same_pauses {
+        return false;
+    }
+
+    // Temporary display variables are omitted by the splits saver. Auto
+    // splitters may update or add them every tick. Align only those values
+    // in our private copy so they cannot indefinitely delay save-before-quit.
+    for (name, variable) in live.run().metadata().custom_variables() {
+        if !variable.is_permanent
+            && source.run().metadata().custom_variable_value(name) != Some(variable.value.as_str())
+        {
+            source.set_custom_variable(name, variable.value.as_str());
+        }
+    }
+
+    source.run() == live.run()
 }
 
 /// A completed save retains its exact serialized bytes and the identity of
@@ -238,6 +306,9 @@ pub struct Saved {
     kind: Kind,
     bytes: Vec<u8>,
     replacement: Replacement,
+    // Sampled after both the document and its preferences were written. A
+    // destructive continuation must ask about newer edits before proceeding.
+    newer_splits: bool,
 }
 
 impl Saved {
@@ -248,7 +319,14 @@ impl Saved {
             kind,
             bytes,
             replacement,
+            newer_splits: false,
         })
+    }
+
+    /// Whether this splits write finished with newer live changes. Replacing
+    /// the run or quitting requires another confirmation in that case.
+    pub fn has_newer_splits(&self) -> bool {
+        self.newer_splits
     }
 }
 

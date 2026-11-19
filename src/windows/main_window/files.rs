@@ -178,49 +178,24 @@ impl MainWindow {
     /// Save the splits where they came from, or ask where if their format
     /// cannot be written back.
     pub fn save_splits(&mut self, times: AttemptTimes) -> FileStep {
-        if !self.config.read(Config::can_directly_save_splits) {
+        let Some(path) = self.config.read(Config::direct_splits_save_path) else {
             return FileStep::choose(self, MainWindowFile::SaveSplits(times));
-        }
-
-        self.sync_live_auto_splitter_settings_into_timer();
-
-        let result = {
-            let mut timer = self
-                .timer
-                .write()
-                .expect("timer lock should not be poisoned");
-            self.config
-                .update(|config| config.save_splits(&mut timer, times))
         };
-
-        FileStep::Finished(match result {
-            Ok(saved) => Ok(FileAction::saved(saved)),
-            Err(error) => Err(FileActionError::new(
-                self.resolve(Label::SaveSplitsFailedTitle),
-                error,
-            )),
-        })
+        FileStep::Finished(self.save_splits_to(path, times))
     }
 
     pub fn save_splits_to(&mut self, path: PathBuf, times: AttemptTimes) -> FileActionResult {
         self.sync_live_auto_splitter_settings_into_timer();
 
-        let result = {
-            let mut timer = self
-                .timer
-                .write()
-                .expect("timer lock should not be poisoned");
-            self.config
-                .update(|config| config.save_splits_as(&mut timer, path, times))
-        };
-
-        match result {
-            Ok(saved) => Ok(FileAction::Saved(saved)),
-            Err(error) => Err(FileActionError::new(
-                self.resolve(Label::SaveSplitsFailedTitle),
-                error,
-            )),
-        }
+        times
+            .save(&self.timer, path, |path, source| {
+                self.config
+                    .update(|config| config.record_splits_save(path, source));
+            })
+            .map(FileAction::Saved)
+            .map_err(|error| {
+                FileActionError::new(self.resolve(Label::SaveSplitsFailedTitle), error)
+            })
     }
 
     /// Save the layout where it came from, or ask where if its format cannot

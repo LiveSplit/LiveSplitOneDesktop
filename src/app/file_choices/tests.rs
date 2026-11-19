@@ -16,12 +16,13 @@ use crate::{
     localization::{Label, SUPPORTED_LANGUAGES, resolve},
     run_workflow::{WorkflowAnswer, WorkflowSave, WorkflowStep},
     timer_command_sink::ResetRequestCompletion,
-    window_commands::{MainWindowWorkflow, WorkflowCompletion},
+    window_commands::{MainWindowWorkflow, MainWindowWorkflowResponse, WorkflowCompletion},
     windows::{
-        ImageRow, LAYOUT_EDITOR_WINDOW_KEY, LayoutEditorWindow, MAIN_WINDOW_KEY, MainWindowFile,
+        FileStep, ImageRow, LAYOUT_EDITOR_WINDOW_KEY, LayoutEditorWindow, MAIN_WINDOW_KEY,
+        MainWindowFile,
     },
 };
-use livesplit_core::{Lang, Run, Segment, Timer, event};
+use livesplit_core::{Lang, Run, Segment, Timer, TimerPhase, event};
 use livesplit_gui::{
     Application, BackgroundExecutor, FontContext, IdleRuntime, QuitDecision, QuitReason,
     QuitResponse, WindowKey, defer_quit,
@@ -169,6 +170,44 @@ fn a_chosen_save_path_resumes_the_waiting_workflow() {
 }
 
 #[test]
+fn a_finish_during_save_before_quit_gets_its_own_update_times_question() {
+    let dir = tempfile::tempdir().unwrap();
+    let lang = Lang::English;
+    let mut app = application(lang);
+    let timer = app.main_window.as_ref().unwrap().shared_timer();
+    timer.write().unwrap().start().unwrap();
+    let save = quit_save(&app);
+    let (pending, completion) = defer_quit();
+    let completion = WorkflowCompletion::Quit(completion);
+
+    // Complete the attempt during the preferences part of the real save. The
+    // user had agreed to write an unfinished attempt, before the PB existed.
+    let saved = AttemptTimes::Include
+        .save(&timer, dir.path().join("attempt.lss"), |path, source| {
+            timer.try_write().unwrap().split().unwrap();
+            app.config
+                .update(|config| config.record_splits_save(path, source));
+        })
+        .unwrap();
+    let step = app
+        .finish_workflow_save(save, &completion, FileStep::Finished(Ok(saved.into())))
+        .unwrap();
+    app.continue_main_window_workflow(MainWindowWorkflowResponse { step, completion });
+
+    let dialog = question(&app);
+    assert_eq!(
+        app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
+        resolve(Label::UpdateTimesQuestionTitle, lang)
+    );
+    assert_eq!(pending.decision(), None);
+    let fonts = FontContext::new(FontMgr::new());
+    respond(&mut app, &fonts, Label::Cancel);
+    assert_eq!(pending.decision(), Some(QuitDecision::Cancelled));
+    assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Ended);
+    assert!(timer.read().unwrap().run().has_been_modified());
+}
+
+#[test]
 fn chooser_resumed_saves_refresh_prepared_splits_and_layouts() {
     use crate::{
         app::documents::tests::{game, write_layout, write_run},
@@ -251,7 +290,6 @@ fn an_invalid_saved_snapshot_drops_the_open_batch_and_reports_failure() {
     use crate::{
         app::documents::tests::write_run,
         document::{Kind, OpenRequest, Prepared, Saved},
-        windows::FileStep,
     };
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("saved.lss");

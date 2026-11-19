@@ -13,7 +13,9 @@ use crate::{
     config::Config,
     document::{Kind, OpenRequest, Prepared},
     localization,
-    run_workflow::{SaveTarget, WorkflowAnswer, WorkflowQuestion, WorkflowReset, WorkflowStep},
+    run_workflow::{
+        SaveTarget, WorkflowAnswer, WorkflowQuestion, WorkflowReset, WorkflowSave, WorkflowStep,
+    },
     timer_command_sink::ResetRequestCompletion,
     window_commands::{DialogContinuation, MainWindowWorkflowResponse, WorkflowCompletion},
     windows::{
@@ -239,15 +241,14 @@ impl LiveSplitOne {
                     // Saving the current splits must precede the workflow's
                     // reset. Only the later reset step may mutate the timer,
                     // after every required save confirmation has finished.
-                    let target = save.target();
-                    let succeeded = !save.requested() || {
-                        let step = self.main_window_file_step(match target {
+                    let next = if save.requested() {
+                        let step = self.main_window_file_step(match save.target() {
                             SaveTarget::Splits(times) => MainWindowAction::SaveSplits(times),
                             SaveTarget::Layout => MainWindowAction::SaveLayout,
                         });
 
-                        // A save that needs a path suspends the workflow until
-                        // the chooser answered, which resumes it from here.
+                        // Keep the workflow with the chooser until a path is
+                        // selected. Both paths check the same save receipt.
                         if let FileStep::Choose(chooser, file) = step {
                             self.begin_file_choice(
                                 MAIN_WINDOW_KEY,
@@ -260,14 +261,11 @@ impl LiveSplitOne {
                             return;
                         }
 
-                        if !self.refresh_saved_document(&completion, &step) {
-                            return;
-                        }
-                        self.continue_main_window_file(step, FileFollowUp::Nothing)
+                        self.finish_workflow_save(save, &completion, step)
+                    } else {
+                        save.complete(true)
                     };
-                    let Some(next) = save.complete(succeeded) else {
-                        return;
-                    };
+                    let Some(next) = next else { return };
 
                     self.global_redraw_requested = true;
                     next
@@ -305,6 +303,26 @@ impl LiveSplitOne {
                 WorkflowStep::Stop => return,
             };
         }
+    }
+
+    /// Both a direct save and a Save As chooser can finish with a file older
+    /// than the live attempt. Refresh the incoming document first (it may be
+    /// that very file), then reconsider the destructive action with fresh state.
+    pub fn finish_workflow_save(
+        &mut self,
+        save: WorkflowSave,
+        completion: &WorkflowCompletion,
+        step: FileStep,
+    ) -> Option<WorkflowStep> {
+        if !self.refresh_saved_document(completion, &step) {
+            return None;
+        }
+
+        if step.saved().is_some_and(|saved| saved.has_newer_splits()) {
+            return Some(save.reconsider(self.main_window_dialog_state()));
+        }
+
+        save.complete(self.continue_main_window_file(step, FileFollowUp::Nothing))
     }
 
     /// Let a document waiting to open see what the workflow saved, if it
