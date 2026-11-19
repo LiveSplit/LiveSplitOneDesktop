@@ -21,6 +21,7 @@ use livesplit_gui::{
         Table, TextBlock, Toggle, ToggleHandle, Tooltip, VerticalAlign, Widget,
     },
 };
+use std::num::NonZeroUsize;
 
 pub fn settings_window_root(
     lang: Lang,
@@ -83,10 +84,10 @@ where
 }
 
 fn section_heading<Message: 'static>(text: &str, appearance: Appearance) -> Align<Message> {
-    Align::new(TextBlock::new(
-        text,
-        appearance.heading_text_style(FONT_SIZE_HEADING),
-    ))
+    Align::new(
+        TextBlock::new(text, appearance.heading_text_style(FONT_SIZE_HEADING))
+            .with_heading_level(NonZeroUsize::MIN),
+    )
     .vertical(VerticalAlign::Center)
 }
 

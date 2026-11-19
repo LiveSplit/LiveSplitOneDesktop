@@ -18,6 +18,7 @@ use crate::{
     },
 };
 use accesskit::{Live, Node, NodeId, Role};
+use std::num::NonZeroUsize;
 
 impl TextBlockAlign {
     const fn to_text_align(self) -> TextAlign {
@@ -39,6 +40,7 @@ pub struct TextBlock {
     style: TextBlockStyle,
     rect: Rect,
     live: Option<Live>,
+    heading_level: Option<NonZeroUsize>,
     /// Measurements by available width, most recently used last. Layout caches
     /// revalidate by remeasuring every child on each frame, which for a long
     /// settings list meant shaping thousands of paragraphs per scrolled frame.
@@ -55,6 +57,7 @@ impl TextBlock {
             style,
             rect: Rect::new_empty(),
             live: None,
+            heading_level: None,
             measures: Vec::new(),
             measure_fonts: None,
         }
@@ -64,6 +67,13 @@ impl TextBlock {
     /// the live-region priority and still supply all visible/localized text.
     pub fn with_live_region(mut self, live: Live) -> Self {
         self.live = Some(live);
+        self
+    }
+
+    /// Include this text in heading navigation at the given one-based level.
+    /// The default is a paragraph, regardless of the font chosen for display.
+    pub fn with_heading_level(mut self, level: NonZeroUsize) -> Self {
+        self.heading_level = Some(level);
         self
     }
 }
@@ -83,7 +93,6 @@ impl<Message> Widget<Message> for TextBlock {
             return;
         }
 
-        let (role, level) = accessibility_role_for_style(&self.style);
         let mut text_run = Node::new(Role::TextRun);
         text_run.set_value(self.text.as_str());
         text_run.set_bounds(rect_to_accesskit(self.rect));
@@ -93,16 +102,18 @@ impl<Message> Widget<Message> for TextBlock {
         let text_run_id = builder.push_node(path, text_run, Vec::new());
         path.pop();
 
-        let mut node = Node::new(role);
+        let mut node = if let Some(level) = self.heading_level {
+            let mut heading = Node::new(Role::Heading);
+            heading.set_level(level.get());
+            heading
+        } else {
+            Node::new(Role::Paragraph)
+        };
         node.set_bounds(rect_to_accesskit(self.rect));
         node.set_label(self.text.as_str());
 
         if let Some(live) = self.live {
             node.set_live(live);
-        }
-
-        if let Some(level) = level {
-            node.set_level(level);
         }
 
         nodes.push(builder.push_node(path, node, vec![text_run_id]));
@@ -215,14 +226,6 @@ pub fn draw_text_block(
     paragraph.paint(canvas, Point::new(rect.left, rect.top));
 }
 
-fn accessibility_role_for_style(style: &TextBlockStyle) -> (Role, Option<usize>) {
-    if style.font_size >= 24.0 {
-        (Role::Heading, Some(1))
-    } else {
-        (Role::Paragraph, None)
-    }
-}
-
 fn character_lengths(text: &str) -> Vec<u8> {
     graphemes(text)
         .map(|grapheme| grapheme.len().min(u8::MAX as usize) as u8)
@@ -232,6 +235,39 @@ fn character_lengths(text: &str) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use crate::{graphics::text::FontMgr, theme::Appearance, widgets::text_block::*};
+
+    #[test]
+    fn heading_navigation_is_independent_of_text_size() {
+        let fonts = FontContext::new(FontMgr::new());
+        let bounds = Rect::from_wh(240.0, 60.0);
+        let text = "fixture.Überschrift";
+        let small_heading = TextBlock::new(text, Appearance::Dark.body_text_style())
+            .with_heading_level(NonZeroUsize::new(2).unwrap());
+        let large_paragraph = TextBlock::new(text, Appearance::Dark.heading_text_style(30.0));
+
+        for (mut block, role, level) in [
+            (small_heading, Role::Heading, Some(2)),
+            (large_paragraph, Role::Paragraph, None),
+        ] {
+            block = block.with_live_region(Live::Polite);
+            Widget::<()>::layout(&mut block, &fonts, bounds).unwrap();
+            let mut builder = AccessibilityBuilder::new("fixture", bounds);
+            let mut nodes = Vec::new();
+            Widget::<()>::append_accessibility(&block, &mut builder, &mut Vec::new(), &mut nodes);
+            let tree = builder.finish(nodes).into_parts().0;
+            let (_, node) = tree.nodes.iter().find(|(_, n)| n.role() == role).unwrap();
+            assert_eq!(node.label(), Some(text));
+            assert_eq!(node.level(), level);
+            assert_eq!(node.live(), Some(Live::Polite));
+
+            let [run_id] = node.children() else {
+                panic!("both roles expose their text as one readable run");
+            };
+            let (_, run) = tree.nodes.iter().find(|(id, _)| id == run_id).unwrap();
+            assert_eq!(run.role(), Role::TextRun);
+            assert_eq!(run.value(), Some(text));
+        }
+    }
 
     #[test]
     fn cached_measurements_match_fresh_ones_across_widths_and_fonts() {

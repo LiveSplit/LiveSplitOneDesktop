@@ -29,7 +29,7 @@ use livesplit_gui::{
         Row, TextBlock, TextBlockStyle, Update, VerticalAlign, Widget,
     },
 };
-use std::{borrow::Cow, sync::OnceLock};
+use std::{borrow::Cow, num::NonZeroUsize, sync::OnceLock};
 
 pub type AboutWindow = DialogWindow<AboutContent>;
 
@@ -142,13 +142,16 @@ fn about_body(
                 .spacing(8.0)
                 .vertical_align(VerticalAlign::Center)
                 .push(LiveSplitLogoWidget::new(45.0))
-                .push(TextBlock::new(
-                    resolve(Label::MainWindowTitle, lang),
-                    TextBlockStyle {
-                        bold_hint: true,
-                        ..appearance.heading_text_style(24.0)
-                    },
-                )),
+                .push(
+                    TextBlock::new(
+                        resolve(Label::MainWindowTitle, lang),
+                        TextBlockStyle {
+                            bold_hint: true,
+                            ..appearance.heading_text_style(24.0)
+                        },
+                    )
+                    .with_heading_level(NonZeroUsize::MIN),
+                ),
         )
         .push(
             Align::new(Link::with_style(

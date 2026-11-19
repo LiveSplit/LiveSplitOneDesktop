@@ -30,6 +30,7 @@ use livesplit_gui::{
         ToggleHandle, Tooltip, VerticalAlign,
     },
 };
+use std::num::NonZeroUsize;
 
 #[cfg(test)]
 mod appearance_tests;
@@ -156,7 +157,10 @@ fn build_auto_splitter_settings_group_content<A: SettingsButtons>(
                         header,
                         section_content,
                         auto_splitter_setting_section_style(appearance),
-                    ),
+                    )
+                    // Module title levels start at zero. Accessible headings
+                    // start at one, including on 32-bit builds.
+                    .with_heading_level(NonZeroUsize::MIN.saturating_add(heading_level as usize)),
                 ));
             }
 

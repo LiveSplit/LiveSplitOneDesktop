@@ -15,7 +15,7 @@ use crate::{
     },
 };
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, num::NonZeroUsize, rc::Rc};
 
 #[derive(Clone)]
 pub struct CollapsibleHandle(Rc<RefCell<bool>>);
@@ -55,6 +55,7 @@ pub struct CollapsibleSectionStyle {
 
 pub struct CollapsibleSection<Message> {
     label: String,
+    heading_level: Option<NonZeroUsize>,
     handle: CollapsibleHandle,
     style: CollapsibleSectionStyle,
     header: Box<dyn Widget<Message>>,
@@ -85,6 +86,7 @@ impl<Message> CollapsibleSection<Message> {
     {
         Self {
             label: label.into(),
+            heading_level: None,
             handle,
             style,
             header: Box::new(header),
@@ -100,6 +102,13 @@ impl<Message> CollapsibleSection<Message> {
             focused: false,
             focus_visible: false,
         }
+    }
+
+    /// Include the disclosure in heading navigation when it introduces a
+    /// titled section. Its button remains the sole keyboard focus target.
+    pub fn with_heading_level(mut self, level: NonZeroUsize) -> Self {
+        self.heading_level = Some(level);
+        self
     }
 
     fn is_expanded(&self) -> bool {
@@ -143,14 +152,17 @@ impl<Message> CollapsibleSection<Message> {
         changed
     }
 
-    fn toggle_expanded(&mut self) -> bool {
-        let changed = self.handle.toggle();
+    fn set_expanded(&mut self, expanded: bool) -> bool {
+        let changed = self.handle.set(expanded);
 
-        if changed && !self.is_expanded() {
-            // Collapsing must evict focus from the hidden subtree immediately so
-            // keyboard navigation and IME queries never target controls that are
-            // no longer visible.
-            // The expansion change already invalidates the hidden subtree.
+        if changed && !expanded {
+            // An accessible collapse can arrive while keyboard focus is in an
+            // editor below the button. Keep that user at the disclosure when
+            // its body disappears, and leave focus elsewhere in the window alone.
+            if self.content.has_focus() {
+                self.focused = true;
+                self.focus_visible = true;
+            }
             let _ = self.content.clear_focus();
         }
 
@@ -257,7 +269,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                             self.pressed = false;
 
                             if clicked {
-                                Update::redraw_if(self.toggle_expanded() || changed)
+                                Update::redraw_if(self.set_expanded(!self.is_expanded()) || changed)
                             } else {
                                 Update::redraw_if(changed)
                             }
@@ -288,7 +300,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                     && input.state == ElementState::Pressed
                     && is_activation_key(input.logical_key.as_ref()) =>
             {
-                Update::redraw_if(self.toggle_expanded())
+                Update::redraw_if(self.set_expanded(!self.is_expanded()))
             }
 
             _ => {
@@ -320,6 +332,8 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
         node.set_expanded(self.is_expanded());
         node.add_action(Action::Click);
         node.add_action(Action::Focus);
+        node.add_action(Action::Expand);
+        node.add_action(Action::Collapse);
 
         let node_id = builder.push_node(path, node, Vec::new());
 
@@ -327,7 +341,21 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
             builder.set_focus(node_id);
         }
 
-        nodes.push(node_id);
+        if let Some(level) = self.heading_level {
+            let mut heading = Node::new(Role::Heading);
+            heading.set_bounds(rect_to_accesskit(self.header_rect));
+            heading.set_level(level.get());
+            heading.push_labelled_by(node_id);
+
+            // The heading wraps the button in the reading tree. Give it the
+            // decorative header's unused path so actions and focus still reach
+            // the button at the section path, including after a collapse.
+            path.push(0);
+            nodes.push(builder.push_node(path, heading, vec![node_id]));
+            path.pop();
+        } else {
+            nodes.push(node_id);
+        }
 
         if self.is_expanded() {
             path.push(1);
@@ -343,7 +371,9 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
     ) -> Update<Message> {
         let Some((&index, rest)) = path.split_first() else {
             return match request.action {
-                Action::Click => Update::redraw_if(self.toggle_expanded()),
+                Action::Click => Update::redraw_if(self.set_expanded(!self.is_expanded())),
+                Action::Expand => Update::redraw_if(self.set_expanded(true)),
+                Action::Collapse => Update::redraw_if(self.set_expanded(false)),
                 Action::Focus => Update::redraw_if(self.focus_header(true)),
                 Action::Blur => Update::redraw_if(self.clear_button_focus_state()),
                 _ => Update::none(),
@@ -629,16 +659,17 @@ mod tests {
     //! to the text-input integration tests and platform backends respectively.
 
     use crate::{
-        FontContext, FrameRequest,
+        AccessibilityBuilder, FontContext, FrameRequest,
         graphics::{Rect, text::FontMgr},
         input::CursorIcon,
         theme::Appearance,
         widgets::{
             CollapsibleHandle, CollapsibleSection, CollapsibleSectionStyle, Event, IconStyle,
-            Insets, Update, Widget,
+            Insets, TextBlock, Toggle, ToggleHandle, Update, Widget,
         },
     };
-    use accesskit::{Action, ActionRequest, NodeId, TreeId};
+    use accesskit::{Action, ActionRequest, NodeId, Role, TreeId};
+    use std::num::NonZeroUsize;
 
     #[derive(Default)]
     struct FocusProbe {
@@ -734,6 +765,75 @@ mod tests {
             // geometric hover must keep both highlighting and the hand cursor.
             assert!(section.hovered);
             assert_eq!(section.cursor_icon(), CursorIcon::Pointer);
+        }
+    }
+
+    #[test]
+    fn disclosure_actions_keep_focus_at_the_heading_when_its_editor_disappears() {
+        let appearance = Appearance::Dark;
+        let bounds = Rect::from_wh(400.0, 220.0);
+        let fonts = FontContext::new(FontMgr::new());
+        let mut section = CollapsibleSection::with_style(
+            "fixture.section",
+            CollapsibleHandle::new(true),
+            TextBlock::new("fixture.section", appearance.body_text_style()),
+            Toggle::<()>::new_with_style(
+                "fixture.editor",
+                ToggleHandle::new(false),
+                appearance.toggle_style(),
+            ),
+            CollapsibleSectionStyle {
+                button_style: appearance.button_style(),
+                icon_style: IconStyle::default(),
+                header_spacing: 0.0,
+                content_padding: Insets::default(),
+            },
+        )
+        .with_heading_level(NonZeroUsize::MIN);
+        section.layout(&fonts, bounds).unwrap();
+
+        let snapshot = |section: &CollapsibleSection<()>| {
+            let mut builder = AccessibilityBuilder::new("fixture", bounds);
+            let mut nodes = Vec::new();
+            section.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
+            builder.finish(nodes).into_parts()
+        };
+        let (tree, paths) = snapshot(&section);
+        let (button, _) = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == Role::Button)
+            .unwrap();
+        let (editor, _) = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.label() == Some("fixture.editor"))
+            .unwrap();
+        let request = |target_node, action| ActionRequest {
+            action,
+            target_tree: TreeId::ROOT,
+            target_node,
+            data: None,
+        };
+        section.handle_accessibility_action(&paths[editor], &request(*editor, Action::Focus));
+        assert_eq!(snapshot(&section).0.focus, *editor);
+
+        for (action, expanded, changed) in [
+            (Action::Collapse, false, true),
+            (Action::Collapse, false, false),
+            (Action::Expand, true, true),
+            (Action::Expand, true, false),
+        ] {
+            let update =
+                section.handle_accessibility_action(&paths[button], &request(*button, action));
+            assert_eq!(update.needs_redraw, changed);
+            section.layout(&fonts, bounds).unwrap();
+            let (tree, _) = snapshot(&section);
+            assert_eq!(tree.focus, *button);
+            let (_, node) = tree.nodes.iter().find(|(id, _)| id == button).unwrap();
+            assert_eq!(node.is_expanded(), Some(expanded));
+            assert!(node.supports_action(action));
+            assert_eq!(tree.nodes.iter().any(|(id, _)| id == editor), expanded);
         }
     }
 

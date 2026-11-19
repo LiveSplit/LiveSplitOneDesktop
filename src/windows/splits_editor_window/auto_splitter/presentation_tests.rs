@@ -22,7 +22,7 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     AccessibilityBuilder, FontContext,
-    accesskit::Role,
+    accesskit::{Action, Role},
     graphics::{Rect, text::FontMgr},
     theme::Appearance,
     widgets::{CollapsibleHandle, DropdownHandle, TextInputChrome, ToggleHandle, Widget},
@@ -255,14 +255,25 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
             Some(resolve(Label::SelectOption, lang))
         );
 
-        for label in [
-            "module.root",
-            "module.bool",
-            "module.nested",
-            "module.choice",
-            "module.file",
-            "module.text",
-        ] {
+        for (label, level) in [("module.root", 1), ("module.nested", 2)] {
+            let (_, heading) = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == Role::Heading && node.level() == Some(level))
+                .expect("each module title exposes its authored place in heading navigation");
+            let [button_id] = heading.children() else {
+                panic!("a disclosure heading contains only its button");
+            };
+            assert_eq!(heading.labelled_by(), &[*button_id]);
+            let (_, button) = tree.nodes.iter().find(|(id, _)| id == button_id).unwrap();
+            assert_eq!(button.role(), Role::Button);
+            assert_eq!(button.label(), Some(label));
+            assert_eq!(button.is_expanded(), Some(true));
+            assert!(button.supports_action(Action::Focus));
+            assert!(button.supports_action(Action::Collapse));
+        }
+
+        for label in ["module.bool", "module.choice", "module.file", "module.text"] {
             assert!(
                 tree.nodes
                     .iter()

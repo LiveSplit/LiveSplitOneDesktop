@@ -259,9 +259,8 @@ fn section_headings_capture_styles_without_changing_labels_or_geometry() {
             assert!(
                 tree.nodes
                     .iter()
-                    // The existing 22-pixel title style is exposed as a paragraph;
-                    // changing semantic heading policy belongs to the text widget.
-                    .any(|(_, node)| node.role() == Role::Paragraph
+                    .any(|(_, node)| node.role() == Role::Heading
+                        && node.level() == Some(1)
                         && node.label() == Some(resolve(label, lang)))
             );
         }
