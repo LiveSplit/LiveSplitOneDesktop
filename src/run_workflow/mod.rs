@@ -175,9 +175,8 @@ impl WorkflowQuestion {
             WorkflowAnswer::Yes => true,
             WorkflowAnswer::No => false,
             WorkflowAnswer::Cancel => {
-                // Only declining the update-times question completes a queued
-                // reset with RunnerDecidedAgainstReset. Save cancellation and
-                // native dialog dismissal keep their existing drop semantics.
+                // Cancelling Update Times answers the reset request directly.
+                // Cancelling a save stops the enclosing document workflow.
                 return match self {
                     Self::UpdateTimes(_) => WorkflowStep::CancelReset,
                     Self::SaveSplits(_) | Self::SaveLayout(_) => WorkflowStep::Stop,

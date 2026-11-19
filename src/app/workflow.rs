@@ -109,8 +109,7 @@ impl LiveSplitOne {
         .into_iter()
         .map(|(label, answer)| {
             let command = match question.clone().answer(answer) {
-                // Save cancellation has always closed the question without
-                // completing a queued reset. Preserve its absent continuation.
+                // Cancelling a save ends this workflow at the question.
                 WorkflowStep::Stop => None,
                 step => Some(DialogContinuation::ContinueMainWindowWorkflow(
                     MainWindowWorkflowResponse {

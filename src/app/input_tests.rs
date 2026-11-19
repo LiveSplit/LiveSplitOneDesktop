@@ -496,8 +496,15 @@ fn a_reset_question_rejects_only_another_reset_and_in_flight_hotkeys() {
     assert!(app.pending_main_window_commands.drain().next().is_none());
 
     let question = *app.workflow_dialogs.iter().next().unwrap();
-    app.close_window(question);
+    assert!(app.on_window_close_requested(question));
+    app.on_window_closed(question);
     assert!(app.workflow_dialogs.is_empty());
+    assert_eq!(
+        poll_result(&mut first_reset),
+        Poll::Ready(Err(event::Error::RunnerDecidedAgainstReset))
+    );
+    assert_eq!(auto_splitter.get_timer().current_phase(), TimerPhase::Ended);
+
     let mut retry = auto_splitter.reset(Some(false));
     app.take_global_redraw_request();
     assert_ok(&mut retry);
@@ -519,4 +526,11 @@ fn an_auto_splitter_can_open_a_reset_question_while_settings_is_open() {
     assert!(poll_result(&mut reset).is_pending());
     assert_hotkeys_suspended(&app, &hotkeys);
     assert_ok(auto_splitter.set_custom_variable("fixture.variable".into(), "updated".into()));
+
+    drop(app);
+    assert_eq!(
+        poll_result(&mut reset),
+        Poll::Ready(Err(event::Error::RunnerDecidedAgainstReset))
+    );
+    assert_eq!(auto_splitter.get_timer().current_phase(), TimerPhase::Ended);
 }

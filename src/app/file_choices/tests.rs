@@ -326,10 +326,10 @@ fn an_open_chooser_suspends_hotkeys_and_refuses_resets_and_other_choosers() {
     assert!(app.file_choice.is_some());
     assert!(app.hotkey_blocker.is_blocked());
 
-    let mut completion = ResetRequestCompletion::default();
-    app.begin_main_window_reset(None, completion.clone());
+    let (completion, mut result) = ResetRequestCompletion::pair();
+    app.begin_main_window_reset(None, completion);
     assert_matches!(
-        Pin::new(&mut completion).poll(&mut Context::from_waker(Waker::noop())),
+        Pin::new(&mut result).poll(&mut Context::from_waker(Waker::noop())),
         Poll::Ready(Err(event::Error::Busy))
     );
 

@@ -34,7 +34,9 @@ use std::{
 const PROMPT_WIDTH: f32 = 420.0;
 const PROMPT_HEIGHT: f32 = 200.0;
 
-fn completion_result(completion: &mut ResetRequestCompletion) -> Poll<event::Result> {
+fn completion_result(
+    completion: &mut (impl Future<Output = event::Result> + Unpin),
+) -> Poll<event::Result> {
     Pin::new(completion).poll(&mut Context::from_waker(Waker::noop()))
 }
 
@@ -70,19 +72,19 @@ fn question(
 fn cancelling_a_workflow_dismisses_its_question_and_completes_the_reset_request() {
     let fonts = FontContext::new(FontMgr::new());
     let mut app = application(Config::default());
-    let mut completion = ResetRequestCompletion::default();
+    let (completion, mut result) = ResetRequestCompletion::pair();
 
     let dialog = question(
         &mut app,
         DialogButtonLabel::Cancel,
-        workflow(WorkflowStep::CancelReset, completion.clone()),
+        workflow(WorkflowStep::CancelReset, completion),
     );
 
-    assert!(completion_result(&mut completion).is_pending());
+    assert!(completion_result(&mut result).is_pending());
     activate(&mut app, &fonts, dialog, Label::Cancel);
     assert!(!app.has_window(dialog));
     assert_matches!(
-        completion_result(&mut completion),
+        completion_result(&mut result),
         Poll::Ready(Err(event::Error::RunnerDecidedAgainstReset))
     );
 }
@@ -93,7 +95,7 @@ fn failed_splits_and_layout_saves_stop_before_reset_or_redraw_publication() {
 
     for save_layout in [false, true] {
         let mut app = application(Config::default());
-        let mut completion = ResetRequestCompletion::default();
+        let (completion, mut result) = ResetRequestCompletion::pair();
         let WorkflowStep::CheckSplits(prepared) =
             MainWindowWorkflow::Exit.begin(Some(false), MainWindowDialogState::default())
         else {
@@ -106,17 +108,17 @@ fn failed_splits_and_layout_saves_stop_before_reset_or_redraw_publication() {
             WorkflowQuestion::SaveSplits(prepared)
         };
 
-        let continuation = workflow(
-            workflow_question.answer(WorkflowAnswer::Yes),
-            completion.clone(),
-        );
+        let continuation = workflow(workflow_question.answer(WorkflowAnswer::Yes), completion);
 
         let dialog = question(&mut app, DialogButtonLabel::Yes, continuation);
         activate(&mut app, &fonts, dialog, Label::Yes);
         assert!(!app.has_window(dialog));
-        // A reset without the main window completes with Unsupported. Pending
-        // therefore establishes that the failed save never reached the reset.
-        assert!(completion_result(&mut completion).is_pending());
+        // A reset that reached the missing main window would return Unsupported.
+        // The failed save instead abandoned the continuation before any reset.
+        assert_eq!(
+            completion_result(&mut result),
+            Poll::Ready(Err(event::Error::RunnerDecidedAgainstReset))
+        );
         assert!(!app.global_redraw_requested);
     }
 }
@@ -127,7 +129,7 @@ fn declining_save_still_redraws_and_reaches_the_actual_reset_result() {
 
     for save_layout in [false, true] {
         let mut app = application(Config::default());
-        let mut completion = ResetRequestCompletion::default();
+        let (completion, mut result) = ResetRequestCompletion::pair();
         let WorkflowStep::CheckSplits(prepared) =
             MainWindowWorkflow::Exit.begin(Some(false), MainWindowDialogState::default())
         else {
@@ -143,10 +145,7 @@ fn declining_save_still_redraws_and_reaches_the_actual_reset_result() {
         let dialog = question(
             &mut app,
             DialogButtonLabel::No,
-            workflow(
-                workflow_question.answer(WorkflowAnswer::No),
-                completion.clone(),
-            ),
+            workflow(workflow_question.answer(WorkflowAnswer::No), completion),
         );
 
         activate(&mut app, &fonts, dialog, Label::No);
@@ -155,7 +154,7 @@ fn declining_save_still_redraws_and_reaches_the_actual_reset_result() {
         // The absent main window rejects the reset. That exact event, rather
         // than a file-save result, must reach the queued request's completion.
         assert_matches!(
-            completion_result(&mut completion),
+            completion_result(&mut result),
             Poll::Ready(Err(event::Error::Unsupported))
         );
     }
@@ -164,10 +163,10 @@ fn declining_save_still_redraws_and_reaches_the_actual_reset_result() {
 #[test]
 fn queued_reset_without_confirmation_completes_without_spurious_redraw() {
     let mut app = application(Config::default());
-    let mut completion = ResetRequestCompletion::default();
-    app.begin_main_window_reset(Some(false), completion.clone());
+    let (completion, mut result) = ResetRequestCompletion::pair();
+    app.begin_main_window_reset(Some(false), completion);
     assert_matches!(
-        completion_result(&mut completion),
+        completion_result(&mut result),
         Poll::Ready(Err(event::Error::Unsupported))
     );
     assert!(app.dialogs.is_empty());

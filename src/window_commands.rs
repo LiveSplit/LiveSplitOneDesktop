@@ -111,9 +111,9 @@ pub struct MainWindowWorkflowResponse {
     pub completion: WorkflowCompletion,
 }
 
-/// A workflow has at most one requesting protocol. Alternative dialog responses
-/// share its explicit completion authority; closing without a continuation drops
-/// the final quit authority and cancels, while reset drop semantics stay intact.
+/// Alternative dialog responses share one request. Closing the dialog drops
+/// every unchosen response. If none continues the workflow, the waiting quit
+/// or reset requester observes cancellation.
 #[derive(Clone)]
 pub enum WorkflowCompletion {
     None,

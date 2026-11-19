@@ -22,25 +22,20 @@ use std::{
         Arc, Mutex, OnceLock, RwLockReadGuard,
         atomic::{AtomicBool, Ordering},
     },
-    task::{Context, Poll, Waker},
+    task::{self, Context, Poll},
 };
+use tokio::sync::oneshot;
 
-enum ResetCompletionState {
-    Pending(Option<Waker>),
+/// Alternative dialog responses share the authority to answer one request.
+/// Only the queue and workflow own this handle. When the last one disappears,
+/// the waiting caller observes cancellation even if it still owns its future.
+#[derive(Clone)]
+pub struct ResetRequestCompletion(Arc<Mutex<Option<oneshot::Sender<event::Result>>>>);
+
+enum ResetResult {
+    Waiting(oneshot::Receiver<event::Result>),
     Completed(event::Result),
 }
-
-impl Default for ResetCompletionState {
-    fn default() -> Self {
-        Self::Pending(None)
-    }
-}
-
-/// A shared one-shot reset outcome. Completion is terminal, including after a
-/// poll delivers the result; later completion attempts cannot replace it.
-/// Clones refer to one request, and only the most recently polled waiter wakes.
-#[derive(Clone, Default)]
-pub struct ResetRequestCompletion(Arc<Mutex<ResetCompletionState>>);
 
 #[derive(Clone, Default)]
 pub struct MainWindowCommandBlocker(Arc<AtomicBool>);
@@ -81,46 +76,46 @@ impl MainWindowCommandBlocker {
 }
 
 impl ResetRequestCompletion {
-    /// Publish the first outcome before waking its waiter, without retaining the
-    /// completion lock across executor code that may immediately poll it again.
+    /// The caller can discard the returned future (as hotkeys do) without
+    /// cancelling the queued command. Only abandoning the response side can
+    /// cancel a reset before the timer answers it.
+    pub fn pair() -> (Self, impl Future<Output = event::Result> + Unpin) {
+        let (sender, receiver) = oneshot::channel();
+        (
+            Self(Arc::new(Mutex::new(Some(sender)))),
+            ResetResult::Waiting(receiver),
+        )
+    }
+
+    /// Publish only the first outcome. Release the mutex before sending, since
+    /// waking the executor can synchronously reenter the command machinery.
     pub fn complete(&self, result: event::Result) {
-        let waker = {
-            let mut state = self
-                .0
-                .lock()
-                .expect("reset completion lock should not be poisoned");
-            let ResetCompletionState::Pending(waker) = &mut *state else {
-                return;
-            };
-
-            let waker = waker.take();
-            // Keep the terminal result after polling as well: dialog responses
-            // and owner teardown can retain clones of the same completion.
-            *state = ResetCompletionState::Completed(result);
-            waker
-        };
-
-        if let Some(waker) = waker {
-            waker.wake();
+        let sender = self
+            .0
+            .lock()
+            .expect("reset completion lock should not be poisoned")
+            .take();
+        if let Some(sender) = sender {
+            // A fire-and-forget caller needs the reset effect but no reply.
+            let _ = sender.send(result);
         }
     }
 }
 
-impl Future for ResetRequestCompletion {
+impl Future for ResetResult {
     type Output = event::Result;
 
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        let mut state = self
-            .0
-            .lock()
-            .expect("reset completion lock should not be poisoned");
-
-        match &mut *state {
-            ResetCompletionState::Pending(waker) => {
-                *waker = Some(cx.waker().clone());
-                Poll::Pending
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        match &mut *self {
+            Self::Waiting(receiver) => {
+                // Closing the question drops its buttons without invoking one.
+                // Treat that as Cancel while leaving the live attempt alone.
+                let result = task::ready!(Pin::new(receiver).poll(cx))
+                    .unwrap_or(Err(event::Error::RunnerDecidedAgainstReset));
+                *self = Self::Completed(result);
+                Poll::Ready(result)
             }
-            ResetCompletionState::Completed(result) => Poll::Ready(*result),
+            Self::Completed(result) => Poll::Ready(*result),
         }
     }
 }
@@ -452,7 +447,7 @@ impl CommandSink for MainWindowCommandSink {
     }
 
     fn reset(&self, save_attempt: Option<bool>) -> impl Future<Output = event::Result> + 'static {
-        let completion = ResetRequestCompletion::default();
+        let (completion, result) = ResetRequestCompletion::pair();
 
         if self.is_blocked() {
             completion.complete(Err(event::Error::Busy));
@@ -462,13 +457,13 @@ impl CommandSink for MainWindowCommandSink {
             self.pending_commands.push_from(
                 PendingMainWindowCommand::Reset {
                     save_attempt,
-                    completion: completion.clone(),
+                    completion,
                 },
                 Some(self.command_blocker.clone()),
             );
         }
 
-        completion
+        result
     }
 
     fn undo_split(&self) -> impl Future<Output = event::Result> + 'static {
