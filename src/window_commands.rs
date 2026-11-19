@@ -17,7 +17,7 @@ use crate::{
 };
 use livesplit_core::{HotkeyConfig, Lang, Run, TimingMethod};
 use livesplit_gui::{QuitCompletion, WindowKey, file_chooser::FileChooser};
-use std::path::PathBuf;
+use std::{path::PathBuf, rc::Rc};
 
 pub use crate::{
     cleaning_workflow::SumOfBestCleaningDecision,
@@ -166,10 +166,17 @@ pub struct QuestionDialogConfig {
 pub enum TextPromptSubmit {
     Add,
     AddVariable,
-    Import { run: Box<Run> },
+    /// The UI-thread prompt stays open after an invalid name. Its submit
+    /// commands borrow the same immutable data through retries, even if the
+    /// file changes while the user is choosing a name.
+    Import {
+        run: Rc<Run>,
+    },
     GenerateGoal,
     Copy,
-    RenameComparison { old_name: String },
+    RenameComparison {
+        old_name: String,
+    },
 }
 
 #[derive(Clone)]

@@ -24,7 +24,7 @@ use crate::{
 };
 use livesplit_core::{Lang, Run};
 use livesplit_gui::widgets::{ButtonData, PopupMenuEntry};
-use std::{mem, ptr};
+use std::{mem, ptr, rc::Rc};
 
 #[test]
 fn live_button_data_keeps_command_identity_and_tracks_only_its_own_reader() {
@@ -275,7 +275,7 @@ fn prompts_use_supplied_language_and_preserve_defaults_and_owned_submissions() {
                 Label::ImportComparisonPrompt,
                 Label::Import,
                 TextPromptSubmit::Import {
-                    run: Box::new(Run::new()),
+                    run: Rc::new(Run::new()),
                 },
             ),
             (
@@ -309,10 +309,12 @@ fn prompts_use_supplied_language_and_preserve_defaults_and_owned_submissions() {
             assert_eq!(config.default_value, DEFAULT_NAME);
             assert_eq!(mem::discriminant(&config.submit), submission_kind);
 
-            if let TextPromptSubmit::Import { run } = config.submit {
-                // Presentation must move the exact imported run into the
-                // command, without cloning or reconstructing its contents.
-                assert_eq!(Some(ptr::from_ref(run.as_ref())), import_identity);
+            for submission in [config.submit.clone(), config.submit] {
+                if let TextPromptSubmit::Import { run } = submission {
+                    // The dialog keeps its own submission for retries. Each
+                    // command should refer to the same parsed document.
+                    assert_eq!(Some(ptr::from_ref(run.as_ref())), import_identity);
+                }
             }
         }
 

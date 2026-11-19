@@ -241,6 +241,55 @@ fn comparison_import_returns_error_or_prompt_without_a_handoff_slot() {
 }
 
 #[test]
+fn comparison_import_rejects_empty_splits_before_asking_for_a_name() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("empty.lss");
+    let mut xml = String::new();
+    saver::livesplit::save_run(&Run::new(), &mut xml).unwrap();
+    fs::write(&path, xml).unwrap();
+
+    for &lang in localization::SUPPORTED_LANGUAGES {
+        let mut editor = window_with_language(&LiveLanguage::new(lang));
+        let before = editor.run().clone();
+        let update = editor.finish_file_choice(SplitsEditorFile::ImportComparison, path.clone());
+        assert!(matches!(update.message,
+            Some(SplitsEditorWindowCommand::OpenMessageDialog { title, description, kind: MessageDialogKind::Error })
+            if title == resolve(Label::OpenSplitsFailedTitle, lang)
+                && description == resolve(Label::EmptySplitsError, lang)));
+        assert_eq!(editor.run(), &before);
+    }
+}
+
+#[test]
+fn comparison_import_retries_use_the_personal_best_from_the_selected_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("Practice.wsplit");
+    fs::write(&path, "Title=Practice\nFinish,0,15,10\n").unwrap();
+    let mut editor = window();
+    let update = editor.finish_file_choice(SplitsEditorFile::ImportComparison, path.clone());
+    let Some(SplitsEditorWindowCommand::OpenTextPromptDialog { config }) = update.message else {
+        panic!("valid WSplit data opens the naming prompt");
+    };
+    assert_eq!(config.default_value, "Practice");
+    fs::remove_file(path).unwrap();
+
+    let taken = editor.run().custom_comparisons()[0].clone();
+    assert!(
+        editor
+            .submit_text_prompt(config.submit.clone(), taken)
+            .is_err()
+    );
+    editor
+        .submit_text_prompt(config.submit, config.default_value)
+        .unwrap();
+    let last = editor.run().segments().last().unwrap();
+    assert_eq!(
+        last.comparison("Practice").real_time,
+        Some(TimeSpan::from_seconds(15.0))
+    );
+}
+
+#[test]
 fn manual_auto_splitter_path_becomes_due_once_at_its_deadline() {
     let mut editor = window();
     let path = PathBuf::from("fixture.first.wasm");

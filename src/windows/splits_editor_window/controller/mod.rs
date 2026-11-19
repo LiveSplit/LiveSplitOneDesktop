@@ -248,10 +248,11 @@ impl SplitsEditorWindow {
             SplitsEditorFile::SegmentIcon(target) => {
                 self.apply_icon_selection(IconTarget::Row(target), file_dialog::read_image(&path))
             }
-            SplitsEditorFile::ImportComparison => self.comparisons.comparison_import_update(
-                ComparisonsEditor::read_import_run(&path),
-                self.language.get(),
-            ),
+            SplitsEditorFile::ImportComparison => {
+                let lang = self.language.get();
+                self.comparisons
+                    .comparison_import_update(ComparisonsEditor::read_import_run(&path, lang), lang)
+            }
             SplitsEditorFile::AutoSplitter => {
                 let mut edit = self.auto_splitter_edit();
                 edit.select_auto_splitter(&path);

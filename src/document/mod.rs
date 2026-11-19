@@ -531,9 +531,8 @@ fn empty_run_error(lang: Lang) -> io::Error {
     io::Error::other(resolve(Label::EmptySplitsError, lang))
 }
 
-/// Load the configured splits without preparing a document replacement. Startup
-/// resolves its linked layout separately and can fall back to the configured
-/// layout. Direct saving is allowed only for the native splits format.
+/// Read a non-empty run and whether its format supports direct saves. Startup
+/// resolves linked layouts separately. A comparison import only needs the run.
 pub fn read_run(path: &Path, lang: Lang) -> Result<(Run, bool)> {
     parse_run(&fs::read(path)?, path, lang)
 }

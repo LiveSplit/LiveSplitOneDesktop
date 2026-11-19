@@ -6,21 +6,19 @@
 
 mod command;
 use crate::{
+    document::{self, Kind},
     localization::{Label, resolve},
     window_commands::SplitsEditorWindowCommand,
     windows::{MessageDialogKind, TextPromptDialogConfig, TextPromptSubmit},
 };
 pub use command::ComparisonsCommand;
-use livesplit_core::{
-    Lang, Run, RunEditor,
-    run::{editor::cleaning::CleanUp as SumOfBestCleanUp, parser::composite},
-};
+use livesplit_core::{Lang, Run, RunEditor, run::editor::cleaning::CleanUp as SumOfBestCleanUp};
 use livesplit_gui::{
     PopupSourceId, PopupValue,
     file_chooser::FileChooser,
     widgets::{PopupMenuEntry, PopupMenuHandle, Update},
 };
-use std::{cell::RefCell, fs, path::Path, rc::Rc};
+use std::{cell::RefCell, path::Path, rc::Rc};
 
 #[derive(Clone, Copy)]
 pub enum ComparisonHeaderMenuAction {
@@ -254,21 +252,23 @@ impl ComparisonsEditor {
     /// current splits.
     pub fn import_chooser(current_splits_path: Option<&Path>, lang: Lang) -> FileChooser {
         FileChooser::open(resolve(Label::OpenSplitsTitle, lang))
-            .filter(resolve(Label::LiveSplitSplits, lang), &["lss"])
+            .filter(
+                resolve(Label::LiveSplitSplits, lang),
+                &[Kind::Splits.native_extension()],
+            )
             .filter(resolve(Label::AllFiles, lang), &["*"])
             .initial_path(current_splits_path)
     }
 
     /// The run to import from the chosen splits, and the comparison name it
     /// suggests, or why it cannot be read.
-    pub fn read_import_run(path: &Path) -> Result<(Run, String), String> {
-        let file = fs::read(path).map_err(|error| error.to_string())?;
-        let parsed = composite::parse(&file, Some(path)).map_err(|error| error.to_string())?;
+    pub fn read_import_run(path: &Path, lang: Lang) -> Result<(Run, String), String> {
+        let (run, _) = document::read_run(path, lang).map_err(|error| error.to_string())?;
         let default_name = path
             .file_stem()
             .and_then(|stem| stem.to_str())
             .map_or_else(String::new, ToOwned::to_owned);
-        Ok((parsed.run, default_name))
+        Ok((run, default_name))
     }
 
     pub fn comparison_import_update(
@@ -286,7 +286,7 @@ impl ComparisonsEditor {
                         Label::ImportComparison,
                         Label::ImportComparisonPrompt,
                         Label::Import,
-                        TextPromptSubmit::Import { run: Box::new(run) },
+                        TextPromptSubmit::Import { run: Rc::new(run) },
                         default_name,
                         lang,
                     ),
