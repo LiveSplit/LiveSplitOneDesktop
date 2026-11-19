@@ -14,8 +14,18 @@ use std::{cell::RefCell, mem, rc::Rc};
 #[derive(Clone)]
 pub struct SharedLayout(Rc<RefCell<SharedLayoutState>>);
 
+/// Identifies the displayed document a runner was asked to save. Selection,
+/// scrolling and animation affect presentation only. The size is part of the
+/// document so returning to the same size preserves a prior decision.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct LayoutRevision {
+    content: u64,
+    size: [f64; 2],
+}
+
 struct SharedLayoutState {
     session: LayoutSession,
+    content_revision: u64,
     content_modified: bool,
     size_modified: bool,
     // Whether the timer window's rendering of the session is stale. A stopped
@@ -194,6 +204,7 @@ impl SharedLayout {
     pub fn new(layout: Layout, window_size: LogicalSize<f64>) -> Self {
         Self(Rc::new(RefCell::new(SharedLayoutState {
             session: LayoutSession::new(layout),
+            content_revision: 0,
             content_modified: false,
             size_modified: false,
             preview_changed: false,
@@ -227,6 +238,15 @@ impl SharedLayout {
 
     pub fn close_editor_and_discard(&self) {
         let mut state = self.0.borrow_mut();
+        if matches!(
+            state.session,
+            LayoutSession::Open {
+                changes: DraftChanges::Edited | DraftChanges::Saved,
+                ..
+            }
+        ) {
+            state.content_revision = state.content_revision.wrapping_add(1);
+        }
         state.session.close_and_discard();
         // The committed layout replaces every edit, and the outline goes.
         state.preview_changed = true;
@@ -235,6 +255,7 @@ impl SharedLayout {
     pub fn replace(&self, layout: Layout, window_size: LogicalSize<f64>) {
         let mut state = self.0.borrow_mut();
         state.session.replace_layout(layout);
+        state.content_revision = state.content_revision.wrapping_add(1);
         state.content_modified = false;
         state.size_modified = false;
         state.window_size = window_size;
@@ -257,6 +278,7 @@ impl SharedLayout {
 
         if let LayoutSession::Open { changes, .. } = &mut state.session {
             *changes = DraftChanges::Edited;
+            state.content_revision = state.content_revision.wrapping_add(1);
             state.preview_changed = true;
         }
     }
@@ -278,6 +300,12 @@ impl SharedLayout {
     }
 
     pub fn is_modified(&self) -> bool {
+        self.modified_revision().is_some()
+    }
+
+    /// Identify the unsaved layout for a confirmation. A clean layout needs
+    /// no decision, regardless of how many edits preceded the last save.
+    pub fn modified_revision(&self) -> Option<LayoutRevision> {
         let state = self.0.borrow();
         let content_modified = match &state.session {
             LayoutSession::Open {
@@ -290,7 +318,10 @@ impl SharedLayout {
             } => true,
             _ => state.content_modified,
         };
-        content_modified || state.size_modified
+        (content_modified || state.size_modified).then(|| LayoutRevision {
+            content: state.content_revision,
+            size: [state.window_size.width, state.window_size.height],
+        })
     }
 
     pub fn window_size(&self) -> LogicalSize<f64> {
@@ -443,10 +474,13 @@ mod tests {
                 shared.close_editor_and_discard();
             }
 
+            let before_resize = shared.modified_revision();
             assert!(shared.set_window_size(larger, 1.0));
             assert!(shared.is_modified());
+            assert_ne!(shared.modified_revision(), before_resize);
             assert!(shared.set_window_size(saved, 1.0));
             assert_eq!(shared.is_modified(), commit);
+            assert_eq!(shared.modified_revision(), before_resize);
         }
 
         shared.mark_as_saved();

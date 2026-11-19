@@ -6,7 +6,13 @@
 //! A reset attempted against the confirmed revision proceeds to its final action
 //! even if the timer was idle. A superseded decision returns to confirmation.
 
-use crate::{document::AttemptTimes, timer_command_sink::AttemptRevision};
+use crate::{
+    document::{AttemptTimes, AutoSplitterData},
+    shared_layout::LayoutRevision,
+    timer_command_sink::AttemptRevision,
+};
+use livesplit_core::Run;
+use std::rc::Rc;
 
 #[cfg(test)]
 mod tests;
@@ -23,14 +29,14 @@ pub enum MainWindowWorkflow {
     Exit,
 }
 
-/// Caller-observed state at an inspection boundary. Only the attempt revision
-/// travels with a decision. Dirty flags are read again at each inspection.
+/// Caller-observed state at an inspection boundary. Dirty flags are read
+/// again at each inspection. Revisions identify previously reviewed content.
 #[derive(Clone, Copy, Default)]
 pub struct MainWindowDialogState {
     pub attempt: AttemptRevision,
     pub current_attempt_has_new_best_times: bool,
     pub splits_modified: bool,
-    pub layout_modified: bool,
+    pub modified_layout: Option<LayoutRevision>,
 }
 
 /// An owned continuation; only question responses need to be cloned for buttons.
@@ -63,6 +69,16 @@ pub struct PendingWorkflow {
 pub struct ConfirmedWorkflow {
     pending: PendingWorkflow,
     update_times: bool,
+    documents: DocumentDecisions,
+}
+
+#[derive(Clone, Default)]
+struct DocumentDecisions {
+    // Alternative buttons share the same observation. Reset and layout-only
+    // actions keep the run, so neither needs a copy of its persistent fields.
+    data: Option<Rc<AutoSplitterData>>,
+    // A renewed splits decision must not ask about an identical layout twice.
+    reviewed_layout: Option<LayoutRevision>,
 }
 
 #[derive(Clone)]
@@ -121,6 +137,7 @@ pub struct WorkflowReset {
     // Explicit reset commands supply their own timing policy and do not wait
     // on any user decision. Interactive resets are tied to the inspected times.
     attempt: Option<AttemptRevision>,
+    documents: DocumentDecisions,
 }
 
 impl MainWindowWorkflow {
@@ -134,6 +151,7 @@ impl MainWindowWorkflow {
                 action: self,
                 update_times,
                 attempt: None,
+                documents: DocumentDecisions::default(),
             });
         }
 
@@ -160,6 +178,10 @@ impl MainWindowWorkflow {
             Self::Reset | Self::NewSplits | Self::OpenSplits | Self::Exit
         )
     }
+
+    fn replaces_splits(self) -> bool {
+        matches!(self, Self::NewSplits | Self::OpenSplits | Self::Exit)
+    }
 }
 
 impl PendingWorkflow {
@@ -178,6 +200,7 @@ impl PendingWorkflow {
         WorkflowStep::CheckSplits(ConfirmedWorkflow {
             pending: self,
             update_times,
+            documents: DocumentDecisions::default(),
         })
     }
 
@@ -187,29 +210,33 @@ impl PendingWorkflow {
 }
 
 impl ConfirmedWorkflow {
-    pub fn check_splits(self, state: MainWindowDialogState) -> WorkflowStep {
+    pub fn replaces_splits(&self) -> bool {
+        self.pending.action.replaces_splits()
+    }
+
+    pub fn check_splits(mut self, state: MainWindowDialogState, run: Option<&Run>) -> WorkflowStep {
         if self.pending.attempt_changed(state) {
             return self.pending.action.reconsider(state);
         }
 
-        if (state.splits_modified || self.pending.splits_changed)
-            && matches!(
-                self.pending.action,
-                MainWindowWorkflow::NewSplits
-                    | MainWindowWorkflow::OpenSplits
-                    | MainWindowWorkflow::Exit
-            )
-        {
-            WorkflowStep::Question(WorkflowQuestion::SaveSplits(self))
-        } else {
-            WorkflowStep::CheckLayout(self)
+        if self.replaces_splits() {
+            if state.splits_modified || self.pending.splits_changed {
+                // Yes will acknowledge what is actually written. No discards
+                // values through the answer and needs a new observation only
+                // if the workflow then waits for a layout decision.
+                self.documents.data = None;
+                return WorkflowStep::Question(WorkflowQuestion::SaveSplits(self));
+            }
+            self.documents.data = run.map(|run| Rc::new(AutoSplitterData::capture(run)));
         }
+        WorkflowStep::CheckLayout(self)
     }
 
     pub fn check_layout(
-        self,
+        mut self,
         state: MainWindowDialogState,
         replaces_linked_layout: bool,
+        run: Option<&Run>,
     ) -> WorkflowStep {
         if self.pending.attempt_changed(state) {
             return self.pending.action.reconsider(state);
@@ -222,11 +249,22 @@ impl ConfirmedWorkflow {
             | MainWindowWorkflow::Exit => true,
             MainWindowWorkflow::Reset | MainWindowWorkflow::NewSplits => false,
         };
-        if state.layout_modified && replaces_layout {
+        if let Some(revision) = state.modified_layout
+            && replaces_layout
+            && self.documents.reviewed_layout != Some(revision)
+        {
+            self.documents.reviewed_layout = Some(revision);
+            if self.needs_splits_observation() {
+                self.documents.data = run.map(|run| Rc::new(AutoSplitterData::capture(run)));
+            }
             WorkflowStep::Question(WorkflowQuestion::SaveLayout(self))
         } else {
             self.ready()
         }
+    }
+
+    pub fn needs_splits_observation(&self) -> bool {
+        self.replaces_splits() && self.documents.data.is_none()
     }
 
     fn ready(self) -> WorkflowStep {
@@ -235,6 +273,7 @@ impl ConfirmedWorkflow {
                 action: self.pending.action,
                 attempt: Some(self.pending.attempt),
                 update_times: self.update_times,
+                documents: self.documents,
             })
         } else {
             WorkflowStep::Finish(self.pending.action)
@@ -293,6 +332,24 @@ impl WorkflowQuestion {
 }
 
 impl WorkflowSave {
+    /// A successful write acknowledges its captured data, including settings
+    /// synchronized just before serialization. An edit during the write
+    /// requires another splits decision. Only a new attempt revision also
+    /// invalidates the runner's earlier update-times answer.
+    pub fn after_splits_save(
+        mut self,
+        data: Rc<AutoSplitterData>,
+        newer_splits: bool,
+    ) -> WorkflowStep {
+        if newer_splits {
+            self.workflow.pending.splits_changed = true;
+            return WorkflowStep::CheckSplits(self.workflow);
+        }
+
+        self.workflow.documents.data = Some(data);
+        WorkflowStep::CheckLayout(self.workflow)
+    }
+
     pub fn target(&self) -> SaveTarget {
         self.target
     }
@@ -329,14 +386,34 @@ impl WorkflowSave {
 }
 
 impl WorkflowReset {
-    pub fn expected_attempt(&self) -> Option<AttemptRevision> {
-        self.attempt
+    pub fn checks_auto_splitter_data(&self) -> bool {
+        self.documents.data.is_some()
     }
 
-    /// A new split arrived before the timer could apply the confirmed reset.
-    /// Begin with its current best times and dirty state, keeping the original
-    /// quit, open or reset request pending.
+    /// Check under the timer write lock immediately before applying the reset.
+    pub fn accepts(&self, attempt: AttemptRevision, run: &Run) -> bool {
+        self.attempt.is_none_or(|expected| expected == attempt)
+            && self
+                .documents
+                .data
+                .as_ref()
+                .is_none_or(|data| data.matches(run))
+    }
+
+    /// Reopen the splits decision for changed stored data. Only a change to
+    /// the attempt itself needs another update-times decision.
     pub fn reconsider(self, state: MainWindowDialogState) -> WorkflowStep {
+        if self.attempt == Some(state.attempt) {
+            return WorkflowStep::CheckSplits(ConfirmedWorkflow {
+                pending: PendingWorkflow {
+                    action: self.action,
+                    attempt: state.attempt,
+                    splits_changed: true,
+                },
+                update_times: self.update_times,
+                documents: self.documents,
+            });
+        }
         self.action.reconsider(state)
     }
 

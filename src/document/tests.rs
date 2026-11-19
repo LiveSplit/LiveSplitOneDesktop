@@ -136,6 +136,27 @@ fn only_persistent_variable_updates_during_a_save_require_another_write() {
 }
 
 #[test]
+fn a_save_decision_compares_the_current_persistent_variable_values() {
+    let mut run = default_run(Lang::English);
+    let initial = AutoSplitterData::capture(&run);
+    run.metadata_mut()
+        .custom_variable_mut("route")
+        .set_value("old");
+    assert!(initial.matches(&run));
+    run.metadata_mut().custom_variable_mut("route").permanent();
+    assert!(!initial.matches(&run));
+
+    let saved = AutoSplitterData::capture(&run);
+    let variable = run.metadata_mut().custom_variable_mut("route");
+    variable.set_value("new");
+    assert!(!saved.matches(&run));
+    run.metadata_mut()
+        .custom_variable_mut("route")
+        .set_value("old");
+    assert!(saved.matches(&run));
+}
+
+#[test]
 fn empty_runs_and_layouts_are_rejected_in_every_language() {
     let directory = tempfile::tempdir().unwrap();
     let splits = directory.path().join("empty.lss");

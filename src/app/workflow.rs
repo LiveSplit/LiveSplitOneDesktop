@@ -230,12 +230,22 @@ impl LiveSplitOne {
 
         loop {
             step = match step {
-                WorkflowStep::CheckSplits(workflow) => {
-                    workflow.check_splits(self.main_window_dialog_state())
-                }
+                WorkflowStep::CheckSplits(workflow) => match &self.main_window {
+                    Some(window) => window.check_workflow_splits(workflow),
+                    None => workflow.check_splits(MainWindowDialogState::default(), None),
+                },
                 WorkflowStep::CheckLayout(workflow) => {
                     let replaces_linked_layout = matches!(&completion, WorkflowCompletion::OpenDocument(request) if request.replaces_linked_layout());
-                    workflow.check_layout(self.main_window_dialog_state(), replaces_linked_layout)
+                    match &self.main_window {
+                        Some(window) => {
+                            window.check_workflow_layout(workflow, replaces_linked_layout)
+                        }
+                        None => workflow.check_layout(
+                            MainWindowDialogState::default(),
+                            replaces_linked_layout,
+                            None,
+                        ),
+                    }
                 }
                 WorkflowStep::Question(question) => {
                     self.open_main_window_workflow_question(question, completion);
@@ -318,6 +328,9 @@ impl LiveSplitOne {
             return None;
         }
 
+        if let Some(data) = step.saved_splits_data() {
+            return Some(save.after_splits_save(data.clone(), step.has_newer_splits()));
+        }
         if step.has_newer_splits() {
             return Some(save.reconsider(self.main_window_dialog_state()));
         }

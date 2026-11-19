@@ -26,8 +26,11 @@ use std::{
     vec::IntoIter,
 };
 
+mod auto_splitter_data;
 #[cfg(test)]
 mod tests;
+
+pub use auto_splitter_data::AutoSplitterData;
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -219,6 +222,13 @@ pub struct SplitsSnapshot<'a> {
 }
 
 impl<'a> SplitsSnapshot<'a> {
+    /// A save-before-replacement can acknowledge only the metadata in the
+    /// source it serialized. Reading it from the live timer after I/O would
+    /// also acknowledge changes made during or immediately after the write.
+    pub fn auto_splitter_data(&self) -> AutoSplitterData {
+        AutoSplitterData::capture(self.source.run())
+    }
+
     /// Select the timing policy and copy the timer under one read lock. A
     /// rejected decision costs no run clone and has no persistence effects.
     /// The selector must use the supplied timer view without reacquiring its lock.

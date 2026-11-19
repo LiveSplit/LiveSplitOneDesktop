@@ -4,7 +4,7 @@
 //! event before optional saving, and comparison/timing preferences keep their order.
 
 use crate::{
-    run_workflow::{SplitsSave, WorkflowReset},
+    run_workflow::{ConfirmedWorkflow, SplitsSave, WorkflowReset, WorkflowStep},
     windows::{
         MainWindowAction, MainWindowDialogState,
         main_window::{FileStep, MainWindow},
@@ -88,16 +88,49 @@ impl MainWindow {
     }
 
     pub fn main_window_dialog_state(&self) -> MainWindowDialogState {
+        self.inspect_documents(false, |state, _| state)
+    }
+
+    /// A clean flag and its metadata must come from one timer observation.
+    pub fn check_workflow_splits(&self, workflow: ConfirmedWorkflow) -> WorkflowStep {
+        self.inspect_documents(workflow.replaces_splits(), |state, run| {
+            workflow.check_splits(state, Some(run))
+        })
+    }
+
+    pub fn check_workflow_layout(
+        &self,
+        workflow: ConfirmedWorkflow,
+        replaces_linked_layout: bool,
+    ) -> WorkflowStep {
+        let sync_settings = workflow.needs_splits_observation() && self.shared_layout.is_modified();
+        self.inspect_documents(sync_settings, |state, run| {
+            workflow.check_layout(state, replaces_linked_layout, Some(run))
+        })
+    }
+
+    fn inspect_documents<T>(
+        &self,
+        sync_settings: bool,
+        inspect: impl FnOnce(MainWindowDialogState, &Run) -> T,
+    ) -> T {
+        if sync_settings {
+            // A module can update its settings map independently of its editor.
+            // Publish the current map before reading the outgoing run's dirty
+            // flag. Publication uses the same command sink and takes its lock.
+            self.sync_live_auto_splitter_settings_into_timer();
+        }
         let timer = self
             .timer
             .read()
             .expect("timer lock should not be poisoned");
-        MainWindowDialogState {
+        let state = MainWindowDialogState {
             attempt: self.command_sink.attempt_revision(&timer),
             current_attempt_has_new_best_times: timer.current_attempt_has_new_best_times(),
             splits_modified: timer.run().has_been_modified(),
-            layout_modified: self.shared_layout.is_modified(),
-        }
+            modified_layout: self.shared_layout.modified_revision(),
+        };
+        inspect(state, timer.run())
     }
 
     /// Perform `action`, as far as it gets without a path from the user.
@@ -145,9 +178,15 @@ impl MainWindow {
         reset: &WorkflowReset,
         save_splits: bool,
     ) -> Option<(event::Result, FileStep)> {
-        let result = self
-            .command_sink
-            .reset_if_current(reset.expected_attempt(), reset.update_times())?;
+        if reset.checks_auto_splitter_data() {
+            // Sample the module again at the discard boundary: a layout
+            // prompt or save may have intervened since the splits decision.
+            self.sync_live_auto_splitter_settings_into_timer();
+        }
+        let result = self.command_sink.reset_if_current(
+            |attempt, run| reset.accepts(attempt, run),
+            reset.update_times(),
+        )?;
 
         // The web app's save-on-reset persists after the reset event has been
         // applied, so the native port does the same here. Saving the splits is

@@ -38,11 +38,12 @@ use std::{
 /// The save step of quitting with modified splits, as the workflow reaches it.
 #[track_caller]
 fn quit_save(app: &LiveSplitOne) -> WorkflowSave {
-    let state = app.main_window.as_ref().unwrap().main_window_dialog_state();
+    let window = app.main_window.as_ref().unwrap();
+    let state = window.main_window_dialog_state();
     let WorkflowStep::CheckSplits(workflow) = MainWindowWorkflow::Exit.begin(None, state) else {
         panic!("quitting without new best times checks the splits first");
     };
-    let WorkflowStep::Question(question) = workflow.check_splits(state) else {
+    let WorkflowStep::Question(question) = window.check_workflow_splits(workflow) else {
         panic!("modified splits ask whether to save them");
     };
     let WorkflowStep::Save(save) = question.answer(WorkflowAnswer::Yes) else {
@@ -217,7 +218,9 @@ fn layout_save_as_during_quit_offers_to_save_the_new_run_link() {
         else {
             panic!("the runner already answered Update Times");
         };
-        let WorkflowStep::Question(question_to_save) = confirmed.check_layout(state, false) else {
+        let WorkflowStep::Question(question_to_save) =
+            window.check_workflow_layout(confirmed, false)
+        else {
             panic!("the modified layout requires confirmation");
         };
         let WorkflowStep::Save(save) = question_to_save.answer(WorkflowAnswer::Yes) else {
@@ -401,7 +404,7 @@ fn chooser_resumed_saves_refresh_prepared_splits_and_layouts() {
         let mut app = application(Lang::English);
         let state = MainWindowDialogState {
             splits_modified: kind == Kind::Splits,
-            layout_modified: kind == Kind::Layout,
+            modified_layout: (kind == Kind::Layout).then(Default::default),
             ..Default::default()
         };
         let workflow = if kind == Kind::Splits {
@@ -414,11 +417,14 @@ fn chooser_resumed_saves_refresh_prepared_splits_and_layouts() {
         };
         let step = if kind == Kind::Splits {
             dirty_splits(&app);
-            confirmed.check_splits(state)
+            app.main_window
+                .as_ref()
+                .unwrap()
+                .check_workflow_splits(confirmed)
         } else {
             // The current unsaved layout has more components than the prepared
             // destination, making a missed chooser refresh observable.
-            confirmed.check_layout(state, false)
+            confirmed.check_layout(state, false, None)
         };
         let expected_components = app.shared_layout.settings().components.len();
         let WorkflowStep::Question(question) = step else {

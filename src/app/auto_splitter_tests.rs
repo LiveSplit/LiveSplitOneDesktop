@@ -125,6 +125,64 @@ fn application_with_module(lang: Lang) -> (LiveSplitOne, tempfile::TempDir) {
 }
 
 #[test]
+fn quit_saves_runtime_settings_changed_before_or_during_confirmation() {
+    use crate::{
+        app::{
+            documents::tests::modify_layout,
+            test_support::{question, respond},
+        },
+        document::RunFile,
+        run_workflow::SplitsSave,
+    };
+    use livesplit_gui::{QuitDecision, QuitReason, QuitResponse};
+
+    let lang = Lang::Dutch;
+    let fonts = FontContext::new(FontMgr::new());
+    for during_layout_question in [false, true] {
+        let (mut app, dir) = application_with_module(lang);
+        let path = dir.path().join("current.lss");
+        let main = app.main_window.as_mut().unwrap();
+        let runtime = main.auto_splitting_runtime();
+        assert!(main.save_layout_to(dir.path().join("current.ls1l")).is_ok());
+        assert!(
+            main.save_splits_to(path.clone(), SplitsSave::Current)
+                .is_ok()
+        );
+        let earlier_quit = during_layout_question.then(|| {
+            modify_layout(&app);
+            app.on_quit_requested(QuitReason::Application)
+        });
+
+        let mut map = runtime.settings_map().unwrap();
+        map.insert("Route".into(), Value::Bool(true));
+        runtime.set_settings_map(map).unwrap();
+        let QuitResponse::Deferred(quit) =
+            earlier_quit.unwrap_or_else(|| app.on_quit_requested(QuitReason::Application))
+        else {
+            panic!("an unsaved runtime setting or layout must defer quitting");
+        };
+        if during_layout_question {
+            respond(&mut app, &fonts, Label::Yes);
+        }
+        let key = question(&app);
+        assert_eq!(
+            app.dialogs.get_mut(&key).unwrap().definition(None).title,
+            resolve(Label::SaveSplitsQuestionTitle, lang)
+        );
+        respond(&mut app, &fonts, Label::Yes);
+        assert_eq!(quit.decision(), Some(QuitDecision::Allowed));
+        let run = RunFile::read(path, lang).unwrap().into_parts().0;
+        assert_eq!(
+            run.stored_auto_splitter_settings()
+                .unwrap()
+                .settings_map()
+                .get("Route"),
+            Some(&Value::Bool(true))
+        );
+    }
+}
+
+#[test]
 fn cancel_close_and_ok_own_settings_reset_and_module_deactivation() {
     let lang = Lang::French;
     let (mut app, _files) = application_with_module(lang);

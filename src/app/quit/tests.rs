@@ -245,3 +245,182 @@ fn quit_rechecks_a_pause_after_saving_but_allows_live_clock_updates() {
         }
     }
 }
+
+#[test]
+fn quit_offers_to_save_new_auto_splitter_data_without_accepting_a_declined_pb() {
+    use crate::{
+        app::documents::tests::{application, modify_layout, write_layout},
+        config::default_run,
+        document::{Kind, RunFile},
+    };
+    use livesplit_core::{StoredAutoSplitterSettings, event::CommandSink, run::saver::livesplit};
+    use std::fs;
+
+    let lang = Lang::French;
+    let fonts = FontContext::new(FontMgr::new());
+    let dir = tempfile::tempdir().unwrap();
+    let splits = dir.path().join("current.lss");
+    let layout = dir.path().join("current.ls1l");
+    for change_variable in [false, true] {
+        let mut run = default_run(lang);
+        run.metadata_mut()
+            .custom_variable_mut("route")
+            .permanent()
+            .set_value("old");
+        let mut bytes = String::new();
+        livesplit::save_run(&run, &mut bytes).unwrap();
+        fs::write(&splits, bytes).unwrap();
+        write_layout(&layout);
+        let mut app = application(lang);
+        app.open_document(Kind::Splits, splits.clone());
+        app.open_document(Kind::Layout, layout.clone());
+        modify_layout(&app);
+        let sink = app
+            .main_window
+            .as_ref()
+            .unwrap()
+            .auto_splitter_command_sink();
+        drop(sink.start());
+        drop(sink.split());
+        let quit = pending(app.on_quit_requested(QuitReason::Application));
+        respond(&mut app, &fonts, Label::No); // Discard this PB.
+        respond(&mut app, &fonts, Label::Yes); // Save the outgoing splits.
+
+        let mut settings = StoredAutoSplitterSettings::new();
+        settings.set_script_path(Some("fixture.wasm"));
+        if change_variable {
+            drop(sink.set_custom_variable("route".into(), "new".into()));
+        } else {
+            drop(sink.set_auto_splitter_settings(settings.clone()));
+        }
+        respond(&mut app, &fonts, Label::Yes); // Save the layout.
+        assert_eq!(quit.decision(), None);
+        let key = question(&app);
+        assert_eq!(
+            app.dialogs.get_mut(&key).unwrap().definition(None).title,
+            resolve(Label::SaveSplitsQuestionTitle, lang)
+        );
+        respond(&mut app, &fonts, Label::Yes);
+        assert_eq!(quit.decision(), Some(QuitDecision::Allowed));
+
+        let disk = RunFile::read(splits.clone(), lang).unwrap().into_parts().0;
+        assert!(
+            disk.segment(0)
+                .personal_best_split_time()
+                .real_time
+                .is_none()
+        );
+        if change_variable {
+            assert_eq!(disk.metadata().custom_variable_value("route"), Some("new"));
+        } else {
+            assert_eq!(disk.stored_auto_splitter_settings().unwrap(), settings);
+        }
+    }
+}
+
+#[test]
+fn a_splits_confirmation_acknowledges_only_the_settings_in_its_write() {
+    use crate::{
+        app::documents::tests::{application, write_run},
+        document::{Kind, RunFile},
+    };
+    use livesplit_core::{StoredAutoSplitterSettings, event::CommandSink};
+
+    let lang = Lang::Dutch;
+    let fonts = FontContext::new(FontMgr::new());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("current.lss");
+    for during_write in [false, true] {
+        write_run(&path, "Current");
+        let mut app = application(lang);
+        app.open_document(Kind::Splits, path.clone());
+        let sink = app
+            .main_window
+            .as_ref()
+            .unwrap()
+            .auto_splitter_command_sink();
+        drop(sink.start());
+        drop(sink.split());
+        let quit = pending(app.on_quit_requested(QuitReason::Application));
+        respond(&mut app, &fonts, Label::No);
+
+        let mut settings = StoredAutoSplitterSettings::new();
+        settings.set_script_path(Some("new.wasm"));
+        let change = move || drop(sink.set_auto_splitter_settings(settings.clone()));
+        if during_write {
+            // This runs after file replacement. The retry writes the same
+            // value again, which must allow the confirmation to finish.
+            app.config
+                .update(|config| config.set_test_writer(move |_| change()));
+        } else {
+            change();
+        }
+        respond(&mut app, &fonts, Label::Yes);
+        if during_write {
+            let key = question(&app);
+            assert_eq!(
+                app.dialogs.get_mut(&key).unwrap().definition(None).title,
+                resolve(Label::SaveSplitsQuestionTitle, lang)
+            );
+            respond(&mut app, &fonts, Label::Yes);
+        }
+        assert_eq!(quit.decision(), Some(QuitDecision::Allowed));
+        let run = RunFile::read(path.clone(), lang).unwrap().into_parts().0;
+        assert_eq!(
+            run.stored_auto_splitter_settings().unwrap().script_path(),
+            Some("new.wasm")
+        );
+        assert!(
+            run.segment(0)
+                .personal_best_split_time()
+                .real_time
+                .is_none()
+        );
+    }
+}
+
+#[test]
+fn declining_newer_splits_reopens_only_a_layout_that_changed_again() {
+    use crate::app::documents::tests::{application, modify_layout};
+    use livesplit_core::{StoredAutoSplitterSettings, event::CommandSink};
+
+    let lang = Lang::Dutch;
+    let fonts = FontContext::new(FontMgr::new());
+    for edit_layout_again in [false, true] {
+        let mut app = application(lang);
+        modify_layout(&app);
+        let sink = app
+            .main_window
+            .as_ref()
+            .unwrap()
+            .auto_splitter_command_sink();
+        let quit = pending(app.on_quit_requested(QuitReason::Application));
+        let mut settings = StoredAutoSplitterSettings::new();
+        settings.set_script_path(Some("first.wasm"));
+        drop(sink.set_auto_splitter_settings(settings.clone()));
+        respond(&mut app, &fonts, Label::No); // Discard the layout.
+        let key = question(&app);
+        assert_eq!(
+            app.dialogs.get_mut(&key).unwrap().definition(None).title,
+            resolve(Label::SaveSplitsQuestionTitle, lang)
+        );
+
+        // A value can keep changing while the runner is trying to discard it.
+        // No must still finish the workflow when there is no new layout edit.
+        settings.set_script_path(Some("second.wasm"));
+        drop(sink.set_auto_splitter_settings(settings));
+        if edit_layout_again {
+            modify_layout(&app);
+        }
+        respond(&mut app, &fonts, Label::No);
+        if edit_layout_again {
+            let key = question(&app);
+            assert_eq!(
+                app.dialogs.get_mut(&key).unwrap().definition(None).title,
+                resolve(Label::SaveLayoutQuestionTitle, lang)
+            );
+            respond(&mut app, &fonts, Label::No);
+        }
+        assert_eq!(quit.decision(), Some(QuitDecision::Allowed));
+    }
+}

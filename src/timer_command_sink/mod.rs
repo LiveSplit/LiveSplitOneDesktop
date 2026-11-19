@@ -330,17 +330,19 @@ impl MainWindowCommandSink {
 
     /// Execute a UI-approved reset under the same lock as its final revision
     /// check. An explicit reset policy has no pending interactive decision.
-    /// Only a reset that reached core can complete the caller's request.
+    /// Only a reset that reached core can complete the caller's request. The
+    /// predicate runs under the write lock and must use the supplied run view
+    /// without reentering the timer.
     pub fn reset_if_current(
         &self,
-        expected: Option<AttemptRevision>,
+        accepts: impl FnOnce(AttemptRevision, &Run) -> bool,
         update_times: bool,
     ) -> Option<event::Result> {
         let mut timer = self
             .timer
             .write()
             .expect("timer lock should not be poisoned");
-        if expected.is_some_and(|revision| revision != self.attempt_revision(&timer)) {
+        if !accepts(self.attempt_revision(&timer), timer.run()) {
             return None;
         }
 

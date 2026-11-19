@@ -4,10 +4,10 @@
 //! application can display them before returning from a failed workflow step.
 
 use crate::{
-    document::Saved,
+    document::{AutoSplitterData, Saved},
     window_commands::{MainWindowCommand, MessageDialogKind},
 };
-use std::fmt::Display;
+use std::{fmt::Display, rc::Rc};
 
 /// No change is `Ok(FileAction::Unchanged)`; an I/O failure carries the localized
 /// title and the underlying diagnostic. Neither result requires another UI event.
@@ -20,9 +20,16 @@ pub enum FileAction {
     Changed,
     /// The attempt advanced before the confirmed save could take its snapshot.
     AttemptChanged,
-    Saved(Saved),
+    Saved(Saved, SaveEffect),
+}
+
+/// What the completed write means for a workflow waiting to discard this run.
+pub enum SaveEffect {
+    None,
     /// The layout reached disk and choosing its path also edited the run.
-    SavedAndRelinked(Saved),
+    Relinked,
+    /// The confirmed splits write included these exact persistent fields.
+    ConfirmedSplits(Rc<AutoSplitterData>),
 }
 
 impl FileAction {
@@ -43,7 +50,7 @@ impl From<bool> for FileAction {
 
 impl From<Saved> for FileAction {
     fn from(saved: Saved) -> Self {
-        Self::Saved(saved)
+        Self::Saved(saved, SaveEffect::None)
     }
 }
 

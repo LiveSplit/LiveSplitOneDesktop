@@ -7,17 +7,17 @@
 
 use crate::{
     config::Config,
-    document::{self, Kind, Prepared, SplitsSnapshot},
+    document::{self, AutoSplitterData, Kind, Prepared, SplitsSnapshot},
     localization::Label,
     run_workflow::SplitsSave,
     windows::main_window::{
         MainWindow,
-        file_action::{FileAction, FileActionError, FileActionResult},
+        file_action::{FileAction, FileActionError, FileActionResult, SaveEffect},
     },
 };
 use livesplit_core::Layout;
 use livesplit_gui::file_chooser::FileChooser;
-use std::path::PathBuf;
+use std::{path::PathBuf, rc::Rc};
 
 /// A main window file operation that continues with a path the user chooses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,14 +47,22 @@ pub enum FileStep {
 impl FileStep {
     pub fn saved(&self) -> Option<&document::Saved> {
         match self {
-            Self::Finished(Ok(FileAction::Saved(saved) | FileAction::SavedAndRelinked(saved))) => {
-                Some(saved)
-            }
+            Self::Finished(Ok(FileAction::Saved(saved, _))) => Some(saved),
             Self::Finished(
                 Ok(FileAction::Unchanged | FileAction::Changed | FileAction::AttemptChanged)
                 | Err(_),
             )
             | Self::Choose(..) => None,
+        }
+    }
+
+    /// Only save-before-replacement needs an observation to carry onward.
+    pub fn saved_splits_data(&self) -> Option<&Rc<AutoSplitterData>> {
+        match self {
+            Self::Finished(Ok(FileAction::Saved(_, SaveEffect::ConfirmedSplits(data)))) => {
+                Some(data)
+            }
+            _ => None,
         }
     }
 
@@ -68,7 +76,10 @@ impl FileStep {
     /// Save As can make a previously confirmed splits file dirty. Ordinary
     /// layout saves, unlinked runs and unchanged links carry no such effect.
     pub fn relinked_run(&self) -> bool {
-        matches!(self, Self::Finished(Ok(FileAction::SavedAndRelinked(_))))
+        matches!(
+            self,
+            Self::Finished(Ok(FileAction::Saved(_, SaveEffect::Relinked)))
+        )
     }
 
     pub fn choose(window: &MainWindow, file: MainWindowFile) -> Self {
@@ -237,12 +248,18 @@ impl MainWindow {
             return Ok(FileAction::AttemptChanged);
         };
 
+        let effect = match save {
+            SplitsSave::Current => SaveEffect::None,
+            SplitsSave::Confirmed(..) => {
+                SaveEffect::ConfirmedSplits(Rc::new(snapshot.auto_splitter_data()))
+            }
+        };
         snapshot
             .save(path, |path, source| {
                 self.config
                     .update(|config| config.record_splits_save(path, source));
             })
-            .map(FileAction::Saved)
+            .map(|saved| FileAction::Saved(saved, effect))
             .map_err(|error| {
                 FileActionError::new(self.resolve(Label::SaveSplitsFailedTitle), error)
             })
@@ -267,7 +284,7 @@ impl MainWindow {
         )?;
 
         let action = match mode {
-            LayoutSave::Current => FileAction::Saved(saved),
+            LayoutSave::Current => saved.into(),
             LayoutSave::SaveAs => {
                 // The destination now exists. Compare the link across the core's
                 // update so the UI follows its decision even for unlinked runs.
@@ -279,9 +296,9 @@ impl MainWindow {
                 let previous = timer.run().linked_layout().cloned();
                 timer.layout_path_changed(path.to_str());
                 if previous.as_ref() != timer.run().linked_layout() {
-                    FileAction::SavedAndRelinked(saved)
+                    FileAction::Saved(saved, SaveEffect::Relinked)
                 } else {
-                    FileAction::Saved(saved)
+                    saved.into()
                 }
             }
         };

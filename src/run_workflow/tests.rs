@@ -8,8 +8,8 @@ use crate::run_workflow::*;
 fn inspect(mut step: WorkflowStep, state: MainWindowDialogState) -> WorkflowStep {
     loop {
         step = match step {
-            WorkflowStep::CheckSplits(workflow) => workflow.check_splits(state),
-            WorkflowStep::CheckLayout(workflow) => workflow.check_layout(state, false),
+            WorkflowStep::CheckSplits(workflow) => workflow.check_splits(state, None),
+            WorkflowStep::CheckLayout(workflow) => workflow.check_layout(state, false, None),
             other => return other,
         };
     }
@@ -42,7 +42,7 @@ fn dirty() -> MainWindowDialogState {
         attempt: Default::default(),
         current_attempt_has_new_best_times: true,
         splits_modified: true,
-        layout_modified: true,
+        modified_layout: Some(Default::default()),
     }
 }
 
@@ -65,7 +65,7 @@ fn only_run_changing_questions_conflict_with_another_reset() {
     // Saving a layout on Exit is still part of the run-changing workflow.
     // The same question for New/Open Layout can safely coexist with a reset.
     let layout_only_dirty = MainWindowDialogState {
-        layout_modified: true,
+        modified_layout: Some(Default::default()),
         ..Default::default()
     };
 
@@ -89,7 +89,7 @@ fn saving_a_new_layout_link_only_rechecks_splits_for_run_replacement() {
             SaveTarget::Layout,
         );
         let after_save = MainWindowDialogState {
-            layout_modified: false,
+            modified_layout: None,
             ..dirty()
         };
         assert!(
@@ -221,7 +221,7 @@ fn inspections_observe_changes_during_the_previous_question_or_save() {
     assert!(matches!(splits, WorkflowQuestion::SaveSplits(_)));
 
     let after_save = MainWindowDialogState {
-        layout_modified: true,
+        modified_layout: Some(Default::default()),
         ..Default::default()
     };
 
