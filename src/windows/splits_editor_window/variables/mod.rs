@@ -33,6 +33,7 @@ use livesplit_gui::{
         TextBlockStyle, TextInputChrome, TextInputHandle, Tooltip, VerticalAlign,
     },
 };
+use std::rc::Rc;
 
 #[cfg(test)]
 mod appearance_tests;
@@ -43,18 +44,25 @@ mod appearance_tests;
 
 #[derive(Clone)]
 pub struct VariableRowInputHandles {
-    pub name: String,
+    pub name: Rc<str>,
     pub value: TextInputHandle<VariableValueChrome>,
 }
 
 #[derive(Clone)]
 pub struct VariableValueChrome {
+    name: Rc<str>,
     pub style: TextInputStyle,
 }
 
 impl TextInputChrome for VariableValueChrome {
     fn label(&self) -> &str {
         ""
+    }
+
+    fn accessibility_label(&self) -> &str {
+        // The visible label occupies a sibling table cell. Assistive clients
+        // need the same authored name on the editable node itself.
+        &self.name
     }
 
     fn placeholder(&self) -> &str {
@@ -150,7 +158,12 @@ fn build_variables_table(
 
     for row in variable_rows {
         table = table.push_row(
-            build_variable_name_cell(row.name.clone(), language.get(), captured, &controls.popups),
+            build_variable_name_cell(
+                row.name.to_string(),
+                language.get(),
+                captured,
+                &controls.popups,
+            ),
             Row::new()
                 .spacing(8.0)
                 .vertical_align(VerticalAlign::Center)
@@ -160,7 +173,7 @@ fn build_variables_table(
                         .shrink(1.0),
                 )
                 .push(variable_remove_button(
-                    row.name.clone(),
+                    row.name.to_string(),
                     language,
                     appearance.clone(),
                     &controls.popups,
@@ -199,10 +212,12 @@ pub fn variable_row_input_handles_from_values(
     value: &str,
     appearance: Appearance,
 ) -> VariableRowInputHandles {
+    let name: Rc<str> = name.into();
     VariableRowInputHandles {
-        name: name.to_owned(),
+        name: name.clone(),
         value: TextInputHandle::new(
             VariableValueChrome {
+                name,
                 style: variable_value_input_style(appearance),
             },
             value.to_owned(),
@@ -238,7 +253,7 @@ impl VariablesEditor {
         if self
             .variable_rows
             .iter()
-            .map(|row| row.name.as_str())
+            .map(|row| row.name.as_ref())
             .ne(permanent_custom_variables(state).map(|(name, _)| name))
         {
             self.variable_rows = permanent_custom_variables(state)
@@ -269,7 +284,7 @@ impl VariablesEditor {
                     .custom_variable(&row.name)
                     .is_some_and(|variable| variable.is_permanent && variable.value != value)
                 {
-                    editor.set_custom_variable(row.name.as_str(), value);
+                    editor.set_custom_variable(row.name.as_ref(), value);
                     changed = true;
                 }
             });

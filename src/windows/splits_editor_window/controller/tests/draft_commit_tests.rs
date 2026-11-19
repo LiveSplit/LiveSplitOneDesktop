@@ -26,6 +26,41 @@ use livesplit_gui::{
 };
 
 #[test]
+fn accessibility_can_edit_a_custom_variable_by_its_authored_name() {
+    let mut editor = window();
+    let names = ["  Route α", "変数  "];
+    for name in names {
+        editor.editor.add_custom_variable(name);
+    }
+    editor.shell.active_tab = SplitsEditorTab::Variables;
+    editor.rebuild_root();
+    let (tree, paths) = editor
+        .accessibility_tree("fixture", &FontContext::new(FontMgr::new()), 1000.0, 700.0)
+        .unwrap()
+        .into_parts();
+    for (name, value) in names.into_iter().zip(["A", "B"]) {
+        let (id, _) = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == Role::TextInput && node.label() == Some(name))
+            .expect("each variable must name its editable value");
+        editor.handle_accessibility_action(
+            &paths[id],
+            &ActionRequest {
+                action: Action::SetValue,
+                target_tree: TreeId::ROOT,
+                target_node: *id,
+                data: Some(ActionData::Value(value.into())),
+            },
+        );
+        assert_eq!(
+            editor.run().metadata().custom_variable(name).unwrap().value,
+            value
+        );
+    }
+}
+
+#[test]
 fn all_visible_custom_variable_values_survive_a_tab_change_and_apply() {
     #[track_caller]
     fn edit(editor: &SplitsEditorWindow, values: [(&str, &str); 2]) {
@@ -34,7 +69,7 @@ fn all_visible_custom_variable_values_survive_a_tab_change_and_apply() {
                 .variables
                 .variable_rows
                 .iter()
-                .find(|row| row.name == name)
+                .find(|row| row.name.as_ref() == name)
                 .unwrap();
             row.value
                 .with_field_mut(|field| field.input.set_text_and_reset_history(value.into()));

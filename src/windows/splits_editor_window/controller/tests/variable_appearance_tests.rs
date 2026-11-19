@@ -75,7 +75,7 @@ fn variable_models_capture_on_creation_and_replacement_while_refresh_retains_dra
     editor.shell.active_tab = SplitsEditorTab::Variables;
     editor.theme_changed();
     assert_models(&editor, Appearance::Light);
-    assert_eq!(editor.variables.variable_rows[0].name, NAME);
+    assert_eq!(editor.variables.variable_rows[0].name.as_ref(), NAME);
     editor.variables.variable_rows[0]
         .value
         .with_field_mut(|field| {
@@ -103,7 +103,7 @@ fn variable_models_capture_on_creation_and_replacement_while_refresh_retains_dra
     assert_models(&editor, Appearance::Light);
 
     // Replacing a name with the same row count exercises the name/order guard;
-    // subsequently adding a row exercises the separate count guard.
+    // subsequently adding a row changes the length of the name sequence.
     editor.editor.remove_custom_variable(NAME);
     editor.editor.add_custom_variable("renamed.variable");
     let state = editor.editor_state();
@@ -111,7 +111,10 @@ fn variable_models_capture_on_creation_and_replacement_while_refresh_retains_dra
         .variables
         .sync_variable_inputs_from_editor(&state, editor.appearance.get());
     assert_eq!(editor.variables.variable_rows.len(), 1);
-    assert_eq!(editor.variables.variable_rows[0].name, "renamed.variable");
+    assert_eq!(
+        editor.variables.variable_rows[0].name.as_ref(),
+        "renamed.variable"
+    );
     assert_models(&editor, Appearance::Light);
     editor.editor.add_custom_variable("second.variable");
     let state = editor.editor_state();

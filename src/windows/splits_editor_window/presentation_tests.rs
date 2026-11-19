@@ -218,7 +218,7 @@ fn variable_content_uses_supplied_language_and_retains_authored_models() {
                 .any(|(_, node)| node.label() == Some(resolve(Label::NoVariables, lang)))
         );
 
-        assert_eq!(rows[0].name, NAME);
+        assert_eq!(rows[0].name.as_ref(), NAME);
         rows[0].value.with_field_mut(|field| {
             assert_eq!(field.input.text(), DRAFT);
             // The model's undo history belongs to the portable editing engine; macOS
