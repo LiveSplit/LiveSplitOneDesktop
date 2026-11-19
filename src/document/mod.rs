@@ -448,6 +448,13 @@ pub fn read_layout(path: &Path) -> Result<(Layout, bool)> {
     parse_layout(&fs::read(path)?)
 }
 
+/// Load the configured splits without preparing a document replacement. Startup
+/// resolves its linked layout separately and can fall back to the configured
+/// layout. Direct saving is allowed only for the native splits format.
+pub fn read_run(path: &Path, lang: Lang) -> Result<(Run, bool)> {
+    parse_run(&fs::read(path)?, path, lang)
+}
+
 /// Disk reads and the workflow's serialized snapshot obey the same validation;
 /// changing either path alone must not admit a run the timer cannot activate.
 fn parse_run(bytes: &[u8], path: &Path, lang: Lang) -> Result<(Run, bool)> {

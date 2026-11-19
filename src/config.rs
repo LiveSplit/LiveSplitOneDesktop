@@ -19,10 +19,7 @@ use crate::{
 use directories::ProjectDirs;
 use livesplit_core::{
     HotkeyConfig, HotkeySystem, Lang, Layout, Run, Segment, Timer, TimingMethod, event, hotkey,
-    run::{
-        LinkedLayout,
-        parser::{TimerKind, composite},
-    },
+    run::LinkedLayout,
 };
 use livesplit_gui::{diagnostics, dpi::LogicalSize};
 use serde::{Deserialize, Serialize};
@@ -273,7 +270,18 @@ impl Config {
 
     /// Load the configured run, or create a default using the caller's language.
     pub fn parse_run_or_default(&mut self, lang: Lang) -> Run {
-        match self.parse_run() {
+        let loaded = self.splits.current.as_deref().and_then(|path| {
+            document::read_run(path, lang)
+                .inspect_err(|error| {
+                    diagnostics::report(format_args!(
+                        "Cannot load configured splits {}: {error}; using a default run",
+                        path.display()
+                    ));
+                })
+                .ok()
+        });
+
+        match loaded {
             Some((run, can_save)) => {
                 self.splits.can_save = can_save;
                 // A file opened before the history existed, or renamed since,
@@ -741,41 +749,6 @@ impl Config {
             file.write_all(buf.as_bytes())
         })?;
         Ok(())
-    }
-
-    fn parse_run(&self) -> Option<(Run, bool)> {
-        Self::parse_run_from_path(self.splits.current.as_deref()?)
-    }
-
-    fn parse_run_from_path(path: &Path) -> Option<(Run, bool)> {
-        let file = fs::read(path)
-            .inspect_err(|error| {
-                diagnostics::report(format_args!(
-                    "Cannot read configured splits {}: {error}; using a default run",
-                    path.display()
-                ));
-            })
-            .ok()?;
-        let parsed_run = composite::parse(&file, Some(path))
-            .inspect_err(|error| {
-                diagnostics::report(format_args!(
-                    "Cannot parse configured splits {}: {error}; using a default run",
-                    path.display()
-                ));
-            })
-            .ok()?;
-
-        // A syntactically valid splits file may still have no segments. Reject
-        // it at the user-data boundary, before Timer's non-empty-run invariant.
-        if parsed_run.run.is_empty() {
-            diagnostics::report(format_args!(
-                "Configured splits {} contain no segments; using a default run",
-                path.display()
-            ));
-            return None;
-        }
-
-        Some((parsed_run.run, parsed_run.kind == TimerKind::LiveSplit))
     }
 
     fn parse_layout(&mut self, timer: &Timer) -> Option<Layout> {
@@ -1414,7 +1387,6 @@ hotkeys:
         let mut contents = String::new();
         livesplit::save_run(&Run::new(), &mut contents).unwrap();
         fs::write(&path, &contents).unwrap();
-        assert!(Config::parse_run_from_path(&path).is_none());
 
         for &lang in SUPPORTED_LANGUAGES {
             let mut config = Config::default();
@@ -1561,6 +1533,32 @@ hotkeys:
                 (renamed.0, renamed.1, other),
             ]
         );
+    }
+
+    #[test]
+    fn startup_and_open_require_save_as_for_imported_splits() {
+        let directory = tempfile::tempdir().unwrap();
+        // The filename looks native. Only parsing the WSplit contents can tell
+        // either entry point that Save would overwrite them in another format.
+        let path = directory.path().join("imported.lss");
+        let bytes = b"Title=fixture.category\nFinish,0,10,10\n";
+        fs::write(&path, bytes).unwrap();
+        let lang = Lang::English;
+        let mut startup = Config::session_defaults_for_test();
+        startup.splits.current = Some(path.clone());
+        startup.splits.can_save = true;
+        let run = startup.parse_run_or_default(lang);
+
+        let mut opened = Config::session_defaults_for_test();
+        let mut timer = Timer::new(default_run(lang)).unwrap();
+        opened.open_splits(&mut timer, path.clone(), lang).unwrap();
+        assert_eq!(run.category_name(), "fixture.category");
+        assert_eq!(timer.run().category_name(), run.category_name());
+        for config in [&startup, &opened] {
+            assert_eq!(config.current_splits(), Some(path.as_path()));
+            assert!(config.direct_splits_save_path().is_none());
+        }
+        assert_eq!(fs::read(path).unwrap(), bytes);
     }
 
     #[test]
@@ -1733,7 +1731,6 @@ hotkeys:
         saver::livesplit::save_run(&Run::new(), &mut xml).unwrap();
         let file = tempfile::NamedTempFile::new().unwrap();
         fs::write(file.path(), xml).unwrap();
-        assert!(Config::parse_run_from_path(file.path()).is_none());
 
         let mut config = Config::default();
         config.splits.current = Some(file.path().to_owned());
