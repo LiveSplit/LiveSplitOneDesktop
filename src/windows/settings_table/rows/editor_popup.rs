@@ -2,17 +2,20 @@
 //! the values across openings. A form publishes edits to its own row, and
 //! the embedding editor remains responsible for applying or discarding them.
 
-use crate::windows::editor_common::compact_action_icon_style;
+use crate::windows::{
+    editor_common::compact_action_icon_style, settings_table::rows::setting_value_cell,
+};
 use livesplit_gui::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupCommandProducer, PopupPanel,
     PopupSourceId, PopupUpdate, PopupValue,
     accesskit::{ActionRequest, NodeId},
-    graphics::{Canvas, Rect},
+    graphics::{Canvas, Color, Rect},
     icons::SQUARE_PEN_ICON,
     input::CursorIcon,
     theme::{Appearance, AppearanceHandle, COMPACT_ICON_SIZE},
     widgets::{
-        ActionButton, Button, ButtonData, Column, Event, Insets, Measure, Padding, Update, Widget,
+        ActionButton, Button, ButtonData, Column, Event, Insets, Measure, Padding, Table,
+        TableColumn, TableStyle, TextBlock, Update, Widget,
     },
 };
 use std::rc::Rc;
@@ -156,6 +159,43 @@ impl<M> Widget<M> for EditorButton<M> {
     fn cursor_icon(&self) -> CursorIcon {
         self.button.cursor_icon()
     }
+}
+
+/// Lay out all labels and editors in one grid. The label column can wrap
+/// translations; selection text and slider thumbs never move the divider.
+pub fn options<C: Widget<Caption> + 'static, const N: usize>(
+    appearance: Appearance,
+    rows: [(&str, C); N],
+) -> Table<Caption> {
+    // Logical points. At the preferred panel width, leave roughly two thirds
+    // for a family name or a continuous drag. Each row has its own vertical gap.
+    const LABEL_WIDTH: f32 = 128.0;
+    const ROW_INSET: f32 = 3.0;
+    let padding = Insets {
+        top: ROW_INSET,
+        bottom: ROW_INSET,
+        ..Insets::default()
+    };
+    let mut grid = Table::with_style(TableStyle {
+        odd_fill: Color::TRANSPARENT,
+        even_fill: Color::TRANSPARENT,
+        border: Color::TRANSPARENT,
+        border_width: 0.0,
+        left_cell_padding: Insets {
+            right: 8.0,
+            ..padding
+        },
+        right_cell_padding: padding,
+        min_row_height: 0.0,
+        constrained_column: TableColumn::Left(LABEL_WIDTH),
+    });
+    for (label, field) in rows {
+        grid = grid.push_row(
+            setting_value_cell(TextBlock::new(label, appearance.body_text_style())),
+            setting_value_cell(field),
+        );
+    }
+    grid
 }
 
 /// Reserve a readable field width independently of the parent table column.

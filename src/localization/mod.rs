@@ -411,6 +411,8 @@ pub enum Label {
     Style,
     Weight,
     Stretch,
+    PercentSuffix,
+    FontPreview,
     Brightness,
     Opacity,
     ColorRed,

@@ -357,6 +357,8 @@ pub fn resolve(label: Label) -> &'static str {
         Label::Style => "Stil",
         Label::Weight => "Gewicht",
         Label::Stretch => "Streckung",
+        Label::PercentSuffix => "\u{a0}%",
+        Label::FontPreview => "Schriftvorschau",
         Label::Brightness => "Helligkeit",
         Label::Opacity => "Deckkraft",
         Label::ColorRed => "Rot",

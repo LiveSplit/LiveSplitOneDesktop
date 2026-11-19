@@ -5,32 +5,28 @@
 //! Variant tables preserve each family's ordering, labels and visible controls;
 //! hidden controls remain mounted so editing one variant does not erase another.
 
-use crate::{
-    localization::text_input_action_labels,
-    windows::{
-        EditorControls,
-        settings_table::{
-            Appearance, AppearanceHandle, ColorPickerHandle, Column, Flexible, ImageId,
-            ImageSelectButtonHandle, Label, Lang, Row, SettingBinding, SettingTextChrome,
-            SettingsColor, SettingsDeltaGradient, SettingsGradient, SettingsLayoutBackground,
-            SettingsListGradient, SettingsPanelMessages, TextInputHandle, Toggle, ToggleHandle,
-            ToggleVisibility, VerticalAlign,
-            background::{
-                DeltaGradientSettingKind, GradientSettingKind, LayoutBackgroundSettingKind,
-                ListGradientSettingKind, color_value_from_settings_color, parse_percentage_text,
-            },
-            gradient::{GradientBinding, GradientControls},
-            layout_background::LayoutBackgroundBinding,
-            rows::{
-                SettingRow, SettingRowWidgets, dropdown_only_variant, dropdown_trailing_variant,
-                editor_popup::{self, Caption, EditorButton},
-                option_row, setting_value_cell,
-            },
-            tr,
-        },
+use crate::windows::settings_table::{
+    Appearance, AppearanceHandle, ColorPickerHandle, Column, Flexible, ImageId,
+    ImageSelectButtonHandle, Label, Lang, Row, SettingBinding, SettingsColor,
+    SettingsDeltaGradient, SettingsGradient, SettingsLayoutBackground, SettingsListGradient,
+    SettingsPanelMessages, Toggle, ToggleHandle, ToggleVisibility, VerticalAlign,
+    background::{
+        DeltaGradientSettingKind, GradientSettingKind, LayoutBackgroundSettingKind,
+        ListGradientSettingKind, color_value_from_settings_color,
     },
+    gradient::{GradientBinding, GradientControls},
+    layout_background::LayoutBackgroundBinding,
+    rows::{
+        SettingRow, SettingRowWidgets, dropdown_only_variant, dropdown_trailing_variant,
+        editor_popup::{self, Caption, EditorButton},
+        setting_value_cell,
+    },
+    tr,
 };
-use livesplit_gui::{PopupPanel, widgets::Button};
+use livesplit_gui::{
+    PopupPanel,
+    widgets::{Button, PercentageHandle, PercentageSlider},
+};
 
 // Logical-pixel gaps preserve the established color-pair and image detail rows.
 const COLOR_PAIR_GAP: f32 = 10.0;
@@ -194,21 +190,16 @@ pub fn build_layout_background_row<Message: Clone + 'static>(
     appearance: &AppearanceHandle,
     messages: SettingsPanelMessages<Message>,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
-    let control = LayoutBackgroundBinding::new(value, lang, row.appearance);
+    let control = LayoutBackgroundBinding::new(value, lang);
 
     let image = control.image.clone();
-    let fields = [
-        control.brightness.clone(),
-        control.opacity.clone(),
-        control.blur.clone(),
-    ];
-    let controls = row.controls.clone();
+    let fields = control.percentages.clone();
     let chosen = image.clone();
     let edit = EditorButton::new(
         row.label,
         appearance,
         &row.controls.popups,
-        move |appearance| image_form(&image, &fields, appearance, lang, &controls),
+        move |appearance| image_form(&image, &fields, appearance, lang),
         move |action| match action {
             editor_popup::EDITED => Some(messages.apply.clone()),
             editor_popup::BROWSE => Some((messages.choose_image)(chosen.clone())),
@@ -228,44 +219,42 @@ pub fn build_layout_background_row<Message: Clone + 'static>(
     )
 }
 
-/// Browsing uses the existing owner/row file workflow. Keeping the text
-/// handles with the row also preserves all three drafts across file selection.
+/// Browsing closes the popup. The owning row retains the adjustments so the
+/// next image and the reopened panel use the same values.
 pub fn image_form(
     image: &ImageSelectButtonHandle,
-    fields: &[TextInputHandle<SettingTextChrome>; 3],
+    fields: &[PercentageHandle; 3],
     appearance: Appearance,
     lang: Lang,
-    controls: &EditorControls,
 ) -> PopupPanel<Caption> {
     let caption = if image.image_id().is_empty() {
         Label::ChooseImage
     } else {
         Label::ChangeImage
     };
-    let mut content = Column::new().spacing(IMAGE_OPTION_GAP).push(
+    let content = Column::new().spacing(IMAGE_OPTION_GAP).push(
         Button::with_style(Caption(tr(caption, lang)), appearance.dialog_button_style())
             .wrap_label(),
     );
-    for (label, field) in [Label::Brightness, Label::Opacity, Label::Blur]
-        .into_iter()
-        .zip(fields)
-    {
-        content = content.push(option_row(
-            appearance,
-            tr(label, lang),
-            controls
-                .input(field.clone())
-                .with_action_tooltips(text_input_action_labels(lang), appearance.tooltip_style()),
-        ));
-    }
+    let labels = [Label::Brightness, Label::Opacity, Label::Blur];
+    let grid = editor_popup::options(
+        appearance,
+        std::array::from_fn::<_, 3, _>(|i| {
+            let name = tr(labels[i], lang);
+            (
+                name,
+                PercentageSlider::new(
+                    fields[i].clone(),
+                    name,
+                    tr(Label::PercentSuffix, lang),
+                    appearance.slider_style(),
+                ),
+            )
+        }),
+    );
+    let content = content.push(grid);
     let fields = fields.clone();
-    // Compare parsed values in place. Hover, caret movement and a different
-    // spelling of the same percentage do not need another layout preview.
-    let percentages = move || {
-        fields
-            .each_ref()
-            .map(|field| field.with_field_mut(|field| parse_percentage_text(field.input.text())))
-    };
+    let percentages = move || fields.each_ref().map(PercentageHandle::fraction);
     let mut previous = percentages();
     editor_popup::form(content, appearance, move || {
         let next = percentages();

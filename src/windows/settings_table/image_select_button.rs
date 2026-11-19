@@ -99,7 +99,7 @@ mod tests {
     }
 
     #[test]
-    fn background_extraction_keeps_image_cache_publication_before_validation() {
+    fn background_extraction_publishes_the_selected_image_with_its_identity() {
         use crate::windows::settings_table::layout_background::LayoutBackgroundBinding;
 
         let current = Value::LayoutBackground(SettingsLayoutBackground::Image(
@@ -109,16 +109,11 @@ mod tests {
         let control = LayoutBackgroundBinding::new(
             SettingsLayoutBackground::Image(SettingsBackgroundImage::default()),
             Lang::Japanese,
-            Appearance::Dark,
         );
 
         // Selection transport needs an identity, not image decoding or a chooser.
         let image = SettingsImage::new(b"fixture.background".to_vec().into(), SettingsImage::LARGE);
         control.image.set_selected_image(image.clone());
-        control.brightness.with_field_mut(|field| {
-            field.input.select_all();
-            field.input.insert_text("101");
-        });
         let mut cache = ImageCache::new();
 
         assert!(
@@ -128,7 +123,9 @@ mod tests {
         );
 
         assert!(cache.lookup(image.id()).is_none());
-        assert!(control.current_value(&current, Some(&mut cache)).is_none());
+        assert!(
+            matches!(control.current_value(&current, Some(&mut cache)), Some(Value::LayoutBackground(SettingsLayoutBackground::Image(selected))) if selected.image == *image.id())
+        );
         assert!(cache.lookup(image.id()).is_some());
         assert_eq!(control.image.image_id(), *image.id());
         assert!(control.image.selected_image().is_some());

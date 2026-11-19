@@ -328,6 +328,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Style => "Stijl",
         Label::Weight => "Gewicht",
         Label::Stretch => "Rek",
+        Label::PercentSuffix => "%",
+        Label::FontPreview => "Lettertypevoorbeeld",
         Label::Brightness => "Helderheid",
         Label::Opacity => "Ondoorzichtigheid",
         Label::ColorRed => "Rood",

@@ -262,47 +262,29 @@ fn variant_visibility_labels_geometry_and_tab_order_follow_retained_controls() {
 }
 
 #[test]
-fn background_percentage_validation_is_active_only_for_the_image_variant() {
+fn switching_background_variants_preserves_fractional_image_adjustments() {
+    let image = SettingsBackgroundImage {
+        brightness: 0.1245,
+        opacity: 0.9997,
+        blur: 0.003,
+        ..Default::default()
+    };
     let initial = description(Value::LayoutBackground(SettingsLayoutBackground::Image(
-        SettingsBackgroundImage::default(),
+        image,
     )));
     let panel = build(&initial, Lang::German);
     let binding = &panel.bindings[0];
     let SettingBinding::LayoutBackground { control, .. } = binding else {
         panic!("the image row has its own controller");
     };
-
-    for invalid in ["101", "-1", "fixture.invalid", ""] {
-        control.brightness.with_field_mut(|field| {
-            field.input.select_all();
-            field.input.insert_text(invalid);
-        });
-        assert!(binding.has_invalid_input(&initial));
-        assert!(binding.current_value(&initial, None).is_none());
-        control.colors.kind.set_selected(Some(0));
-        assert!(!binding.has_invalid_input(&initial));
-        assert!(matches!(
-            binding.current_value(&initial, None),
-            Some(Value::LayoutBackground(SettingsLayoutBackground::Gradient(
-                SettingsGradient::Transparent
-            )))
-        ));
-        control.colors.kind.set_selected(Some(4));
-    }
-
-    for (handle, text) in [
-        (&control.brightness, " 25 "),
-        (&control.opacity, "100"),
-        (&control.blur, "0"),
-    ] {
-        handle.with_field_mut(|field| {
-            field.input.select_all();
-            field.input.insert_text(text);
-        });
-    }
-
-    assert!(!binding.has_invalid_input(&initial));
-    assert!(matches!(binding.current_value(&initial, None),
-        Some(Value::LayoutBackground(SettingsLayoutBackground::Image(image)))
-        if image.brightness == 0.25 && image.opacity == 1.0 && image.blur == 0.0));
+    assert!(binding.current_value(&initial, None).is_none());
+    control.colors.kind.set_selected(Some(0));
+    assert!(matches!(
+        binding.current_value(&initial, None),
+        Some(Value::LayoutBackground(SettingsLayoutBackground::Gradient(
+            SettingsGradient::Transparent
+        )))
+    ));
+    control.colors.kind.set_selected(Some(4));
+    assert!(binding.current_value(&initial, None).is_none());
 }

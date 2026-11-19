@@ -218,7 +218,10 @@ fn table_styles_preserve_both_palettes_grid_metrics_and_captured_styles() {
                 style.right_cell_padding.top,
                 style.right_cell_padding.bottom,
                 style.min_row_height,
-                style.right_column_width,
+                match style.constrained_column {
+                    TableColumn::Right(width) => width,
+                    TableColumn::Left(_) => panic!("ordinary tables constrain their value column"),
+                },
             ],
         )
     }

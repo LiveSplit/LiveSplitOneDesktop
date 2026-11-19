@@ -320,6 +320,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Style => "スタイル",
         Label::Weight => "太さ",
         Label::Stretch => "幅",
+        Label::PercentSuffix => "%",
+        Label::FontPreview => "フォントのプレビュー",
         Label::Brightness => "明るさ",
         Label::Opacity => "不透明度",
         Label::ColorRed => "赤",

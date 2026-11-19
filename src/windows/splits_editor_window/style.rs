@@ -10,8 +10,8 @@ use livesplit_gui::{
     text_input::{TextInputContent, TextInputStyle},
     theme::{Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, FONT_SIZE_TEXT_BOX},
     widgets::{
-        ButtonStyle, CardStyle, CollapsibleSectionStyle, IconStyle, Insets, PanelStyle, TableStyle,
-        TextBlockAlign, TextBlockStyle,
+        ButtonStyle, CardStyle, CollapsibleSectionStyle, IconStyle, Insets, PanelStyle,
+        TableColumn, TableStyle, TextBlockAlign, TextBlockStyle,
     },
 };
 
@@ -39,7 +39,7 @@ pub fn splits_editor_body_style(appearance: Appearance) -> CardStyle {
 pub fn variables_table_style(appearance: Appearance) -> TableStyle {
     TableStyle {
         min_row_height: 36.0,
-        right_column_width: 360.0,
+        constrained_column: TableColumn::Right(360.0),
         ..appearance.table_style()
     }
 }
@@ -171,7 +171,7 @@ pub fn metadata_input_row_table_style() -> TableStyle {
             ..Insets::default()
         },
         min_row_height: 0.0,
-        right_column_width: 170.0,
+        constrained_column: TableColumn::Right(170.0),
     }
 }
 

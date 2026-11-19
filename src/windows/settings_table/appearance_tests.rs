@@ -26,6 +26,7 @@ const BUTTON_RECT: Rect = Rect {
     bottom: 32.0,
 };
 
+#[track_caller]
 fn rasterize(draw: impl FnOnce(&Canvas)) -> Vec<u8> {
     let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT))
         .expect("the small CPU fixture surface can be allocated");
@@ -41,6 +42,7 @@ fn rasterize(draw: impl FnOnce(&Canvas)) -> Vec<u8> {
     pixels
 }
 
+#[track_caller]
 pub fn paint(widget: &mut impl Widget<()>, fonts: &FontContext, rect: Rect) -> Vec<u8> {
     widget.layout(fonts, rect).expect("CPU controls lay out");
     rasterize(|canvas| {

@@ -14,7 +14,6 @@ use livesplit_gui::text_input::{TextInput, TextInputContent};
 
 #[derive(Clone)]
 pub struct SettingTextChrome {
-    pub accessibility_label: &'static str,
     placeholder: String,
     style: TextInputStyle,
     kind: TextSettingKind,
@@ -23,10 +22,6 @@ pub struct SettingTextChrome {
 impl TextInputChrome for SettingTextChrome {
     fn label(&self) -> &str {
         ""
-    }
-
-    fn accessibility_label(&self) -> &str {
-        self.accessibility_label
     }
 
     fn placeholder(&self) -> &str {
@@ -153,7 +148,6 @@ pub fn setting_text_input_handle(
 ) -> TextInputHandle<SettingTextChrome> {
     TextInputHandle::new(
         SettingTextChrome {
-            accessibility_label: "",
             placeholder: placeholder.into(),
             style: setting_text_input_style(kind, appearance),
             kind,

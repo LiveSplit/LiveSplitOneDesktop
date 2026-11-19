@@ -310,6 +310,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Style => "스타일",
         Label::Weight => "굵기",
         Label::Stretch => "늘림",
+        Label::PercentSuffix => "%",
+        Label::FontPreview => "글꼴 미리 보기",
         Label::Brightness => "밝기",
         Label::Opacity => "불투명도",
         Label::ColorRed => "빨강",

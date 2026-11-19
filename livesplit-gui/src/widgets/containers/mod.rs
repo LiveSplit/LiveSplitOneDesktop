@@ -43,7 +43,7 @@ mod scroll_command_tests;
 #[cfg(test)]
 mod wheel_tests;
 
-pub use crate::style_model::TableStyle;
+pub use crate::style_model::{TableColumn, TableStyle};
 pub use align::{Align, HorizontalAlign, VerticalAlign};
 pub use card::{Card, CardStyle};
 pub use column::Column;

@@ -9,6 +9,7 @@ mod basic;
 mod colors;
 mod editor_popup;
 mod font;
+mod font_preview;
 
 #[cfg(test)]
 mod popup_tests;
@@ -318,20 +319,4 @@ pub fn value_text_style(appearance: Appearance) -> TextBlockStyle {
         wrap: false,
         ..appearance.muted_text_style()
     }
-}
-
-fn option_row<Message: 'static>(
-    appearance: Appearance,
-    label: &str,
-    control: impl Widget<Message> + 'static,
-) -> Row<Message> {
-    Row::new()
-        .spacing(8.0)
-        .vertical_align(VerticalAlign::Center)
-        .push(
-            Flexible::new(TextBlock::new(label, value_text_style(appearance)))
-                .shrink(0.0)
-                .min_width(56.0),
-        )
-        .push(Flexible::new(control).grow(1.0))
 }

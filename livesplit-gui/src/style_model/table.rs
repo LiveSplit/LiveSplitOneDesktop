@@ -6,6 +6,14 @@
 
 use crate::style_model::Insets;
 
+/// Preferred logical width of one column. It takes at most half the table
+/// on narrow surfaces; the other column receives the remaining space.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TableColumn {
+    Left(f32),
+    Right(f32),
+}
+
 #[derive(Clone)]
 pub struct TableStyle {
     pub odd_fill: crate::graphics::Color,
@@ -15,5 +23,5 @@ pub struct TableStyle {
     pub left_cell_padding: Insets,
     pub right_cell_padding: Insets,
     pub min_row_height: f32,
-    pub right_column_width: f32,
+    pub constrained_column: TableColumn,
 }

@@ -222,7 +222,6 @@ impl SettingBinding {
             Self::Comparison { .. } => false,
             Self::CustomVariable { .. } => false,
             Self::OptionalText { control, .. } => control.has_invalid_input(),
-            Self::LayoutBackground { control, .. } => control.has_invalid_input(),
             _ => false,
         }
     }

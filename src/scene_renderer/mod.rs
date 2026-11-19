@@ -22,7 +22,7 @@ use livesplit_gui::{
     FontContext,
     graphics::{
         Canvas, Color4f, Image as RasterImage, Path, PathBuilder, Rect,
-        text::{FontCollection, TextStyle, Typeface},
+        text::{FontCollection, TextStyle},
     },
 };
 use scene::{render_background, render_layer};
@@ -68,8 +68,6 @@ struct DecodedImage {
 
 struct Allocator {
     fonts: FontContext,
-    default_text_typeface: Typeface,
-    default_timer_typeface: Typeface,
 }
 
 struct RendererState {

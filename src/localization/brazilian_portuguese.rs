@@ -328,6 +328,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Style => "Estilo",
         Label::Weight => "Peso",
         Label::Stretch => "Alongamento",
+        Label::PercentSuffix => "%",
+        Label::FontPreview => "Prévia da fonte",
         Label::Brightness => "Brilho",
         Label::Opacity => "Opacidade",
         Label::ColorRed => "Vermelho",

@@ -52,7 +52,7 @@ impl<M> PopupPanel<M> {
         }
     }
 
-    /// Open below the button using its local bounds. Both coordinates and
+    /// Open horizontally centered below the button using its local bounds. Both coordinates and
     /// all painting metrics stay logical until the backend places the surface.
     pub fn open(
         self,
@@ -64,7 +64,7 @@ impl<M> PopupPanel<M> {
     where
         M: 'static,
     {
-        let position = Point::new(anchor.right - self.size.width as f32, anchor.bottom);
+        let position = centered_origin(anchor, self.size.width as f32);
         producer.open_custom(
             source,
             owner,
@@ -83,6 +83,12 @@ impl<M> PopupPanel<M> {
         result.redraw_popup |= update.needs_redraw;
         result
     }
+}
+
+// Work in owner-local points until the backend chooses the final display
+// placement. It can still flip or slide a panel that would cross a work area.
+fn centered_origin(anchor: Rect, width: f32) -> Point {
+    Point::new(anchor.center_x() - width * 0.5, anchor.bottom)
 }
 
 impl<M> PopupContent for PopupPanel<M> {
@@ -287,5 +293,20 @@ impl<M> PopupPanel<M> {
 
     pub fn action_for_tests(&mut self, path: &[usize], request: &ActionRequest) -> PopupUpdate {
         self.handle_accessibility_action(path, request)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn panel_and_trigger_have_the_same_horizontal_center() {
+        for width in [19.5, 380.0] {
+            let button = Rect::from_xywh(-16.75, 23.5, 35.0, 28.0);
+            let origin = centered_origin(button, width);
+            assert_eq!(origin.x + width * 0.5, button.center_x());
+            assert_eq!(origin.y, button.bottom);
+        }
     }
 }

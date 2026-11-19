@@ -2,7 +2,7 @@
 //!
 //! Row construction lives elsewhere; callers supply the same selection indices
 //! and control values. Image extraction may populate the supplied cache;
-//! this module does not load files or own dialog workflows. Percentage parsing and
+//! this module does not load files or own dialog workflows. Variant and
 //! color ordering deliberately preserve the serialized settings contract.
 
 use crate::windows::settings_table::{
@@ -147,46 +147,12 @@ pub fn layout_background_image_id(value: SettingsLayoutBackground<ImageId>) -> I
     }
 }
 
-#[derive(Clone, Copy)]
-pub enum LayoutBackgroundPercentageField {
-    Brightness,
-    Opacity,
-    Blur,
-}
-
-pub fn layout_background_percentage(
-    value: SettingsLayoutBackground<ImageId>,
-    field: LayoutBackgroundPercentageField,
-) -> String {
-    let value = match value {
-        SettingsLayoutBackground::Image(image) => match field {
-            LayoutBackgroundPercentageField::Brightness => image.brightness,
-            LayoutBackgroundPercentageField::Opacity => image.opacity,
-            LayoutBackgroundPercentageField::Blur => image.blur,
-        },
-        SettingsLayoutBackground::Gradient(_) => match field {
-            LayoutBackgroundPercentageField::Brightness
-            | LayoutBackgroundPercentageField::Opacity => 1.0,
-            LayoutBackgroundPercentageField::Blur => 0.0,
-        },
-    };
-
-    ((value * 100.0).round() as u64).to_string()
-}
-
-pub fn parse_percentage_text(text: &str) -> Option<f32> {
-    let value = text.trim().parse::<u64>().ok()?;
-    (value <= 100).then_some(value as f32 / 100.0)
-}
-
 pub struct LayoutBackgroundControlValues<'a> {
     pub selected_kind: usize,
     pub primary: ColorValue,
     pub secondary: ColorValue,
     pub image: &'a ImageSelectButtonHandle,
-    pub brightness: &'a str,
-    pub opacity: &'a str,
-    pub blur: &'a str,
+    pub percentages: [f32; 3],
     pub image_cache: Option<&'a mut ImageCache>,
 }
 
@@ -198,9 +164,7 @@ pub fn layout_background_value_from_controls(
         primary,
         secondary,
         image,
-        brightness,
-        opacity,
-        blur,
+        percentages: [brightness, opacity, blur],
         image_cache,
     } = controls;
     let primary = settings_color_from_color_value(primary);
@@ -228,9 +192,9 @@ pub fn layout_background_value_from_controls(
 
             Some(SettingsLayoutBackground::Image(SettingsBackgroundImage {
                 image: image.image_id(),
-                brightness: parse_percentage_text(brightness)?,
-                opacity: parse_percentage_text(opacity)?,
-                blur: parse_percentage_text(blur)?,
+                brightness,
+                opacity,
+                blur,
             }))
         }
     }

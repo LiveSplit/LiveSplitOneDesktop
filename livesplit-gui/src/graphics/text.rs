@@ -476,13 +476,13 @@ impl LayoutLocale {
 /// (resource identity) and its locale generation. A locale change keeps the
 /// context but invalidates paragraphs shaped for the previous language.
 #[derive(Clone)]
-pub(crate) struct LayoutFonts {
+pub struct LayoutFonts {
     fonts: FontContext,
     locale_generation: u64,
 }
 
 impl LayoutFonts {
-    pub(crate) fn new(fonts: &FontContext) -> Self {
+    pub fn new(fonts: &FontContext) -> Self {
         Self {
             fonts: fonts.clone(),
             locale_generation: fonts.locale_generation(),
@@ -495,7 +495,7 @@ impl LayoutFonts {
     }
 
     /// Whether paragraphs built with these inputs are still valid for `fonts`.
-    pub(crate) fn matches(&self, fonts: &FontContext) -> bool {
+    pub fn matches(&self, fonts: &FontContext) -> bool {
         self.fonts.shares_resources(fonts) && self.locale_generation == fonts.locale_generation()
     }
 }

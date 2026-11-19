@@ -13,6 +13,7 @@ mod document;
 mod file_dialog;
 mod file_replacement;
 mod hotkey;
+mod layout_fonts;
 mod localization;
 mod platform;
 mod run_workflow;

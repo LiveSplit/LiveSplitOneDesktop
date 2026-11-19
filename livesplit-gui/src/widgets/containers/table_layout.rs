@@ -13,7 +13,7 @@
 use crate::{
     FontContext, GuiResult,
     graphics::Rect,
-    style_model::TableStyle,
+    style_model::{TableColumn, TableStyle},
     widgets::{
         Insets, Widget,
         containers::{
@@ -141,7 +141,7 @@ fn table_style_matches(left: &TableStyle, right: &TableStyle) -> bool {
         && insets_match(left.left_cell_padding, right.left_cell_padding)
         && insets_match(left.right_cell_padding, right.right_cell_padding)
         && left.min_row_height.to_bits() == right.min_row_height.to_bits()
-        && left.right_column_width.to_bits() == right.right_column_width.to_bits()
+        && left.constrained_column == right.constrained_column
 }
 
 fn insets_match(left: Insets, right: Insets) -> bool {
@@ -207,9 +207,11 @@ fn table_root_style(rect: Rect, row_heights: &[f32], style: &TableStyle) -> Styl
 
 fn table_outer_widths(available_width: f32, style: &TableStyle) -> [f32; 2] {
     let total_width = available_width.max(0.0);
-    let right_outer_width = style.right_column_width.min(total_width * 0.5).max(0.0);
-    let left_outer_width = (total_width - right_outer_width).max(0.0);
-    [left_outer_width, right_outer_width]
+    let limited = |width: f32| width.clamp(0.0, total_width * 0.5);
+    match style.constrained_column {
+        TableColumn::Right(width) => [total_width - limited(width), limited(width)],
+        TableColumn::Left(width) => [limited(width), total_width - limited(width)],
+    }
 }
 
 fn table_child_style() -> Style {

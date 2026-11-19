@@ -55,6 +55,20 @@ impl FontBinding {
         }
     }
 
+    pub fn selected_indices(&self) -> [Option<usize>; 4] {
+        [&self.family, &self.style, &self.weight, &self.stretch].map(DropdownHandle::selected_index)
+    }
+
+    /// Both preview and persistence resolve the same retained face selection.
+    pub fn selected_font(&self) -> Option<SettingsFont> {
+        Some(SettingsFont {
+            family: self.family.selected_text().unwrap_or_default(),
+            style: font_style_from_index(self.style.selected_index()?)?,
+            weight: font_weight_from_index(self.weight.selected_index()?)?,
+            stretch: font_stretch_from_index(self.stretch.selected_index()?)?,
+        })
+    }
+
     pub fn current_value(&self, current: &Value) -> Option<Value> {
         let Value::Font(current) = current else {
             return None;
@@ -63,12 +77,7 @@ impl FontBinding {
         if !self.enabled.get() {
             current.is_some().then_some(Value::Font(None))
         } else {
-            let next = SettingsFont {
-                family: self.family.selected_text().unwrap_or_default(),
-                style: font_style_from_index(self.style.selected_index()?)?,
-                weight: font_weight_from_index(self.weight.selected_index()?)?,
-                stretch: font_stretch_from_index(self.stretch.selected_index()?)?,
-            };
+            let next = self.selected_font()?;
 
             (current.as_ref() != Some(&next)).then_some(Value::Font(Some(next)))
         }

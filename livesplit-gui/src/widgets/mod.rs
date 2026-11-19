@@ -22,6 +22,7 @@ mod panel;
 mod popup_menu;
 mod segmented_control;
 mod selectable_list;
+mod slider;
 mod slot;
 mod text;
 mod text_block;
@@ -49,8 +50,8 @@ pub use color_picker::{
 };
 pub use containers::{
     Align, Card, CardStyle, Column, EditableTableBody, EditableTableRow, Flexible, HorizontalAlign,
-    Padding, Row, ScrollPanel, ScrollViewport, Spacer, Table, TableBodyInteraction, TableStyle,
-    TableViewport, TableViewportColors, VerticalAlign, Wrap,
+    Padding, Row, ScrollPanel, ScrollViewport, Spacer, Table, TableBodyInteraction, TableColumn,
+    TableStyle, TableViewport, TableViewportColors, VerticalAlign, Wrap,
 };
 pub use dialog_scaffold::{DialogScaffold, dialog_footer};
 pub(crate) use dropdown::DropdownPopupRequest;
@@ -87,6 +88,7 @@ pub use text_block::{
     TextBlock, TextBlockAlign, TextBlockStyle, draw_text_block, measure_text_block,
 };
 
+pub use slider::{PercentageHandle, PercentageSlider, SliderStyle};
 pub use slot::{Slot, SlotHandle};
 // Popup menus outside this module lay out their row labels on one line too.
 pub(crate) use text::build_ellipsized_line;

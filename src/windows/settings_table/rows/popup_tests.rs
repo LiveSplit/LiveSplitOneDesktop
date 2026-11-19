@@ -3,26 +3,26 @@
 //! languages, fonts and row models without creating windows or opening files.
 
 use crate::{
+    layout_fonts,
     localization::SUPPORTED_LANGUAGES,
-    windows::{
-        EditorControls,
-        settings_table::{
-            Appearance, Label, SettingsBackgroundImage, SettingsFont, SettingsLayoutBackground,
-            font::FontBinding,
-            layout_background::LayoutBackgroundBinding,
-            rows::{
-                colors::image_form,
-                editor_popup::{BROWSE, Caption, EDITED},
-                font::font_form,
-            },
-            tr,
+    windows::settings_table::{
+        Appearance, Label, SettingsBackgroundImage, SettingsFont, SettingsLayoutBackground,
+        appearance_tests::paint,
+        font::FontBinding,
+        layout_background::LayoutBackgroundBinding,
+        rows::{
+            colors::image_form,
+            editor_popup::{BROWSE, Caption, EDITED},
+            font::font_form,
+            font_preview::FontPreview,
         },
+        tr,
     },
 };
 use livesplit_gui::{
     FontContext, PopupClose, PopupCommandQueue, PopupPanel, PopupUpdate, PopupValue,
     accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Role, TreeId, TreeUpdate},
-    graphics::text::FontMgr,
+    graphics::{Rect, text::FontMgr},
     widgets::measure_button,
 };
 
@@ -41,7 +41,7 @@ fn activate(
     fonts: &FontContext,
     role: Role,
     label: &str,
-    value: Option<&str>,
+    value: Option<ActionData>,
 ) -> PopupUpdate {
     let (tree, paths) = panel.tree_for_tests(fonts).unwrap().into_parts();
     let (id, _) = find(&tree, role, label);
@@ -53,7 +53,7 @@ fn activate(
             } else {
                 Action::Click
             },
-            data: value.map(|value| ActionData::Value(value.into())),
+            data: value,
             target_node: id,
             target_tree: TreeId::ROOT,
         },
@@ -63,15 +63,13 @@ fn activate(
 #[test]
 fn image_form_fits_both_captions_and_keeps_adjustments_when_browsing() {
     let fonts = FontContext::new(FontMgr::new());
-    let controls = EditorControls::for_tests();
     for &lang in SUPPORTED_LANGUAGES {
         let model = LayoutBackgroundBinding::new(
             SettingsLayoutBackground::Image(SettingsBackgroundImage::default()),
             lang,
-            Appearance::Light,
         );
-        let fields = [model.brightness, model.opacity, model.blur];
-        let open = || image_form(&model.image, &fields, Appearance::Light, lang, &controls);
+        let fields = model.percentages;
+        let open = || image_form(&model.image, &fields, Appearance::Light, lang);
         for caption in [Label::ChooseImage, Label::ChangeImage] {
             let mut panel = open();
             let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
@@ -89,24 +87,35 @@ fn image_form_fits_both_captions_and_keeps_adjustments_when_browsing() {
                 .bounds()
                 .unwrap();
             let mut bottom = button.y1;
+            let mut column = None;
             for (field, value) in [
-                (Label::Brightness, "27"),
-                (Label::Opacity, "52"),
-                (Label::Blur, "8"),
+                (Label::Brightness, 27.0),
+                (Label::Opacity, 52.0),
+                (Label::Blur, 8.0),
             ] {
                 let name = tr(field, lang);
-                let (_, node) = find(&tree, Role::TextInput, name);
+                let (_, node) = find(&tree, Role::Slider, name);
                 let bounds = node.bounds().unwrap();
                 assert!(
                     bounds.y0 >= bottom && bounds.y1 <= document.y1 && bounds.x1 <= document.x1
                 );
+                assert_eq!(
+                    *column.get_or_insert((bounds.x0, bounds.x1)),
+                    (bounds.x0, bounds.x1)
+                );
                 bottom = bounds.y1;
-                let update = activate(&mut panel, &fonts, Role::TextInput, name, Some(value));
+                let update = activate(
+                    &mut panel,
+                    &fonts,
+                    Role::Slider,
+                    name,
+                    Some(ActionData::NumericValue(value)),
+                );
                 assert_eq!(update.close, PopupClose::None);
                 if matches!(caption, Label::ChooseImage) {
                     assert_eq!(update.result, Some(PopupValue::Custom(EDITED)));
                 } else {
-                    assert_eq!(node.value(), Some(value));
+                    assert_eq!(node.numeric_value(), Some(value));
                     assert_eq!(update.result, None);
                 }
             }
@@ -139,21 +148,77 @@ fn font_form_edits_the_retained_selection_and_publishes_each_change_once() {
         for (label, handle, index) in fields {
             let selection = handle.items()[index].clone();
             let label = tr(label, lang);
-            let update = activate(&mut panel, &fonts, Role::ComboBox, label, Some(&selection));
+            let update = activate(
+                &mut panel,
+                &fonts,
+                Role::ComboBox,
+                label,
+                Some(ActionData::Value(selection.as_str().into())),
+            );
             assert_eq!(update.close, PopupClose::None);
             assert_eq!(update.result, Some(PopupValue::Custom(EDITED)));
             assert_eq!(handle.selected_index(), Some(index));
             assert_eq!(
-                activate(&mut panel, &fonts, Role::ComboBox, label, Some(&selection)).result,
+                activate(
+                    &mut panel,
+                    &fonts,
+                    Role::ComboBox,
+                    label,
+                    Some(ActionData::Value(selection.as_str().into()))
+                )
+                .result,
                 None
             );
         }
         let (tree, _) = open().tree_for_tests(&fonts).unwrap().into_parts();
+        let preview = find(&tree, Role::Label, tr(Label::FontPreview, lang)).1;
+        assert!(
+            preview
+                .value()
+                .unwrap()
+                .contains(tr(Label::BestSegment, lang))
+        );
+        let mut column = None;
         for (label, handle, _) in fields {
+            let bounds = find(&tree, Role::ComboBox, tr(label, lang))
+                .1
+                .bounds()
+                .unwrap();
+            assert!(bounds.y0 >= preview.bounds().unwrap().y1);
+            assert_eq!(
+                *column.get_or_insert((bounds.x0, bounds.x1)),
+                (bounds.x0, bounds.x1)
+            );
             assert_eq!(
                 find(&tree, Role::ComboBox, tr(label, lang)).1.value(),
                 handle.selected_text().as_deref()
             );
         }
     }
+}
+
+#[test]
+fn font_preview_renders_the_selected_face_and_restores_the_original_sample() {
+    use livesplit_core::Lang;
+
+    let fonts = FontContext::new(FontMgr::new());
+    let model = FontBinding::new(None, layout_fonts::families(&fonts), Lang::German);
+    let select = |family| {
+        let index = model
+            .family
+            .items()
+            .iter()
+            .position(|name| name == family)
+            .expect("the chooser includes both bundled families");
+        model.family.set_selected(Some(index));
+    };
+    let mut preview = FontPreview::new(model.clone(), Appearance::Light, Lang::German);
+    let bounds = Rect::from_xywh(0.0, 0.0, 350.0, 76.0);
+    select("Fira Sans");
+    let first = paint(&mut preview, &fonts, bounds);
+    assert!(first.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0));
+    select("LiveSplit Timer");
+    assert!(paint(&mut preview, &fonts, bounds) != first);
+    select("Fira Sans");
+    assert!(paint(&mut preview, &fonts, bounds) == first);
 }

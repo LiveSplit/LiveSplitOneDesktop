@@ -3,7 +3,9 @@
 //! Styles and dimensions are explicit fixture values. Native placement, focus and
 //! publication stay outside; all returned rectangles use popup-local logical units.
 
-use crate::{popup_runtime::color_picker::geometry::*, theme::Appearance};
+use crate::{
+    drawing::slider::slider_value_to_x, popup_runtime::color_picker::geometry::*, theme::Appearance,
+};
 
 #[test]
 fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {

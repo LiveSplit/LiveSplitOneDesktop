@@ -30,8 +30,9 @@ use crate::{
         ButtonColors, ButtonStyle, CardStyle, ColorPickerColors, ColorPickerStyle, DropdownColors,
         DropdownStyle, Insets, LinkColors, LinkStyle, MarkdownStyle, PanelStyle,
         SegmentedControlColors, SegmentedControlStyle, SelectableListColors, SelectableListStyle,
-        TableStyle, TextBlockAlign, TextBlockStyle, TextInputCaret, TextInputColors,
-        TextInputContent, TextInputStyle, ToggleColors, ToggleStyle, TooltipDelay, TooltipStyle,
+        SliderStyle, TableColumn, TableStyle, TextBlockAlign, TextBlockStyle, TextInputCaret,
+        TextInputColors, TextInputContent, TextInputStyle, ToggleColors, ToggleStyle, TooltipDelay,
+        TooltipStyle,
     },
 };
 pub use caret::CaretWidth;
@@ -558,7 +559,7 @@ impl Appearance {
                 bottom: TABLE_CELL_VERTICAL_PADDING,
             },
             min_row_height: TABLE_MIN_ROW_HEIGHT,
-            right_column_width: TABLE_RIGHT_COLUMN_WIDTH,
+            constrained_column: TableColumn::Right(TABLE_RIGHT_COLUMN_WIDTH),
         }
     }
 
@@ -780,6 +781,20 @@ impl Appearance {
                     self.text_color()
                 },
             },
+        }
+    }
+
+    pub fn slider_style(self) -> SliderStyle {
+        let palette = self.palette();
+        SliderStyle {
+            track: palette.toggle_track_off,
+            filled: palette.toggle_track_on,
+            thumb: palette.slider_knob,
+            border: self.border_color(),
+            focus: self.focus_border_color(),
+            text: self.text_color(),
+            font_size: FONT_SIZE_CONTROL,
+            font_families: FONT_FAMILIES,
         }
     }
 

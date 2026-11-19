@@ -12,7 +12,7 @@ use crate::{
     widgets::{
         Event, FlexProperties, Measure, Update, Widget, WrapLayoutStyle,
         containers::{
-            Column, Row, ScrollViewport, Table, VerticalAlign, Wrap,
+            Column, Row, ScrollViewport, Table, TableColumn, VerticalAlign, Wrap,
             child_measurement::{ChildMeasurement, child_measurements_match},
             flex_layout::{FlexKind, FlexLayoutCache, compute_flex_child_rects},
             geometry::inset_rect,
@@ -257,7 +257,7 @@ fn table_hits_lend_both_geometry_slices_and_refresh_sizes_and_style() -> GuiResu
     }
 
     probes[0].change(|input| input.size.height += bounds().height());
-    style.right_column_width = CHILD_WIDTH;
+    style.constrained_column = TableColumn::Right(CHILD_WIDTH);
     style.left_cell_padding.top += HEIGHT_STEP;
     let resized = Rect::from_xywh(11.0, 7.0, CHILD_WIDTH * 2.0, bounds().height());
     let (rows, cells) = compute_table_layout(&mut cache, &mut children, &fonts, resized, &style)?;
@@ -393,13 +393,13 @@ fn table_cache_notices_each_style_bounds_and_content_change_independently() -> G
     let mut children = children(&probes);
     let mut cache = TableLayoutCache::default();
     let mut style = Appearance::Dark.table_style();
-    style.right_column_width = CHILD_WIDTH + HEIGHT_STEP;
+    style.constrained_column = TableColumn::Right(CHILD_WIDTH + HEIGHT_STEP);
     let original_height =
         compute_table_layout(&mut cache, &mut children, &fonts, bounds(), &style)?.0[0].height();
     style.min_row_height = original_height + HEIGHT_STEP;
     let (rows, _) = compute_table_layout(&mut cache, &mut children, &fonts, bounds(), &style)?;
     assert_eq!(rows[0].height(), style.min_row_height);
-    style.right_column_width = CHILD_WIDTH;
+    style.constrained_column = TableColumn::Right(CHILD_WIDTH);
     let (_, cells) = compute_table_layout(&mut cache, &mut children, &fonts, bounds(), &style)?;
     assert_eq!(cells[1].width(), CHILD_WIDTH);
 

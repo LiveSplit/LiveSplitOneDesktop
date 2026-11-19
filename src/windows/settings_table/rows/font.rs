@@ -5,18 +5,26 @@
 //! The caller supplies language and apply messages. Preserve optional font visibility
 //! and control order so toggling the override retains the same behavior.
 
-use crate::windows::settings_table::{
-    Appearance, AppearanceHandle, Column, Dropdown, Label, Lang, Row, SettingBinding, SettingsFont,
-    Toggle, ToggleVisibility, VerticalAlign,
-    font::FontBinding,
-    rows::{
-        SettingRow, SettingRowWidgets,
-        editor_popup::{self, Caption, EditorButton},
-        option_row, setting_value_cell,
+use crate::{
+    layout_fonts,
+    windows::settings_table::{
+        Appearance, AppearanceHandle, Column, Dropdown, Label, Lang, Row, SettingBinding,
+        SettingsFont, Toggle, ToggleVisibility, VerticalAlign,
+        font::FontBinding,
+        rows::{
+            SettingRow, SettingRowWidgets,
+            editor_popup::{self, Caption, EditorButton},
+            font_preview::FontPreview,
+            setting_value_cell,
+        },
+        tr,
     },
-    tr,
 };
-use livesplit_gui::{FontContext, PopupCommandProducer, PopupPanel};
+use livesplit_gui::{
+    FontContext, PopupCommandProducer, PopupPanel,
+    graphics::Color,
+    widgets::{Card, CardStyle, Insets},
+};
 
 pub fn build_font_row<Message: Clone + 'static>(
     row: SettingRow<'_>,
@@ -28,9 +36,7 @@ pub fn build_font_row<Message: Clone + 'static>(
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let control = FontBinding::new(
         value,
-        fonts
-            .into_iter()
-            .flat_map(|fonts| fonts.manager().family_names()),
+        fonts.into_iter().flat_map(layout_fonts::families),
         lang,
     );
 
@@ -75,31 +81,35 @@ pub fn font_form(
     lang: Lang,
     popups: &PopupCommandProducer,
 ) -> PopupPanel<Caption> {
-    let mut content = Column::new().spacing(8.0);
-    let handles = [
-        model.family.clone(),
-        model.style.clone(),
-        model.weight.clone(),
-        model.stretch.clone(),
-    ];
-    for (label, handle) in [
-        Label::FontFamilyPlaceholder,
-        Label::Style,
-        Label::Weight,
-        Label::Stretch,
-    ]
-    .into_iter()
-    .zip(&handles)
-    {
-        let label = tr(label, lang);
-        content = content.push(option_row(
-            appearance,
-            label,
-            Dropdown::new_with_style(handle.clone(), label, appearance.dropdown_style(), popups)
-                .with_accessibility_label(label),
-        ));
-    }
-    let indices = move || handles.each_ref().map(|handle| handle.selected_index());
+    let grid = editor_popup::options(
+        appearance,
+        [
+            (Label::FontFamilyPlaceholder, &model.family),
+            (Label::Style, &model.style),
+            (Label::Weight, &model.weight),
+            (Label::Stretch, &model.stretch),
+        ]
+        .map(|(label, handle)| {
+            let name = tr(label, lang);
+            (
+                name,
+                Dropdown::new_with_style(handle.clone(), name, appearance.dropdown_style(), popups)
+                    .with_accessibility_label(name),
+            )
+        }),
+    );
+    let preview = Card::with_style(
+        FontPreview::new(model.clone(), appearance, lang),
+        CardStyle {
+            fill: appearance.input_fill_color(),
+            shadow: Color::TRANSPARENT,
+            padding: Insets::all(8.0),
+            ..appearance.card_style()
+        },
+    );
+    let content = Column::new().spacing(8.0).push(preview).push(grid);
+    let model = model.clone();
+    let indices = move || model.selected_indices();
     let mut previous = indices();
     editor_popup::form(content, appearance, move || {
         let next = indices();

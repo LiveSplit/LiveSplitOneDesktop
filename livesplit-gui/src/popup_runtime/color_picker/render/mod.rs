@@ -7,16 +7,17 @@
 use crate::{
     FontContext, GuiResult,
     color_model::{ColorValue, PREDEFINED_COLORS, hsv_to_rgb, rgb_to_hsv},
-    drawing,
+    drawing::{
+        self,
+        slider::{draw_slider_knob, slider_value_to_x},
+    },
     graphics::{
         Canvas, Color, Paint, Point, RRect, Rect, Size,
         paint::{Cap, Join, Style},
     },
     popup_runtime::{
         color_picker::{
-            ColorPickerPopup,
-            geometry::{ColorPickerGeometry, SLIDER_KNOB_RADIUS, slider_value_to_x},
-            inputs::color_picker_text_input_style,
+            ColorPickerPopup, geometry::ColorPickerGeometry, inputs::color_picker_text_input_style,
         },
         drawing::{
             build_paragraph, clip_to_popup_panel, draw_divider, draw_popup_border,
@@ -482,20 +483,6 @@ fn draw_linear_gradient_rounded<const N: usize>(
     canvas.clip_rrect(RRect::new_rect_xy(rect, radius, radius), true);
     draw_linear_gradient_rect(canvas, rect, start, end, colors, positions);
     canvas.restore_to_count(save_count);
-}
-
-fn draw_slider_knob(canvas: &Canvas, center: Point, fill_color: Color, border_color: Color) {
-    let mut fill = Paint::default();
-    fill.set_anti_alias(true);
-    fill.set_color(fill_color);
-    canvas.draw_circle(center, SLIDER_KNOB_RADIUS, &fill);
-
-    let mut border = Paint::default();
-    border.set_anti_alias(true);
-    border.set_style(Style::Stroke);
-    border.set_stroke_width(1.5);
-    border.set_color(border_color);
-    canvas.draw_circle(center, SLIDER_KNOB_RADIUS, &border);
 }
 
 /// The representation toggle sits in the row of channel fields, so it shares

@@ -5,23 +5,23 @@
 //! labels; scene drawing belongs to scene. Callers retain the parent module's
 //! UI-thread confinement and must not reorder resource sharing or allocation.
 
-use crate::scene_renderer::{
-    Allocator, DecodedImage, RendererFont, RendererImage, RendererLabel, RendererPath,
-    RendererPathBuilder, labels::build_label,
+use crate::{
+    layout_fonts,
+    scene_renderer::{
+        Allocator, DecodedImage, RendererFont, RendererImage, RendererLabel, RendererPath,
+        RendererPathBuilder, labels::build_label,
+    },
 };
 use livesplit_core::{
     rendering::{
         FontKind, Image as RendererImageTrait, PathBuilder as RendererPathBuilderTrait,
-        ResourceAllocator, SharedOwnership, TEXT_FONT, TIMER_FONT,
+        ResourceAllocator, SharedOwnership,
     },
-    settings::{Font as LayoutFont, FontStretch as LayoutStretch, FontStyle as LayoutStyle},
+    settings::Font as LayoutFont,
 };
 use livesplit_gui::{
     FontContext,
-    graphics::{
-        AlphaType, ColorType, Image, ImageInfo, PathBuilder,
-        text::{FontEdging, FontStyle, Slant, TextStyle, Typeface, Weight, Width},
-    },
+    graphics::{AlphaType, ColorType, Image, ImageInfo, PathBuilder},
 };
 use std::{ops::Deref, rc::Rc};
 
@@ -75,135 +75,9 @@ impl RendererPathBuilderTrait for RendererPathBuilder {
 
 impl Allocator {
     pub fn new(fonts: &FontContext) -> Self {
-        let fonts = fonts.clone();
-        let default_text_typeface = fonts
-            .manager()
-            .new_from_bytes(TEXT_FONT, None)
-            .expect("embedded text font should load");
-        let default_timer_typeface = fonts
-            .manager()
-            .new_from_bytes(TIMER_FONT, None)
-            .expect("embedded timer font should load");
-
         Self {
-            fonts,
-            default_text_typeface,
-            default_timer_typeface,
+            fonts: fonts.clone(),
         }
-    }
-
-    fn fallback_family_name(kind: FontKind) -> &'static str {
-        match kind {
-            FontKind::Timer => "LiveSplit Timer",
-            FontKind::Times | FontKind::Text => "Fira Sans",
-        }
-    }
-
-    fn match_typeface(&self, font: Option<&LayoutFont>, kind: FontKind) -> Typeface {
-        let fallback = match kind {
-            FontKind::Timer => self.default_timer_typeface.clone(),
-            FontKind::Times | FontKind::Text => self.default_text_typeface.clone(),
-        };
-
-        let Some(font) = font else {
-            return fallback;
-        };
-
-        let slant = match font.style {
-            LayoutStyle::Normal => Slant::Upright,
-            LayoutStyle::Italic => Slant::Italic,
-            LayoutStyle::Oblique => Slant::Oblique,
-        };
-
-        let width = match font.stretch {
-            LayoutStretch::UltraCondensed => Width::ULTRA_CONDENSED,
-            LayoutStretch::ExtraCondensed => Width::EXTRA_CONDENSED,
-            LayoutStretch::Condensed => Width::CONDENSED,
-            LayoutStretch::SemiCondensed => Width::SEMI_CONDENSED,
-            LayoutStretch::Normal => Width::NORMAL,
-            LayoutStretch::SemiExpanded => Width::SEMI_EXPANDED,
-            LayoutStretch::Expanded => Width::EXPANDED,
-            LayoutStretch::ExtraExpanded => Width::EXTRA_EXPANDED,
-            LayoutStretch::UltraExpanded => Width::ULTRA_EXPANDED,
-        };
-
-        let style = FontStyle::new(Weight::from(font.weight.to_u16() as i32), width, slant);
-
-        self.fonts
-            .manager()
-            .match_family_style(&font.family, style)
-            .unwrap_or(fallback)
-    }
-
-    fn build_text_style(
-        &self,
-        font: Option<&LayoutFont>,
-        kind: FontKind,
-        typeface: &Typeface,
-    ) -> TextStyle {
-        let mut text_style = TextStyle::new();
-        let fallback_family = Self::fallback_family_name(kind);
-        let generic_family = if kind.is_monospaced() {
-            "monospace"
-        } else {
-            "sans-serif"
-        };
-
-        text_style.set_typeface(Some(typeface.clone()));
-        text_style.set_font_size(1.0);
-        text_style.set_font_edging(FontEdging::AntiAlias);
-        text_style.set_subpixel(true);
-
-        let (font_style, families) = if let Some(font) = font {
-            let slant = match font.style {
-                LayoutStyle::Normal => Slant::Upright,
-                LayoutStyle::Italic => Slant::Italic,
-                LayoutStyle::Oblique => Slant::Oblique,
-            };
-
-            let width = match font.stretch {
-                LayoutStretch::UltraCondensed => Width::ULTRA_CONDENSED,
-                LayoutStretch::ExtraCondensed => Width::EXTRA_CONDENSED,
-                LayoutStretch::Condensed => Width::CONDENSED,
-                LayoutStretch::SemiCondensed => Width::SEMI_CONDENSED,
-                LayoutStretch::Normal => Width::NORMAL,
-                LayoutStretch::SemiExpanded => Width::SEMI_EXPANDED,
-                LayoutStretch::Expanded => Width::EXPANDED,
-                LayoutStretch::ExtraExpanded => Width::EXTRA_EXPANDED,
-                LayoutStretch::UltraExpanded => Width::ULTRA_EXPANDED,
-            };
-
-            (
-                FontStyle::new(Weight::from(font.weight.to_u16() as i32), width, slant),
-                vec![
-                    font.family.clone(),
-                    fallback_family.to_owned(),
-                    generic_family.to_owned(),
-                ],
-            )
-        } else {
-            let default_weight = match kind {
-                FontKind::Text => Weight::NORMAL,
-                FontKind::Timer | FontKind::Times => Weight::BOLD,
-            };
-
-            (
-                FontStyle::new(default_weight, Width::NORMAL, Slant::Upright),
-                vec![fallback_family.to_owned(), generic_family.to_owned()],
-            )
-        };
-
-        text_style.set_font_style(font_style);
-        text_style.set_font_families(&families);
-
-        if kind.is_monospaced() {
-            text_style.add_font_feature("kern", 0);
-            text_style.add_font_feature("liga", 0);
-            text_style.add_font_feature("clig", 0);
-            text_style.add_font_feature("tnum", 1);
-        }
-
-        text_style
     }
 }
 
@@ -257,8 +131,7 @@ impl ResourceAllocator for Allocator {
     }
 
     fn create_font(&mut self, font: Option<&LayoutFont>, kind: FontKind) -> Self::Font {
-        let typeface = self.match_typeface(font, kind);
-        let text_style = self.build_text_style(font, kind, &typeface);
+        let text_style = layout_fonts::text_style(font, kind);
         let font_collection = self.fonts.collection();
 
         RendererFont {

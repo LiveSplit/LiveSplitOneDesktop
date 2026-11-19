@@ -6,6 +6,7 @@
 
 use crate::{
     color_model::{ColorValue, PREDEFINED_COLORS, hsv_to_rgb, rgb_to_hsv},
+    drawing::slider::slider_x_to_value,
     graphics::{Point, Rect},
     popup_runtime::{
         color_picker::input_model::{ColorPickerMode, HUE_DEGREES},
@@ -17,8 +18,7 @@ use crate::{
 #[cfg(test)]
 mod tests;
 
-// Logical pixels: slider knobs keep their existing radius and the mode switch its width.
-pub(crate) const SLIDER_KNOB_RADIUS: f32 = 7.0;
+// Logical width reserved for the input-format switch.
 const MODE_TOGGLE_BUTTON_WIDTH: f32 = 20.0;
 
 #[derive(Clone, Copy)]
@@ -237,24 +237,5 @@ impl<'a> ColorPickerGeometry<'a> {
         PREDEFINED_COLORS.iter().enumerate().find_map(|(index, _)| {
             rect_contains(self.swatch_rect(index, width, height), point).then_some(index)
         })
-    }
-}
-
-pub(crate) fn slider_value_to_x(rect: Rect, value: f32) -> f32 {
-    let inset = SLIDER_KNOB_RADIUS.min(rect.width() * 0.5);
-    let available_width = (rect.width() - inset * 2.0).max(0.0);
-    rect.left + inset + value.clamp(0.0, 1.0) * available_width
-}
-
-pub(crate) fn slider_x_to_value(rect: Rect, x: f32) -> f32 {
-    let inset = SLIDER_KNOB_RADIUS.min(rect.width() * 0.5);
-    let min_x = rect.left + inset;
-    let max_x = rect.right - inset;
-    let available_width = (max_x - min_x).max(0.0);
-
-    if available_width <= f32::EPSILON {
-        0.0
-    } else {
-        ((x - min_x) / available_width).clamp(0.0, 1.0)
     }
 }

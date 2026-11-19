@@ -17,6 +17,7 @@ mod markdown;
 mod panel;
 mod segmented_control;
 mod selectable_list;
+mod slider;
 mod table;
 mod text_block;
 mod text_input;
@@ -33,7 +34,8 @@ pub use markdown::MarkdownStyle;
 pub use panel::PanelStyle;
 pub use segmented_control::{SegmentedControlColors, SegmentedControlStyle};
 pub use selectable_list::{SelectableListColors, SelectableListStyle};
-pub use table::TableStyle;
+pub use slider::SliderStyle;
+pub use table::{TableColumn, TableStyle};
 pub use text_block::{TextBlockAlign, TextBlockStyle};
 pub use text_input::{
     NumberSpacing, TextInputCaret, TextInputColors, TextInputContent, TextInputSingleLineAlign,
