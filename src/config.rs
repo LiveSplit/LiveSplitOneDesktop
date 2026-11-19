@@ -587,11 +587,25 @@ impl Config {
     /// Start Open where the user last selected a file, including when they
     /// may need to locate a file that moved. Save As uses the active path.
     pub fn last_selected_path(&self, kind: document::Kind) -> Option<PathBuf> {
-        let file = match kind {
+        Some(self.selected_file(kind)?.path.clone())
+    }
+
+    /// Imports are converted on save. Their source remains the Open selection
+    /// until the user has saved a native copy successfully.
+    pub fn save_as_location(&self, kind: document::Kind) -> Option<PathBuf> {
+        let file = self.selected_file(kind)?;
+        match file.status {
+            FileStatus::Unloaded => None,
+            FileStatus::Imported => kind.import_save_location(&file.path),
+            FileStatus::Native => Some(file.path.clone()),
+        }
+    }
+
+    fn selected_file(&self, kind: document::Kind) -> Option<&SelectedFile> {
+        match kind {
             document::Kind::Splits => self.splits.current.as_ref(),
             document::Kind::Layout => self.general.layout.as_ref(),
-        }?;
-        Some(file.path.clone())
+        }
     }
 
     /// The open splits file's path, borrowed for comparisons that must not

@@ -338,6 +338,23 @@ fn saving_splits_with_a_changed_layout_link_updates_the_pending_replacement() {
 
 #[cfg(unix)]
 #[test]
+fn a_dangling_link_occupies_an_imports_suggested_save_name() {
+    use std::os::unix::fs::symlink;
+
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("timer.lsl");
+    let target = directory.path().join("absent");
+    symlink(&target, source.with_extension("ls1l")).unwrap();
+
+    assert_eq!(
+        Kind::Layout.import_save_location(&source).as_deref(),
+        Some(directory.path())
+    );
+    assert!(!target.exists());
+}
+
+#[cfg(unix)]
+#[test]
 fn opening_a_symlink_and_saving_its_target_uses_the_exact_saved_bytes() {
     use std::os::unix::fs::symlink;
 

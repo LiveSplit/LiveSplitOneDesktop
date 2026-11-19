@@ -12,7 +12,7 @@ use crate::{
         file_choices::{FileChoiceInProgress, FileFollowUp, FilePurpose},
         test_support::{dirty_splits, question, respond},
     },
-    document::{AttemptTimes, Kind, SplitsSnapshot, default_run},
+    document::{self, AttemptTimes, Kind, SplitsSnapshot, default_run},
     localization::{Label, SUPPORTED_LANGUAGES, resolve},
     run_workflow::{SaveTarget, SplitsSave, WorkflowAnswer, WorkflowSave, WorkflowStep},
     timer_command_sink::ResetRequestCompletion,
@@ -674,6 +674,87 @@ fn chosen_images_are_selected_and_unreadable_ones_reported() {
             resolve(Label::FailedToOpenImageTitle, lang)
         );
     }
+}
+
+#[test]
+fn saving_an_import_suggests_a_native_copy_and_preserves_the_source() {
+    let lang = Lang::English;
+    for (kind, source_name, suggested, original) in [
+        (
+            Kind::Splits,
+            "Any%.practice.wsplit",
+            "Any%.practice.lss",
+            "Title=Practice\nFinish,0,10,10\n",
+        ),
+        (
+            Kind::Layout,
+            "Classic.lsl",
+            "Classic.ls1l",
+            "<Layout><Components><Component><Path>LiveSplit.Timer.dll</Path></Component></Components></Layout>",
+        ),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join(source_name);
+        fs::write(&source, original).unwrap();
+        let mut app = application(lang);
+        app.open_document(kind, source.clone());
+        assert!(app.dialogs.is_empty());
+        let window = app.main_window.as_mut().unwrap();
+        let step = match kind {
+            Kind::Splits => window.save_splits(SplitsSave::Current),
+            Kind::Layout => window.save_layout(),
+        };
+        let FileStep::Choose(chooser, file) = step else {
+            panic!("saving an imported document requires a destination");
+        };
+        assert_eq!(chooser.directory.as_deref(), Some(directory.path()));
+        assert_eq!(chooser.file_name.as_deref(), Some(suggested));
+        let destination = chooser.directory.unwrap().join(chooser.file_name.unwrap());
+        assert!(!destination.exists());
+        app.finish_file_choice(
+            MAIN_WINDOW_KEY,
+            FilePurpose::Main(file, FileFollowUp::Nothing),
+            FileChoice::Selected(destination.clone()),
+        );
+
+        assert!(app.dialogs.is_empty());
+        assert_eq!(fs::read(&source).unwrap(), original.as_bytes());
+        let native = match kind {
+            Kind::Splits => document::read_run(&destination, lang).unwrap().1,
+            Kind::Layout => document::read_layout(&destination).unwrap().1,
+        };
+        assert!(native);
+        assert_eq!(
+            app.main_window
+                .as_ref()
+                .unwrap()
+                .file_chooser(file)
+                .file_name
+                .as_deref(),
+            Some(suggested)
+        );
+    }
+}
+
+#[test]
+fn import_name_conflicts_leave_the_save_chooser_in_the_source_folder() {
+    let directory = tempfile::tempdir().unwrap();
+    let original = b"Title=Practice\nFinish,0,10,10\n";
+    let native = directory.path().join("existing.lss");
+    fs::write(&native, b"previous export").unwrap();
+    for name in ["existing.wsplit", "disguised.LSS"] {
+        let source = directory.path().join(name);
+        fs::write(&source, original).unwrap();
+        let mut app = application(Lang::English);
+        app.open_document(Kind::Splits, source);
+        let window = app.main_window.as_ref().unwrap();
+        let chooser = window.file_chooser(MainWindowFile::SaveSplits(SplitsSave::Current));
+        assert_eq!(chooser.directory.as_deref(), Some(directory.path()));
+        assert_eq!(chooser.file_name, None);
+        let open = window.file_chooser(MainWindowFile::Open(Kind::Splits));
+        assert_eq!(open.file_name.as_deref(), Some(name));
+    }
+    assert_eq!(fs::read(native).unwrap(), b"previous export");
 }
 
 #[test]

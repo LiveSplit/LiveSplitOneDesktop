@@ -138,14 +138,18 @@ impl MainWindow {
     pub fn file_chooser(&self, file: MainWindowFile) -> FileChooser {
         let (chooser, current) = match file {
             MainWindowFile::Open(Kind::Splits) => (
-                FileChooser::open(self.resolve(Label::OpenSplitsTitle))
-                    .filter(self.resolve(Label::LiveSplitSplits), &["lss"]),
+                FileChooser::open(self.resolve(Label::OpenSplitsTitle)).filter(
+                    self.resolve(Label::LiveSplitSplits),
+                    &[Kind::Splits.native_extension()],
+                ),
                 self.config
                     .read(|config| config.last_selected_path(Kind::Splits)),
             ),
             MainWindowFile::Open(Kind::Layout) => (
-                FileChooser::open(self.resolve(Label::OpenLayoutTitle))
-                    .filter(self.resolve(Label::LiveSplitLayouts), &["lsl", "ls1l"]),
+                FileChooser::open(self.resolve(Label::OpenLayoutTitle)).filter(
+                    self.resolve(Label::LiveSplitLayouts),
+                    document::LAYOUT_EXTENSIONS,
+                ),
                 self.config
                     .read(|config| config.last_selected_path(Kind::Layout)),
             ),
@@ -154,8 +158,12 @@ impl MainWindow {
                     self.resolve(Label::SaveSplitsTitle),
                     self.resolve(Label::FileFormat),
                 )
-                .filter(self.resolve(Label::LiveSplitSplits), &["lss"]),
-                self.config.read(Config::current_splits_path),
+                .filter(
+                    self.resolve(Label::LiveSplitSplits),
+                    &[Kind::Splits.native_extension()],
+                ),
+                self.config
+                    .read(|config| config.save_as_location(Kind::Splits)),
             ),
             // Layouts are only written in the LiveSplit One format.
             MainWindowFile::SaveLayout => (
@@ -163,8 +171,12 @@ impl MainWindow {
                     self.resolve(Label::SaveLayoutTitle),
                     self.resolve(Label::FileFormat),
                 )
-                .filter(self.resolve(Label::LiveSplitOneLayouts), &["ls1l"]),
-                self.config.read(Config::current_layout_path),
+                .filter(
+                    self.resolve(Label::LiveSplitOneLayouts),
+                    &[Kind::Layout.native_extension()],
+                ),
+                self.config
+                    .read(|config| config.save_as_location(Kind::Layout)),
             ),
         };
 

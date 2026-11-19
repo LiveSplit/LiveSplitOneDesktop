@@ -21,7 +21,7 @@ use std::{
     error::Error,
     fs,
     io::{self, Cursor, Read, Write},
-    path::{Path, PathBuf},
+    path::{self, Path, PathBuf},
     rc::Rc,
     vec::IntoIter,
 };
@@ -34,10 +34,9 @@ pub use auto_splitter_data::AutoSplitterData;
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
-// Layout extensions are registered document identities. Other files use core's
-// composite splits parser, retaining support for imported timer formats rather
-// than restricting external opens to the native splits extension.
-const LAYOUT_EXTENSIONS: &[&str] = &["lsl", "ls1l"];
+/// Layouts recognized by external opens and offered by the layout chooser.
+/// Other files go through core's composite splits parser on external open.
+pub const LAYOUT_EXTENSIONS: &[&str] = &["lsl", Kind::Layout.native_extension()];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -46,6 +45,50 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// Filename extension of the format this application writes.
+    pub const fn native_extension(self) -> &'static str {
+        match self {
+            Self::Splits => "lss",
+            Self::Layout => "ls1l",
+        }
+    }
+
+    /// Suggest an unused native filename beside an imported document. When
+    /// that name is taken, the chooser opens the folder with no name selected.
+    /// The chooser still owns the final selection and overwrite confirmation.
+    pub fn import_save_location(self, source: &Path) -> Option<PathBuf> {
+        // A bare relative source was read in the working directory. Native
+        // choosers may start elsewhere unless they receive that directory.
+        let source = path::absolute(source)
+            .inspect_err(|error| {
+                diagnostics::report(format_args!(
+                    "Cannot locate the import directory for {}: {error}",
+                    source.display()
+                ))
+            })
+            .ok()?;
+        let folder = source.parent().filter(|folder| folder.is_dir())?;
+        let extension = self.native_extension();
+        if !source
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case(extension))
+        {
+            let candidate = source.with_extension(extension);
+            // Even a dangling symlink occupies the suggested name. This check
+            // is just a dialog hint and never authorizes a write.
+            match fs::symlink_metadata(&candidate) {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => return Some(candidate),
+                Err(error) => diagnostics::report(format_args!(
+                    "Cannot check the suggested save path {}: {error}",
+                    candidate.display()
+                )),
+                Ok(_) => {}
+            }
+        }
+        Some(folder.to_owned())
+    }
+
     pub fn for_path(path: &Path) -> Self {
         if path
             .extension()
