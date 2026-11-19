@@ -753,6 +753,12 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
         self.child.ime_cursor_area()
     }
 
+    fn contains_focused_text(&self, position: Point) -> bool {
+        self.layout.as_ref().is_some_and(|layout| {
+            layout.panel_rect().contains(position) && !layout.scrollbar_track_contains(position)
+        }) && self.child.contains_focused_text(position)
+    }
+
     fn editing(&self) -> Option<EditingContext> {
         self.child.editing()
     }

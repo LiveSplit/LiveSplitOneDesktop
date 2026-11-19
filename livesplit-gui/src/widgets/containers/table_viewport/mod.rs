@@ -781,6 +781,12 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             .or_else(|| self.header.ime_cursor_area())
     }
 
+    fn contains_focused_text(&self, position: Point) -> bool {
+        (self.contains_viewport_cursor(position) && self.body.contains_focused_text(position))
+            || (self.contains_header_cursor(position)
+                && self.header.contains_focused_text(position))
+    }
+
     fn editing(&self) -> Option<EditingContext> {
         self.body.editing().or_else(|| self.header.editing())
     }

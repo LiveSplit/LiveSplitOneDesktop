@@ -7,6 +7,7 @@ use crate::windows::settings_table::*;
 use livesplit_gui::{
     EditingContext, FrameRequest,
     accesskit::NodeId,
+    graphics::Point,
     widgets::{FlexProperties, Measure},
 };
 
@@ -141,6 +142,13 @@ impl<Message> Widget<Message> for TooltipLabel<Message> {
         match self {
             Self::Plain(widget) => widget.ime_cursor_area(),
             Self::WithTooltip(widget) => widget.ime_cursor_area(),
+        }
+    }
+
+    fn contains_focused_text(&self, position: Point) -> bool {
+        match self {
+            Self::Plain(widget) => widget.contains_focused_text(position),
+            Self::WithTooltip(widget) => widget.contains_focused_text(position),
         }
     }
 

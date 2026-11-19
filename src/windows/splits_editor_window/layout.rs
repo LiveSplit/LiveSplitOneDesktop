@@ -30,8 +30,8 @@ use crate::{
 use livesplit_gui::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, PopupSourceId,
     accesskit::{ActionRequest, NodeId},
-    graphics::{Canvas, Rect},
-    input::{CursorIcon, ModifiersState},
+    graphics::{Canvas, Point, Rect},
+    input::CursorIcon,
     theme::Appearance,
     widgets::{
         ActionButton, Align, Button, ButtonEnabledHandle, Card, Column, Event, FlexProperties,
@@ -416,6 +416,10 @@ impl<Message> Widget<Message> for FixedSize<Message> {
         self.child.ime_cursor_area()
     }
 
+    fn contains_focused_text(&self, position: Point) -> bool {
+        self.child.contains_focused_text(position)
+    }
+
     fn editing(&self) -> Option<EditingContext> {
         self.child.editing()
     }
@@ -477,7 +481,6 @@ pub struct EditorShell {
     pub root: Column<SplitsEditorAction>,
     pub active_tab: SplitsEditorTab,
     pub active_side_panel: Option<SplitsEditorSidePanelKind>,
-    pub modifiers: ModifiersState,
     pub action_panel: SlotHandle<SplitsEditorAction>,
     pub editor_panel: SlotHandle<SplitsEditorAction>,
     pub metadata_panel: SlotHandle<SplitsEditorAction>,

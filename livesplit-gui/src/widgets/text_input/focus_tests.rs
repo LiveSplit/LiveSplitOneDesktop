@@ -5,7 +5,7 @@
 
 use crate::{
     AccessibilityBuilder, FontContext, PopupCommandQueue, PopupResult, PopupValue,
-    graphics::{Rect, surfaces, text::FontMgr},
+    graphics::{Point, Rect, surfaces, text::FontMgr},
     input::{ElementState, Key, KeyCode, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     popup_runtime::PopupCommand,
     text_input::{
@@ -241,6 +241,39 @@ fn activation_does_not_focus_an_untouched_text_field() {
         assert!(!Widget::<()>::ime_allowed(&input));
         assert_eq!(input.window_active, active);
     }
+}
+
+#[test]
+fn only_visible_painted_text_continues_a_focused_edit() {
+    let queue = PopupCommandQueue::new();
+    let model = TextInputHandle::new(Chrome, "fixture".into(), false);
+    model.with_field_mut(|field| field.input.set_secret(true));
+    let mut input =
+        TextInput::with_controller(model, &queue.producer(), controller_without_clipboard());
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_wh(200.0, 40.0);
+    let mut surface = surfaces::raster_n32_premul((200, 40)).unwrap();
+    let text = Point::new(60.0, 20.0);
+    Widget::<()>::layout(&mut input, &fonts, bounds).unwrap();
+    Widget::<()>::draw(&mut input, surface.canvas(), &fonts, false).unwrap();
+    assert!(!Widget::<()>::contains_focused_text(&input, text));
+
+    assert!(Widget::<()>::focus_first(&mut input));
+    assert!(Widget::<()>::contains_focused_text(&input, text));
+    let button = input.trailing_button.as_ref().unwrap().rect.center();
+    assert!(!Widget::<()>::contains_focused_text(&input, button));
+
+    // Clipping does not move the field, so the previous paint is still valid
+    // but only the visible part can receive a caret press.
+    Widget::<()>::set_viewport(&mut input, Rect::from_xywh(80.0, 0.0, 100.0, 40.0));
+    assert!(!Widget::<()>::contains_focused_text(&input, text));
+    let visible = Point::new(100.0, 20.0);
+    assert!(Widget::<()>::contains_focused_text(&input, visible));
+
+    // A scrolled field may move without being painted. Its old hit geometry
+    // must not keep a draft focused under the next row.
+    Widget::<()>::layout(&mut input, &fonts, Rect::from_xywh(0.0, 5.0, 200.0, 40.0)).unwrap();
+    assert!(!Widget::<()>::contains_focused_text(&input, visible));
 }
 
 #[test]

@@ -9,7 +9,7 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     accesskit::{ActionRequest, NodeId},
-    graphics::{Canvas, Rect},
+    graphics::{Canvas, Point, Rect},
     input::CursorIcon,
     text_input::KillBuffer,
     widgets::{
@@ -126,6 +126,10 @@ impl<T: TextInputChrome, Message> Widget<Message> for RetainedTextInput<T> {
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         self.with_view::<Message, _>(|child| child.ime_cursor_area())
+    }
+
+    fn contains_focused_text(&self, position: Point) -> bool {
+        self.with_view::<Message, _>(|child| child.contains_focused_text(position))
     }
 
     fn editing(&self) -> Option<EditingContext> {

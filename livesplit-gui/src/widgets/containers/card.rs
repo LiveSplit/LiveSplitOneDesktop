@@ -12,7 +12,7 @@ pub use crate::style_model::CardStyle;
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     drawing::draw_round_rect_stroke,
-    graphics::{Canvas, Paint, Rect, paint},
+    graphics::{Canvas, Paint, Point, Rect, paint},
     input::CursorIcon,
     style_model::SurfaceStyle,
     widgets::{Event, Measure, Update, Widget},
@@ -172,6 +172,10 @@ impl<Message> Widget<Message> for Card<Message> {
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         self.child.ime_cursor_area()
+    }
+
+    fn contains_focused_text(&self, position: Point) -> bool {
+        self.child.contains_focused_text(position)
     }
 
     fn editing(&self) -> Option<EditingContext> {

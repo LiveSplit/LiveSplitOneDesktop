@@ -22,7 +22,8 @@ mod tests;
 pub trait TableBodyInteraction<Message> {
     /// Publish the pointer's row, or `None` outside the body. Positions are valid
     /// for the supplied row list; repeated observations need not indicate a change.
-    fn hovered_row_changed(&self, row: Option<usize>);
+    /// Observe the hovered row when the caller has hover-dependent controls.
+    fn hovered_row_changed(&self, _row: Option<usize>) {}
 
     /// Synchronize selection when traversal or an accessibility action enters a row.
     /// Cell borrows have ended before this notification runs.
@@ -401,6 +402,11 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
 
     fn ime_cursor_area(&self) -> Option<crate::ImeCursorArea> {
         self.root.ime_cursor_area()
+    }
+
+    fn contains_focused_text(&self, position: Point) -> bool {
+        self.row_at_position(position)
+            .is_some_and(|row| self.row_handles[row].contains_focused_text(position))
     }
 
     fn editing(&self) -> Option<EditingContext> {

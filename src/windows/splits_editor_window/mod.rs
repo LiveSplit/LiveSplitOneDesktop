@@ -31,8 +31,8 @@ use crate::{
                 build_splits_editor_metadata_section, metadata_text_input_handle,
             },
             segments::{
-                HoveredSegmentRowHandle, SegmentActionHandles, SegmentsEdit, SegmentsEditor,
-                SelectedSegmentHandle, segment_row_input_handles_from_values,
+                SegmentActionHandles, SegmentsEdit, SegmentsEditor, SelectedSegmentHandle,
+                segment_row_input_handles_from_values,
             },
             segments_table::{SegmentsTableHandles, build_segments_table},
             util::{
@@ -51,7 +51,6 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     PopupSourceId, RichClipboard,
-    input::ModifiersState,
     text_input::TextInputContent,
     theme::AppearanceHandle,
     widgets::{
@@ -163,8 +162,6 @@ impl SplitsEditorWindow {
             ],
             active_tab.index(false),
         );
-
-        let hovered_segment_row = HoveredSegmentRowHandle::default();
 
         // The initial root rebuild publishes core's selection before drawing.
         let selected_segment = SelectedSegmentHandle::default();
@@ -283,7 +280,6 @@ impl SplitsEditorWindow {
             },
             variables: VariablesEditor { variable_rows },
             segments: SegmentsEditor {
-                hovered_segment_row,
                 action_buttons,
                 selected_segment,
                 segment_rows,
@@ -316,7 +312,6 @@ impl SplitsEditorWindow {
                 root,
                 active_tab,
                 active_side_panel: None,
-                modifiers: ModifiersState::default(),
                 action_panel,
                 editor_panel,
                 metadata_panel,
@@ -419,7 +414,6 @@ impl SplitsEditorWindow {
                     &self.segments.group_names,
                     SegmentsTableHandles {
                         controls: self.controls.clone(),
-                        hovered_row: self.segments.hovered_segment_row.clone(),
                         selected_segment: self.segments.selected_segment.clone(),
                         segment_icon_menu: self.segments.segment_icon_menu.clone(),
                         segment_icon_menu_source: self.segments.segment_icon_menu_source.clone(),

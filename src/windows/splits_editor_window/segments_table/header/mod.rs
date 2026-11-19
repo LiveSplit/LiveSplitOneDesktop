@@ -551,6 +551,10 @@ impl Widget<SplitsEditorAction> for ComparisonHeaderCellWidget {
         self.content.ime_cursor_area()
     }
 
+    fn contains_focused_text(&self, position: Point) -> bool {
+        self.content.contains_focused_text(position)
+    }
+
     fn editing(&self) -> Option<EditingContext> {
         self.content.editing()
     }

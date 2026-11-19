@@ -172,6 +172,10 @@ impl<Message> Widget<Message> for Tooltip<Message> {
         self.child.ime_cursor_area()
     }
 
+    fn contains_focused_text(&self, position: Point) -> bool {
+        self.child.contains_focused_text(position)
+    }
+
     fn editing(&self) -> Option<EditingContext> {
         self.child.editing()
     }

@@ -1,15 +1,15 @@
 //! Segment/group row assembly and translation of table interaction positions.
 //!
 //! Generic table mechanics own pointer capture and keyboard focus. This module
-//! supplies domain cells, maps positions to semantic identities, and retains the
-//! existing selection/hover policy. Snapshot identities index caller-provided
+//! supplies domain cells, maps positions to semantic identities, and reports
+//! focus changes to the editor. Snapshot identities index caller-provided
 //! UI-thread handles; construction never mutates the run or opens native windows.
 
 use crate::{
     localization::{Label, LanguageHandle, resolve},
     windows::splits_editor_window::{
         action::SplitsEditorAction,
-        segments::{EditorRowTarget, HoveredSegmentRowHandle, SelectedSegmentHandle},
+        segments::{EditorRowTarget, SelectedSegmentHandle},
         segments_table::{
             SEGMENT_TABLE_ROW_HEIGHT, SegmentRowControls, SegmentsTableData, SegmentsTableInputs,
             TableRowInputs, comparison_accessibility_label, row::SegmentsTableRowWidget,
@@ -25,15 +25,10 @@ use std::rc::Rc;
 struct SegmentTableInteraction {
     language: LanguageHandle,
     row_indices: Vec<EditorRowTarget>,
-    hovered_row: HoveredSegmentRowHandle,
     selected_segment: SelectedSegmentHandle,
 }
 
 impl TableBodyInteraction<SplitsEditorAction> for SegmentTableInteraction {
-    fn hovered_row_changed(&self, row: Option<usize>) {
-        self.hovered_row.set(row.map(|row| self.row_indices[row]));
-    }
-
     fn row_focused(&self, row: usize) {
         self.selected_segment.request_focus(self.row_indices[row]);
     }
@@ -46,7 +41,6 @@ impl TableBodyInteraction<SplitsEditorAction> for SegmentTableInteraction {
 pub fn build(
     data: &SegmentsTableData,
     inputs: SegmentsTableInputs<'_>,
-    hovered_row: HoveredSegmentRowHandle,
     selected_segment: SelectedSegmentHandle,
     segment_icon_menu: SegmentRowControls,
     language: LanguageHandle,
@@ -55,7 +49,6 @@ pub fn build(
     let interaction = SegmentTableInteraction {
         language: language.clone(),
         row_indices: data.rows.iter().map(|row| row.target).collect(),
-        hovered_row,
         selected_segment: selected_segment.clone(),
     };
 

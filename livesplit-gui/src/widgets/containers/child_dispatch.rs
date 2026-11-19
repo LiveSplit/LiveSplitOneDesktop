@@ -12,7 +12,7 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     context_menu_mouse_requested,
-    graphics::{Canvas, Rect},
+    graphics::{Canvas, Point, Rect},
     input::{
         CursorIcon, ElementState, Key, ModifiersState, MouseButton, MouseScrollDelta, NamedKey,
         ScrollSource, TouchPhase,
@@ -69,9 +69,18 @@ impl ChildEventRouter {
             Event::KeyboardInput(_) | Event::Edit { .. } | Event::ContextMenu { .. } => {
                 dispatch_keyboard_to_focused_child(children, event)
             }
-            Event::MouseInput { state, button, .. } => {
-                dispatch_mouse_input_to_children(children, event.clone(), *state, *button)
-            }
+            Event::MouseInput {
+                state,
+                button,
+                position,
+                ..
+            } => dispatch_mouse_input_to_children(
+                children,
+                event.clone(),
+                *state,
+                *button,
+                *position,
+            ),
             Event::Focused(focused) | Event::WindowFocused(focused) => {
                 // End gestures throughout the tree without turning native
                 // activation into logical control blur. Text-service panels
@@ -187,6 +196,15 @@ pub(crate) fn ime_allowed_in_children<Message>(children: &[Box<dyn Widget<Messag
     children.iter().any(|child| child.ime_allowed())
 }
 
+pub(crate) fn contains_focused_text<Message>(
+    children: &[Box<dyn Widget<Message>>],
+    position: Point,
+) -> bool {
+    children
+        .iter()
+        .any(|child| child.contains_focused_text(position))
+}
+
 pub(crate) fn editing_in_children<Message>(
     children: &[Box<dyn Widget<Message>>],
 ) -> Option<EditingContext> {
@@ -287,13 +305,17 @@ pub(crate) fn dispatch_mouse_input_to_children<Message>(
     event: Event<'_>,
     state: ElementState,
     button: MouseButton,
+    position: Option<Point>,
 ) -> Update<Message> {
     if context_menu_mouse_requested(state, button) {
         return dispatch_context_press(children, event);
     }
 
+    // Clearing before dispatch submits drafts and loses the selection anchor.
+    // Only a press in the current text body continues that editing session.
     let cleared_focus = state == ElementState::Pressed
         && button == MouseButton::Left
+        && !position.is_some_and(|point| contains_focused_text(children, point))
         && clear_focus_in_children(children);
 
     let mut update = merge_updates(

@@ -830,7 +830,7 @@ fn edits_commit_to_their_owner_before_segment_and_group_selection() {
 }
 
 #[test]
-fn clicking_same_cell_commits_without_a_blur() {
+fn explicit_commit_applies_a_split_draft_without_a_blur() {
     let mut window = grouped_window();
     window.segments.segment_rows[1]
         .split_time

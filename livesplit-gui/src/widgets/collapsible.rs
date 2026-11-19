@@ -588,6 +588,10 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
             .flatten()
     }
 
+    fn contains_focused_text(&self, position: Point) -> bool {
+        self.is_expanded() && self.content.contains_focused_text(position)
+    }
+
     fn editing(&self) -> Option<EditingContext> {
         self.is_expanded().then(|| self.content.editing()).flatten()
     }

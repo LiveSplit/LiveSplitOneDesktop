@@ -388,6 +388,10 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
         self.card.ime_cursor_area()
     }
 
+    fn contains_focused_text(&self, position: Point) -> bool {
+        self.card.contains_focused_text(position)
+    }
+
     fn editing(&self) -> Option<EditingContext> {
         self.card.editing()
     }

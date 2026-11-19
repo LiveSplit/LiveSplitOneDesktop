@@ -426,6 +426,13 @@ pub trait Widget<Message = ()> {
         false
     }
 
+    /// Whether a primary press here edits the already-focused text body.
+    /// A real blur can submit a draft, so containers ask before clearing focus.
+    /// A clipped field or one of its separate buttons is not a text-body hit.
+    fn contains_focused_text(&self, _position: Point) -> bool {
+        false
+    }
+
     /// Pure editing capabilities of the focused leaf. Wrappers forward only
     /// their active focused branch; non-text controls return None. No clipboard
     /// query, text export, style sampling or native resource belongs here.

@@ -8,6 +8,7 @@ use crate::windows::settings_table::*;
 use livesplit_gui::{
     EditingContext, FrameRequest,
     accesskit::NodeId,
+    graphics::Point,
     widgets::{FlexProperties, Measure},
 };
 
@@ -152,6 +153,10 @@ impl<Message> Widget<Message> for ToggleVisibility<Message> {
         self.is_visible()
             .then(|| self.child.ime_cursor_area())
             .flatten()
+    }
+
+    fn contains_focused_text(&self, position: Point) -> bool {
+        self.is_visible() && self.child.contains_focused_text(position)
     }
 
     fn editing(&self) -> Option<EditingContext> {

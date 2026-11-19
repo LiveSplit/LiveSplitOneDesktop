@@ -6,7 +6,7 @@
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
-    graphics::{Canvas, Rect},
+    graphics::{Canvas, Point, Rect},
     input::CursorIcon,
     widgets::{Event, Measure, Update, Widget},
 };
@@ -172,6 +172,10 @@ impl<Message> Widget<Message> for Align<Message> {
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         self.child.ime_cursor_area()
+    }
+
+    fn contains_focused_text(&self, position: Point) -> bool {
+        self.child.contains_focused_text(position)
     }
 
     fn editing(&self) -> Option<EditingContext> {

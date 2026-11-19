@@ -120,19 +120,6 @@ struct SegmentSelection {
     pending_focus: Option<EditorRowTarget>,
 }
 
-#[derive(Clone, Default)]
-pub struct HoveredSegmentRowHandle(Rc<RefCell<Option<EditorRowTarget>>>);
-
-impl HoveredSegmentRowHandle {
-    pub fn get(&self) -> Option<EditorRowTarget> {
-        *self.0.borrow()
-    }
-
-    pub fn set(&self, index: Option<EditorRowTarget>) {
-        *self.0.borrow_mut() = index;
-    }
-}
-
 impl SelectedSegmentHandle {
     pub fn is_group_selected(&self, index: usize) -> bool {
         // Core already computes group selection. Keep drawing O(1) per row
@@ -422,7 +409,6 @@ pub fn build_segment_icon_menu_entries(has_explicit_icon: bool, lang: Lang) -> V
 /// Retained segment/group models and popup identities. The table only receives
 /// their explicit handles; it cannot reach another feature or the window.
 pub struct SegmentsEditor {
-    pub hovered_segment_row: HoveredSegmentRowHandle,
     pub action_buttons: SegmentActionHandles,
     pub selected_segment: SelectedSegmentHandle,
     pub segment_rows: Vec<SegmentRowInputHandles>,

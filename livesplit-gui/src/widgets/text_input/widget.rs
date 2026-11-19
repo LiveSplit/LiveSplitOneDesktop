@@ -10,7 +10,7 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     accessibility::{is_accessible_rect, rect_to_accesskit},
-    graphics::{Canvas, Rect},
+    graphics::{Canvas, Point, Rect},
     input::CursorIcon,
     platform::text_editor,
     text_input::{
@@ -552,6 +552,12 @@ where
         self.controller.ime_allowed()
     }
 
+    fn contains_focused_text(&self, position: Point) -> bool {
+        self.controller.focused_field().is_some()
+            && self.viewport.is_none_or(|clip| clip.contains(position))
+            && self.pointer_icon_at(position) == CursorIcon::Text
+    }
+
     fn editing(&self) -> Option<EditingContext> {
         // The trailing button is a separate keyboard control. A retained field
         // selection must not advertise text actions while that button owns
@@ -595,47 +601,7 @@ where
     }
 
     fn cursor_icon(&self) -> CursorIcon {
-        if self
-            .trailing_button
-            .as_ref()
-            .is_some_and(|toggle| toggle.rect.contains(self.cursor_position))
-        {
-            return CursorIcon::Pointer;
-        }
-
-        let layouts = self.pointer_layouts();
-
-        if layouts
-            .iter()
-            .any(|layout| layout.spin_hit_test(self.cursor_position).is_some())
-        {
-            return CursorIcon::Pointer;
-        }
-
-        if layouts
-            .iter()
-            .any(|layout| layout.suggestion_button_hit_test(self.cursor_position))
-        {
-            return CursorIcon::Pointer;
-        }
-
-        // A busy spinner is no text and no control.
-        if layouts.iter().any(|layout| {
-            layout
-                .status_rect()
-                .is_some_and(|rect| rect.contains(self.cursor_position))
-        }) {
-            return CursorIcon::Default;
-        }
-
-        if layouts
-            .iter()
-            .any(|layout| layout.contains(self.cursor_position))
-        {
-            CursorIcon::Text
-        } else {
-            CursorIcon::Default
-        }
+        self.pointer_icon_at(self.cursor_position)
     }
 }
 
@@ -662,6 +628,47 @@ fn shown_status<T: TextInputChrome>(field: &TextInputField<T>) -> Option<TextInp
 }
 
 impl<T: TextInputChrome> TextInput<T> {
+    fn pointer_icon_at(&self, position: Point) -> CursorIcon {
+        if self
+            .trailing_button
+            .as_ref()
+            .is_some_and(|toggle| toggle.rect.contains(position))
+        {
+            return CursorIcon::Pointer;
+        }
+
+        let layouts = self.pointer_layouts();
+
+        if layouts
+            .iter()
+            .any(|layout| layout.spin_hit_test(position).is_some())
+        {
+            return CursorIcon::Pointer;
+        }
+
+        if layouts
+            .iter()
+            .any(|layout| layout.suggestion_button_hit_test(position))
+        {
+            return CursorIcon::Pointer;
+        }
+
+        // A busy spinner is no text and no control.
+        if layouts.iter().any(|layout| {
+            layout
+                .status_rect()
+                .is_some_and(|rect| rect.contains(position))
+        }) {
+            return CursorIcon::Default;
+        }
+
+        if layouts.iter().any(|layout| layout.contains(position)) {
+            CursorIcon::Text
+        } else {
+            CursorIcon::Default
+        }
+    }
+
     /// Whether the busy spinner needs frames: it showed, its work still runs
     /// and its slot is in view. Painting clears the spinner when the work
     /// ends, but containers skip painting fields scrolled out of view, so the

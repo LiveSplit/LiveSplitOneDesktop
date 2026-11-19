@@ -30,15 +30,13 @@ use crate::{
     },
 };
 use livesplit_core::{
-    Run,
-    run::editor::{SelectionState, cleaning::CleanUp as SumOfBestCleanUp},
-    settings::Image as RunImage,
+    Run, run::editor::cleaning::CleanUp as SumOfBestCleanUp, settings::Image as RunImage,
 };
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
     GuiResult, NativeSwitches, NativeTextBodies, PopupResult, WindowDefinition, WindowTheme,
     accesskit::ActionRequest,
-    command_modifier_active, diagnostics,
+    diagnostics,
     dpi::LogicalSize,
     graphics::{Canvas, Rect},
     input::{CursorIcon, ElementState, MouseButton},
@@ -817,10 +815,6 @@ impl WindowWidget for SplitsEditorWindow {
             _ => None,
         };
 
-        if let Event::ModifiersChanged(modifiers) = &event {
-            self.shell.modifiers = *modifiers;
-        }
-
         let should_sync_editor = matches!(
             &event,
             Event::PopupResult(_)
@@ -834,42 +828,35 @@ impl WindowWidget for SplitsEditorWindow {
                 | Event::NativeText(_)
         );
 
-        if matches!(
-            event,
-            Event::MouseInput {
-                state: ElementState::Pressed,
-                button: MouseButton::Left,
-                ..
+        let continuing_text_edit = if let Event::MouseInput {
+            state: ElementState::Pressed,
+            button: MouseButton::Left,
+            position,
+            ..
+        } = &event
+        {
+            let continuing =
+                position.is_some_and(|point| self.shell.root.contains_focused_text(point));
+            if !continuing {
+                // A press can change the active row even without focusing text.
+                // Submit to the previous row before dispatching the press. The
+                // widget tree owns focus and will deliver any actual blur.
+                self.segments_edit().commit_segment_drafts();
             }
-        ) {
-            // Commit even when clicking the same cell or Ctrl-clicking another
-            // row without moving focus. Do not wait for blur after selection:
-            // core's active-segment APIs would then target the newly clicked row.
-            self.segments_edit().commit_segment_drafts();
-            let preserve_focus = command_modifier_active(self.shell.modifiers)
-                && self
-                    .segments
-                    .hovered_segment_row
-                    .get()
-                    .is_some_and(|target| match target {
-                        EditorRowTarget::Segment(index) => {
-                            self.segments.selected_segment.selection_state(index)
-                                == SelectionState::Selected
-                        }
-                        EditorRowTarget::Group(index) => {
-                            self.segments.selected_segment.is_group_selected(index)
-                        }
-                    });
-
-            if !preserve_focus {
-                // Clear before click dispatch; the clicked control supplies the event update.
-                let _ = self.shell.root.clear_focus();
-            }
-        }
+            continuing
+        } else {
+            false
+        };
 
         let update = self.shell.root.handle_event(event);
 
         if let Some(action) = update.message {
+            // A press on the text can also narrow or extend the row selection.
+            // Its field is still being edited, so apply that selection without
+            // submitting or reformatting the text underneath the caret.
+            if continuing_text_edit && let SplitsEditorCommand::Segments(command) = action.command {
+                return self.handle_segments_command(command);
+            }
             return self.handle_action(action.command);
         }
 

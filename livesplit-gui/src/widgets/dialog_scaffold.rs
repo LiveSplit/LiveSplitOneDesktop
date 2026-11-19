@@ -6,7 +6,7 @@
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
-    graphics::{Canvas, Rect},
+    graphics::{Canvas, Point, Rect},
     input::{CursorIcon, ElementState, Key, NamedKey},
     widgets::{
         Card, CardStyle, Column, Event, FlexProperties, Flexible, Measure, PanelStyle, ScrollPanel,
@@ -163,6 +163,10 @@ impl<Message> Widget<Message> for DialogScaffold<Message> {
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         self.root.ime_cursor_area()
+    }
+
+    fn contains_focused_text(&self, position: Point) -> bool {
+        self.root.contains_focused_text(position)
     }
 
     fn editing(&self) -> Option<EditingContext> {

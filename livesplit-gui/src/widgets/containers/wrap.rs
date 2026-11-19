@@ -5,7 +5,7 @@
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
-    graphics::{Canvas, Rect},
+    graphics::{Canvas, Point, Rect},
     input::CursorIcon,
     widgets::{
         Event, Measure, Update, Widget, WrapLayoutStyle,
@@ -146,6 +146,10 @@ impl<Message> Widget<Message> for Wrap<Message> {
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         child_dispatch::ime_cursor_area_in_children(&self.children)
+    }
+
+    fn contains_focused_text(&self, position: Point) -> bool {
+        child_dispatch::contains_focused_text(&self.children, position)
     }
 
     fn editing(&self) -> Option<EditingContext> {

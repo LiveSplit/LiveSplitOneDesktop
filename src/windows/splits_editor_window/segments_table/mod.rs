@@ -15,8 +15,7 @@ use crate::{
         splits_editor_window::{
             action::SplitsEditorAction,
             segments::{
-                EditorRowTarget, HoveredSegmentRowHandle, SegmentCellChrome,
-                SegmentRowInputHandles, SelectedSegmentHandle,
+                EditorRowTarget, SegmentCellChrome, SegmentRowInputHandles, SelectedSegmentHandle,
             },
             segments_table::header::segments_table_header,
             util::decode_cached_icon,
@@ -79,7 +78,6 @@ struct SegmentsTableRowData {
 
 pub struct SegmentsTableHandles {
     pub controls: EditorControls,
-    pub hovered_row: HoveredSegmentRowHandle,
     pub selected_segment: SelectedSegmentHandle,
     pub segment_icon_menu: PopupMenuHandle,
     pub segment_icon_menu_source: PopupSourceId,
@@ -111,7 +109,6 @@ pub fn build_segments_table(
 ) -> impl Widget<SplitsEditorAction> + use<> {
     let SegmentsTableHandles {
         controls,
-        hovered_row,
         selected_segment,
         segment_icon_menu,
         segment_icon_menu_source,
@@ -163,7 +160,6 @@ pub fn build_segments_table(
             segments: row_inputs,
             groups: group_names,
         },
-        hovered_row,
         selected_segment,
         SegmentRowControls {
             controls,

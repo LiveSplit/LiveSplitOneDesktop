@@ -5,7 +5,7 @@
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
-    graphics::{Canvas, Rect},
+    graphics::{Canvas, Point, Rect},
     input::CursorIcon,
     widgets::{Event, FlexProperties, Measure, Update, Widget},
 };
@@ -65,6 +65,10 @@ impl<Message> SlotHandle<Message> {
 
     pub fn clear_focus(&self) -> bool {
         self.with_child(|child| child.clear_focus())
+    }
+
+    pub(crate) fn contains_focused_text(&self, position: Point) -> bool {
+        self.with_child(|child| child.contains_focused_text(position))
     }
 
     pub fn focus_first(&self) -> bool {
@@ -191,6 +195,10 @@ impl<Message> Widget<Message> for Slot<Message> {
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         self.handle.with_child(|child| child.ime_cursor_area())
+    }
+
+    fn contains_focused_text(&self, position: Point) -> bool {
+        self.handle.contains_focused_text(position)
     }
 
     fn editing(&self) -> Option<EditingContext> {

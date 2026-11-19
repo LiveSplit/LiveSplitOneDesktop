@@ -434,6 +434,12 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
         self.content.ime_cursor_area()
     }
 
+    fn contains_focused_text(&self, position: Point) -> bool {
+        // A modifier press that removes a selected row belongs to the row,
+        // even when its text field lies directly under the pointer.
+        !self.should_preserve_focus_on_click() && self.content.contains_focused_text(position)
+    }
+
     fn editing(&self) -> Option<EditingContext> {
         self.content.editing()
     }
