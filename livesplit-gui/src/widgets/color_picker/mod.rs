@@ -7,12 +7,14 @@
 //! re-exports here; shared checkerboard painting belongs to drawing primitives.
 
 use crate::{
-    AccessibilityBuilder, FontContext, PopupCommandProducer, PopupValue, TextClipboard, Window,
+    AccessibilityBuilder, FontContext, FrameRequest, PopupCommandProducer, PopupValue,
+    TextClipboard, Window,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     diagnostics,
     drawing::{draw_checkerboard, draw_round_rect_stroke},
     graphics::{Canvas, Paint, Point, RRect, Rect, paint},
     input::{CursorIcon, ElementState, MouseButton},
+    platform::input::popup,
     popup_runtime::{ColorPickerPopup, PopupSourceId, editor_origin},
     widgets::{Event, Measure, Update, Widget},
 };
@@ -21,7 +23,7 @@ pub use crate::{
     style_model::{ColorPickerColors, ColorPickerStyle},
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, rc::Rc, time::Instant};
 
 struct ColorPickerLayout {
     rect: Rect,
@@ -126,6 +128,7 @@ pub struct ColorPicker {
     pressed: bool,
     focused: bool,
     focus_visible: bool,
+    pending_open: Option<Instant>,
     accessible_label: String,
     labels: Rc<ColorPickerLabels>,
     popups: PopupCommandProducer,
@@ -158,6 +161,7 @@ impl ColorPicker {
             pressed: false,
             focused: false,
             focus_visible: false,
+            pending_open: None,
             popups: popups.clone(),
             clipboard: None,
             accessible_label: accessible_label.into(),
@@ -229,6 +233,7 @@ impl<Message> Widget<Message> for ColorPicker {
                 if !focused {
                     self.focus_visible = false;
                     self.pressed = false;
+                    self.pending_open = None;
                 }
 
                 Update::redraw_if(changed)
@@ -289,6 +294,13 @@ impl<Message> Widget<Message> for ColorPicker {
                     }
                 }
             }
+            Event::KeyboardInput(key) if self.focused && popup::opens_from_button(key) => {
+                self.pending_open.get_or_insert_with(Instant::now);
+                Update::redraw()
+            }
+            Event::Frame { window, .. } if self.pending_open.take().is_some() => {
+                Update::redraw_if(self.open_popup(window))
+            }
             _ => Update::none(),
         }
     }
@@ -334,6 +346,12 @@ impl<Message> Widget<Message> for ColorPicker {
         }
 
         match request.action {
+            Action::Click => {
+                self.focused = true;
+                self.focus_visible = true;
+                self.pending_open.get_or_insert_with(Instant::now);
+                Update::redraw()
+            }
             Action::Focus => {
                 let changed = !self.focused || !self.focus_visible;
                 self.focused = true;
@@ -344,12 +362,19 @@ impl<Message> Widget<Message> for ColorPicker {
             Action::Blur => {
                 let changed = self.focused || self.focus_visible || self.pressed;
                 self.focused = false;
+                self.pending_open = None;
                 self.focus_visible = false;
                 self.pressed = false;
                 Update::redraw_if(changed)
             }
             _ => Update::none(),
         }
+    }
+
+    // Key and accessibility actions have no window borrow. The next frame
+    // supplies the correct owner, including when this picker is inside a panel.
+    fn frame_request(&self) -> FrameRequest {
+        FrameRequest::deadline(self.pending_open)
     }
 
     fn has_focus(&self) -> bool {
@@ -359,6 +384,7 @@ impl<Message> Widget<Message> for ColorPicker {
     fn clear_focus(&mut self) -> bool {
         let changed = self.focused || self.focus_visible || self.pressed;
         self.focused = false;
+        self.pending_open = None;
         self.focus_visible = false;
         self.pressed = false;
         changed

@@ -8,6 +8,7 @@
 use crate::{
     FrameRequest, PopupCommandQueue, PopupResult, PopupSourceId, PopupValue,
     graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
+    input::{Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     theme::Appearance,
     widgets::color_picker::*,
 };
@@ -387,4 +388,51 @@ fn constructors_and_fluent_builders_preserve_model_identity_and_mounted_state() 
             FrameRequest::default()
         );
     }
+}
+
+#[test]
+fn keyboard_and_accessibility_activation_schedule_one_owner_frame_and_blur_cancels_it() {
+    let mut picker = ColorPicker::new_with_style(
+        ColorPickerHandle::new(REPLACEMENT),
+        "fixture.stop",
+        Rc::new(ColorPickerLabels::for_tests()),
+        style(Appearance::Dark),
+        &PopupCommandQueue::new().producer(),
+    );
+    Widget::<()>::layout(&mut picker, &FontContext::new(FontMgr::new()), bounds()).unwrap();
+    let key = KeyEvent {
+        physical_key: PhysicalKey::Unidentified,
+        logical_key: Key::Named(NamedKey::Enter),
+        key_without_modifiers: Key::Named(NamedKey::Enter),
+        state: ElementState::Pressed,
+        location: KeyLocation::Standard,
+        repeat: false,
+        text: None,
+        text_with_all_modifiers: None,
+    };
+    assert!(!Widget::<()>::handle_event(&mut picker, Event::KeyboardInput(&key)).needs_redraw);
+    Widget::<()>::focus_first(&mut picker);
+    assert!(Widget::<()>::handle_event(&mut picker, Event::KeyboardInput(&key)).needs_redraw);
+    let frame = Widget::<()>::frame_request(&picker);
+    assert!(frame.deadline.is_some());
+    let request = ActionRequest {
+        action: Action::Click,
+        target_node: tree(&picker).focus,
+        target_tree: TreeId::ROOT,
+        data: None,
+    };
+    Widget::<()>::handle_accessibility_action(&mut picker, &[], &request);
+    assert_eq!(Widget::<()>::frame_request(&picker), frame);
+    Widget::<()>::clear_focus(&mut picker);
+    assert_eq!(
+        Widget::<()>::frame_request(&picker),
+        FrameRequest::default()
+    );
+    Widget::<()>::handle_accessibility_action(&mut picker, &[], &request);
+    assert!(Widget::<()>::frame_request(&picker).deadline.is_some());
+    Widget::<()>::handle_event(&mut picker, Event::WindowFocused(false));
+    assert_eq!(
+        Widget::<()>::frame_request(&picker),
+        FrameRequest::default()
+    );
 }
