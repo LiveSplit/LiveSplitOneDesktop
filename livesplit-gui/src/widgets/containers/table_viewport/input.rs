@@ -22,11 +22,9 @@ pub(crate) enum WheelTarget {
 }
 
 impl<Message, P> TableViewport<Message, P> {
-    pub(crate) fn handle_pointer_position(
-        &mut self,
-        event: Event<'_>,
-        position: Point,
-    ) -> Update<Message> {
+    /// A native button carries its own position, even if no move preceded it.
+    /// Refresh the hit regions without synthesizing a move during a drag.
+    pub(crate) fn update_cursor_regions(&mut self, position: Point) -> bool {
         self.cursor_position = position;
         let cursor_in_bounds = self.contains_cursor(position);
         let cursor_in_header = self.contains_header_cursor(position);
@@ -37,6 +35,15 @@ impl<Message, P> TableViewport<Message, P> {
         self.cursor_in_bounds = cursor_in_bounds;
         self.cursor_in_header = cursor_in_header;
         self.cursor_in_viewport = cursor_in_viewport;
+        bounds_changed
+    }
+
+    pub(crate) fn handle_pointer_position(
+        &mut self,
+        event: Event<'_>,
+        position: Point,
+    ) -> Update<Message> {
+        let bounds_changed = self.update_cursor_regions(position);
 
         if matches!(event, Event::CursorMoved { .. })
             && let Some(thumb_offset_x) = self.thumb_drag_offset_x
@@ -76,10 +83,10 @@ impl<Message, P> TableViewport<Message, P> {
         let body_capture = physical_move && self.body.captures_pointer();
         let header_capture = physical_move && self.header.captures_pointer();
 
-        if body_capture || (cursor_in_viewport && !header_capture) {
+        if body_capture || (self.cursor_in_viewport && !header_capture) {
             let mut update = self.handle_body_event(event, false);
 
-            if cursor_in_header {
+            if self.cursor_in_header {
                 update.needs_redraw |= self
                     .handle_header_event(Event::CursorLeft, false)
                     .needs_redraw;
@@ -87,7 +94,7 @@ impl<Message, P> TableViewport<Message, P> {
 
             update.needs_redraw |= bounds_changed;
             update
-        } else if cursor_in_header || header_capture {
+        } else if self.cursor_in_header || header_capture {
             let mut update = self.handle_header_event(event, false);
             update.needs_redraw |= self
                 .handle_body_event(Event::CursorLeft, false)
@@ -186,6 +193,27 @@ impl<Message, P> TableViewport<Message, P> {
                 }
             }
         }
+    }
+
+    pub(crate) fn handle_context_button(
+        &mut self,
+        event: Event<'_>,
+        position: Point,
+    ) -> Update<Message> {
+        // A scrolled row can be laid out under the fixed header. Only the
+        // region visible at the press may open its menu and take focus.
+        let (target, sibling, clip) = if self.contains_header_cursor(position) {
+            (&mut self.header, &mut self.body, self.header_rect)
+        } else if self.contains_viewport_cursor(position) {
+            (&mut self.body, &mut self.header, self.content_rect)
+        } else {
+            return Update::none();
+        };
+        let mut update = target.handle_event(event.with_edit_viewport(clip));
+        if target.has_focus() && sibling.has_focus() {
+            update.needs_redraw |= sibling.clear_focus();
+        }
+        self.finish_child_update(update, false)
     }
 
     pub(crate) fn handle_wheel(

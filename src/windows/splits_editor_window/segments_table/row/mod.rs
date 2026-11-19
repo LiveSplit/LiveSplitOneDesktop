@@ -25,7 +25,7 @@ use livesplit_core::run::editor::SelectionState;
 use livesplit_gui::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
     accesskit::{ActionRequest, NodeId},
-    command_modifier_active,
+    command_modifier_active, context_menu_mouse_requested,
     drawing::draw_vertical_gradient_rect,
     graphics::{Canvas, Paint, Point, Rect},
     input::{CursorIcon, ElementState, ModifiersState, MouseButton},
@@ -44,7 +44,6 @@ pub struct SegmentsTableRowWidget {
     content: Row<SplitsEditorAction>,
     rect: Rect,
     hovered: bool,
-    pressed: bool,
     cursor_position: Point,
     modifiers: ModifiersState,
     // Keep only derived paint data here, declared last so it drops last. Publication must not reconstruct focused text controllers.
@@ -124,7 +123,6 @@ impl SegmentsTableRowWidget {
                 content,
                 rect: Rect::new_empty(),
                 hovered: false,
-                pressed: false,
                 cursor_position: Point::new(0.0, 0.0),
                 modifiers: ModifiersState::default(),
                 appearance,
@@ -149,6 +147,13 @@ impl SegmentsTableRowWidget {
 
     fn is_selected(&self) -> bool {
         self.selected_segment.is_target_selected(self.row.target)
+    }
+
+    fn primary_selection(&self, state: ElementState) -> Option<SplitsEditorCommand> {
+        // Text editing starts on the press. Waiting for a click to complete
+        // would leave the old row selected if the user drags out of this one.
+        (state == ElementState::Pressed && self.contains_cursor() && !self.contains_icon_cursor())
+            .then(|| self.selection_action())
     }
 
     fn should_preserve_focus_on_click(&self) -> bool {
@@ -210,9 +215,9 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
             }
             Event::CursorLeft => {
                 let mut content_update = self.content.handle_event(event.clone());
-                let changed = self.hovered || self.pressed;
+                let changed = self.hovered;
                 self.hovered = false;
-                self.pressed = false;
+                self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
                 content_update.needs_redraw |= changed;
                 content_update
             }
@@ -220,65 +225,47 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
             Event::MouseInput {
                 state,
                 button: MouseButton::Left,
+                position,
                 ..
-            } => match state {
-                ElementState::Pressed => {
-                    if self.contains_icon_cursor() {
-                        let mut content_update = self.content.handle_event(event.clone());
-                        let hovered = self.contains_cursor();
-                        let changed = self.hovered != hovered || self.pressed;
-                        self.hovered = hovered;
-                        self.pressed = false;
-                        content_update.needs_redraw |= changed;
-                        content_update
-                    } else {
-                        let mut content_update = if self.should_preserve_focus_on_click() {
-                            Update::none()
-                        } else {
-                            self.content.handle_event(event.clone())
-                        };
-
-                        let hovered = self.contains_cursor();
-                        let changed = self.hovered != hovered || self.pressed != hovered;
-                        self.hovered = hovered;
-                        self.pressed = hovered;
-                        content_update.needs_redraw |= changed;
-                        content_update
-                    }
+            } => {
+                if let Some(position) = position {
+                    self.cursor_position = position;
                 }
-                ElementState::Released => {
-                    if self.contains_icon_cursor() {
-                        let mut content_update = self.content.handle_event(event.clone());
-                        let hovered = self.contains_cursor();
-                        let changed = self.hovered != hovered || self.pressed;
-                        self.hovered = hovered;
-                        self.pressed = false;
-                        content_update.needs_redraw |= changed;
-                        content_update
-                    } else {
-                        let mut content_update = if self.should_preserve_focus_on_click() {
-                            Update::none()
-                        } else {
-                            self.content.handle_event(event.clone())
-                        };
 
-                        let hovered = self.contains_cursor();
-                        let clicked = self.pressed && hovered;
-                        let changed = self.hovered != hovered || self.pressed;
-                        self.hovered = hovered;
-                        self.pressed = false;
-                        content_update.needs_redraw |= changed;
+                let selection = self.primary_selection(state);
+                let mut update = if selection.is_some() && self.should_preserve_focus_on_click() {
+                    Update::none()
+                } else {
+                    self.content.handle_event(event)
+                };
 
-                        if clicked {
-                            Update::redraw_with(
-                                self.selection_action().with_language(&self.language),
-                            )
-                        } else {
-                            content_update
-                        }
-                    }
+                if let Some(selection) = selection {
+                    update.message = Some(selection.with_language(&self.language));
+                    update.needs_redraw = true;
                 }
-            },
+                update
+            }
+            Event::MouseInput {
+                state,
+                button,
+                position,
+                ..
+            } if context_menu_mouse_requested(state, button) => {
+                if let Some(position) = position {
+                    self.cursor_position = position;
+                }
+
+                let entering = self.contains_cursor()
+                    && !self.contains_icon_cursor()
+                    && (!self.content.has_focus() || !self.is_selected());
+                let update = self.content.handle_event(event);
+                // Opening Paste on a different field moves the text caret there.
+                // Opening the icon menu is independent of the row's text.
+                if entering && self.content.editing().is_some() {
+                    self.selected_segment.request_focus(self.row.target);
+                }
+                update
+            }
             _ => self.content.handle_event(event),
         }
     }
@@ -310,6 +297,10 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
 
     fn has_focus(&self) -> bool {
         self.content.has_focus()
+    }
+
+    fn captures_pointer(&self) -> bool {
+        self.content.captures_pointer()
     }
 
     fn clear_focus(&mut self) -> bool {

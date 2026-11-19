@@ -11,6 +11,7 @@
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    context_menu_mouse_requested,
     graphics::{Canvas, Rect},
     input::{
         CursorIcon, ElementState, Key, ModifiersState, MouseButton, MouseScrollDelta, NamedKey,
@@ -287,6 +288,10 @@ pub(crate) fn dispatch_mouse_input_to_children<Message>(
     state: ElementState,
     button: MouseButton,
 ) -> Update<Message> {
+    if context_menu_mouse_requested(state, button) {
+        return dispatch_context_press(children, event);
+    }
+
     let cleared_focus = state == ElementState::Pressed
         && button == MouseButton::Left
         && clear_focus_in_children(children);
@@ -298,6 +303,29 @@ pub(crate) fn dispatch_mouse_input_to_children<Message>(
     );
 
     update.needs_redraw |= cleared_focus;
+    update
+}
+
+/// Opening a text context menu may focus the field under the pointer. Wait for
+/// it to take focus before blurring the old editor: right-clicking selected
+/// text in the same field must preserve the selection for Copy or Cut.
+fn dispatch_context_press<Message>(
+    children: &mut [Box<dyn Widget<Message>>],
+    event: Event<'_>,
+) -> Update<Message> {
+    let previous = children.iter().position(|child| child.has_focus());
+    let mut gained_focus = false;
+    let mut update = merge_updates(children.iter_mut().enumerate().map(|(index, child)| {
+        let update = child.handle_event(event.clone());
+        if Some(index) != previous && child.has_focus() {
+            gained_focus = true;
+        }
+        update
+    }));
+
+    if gained_focus && let Some(index) = previous {
+        update.needs_redraw |= children[index].clear_focus();
+    }
     update
 }
 

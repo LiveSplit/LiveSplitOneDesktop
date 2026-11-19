@@ -72,6 +72,10 @@ impl<T: TextInputChrome, Message> Widget<Message> for RetainedTextInput<T> {
         self.with_view::<Message, _>(|child| child.handle_accessibility_action(path, request))
     }
 
+    fn captures_pointer(&self) -> bool {
+        self.with_view::<Message, _>(|child| child.captures_pointer())
+    }
+
     fn has_focus(&self) -> bool {
         self.with_view::<Message, _>(|child| child.has_focus())
     }

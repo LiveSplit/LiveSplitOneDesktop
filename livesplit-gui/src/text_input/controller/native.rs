@@ -49,6 +49,11 @@ impl Engine {
     pub(crate) fn focus_moved(&mut self, _fields: usize) {}
 
     pub(crate) fn cancel_pointer(&mut self) {}
+
+    pub(crate) fn captures_pointer(&self) -> bool {
+        // AppKit tracks selection drags and their releases in the native view.
+        false
+    }
 }
 
 impl TextInputController {

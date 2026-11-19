@@ -45,6 +45,8 @@ mod input_style;
 mod language_tests;
 mod metadata_appearance_tests;
 mod metadata_edit_tests;
+#[cfg(target_os = "windows")]
+mod pointer_tests;
 mod segment_appearance_tests;
 mod shell_appearance_tests;
 mod speedrun_com_tests;
@@ -516,6 +518,16 @@ fn window_with_run_and_appearance_reader(
     language: &LiveLanguage,
     appearance: AppearanceHandle,
 ) -> SplitsEditorWindow {
+    window_with_controls(run, language, appearance, EditorControls::for_tests())
+}
+
+#[track_caller]
+fn window_with_controls(
+    run: Run,
+    language: &LiveLanguage,
+    appearance: AppearanceHandle,
+    controls: EditorControls,
+) -> SplitsEditorWindow {
     let mut window = SplitsEditorWindow::new(
         run.into(),
         Arc::new(auto_splitting::Runtime::new()),
@@ -523,7 +535,7 @@ fn window_with_run_and_appearance_reader(
         PreparationGate::new(),
         SplitsEditorWindowUiInputs {
             clipboard: RichClipboard::default(),
-            controls: EditorControls::for_tests(),
+            controls,
             language: language.reader(),
             appearance,
         },

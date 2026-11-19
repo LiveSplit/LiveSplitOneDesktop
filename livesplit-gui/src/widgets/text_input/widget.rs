@@ -204,22 +204,7 @@ where
         }
 
         match (&request.action, &request.data) {
-            (Action::Focus, _) => {
-                if let Some(toggle) = self.trailing_button.as_mut() {
-                    toggle.button.clear_focus();
-                }
-
-                let changed = self.controller.focused_field().is_none();
-
-                if changed {
-                    self.model.with_field_mut(|field| {
-                        self.controller
-                            .set_focused_field(slice::from_mut(field), Some(0));
-                    });
-                }
-
-                Update::redraw_if(changed)
-            }
+            (Action::Focus, _) => Update::redraw_if(self.focus_text_field()),
             (Action::Blur, _) => {
                 let changed = self.controller.focused_field().is_some();
 
@@ -233,6 +218,7 @@ where
                 Update::redraw_if(changed)
             }
             (Action::SetValue, Some(ActionData::Value(value))) => {
+                self.focus_for_accessible_edit();
                 self.model.with_field_mut(|field| {
                     field.input.select_all();
                     field.input.replace_selection(value.as_ref());
@@ -240,6 +226,7 @@ where
                 Update::redraw()
             }
             (Action::SetTextSelection, Some(ActionData::SetTextSelection(selection))) => {
+                self.focus_for_accessible_edit();
                 self.model.with_field_mut(|field| {
                     field.input.set_accessibility_selection(
                         selection.anchor.character_index,
@@ -250,6 +237,10 @@ where
             }
             _ => Update::none(),
         }
+    }
+
+    fn captures_pointer(&self) -> bool {
+        self.controller.captures_pointer()
     }
 
     fn has_focus(&self) -> bool {

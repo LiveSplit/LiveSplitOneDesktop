@@ -422,9 +422,8 @@ impl SplitsEditorWindow {
     }
 
     fn handle_action(&mut self, action: SplitsEditorCommand) -> Update<SplitsEditorWindowCommand> {
-        // Accessibility can edit an unfocused field and activate an action
-        // without a pointer event or blur. Gather every visible draft at this
-        // command boundary before committing or changing canonical row owners.
+        // An accessible button or menu can activate while the current cell
+        // still has focus. Commit its draft before the command changes rows.
         self.commit_tab_inputs();
 
         match action {

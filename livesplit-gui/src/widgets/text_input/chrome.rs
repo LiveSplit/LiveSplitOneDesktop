@@ -17,6 +17,13 @@ pub trait TextInputChrome {
         self.label()
     }
 
+    /// Some editors bind selection and deferred commits to the focused field.
+    /// For those fields, moving the caret or replacing the value through
+    /// accessibility must enter the same editing session as typing.
+    fn focus_on_accessible_edit(&self) -> bool {
+        false
+    }
+
     fn placeholder(&self) -> &str;
 
     /// Opt in with a localized action name. The GUI never supplies an English

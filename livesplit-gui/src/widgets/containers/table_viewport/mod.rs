@@ -22,6 +22,7 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
     accesskit::{Action, ActionRequest, NodeId},
+    context_menu_mouse_requested,
     drawing::draw_rect_stroke,
     graphics::{Canvas, Color, Paint, Point, Rect, paint},
     input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
@@ -360,8 +361,22 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             Event::MouseInput {
                 state,
                 button: MouseButton::Left,
+                position,
                 ..
-            } => self.handle_primary_button(event, state),
+            } => {
+                let changed = position.is_some_and(|position| self.update_cursor_regions(position));
+                let mut update = self.handle_primary_button(event, state);
+                update.needs_redraw |= changed;
+                update
+            }
+            Event::MouseInput {
+                state,
+                button,
+                position,
+                ..
+            } if context_menu_mouse_requested(state, button) => {
+                self.handle_context_button(event, position.unwrap_or(self.cursor_position))
+            }
             Event::MouseWheel {
                 delta,
                 phase,

@@ -191,6 +191,12 @@ impl TextInputController {
         self.modifiers = ModifiersState::empty();
     }
 
+    /// Whether the retained editor needs further movement and the final
+    /// release even after the pointer leaves its cell or viewport.
+    pub(crate) fn captures_pointer(&self) -> bool {
+        self.engine.captures_pointer()
+    }
+
     /// Update hit testing without continuing an in-progress drag or selection.
     pub fn set_pointer_position(&mut self, position: Point) {
         self.cursor_position = position;

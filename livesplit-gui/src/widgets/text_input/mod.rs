@@ -360,6 +360,27 @@ where
         });
     }
 
+    fn focus_text_field(&mut self) -> bool {
+        if let Some(toggle) = self.trailing_button.as_mut() {
+            toggle.button.clear_focus();
+        }
+
+        let changed = self.controller.focused_field().is_none();
+        if changed {
+            self.model.with_field_mut(|field| {
+                self.controller
+                    .set_focused_field(slice::from_mut(field), Some(0));
+            });
+        }
+        changed
+    }
+
+    fn focus_for_accessible_edit(&mut self) {
+        if self.model.0.field.borrow().data.focus_on_accessible_edit() {
+            self.focus_text_field();
+        }
+    }
+
     fn focus_trailing_button(&mut self) -> bool {
         let Some(toggle) = self.trailing_button.as_mut() else {
             return false;

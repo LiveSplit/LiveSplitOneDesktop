@@ -221,9 +221,14 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
             Event::MouseInput {
                 button: MouseButton::Left,
                 state,
+                position,
                 ..
             } => {
+                if let Some(position) = position {
+                    self.cursor_position = *position;
+                }
                 let target_row = self.row_at_position(self.cursor_position);
+                self.interaction.hovered_row_changed(target_row);
 
                 let active_row = match state {
                     ElementState::Pressed => {

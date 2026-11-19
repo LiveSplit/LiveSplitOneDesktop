@@ -197,6 +197,10 @@ pub struct SegmentCellChrome {
 }
 
 impl TextInputChrome for SegmentCellChrome {
+    fn focus_on_accessible_edit(&self) -> bool {
+        true
+    }
+
     // Segment cells form the splits editor's grid: Up and Down move to the
     // same column in the neighboring row (the table body handles that). A
     // platform text editor (AppKit on macOS) would otherwise consume them to

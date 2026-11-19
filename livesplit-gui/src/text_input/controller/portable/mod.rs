@@ -93,6 +93,10 @@ impl Engine {
         self.drag_state = None;
         self.last_click = None;
     }
+
+    pub(crate) fn captures_pointer(&self) -> bool {
+        self.drag_state.is_some()
+    }
 }
 
 // Share the secret/selection/history policy with the custom context menu.

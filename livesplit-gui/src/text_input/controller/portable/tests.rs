@@ -232,12 +232,21 @@ next"
         }
 
         let target = point_over(&layouts[0], &field.input, over);
+        assert!(controller.captures_pointer());
         assert!(controller.update_mouse_selection(slice::from_mut(&mut field), &layouts, target));
         assert_eq!(
             (field.input.anchor(), field.input.display_caret().unwrap()),
             expected,
             "{clicks} clicks, then over {over}"
         );
+        controller.handle_mouse_input(
+            slice::from_mut(&mut field),
+            &layouts,
+            ElementState::Released,
+            MouseButton::Left,
+            settings,
+        );
+        assert!(!controller.captures_pointer());
     }
 }
 

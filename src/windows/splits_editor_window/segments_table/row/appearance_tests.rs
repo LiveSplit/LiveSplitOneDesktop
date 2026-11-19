@@ -30,7 +30,7 @@ use livesplit_gui::{
     FontContext, PopupSourceId,
     drawing::draw_vertical_gradient_rect,
     graphics::{Color, Paint, Point, Rect, text::FontMgr},
-    input::ModifiersState,
+    input::{ElementState, ModifiersState},
     theme::{Appearance, AppearanceHandle, LiveAppearance},
     widgets::{Event, PopupMenuHandle, TextInputHandle, Widget},
 };
@@ -160,6 +160,31 @@ fn row_background_priority_gradients_and_dividers_follow_the_live_owner() {
 }
 
 #[test]
+fn a_row_is_selected_on_press_and_a_release_never_selects_a_row() {
+    let fonts = FontContext::new(FontMgr::new());
+    let (mut row, _) = row(LiveAppearance::new(Appearance::Dark).reader());
+    layout(&mut row, &fonts, BOUNDS);
+    let cell = BOUNDS.center();
+    row.handle_event(Event::PointerPosition { position: cell });
+    assert!(matches!(
+        row.primary_selection(ElementState::Pressed),
+        Some(SplitsEditorCommand::Segments(
+            SegmentCommand::SelectSegment(1)
+        ))
+    ));
+    row.handle_event(Event::CursorLeft);
+    assert!(row.primary_selection(ElementState::Released).is_none());
+    row.handle_event(Event::PointerPosition { position: cell });
+    assert!(row.primary_selection(ElementState::Released).is_none());
+
+    // The icon has its own menu and must not also select the entire row.
+    row.handle_event(Event::PointerPosition {
+        position: Point::new(BOUNDS.left, cell.y),
+    });
+    assert!(row.primary_selection(ElementState::Pressed).is_none());
+}
+
+#[test]
 fn publication_preserves_row_gestures_focus_drafts_and_independent_owner_lifetimes() {
     let fonts = FontContext::new(FontMgr::new());
     let mut owner = LiveAppearance::new(Appearance::Dark);
@@ -181,7 +206,6 @@ fn publication_preserves_row_gestures_focus_drafts_and_independent_owner_lifetim
     assert!(update.message.is_none());
     let update = row.handle_event(Event::ModifiersChanged(ModifiersState::SHIFT));
     assert!(update.message.is_none());
-    row.pressed = true;
     let focus = row.focused_rect();
     let frame = row.frame_request();
     let dark = draw(&mut row, &fonts);
@@ -195,7 +219,7 @@ fn publication_preserves_row_gestures_focus_drafts_and_independent_owner_lifetim
     drop(other);
     assert_eq!(draw(&mut row, &fonts), light);
     assert_eq!(draw(&mut independent, &fonts), independent_pixels);
-    assert!(row.hovered && row.pressed && row.has_focus());
+    assert!(row.hovered && row.has_focus());
     assert_eq!(row.rect, BOUNDS);
     assert_eq!(row.cursor_position, position);
     assert_eq!(row.modifiers, ModifiersState::SHIFT);

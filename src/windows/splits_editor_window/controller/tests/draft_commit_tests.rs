@@ -14,13 +14,14 @@ use crate::{
             action::{SplitsEditorCommand, SplitsEditorTab},
             comparisons::ComparisonHeaderMenuAction,
             controller::tests::{draft, window, window_with_run_and_appearance_reader},
+            util::{RunEditorStateExt, active_segment_index},
         },
     },
 };
 use livesplit_core::{Lang, Run, Segment, TimeSpan, TimingMethod};
 use livesplit_gui::{
     FontContext, PopupResult, PopupSourceId, PopupValue,
-    accesskit::{Action, ActionData, ActionRequest, Role, TreeId},
+    accesskit::{Action, ActionData, ActionRequest, Role, TextPosition, TextSelection, TreeId},
     graphics::text::FontMgr,
     theme::{Appearance, LiveAppearance},
     widgets::Update,
@@ -323,15 +324,65 @@ fn switching_timing_tabs_commits_the_outgoing_methods_split_time() {
 }
 
 #[test]
-fn accessibility_ok_commits_all_segment_drafts_without_pointer_or_blur_events() {
+fn placing_an_accessible_caret_selects_the_row_before_typing() {
     let mut editor = window();
+    let fonts = FontContext::new(FontMgr::new());
     let (tree, paths) = editor
-        .accessibility_tree("fixture", &FontContext::new(FontMgr::new()), 1000.0, 700.0)
+        .accessibility_tree("fixture", &fonts, 1000.0, 700.0)
+        .unwrap()
+        .into_parts();
+    let (id, _) = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == Role::TextInput && node.value() == Some("Subsplit B"))
+        .unwrap();
+    let caret = TextPosition {
+        node: *id,
+        character_index: 3,
+    };
+    editor.handle_accessibility_action(
+        &paths[id],
+        &ActionRequest {
+            action: Action::SetTextSelection,
+            target_tree: TreeId::ROOT,
+            target_node: *id,
+            data: Some(ActionData::SetTextSelection(TextSelection {
+                anchor: caret,
+                focus: caret,
+            })),
+        },
+    );
+
+    assert_eq!(active_segment_index(&editor.editor_state()), 2);
+    assert_eq!(
+        editor
+            .accessibility_tree("fixture", &fonts, 1000.0, 700.0)
+            .unwrap()
+            .into_parts()
+            .0
+            .focus,
+        *id
+    );
+    editor.segments.segment_rows[2]
+        .name
+        .with_field_mut(|field| {
+            assert_eq!(field.input.anchor(), caret.character_index);
+            assert!(!field.input.has_selection());
+        });
+    assert_eq!(editor.run().segment(2).name(), "Subsplit B");
+}
+
+#[test]
+fn accessible_edits_focus_the_addressed_cell_and_commit_the_previous_row() {
+    let mut editor = window();
+    let fonts = FontContext::new(FontMgr::new());
+    let (tree, paths) = editor
+        .accessibility_tree("fixture", &fonts, 1000.0, 700.0)
         .expect("the real editor lays out without a native window")
         .into_parts();
     let edits = [("Start", "Segmenté日本語"), ("Subsplit A", "Second â")];
 
-    for (original, replacement) in edits {
+    for (index, (original, replacement)) in edits.into_iter().enumerate() {
         let (id, _) = tree
             .nodes
             .iter()
@@ -347,11 +398,26 @@ fn accessibility_ok_commits_all_segment_drafts_without_pointer_or_blur_events() 
                 data: Some(ActionData::Value(replacement.into())),
             },
         );
+        let (after, _) = editor
+            .accessibility_tree("fixture", &fonts, 1000.0, 700.0)
+            .unwrap()
+            .into_parts();
+        assert_eq!(after.focus, *id);
+        let state = editor.editor_state();
+        assert_eq!(active_segment_index(&state), index);
+        assert_eq!(
+            state
+                .segments()
+                .filter(|segment| segment.selected.is_selected_or_active())
+                .count(),
+            1
+        );
+        assert_eq!(editor.run().segment(index).name(), original);
     }
 
-    // Accessibility may set an unfocused field and activate OK directly. It
-    // must not need a fabricated click or focus change to retain those drafts.
-    assert_eq!(editor.editor.run().segment(0).name(), edits[0].0);
+    // Moving to the second cell submitted the first. OK still has to submit
+    // the second one even if the accessibility client never sends a blur.
+    assert_eq!(editor.editor.run().segment(0).name(), edits[0].1);
     assert_eq!(editor.editor.run().segment(1).name(), edits[1].0);
     let (ok, _) = tree
         .nodes
