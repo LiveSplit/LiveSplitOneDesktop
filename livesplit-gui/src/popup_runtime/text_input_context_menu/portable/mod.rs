@@ -18,8 +18,8 @@ use crate::{
         PopupUpdate,
         content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
         drawing::{
-            MENU_PANEL_RADIUS, build_paragraph, clip_to_popup_panel, draw_popup_border,
-            draw_popup_panel_fill, draw_popup_shadow, menu_entry_text_color,
+            MENU_PANEL_RADIUS, build_paragraph, clip_to_popup_panel, draw_menu_highlight,
+            draw_popup_border, draw_popup_panel_fill, draw_popup_shadow, menu_entry_text_color,
         },
         geometry::rect_contains,
         material::PopupSurface,
@@ -27,7 +27,7 @@ use crate::{
     text_input::{
         TextInputContextMenuAction, TextInputContextMenuLabels, TextInputContextMenuState,
     },
-    theme,
+    theme::{self, RowHighlight},
     widgets::PopupMenuInitialSelection,
 };
 use dpi::{LogicalSize, PhysicalPosition};
@@ -335,19 +335,18 @@ impl TextInputContextMenuPopup {
         for (index, item) in self.items().iter().enumerate() {
             let item_rect = self.item_rect(index, width);
 
-            if self.hovered_index == Some(index) && item.enabled {
-                let mut hover_fill = Paint::default();
-                hover_fill.set_anti_alias(true);
-                hover_fill.set_color(backdrop.hover_row(appearance.hover_row_color()));
-                canvas.draw_rect(item_rect, &hover_fill);
-            }
+            let text_color = if self.hovered_index == Some(index) && item.enabled {
+                draw_menu_highlight(canvas, item_rect, appearance, backdrop, RowHighlight::Hover)
+            } else {
+                menu_entry_text_color(appearance, backdrop, item.enabled, false)
+            };
 
             let paragraph = build_paragraph(
                 fonts,
                 labels.for_action(item.action),
                 14.0,
                 theme::FONT_FAMILIES,
-                menu_entry_text_color(appearance, backdrop, item.enabled, false),
+                text_color,
                 (width - 28.0).max(1.0),
             );
 

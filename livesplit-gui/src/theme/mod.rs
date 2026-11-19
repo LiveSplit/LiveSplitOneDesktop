@@ -115,6 +115,14 @@ enum BaseAppearance {
     Light,
 }
 
+/// How a list or popup row is highlighted. Hover and selection share the
+/// system highlight in high contrast, but use different fills otherwise.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(crate) enum RowHighlight {
+    Hover,
+    Selection,
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct ThemePalette {
     text: Color,
@@ -457,6 +465,17 @@ impl Appearance {
         self.palette().hover_row
     }
 
+    /// Resolve the fill and its matching foreground together. The normal text
+    /// in a light theme is too dark for the blue keyboard-selection fill.
+    pub(crate) fn row_highlight_colors(self, highlight: RowHighlight) -> (Color, Color) {
+        let palette = self.palette();
+        if highlight == RowHighlight::Selection || self.has_high_contrast() {
+            (palette.selected_row_top, palette.selected_text)
+        } else {
+            (palette.hover_row, palette.text)
+        }
+    }
+
     pub fn selected_row_top_color(self) -> Color {
         self.palette().selected_row_top
     }
@@ -733,6 +752,8 @@ impl Appearance {
 
     pub fn dropdown_style(self) -> DropdownStyle {
         let palette = self.palette();
+        let (hover_fill, hover_text) = self.row_highlight_colors(RowHighlight::Hover);
+        let (selected_fill, selected_text) = self.row_highlight_colors(RowHighlight::Selection);
         DropdownStyle {
             font_size: FONT_SIZE_CONTROL,
             font_families: FONT_FAMILIES,
@@ -765,22 +786,10 @@ impl Appearance {
                 indicator: self.text_color(),
                 popup_fill: palette.dropdown_popup_fill,
                 popup_border: palette.dropdown_popup_border,
-                popup_hover_fill: if self.has_high_contrast() {
-                    self.selected_row_top_color()
-                } else {
-                    self.hover_row_color()
-                },
-                popup_hover_text: if self.has_high_contrast() {
-                    self.selected_text_color()
-                } else {
-                    self.text_color()
-                },
-                popup_selected_fill: self.selected_row_top_color(),
-                popup_selected_text: if self.has_high_contrast() {
-                    self.selected_text_color()
-                } else {
-                    self.text_color()
-                },
+                popup_hover_fill: hover_fill,
+                popup_hover_text: hover_text,
+                popup_selected_fill: selected_fill,
+                popup_selected_text: selected_text,
             },
         }
     }
@@ -947,6 +956,8 @@ impl Appearance {
 
     pub fn selectable_list_style(self) -> SelectableListStyle {
         let palette = self.palette();
+        let (hover_fill, hover_text) = self.row_highlight_colors(RowHighlight::Hover);
+        let (selected_fill, selected_text) = self.row_highlight_colors(RowHighlight::Selection);
         SelectableListStyle {
             font_size: FONT_SIZE_CONTROL,
             font_families: FONT_FAMILIES,
@@ -962,20 +973,14 @@ impl Appearance {
                 shadow: palette.dropdown_popup_shadow,
                 odd_fill: self.light_row_color(),
                 even_fill: self.dark_row_color(),
-                hover_fill: if self.has_high_contrast() {
-                    self.selected_row_top_color()
-                } else {
-                    self.hover_row_color()
-                },
-                hover_text: self
-                    .has_high_contrast()
-                    .then_some(self.selected_text_color()),
-                selected_fill_top: self.selected_row_top_color(),
+                hover_fill,
+                hover_text: self.has_high_contrast().then_some(hover_text),
+                selected_fill_top: selected_fill,
                 selected_fill_bottom: self.selected_row_bottom_color(),
                 selected_hover_fill_top: self.selected_row_hover_top_color(),
                 selected_hover_fill_bottom: self.selected_row_hover_bottom_color(),
                 text: self.text_color(),
-                selected_text: self.selected_text_color(),
+                selected_text,
                 placeholder_text: self.placeholder_text_color(),
             },
         }

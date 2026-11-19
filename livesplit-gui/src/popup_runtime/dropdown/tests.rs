@@ -553,6 +553,9 @@ fn unchanged_input_and_paint_do_not_reshape_the_catalog_or_visible_labels() -> G
     let fonts = FontContext::new(FontMgr::new());
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let mut popup = DropdownPopup::new(catalog_request(), Some(fonts.clone()), owner.reader());
+    // Establish the pointer highlight before counting steady-state paints.
+    // It uses different text from the opening keyboard selection.
+    popup.handle_cursor_moved(Point::new(12.0, 0.0));
     pixels(&mut popup, &fonts)?;
     let measured = popup.measured_rows.get();
     let painted = popup.painted_rows.get();
@@ -684,6 +687,9 @@ fn paint_size_and_font_changes_invalidate_only_their_cache_and_keep_input_geomet
     // This simulates native width rounding without changing the opening request.
     let wider = WIDTH + 1.0;
     let mut surface = surfaces::raster_n32_premul((wider as i32, height as i32)).unwrap();
+    // Use the same pointer state for the baseline and all subsequent paints
+    // so this test isolates width and font invalidation from a color change.
+    popup.handle_cursor_moved(Point::new(1.0, 1.0));
     popup.render(surface.canvas(), &fonts, wider, height, false)?;
     assert!(popup.measured_rows.get() > initial_measurements);
     let widened_measurements = popup.measured_rows.get();

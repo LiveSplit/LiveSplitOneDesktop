@@ -14,8 +14,8 @@ use crate::{
     graphics::{Canvas, Color, Paint, Point, RRect, Rect, paint::Style},
     popup_runtime::{
         drawing::{
-            MENU_PANEL_RADIUS, build_paragraph, clip_to_popup_panel, draw_popup_border,
-            draw_popup_panel_fill, draw_popup_shadow, menu_entry_text_color,
+            MENU_PANEL_RADIUS, build_paragraph, clip_to_popup_panel, draw_menu_highlight,
+            draw_popup_border, draw_popup_panel_fill, draw_popup_shadow, menu_entry_text_color,
         },
         material::PopupSurface,
         menu::{
@@ -23,7 +23,7 @@ use crate::{
             grids, label_inset, label_x, menu_entry_height, menu_toggle_rect,
         },
     },
-    theme,
+    theme::{self, RowHighlight},
     widgets::{
         ActionButton, Icon, IconStyle, PopupMenuButton, PopupMenuEntry, SegmentedControlStyle,
         Widget, build_ellipsized_line,
@@ -274,12 +274,16 @@ impl MenuPopup {
                 active,
                 ..
             } => {
-                let highlighted = *enabled
-                    && (self.hovered_index == Some(index)
-                        || (self.hovered_index.is_none() && self.keyboard_index() == Some(index)));
+                // A pointer elsewhere in the menu temporarily hides its keyboard cursor.
+                let highlight = match self.hovered_index {
+                    Some(hovered) if hovered == index => Some(RowHighlight::Hover),
+                    None if self.keyboard_index() == Some(index) => Some(RowHighlight::Selection),
+                    _ => None,
+                }
+                .filter(|_| *enabled);
 
-                if *active {
-                    let (top, bottom) = if highlighted {
+                let text_color = if *active {
+                    let (top, bottom) = if highlight.is_some() {
                         (
                             appearance.selected_row_hover_top_color(),
                             appearance.selected_row_hover_bottom_color(),
@@ -292,31 +296,12 @@ impl MenuPopup {
                     };
 
                     draw_vertical_gradient_rect(canvas, item_rect, top, bottom);
-                } else if highlighted && appearance.has_high_contrast() {
-                    let mut fill = Paint::default();
-                    fill.set_color(appearance.selected_row_top_color());
-                    canvas.draw_rect(item_rect, &fill);
-                } else if self.hovered_index == Some(index) && *enabled {
-                    let mut hover_fill = Paint::default();
-                    hover_fill.set_anti_alias(true);
-                    hover_fill.set_color(backdrop.hover_row(appearance.hover_row_color()));
-                    canvas.draw_rect(item_rect, &hover_fill);
-                } else if self.hovered_index.is_none()
-                    && self.keyboard_index() == Some(index)
-                    && *enabled
-                {
-                    let mut active_fill = Paint::default();
-                    active_fill.set_anti_alias(true);
-                    active_fill.set_color(appearance.selected_row_top_color());
-                    canvas.draw_rect(item_rect, &active_fill);
-                }
-
-                let text_color = menu_entry_text_color(
-                    appearance,
-                    backdrop,
-                    *enabled,
-                    *active || (highlighted && appearance.has_high_contrast()),
-                );
+                    menu_entry_text_color(appearance, backdrop, *enabled, true)
+                } else if let Some(highlight) = highlight {
+                    draw_menu_highlight(canvas, item_rect, appearance, backdrop, highlight)
+                } else {
+                    menu_entry_text_color(appearance, backdrop, *enabled, false)
+                };
 
                 let text_x = label_x(has_icons);
                 let text_width = width - label_inset(entry, has_icons);

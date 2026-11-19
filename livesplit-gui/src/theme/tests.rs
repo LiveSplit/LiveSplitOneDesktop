@@ -7,6 +7,17 @@
 use crate::{theme::*, widgets::ButtonVisualState};
 
 #[test]
+fn popup_selection_uses_the_list_selection_ink_in_both_appearances() {
+    for appearance in [Appearance::Light, Appearance::Dark] {
+        let dropdown = appearance.dropdown_style().colors;
+        let list = appearance.selectable_list_style().colors;
+        assert_eq!(dropdown.popup_selected_fill, list.selected_fill_top);
+        assert_eq!(dropdown.popup_selected_text, list.selected_text);
+        assert_eq!(dropdown.popup_hover_text, appearance.text_color());
+    }
+}
+
+#[test]
 fn keyboard_outlines_share_theme_metrics_without_flattening_control_shapes() {
     for base in [Appearance::Dark, Appearance::Light] {
         for appearance in [base, base.with_contrast(Contrast::Increased)] {

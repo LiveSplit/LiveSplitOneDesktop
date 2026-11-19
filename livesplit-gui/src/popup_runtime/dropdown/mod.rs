@@ -650,26 +650,29 @@ impl DropdownPopup {
                 continue;
             }
 
-            if self.hovered_index == Some(index) || self.active_index == Some(index) {
+            let (fill, text_color) = if self.hovered_index == Some(index) {
+                (
+                    Some(backdrop.hover_row(style.colors.popup_hover_fill)),
+                    style.colors.popup_hover_text,
+                )
+            } else if self.active_index == Some(index) {
+                (
+                    Some(style.colors.popup_selected_fill),
+                    style.colors.popup_selected_text,
+                )
+            } else if self.request.hints.get(index).is_some() {
+                (None, style.colors.disabled_text)
+            } else {
+                (None, style.colors.text)
+            };
+
+            if let Some(fill) = fill {
                 let mut row_fill = Paint::default();
                 row_fill.set_anti_alias(true);
-                row_fill.set_color(if self.hovered_index == Some(index) {
-                    backdrop.hover_row(style.colors.popup_hover_fill)
-                } else {
-                    style.colors.popup_selected_fill
-                });
+                row_fill.set_color(fill);
                 canvas.draw_rect(item_rect, &row_fill);
             }
 
-            let text_color = if self.hovered_index == Some(index) {
-                style.colors.popup_hover_text
-            } else if self.active_index == Some(index) {
-                style.colors.popup_selected_text
-            } else if self.request.hints.get(index).is_some() {
-                style.colors.disabled_text
-            } else {
-                style.colors.text
-            };
             let paragraph = self.cache.visible_paragraphs.get(index, text_color, || {
                 #[cfg(test)]
                 self.painted_rows.set(self.painted_rows.get() + 1);

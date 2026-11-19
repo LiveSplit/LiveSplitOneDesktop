@@ -176,6 +176,39 @@ fn a_clipped_border_keeps_its_full_width_inside_the_panel() -> io::Result<()> {
 }
 
 #[test]
+fn painted_menu_highlights_use_the_matching_ink_on_glass_and_opaque_panels() -> io::Result<()> {
+    for base in [Appearance::Dark, Appearance::Light] {
+        for appearance in [base, base.with_contrast(Contrast::Increased)] {
+            for material in [false, true] {
+                let backdrop = Backdrop::for_appearance(appearance, material);
+                for highlight in [RowHighlight::Hover, RowHighlight::Selection] {
+                    let (fill, ink) =
+                        if highlight == RowHighlight::Selection || appearance.has_high_contrast() {
+                            (
+                                appearance.selected_row_top_color(),
+                                appearance.selected_text_color(),
+                            )
+                        } else {
+                            (
+                                backdrop.hover_row(appearance.hover_row_color()),
+                                appearance.text_color(),
+                            )
+                        };
+                    let mut surface = render(|canvas| {
+                        assert_eq!(
+                            draw_menu_highlight(canvas, panel(), appearance, backdrop, highlight),
+                            ink
+                        );
+                    })?;
+                    assert_eq!(pixels(&mut surface)?.get_color(CENTER), fill);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn disabled_menu_entries_use_the_disabled_role_in_every_contrast() {
     let forced = ContrastColors {
         canvas: Color::from_rgb(12, 13, 14),

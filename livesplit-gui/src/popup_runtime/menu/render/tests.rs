@@ -327,13 +327,31 @@ fn keyboard_opening_paints_initial_selection_without_waiting_for_an_arrow_key() 
     for appearance in [theme::Appearance::Dark, theme::Appearance::Light] {
         let queue = PopupCommandQueue::new();
         let mut pointer = toggle_menu(&queue, false);
-        pointer.request.entries = vec![PopupMenuEntry::action(10, "fixture.child")];
+        pointer.request.entries =
+            vec![PopupMenuEntry::action(10, "fixture.child").with_dirty(true)];
         pointer.request.is_submenu = true;
         let baseline = pixels(&mut pointer, &fonts, appearance);
         pointer.request.initial_selection = PopupMenuInitialSelection::FirstSelectable;
         let mut keyboard =
             MenuPopup::new(pointer.request, None, pointer.appearance, pointer.producer);
-        assert_ne!(baseline, pixels(&mut keyboard, &fonts, appearance));
+        let highlighted = pixels(&mut keyboard, &fonts, appearance);
+        assert_ne!(baseline, highlighted);
+
+        // The dirty indicator uses the same ink as the label and icon. Its
+        // center is solid on every text backend, independent of glyph hinting.
+        let row = keyboard.item_rect(0, WIDTH as f32);
+        let at = |x: usize| (row.center_y() as usize * WIDTH + x) * PIXEL_BYTES;
+        let indicator = at(WIDTH - 20);
+        let fill = at(WIDTH / 2);
+        for (offset, color) in [
+            (indicator, appearance.selected_text_color()),
+            (fill, appearance.selected_row_top_color()),
+        ] {
+            assert_eq!(
+                &highlighted[offset..offset + PIXEL_BYTES],
+                &[color.r(), color.g(), color.b(), color.a()]
+            );
+        }
         assert!(queue.drain().is_empty());
     }
 }

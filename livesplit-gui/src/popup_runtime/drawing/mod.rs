@@ -21,7 +21,7 @@ use crate::{
     },
     platform::popup::{popup_border_enabled, popup_panel_radius, popup_shadow_enabled},
     popup_runtime::material::Backdrop,
-    theme::Appearance,
+    theme::{Appearance, RowHighlight},
 };
 
 #[cfg(test)]
@@ -57,8 +57,27 @@ pub(crate) fn build_paragraph(
 /// fill and border all follow this one shape.
 pub(crate) const MENU_PANEL_RADIUS: f32 = 14.0;
 
-/// The label color of a menu entry. An emphasized entry (the active one, or
-/// the highlighted one in high contrast) sits on the selection color. A
+/// Paint a solid row highlight and return the ink for its label and icons.
+/// Only an ordinary pointer hover takes its fill from the glass material.
+pub(crate) fn draw_menu_highlight(
+    canvas: &Canvas,
+    rect: Rect,
+    appearance: Appearance,
+    backdrop: Backdrop,
+    highlight: RowHighlight,
+) -> Color {
+    let (fill, text) = appearance.row_highlight_colors(highlight);
+    let mut paint = Paint::default();
+    paint.set_anti_alias(true);
+    paint.set_color(match highlight {
+        RowHighlight::Hover => backdrop.hover_row(fill),
+        RowHighlight::Selection => fill,
+    });
+    canvas.draw_rect(rect, &paint);
+    text
+}
+
+/// The label color of an ordinary entry or one on the active gradient. A
 /// disabled entry uses the disabled role rather than muted secondary text,
 /// which in light mode is nearly as dark as an enabled label; over glass that
 /// role is the material's dimmer one (see `Backdrop::disabled_text`).
