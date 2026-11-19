@@ -614,30 +614,42 @@ impl SplitsEditorWindow {
             };
         }
 
-        let metadata_state = self.editor_state();
+        // Names and numeric metadata are available directly from core. Taking
+        // an editor snapshot here would format every segment and comparison
+        // even for an input event that did not change a metadata field.
         let site_metadata_changed = self.metadata.game_name.with_field_mut(|game| {
             self.metadata.category_name.with_field_mut(|category| {
-                let changed = game.input.text() != metadata_state.game
-                    || category.input.text() != metadata_state.category;
+                let game = game.input.text();
+                let category = category.input.text();
+                let game_changed = game != self.editor.game_name();
+                let category_changed = category != self.editor.category_name();
+                if !game_changed && !category_changed {
+                    return false;
+                }
 
-                if changed && self.speedrun_com.enabled() {
+                // Site choices are keyed by the old names. Capture them
+                // before either setter invalidates the run's association.
+                if self.speedrun_com.enabled() {
                     self.site_metadata_drafts.prepare(
                         &mut self.editor,
-                        game.input.text(),
-                        category.input.text(),
+                        game,
+                        category,
                         self.speedrun_com.info(),
                     );
                 }
-
-                changed
+                if game_changed {
+                    self.editor.set_game_name(game);
+                }
+                if category_changed {
+                    self.editor.set_category_name(category);
+                }
+                true
             })
         });
 
-        let metadata_changed = self.metadata.sync_editor_from_metadata_inputs(
-            &mut self.editor,
-            &metadata_state,
-            self.language.get(),
-        );
+        let numeric_metadata_changed = self
+            .metadata
+            .sync_numeric_inputs(&mut self.editor, self.language.get());
 
         if site_metadata_changed {
             self.refresh_speedrun_com();
@@ -653,8 +665,7 @@ impl SplitsEditorWindow {
             self.retry_speedrun_com();
         }
 
-        let game = self.metadata.game_name.text();
-        let catalog_changed = self.auto_splitter_edit().sync_catalog_controls(game);
+        let catalog_changed = self.auto_splitter_edit().sync_catalog_controls();
         let auto_splitter_selection_changed =
             self.auto_splitter_edit().sync_auto_splitter_selected_path();
 
@@ -707,7 +718,8 @@ impl SplitsEditorWindow {
                 || catalog_changed
                 || selection_changed
                 || segment_validation_changed
-                || metadata_changed
+                || site_metadata_changed
+                || numeric_metadata_changed
                 || segment_changed
                 || variable_changed
                 || retry_requested

@@ -215,8 +215,10 @@ impl AutoSplitterEdit<'_> {
 
     /// Return true when changing the game or source changed the editor selection.
     /// This runs on metadata changes regardless of which tab is currently open.
-    pub fn sync_catalog_controls(&mut self, game: String) -> bool {
-        if game != self.state.catalog.game && self.state.catalog.executor.is_some() {
+    pub fn sync_catalog_controls(&mut self) -> bool {
+        if self.editor.game_name() != self.state.catalog.game
+            && self.state.catalog.executor.is_some()
+        {
             self.state.catalog.inactive_settings = None;
             self.state.module = ModuleDraft::Disabled;
             self.state.auto_splitter_settings.active_runtime_path = None;
@@ -227,7 +229,7 @@ impl AutoSplitterEdit<'_> {
             self.refresh_auto_splitter_settings_panel();
             sync_text_input(&self.state.auto_splitter_path, "");
             self.state.auto_splitter_path_edit_deadline = None;
-            self.configure_game_auto_splitter(None, game);
+            self.configure_game_auto_splitter(None, self.editor.game_name().to_owned());
             return true;
         }
 

@@ -18,14 +18,11 @@ use crate::{
                 metadata_icon_card_style, metadata_input_row_table_style,
                 metadata_text_input_style, no_game_icon_text_style,
             },
-            util::{
-                set_metadata_input_invalid, set_metadata_input_stored_value,
-                sync_metadata_text_input,
-            },
+            util::sync_metadata_text_input,
         },
     },
 };
-use livesplit_core::{Lang, RunEditor, run::editor::State as RunEditorState};
+use livesplit_core::{Lang, RunEditor, TimeSpan, run::editor::State as RunEditorState};
 use livesplit_gui::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, PopupSourceId,
     PopupValue,
@@ -43,7 +40,7 @@ use livesplit_gui::{
         TextBlock, TextInputChrome, TextInputHandle, Update, VerticalAlign, Widget,
     },
 };
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, mem, rc::Rc};
 
 #[derive(Clone)]
 pub struct MetadataFieldChrome {
@@ -512,56 +509,52 @@ impl MetadataEditor {
         sync_metadata_text_input(&self.attempts, &state.attempts.to_string());
     }
 
-    pub fn sync_editor_from_metadata_inputs(
-        &self,
-        editor: &mut RunEditor,
-        state: &RunEditorState,
-        lang: Lang,
-    ) -> bool {
-        let mut changed = false;
+    pub fn sync_numeric_inputs(&self, editor: &mut RunEditor, lang: Lang) -> bool {
+        let offset_changed = sync_number(
+            &self.offset,
+            editor.offset(),
+            |text| TimeSpan::parse(text, lang),
+            |offset| editor.set_offset(offset),
+        );
+        let attempts_changed = sync_number(
+            &self.attempts,
+            editor.attempt_count(),
+            str::parse,
+            |attempts| editor.set_attempt_count(attempts),
+        );
 
-        let game_name = self.game_name.text();
-
-        if game_name != state.game {
-            editor.set_game_name(game_name);
-            changed = true;
-        }
-
-        let category_name = self.category_name.text();
-
-        if category_name != state.category {
-            editor.set_category_name(category_name);
-            changed = true;
-        }
-
-        let offset = self.offset.text();
-
-        if offset == state.offset {
-            set_metadata_input_invalid(&self.offset, false);
-        } else {
-            let valid = editor.parse_and_set_offset(&offset, lang).is_ok();
-            set_metadata_input_invalid(&self.offset, !valid);
-
-            if valid {
-                set_metadata_input_stored_value(&self.offset, &offset);
-                changed = true;
-            }
-        }
-
-        let attempts = self.attempts.text();
-
-        if attempts == state.attempts.to_string() {
-            set_metadata_input_invalid(&self.attempts, false);
-        } else {
-            let valid = editor.parse_and_set_attempt_count(&attempts).is_ok();
-            set_metadata_input_invalid(&self.attempts, !valid);
-
-            if valid {
-                set_metadata_input_stored_value(&self.attempts, &attempts);
-                changed = true;
-            }
-        }
-
-        changed
+        offset_changed || attempts_changed
     }
+}
+
+/// Compare the spelling first. The displayed offset may have fewer decimals
+/// than the saved run or belong to the previous UI language. Only an edit to
+/// the field supplies a new number. Core setters mark the run modified, so
+/// equivalent spellings update the blur fallback without invoking a setter.
+fn sync_number<T: PartialEq, E>(
+    handle: &TextInputHandle<MetadataFieldChrome>,
+    current: T,
+    parse: impl FnOnce(&str) -> Result<T, E>,
+    set: impl FnOnce(T),
+) -> bool {
+    handle.with_field_mut(|field| {
+        let text = field.input.text();
+        let mut accepted = field.data.stored_value.borrow_mut();
+        if text == accepted.as_str() {
+            return mem::take(&mut field.data.invalid);
+        }
+
+        let Ok(value) = parse(text) else {
+            return !mem::replace(&mut field.data.invalid, true);
+        };
+
+        text.clone_into(&mut accepted);
+        let was_invalid = mem::take(&mut field.data.invalid);
+        if value == current {
+            return was_invalid;
+        }
+
+        set(value);
+        true
+    })
 }

@@ -133,7 +133,7 @@ pub struct AutoSplitterEditor {
 }
 
 /// A bounded core-editor borrow for auto-splitter operations. No metadata widget
-/// or shell reference enters it: discovery receives a game-name value explicitly.
+/// or shell reference enters it. Discovery reads the game from the run being edited.
 pub struct AutoSplitterEdit<'a> {
     state: &'a mut AutoSplitterEditor,
     editor: &'a mut RunEditor,

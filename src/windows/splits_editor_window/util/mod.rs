@@ -84,18 +84,6 @@ pub fn segment_cell_text_is_valid(kind: SegmentCellKind, text: &str, lang: Lang)
     }
 }
 
-pub fn set_metadata_input_invalid(handle: &TextInputHandle<MetadataFieldChrome>, invalid: bool) {
-    handle.with_field_mut(|field| {
-        field.data.invalid = invalid;
-    });
-}
-
-pub fn set_metadata_input_stored_value(handle: &TextInputHandle<MetadataFieldChrome>, text: &str) {
-    handle.with_field_mut(|field| {
-        *field.data.stored_value.borrow_mut() = text.to_owned();
-    });
-}
-
 pub fn decode_cached_icon(image_cache: &ImageCache, image_id: &ImageId) -> Option<RasterImage> {
     let image = image_cache.lookup(image_id)?;
 

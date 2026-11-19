@@ -44,6 +44,7 @@ mod draft_commit_tests;
 mod input_style;
 mod language_tests;
 mod metadata_appearance_tests;
+mod metadata_edit_tests;
 mod segment_appearance_tests;
 mod shell_appearance_tests;
 mod speedrun_com_tests;
