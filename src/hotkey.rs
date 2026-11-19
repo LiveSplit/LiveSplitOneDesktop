@@ -1,11 +1,12 @@
-//! Translates keyboard events and resolves binding labels without owning input
-//! policy. Typed access failures use the application language tables.
+//! Translates keyboard events, validates edited bindings and resolves labels.
+//! Native registration belongs to core. Typed access failures use the
+//! application language tables.
 //! Native hook availability is optional; a missing or poisoned resolver
 //! uses core's localized fallback without reading inconsistent native state.
 
 use crate::localization::{self, Label};
 use livesplit_core::{
-    HotkeySystem, Lang,
+    HotkeyConfig, HotkeySystem, Lang,
     event::CommandSink,
     hotkey::{
         Error, Hotkey, KeyCode as HotkeyKeyCode, Modifiers as HotkeyModifiers, Permission,
@@ -16,6 +17,35 @@ use livesplit_gui::input::{
     ElementState, KeyCode as GuiKeyCode, KeyEvent, ModifiersState, PhysicalKey,
 };
 use std::sync::{Arc, Mutex};
+
+/// Two different timer actions would receive the same shortcut.
+#[derive(Debug)]
+pub struct DuplicateBinding;
+
+/// Validate the final bindings together, without modifying the caller's
+/// configuration. Each row index must come from core's hotkey description
+/// and may appear only once. Rows omitted by the caller keep their bindings.
+pub fn apply_bindings(
+    mut config: HotkeyConfig,
+    rows: impl Iterator<Item = (usize, Option<Hotkey>)> + Clone,
+) -> Result<HotkeyConfig, DuplicateBinding> {
+    // Core checks each assignment against the other rows. Release the keys
+    // being replaced first so moving or swapping them is independent of row
+    // order. Only the complete, validated copy can reach the native hook.
+    for (index, _) in rows.clone() {
+        config
+            .set_value(index, None::<Hotkey>.into())
+            .expect("clearing a binding cannot introduce a duplicate shortcut");
+    }
+
+    for (index, key) in rows {
+        config
+            .set_value(index, key.into())
+            .map_err(|()| DuplicateBinding)?;
+    }
+
+    Ok(config)
+}
 
 pub fn hotkey_from_key_event(event: &KeyEvent, modifiers: ModifiersState) -> Option<Hotkey> {
     if event.state != ElementState::Pressed || event.repeat {
@@ -321,6 +351,38 @@ pub fn failure_description(error: &Error, lang: Lang) -> String {
         guidance.to_owned()
     } else {
         format!("{guidance}\n\n{error}")
+    }
+}
+
+#[cfg(test)]
+mod binding_tests {
+    use crate::hotkey::apply_bindings;
+    use livesplit_core::HotkeyConfig;
+
+    #[test]
+    fn swaps_and_moves_preserve_the_other_bindings() {
+        let opening = HotkeyConfig::default();
+        let split = (0, opening.reset);
+        let reset = (1, opening.split);
+        let swapped = HotkeyConfig {
+            split: opening.reset,
+            reset: opening.split,
+            ..opening
+        };
+
+        for rows in [[split, reset], [reset, split]] {
+            assert_eq!(apply_bindings(opening, rows.into_iter()).unwrap(), swapped);
+        }
+
+        // A row outside the edit still owns its key until explicitly cleared.
+        assert!(apply_bindings(opening, [split].into_iter()).is_err());
+        assert_eq!(
+            apply_bindings(opening, [split, (1, None)].into_iter()).unwrap(),
+            HotkeyConfig {
+                reset: None,
+                ..swapped
+            }
+        );
     }
 }
 

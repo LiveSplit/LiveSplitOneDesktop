@@ -4,6 +4,7 @@
 //! persistence. Desktop event delivery has a separate ignored fixture.
 
 mod automatic_language;
+mod hotkeys;
 mod permission;
 
 #[test]

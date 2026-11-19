@@ -9,7 +9,7 @@
 
 use crate::{
     appearance::ThemePreference,
-    hotkey::HotkeyDisplayResolver,
+    hotkey::{self, HotkeyDisplayResolver},
     localization::{self, AutomaticLanguage, Label, resolve},
     the_run::TheRunSettings,
     window_commands::SettingsWindowCommand,
@@ -23,7 +23,7 @@ use crate::{
         },
     },
 };
-use livesplit_core::{HotkeyConfig, Lang, settings::SettingsDescription};
+use livesplit_core::{HotkeyConfig, Lang, hotkey::Hotkey, settings::SettingsDescription};
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
     GuiResult, NativeSwitches, NativeTextBodies, WindowDefinition, WindowTheme,
@@ -70,7 +70,7 @@ pub struct SettingsWindowThemeInputs {
 pub struct SettingsWindow {
     controls: EditorControls,
     root: Column<SettingsWindowAction>,
-    hotkeys: HotkeyConfig,
+    opening_hotkeys: HotkeyConfig,
     hotkey_display_resolver: Option<HotkeyDisplayResolver>,
     hotkey_permission_help: Option<Label>,
     hotkey_permission_panel: SlotHandle<SettingsWindowAction>,
@@ -134,7 +134,7 @@ impl SettingsWindow {
         let mut window = Self {
             controls: controls.clone(),
             root,
-            hotkeys,
+            opening_hotkeys: hotkeys,
             hotkey_display_resolver,
             hotkey_permission_help: None,
             hotkey_permission_panel: SlotHandle::new(Column::new()),
@@ -218,8 +218,28 @@ impl SettingsWindow {
         self.automatic_language.resolve(self.preview_language)
     }
 
+    fn hotkey_rows(&self) -> impl Iterator<Item = (usize, Option<Hotkey>)> + Clone {
+        self.setting_bindings
+            .iter()
+            .filter_map(|binding| match binding {
+                SettingBinding::Hotkey { index, handle } => Some((*index, handle.value())),
+                _ => None,
+            })
+    }
+
     fn settings_description(&self) -> SettingsDescription {
-        self.hotkeys.settings_description(self.effective_language())
+        let mut description = self
+            .opening_hotkeys
+            .settings_description(self.effective_language());
+
+        // The controls own the draft until OK, including temporarily duplicated
+        // keys. A presentation rebuild needs fresh labels and those exact values.
+        // At first construction there are no controls to copy from.
+        for (index, value) in self.hotkey_rows() {
+            description.fields[index].value = value.into();
+        }
+
+        description
     }
 
     fn rebuild_root(&mut self) {
@@ -308,27 +328,6 @@ impl SettingsWindow {
             .any(|binding| binding.has_invalid_input(&description))
     }
 
-    fn sync_settings_from_controls(&mut self) -> Result<bool, SettingsSyncError> {
-        let description = self.settings_description();
-        let pending_change = self.setting_bindings.iter().find_map(|binding| {
-            let next_value = binding.current_value(&description, None)?;
-            (description.fields[binding.index()].value != next_value)
-                .then_some((binding.index(), next_value))
-        });
-
-        let Some((index, value)) = pending_change else {
-            return Ok(false);
-        };
-
-        match self.hotkeys.set_value(index, value) {
-            Ok(()) => Ok(true),
-            Err(()) => {
-                self.rebuild_root();
-                Err(SettingsSyncError::HotkeyAlreadyInUse)
-            }
-        }
-    }
-
     /// Resolve the background control currently displayed at the chooser's row.
     pub fn image_control(&self, row: ImageRow) -> Option<&LayoutBackgroundBinding> {
         row.resolve(&self.setting_bindings)
@@ -342,7 +341,6 @@ impl SettingsWindow {
     fn apply_control_updates(&mut self, needs_redraw: bool) -> Update<SettingsWindowCommand> {
         let language_changed = self.sync_language_preview();
         let preview_theme = self.sync_theme_preview();
-        let changed = self.sync_settings_from_controls().unwrap_or(true);
 
         let preview_preferences = (language_changed || preview_theme.is_some()).then_some(
             SettingsWindowCommand::PreviewUiPreferences {
@@ -351,14 +349,12 @@ impl SettingsWindow {
             },
         );
 
-        let message = preview_preferences;
-
         let integration_changed = self.the_run.sync_visibility(self.effective_language());
-        let redraw = needs_redraw || changed || language_changed || integration_changed;
+        let redraw = needs_redraw || language_changed || integration_changed;
 
         Update {
             needs_redraw: redraw,
-            message,
+            message: preview_preferences,
             ..Update::none()
         }
     }
@@ -397,12 +393,7 @@ impl SettingsWindow {
             SettingsWindowAction::OpenTheRunSetup(_) => {
                 Update::with_message(SettingsWindowCommand::OpenTheRunSetup)
             }
-            SettingsWindowAction::ApplySettingsControls(_) => {
-                match self.sync_settings_from_controls() {
-                    Ok(changed) => Update::redraw_if(changed),
-                    Err(SettingsSyncError::HotkeyAlreadyInUse) => Update::redraw(),
-                }
-            }
+            SettingsWindowAction::ApplySettingsControls(_) => self.apply_control_updates(true),
             SettingsWindowAction::ConfirmClose(_) => {
                 if self.has_invalid_settings_input() {
                     return Update::redraw_with(SettingsWindowCommand::OpenMessageDialog {
@@ -417,9 +408,10 @@ impl SettingsWindow {
                     });
                 }
 
-                let changed = match self.sync_settings_from_controls() {
-                    Ok(changed) => changed,
-                    Err(SettingsSyncError::HotkeyAlreadyInUse) => {
+                let hotkeys = match hotkey::apply_bindings(self.opening_hotkeys, self.hotkey_rows())
+                {
+                    Ok(config) => config,
+                    Err(hotkey::DuplicateBinding) => {
                         return Update::redraw_with(SettingsWindowCommand::OpenMessageDialog {
                             title: resolve(Label::InvalidHotkeyTitle, self.effective_language())
                                 .to_owned(),
@@ -433,23 +425,19 @@ impl SettingsWindow {
                     }
                 };
 
-                Update {
-                    needs_redraw: changed,
-                    message: Some(SettingsWindowCommand::ApplySettings {
-                        hotkeys: self.hotkeys,
-                        lang: localization::dropdown_lang(self.general_language.selected_index()),
-                        theme: theme_dropdown_value(self.general_theme.selected_index()),
-                        always_on_top: self.general_always_on_top.get(),
-                        save_on_reset: self.general_save_on_reset.get(),
-                        // Persist only on OK, just like the other general
-                        // settings. The runner samples this only at startup;
-                        // previewing a toggle must not replace live windows.
-                        hardware_acceleration: self.general_hardware_acceleration.get(),
-                        speedrun_com: self.general_speedrun_com.get(),
-                        the_run: self.the_run.settings(),
-                    }),
-                    ..Update::none()
-                }
+                Update::with_message(SettingsWindowCommand::ApplySettings {
+                    hotkeys,
+                    lang: localization::dropdown_lang(self.general_language.selected_index()),
+                    theme: theme_dropdown_value(self.general_theme.selected_index()),
+                    always_on_top: self.general_always_on_top.get(),
+                    save_on_reset: self.general_save_on_reset.get(),
+                    // Persist only on OK, just like the other general
+                    // settings. The runner samples this only at startup;
+                    // previewing a toggle must not replace live windows.
+                    hardware_acceleration: self.general_hardware_acceleration.get(),
+                    speedrun_com: self.general_speedrun_com.get(),
+                    the_run: self.the_run.settings(),
+                })
             }
             SettingsWindowAction::CancelClose(_) => {
                 self.preview_language = self.original_language;
@@ -607,10 +595,6 @@ enum SettingsWindowAction {
     ApplySettingsControls(Lang),
     ConfirmClose(Lang),
     CancelClose(Lang),
-}
-
-enum SettingsSyncError {
-    HotkeyAlreadyInUse,
 }
 
 impl ButtonData for SettingsWindowAction {
