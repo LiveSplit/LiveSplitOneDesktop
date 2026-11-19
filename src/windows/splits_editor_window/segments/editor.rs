@@ -9,32 +9,76 @@ use crate::windows::splits_editor_window::{
         PendingSegmentCellCommit, SegmentCellChrome, SegmentCellKind, SegmentsEdit,
         segment_cell_input_handle, segment_row_input_handles_from_values,
     },
-    util::{
-        RunEditorStateExt, active_segment_index, sync_segment_cell_invalid_state,
-        sync_segment_text_input, take_segment_cell_pending_value,
-    },
+    util::{RunEditorStateExt, active_segment_index, sync_segment_cell_invalid_state},
 };
 use livesplit_core::run::editor::{
     ButtonsState as RunEditorButtonsState, RowState as RunEditorRow, State as RunEditorState,
 };
 use livesplit_gui::{diagnostics, widgets::TextInputHandle};
 
+#[derive(Clone, Copy)]
+enum Drafts {
+    Blurred,
+    All,
+}
+
+impl Drafts {
+    fn refresh(self, handle: &TextInputHandle<SegmentCellChrome>, text: &str) {
+        handle.with_field_mut(|field| {
+            let submitted = field.data.pending_value.borrow_mut().take();
+            let mut stored = field.data.stored_value.borrow_mut();
+            let current = field.input.text();
+
+            // After a blur only replace the text that was actually submitted.
+            // An unedited cell still follows derived times from its stored
+            // value, while newer drafts retain the user's text and undo state.
+            if current == text
+                || matches!(self, Self::All)
+                || current == submitted.as_deref().unwrap_or(stored.as_str())
+            {
+                if current != text {
+                    field.input.set_text_and_reset_history(text.to_owned());
+                }
+                field.data.invalid = false;
+            }
+            if stored.as_str() != text {
+                text.clone_into(&mut stored);
+            }
+        });
+    }
+}
+
 impl SegmentsEdit<'_> {
     /// Commit every visible edit while row, comparison and timing-method
     /// identities still match the fields. Menu and accessibility actions can
     /// change those identities without first moving focus through the grid.
     pub fn commit_segment_drafts(&mut self) {
+        self.commit_drafts(Drafts::All);
+    }
+
+    pub fn sync_editor_from_segment_inputs(&mut self) -> bool {
+        self.commit_drafts(Drafts::Blurred)
+    }
+
+    fn commit_drafts(&mut self, drafts: Drafts) -> bool {
         let mut commits = Vec::new();
         let mut collect = |handle: &TextInputHandle<SegmentCellChrome>| {
             handle.with_field_mut(|field| {
-                // The displayed text supersedes any earlier queued blur, even
-                // if an edit restored the stored value before this command.
-                field.data.pending_value.borrow_mut().take();
-                if field.input.text() != field.data.stored_value.borrow().as_str() {
+                let value = match drafts {
+                    // Keep the submitted snapshot in the field until refresh:
+                    // it distinguishes a newer edit from the text just applied.
+                    Drafts::Blurred => field.data.pending_value.borrow().clone(),
+                    Drafts::All => {
+                        field.data.pending_value.borrow_mut().take();
+                        (field.input.text() != field.data.stored_value.borrow().as_str())
+                            .then(|| field.input.text().to_owned())
+                    }
+                };
+                if let Some(value) = value {
                     commits.push(PendingSegmentCellCommit {
                         row_index: field.data.row_index,
                         kind: field.data.kind,
-                        value: field.input.text().to_owned(),
+                        value,
                     });
                 }
             });
@@ -60,10 +104,13 @@ impl SegmentsEdit<'_> {
         }
 
         if commits.is_empty() {
-            return;
+            return false;
         }
 
         let state = self.editor_state();
+        let active = active_segment_index(&state);
+        let mut commit_row = active;
+        let mut selection_changed = false;
 
         for commit in commits {
             if commit.kind == SegmentCellKind::GroupName {
@@ -76,7 +123,11 @@ impl SegmentsEdit<'_> {
                     ));
                 }
             } else {
-                self.editor.select_only(commit.row_index);
+                if commit_row != commit.row_index {
+                    commit_row = commit.row_index;
+                    self.editor.select_only(commit_row);
+                    selection_changed = true;
+                }
                 self.apply_pending_segment_commit(commit, &state.comparison_names);
             }
         }
@@ -84,23 +135,33 @@ impl SegmentsEdit<'_> {
         // A commit may temporarily activate a different owner (for example
         // a focused row preserved by Ctrl selection). Restore the selection
         // before the caller acts on it.
-        let active = active_segment_index(&state);
-        self.editor.select_only(active);
+        if selection_changed {
+            self.editor.select_only(active);
 
-        for segment in state
-            .segments()
-            .filter(|s| s.selected.is_selected_or_active() && s.segment_index != active)
-        {
-            self.editor.select_additionally(segment.segment_index);
+            for segment in state
+                .segments()
+                .filter(|s| s.selected.is_selected_or_active() && s.segment_index != active)
+            {
+                self.editor.select_additionally(segment.segment_index);
+            }
+            self.editor.select_additionally(active);
         }
 
-        self.editor.select_additionally(active);
         let state = self.editor_state();
-        self.sync_segment_inputs_from_editor(&state);
-        self.sync_selection_state_from_editor(&state);
+        self.sync_segment_inputs(&state, drafts);
+        // Focus may already have moved to another row. Ordinary event
+        // dispatch consumes that selection after it processes the blurs.
+        if matches!(drafts, Drafts::All) {
+            self.sync_selection_state_from_editor(&state);
+        }
+        true
     }
 
     pub fn sync_segment_inputs_from_editor(&mut self, state: &RunEditorState) {
+        self.sync_segment_inputs(state, Drafts::All);
+    }
+
+    fn sync_segment_inputs(&mut self, state: &RunEditorState, drafts: Drafts) {
         let groups = state.rows.iter().filter_map(|row| match row {
             RunEditorRow::SegmentGroup(group) => Some(group),
             _ => None,
@@ -121,7 +182,7 @@ impl SegmentsEdit<'_> {
             }
 
             let handle = &self.state.group_names[group.group_index];
-            sync_segment_text_input(handle, group.explicit_name.as_deref().unwrap_or(""));
+            drafts.refresh(handle, group.explicit_name.as_deref().unwrap_or(""));
             handle.with_field_mut(|field| field.data.placeholder.clone_from(&group.name));
         }
 
@@ -151,17 +212,17 @@ impl SegmentsEdit<'_> {
         }
 
         for (row, segment) in self.state.segment_rows.iter().zip(state.segments()) {
-            sync_segment_text_input(&row.name, &segment.name);
-            sync_segment_text_input(&row.split_time, &segment.split_time);
+            drafts.refresh(&row.name, &segment.name);
+            drafts.refresh(&row.split_time, &segment.split_time);
             row.segment_time.with_field_mut(|field| {
                 field.data.highlight_as_best_segment =
                     segment.segment_time == segment.best_segment_time;
             });
-            sync_segment_text_input(&row.segment_time, &segment.segment_time);
-            sync_segment_text_input(&row.best_segment_time, &segment.best_segment_time);
+            drafts.refresh(&row.segment_time, &segment.segment_time);
+            drafts.refresh(&row.best_segment_time, &segment.best_segment_time);
 
             for (handle, time) in row.comparison_times.iter().zip(&segment.comparison_times) {
-                sync_segment_text_input(handle, time);
+                drafts.refresh(handle, time);
             }
         }
     }
@@ -227,42 +288,6 @@ impl SegmentsEdit<'_> {
         }
 
         self.editor.select_only(selected_index);
-        true
-    }
-
-    pub fn sync_editor_from_segment_inputs(&mut self) -> bool {
-        let Some(pending_commit) = self.take_pending_segment_commit() else {
-            return false;
-        };
-
-        if pending_commit.kind == SegmentCellKind::GroupName {
-            let name = (!pending_commit.value.is_empty()).then_some(pending_commit.value);
-
-            if let Err(error) = self
-                .editor
-                .rename_segment_group(pending_commit.row_index, name)
-            {
-                diagnostics::report(format_args!(
-                    "Cannot commit segment group {} name: {error}",
-                    pending_commit.row_index
-                ));
-            }
-
-            let state = self.editor_state();
-            self.sync_segment_inputs_from_editor(&state);
-            return true;
-        }
-
-        let state = self.editor_state();
-
-        if active_segment_index(&state) != pending_commit.row_index {
-            self.editor.select_only(pending_commit.row_index);
-        }
-
-        self.apply_pending_segment_commit(pending_commit, &state.comparison_names);
-
-        let state = self.editor_state();
-        self.sync_segment_inputs_from_editor(&state);
         true
     }
 
@@ -356,71 +381,5 @@ impl SegmentsEdit<'_> {
                 }
             }
         }
-    }
-
-    fn take_pending_segment_commit(&self) -> Option<PendingSegmentCellCommit> {
-        for (index, handle) in self.state.group_names.iter().enumerate() {
-            if let Some(value) = take_segment_cell_pending_value(handle) {
-                return Some(PendingSegmentCellCommit {
-                    row_index: index,
-                    kind: SegmentCellKind::GroupName,
-                    value,
-                });
-            }
-        }
-
-        for row in &self.state.segment_rows {
-            if let Some(value) = take_segment_cell_pending_value(&row.name) {
-                return Some(row.name.with_field_mut(|field| PendingSegmentCellCommit {
-                    row_index: field.data.row_index,
-                    kind: field.data.kind,
-                    value,
-                }));
-            }
-
-            if let Some(value) = take_segment_cell_pending_value(&row.split_time) {
-                return Some(
-                    row.split_time
-                        .with_field_mut(|field| PendingSegmentCellCommit {
-                            row_index: field.data.row_index,
-                            kind: field.data.kind,
-                            value,
-                        }),
-                );
-            }
-
-            if let Some(value) = take_segment_cell_pending_value(&row.segment_time) {
-                return Some(
-                    row.segment_time
-                        .with_field_mut(|field| PendingSegmentCellCommit {
-                            row_index: field.data.row_index,
-                            kind: field.data.kind,
-                            value,
-                        }),
-                );
-            }
-
-            if let Some(value) = take_segment_cell_pending_value(&row.best_segment_time) {
-                return Some(row.best_segment_time.with_field_mut(|field| {
-                    PendingSegmentCellCommit {
-                        row_index: field.data.row_index,
-                        kind: field.data.kind,
-                        value,
-                    }
-                }));
-            }
-
-            for handle in &row.comparison_times {
-                if let Some(value) = take_segment_cell_pending_value(handle) {
-                    return Some(handle.with_field_mut(|field| PendingSegmentCellCommit {
-                        row_index: field.data.row_index,
-                        kind: field.data.kind,
-                        value,
-                    }));
-                }
-            }
-        }
-
-        None
     }
 }

@@ -667,7 +667,7 @@ impl SplitsEditorWindow {
             .auto_splitter_edit()
             .sync_auto_splitter_settings_from_controls();
 
-        let (selection_changed, segment_validation_changed, segment_changed, variable_changed) =
+        let (segment_validation_changed, segment_changed, selection_changed, variable_changed) =
             match self.shell.active_tab {
                 SplitsEditorTab::RealTime | SplitsEditorTab::GameTime => (
                     self.segments_edit().sync_segment_input_validation(),

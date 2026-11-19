@@ -10,7 +10,8 @@ use crate::{
     windows::{
         WindowContent, WindowWidget,
         splits_editor_window::{
-            comparisons::ComparisonHeaderMenuAction, controller::tests::window,
+            comparisons::ComparisonHeaderMenuAction,
+            controller::tests::{draft, window},
         },
     },
 };
@@ -19,7 +20,53 @@ use livesplit_gui::{
     FontContext, PopupResult, PopupSourceId, PopupValue,
     accesskit::{Action, ActionData, ActionRequest, Role, TreeId},
     graphics::text::FontMgr,
+    widgets::Update,
 };
+
+#[test]
+fn a_blur_batch_keeps_newer_and_unsubmitted_edits_in_the_grid() {
+    let mut editor = window();
+    let rows = &editor.segments.segment_rows;
+    // Both blurs can be waiting when the controller next runs. A later edit
+    // to one of those cells and a draft in a third field are still in progress.
+    draft(&rows[0].name, "First version");
+    rows[0].name.with_field_mut(|field| {
+        field.input.select_all();
+        field.input.insert_text("Second version");
+    });
+    draft(&rows[1].split_time, "21");
+    rows[2].name.with_field_mut(|field| {
+        field.input.set_text_and_reset_history("Checkpoint".into());
+    });
+
+    editor.apply_non_action_update(Update::none());
+    assert_eq!(editor.run().segment(0).name(), "First version");
+    assert_eq!(
+        editor.run().segment(1).personal_best_split_time().real_time,
+        Some(TimeSpan::from_seconds(21.0))
+    );
+    assert_eq!(editor.run().segment(2).name(), "Subsplit B");
+    assert_eq!(
+        editor.segments.segment_rows[0].name.text(),
+        "Second version"
+    );
+    assert_eq!(editor.segments.segment_rows[2].name.text(), "Checkpoint");
+
+    // macOS owns undo in its native text view. The portable editing engine
+    // exposes the same history directly in this windowless fixture.
+    #[cfg(not(target_os = "macos"))]
+    editor.segments.segment_rows[0]
+        .name
+        .with_field_mut(|field| {
+            assert!(field.input.undo());
+            assert_eq!(field.input.text(), "First version");
+            assert!(field.input.redo());
+        });
+
+    editor.segments_edit().commit_segment_drafts();
+    assert_eq!(editor.run().segment(0).name(), "Second version");
+    assert_eq!(editor.run().segment(2).name(), "Checkpoint");
+}
 
 #[test]
 fn comparison_header_actions_preserve_drafts_under_the_original_column_names() {

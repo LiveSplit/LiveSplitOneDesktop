@@ -59,15 +59,6 @@ pub fn sync_metadata_text_input(handle: &TextInputHandle<MetadataFieldChrome>, t
     });
 }
 
-pub fn sync_segment_text_input(handle: &TextInputHandle<SegmentCellChrome>, text: &str) {
-    sync_text_input(handle, text);
-    handle.with_field_mut(|field| {
-        *field.data.stored_value.borrow_mut() = text.to_owned();
-        field.data.pending_value.borrow_mut().take();
-        field.data.invalid = false;
-    });
-}
-
 pub fn sync_segment_cell_invalid_state(
     handle: &TextInputHandle<SegmentCellChrome>,
     lang: Lang,
@@ -91,12 +82,6 @@ pub fn segment_cell_text_is_valid(kind: SegmentCellKind, text: &str, lang: Lang)
         | SegmentCellKind::ComparisonTime(_) => TimeSpan::parse_opt_with_lang(text, lang)
             .is_ok_and(|time| time.is_none_or(|time| time >= TimeSpan::zero())),
     }
-}
-
-pub fn take_segment_cell_pending_value(
-    handle: &TextInputHandle<SegmentCellChrome>,
-) -> Option<String> {
-    handle.with_field_mut(|field| field.data.pending_value.borrow_mut().take())
 }
 
 pub fn set_metadata_input_invalid(handle: &TextInputHandle<MetadataFieldChrome>, invalid: bool) {

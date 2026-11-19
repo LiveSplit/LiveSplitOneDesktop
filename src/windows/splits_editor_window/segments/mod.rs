@@ -239,9 +239,8 @@ impl TextInputChrome for SegmentCellChrome {
     }
 
     fn on_blur(&mut self, input: &mut TextInput) -> bool {
-        let current_text = input.text().to_owned();
-
-        if current_text == *self.stored_value.borrow() {
+        let current_text = input.text();
+        if current_text == self.stored_value.borrow().as_str() {
             self.pending_value.borrow_mut().take();
             self.invalid = false;
             return false;
@@ -250,7 +249,7 @@ impl TextInputChrome for SegmentCellChrome {
         // Segment table edits should only be applied once the user leaves the
         // field, so blur queues the pending value and the window consumes it on
         // the next update.
-        *self.pending_value.borrow_mut() = Some(current_text);
+        *self.pending_value.borrow_mut() = Some(current_text.to_owned());
         false
     }
 }
