@@ -30,7 +30,7 @@ enum Drafts {
 
 impl Drafts {
     fn refresh(self, handle: &TextInputHandle<SegmentCellChrome>, text: &str) {
-        handle.with_field_mut(|field| {
+        let replace = handle.with_field_mut(|field| {
             let submitted = field.data.pending_value.borrow_mut().take();
             let mut stored = field.data.stored_value.borrow_mut();
             let current = field.input.text();
@@ -38,19 +38,21 @@ impl Drafts {
             // After a blur only replace the text that was actually submitted.
             // An unedited cell still follows derived times from its stored
             // value, while newer drafts retain the user's text and undo state.
-            if current == text
+            let refresh = current == text
                 || matches!(self, Self::All)
-                || current == submitted.as_deref().unwrap_or(stored.as_str())
-            {
-                if current != text {
-                    field.input.set_text_and_reset_history(text.to_owned());
-                }
+                || current == submitted.as_deref().unwrap_or(stored.as_str());
+            if refresh {
                 field.data.invalid = false;
             }
             if stored.as_str() != text {
                 text.clone_into(&mut stored);
             }
+            refresh && current != text
         });
+
+        if replace {
+            handle.refresh_retained_text(text);
+        }
     }
 }
 

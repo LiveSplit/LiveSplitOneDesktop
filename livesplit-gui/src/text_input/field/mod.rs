@@ -344,6 +344,29 @@ impl TextInput {
         self.history_resets = self.history_resets.wrapping_add(1);
     }
 
+    pub(crate) fn refresh_text(&mut self, text: &str, focused: bool) {
+        if self.text == text {
+            return;
+        }
+
+        let (anchor, caret) = (self.anchor, self.caret);
+        let whole_value = self.selection_range() == (0..self.text.len());
+        self.set_text_and_reset_history(text.to_owned());
+
+        if focused {
+            // Tab selects the whole destination, even when it was empty.
+            // Keep a partial selection or explicit caret at its byte offsets,
+            // clamped by set_selection to valid boundaries in the new value.
+            if whole_value && anchor <= caret {
+                self.select_all();
+            } else if whole_value {
+                self.set_selection(text.len(), 0);
+            } else {
+                self.set_selection(anchor, caret);
+            }
+        }
+    }
+
     /// Take a value a native text editor committed. The editor keeps its own
     /// undo history for it, so the field's history and reset count stay.
     pub(crate) fn set_committed_text(&mut self, text: String) {

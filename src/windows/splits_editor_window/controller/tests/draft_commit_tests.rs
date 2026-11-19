@@ -1,7 +1,7 @@
-//! Run-editor commits through accessibility without pointer or blur events.
+//! Run-editor commits through accessibility, keyboard traversal and editor commands.
 //!
 //! Real retained fields and command routing keep visible drafts separate from
-//! core state until an editor action commits them. CPU layout supplies the
+//! core state until blur or an editor action commits them. CPU layout supplies the
 //! accessibility paths; these tests own no native windows or desktop resources.
 
 use crate::{
@@ -26,6 +26,100 @@ use livesplit_gui::{
     theme::{Appearance, LiveAppearance},
     widgets::Update,
 };
+
+#[test]
+fn tabbing_from_a_split_selects_the_recalculated_segment_time() {
+    use livesplit_gui::{text_input::EditCommand, widgets::Event};
+
+    let lang = Lang::English;
+    let fonts = FontContext::new(FontMgr::new());
+    for previous in [None, Some(TimeSpan::from_seconds(10.0))] {
+        let mut run = Run::new();
+        let mut first = Segment::new("Start");
+        first.personal_best_split_time_mut().real_time = previous;
+        run.push_segment(first);
+        let mut last = Segment::new("Finish");
+        last.personal_best_split_time_mut().real_time = Some(TimeSpan::from_seconds(30.0));
+        run.push_segment(last);
+        run.mark_as_unmodified();
+        let mut editor = window_with_run_and_appearance_reader(
+            run,
+            &LiveLanguage::new(lang),
+            LiveAppearance::new(Appearance::Dark).reader(),
+        );
+        let (tree, paths) = editor
+            .accessibility_tree("fixture", &fonts, 1000.0, 700.0)
+            .unwrap()
+            .into_parts();
+        let split = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| {
+                node.role() == Role::TextInput
+                    && node.label() == Some(editor.resolve(Label::SplitTime))
+            })
+            .unwrap()
+            .0;
+        let segment = editor.segments.segment_rows[0].segment_time.clone();
+        let original_segment = segment.text();
+        for value in ["1", "12"] {
+            editor.handle_accessibility_action(
+                &paths[&split],
+                &ActionRequest {
+                    action: Action::SetValue,
+                    target_tree: TreeId::ROOT,
+                    target_node: split,
+                    data: Some(ActionData::Value(value.into())),
+                },
+            );
+            assert_eq!(editor.segments.segment_rows[0].split_time.text(), value);
+            assert_eq!(
+                editor.run().segment(0).personal_best_split_time().real_time,
+                previous
+            );
+            assert_eq!(segment.text(), original_segment);
+            assert!(!editor.run().has_been_modified());
+        }
+
+        editor.handle_event(Event::Edit {
+            command: EditCommand::NextField { backwards: false },
+            repeat: false,
+            kill_buffer: &Default::default(),
+            viewport: None,
+        });
+        assert_eq!(
+            editor.run().segment(0).personal_best_split_time().real_time,
+            Some(TimeSpan::from_seconds(12.0))
+        );
+        assert_eq!(
+            TimeSpan::parse(&editor.segments.segment_rows[1].segment_time.text(), lang).unwrap(),
+            TimeSpan::from_seconds(18.0)
+        );
+        segment.with_field_mut(|field| {
+            assert_eq!(
+                TimeSpan::parse(field.input.text(), lang).unwrap(),
+                TimeSpan::from_seconds(12.0)
+            );
+            assert_eq!(
+                field.input.selected_text().as_deref(),
+                Some(field.input.text())
+            );
+        });
+
+        // The portable editor delivers committed typing to this selection.
+        // AppKit edits its native text view using the selection checked above.
+        #[cfg(not(target_os = "macos"))]
+        {
+            use livesplit_gui::input::Ime;
+            editor.handle_event(Event::Ime(Ime::Commit("9".into())));
+            assert_eq!(segment.text(), "9");
+            assert_eq!(
+                editor.run().segment(0).personal_best_split_time().real_time,
+                Some(TimeSpan::from_seconds(12.0))
+            );
+        }
+    }
+}
 
 #[test]
 fn equivalent_segment_times_leave_saved_splits_clean() {

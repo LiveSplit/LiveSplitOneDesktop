@@ -361,6 +361,48 @@ fn retained_mount_reuses_editing_state_without_keeping_the_view_alive() {
     );
 }
 
+#[test]
+fn refreshing_a_retained_value_preserves_only_the_focused_selection() {
+    let queue = PopupCommandQueue::new();
+    let model = TextInputHandle::new(Chrome, "abcd".into(), false);
+    let mut view = TextInput::retained(model.clone(), &queue.producer());
+    assert!(Widget::<()>::focus_first(&mut view));
+
+    // Keep the direction of a selection made from the end. Partial ranges
+    // and insertion points remain valid when the new text uses more bytes.
+    model.with_field_mut(|field| field.input.set_selection(4, 0));
+    model.refresh_retained_text("abcdef");
+    model.with_field_mut(|field| {
+        assert_eq!(field.input.anchor(), 6);
+        assert_eq!(field.input.selected_text().as_deref(), Some("abcdef"));
+        field.input.set_selection(4, 1);
+    });
+    model.refresh_retained_text("é中!");
+    model.with_field_mut(|field| {
+        assert_eq!(field.input.anchor(), "é".len());
+        assert_eq!(field.input.selected_text().as_deref(), Some("é"));
+        field.input.set_caret("é".len(), false);
+    });
+    model.refresh_retained_text("abcdef");
+    model.with_field_mut(|field| {
+        assert_eq!(field.input.anchor(), 2);
+        assert!(!field.input.has_selection());
+    });
+
+    assert!(Widget::<()>::clear_focus(&mut view));
+    for value in ["", "unfocused"] {
+        model.refresh_retained_text(value);
+    }
+    model.with_field_mut(|field| assert!(!field.input.has_selection()));
+    drop(view);
+    model.with_field_mut(|field| field.input.select_all());
+    model.refresh_retained_text("unmounted");
+    model.with_field_mut(|field| {
+        assert!(!field.input.has_selection());
+        assert_eq!(field.input.anchor(), field.input.text().len());
+    });
+}
+
 impl TextInputChrome for SuggestionChrome {
     fn label(&self) -> &str {
         "fixture.suggestion"

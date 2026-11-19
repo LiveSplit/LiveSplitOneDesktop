@@ -81,6 +81,21 @@ impl<T> TextInputHandle<T> {
     pub fn with_field_mut<R>(&self, apply: impl FnOnce(&mut TextInputField<T>) -> R) -> R {
         apply(&mut self.0.field.borrow_mut())
     }
+
+    /// Install a changed model value after event dispatch, discarding the old
+    /// value's undo history. A focused retained field keeps its selection:
+    /// keyboard traversal can select it just before another field's blur
+    /// recalculates its contents. An unmounted or unfocused field starts with
+    /// the caret at the end. Call outside a field or view borrow.
+    pub fn refresh_retained_text(&self, text: &str) {
+        let focused = self
+            .0
+            .view
+            .borrow()
+            .upgrade()
+            .is_some_and(|view| view.borrow().controller.focused_field().is_some());
+        self.with_field_mut(|field| field.input.refresh_text(text, focused));
+    }
 }
 
 pub struct TextInput<T> {
