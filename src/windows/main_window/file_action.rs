@@ -25,10 +25,6 @@ impl FileAction {
     pub fn changed(&self) -> bool {
         !matches!(self, Self::Unchanged)
     }
-
-    pub fn saved(saved: Option<Saved>) -> Self {
-        saved.map_or(Self::Unchanged, Self::Saved)
-    }
 }
 
 impl From<bool> for FileAction {

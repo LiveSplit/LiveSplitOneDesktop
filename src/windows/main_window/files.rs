@@ -28,6 +28,13 @@ pub enum MainWindowFile {
     SaveLayout,
 }
 
+/// Only choosing a destination changes the run's linked layout. Overwriting
+/// the current layout must preserve the run's existing link.
+enum LayoutSave {
+    Current,
+    SaveAs,
+}
+
 /// How far a file operation got without asking the user for a path.
 pub enum FileStep {
     Finished(FileActionResult),
@@ -64,6 +71,7 @@ impl MainWindow {
         });
         drop(timer);
         self.load_run_auto_splitter_state();
+        self.config.read(Config::persist);
     }
 
     pub fn new_layout(&mut self) {
@@ -81,15 +89,16 @@ impl MainWindow {
         };
 
         self.install_layout(layout);
+        self.config.read(Config::persist);
     }
 
+    /// Record the size in memory. The document operation commits it together
+    /// with the selected paths after all timer and layout borrows have ended.
     fn install_layout(&mut self, mut layout: Layout) {
         let window_size = self.recommended_window_size_for_layout(&mut layout);
         self.shared_layout.replace(layout, window_size);
         self.config.update(|config| {
-            if config.set_main_window_size(window_size) {
-                config.persist();
-            }
+            config.set_main_window_size(window_size);
         });
         self.pending_programmatic_resize = Some(window_size);
     }
@@ -172,6 +181,8 @@ impl MainWindow {
                 self.install_layout(layout);
             }
         }
+
+        self.config.read(Config::persist);
         Ok(true.into())
     }
 
@@ -201,51 +212,33 @@ impl MainWindow {
     /// Save the layout where it came from, or ask where if its format cannot
     /// be written back.
     pub fn save_layout(&mut self) -> FileStep {
-        if !self.config.read(Config::can_directly_save_layout) {
+        let Some(path) = self.config.read(Config::direct_layout_save_path) else {
             return FileStep::choose(self, MainWindowFile::SaveLayout);
-        }
-
-        let result = self.config.update(|config| {
-            config.save_layout(
-                self.shared_layout.settings(),
-                self.shared_layout.window_size(),
-            )
-        });
-
-        FileStep::Finished(match result {
-            Ok(saved) => {
-                self.shared_layout.mark_as_saved();
-                Ok(FileAction::saved(saved))
-            }
-            Err(error) => Err(FileActionError::new(
-                self.resolve(Label::SaveLayoutFailedTitle),
-                error,
-            )),
-        })
+        };
+        FileStep::Finished(self.write_layout(path, LayoutSave::Current))
     }
 
     pub fn save_layout_to(&mut self, path: PathBuf) -> FileActionResult {
-        let settings = self.shared_layout.settings();
+        self.write_layout(path, LayoutSave::SaveAs)
+    }
 
-        let result = {
-            let mut timer = self
-                .timer
+    fn write_layout(&self, path: PathBuf, mode: LayoutSave) -> FileActionResult {
+        let saved = document::Saved::write_layout(&path, &self.shared_layout.settings()).map_err(
+            |error| FileActionError::new(self.resolve(Label::SaveLayoutFailedTitle), error),
+        )?;
+
+        if let LayoutSave::SaveAs = mode {
+            // The destination now exists. Hold the timer only while updating
+            // its run link, so neither file sync can delay an incoming split.
+            self.timer
                 .write()
-                .expect("timer lock should not be poisoned");
-            self.config.update(|config| {
-                config.save_layout_as(&mut timer, settings, self.shared_layout.window_size(), path)
-            })
-        };
-
-        match result {
-            Ok(saved) => {
-                self.shared_layout.mark_as_saved();
-                Ok(FileAction::Saved(saved))
-            }
-            Err(error) => Err(FileActionError::new(
-                self.resolve(Label::SaveLayoutFailedTitle),
-                error,
-            )),
+                .expect("timer lock should not be poisoned")
+                .layout_path_changed(path.to_str());
         }
+
+        self.config
+            .update(|config| config.record_layout_save(path, self.shared_layout.window_size()));
+        self.shared_layout.mark_as_saved();
+        Ok(FileAction::Saved(saved))
     }
 }

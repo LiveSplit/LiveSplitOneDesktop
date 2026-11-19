@@ -19,7 +19,6 @@ use crate::{
 use directories::ProjectDirs;
 use livesplit_core::{
     HotkeyConfig, HotkeySystem, Lang, Layout, Run, Segment, Timer, TimingMethod, event, hotkey,
-    layout::LayoutSettings,
     run::{
         LinkedLayout,
         parser::{TimerKind, composite},
@@ -77,9 +76,15 @@ pub struct SettingsPreferences {
     pub the_run: TheRunSettings,
 }
 
+#[cfg(test)]
+type TestPreferenceWriter = Box<dyn Fn(&Config)>;
+
 #[derive(Default, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct Config {
+    #[cfg(test)]
+    #[serde(skip)]
+    test_writer: Option<TestPreferenceWriter>,
     #[serde(skip)]
     save_permission: ConfigSavePermission,
     #[serde(default)]
@@ -405,14 +410,14 @@ impl Config {
         })
     }
 
-    /// Replace the run with a localized default and clear its persisted file path.
+    /// Install a localized default and clear the current file in memory. The
+    /// caller persists document changes after releasing the timer lock.
     pub fn new_splits(&mut self, timer: &mut Timer, lang: Lang) {
         timer
             .set_run(default_run(lang))
             .expect("default run should be valid for timing");
         self.splits.can_save = false;
         self.splits.current = None;
-        self.save_config();
     }
 
     /// Replace the run, reporting an empty-run error in the supplied language.
@@ -431,7 +436,8 @@ impl Config {
         Ok(())
     }
 
-    /// Clear the saved layout path and create a default in the supplied language.
+    /// Select the default layout in memory. Its eventual window size belongs
+    /// in the same preference write as the new selection.
     pub fn new_layout(&mut self, timer: Option<&mut Timer>, lang: Lang) -> Layout {
         self.general.can_save_layout = false;
         self.general.layout = None;
@@ -440,11 +446,11 @@ impl Config {
             timer.layout_path_changed(None::<&str>);
         }
 
-        self.save_config();
         Layout::default_layout(lang)
     }
 
-    /// Activate already-validated splits after their replacement confirmations.
+    /// Activate validated splits and their linked layout together in memory.
+    /// The caller installs the returned layout and then persists both paths.
     pub fn apply_splits_file(
         &mut self,
         timer: &mut Timer,
@@ -465,7 +471,6 @@ impl Config {
         // The file may be filed under other names, from an older version or
         // because it changed elsewhere; what was just read is what it holds.
         self.splits.file_current(timer.run());
-        self.save_config();
 
         Ok(linked_layout.map(|layout| match layout {
             document::LayoutReplacement::Default => self.new_layout(None, lang),
@@ -486,7 +491,6 @@ impl Config {
         }
 
         self.general.set_layout(path, can_save);
-        self.save_config();
         layout
     }
 
@@ -515,48 +519,22 @@ impl Config {
         self.save_config();
     }
 
-    pub fn can_directly_save_layout(&self) -> bool {
-        self.general.layout.is_some() && self.general.can_save_layout
+    /// Return the native layout destination. Imported layouts and defaults
+    /// need a chosen path before their settings can be written.
+    pub fn direct_layout_save_path(&self) -> Option<PathBuf> {
+        self.general
+            .layout
+            .as_ref()
+            .filter(|_| self.general.can_save_layout)
+            .cloned()
     }
 
-    pub fn save_layout(
-        &mut self,
-        settings: LayoutSettings,
-        window_size: LogicalSize<f64>,
-    ) -> ConfigResult<Option<document::Saved>> {
-        let mut saved = None;
-        if let Some(path) = &self.general.layout {
-            let mut buffer = Vec::new();
-            settings.write_json(&mut buffer)?;
-            saved = Some(document::Saved::write(
-                document::Kind::Layout,
-                path,
-                buffer,
-            )?);
-        }
-
-        self.general.window_size = Some(WindowSize::new(window_size.width, window_size.height));
-        self.save_config();
-
-        Ok(saved)
-    }
-
-    pub fn save_layout_as(
-        &mut self,
-        timer: &mut Timer,
-        settings: LayoutSettings,
-        window_size: LogicalSize<f64>,
-        path: PathBuf,
-    ) -> ConfigResult<document::Saved> {
-        let mut buffer = Vec::new();
-        settings.write_json(&mut buffer)?;
-        let saved = document::Saved::write(document::Kind::Layout, &path, buffer)?;
-        timer.layout_path_changed(path.to_str());
-
+    /// File the layout only after its replacement succeeded. The saved size
+    /// belongs to the same preferences snapshot as the destination.
+    pub fn record_layout_save(&mut self, path: PathBuf, window_size: LogicalSize<f64>) {
         self.general.set_layout(path, true);
-        self.general.window_size = Some(WindowSize::new(window_size.width, window_size.height));
-        self.save_config();
-        Ok(saved)
+        self.set_main_window_size(window_size);
+        self.persist();
     }
 
     pub fn set_comparison(&mut self, comparison: String) -> bool {
@@ -718,7 +696,20 @@ impl Config {
         }
     }
 
+    /// Substitute an instance-local writer to observe the complete preferences
+    /// at the persistence boundary without touching the user's configuration.
+    #[cfg(test)]
+    pub fn set_test_writer(&mut self, write: impl Fn(&Self) + 'static) {
+        self.test_writer = Some(Box::new(write));
+    }
+
     fn save_config(&self) {
+        #[cfg(test)]
+        if let Some(write) = &self.test_writer {
+            write(self);
+            return;
+        }
+
         let path = config_path();
 
         if let Err(error) = self.write_config(&path) {
@@ -858,7 +849,11 @@ mod tests {
         shared_layout::SharedLayout,
     };
 
-    use livesplit_core::{SharedTimer, layout, run::saver::livesplit};
+    use livesplit_core::{
+        SharedTimer,
+        layout::{self, LayoutSettings},
+        run::saver::livesplit,
+    };
     use std::{assert_matches, slice};
 
     impl Config {
@@ -1163,7 +1158,7 @@ hotkeys:
                 let layout = config.parse_layout_or_default(&timer, lang);
                 assert!(!layout.components.is_empty());
                 assert!(config.direct_splits_save_path().is_none());
-                assert!(!config.can_directly_save_layout());
+                assert!(config.direct_layout_save_path().is_none());
                 timer.start().unwrap();
 
                 // The same final boundary serves automatic persistence and an
@@ -1324,7 +1319,7 @@ hotkeys:
                     let recovered = config.parse_layout_or_default(&timer, lang);
                     let expected = layout_bytes(&Layout::default_layout(lang).settings());
                     assert_eq!(layout_bytes(&recovered.settings()), expected);
-                    assert!(!config.can_directly_save_layout());
+                    assert!(config.direct_layout_save_path().is_none());
                     assert_eq!(config.general.layout, (!linked).then(|| path.clone()));
 
                     // Exercise the same editor session/cancel storage as the UI,
@@ -1371,7 +1366,7 @@ hotkeys:
             // results must leave both its current path and the run's link alone.
             assert!(config.open_layout(Some(&mut timer), &path).is_err());
             assert_eq!(serde_saphyr::to_string(&config).unwrap(), before);
-            assert!(config.can_directly_save_layout());
+            assert!(config.direct_layout_save_path().is_some());
             assert_matches!(
                 timer.run().linked_layout(),
                 Some(LinkedLayout::Path(path)) if Path::new(path) == previous
@@ -1402,7 +1397,7 @@ hotkeys:
                 let timer = Timer::new(run).unwrap();
                 let loaded = config.parse_layout_or_default(&timer, lang);
                 assert_eq!(layout_bytes(&loaded.settings()), contents);
-                assert!(config.can_directly_save_layout());
+                assert!(config.direct_layout_save_path().is_some());
                 assert_eq!(config.general.layout.as_ref(), Some(&configured_path));
                 assert_eq!(fs::read(&configured_path).unwrap(), contents);
             }
@@ -1633,14 +1628,8 @@ hotkeys:
         assert_eq!(config.current_layout(), None);
 
         let settings = Layout::default_layout(Lang::English).settings();
-        config
-            .save_layout_as(
-                &mut timer,
-                settings,
-                default_main_window_size(),
-                saved.clone(),
-            )
-            .unwrap();
+        document::Saved::write_layout(&saved, &settings).unwrap();
+        config.record_layout_save(saved.clone(), default_main_window_size());
         assert_eq!(known_layouts(&config), [opened.clone(), saved.clone()]);
 
         // At startup, the layout the timer loads is known too, whether the

@@ -10,7 +10,7 @@ use crate::{
         test_support::{self, dirty_splits, question, respond},
     },
     config::{Config, default_run},
-    document::Kind,
+    document::{Kind, Prepared},
     localization::{Label, SUPPORTED_LANGUAGES, resolve},
     window_commands::{AuxiliaryWindow, MainWindowCommand, MessageDialogKind},
     windows::{MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY},
@@ -20,7 +20,12 @@ use livesplit_core::{
     run::{LinkedLayout, saver::livesplit},
 };
 use livesplit_gui::{Application, FontContext, graphics::text::FontMgr};
-use std::{fs, path::Path};
+use std::{
+    cell::{Cell, RefCell},
+    fs,
+    path::Path,
+    rc::Rc,
+};
 
 #[track_caller]
 pub fn application(lang: Lang) -> LiveSplitOne {
@@ -62,6 +67,161 @@ pub fn game(app: &LiveSplitOne) -> String {
         .current_run()
         .game_name()
         .to_owned()
+}
+
+#[test]
+fn document_changes_persist_the_final_paths_and_geometry_with_the_timer_unlocked() {
+    let dir = tempfile::tempdir().unwrap();
+    let splits = dir.path().join("run.lss");
+    let layout = dir.path().join("layout.ls1l");
+    let lang = Lang::English;
+    write_layout(&layout);
+    write_linked_run(
+        &splits,
+        "fixture.game",
+        Some(LinkedLayout::Path(layout.to_str().unwrap().into())),
+    );
+    let mut app = application(lang);
+    let window = app.main_window.as_mut().unwrap();
+    let timer = window.shared_timer();
+    let writes = Rc::new(RefCell::new(Vec::new()));
+
+    app.config.update(|config| {
+        config.set_test_writer({
+            let writes = writes.clone();
+            move |config| {
+                let _timer = timer
+                    .try_write()
+                    .expect("preference I/O must leave timer commands runnable");
+                writes.borrow_mut().push((
+                    config.current_splits_path(),
+                    config.current_layout_path(),
+                    config.main_window_size(),
+                ));
+            }
+        })
+    });
+
+    let file = Prepared::read(splits.clone(), lang).unwrap();
+    assert!(window.apply_document(file).is_ok());
+    assert_eq!(
+        writes.take(),
+        [(
+            Some(splits.clone()),
+            Some(layout.clone()),
+            app.shared_layout.window_size()
+        )]
+    );
+
+    window.new_layout();
+    assert_eq!(
+        writes.take(),
+        [(Some(splits.clone()), None, app.shared_layout.window_size())]
+    );
+    let file = Prepared::read(layout.clone(), lang).unwrap();
+    assert!(window.apply_document(file).is_ok());
+    assert_eq!(
+        writes.take(),
+        [(
+            Some(splits),
+            Some(layout.clone()),
+            app.shared_layout.window_size()
+        )]
+    );
+
+    window.new_splits();
+    assert_eq!(
+        writes.take(),
+        [(None, Some(layout), app.shared_layout.window_size())]
+    );
+}
+
+#[test]
+fn saving_a_layout_publishes_its_link_only_after_the_file_is_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("saved.ls1l");
+    let lang = Lang::English;
+    let mut app = application(lang);
+    modify_layout(&app);
+    let components = app.shared_layout.settings().components.len();
+    let window = app.main_window.as_mut().unwrap();
+    let timer = window.shared_timer();
+    let mut run = default_run(lang);
+    run.set_linked_layout(Some(LinkedLayout::Default));
+    timer.write().unwrap().set_run(run).unwrap();
+    timer.write().unwrap().start().unwrap();
+    let writes = Rc::new(Cell::new(0));
+    app.config.update(|config| {
+        config.set_test_writer({
+            let writes = writes.clone();
+            let path = path.clone();
+            let timer = timer.clone();
+            move |config| {
+                assert_eq!(config.current_layout_path().as_ref(), Some(&path));
+                let mut live = timer
+                    .try_write()
+                    .expect("a slow preference write must not delay the split");
+                assert_eq!(
+                    live.run().linked_layout(),
+                    Some(&LinkedLayout::Path(path.to_str().unwrap().into()))
+                );
+                live.split().unwrap();
+                writes.set(writes.get() + 1);
+            }
+        })
+    });
+
+    // A directory is an unwritable document destination on every backend.
+    assert!(window.save_layout_to(dir.path().into()).is_err());
+    assert_eq!(writes.get(), 0);
+    assert_eq!(
+        timer.read().unwrap().run().linked_layout(),
+        Some(&LinkedLayout::Default)
+    );
+    assert!(app.shared_layout.is_modified());
+    assert_eq!(app.config.read(Config::current_layout_path), None);
+
+    assert!(window.save_layout_to(path.clone()).is_ok());
+    assert_eq!(writes.get(), 1);
+    assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Ended);
+    assert!(!app.shared_layout.is_modified());
+    let Prepared::Layout(file) = Prepared::read(path, lang).unwrap() else {
+        panic!("expected a saved layout")
+    };
+    assert_eq!(file.into_parts().0.settings().components.len(), components);
+}
+
+#[test]
+fn overwriting_the_current_layout_preserves_the_runs_independent_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("current.ls1l");
+    let lang = Lang::English;
+    write_layout(&path);
+    let mut app = application(lang);
+    app.open_document(Kind::Layout, path.clone());
+
+    // A run can refer to a missing file while the current layout is usable.
+    // Save overwrites the displayed layout without rewriting that run's link.
+    let linked = LinkedLayout::Path(dir.path().join("missing.ls1l").to_str().unwrap().into());
+    let mut run = default_run(lang);
+    run.set_linked_layout(Some(linked.clone()));
+    let timer = app.main_window.as_ref().unwrap().shared_timer();
+    timer.write().unwrap().set_run(run).unwrap();
+    timer.write().unwrap().mark_as_unmodified();
+
+    modify_layout(&app);
+    assert!(
+        app.main_window
+            .as_mut()
+            .unwrap()
+            .save_layout()
+            .saved()
+            .is_some()
+    );
+    assert_eq!(timer.read().unwrap().run().linked_layout(), Some(&linked));
+    assert!(!timer.read().unwrap().run().has_been_modified());
+    assert!(!app.shared_layout.is_modified());
+    assert_eq!(app.config.read(Config::current_layout_path), Some(path));
 }
 
 #[test]
@@ -172,7 +332,7 @@ fn file_snapshots_survive_confirmations_and_batches_advance_in_order() {
     app.on_lifecycle_work();
     assert_eq!(app.shared_layout.settings().components.len(), 1);
     assert_eq!(app.config.read(Config::current_layout_path), Some(layout));
-    assert!(app.config.read(Config::can_directly_save_layout));
+    assert!(app.config.read(Config::direct_layout_save_path).is_some());
     assert!(app.dialogs.is_empty() && app.pending_documents.is_empty());
 }
 

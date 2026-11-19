@@ -312,6 +312,14 @@ pub struct Saved {
 }
 
 impl Saved {
+    /// Serialize the displayed layout in the native format. Retain the bytes
+    /// used for replacement so a pending open can adopt this exact revision.
+    pub fn write_layout(path: &Path, settings: &LayoutSettings) -> Result<Self> {
+        let mut bytes = Vec::new();
+        settings.write_json(&mut bytes)?;
+        Self::write(Kind::Layout, path, bytes)
+    }
+
     pub fn write(kind: Kind, path: &Path, bytes: Vec<u8>) -> Result<Self> {
         let replacement =
             file_replacement::write(path, Contents::Document, |file| file.write_all(&bytes))?;
