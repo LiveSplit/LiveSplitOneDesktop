@@ -384,7 +384,6 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DeltaOrSplitTime => "差值或累计时间",
         Label::SegmentDelta => "分段差值",
         Label::SegmentDeltaOrSegmentTime => "分段差值或分段时间",
-        Label::FillColor => "填充颜色",
         Label::DeltaPlain => "纯色差值",
         Label::DeltaVertical => "垂直差值",
         Label::DeltaHorizontal => "水平差值",

@@ -90,10 +90,10 @@ fn fill_palette_rotates_swaps_and_retains_stops_and_image_adjustments() {
         assert_eq!(initial.focus, doc.0);
         let bounds = doc.1.bounds().unwrap();
         assert_eq!(
-            find(&initial, Role::Button, tr(Label::GradientFill, lang))
+            find(&initial, Role::Tab, tr(Label::GradientFill, lang))
                 .1
-                .toggled(),
-            Some(true.into())
+                .is_selected(),
+            Some(true)
         );
         let mut right = bounds.x0;
         for label in [
@@ -102,7 +102,7 @@ fn fill_palette_rotates_swaps_and_retains_stops_and_image_adjustments() {
             Label::GradientFill,
             Label::Image,
         ] {
-            let tile = find(&initial, Role::Button, tr(label, lang))
+            let tile = find(&initial, Role::Tab, tr(label, lang))
                 .1
                 .bounds()
                 .unwrap();
@@ -113,7 +113,18 @@ fn fill_palette_rotates_swaps_and_retains_stops_and_image_adjustments() {
             right = tile.x1;
         }
         let click = |panel: &mut PopupPanel<Command>, label| {
-            activate(panel, &fonts, Role::Button, tr(label, lang), None).result
+            activate(
+                panel,
+                &fonts,
+                if matches!(label, Label::Direction | Label::SwapColors) {
+                    Role::Button
+                } else {
+                    Role::Tab
+                },
+                tr(label, lang),
+                None,
+            )
+            .result
         };
         let edited = Some(PopupValue::Custom(EDITED));
         assert_eq!(click(&mut panel, Label::GradientFill), None);
@@ -137,8 +148,8 @@ fn fill_palette_rotates_swaps_and_retains_stops_and_image_adjustments() {
                 Some(bounds)
             );
             assert_eq!(
-                find(&tree, Role::Button, tr(label, lang)).1.toggled(),
-                Some(true.into())
+                find(&tree, Role::Tab, tr(label, lang)).1.is_selected(),
+                Some(true)
             );
             assert!(
                 tree.nodes
@@ -203,7 +214,7 @@ fn specialized_palettes_offer_only_supported_fills_and_delta_rotates_through_thr
         let tiles: Vec<_> = tree
             .nodes
             .iter()
-            .filter(|(_, n)| n.toggled().is_some())
+            .filter(|(_, n)| n.role() == Role::Tab)
             .map(|(_, n)| n.label().unwrap())
             .collect();
         let labels: Vec<_> = [Label::Transparent, Label::Plain, Label::GradientFill]
@@ -213,11 +224,11 @@ fn specialized_palettes_offer_only_supported_fills_and_delta_rotates_through_thr
             .collect();
         assert_eq!(tiles, labels);
         if let Some(mode) = extra {
-            activate(&mut panel, &fonts, Role::Button, tr(mode, lang), None);
+            activate(&mut panel, &fonts, Role::Tab, tr(mode, lang), None);
             if matches!(mode, Label::Alternating) {
                 assert_eq!(model.controls.kind(), Fill::Alternating);
                 let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
-                find(&tree, Role::Button, tr(Label::EndColor, lang));
+                find(&tree, Role::RadioButton, tr(Label::EndColor, lang));
                 assert!(
                     tree.nodes
                         .iter()
@@ -237,6 +248,129 @@ fn specialized_palettes_offer_only_supported_fills_and_delta_rotates_through_thr
                 }
             }
         }
+    }
+}
+
+#[test]
+fn color_edits_target_the_selected_stop_in_place() {
+    let fonts = FontContext::new(FontMgr::new());
+    let lang = Lang::German;
+    let first = SettingsColor::rgba(0.16, 0.3, 0.82, 1.0);
+    let last = SettingsColor::rgba(0.93, 0.46, 0.6, 0.85);
+    let model = LayoutBackgroundBinding::new(SettingsLayoutBackground::Gradient(
+        SettingsGradient::Horizontal(first, last),
+    ));
+    for appearance in [Appearance::Dark, Appearance::Light] {
+        let mut panel = fill_editor::form(
+            &FillEditor::background(&model, None),
+            appearance,
+            lang,
+            &crate::windows::EditorControls::for_tests(),
+        );
+        let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
+        assert!(tree.nodes.iter().all(|(_, n)| n.has_popup().is_none()));
+        let edit = |panel: &mut PopupPanel<Command>, role, label, value| {
+            activate(panel, &fonts, role, tr(label, lang), value)
+        };
+        assert_eq!(
+            edit(&mut panel, Role::RadioButton, Label::EndColor, None).result,
+            None
+        );
+        let update = edit(
+            &mut panel,
+            Role::TextInput,
+            Label::ColorHexCode,
+            Some(ActionData::Value("#18ab34".into())),
+        );
+        assert_eq!(update.result, Some(PopupValue::Custom(EDITED)));
+        assert_eq!(update.close, PopupClose::None);
+        assert_eq!(model.colors.primary.get().r, first.red);
+        let last_color = model.colors.secondary.get();
+        assert_eq!(
+            (last_color.r, last_color.g, last_color.b),
+            (24.0 / 255.0, 171.0 / 255.0, 52.0 / 255.0)
+        );
+        assert_eq!(last_color.a, last.alpha);
+        assert_eq!(
+            edit(
+                &mut panel,
+                Role::Slider,
+                Label::Opacity,
+                Some(ActionData::NumericValue(37.0))
+            )
+            .result,
+            Some(PopupValue::Custom(EDITED))
+        );
+        assert_eq!(model.colors.secondary.get().a, 0.37);
+        assert_eq!(
+            edit(
+                &mut panel,
+                Role::TextInput,
+                Label::ColorHexCode,
+                Some(ActionData::Value("#Z".into()))
+            )
+            .result,
+            None
+        );
+        assert_eq!(
+            edit(&mut panel, Role::RadioButton, Label::StartColor, None).result,
+            None
+        );
+        let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
+        assert_eq!(
+            find(&tree, Role::TextInput, tr(Label::ColorHexCode, lang))
+                .1
+                .value(),
+            Some("#294DD1")
+        );
+        for preset in livesplit_gui::widgets::PREDEFINED_COLORS {
+            find(
+                &tree,
+                Role::Button,
+                &livesplit_gui::widgets::format_hex(preset),
+            );
+        }
+        let switch =
+            |panel: &mut PopupPanel<Command>| edit(panel, Role::Button, Label::ColorFormat, None);
+        assert_eq!(switch(&mut panel).result, None);
+        let (rgb, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
+        assert_eq!(
+            find(&rgb, Role::TextInput, tr(Label::ColorRed, lang))
+                .1
+                .value(),
+            Some("41")
+        );
+        assert_eq!(
+            edit(&mut panel, Role::RadioButton, Label::EndColor, None).result,
+            None
+        );
+        assert_eq!(switch(&mut panel).result, None);
+        let (hsv, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
+        find(&hsv, Role::TextInput, tr(Label::ColorSaturation, lang));
+        let preset = livesplit_gui::widgets::PREDEFINED_COLORS[4];
+        assert_eq!(
+            activate(
+                &mut panel,
+                &fonts,
+                Role::Button,
+                &livesplit_gui::widgets::format_hex(preset),
+                None
+            )
+            .result,
+            Some(PopupValue::Custom(EDITED))
+        );
+        assert_eq!(model.colors.secondary.get(), preset);
+        assert_eq!(model.colors.primary.get().r, first.red);
+        let change = edit(&mut panel, Role::Button, Label::Transparent, None);
+        assert_eq!(change.result, Some(PopupValue::Custom(EDITED)));
+        assert_eq!(model.colors.secondary.get(), preset.with_alpha(0.0));
+        assert_eq!(model.colors.primary.get().r, first.red);
+        model
+            .colors
+            .secondary
+            .set(livesplit_gui::widgets::ColorValue::new(
+                last.red, last.green, last.blue, last.alpha,
+            ));
     }
 }
 

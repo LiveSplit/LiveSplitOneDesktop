@@ -6,7 +6,7 @@
 //! and pass current color explicitly when parsing or synchronizing a draft.
 
 use crate::{
-    color_model::{ColorValue, format_hex, hsv_to_rgb, parse_hex, rgb_to_hsv},
+    color_model::{PickedColor, format_hex, parse_hex},
     text_input::TextInputField,
     widgets::ColorPickerLabels,
 };
@@ -105,78 +105,80 @@ impl ColorChannel {
         }
     }
 
-    fn format(self, color: ColorValue) -> String {
+    fn format(self, draft: PickedColor) -> String {
+        let color = draft.color();
         match self {
             Self::Red => ((color.r * RGB_SCALE).round() as i32).to_string(),
             Self::Green => ((color.g * RGB_SCALE).round() as i32).to_string(),
             Self::Blue => ((color.b * RGB_SCALE).round() as i32).to_string(),
             Self::Alpha => ((color.a * PERCENT_SCALE).round() as i32).to_string(),
             Self::Hue => {
-                let (h, _, _) = rgb_to_hsv(color);
+                let (h, _, _) = draft.hsv();
                 (h.round() as i32).to_string()
             }
             Self::Saturation => {
-                let (_, s, _) = rgb_to_hsv(color);
+                let (_, s, _) = draft.hsv();
                 ((s * PERCENT_SCALE).round() as i32).to_string()
             }
             Self::Value => {
-                let (_, _, v) = rgb_to_hsv(color);
+                let (_, _, v) = draft.hsv();
                 ((v * PERCENT_SCALE).round() as i32).to_string()
             }
             Self::Hex => format_hex(color),
         }
     }
 
-    fn parse(self, color: ColorValue, text: &str) -> Option<ColorValue> {
-        match self {
-            Self::Red => Some(color.with_rgb(
+    fn parse(self, draft: PickedColor, text: &str) -> Option<PickedColor> {
+        let color = draft.color();
+        let (h, s, v) = draft.hsv();
+        let text = text.trim();
+        let text = text.strip_suffix(self.unit()).unwrap_or(text).trim_end();
+        Some(match self {
+            Self::Red => draft.with_color(color.with_rgb(
                 parse_bounded_number(text, RGB_SCALE)? / RGB_SCALE,
                 color.g,
                 color.b,
             )),
-            Self::Green => Some(color.with_rgb(
+            Self::Green => draft.with_color(color.with_rgb(
                 color.r,
                 parse_bounded_number(text, RGB_SCALE)? / RGB_SCALE,
                 color.b,
             )),
-            Self::Blue => Some(color.with_rgb(
+            Self::Blue => draft.with_color(color.with_rgb(
                 color.r,
                 color.g,
                 parse_bounded_number(text, RGB_SCALE)? / RGB_SCALE,
             )),
-            Self::Alpha => {
-                Some(color.with_alpha(parse_bounded_number(text, PERCENT_SCALE)? / PERCENT_SCALE))
-            }
-            Self::Hue => {
-                let hue = parse_bounded_number(text, HUE_DEGREES)?;
-                let (_, s, v) = rgb_to_hsv(color);
-                let (r, g, b) = hsv_to_rgb(hue, s, v);
-                Some(color.with_rgb(r, g, b))
-            }
-            Self::Saturation => {
-                let saturation = parse_bounded_number(text, PERCENT_SCALE)? / PERCENT_SCALE;
-                let (h, _, v) = rgb_to_hsv(color);
-                let (r, g, b) = hsv_to_rgb(h, saturation, v);
-                Some(color.with_rgb(r, g, b))
-            }
-            Self::Value => {
-                let value = parse_bounded_number(text, PERCENT_SCALE)? / PERCENT_SCALE;
-                let (h, s, _) = rgb_to_hsv(color);
-                let (r, g, b) = hsv_to_rgb(h, s, value);
-                Some(color.with_rgb(r, g, b))
-            }
+            Self::Alpha => draft.with_color(
+                color.with_alpha(parse_bounded_number(text, PERCENT_SCALE)? / PERCENT_SCALE),
+            ),
+            Self::Hue => draft.with_hsv(parse_bounded_number(text, HUE_DEGREES)?, s, v),
+            Self::Saturation => draft.with_hsv(
+                h,
+                parse_bounded_number(text, PERCENT_SCALE)? / PERCENT_SCALE,
+                v,
+            ),
+            Self::Value => draft.with_hsv(
+                h,
+                s,
+                parse_bounded_number(text, PERCENT_SCALE)? / PERCENT_SCALE,
+            ),
             Self::Hex => {
                 let (r, g, b) = parse_hex(text)?;
-                Some(color.with_rgb(r, g, b))
+                draft.with_color(color.with_rgb(r, g, b))
             }
-        }
+        })
     }
 }
 
 pub(crate) struct ColorInputData {
     channel: ColorChannel,
     invalid: bool,
+    // Selection and IME notifications can arrive with unchanged text. A rounded
+    // display value must never quantize the original color in that case.
+    last_text: String,
 }
+
 impl ColorInputData {
     pub(crate) fn invalid(&self) -> bool {
         self.invalid
@@ -193,17 +195,19 @@ pub(crate) struct ColorInputFields {
 }
 
 impl ColorInputFields {
-    pub(crate) fn new(mode: ColorPickerMode, color: ColorValue) -> Self {
+    pub(crate) fn new(mode: ColorPickerMode, color: PickedColor) -> Self {
         let fields = mode
             .channels()
             .iter()
             .map(|&channel| {
+                let text = channel.format(color);
                 TextInputField::new(
                     ColorInputData {
                         channel,
                         invalid: false,
+                        last_text: text.clone(),
                     },
-                    channel.format(color),
+                    text,
                     false,
                 )
             })
@@ -226,7 +230,7 @@ impl ColorInputFields {
     /// Keep a focused draft, even when invalid; only other fields follow color.
     /// Replacing text follows the field's usual selection/history rules. The slice
     /// cannot be resized by consumers, so mode, channels and validity stay aligned.
-    pub(crate) fn synchronize(&mut self, color: ColorValue, focused: Option<usize>) -> bool {
+    pub(crate) fn synchronize(&mut self, color: PickedColor, focused: Option<usize>) -> bool {
         let mut changed = false;
 
         for (index, field) in self.fields.iter_mut().enumerate() {
@@ -247,6 +251,7 @@ impl ColorInputFields {
                 changed = true;
             }
 
+            field.data.last_text = desired;
             field.data.invalid = false;
         }
 
@@ -256,19 +261,26 @@ impl ColorInputFields {
     /// Parse the controller's focused position without publishing a color.
     /// Positions must index this mode's retained fields; publication and subsequent
     /// synchronization remain separate steps so the popup keeps their ordering.
-    pub(crate) fn parsed_edit(&mut self, index: usize, color: ColorValue) -> Option<ColorValue> {
+    pub(crate) fn parsed_edit(&mut self, index: usize, color: PickedColor) -> Option<PickedColor> {
         let field = &mut self.fields[index];
-        let parsed = field.data.channel.parse(color, field.input.text());
+        let text = field.input.text();
+        if text == field.data.last_text {
+            return (!field.data.invalid).then_some(color);
+        }
+        text.clone_into(&mut field.data.last_text);
+        let parsed = field.data.channel.parse(color, text);
         field.data.invalid = parsed.is_none();
         parsed
     }
 }
 
 fn parse_bounded_number(text: &str, max: f32) -> Option<f32> {
-    let filtered = text
-        .chars()
-        .filter(|character| character.is_ascii_digit() || *character == '.')
-        .collect::<String>();
-    let value = filtered.parse::<f32>().ok()?;
+    // Accept both decimal separators used by the supported languages. Only
+    // normalize an actual comma; ordinary numeric input needs no allocation.
+    let value: f32 = if text.contains(',') {
+        text.replace(',', ".").parse().ok()?
+    } else {
+        text.parse().ok()?
+    };
     (0.0..=max).contains(&value).then_some(value)
 }

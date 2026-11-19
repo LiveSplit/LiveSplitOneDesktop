@@ -420,7 +420,6 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DeltaOrSplitTime => "差分またはスプリットタイム",
         Label::SegmentDelta => "区間差分",
         Label::SegmentDeltaOrSegmentTime => "区間差分または区間タイム",
-        Label::FillColor => "塗りつぶしの色",
         Label::DeltaPlain => "単色差分",
         Label::DeltaVertical => "縦方向差分",
         Label::DeltaHorizontal => "横方向差分",

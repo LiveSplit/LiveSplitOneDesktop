@@ -67,7 +67,7 @@ fn retained_form_preserves_focused_drafts_and_ime_and_resets_focus_when_mode_cha
     ] {
         let mut inputs = ColorPickerInputs::new(mode, ORIGINAL, Default::default());
         assert!(matches!(
-            inputs.edited_color(ORIGINAL),
+            inputs.edited_color(PickedColor::new(ORIGINAL)),
             ColorInputEdit::Unfocused
         ));
         let point = draw(&mut inputs, true)?;
@@ -93,10 +93,10 @@ fn retained_form_preserves_focused_drafts_and_ime_and_resets_focus_when_mode_cha
             .set_selection(0, "invalid".len());
         assert!(inputs.handle_ime(Ime::Preedit("あ".to_owned(), Some((0, 0)))));
         assert!(matches!(
-            inputs.edited_color(ORIGINAL),
+            inputs.edited_color(PickedColor::new(ORIGINAL)),
             ColorInputEdit::Invalid
         ));
-        inputs.synchronize(REPLACEMENT, true);
+        inputs.synchronize(PickedColor::new(REPLACEMENT), true);
         draw(&mut inputs, true)?;
         let anchor = inputs
             .ime_cursor_area()
@@ -135,11 +135,12 @@ fn retained_form_preserves_focused_drafts_and_ime_and_resets_focus_when_mode_cha
         };
 
         inputs.handle_ime(Ime::Commit(valid.to_owned()));
-        let ColorInputEdit::Color(proposal) = inputs.edited_color(REPLACEMENT) else {
+        let ColorInputEdit::Color(proposal) = inputs.edited_color(PickedColor::new(REPLACEMENT))
+        else {
             panic!("a valid focused draft proposes a color");
         };
 
-        assert_eq!(proposal.a, REPLACEMENT.a);
+        assert_eq!(proposal.color().a, REPLACEMENT.a);
         assert!(!inputs.fields.fields()[0].data.invalid());
         inputs.apply_context_menu_action(TextInputContextMenuAction::SelectAll);
         inputs.blur(true);

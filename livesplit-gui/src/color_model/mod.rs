@@ -52,6 +52,62 @@ impl ColorValue {
     }
 }
 
+/// Keep the exact RGB until an RGB-affecting edit. Hue at zero saturation and
+/// saturation at black cannot be recovered from RGB; both remain editable so
+/// a user can choose a hue first and then drag out of white, gray or black.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PickedColor {
+    color: ColorValue,
+    hue: f32,
+    saturation: f32,
+    value: f32,
+}
+
+impl PickedColor {
+    pub fn new(color: ColorValue) -> Self {
+        let (hue, saturation, value) = rgb_to_hsv(color);
+        Self {
+            color,
+            hue,
+            saturation,
+            value,
+        }
+    }
+
+    pub fn color(self) -> ColorValue {
+        self.color
+    }
+
+    /// A precise RGB edit keeps the last meaningful chromatic coordinates.
+    pub fn with_color(self, color: ColorValue) -> Self {
+        if (self.color.r, self.color.g, self.color.b) == (color.r, color.g, color.b) {
+            return Self { color, ..self };
+        }
+        let mut next = Self::new(color);
+        if next.saturation == 0.0 {
+            next.hue = self.hue;
+        }
+        if next.value == 0.0 {
+            next.saturation = self.saturation;
+        }
+        next
+    }
+
+    pub(crate) fn hsv(self) -> (f32, f32, f32) {
+        (self.hue, self.saturation, self.value)
+    }
+
+    pub(crate) fn with_hsv(mut self, h: f32, s: f32, v: f32) -> Self {
+        if (h, s, v) == (self.hue, self.saturation, self.value) {
+            return self;
+        }
+        let (r, g, b) = hsv_to_rgb(h, s, v);
+        self.color = self.color.with_rgb(r, g, b);
+        (self.hue, self.saturation, self.value) = (h, s, v);
+        self
+    }
+}
+
 impl Default for ColorValue {
     fn default() -> Self {
         Self::new(1.0, 1.0, 1.0, 1.0)

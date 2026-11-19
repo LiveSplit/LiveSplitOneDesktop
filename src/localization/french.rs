@@ -426,7 +426,6 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DeltaOrSplitTime => "Delta ou temps du split",
         Label::SegmentDelta => "Delta du segment",
         Label::SegmentDeltaOrSegmentTime => "Delta du segment ou temps du segment",
-        Label::FillColor => "Couleur de remplissage",
         Label::DeltaPlain => "Delta uni",
         Label::DeltaVertical => "Delta vertical",
         Label::DeltaHorizontal => "Delta horizontal",

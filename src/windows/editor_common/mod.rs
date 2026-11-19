@@ -39,12 +39,12 @@ pub fn compact_remove_button<Message: ButtonData + Clone + 'static>(
     let captured = appearance.get();
     let paint = appearance.clone();
     ActionButton::new(
-        Button::with_style(action, compact_remove_style(captured, size)).activate_on_press(),
+        Button::with_style(action, compact_action_style(captured, size)).activate_on_press(),
         ButtonData::label,
         captured.tooltip_style(),
         popups,
     )
-    .with_style_reader(move || compact_remove_style(paint.get(), size))
+    .with_style_reader(move || compact_action_style(paint.get(), size))
     .with_icon(&TRASH_ICON, move |state, _| {
         let appearance = appearance.get();
         compact_action_icon_style(
@@ -84,7 +84,7 @@ pub fn compact_action_link_style(appearance: Appearance) -> LinkStyle {
     style
 }
 
-fn compact_remove_style(appearance: Appearance, size: f32) -> ButtonStyle {
+pub fn compact_action_style(appearance: Appearance, size: f32) -> ButtonStyle {
     let base = appearance.icon_button_style();
     ButtonStyle {
         padding_x: 0.0,

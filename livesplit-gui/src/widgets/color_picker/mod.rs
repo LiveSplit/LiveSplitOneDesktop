@@ -19,7 +19,9 @@ use crate::{
     widgets::{Event, Measure, Update, Widget},
 };
 pub use crate::{
-    color_model::{ColorValue, PREDEFINED_COLORS, format_hex, hsv_to_rgb, parse_hex, rgb_to_hsv},
+    color_model::{
+        ColorValue, PREDEFINED_COLORS, PickedColor, format_hex, hsv_to_rgb, parse_hex, rgb_to_hsv,
+    },
     style_model::{ColorPickerColors, ColorPickerStyle},
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
@@ -88,6 +90,8 @@ pub struct ColorPickerLabels {
     pub hex: String,
     /// The button switching between RGB, HSV and hex fields.
     pub format: String,
+    /// Clear opacity while keeping the current hue and RGB.
+    pub transparent: String,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -104,6 +108,7 @@ impl ColorPickerLabels {
             opacity: "fixture.opacity".to_owned(),
             hex: "fixture.hex".to_owned(),
             format: "fixture.format".to_owned(),
+            transparent: "fixture.transparent".to_owned(),
         }
     }
 }

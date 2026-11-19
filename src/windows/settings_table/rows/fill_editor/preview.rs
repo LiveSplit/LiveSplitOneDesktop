@@ -1,14 +1,11 @@
-//! Fill samples for the setting button, palette and editing surface. A palette
-//! tile illustrates its mode even when both retained colors happen to be equal;
-//! the larger sample and row always read the actual settings.
+//! Actual layout fills for the settings row and the ramp. Both use the same
+//! authored axes, alternating rows and opacity. Input belongs to their caller.
 
 use crate::windows::settings_table::{
-    Appearance, AppearanceHandle, ColorValue, Label, Lang, SettingsColor, TextBlock,
-    TextBlockStyle,
+    Appearance, AppearanceHandle, SettingsColor,
     background::color_value_from_settings_color,
-    gradient::{Axis, Fill, GradientControls, Mode},
+    gradient::{Axis, Fill},
     rows::fill_editor::FillEditor,
-    tr,
 };
 use livesplit_gui::{
     FontContext, GuiResult,
@@ -18,9 +15,12 @@ use livesplit_gui::{
     widgets::{ColorPickerStyle, Event, Icon, IconStyle, Measure, Update, Widget},
 };
 
+// Four equal rows show two repetitions, even in the compact settings cell.
+// The ramp uses the same divisions to place its markers and pick a stripe.
+pub const ALTERNATING_ROWS: usize = 4;
+
 pub struct Sample {
     editor: FillEditor,
-    tile: Option<Mode>,
     appearance: Appearance,
     live: Option<AppearanceHandle>,
     checker: ColorPickerStyle,
@@ -30,21 +30,14 @@ pub struct Sample {
 }
 
 impl Sample {
-    pub fn new(
-        editor: &FillEditor,
-        appearance: Appearance,
-        height: f32,
-        tile: Option<Mode>,
-    ) -> Self {
-        let image_glyph = (editor.image.is_some() && matches!(tile, None | Some(Mode::Image)))
-            .then(|| {
-                Icon::from_definition(&FOLDER_OPEN_ICON)
-                    .expect("the bundled folder icon has valid geometry")
-                    .with_style(folder_style(appearance))
-            });
+    pub fn new(editor: &FillEditor, appearance: Appearance, height: f32) -> Self {
+        let image_glyph = editor.image.is_some().then(|| {
+            Icon::from_definition(&FOLDER_OPEN_ICON)
+                .expect("the bundled folder icon has valid geometry")
+                .with_style(folder_style(appearance))
+        });
         Self {
             editor: editor.clone(),
-            tile,
             appearance,
             live: None,
             checker: appearance.color_picker_style(),
@@ -52,6 +45,12 @@ impl Sample {
             bounds: Rect::new_empty(),
             image_glyph,
         }
+    }
+
+    /// A ramp reserves a gutter on the current axis for its fixed stop tabs.
+    /// Only non-image fills use this path, so there is no child icon to lay out.
+    pub fn fill_bounds(&mut self, bounds: Rect) {
+        self.bounds = bounds;
     }
 
     pub fn with_appearance(mut self, live: &AppearanceHandle) -> Self {
@@ -95,19 +94,12 @@ impl<M> Widget<M> for Sample {
             }
         }
         let (mut kind, mut a, mut b) = self.editor.colors.key();
-        if let Some(mode) = self.tile {
-            kind = mode.initial();
-            // Use contrasting theme colors so a gradient tile always shows a ramp.
-            a = as_value(self.appearance.link_text_color());
-            b = as_value(self.appearance.panel_background_color());
-        }
         let radius = self.checker.button_border_radius;
         let count = canvas.save();
         canvas.clip_rrect(RRect::new_rect_xy(rect, radius, radius), true);
         let mut drawn = Ok(());
         if kind == Fill::Image {
             if let Some(image) = &self.editor.image
-                && self.tile.is_none()
                 && image.available()
             {
                 image.draw(canvas, rect, &self.checker);
@@ -150,10 +142,9 @@ impl<M> Widget<M> for Sample {
                     );
                 }
                 Fill::Alternating => {
-                    // Four equal rows make the alternating pattern visible even in the small tile.
-                    const ROWS: usize = 4;
-                    for i in 0..ROWS {
-                        let y = |row| rect.top + rect.height() * row as f32 / ROWS as f32;
+                    for i in 0..ALTERNATING_ROWS {
+                        let y =
+                            |row| rect.top + rect.height() * row as f32 / ALTERNATING_ROWS as f32;
                         solid(
                             canvas,
                             Rect::new(rect.left, y(i), rect.right, y(i + 1)),
@@ -166,19 +157,12 @@ impl<M> Widget<M> for Sample {
         }
         canvas.restore_to_count(count);
         drawn?;
-        let selected = self
-            .tile
-            .is_some_and(|mode| mode == Mode::from_fill(self.editor.colors.kind()));
         draw_control_outline(
             canvas,
             rect,
             radius,
-            if selected { 3.0 } else { 1.0 },
-            if selected {
-                self.appearance.focus_border_color()
-            } else {
-                self.appearance.subtle_border_color()
-            },
+            1.0,
+            self.appearance.subtle_border_color(),
         );
         Ok(())
     }
@@ -192,66 +176,10 @@ fn folder_style(appearance: Appearance) -> IconStyle {
     }
 }
 
-fn as_value(color: Color) -> ColorValue {
-    ColorValue::from_rgb8(color.r(), color.g(), color.b())
-}
-
 fn solid(canvas: &Canvas, rect: Rect, color: Color) {
     let mut paint = Paint::default();
     paint.set_color(color);
     canvas.draw_rect(rect, &paint);
-}
-
-/// Reserve the width of every direction so rotating an equal-color gradient
-/// still gives visible feedback without moving its neighboring swap action.
-pub struct DirectionCaption {
-    colors: GradientControls,
-    labels: [TextBlock; 3],
-}
-
-impl DirectionCaption {
-    pub fn new(colors: &GradientControls, lang: Lang, style: TextBlockStyle) -> Self {
-        Self {
-            colors: colors.clone(),
-            labels: [Label::Plain, Label::Vertical, Label::Horizontal]
-                .map(|label| TextBlock::new(tr(label, lang), style.clone())),
-        }
-    }
-}
-
-impl<M> Widget<M> for DirectionCaption {
-    fn handle_event(&mut self, _: Event<'_>) -> Update<M> {
-        Update::none()
-    }
-
-    fn measure(&mut self, fonts: &FontContext, width: f32) -> GuiResult<Measure> {
-        let mut size = Measure {
-            width: 0.0,
-            height: 0.0,
-        };
-        for label in &mut self.labels {
-            let m = Widget::<M>::measure(label, fonts, width)?;
-            size.width = size.width.max(m.width);
-            size.height = size.height.max(m.height);
-        }
-        Ok(size)
-    }
-
-    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
-        for label in &mut self.labels {
-            Widget::<M>::layout(label, fonts, rect)?;
-        }
-        Ok(())
-    }
-
-    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret: bool) -> GuiResult<()> {
-        let i = match self.colors.kind() {
-            Fill::Gradient(Axis::Vertical) | Fill::Delta(Some(Axis::Vertical)) => 1,
-            Fill::Gradient(Axis::Horizontal) | Fill::Delta(Some(Axis::Horizontal)) => 2,
-            _ => 0,
-        };
-        Widget::<M>::draw(&mut self.labels[i], canvas, fonts, caret)
-    }
 }
 
 #[cfg(test)]
@@ -277,7 +205,7 @@ mod tests {
             ),
         );
         let fonts = FontContext::new(FontMgr::new());
-        let mut sample = Sample::new(&FillEditor::colors(&colors), Appearance::Dark, 80.0, None);
+        let mut sample = Sample::new(&FillEditor::colors(&colors), Appearance::Dark, 80.0);
         for kind in [
             Fill::Gradient(Axis::Horizontal),
             Fill::Gradient(Axis::Vertical),

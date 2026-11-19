@@ -291,7 +291,7 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
     }
 
     assert!(matches!(
-        picker.inputs.edited_color(original),
+        picker.inputs.edited_color(PickedColor::new(original)),
         ColorInputEdit::Invalid
     ));
 
@@ -598,7 +598,7 @@ fn accessibility_field_edits_preserve_the_draft_and_repaint_focus_changes() {
         Some(ActionData::Value("invalid".into())),
     );
     let swatch = crate::color_model::PREDEFINED_COLORS[0];
-    picker.set_color(swatch);
+    picker.draft = picker.draft.with_color(swatch);
     let update = act(&mut picker, &format_hex(swatch), Action::Click, None);
     assert!(update.redraw_popup);
     assert!(update.result.is_none());

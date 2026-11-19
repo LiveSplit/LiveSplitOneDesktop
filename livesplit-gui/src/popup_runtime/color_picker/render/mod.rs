@@ -6,7 +6,7 @@
 
 use crate::{
     FontContext, GuiResult,
-    color_model::{ColorValue, PREDEFINED_COLORS, rgb_to_hsv},
+    color_model::ColorValue,
     drawing::{
         self,
         color::{
@@ -47,27 +47,10 @@ impl ColorPickerPopup {
         caret_visible: bool,
         surface: PopupSurface,
     ) -> GuiResult<()> {
-        let (appearance, material) = (surface.appearance, surface.material);
-        // Over a native material the caller's colors, chosen for an opaque
-        // panel, misbehave: borders nearly vanish and opaque channel fields
-        // read as solid tiles. Dividers, outlines and field borders then use
-        // the material's edge color, and fields a translucent fill, like the
-        // menus' action buttons. Focus and invalid colors carry state and stay.
-        // On an opaque backdrop every color stays as given. The style holds no
-        // heap data, so this per-frame copy does not allocate.
-        let backdrop = surface.backdrop_for(self.request.style.colors.popup_fill);
-        let mut style = self.request.style.clone();
-        let adjusted = &mut style.colors;
-        adjusted.popup_border = backdrop.edge(adjusted.popup_border);
-        adjusted.input_border = backdrop.edge(adjusted.input_border);
-        adjusted.input_fill = backdrop.fill(adjusted.input_fill);
-        let style = &style;
+        let material = surface.material;
+        let style = &self.request.style;
         let colors = &style.colors;
-        let mode = self.inputs.mode();
-        let geometry = ColorPickerGeometry::new(style, self.request.logical_width as f32, mode);
-        let color = self.current_color();
-        let (h, s, v) = rgb_to_hsv(color);
-
+        let backdrop = surface.backdrop_for(colors.popup_fill);
         canvas.clear(Color::TRANSPARENT);
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
         let _panel = clip_to_popup_panel(canvas, panel_rect, style.popup_border_radius);
@@ -102,10 +85,41 @@ impl ColorPickerPopup {
             panel_rect,
             style.popup_border_radius,
             style.popup_border_width,
-            colors.popup_border,
+            backdrop.edge(colors.popup_border),
             true,
             backdrop,
         );
+
+        self.render_controls(canvas, fonts, width, height, caret_visible, surface)
+    }
+
+    /// The host paints its panel once. Both hosts then call this method for
+    /// the complete color editor, including native text bodies and presets.
+    pub(crate) fn render_controls(
+        &mut self,
+        canvas: &Canvas,
+        fonts: &FontContext,
+        width: f32,
+        height: f32,
+        caret_visible: bool,
+        surface: PopupSurface,
+    ) -> GuiResult<()> {
+        let appearance = surface.appearance;
+        let backdrop = surface.backdrop_for(self.request.style.colors.popup_fill);
+        let mut style = self.request.style.clone();
+        let adjusted = &mut style.colors;
+        // On glass, the fields and dividers use the same material treatment
+        // as menu actions. Keep focus and invalid colors legible on both hosts.
+        adjusted.popup_border = backdrop.edge(adjusted.popup_border);
+        adjusted.input_border = backdrop.edge(adjusted.input_border);
+        adjusted.input_fill = backdrop.fill(adjusted.input_fill);
+        let style = &style;
+        let colors = &style.colors;
+        let mode = self.inputs.mode();
+        let geometry = ColorPickerGeometry::new(style, self.request.logical_width as f32, mode)
+            .at(self.origin);
+        let color = self.current_color();
+        let (h, s, v) = self.draft.hsv();
 
         draw_saturation_value(
             canvas,
@@ -115,7 +129,13 @@ impl ColorPickerPopup {
         );
 
         let divider1_y = geometry.divider1_y(width, height);
-        draw_divider(canvas, width, divider1_y, colors.popup_border);
+        draw_divider(
+            canvas,
+            self.origin.x,
+            width,
+            divider1_y,
+            colors.popup_border,
+        );
 
         draw_color_preview(canvas, geometry.preview_rect(height), color, style);
 
@@ -162,13 +182,20 @@ impl ColorPickerPopup {
         }
 
         let divider2_y = geometry.divider2_y(width, height);
-        draw_divider(canvas, width, divider2_y, colors.popup_border);
+        draw_divider(
+            canvas,
+            self.origin.x,
+            width,
+            divider2_y,
+            colors.popup_border,
+        );
 
         draw_swatches(
             canvas,
             &geometry,
             Size::new(width, height),
             self.hovered_swatch,
+            color,
         );
 
         Ok(())
@@ -252,12 +279,13 @@ fn draw_swatches(
     geometry: &ColorPickerGeometry<'_>,
     size: Size,
     hovered_swatch: Option<usize>,
+    color: ColorValue,
 ) {
     let style = geometry.style;
     let colors = &style.colors;
     let Size { width, height } = size;
 
-    for (index, swatch) in PREDEFINED_COLORS.iter().enumerate() {
+    for (index, preset) in geometry.palette.iter().enumerate() {
         let rect = geometry.swatch_rect(index, width, height);
 
         draw_checkerboard_oval(
@@ -270,7 +298,7 @@ fn draw_swatches(
 
         let mut swatch_fill = Paint::default();
         swatch_fill.set_anti_alias(true);
-        swatch_fill.set_color(swatch.to_color());
+        swatch_fill.set_color(preset.apply(color).to_color());
         canvas.draw_oval(rect, &swatch_fill);
         let mut swatch_border = Paint::default();
         swatch_border.set_anti_alias(true);

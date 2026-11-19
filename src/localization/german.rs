@@ -425,7 +425,6 @@ pub fn resolve(label: Label) -> &'static str {
         Label::Contextual => "Kontextabhängig",
         Label::OnEndingSegment => "Beim Ende des Segments",
         Label::FontFamilyPlaceholder => "Schriftfamilie",
-        Label::FillColor => "Füllfarbe",
         Label::ChooseImage => "Bild auswählen…",
         Label::ChangeImage => "Bild ändern…",
         Label::FailedToOpenImageTitle => "Bild konnte nicht geöffnet werden",

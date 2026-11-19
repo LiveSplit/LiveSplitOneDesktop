@@ -176,9 +176,9 @@ pub(crate) fn draw_popup_border(
     );
 }
 
-pub(crate) fn draw_divider(canvas: &Canvas, width: f32, y: f32, color: Color) {
+pub(crate) fn draw_divider(canvas: &Canvas, left: f32, width: f32, y: f32, color: Color) {
     let mut paint = Paint::default();
     paint.set_anti_alias(true);
     paint.set_color(color);
-    canvas.draw_rect(Rect::from_xywh(0.0, y, width, 1.0), &paint);
+    canvas.draw_rect(Rect::from_xywh(left, y, width, 1.0), &paint);
 }

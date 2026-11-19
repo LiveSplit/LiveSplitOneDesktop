@@ -5,9 +5,7 @@
 //! channel fields text inputs named by the caller's labels rather than their
 //! painted abbreviations, and the swatches buttons named by their hex codes,
 //! a technical notation that needs no translation. The saturation and
-//! brightness area is left out: it sets the two values the saturation and
-//! brightness fields of the HSV format set by name, which a screen reader
-//! can use instead of a position on an area. The preview is decorative.
+//! brightness axes each expose a numeric value in every input format.
 //!
 //! The focused field is the focus, as it is what typing edits. Actions
 //! publish colors as the matching pointer and keyboard input do.
@@ -16,11 +14,16 @@ use crate::{
     AccessibilityBuilder, PopupValue,
     accessibility::rect_to_accesskit,
     accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Role},
-    color_model::{ColorValue, PREDEFINED_COLORS, format_hex, hsv_to_rgb, rgb_to_hsv},
+    color_model::{ColorValue, PickedColor, format_hex},
     graphics::Rect,
     popup_runtime::{
         PopupClose, PopupUpdate,
-        color_picker::{ColorPickerPopup, input_model::ColorPickerMode},
+        color_picker::{
+            ColorPickerPopup,
+            input_model::ColorPickerMode,
+            navigation::{Channel, Target},
+            palette::{Palette, Preset},
+        },
     },
 };
 
@@ -31,41 +34,75 @@ const FORMAT: usize = 2;
 const INPUTS: usize = 3;
 const SWATCHES: usize = 4;
 
-/// How far one increment moves the hue slider, in degrees, and the opacity
-/// slider, in percent: the fields' own whole units.
-const HUE_STEP: f64 = 1.0;
-const OPACITY_STEP: f64 = 1.0;
-const HUE_MAX: f64 = 360.0;
-const PERCENT_MAX: f64 = 100.0;
+const SATURATION: usize = 5;
+const BRIGHTNESS: usize = 6;
+
+impl Target {
+    pub(crate) fn from_path(path: &[usize], fields: usize, palette: Palette) -> Option<Self> {
+        Some(match *path {
+            [HUE] => Self::Channel(Channel::Hue),
+            [OPACITY] => Self::Channel(Channel::Opacity),
+            [SATURATION] => Self::Channel(Channel::Saturation),
+            [BRIGHTNESS] => Self::Channel(Channel::Brightness),
+            [FORMAT] => Self::Format,
+            [INPUTS, i] if i < fields => Self::Field(i),
+            [SWATCHES, i] if i < palette.count() => Self::Swatch(i),
+            _ => return None,
+        })
+    }
+}
+
+/// An embedded editor participates in its parent widget's keyboard focus
+/// chain. A standalone popup lets its text controller report field focus.
+pub(crate) enum Focus {
+    Standalone,
+    Embedded(Option<Target>),
+}
 
 impl ColorPickerPopup {
     pub(crate) fn accessibility_nodes(&self, builder: &mut AccessibilityBuilder) -> Vec<NodeId> {
+        self.accessibility_at(builder, &mut Vec::new(), Focus::Standalone)
+    }
+
+    pub(crate) fn accessibility_at(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        path: &mut Vec<usize>,
+        focus: Focus,
+    ) -> Vec<NodeId> {
+        // Inline and standalone controls publish the same relative paths. Only
+        // the ancestry differs, preserving stable IDs beside the fill controls.
+        let geometry = self.geometry();
+        let mut push =
+            |builder: &mut AccessibilityBuilder, suffix: &[usize], mut node: Node, children| {
+                let target = Target::from_path(suffix, self.inputs.count(), geometry.palette);
+                if matches!(focus, Focus::Embedded(_)) && target.is_some() {
+                    node.add_action(Action::Focus);
+                }
+                let depth = path.len();
+                path.extend_from_slice(suffix);
+                let id = builder.push_node(path, node, children);
+                path.truncate(depth);
+                if let Focus::Embedded(Some(focused)) = focus
+                    && target == Some(focused)
+                {
+                    builder.set_focus(id);
+                }
+                id
+            };
         let width = self.request.logical_width as f32;
         let height = self.popup_height() as f32;
-        let geometry = self.geometry();
         let labels = &self.request.labels;
-        let color = self.current_color();
-        let (hue, _, _) = rgb_to_hsv(color);
         let mut nodes = Vec::new();
 
-        for (path, label, rect, value, max, step) in [
-            (
-                HUE,
-                &labels.hue,
-                geometry.hue_rect(width, height),
-                f64::from(hue),
-                HUE_MAX,
-                HUE_STEP,
-            ),
-            (
-                OPACITY,
-                &labels.opacity,
-                geometry.alpha_rect(width, height),
-                f64::from(color.a) * PERCENT_MAX,
-                PERCENT_MAX,
-                OPACITY_STEP,
-            ),
+        for (path, label, channel) in [
+            (HUE, &labels.hue, Channel::Hue),
+            (OPACITY, &labels.opacity, Channel::Opacity),
+            (SATURATION, &labels.saturation, Channel::Saturation),
+            (BRIGHTNESS, &labels.brightness, Channel::Brightness),
         ] {
+            let rect = Target::Channel(channel).rect(self);
+            let value = f64::from(channel.read(self.draft));
             let mut node = Node::new(Role::Slider);
             node.set_label(label.as_str());
             node.set_bounds(rect_to_accesskit(rect));
@@ -76,12 +113,12 @@ impl ColorPickerPopup {
                 unit = if path == HUE { "°" } else { "%" }
             ));
             node.set_min_numeric_value(0.0);
-            node.set_max_numeric_value(max);
-            node.set_numeric_value_step(step);
+            node.set_max_numeric_value(f64::from(channel.max()));
+            node.set_numeric_value_step(1.0);
             node.add_action(Action::Increment);
             node.add_action(Action::Decrement);
             node.add_action(Action::SetValue);
-            nodes.push(builder.push_node(&[path], node, Vec::new()));
+            nodes.push(push(builder, &[path], node, Vec::new()));
         }
 
         let mut format = Node::new(Role::Button);
@@ -93,7 +130,7 @@ impl ColorPickerPopup {
         });
         format.set_bounds(rect_to_accesskit(geometry.mode_button_rect(width, height)));
         format.add_action(Action::Click);
-        nodes.push(builder.push_node(&[FORMAT], format, Vec::new()));
+        nodes.push(push(builder, &[FORMAT], format, Vec::new()));
 
         let mode = self.inputs.mode();
 
@@ -108,7 +145,7 @@ impl ColorPickerPopup {
             node.set_bounds(rect_to_accesskit(geometry.input_rect(index, width, height)));
             node.add_action(Action::Focus);
             node.add_action(Action::SetValue);
-            let id = builder.push_node(&[INPUTS, index], node, Vec::new());
+            let id = push(builder, &[INPUTS, index], node, Vec::new());
 
             if self.inputs.focused() == Some(index) {
                 builder.set_focus(id);
@@ -117,20 +154,28 @@ impl ColorPickerPopup {
             nodes.push(id);
         }
 
-        for (index, swatch) in PREDEFINED_COLORS.iter().enumerate() {
+        for (index, preset) in geometry.palette.iter().enumerate() {
             let mut node = Node::new(Role::Button);
-            node.set_label(format_hex(*swatch));
+            match preset {
+                Preset::Color(color) => node.set_label(format_hex(color)),
+                Preset::Transparent => node.set_label(labels.transparent.as_str()),
+            }
             node.set_bounds(rect_to_accesskit(
                 geometry.swatch_rect(index, width, height),
             ));
             node.add_action(Action::Click);
-            nodes.push(builder.push_node(&[SWATCHES, index], node, Vec::new()));
+            nodes.push(push(builder, &[SWATCHES, index], node, Vec::new()));
         }
 
         // A group keeps the controls together under one bounds.
         let mut group = Node::new(Role::Group);
-        group.set_bounds(rect_to_accesskit(Rect::from_wh(width, height)));
-        vec![builder.push_node(&[], group, nodes)]
+        group.set_bounds(rect_to_accesskit(Rect::from_xywh(
+            self.origin.x,
+            self.origin.y,
+            width,
+            height,
+        )));
+        vec![push(builder, &[], group, nodes)]
     }
 
     pub(crate) fn handle_accessibility_request(
@@ -138,35 +183,24 @@ impl ColorPickerPopup {
         path: &[usize],
         request: &ActionRequest,
     ) -> PopupUpdate {
-        let color = self.current_color();
+        if let Some(Target::Channel(channel)) =
+            Target::from_path(path, self.inputs.count(), self.geometry().palette)
+        {
+            let current = f64::from(channel.read(self.draft)).round();
+            let next = match (request.action, &request.data) {
+                (Action::Increment, _) => current + 1.0,
+                (Action::Decrement, _) => current - 1.0,
+                (Action::SetValue, Some(ActionData::NumericValue(next))) if next.is_finite() => {
+                    *next
+                }
+                _ => return PopupUpdate::none(),
+            };
+            return self.publish_draft(channel.write(self.draft, next as f32));
+        }
 
         match (path, request.action) {
-            ([HUE | OPACITY], Action::Increment | Action::Decrement | Action::SetValue) => {
-                let control = path[0];
-                let (hue, saturation, value) = rgb_to_hsv(color);
-                let (current, step, max) = if control == HUE {
-                    (f64::from(hue), HUE_STEP, HUE_MAX)
-                } else {
-                    (f64::from(color.a) * PERCENT_MAX, OPACITY_STEP, PERCENT_MAX)
-                };
-                let next = match (request.action, &request.data) {
-                    (Action::Increment, _) => current.round() + step,
-                    (Action::Decrement, _) => current.round() - step,
-                    (_, Some(ActionData::NumericValue(next))) => *next,
-                    _ => return PopupUpdate::none(),
-                }
-                .clamp(0.0, max) as f32;
-
-                let next_color = if control == HUE {
-                    let (r, g, b) = hsv_to_rgb(next, saturation, value);
-                    color.with_rgb(r, g, b)
-                } else {
-                    color.with_alpha(next / PERCENT_MAX as f32)
-                };
-                self.publish_color(next_color)
-            }
             ([FORMAT], Action::Click) => {
-                self.inputs.next_mode(color);
+                self.inputs.next_mode(self.draft);
                 PopupUpdate::redraw_popup()
             }
             ([INPUTS, index], Action::Focus) if *index < self.inputs.count() => {
@@ -180,28 +214,25 @@ impl ColorPickerPopup {
                 self.inputs.replace_text(*index, text);
                 self.apply_text_input_state()
             }
-            ([SWATCHES, index], Action::Click) => match PREDEFINED_COLORS.get(*index) {
-                Some(&swatch) => {
-                    let focus_changed = self.clear_text_input_focus();
-                    let mut update = self.publish_color(swatch);
-                    update.redraw_popup |= focus_changed;
-                    update
-                }
-                None => PopupUpdate::none(),
-            },
+            ([SWATCHES, index], Action::Click) => self.choose_preset(*index),
             _ => PopupUpdate::none(),
         }
     }
 
     /// Make `color` the picker's, its fields following, and publish it to the
     /// owner if it changed, as pointer edits do.
-    fn publish_color(&mut self, color: ColorValue) -> PopupUpdate {
-        let changed = self.set_color(color);
+    pub(crate) fn publish_color(&mut self, color: ColorValue) -> PopupUpdate {
+        self.publish_draft(self.draft.with_color(color))
+    }
+
+    pub(crate) fn publish_draft(&mut self, draft: PickedColor) -> PopupUpdate {
+        let previous = std::mem::replace(&mut self.draft, draft);
+        let changed = previous.color() != draft.color();
         // The fields follow the color; the popup redraws for the change anyway.
         let drafts_changed = self.sync_inputs_from_color(false);
 
         if !changed {
-            return PopupUpdate::from(drafts_changed);
+            return PopupUpdate::from(drafts_changed || previous != draft);
         }
 
         PopupUpdate {

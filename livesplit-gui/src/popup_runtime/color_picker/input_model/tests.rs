@@ -3,12 +3,13 @@
 //! Fields contain editing models only. No controller, clipboard, native window,
 //! font manager or global preference is constructed by these fixtures.
 
-use crate::popup_runtime::color_picker::input_model::*;
+use crate::{color_model::ColorValue, popup_runtime::color_picker::input_model::*};
 
 const ORIGINAL: ColorValue = ColorValue::new(0.25, 0.5, 0.75, 0.4);
 // Single-precision conversion tolerance, well below a displayed byte-channel step.
 const EPSILON: f32 = 0.00001;
 
+#[track_caller]
 fn close(actual: ColorValue, expected: ColorValue) {
     for (a, b) in [
         (actual.r, expected.r),
@@ -39,7 +40,7 @@ fn modes_keep_channel_order_notation_and_unedited_components() {
             &["210", "67", "75", "40"][..],
         ),
     ] {
-        let fields = ColorInputFields::new(mode, ORIGINAL);
+        let fields = ColorInputFields::new(mode, PickedColor::new(ORIGINAL));
         assert_eq!(fields.fields().len(), values.len());
 
         for (index, field) in fields.fields().iter().enumerate() {
@@ -50,7 +51,7 @@ fn modes_keep_channel_order_notation_and_unedited_components() {
         }
     }
 
-    let hex = ColorInputFields::new(ColorPickerMode::Hex, ORIGINAL);
+    let hex = ColorInputFields::new(ColorPickerMode::Hex, PickedColor::new(ORIGINAL));
     assert_eq!(hex.fields()[0].input.text(), "#4080BF");
     assert_eq!(hex.fields()[1].input.text(), "40");
     assert_eq!(ColorPickerMode::Hex.input_caption(0), "HEX");
@@ -102,8 +103,9 @@ fn modes_keep_channel_order_notation_and_unedited_components() {
     ] {
         close(
             channel
-                .parse(ORIGINAL, text)
-                .expect("the channel fixture is valid"),
+                .parse(PickedColor::new(ORIGINAL), text)
+                .expect("the channel fixture is valid")
+                .color(),
             expected,
         );
     }
@@ -120,19 +122,23 @@ fn channel_limits_and_invalid_drafts_return_validation_without_a_color_effect() 
         (ColorChannel::Saturation, "100%", "101%"),
         (ColorChannel::Value, "100%", "999%"),
     ] {
-        assert!(channel.parse(ORIGINAL, "0").is_some());
-        assert!(channel.parse(ORIGINAL, max).is_some());
+        assert!(channel.parse(PickedColor::new(ORIGINAL), "0").is_some());
+        assert!(channel.parse(PickedColor::new(ORIGINAL), max).is_some());
 
-        for invalid in [above, "", "..", "1.2.3", "NaN", "∞"] {
+        for invalid in [above, "", "..", "1.2.3", "-1", "70%%", "1x2", "NaN", "∞"] {
             assert!(
-                channel.parse(ORIGINAL, invalid).is_none(),
+                channel.parse(PickedColor::new(ORIGINAL), invalid).is_none(),
                 "{invalid:?} must be invalid"
             );
         }
     }
 
     for invalid in ["", "#12", "#1234", "#12345678", "#gggggg"] {
-        assert!(ColorChannel::Hex.parse(ORIGINAL, invalid).is_none());
+        assert!(
+            ColorChannel::Hex
+                .parse(PickedColor::new(ORIGINAL), invalid)
+                .is_none()
+        );
     }
 }
 
@@ -147,7 +153,7 @@ fn focused_invalid_drafts_keep_selection_composition_and_history_while_other_fie
         ColorPickerMode::Rgb,
         ColorPickerMode::Hsv,
     ] {
-        let mut fields = ColorInputFields::new(mode, ORIGINAL);
+        let mut fields = ColorInputFields::new(mode, PickedColor::new(ORIGINAL));
         let initial = fields.fields()[0].input.text().to_owned();
         let draft = "invalid.中";
         let input = &mut fields.fields_mut()[0].input;
@@ -156,8 +162,8 @@ fn focused_invalid_drafts_keep_selection_composition_and_history_while_other_fie
         input.set_selection(0, "invalid".len());
         input.set_preedit("あ".to_owned(), Some((0, 0)));
         let selection = input.selection_range();
-        assert!(fields.parsed_edit(0, ORIGINAL).is_none());
-        assert!(fields.synchronize(REPLACEMENT, Some(0)));
+        assert!(fields.parsed_edit(0, PickedColor::new(ORIGINAL)).is_none());
+        assert!(fields.synchronize(PickedColor::new(REPLACEMENT), Some(0)));
         let field = &fields.fields()[0];
         assert_eq!(field.input.text(), draft);
         assert_eq!(field.input.selection_range(), selection);
@@ -182,10 +188,24 @@ fn focused_invalid_drafts_keep_selection_composition_and_history_while_other_fie
         assert_eq!(input.text(), initial);
         assert!(input.redo());
         assert_eq!(input.text(), draft);
-        assert!(fields.synchronize(REPLACEMENT, None));
+        assert!(fields.synchronize(PickedColor::new(REPLACEMENT), None));
         assert!(!fields.fields()[0].data.invalid());
         assert_ne!(fields.fields()[0].input.text(), draft);
         assert!(fields.fields_mut()[0].input.undo());
         assert_eq!(fields.fields()[0].input.text(), draft);
     }
+}
+
+#[test]
+fn gray_and_black_keep_the_chosen_hsv_coordinates_and_exact_alpha() {
+    let black = PickedColor::new(ColorValue::new(0.0, 0.0, 0.0, 0.34567));
+    let green = ColorChannel::Hue.parse(black, "120°").unwrap();
+    let saturated = ColorChannel::Saturation.parse(green, "100%").unwrap();
+    assert_eq!(saturated.color(), black.color());
+    assert_eq!(ColorChannel::Hue.format(saturated), "120");
+    let visible = ColorChannel::Value.parse(saturated, "80,5%").unwrap();
+    close(visible.color(), ColorValue::new(0.0, 0.805, 0.0, 0.34567));
+    let mut fields = ColorInputFields::new(ColorPickerMode::Rgb, visible);
+    assert_eq!(fields.parsed_edit(1, visible), Some(visible));
+    assert_eq!(fields.parsed_edit(3, visible), Some(visible));
 }

@@ -71,8 +71,8 @@ pub use application::{
 pub use dpi;
 pub use graphics::text::FontContext;
 pub use popup_runtime::{
-    PopupClose, PopupCommandProducer, PopupCommandQueue, PopupPanel, PopupQueueClosed,
-    PopupSourceId, PopupStyles, PopupUpdate,
+    ColorEditor, ColorEditorHandle, PopupClose, PopupCommandProducer, PopupCommandQueue,
+    PopupPanel, PopupQueueClosed, PopupSourceId, PopupStyles, PopupUpdate,
 };
 
 pub use platform::input::{

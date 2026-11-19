@@ -29,7 +29,7 @@ fn picker_fields_keep_the_ordinary_text_field_focus_outline() {
 #[cfg(not(native_text))]
 mod kills {
     use crate::{
-        color_model::ColorValue,
+        color_model::{ColorValue, PickedColor},
         popup_runtime::color_picker::{
             input_model::{ColorInputFields, ColorPickerMode},
             inputs::{ColorPickerInputs, bodies_for},
@@ -38,8 +38,10 @@ mod kills {
     };
 
     fn inputs() -> ColorPickerInputs {
-        let fields =
-            ColorInputFields::new(ColorPickerMode::Hex, ColorValue::new(0.2, 0.4, 0.6, 1.0));
+        let fields = ColorInputFields::new(
+            ColorPickerMode::Hex,
+            PickedColor::new(ColorValue::new(0.2, 0.4, 0.6, 1.0)),
+        );
         ColorPickerInputs {
             controller: controller_without_clipboard(),
             bodies: bodies_for(&fields),

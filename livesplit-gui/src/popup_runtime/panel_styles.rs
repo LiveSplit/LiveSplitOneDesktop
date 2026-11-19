@@ -55,6 +55,12 @@ impl PopupStyles {
         })
     }
 
+    /// Share the presenter's material decision with embedded content that
+    /// paints the standard picker directly instead of using a styled widget.
+    pub(crate) fn material_visible(&self) -> Rc<Cell<bool>> {
+        self.visible.clone()
+    }
+
     pub fn card(&self, base: CardStyle) -> SurfaceStyle<CardStyle> {
         self.bind(base, |s, b| {
             s.fill = b.fill(s.fill);

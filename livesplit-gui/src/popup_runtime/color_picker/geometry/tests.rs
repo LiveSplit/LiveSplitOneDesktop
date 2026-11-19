@@ -32,7 +32,7 @@ fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {
                 assert!(rect.right <= geometry.mode_button_rect(width, height).left);
             }
 
-            for index in 0..PREDEFINED_COLORS.len() {
+            for index in 0..geometry.palette.count() {
                 assert_eq!(
                     geometry.hit_swatch(
                         width,
@@ -43,7 +43,7 @@ fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {
                 );
             }
 
-            let color = ColorValue::new(1.0, 0.0, 0.0, 0.5);
+            let color = PickedColor::new(crate::color_model::ColorValue::new(1.0, 0.0, 0.0, 0.5));
 
             for (target, rect) in [
                 (
@@ -83,6 +83,7 @@ fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {
                         ColorPickerDragTarget::Alpha,
                         color
                     )
+                    .color()
                     .a,
                 0.0
             );
@@ -96,6 +97,7 @@ fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {
                         ColorPickerDragTarget::Alpha,
                         color
                     )
+                    .color()
                     .a,
                 1.0
             );
@@ -129,5 +131,40 @@ fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {
     assert_eq!(
         slider_x_to_value(narrow, slider_value_to_x(narrow, 0.75)),
         0.0
+    );
+}
+
+#[test]
+fn wide_palette_fills_two_rows_and_shortens_the_editor_by_one_row() {
+    let style = Appearance::Dark.color_picker_style();
+    let threshold = Palette::Wide.width(&style) + 2.0 * style.popup_padding;
+    for (width, expected, count) in [
+        (threshold - 1.0, Palette::Compact, 21),
+        (threshold, Palette::Wide, 22),
+    ] {
+        let geometry = ColorPickerGeometry::new(&style, width, ColorPickerMode::Hex)
+            .at(Point::new(12.0, 87.0));
+        assert_eq!(geometry.palette, expected);
+        assert_eq!(geometry.palette.count(), count);
+        let height = geometry.popup_height() as f32;
+        let last = geometry.swatch_rect(count - 1, width, height);
+        let first = geometry.swatch_rect(0, width, height);
+        assert!(last.right <= 12.0 + width - style.popup_padding);
+        assert_eq!(
+            geometry.hit_swatch(width, height, last.center()),
+            Some(count - 1)
+        );
+        assert_eq!(last.bottom + style.popup_padding, 87.0 + height);
+        let rows = count / expected.columns();
+        assert_eq!(
+            last.top - first.top,
+            (rows - 1) as f32 * (style.swatch_size + style.swatch_gap)
+        );
+    }
+    let height =
+        |width| ColorPickerGeometry::new(&style, width, ColorPickerMode::Hex).popup_height();
+    assert_eq!(
+        height(threshold - 1.0) - height(threshold),
+        f64::from(style.swatch_gap + style.swatch_size)
     );
 }

@@ -55,6 +55,12 @@ pub const ARROW_DOWN_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("m19 12-7 7-7-7"),
 ]);
 
+/// Lucide: `arrow-right`.
+pub const ARROW_RIGHT_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path("M5 12h14"),
+    IconElement::path("m12 5 7 7-7 7"),
+]);
+
 /// Lucide: `arrow-left-right`.
 pub const ARROW_LEFT_RIGHT_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("M8 3 4 7l4 4"),

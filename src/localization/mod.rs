@@ -477,7 +477,6 @@ pub enum Label {
     Contextual,
     OnEndingSegment,
     FontFamilyPlaceholder,
-    FillColor,
     ChooseImage,
     ChangeImage,
     FailedToOpenImageTitle,
@@ -542,6 +541,7 @@ pub fn color_picker_labels(lang: Lang) -> ColorPickerLabels {
         opacity: label(Label::Opacity),
         hex: label(Label::ColorHexCode),
         format: label(Label::ColorFormat),
+        transparent: label(Label::Transparent),
     }
 }
 

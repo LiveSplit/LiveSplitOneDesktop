@@ -2,24 +2,31 @@
 //! colors and image drafts across openings. Commands edit those handles and
 //! notify their owner; the native image chooser opens only after dismissal.
 
+mod axis;
+mod fields;
 mod pages;
 mod preview;
+mod ramp;
 
 use crate::{
     localization::color_picker_labels,
     windows::{
         EditorControls,
+        editor_common::{compact_action_icon_style, compact_action_style},
         settings_table::{
-            Appearance, AppearanceHandle, ColorPicker, ColorPickerHandle, Column, Label, Lang, Row,
-            SettingsImage, TextBlock, TextBlockAlign, TextBlockStyle, VerticalAlign,
+            Appearance, AppearanceHandle, Column, Label, Lang, Row, SettingsImage, TextBlock,
+            VerticalAlign,
             gradient::{GradientControls, Mode},
             layout_background::LayoutBackgroundBinding,
             rows::{
                 SettingRow,
                 editor_popup::{self, EditorButton},
                 fill_editor::{
+                    axis::AxisIcon,
+                    fields::{Fields, Stop},
                     pages::Pages,
-                    preview::{DirectionCaption, Sample},
+                    preview::Sample,
+                    ramp::Ramp,
                 },
                 image_preview::{ImageDraft, ImagePreview},
             },
@@ -28,23 +35,23 @@ use crate::{
     },
 };
 use livesplit_gui::{
-    PopupPanel, PopupStyles, PopupUpdate, PopupValue,
-    icons::{ARROW_LEFT_RIGHT_ICON, ROTATE_CW_ICON},
+    ColorEditor, ColorEditorHandle, PopupPanel, PopupStyles, PopupUpdate, PopupValue,
+    icons::ARROW_LEFT_RIGHT_ICON,
     widgets::{
-        ActionButton, Button, ButtonData, ButtonStyle, ColorPickerLabels, Flexible, Icon,
-        IconDefinition, IconStyle, Insets, Padding, PercentageHandle, PercentageSlider, Widget,
+        ActionButton, Button, ButtonData, ButtonStyle, Flexible, Insets, Padding, PercentageHandle,
+        PercentageSlider, SegmentedControl, SegmentedControlHandle, Widget,
     },
 };
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 // Logical points. Four translated palette choices fit on one row at this
 // width, while a two-stop ramp remains legible in either direction.
 const PANEL_WIDTH: f32 = 384.0;
 const PANEL_INSET: f32 = 12.0;
-const TILE_HEIGHT: f32 = 24.0;
-const PREVIEW_HEIGHT: f32 = 68.0;
+const PREVIEW_HEIGHT: f32 = 52.0;
+// The two stacked icon hit targets line up with the ramp edges.
+const TOOL_SIZE: f32 = 26.0;
 const CONTROL_GAP: f32 = 8.0;
-const TILE_GAP: f32 = 5.0;
 
 #[derive(Clone)]
 pub struct FillEditor {
@@ -115,13 +122,7 @@ pub fn button<M: 'static>(
         }
     };
     let button = Button::with_style(value, button_style(live.get())).with_content(
-        Sample::new(
-            &editor,
-            live.get(),
-            chrome.button_height - 2.0 * inset,
-            None,
-        )
-        .with_appearance(live),
+        Sample::new(&editor, live.get(), chrome.button_height - 2.0 * inset).with_appearance(live),
     );
     let controls = row.controls.clone();
     let lang = row.lang;
@@ -143,7 +144,6 @@ pub fn button<M: 'static>(
 
 #[derive(Clone, Copy)]
 enum Action {
-    Select(Mode),
     Direction,
     Swap,
     Browse,
@@ -157,16 +157,18 @@ pub struct Command {
     lang: Lang,
 }
 
+impl Command {
+    fn help(&self) -> &str {
+        match self.action {
+            Action::Direction => tr(self.colors.kind().label(), self.lang),
+            _ => self.label,
+        }
+    }
+}
+
 impl ButtonData for Command {
     fn label(&self) -> &str {
         self.label
-    }
-
-    fn toggled(&self) -> Option<bool> {
-        match self.action {
-            Action::Select(mode) => Some(mode == Mode::from_fill(self.colors.kind())),
-            _ => None,
-        }
     }
 
     fn accessibility_value(&self) -> Option<String> {
@@ -181,7 +183,6 @@ struct Form<'a> {
     lang: Lang,
     controls: &'a EditorControls,
     styles: &'a PopupStyles,
-    picker_labels: Rc<ColorPickerLabels>,
 }
 
 impl Form<'_> {
@@ -194,83 +195,94 @@ impl Form<'_> {
         }
     }
 
-    fn palette(&self) -> Row<Command> {
-        let mut row = Row::new()
-            .spacing(TILE_GAP)
-            .vertical_align(VerticalAlign::Stretch);
-        for &mode in self.editor.colors.family.modes() {
-            let data = self.command(Action::Select(mode), mode.label());
-            let label = TextBlock::new(
-                data.label,
-                TextBlockStyle {
-                    wrap: true,
-                    align: TextBlockAlign::Center,
-                    ..self.appearance.body_text_style()
-                },
-            );
-            let face = Column::new()
-                .spacing(4.0)
-                .push(Sample::new(
-                    self.editor,
-                    self.appearance,
-                    TILE_HEIGHT,
-                    Some(mode),
-                ))
-                .push(label);
-            let style = ButtonStyle {
-                padding_x: TILE_GAP,
-                padding_y: TILE_GAP,
-                min_width: 0.0,
-                ..self.appearance.button_style()
-            };
-            row = row.push(
-                Flexible::new(
-                    Button::with_style(data, self.styles.button(style)).with_content(face),
-                )
-                .grow(1.0),
-            );
-        }
-        row
-    }
-
-    fn color(&self, handle: &ColorPickerHandle, label: Label) -> ColorPicker {
-        ColorPicker::new_with_style(
-            handle.clone(),
-            tr(label, self.lang),
-            self.picker_labels.clone(),
-            self.appearance.color_picker_style(),
+    fn icon_button(&self, button: Button<Command>) -> ActionButton<Command> {
+        // These tools share the height of the ramp. Their accessible names also
+        // appear on hover, leaving the gradient itself as the visual reference.
+        ActionButton::new(
+            button,
+            Command::help,
+            self.appearance.tooltip_style().for_icon(),
             &self.controls.popups,
         )
-        .with_text_clipboard(self.controls.clipboard.clone())
     }
 
-    fn tool(&self, action: Action, label: Label, definition: &IconDefinition) -> Button<Command> {
-        let cmd = self.command(action, label);
-        let icon = Icon::from_definition(definition)
-            .expect("the fill toolbar uses valid bundled Lucide icons")
-            .with_style(IconStyle {
-                size: 16.0,
-                color: self.appearance.text_color(),
-                ..Default::default()
-            });
-        let face = Row::new()
-            .spacing(TILE_GAP)
-            .vertical_align(VerticalAlign::Center)
-            .push(icon);
-        let face = if matches!(action, Action::Direction) {
-            face.push(DirectionCaption::new(
-                &cmd.colors,
-                self.lang,
-                self.appearance.body_text_style(),
-            ))
-        } else {
-            face.push(TextBlock::new(cmd.label, self.appearance.body_text_style()))
-        };
-        Button::with_style(
-            cmd,
-            self.styles.button(self.appearance.dialog_button_style()),
+    fn direction(&self) -> ActionButton<Command> {
+        let button = Button::with_style(
+            self.command(Action::Direction, Label::Direction),
+            compact_action_style(self.appearance, TOOL_SIZE),
         )
-        .with_content(face)
+        .with_content(AxisIcon::new(
+            &self.editor.colors,
+            compact_action_icon_style(15.0, self.appearance.text_color()),
+        ));
+        self.icon_button(button)
+    }
+
+    fn swap(&self) -> ActionButton<Command> {
+        let appearance = self.appearance;
+        let button = Button::with_style(
+            self.command(Action::Swap, Label::SwapColors),
+            compact_action_style(appearance, TOOL_SIZE),
+        );
+        self.icon_button(button)
+            .with_icon(&ARROW_LEFT_RIGHT_ICON, move |state, enabled| {
+                compact_action_icon_style(
+                    15.0,
+                    state.text_color(&appearance.button_style().colors, enabled),
+                )
+            })
+            .expect("the swap action uses the bundled Lucide arrow-left-right")
+    }
+
+    fn ramp(&self, mode: Mode, selected: &Rc<Cell<Stop>>) -> Column<Command> {
+        let header = Row::new()
+            .spacing(CONTROL_GAP)
+            .vertical_align(VerticalAlign::Center);
+        let mut tools = Column::new();
+        let header = match mode {
+            Mode::Gradient | Mode::Alternating => {
+                if mode == Mode::Gradient {
+                    tools = tools.push(self.direction());
+                }
+                tools = tools.push(self.swap());
+                header
+                    .push(
+                        Flexible::new(Ramp::new(
+                            self.editor,
+                            selected.clone(),
+                            self.appearance,
+                            self.lang,
+                            PREVIEW_HEIGHT,
+                        ))
+                        .grow(1.0),
+                    )
+                    .push(tools)
+            }
+            Mode::Delta => header
+                .push(
+                    Flexible::new(Sample::new(self.editor, self.appearance, PREVIEW_HEIGHT))
+                        .grow(1.0),
+                )
+                .push(self.direction()),
+            _ => header.push(
+                Flexible::new(Sample::new(self.editor, self.appearance, PREVIEW_HEIGHT)).grow(1.0),
+            ),
+        };
+        Column::new().push(header)
+    }
+
+    fn color_page(&self, selected: &Rc<Cell<Stop>>, editor: ColorEditorHandle) -> Column<Command> {
+        let colors = &self.editor.colors;
+        let mut headers: Vec<(&'static [Mode], _)> = vec![
+            (&[Mode::Plain], self.ramp(Mode::Plain, selected)),
+            (&[Mode::Gradient], self.ramp(Mode::Gradient, selected)),
+        ];
+        if colors.family.modes().contains(&Mode::Alternating) {
+            headers.push((&[Mode::Alternating], self.ramp(Mode::Alternating, selected)));
+        }
+        Column::new()
+            .push(Pages::new(colors.clone(), headers))
+            .push(ColorEditor::new(editor, self.appearance, self.styles))
     }
 
     fn image_page(&self) -> Column<Command> {
@@ -320,59 +332,6 @@ impl Form<'_> {
             }),
         ))
     }
-
-    fn page(&self, mode: Mode) -> Column<Command> {
-        let empty = || Column::new().spacing(CONTROL_GAP);
-        // Extra room reserved for longer alternatives belongs to the preview.
-        // In solid mode the entire preview is the actual color-picker button.
-        let preview = || {
-            empty().push(
-                Flexible::new(Sample::new(
-                    self.editor,
-                    self.appearance,
-                    PREVIEW_HEIGHT,
-                    None,
-                ))
-                .grow(1.0),
-            )
-        };
-        let colors = &self.editor.colors;
-        match mode {
-            Mode::Transparent => preview(),
-            Mode::Plain => {
-                empty().push(Flexible::new(self.color(&colors.primary, Label::FillColor)).grow(1.0))
-            }
-            Mode::Gradient | Mode::Alternating => {
-                let stops = editor_popup::options(
-                    self.appearance,
-                    [
-                        (
-                            tr(Label::StartColor, self.lang),
-                            self.color(&colors.primary, Label::StartColor),
-                        ),
-                        (
-                            tr(Label::EndColor, self.lang),
-                            self.color(&colors.secondary, Label::EndColor),
-                        ),
-                    ],
-                );
-                let mut tools = Row::new().spacing(CONTROL_GAP);
-                if mode == Mode::Gradient {
-                    tools =
-                        tools.push(self.tool(Action::Direction, Label::Direction, &ROTATE_CW_ICON));
-                }
-                preview().push(stops).push(tools.push(self.tool(
-                    Action::Swap,
-                    Label::SwapColors,
-                    &ARROW_LEFT_RIGHT_ICON,
-                )))
-            }
-            Mode::Delta => {
-                preview().push(self.tool(Action::Direction, Label::Direction, &ROTATE_CW_ICON))
-            }
-            Mode::Image => self.image_page(),
-        }
-    }
 }
 
 /// The native surface keeps its measured size while choosing a different fill.
@@ -383,6 +342,24 @@ pub fn form(
     lang: Lang,
     controls: &EditorControls,
 ) -> PopupPanel<Command> {
+    let colors = editor.colors.clone();
+    let modes = colors.family.modes();
+    let initial = modes
+        .iter()
+        .position(|m| *m == Mode::from_fill(colors.kind()))
+        .expect("the serialized mode belongs to this fill family");
+    let tabs = SegmentedControlHandle::new(modes.iter().map(|m| tr(m.label(), lang)), initial);
+    let picks = tabs.clone();
+    let selected = Rc::new(Cell::new(Stop::Start));
+    let markers = selected.clone();
+    let color_editor = ColorEditorHandle::new(
+        colors.primary.get(),
+        appearance.color_picker_style(),
+        Rc::new(color_picker_labels(lang)),
+        controls.clipboard.clone(),
+        &controls.popups,
+    );
+    let mut fields = Fields::new(&colors, color_editor.clone());
     let model = editor.clone();
     let key = move || {
         (
@@ -394,8 +371,6 @@ pub fn form(
         )
     };
     let mut previous = key();
-    let colors = editor.colors.clone();
-    let pages_colors = colors.clone();
     PopupPanel::with_styles(
         PANEL_WIDTH,
         appearance.dropdown_style(),
@@ -406,38 +381,50 @@ pub fn form(
                 lang,
                 controls,
                 styles,
-                picker_labels: Rc::new(color_picker_labels(lang)),
             };
-            let pages = editor
-                .colors
-                .family
-                .modes()
-                .iter()
-                .map(|&m| (m, form.page(m)))
-                .collect();
+            let mut pages: Vec<(&'static [Mode], _)> = vec![
+                (
+                    &[Mode::Transparent],
+                    Column::new().push(
+                        Flexible::new(Sample::new(editor, appearance, PREVIEW_HEIGHT)).grow(1.0),
+                    ),
+                ),
+                (
+                    &[Mode::Plain, Mode::Gradient, Mode::Alternating],
+                    form.color_page(&markers, color_editor),
+                ),
+            ];
+            if modes.contains(&Mode::Image) {
+                pages.push((&[Mode::Image], form.image_page()));
+            }
+            if modes.contains(&Mode::Delta) {
+                pages.push((&[Mode::Delta], form.ramp(Mode::Delta, &markers)));
+            }
             Padding::new(
                 Insets::all(PANEL_INSET),
                 Column::new()
-                    .spacing(10.0)
-                    .push(form.palette())
-                    .push(Pages::new(pages_colors, pages)),
+                    .spacing(CONTROL_GAP)
+                    .push(SegmentedControl::new_with_style(
+                        tabs,
+                        styles.segments(appearance.segmented_control_style()),
+                    ))
+                    .push(Pages::new(editor.colors.clone(), pages)),
             )
         },
         move |command: Option<Command>| {
+            // Finish any edit in its original stop before routing the selected
+            // tab or marker. Merely choosing a stop never dirties the layout.
+            fields.apply();
+            let mode = modes[picks.selected()];
+            colors.select_mode(mode);
+            if mode == Mode::Plain {
+                selected.set(Stop::Start);
+            }
+            fields.select(selected.get());
             match command.map(|c| c.action) {
-                Some(Action::Select(mode)) => {
-                    colors.select_mode(mode);
-                }
-                Some(Action::Direction) => {
-                    colors.select(colors.kind().next_direction());
-                }
-                Some(Action::Swap) => {
-                    let a = colors.primary.get();
-                    colors.primary.set(colors.secondary.get());
-                    colors.secondary.set(a);
-                }
+                Some(Action::Direction) => colors.select(colors.kind().next_direction()),
+                Some(Action::Swap) => fields.swap(),
                 Some(Action::Browse) => {
-                    // Release the popup before the native file chooser takes focus.
                     return PopupUpdate::close_with_owner_redraw()
                         .with_result(PopupValue::Custom(editor_popup::BROWSE));
                 }

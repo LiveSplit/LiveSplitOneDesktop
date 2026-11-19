@@ -1,15 +1,18 @@
 //! Color-picker control rectangles, hit tests and slider coordinate conversion.
 //!
-//! Geometry uses popup-local logical units and the captured request style. Input,
+//! Geometry uses window-local logical units and the captured request style. Input,
 //! publication and canvas painting remain elsewhere; callers use the same latest
 //! dimensions for rendering and event routing, including the requested preview width.
 
 use crate::{
-    color_model::{ColorValue, PREDEFINED_COLORS, hsv_to_rgb, rgb_to_hsv},
+    color_model::PickedColor,
     drawing::slider::slider_x_to_value,
     graphics::{Point, Rect},
     popup_runtime::{
-        color_picker::input_model::{ColorPickerMode, HUE_DEGREES},
+        color_picker::{
+            input_model::{ColorPickerMode, HUE_DEGREES},
+            palette::Palette,
+        },
         geometry::rect_contains,
     },
     widgets::ColorPickerStyle,
@@ -34,6 +37,8 @@ pub(crate) struct ColorPickerGeometry<'a> {
     pub(crate) style: &'a ColorPickerStyle,
     requested_width: f32,
     mode: ColorPickerMode,
+    pub(crate) palette: Palette,
+    origin: Point,
 }
 
 impl<'a> ColorPickerGeometry<'a> {
@@ -46,7 +51,17 @@ impl<'a> ColorPickerGeometry<'a> {
             style,
             requested_width,
             mode,
+            origin: Point::default(),
+            palette: Palette::fitting(style, requested_width),
         }
+    }
+
+    // Layout, canvas, accessibility and the native text host all use window
+    // coordinates. A standalone picker starts at zero; a gradient header
+    // places the same controls farther down the panel.
+    pub(crate) fn at(mut self, origin: Point) -> Self {
+        self.origin = origin;
+        self
     }
 
     pub(crate) fn color_at_point(
@@ -55,26 +70,26 @@ impl<'a> ColorPickerGeometry<'a> {
         height: f32,
         point: Point,
         target: ColorPickerDragTarget,
-        color: ColorValue,
-    ) -> ColorValue {
+        draft: PickedColor,
+    ) -> PickedColor {
         match target {
             ColorPickerDragTarget::SaturationValue => {
                 let rect = self.gradient_rect(width, height);
                 let x = ((point.x - rect.left) / rect.width()).clamp(0.0, 1.0);
                 let y = ((point.y - rect.top) / rect.height()).clamp(0.0, 1.0);
-                let (h, _, _) = rgb_to_hsv(color);
-                let (r, g, b) = hsv_to_rgb(h, x, 1.0 - y);
-                color.with_rgb(r, g, b)
+                let (h, _, _) = draft.hsv();
+                draft.with_hsv(h, x, 1.0 - y)
             }
             ColorPickerDragTarget::Hue => {
                 let rect = self.hue_rect(width, height);
-                let (_, s, v) = rgb_to_hsv(color);
-                let (r, g, b) = hsv_to_rgb(slider_x_to_value(rect, point.x) * HUE_DEGREES, s, v);
-                color.with_rgb(r, g, b)
+                let (_, s, v) = draft.hsv();
+                draft.with_hsv(slider_x_to_value(rect, point.x) * HUE_DEGREES, s, v)
             }
-            ColorPickerDragTarget::Alpha => {
-                color.with_alpha(slider_x_to_value(self.alpha_rect(width, height), point.x))
-            }
+            ColorPickerDragTarget::Alpha => draft.with_color(
+                draft
+                    .color()
+                    .with_alpha(slider_x_to_value(self.alpha_rect(width, height), point.x)),
+            ),
         }
     }
 
@@ -84,7 +99,9 @@ impl<'a> ColorPickerGeometry<'a> {
             .preview_size
             .max(style.slider_height * 2.0 + style.input_gap);
         let input_section_height = style.input_height + 18.0;
-        let swatch_grid_height = style.swatch_size * 3.0 + style.swatch_gap * 2.0;
+        let rows = self.palette.count().div_ceil(self.palette.columns());
+        let swatch_grid_height =
+            style.swatch_size * rows as f32 + style.swatch_gap * (rows - 1) as f32;
 
         (style.popup_padding
             + style.gradient_height
@@ -111,8 +128,8 @@ impl<'a> ColorPickerGeometry<'a> {
     pub(crate) fn gradient_rect(&self, width: f32, _height: f32) -> Rect {
         let style = self.style;
         Rect::from_xywh(
-            style.popup_padding,
-            style.popup_padding,
+            self.origin.x + style.popup_padding,
+            self.origin.y + style.popup_padding,
             (width - style.popup_padding * 2.0).max(1.0),
             style.gradient_height,
         )
@@ -131,7 +148,7 @@ impl<'a> ColorPickerGeometry<'a> {
         let width = self.requested_width;
         let y = self.control_top_y(width, height);
         Rect::from_xywh(
-            style.popup_padding,
+            self.origin.x + style.popup_padding,
             y + ((self.control_top_height() - style.preview_size) * 0.5).max(0.0),
             style.preview_size,
             style.preview_size,
@@ -145,7 +162,7 @@ impl<'a> ColorPickerGeometry<'a> {
         Rect::from_xywh(
             left,
             self.control_top_y(width, height),
-            (width - style.popup_padding - left).max(1.0),
+            (self.origin.x + width - style.popup_padding - left).max(1.0),
             style.slider_height,
         )
     }
@@ -169,7 +186,7 @@ impl<'a> ColorPickerGeometry<'a> {
     pub(crate) fn mode_button_rect(&self, width: f32, height: f32) -> Rect {
         let style = self.style;
         Rect::from_xywh(
-            width - style.popup_padding - MODE_TOGGLE_BUTTON_WIDTH,
+            self.origin.x + width - style.popup_padding - MODE_TOGGLE_BUTTON_WIDTH,
             self.input_row_y(width, height),
             MODE_TOGGLE_BUTTON_WIDTH,
             style.input_height,
@@ -184,7 +201,7 @@ impl<'a> ColorPickerGeometry<'a> {
             ((width - style.popup_padding * 2.0 - MODE_TOGGLE_BUTTON_WIDTH - gap_total) / count)
                 .max(1.0);
         Rect::from_xywh(
-            style.popup_padding + index as f32 * (input_width + style.input_gap),
+            self.origin.x + style.popup_padding + index as f32 * (input_width + style.input_gap),
             self.input_row_y(width, height),
             input_width,
             style.input_height,
@@ -197,14 +214,15 @@ impl<'a> ColorPickerGeometry<'a> {
 
     pub(crate) fn swatch_rect(&self, index: usize, width: f32, height: f32) -> Rect {
         let style = self.style;
-        let row = index / 7;
-        let column = index % 7;
-        let row_width = style.swatch_size * 7.0 + style.swatch_gap * 6.0;
+        let columns = self.palette.columns();
+        let row = index / columns;
+        let column = index % columns;
+        let row_width = self.palette.width(style);
         let start_x =
             style.popup_padding + ((width - style.popup_padding * 2.0 - row_width) * 0.5).max(0.0);
         let start_y = self.divider2_y(width, height) + 1.0 + style.section_gap;
         Rect::from_xywh(
-            start_x + column as f32 * (style.swatch_size + style.swatch_gap),
+            self.origin.x + start_x + column as f32 * (style.swatch_size + style.swatch_gap),
             start_y + row as f32 * (style.swatch_size + style.swatch_gap),
             style.swatch_size,
             style.swatch_size,
@@ -234,8 +252,7 @@ impl<'a> ColorPickerGeometry<'a> {
     }
 
     pub(crate) fn hit_swatch(&self, width: f32, height: f32, point: Point) -> Option<usize> {
-        PREDEFINED_COLORS.iter().enumerate().find_map(|(index, _)| {
-            rect_contains(self.swatch_rect(index, width, height), point).then_some(index)
-        })
+        (0..self.palette.count())
+            .find(|&index| rect_contains(self.swatch_rect(index, width, height), point))
     }
 }

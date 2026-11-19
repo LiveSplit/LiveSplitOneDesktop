@@ -38,6 +38,10 @@ impl ColorPickerPopup {
         None
     }
 
+    pub(crate) fn open_focused_context_menu(&mut self) -> Option<PopupUpdate> {
+        None
+    }
+
     /// The popup opens no menu whose result edits its fields.
     pub(crate) fn apply_editing_result(&mut self, _result: &PopupResult) -> PopupUpdate {
         PopupUpdate::none()

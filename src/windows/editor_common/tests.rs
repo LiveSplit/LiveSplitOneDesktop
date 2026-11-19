@@ -126,7 +126,7 @@ fn compact_remove_and_link_actions_match_visuals_without_changing_measurement() 
 fn compact_remove_actions_inherit_the_ordinary_icon_focus_treatment() {
     for appearance in [Appearance::Dark, Appearance::Light] {
         let ordinary = appearance.icon_button_style();
-        let remove = compact_remove_style(appearance, 24.0);
+        let remove = compact_action_style(appearance, 24.0);
 
         assert_eq!(remove.border_radius, ordinary.border_radius);
         assert_eq!(remove.focused_border_width, ordinary.focused_border_width);

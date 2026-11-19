@@ -68,6 +68,10 @@ impl ColorPickerPopup {
             return None;
         }
 
+        self.open_focused_context_menu()
+    }
+
+    pub(crate) fn open_focused_context_menu(&mut self) -> Option<PopupUpdate> {
         let Some((index, state)) = self.inputs.focused_context_menu() else {
             return Some(PopupUpdate::none());
         };

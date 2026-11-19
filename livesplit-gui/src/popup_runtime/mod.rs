@@ -24,6 +24,7 @@ mod update;
 mod window;
 
 pub(crate) use color_picker::ColorPickerPopup;
+pub use color_picker::{ColorEditor, ColorEditorHandle};
 pub(crate) use commands::PopupCommand;
 pub use commands::{PopupCommandProducer, PopupCommandQueue, PopupQueueClosed};
 pub(crate) use content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs};

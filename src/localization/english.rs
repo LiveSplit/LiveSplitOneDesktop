@@ -441,7 +441,6 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Contextual => "Contextual",
         Label::OnEndingSegment => "On Ending Segment",
         Label::FontFamilyPlaceholder => "Font family",
-        Label::FillColor => "Fill color",
         Label::ChooseImage => "Choose Image…",
         Label::ChangeImage => "Change Image…",
         Label::FailedToOpenImageTitle => "Open Image Failed",

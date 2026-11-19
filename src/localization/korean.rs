@@ -408,7 +408,6 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DeltaOrSplitTime => "델타 또는 스플릿 시간",
         Label::SegmentDelta => "세그먼트 델타",
         Label::SegmentDeltaOrSegmentTime => "세그먼트 델타 또는 세그먼트 시간",
-        Label::FillColor => "채우기 색상",
         Label::DeltaPlain => "단색 델타",
         Label::DeltaVertical => "세로 델타",
         Label::DeltaHorizontal => "가로 델타",

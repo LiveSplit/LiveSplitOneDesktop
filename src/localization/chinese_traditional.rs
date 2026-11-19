@@ -390,7 +390,6 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DeltaOrSplitTime => "時間差或累計時間",
         Label::SegmentDelta => "分段時間差",
         Label::SegmentDeltaOrSegmentTime => "分段時間差或分段時間",
-        Label::FillColor => "填滿色彩",
         Label::DeltaPlain => "純色時間差",
         Label::DeltaVertical => "垂直時間差",
         Label::DeltaHorizontal => "水平時間差",

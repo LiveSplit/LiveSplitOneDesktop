@@ -3,8 +3,8 @@
 //! The request supplies color state and style. Child modules own windowless channel
 //! validation, the retained text form, geometry and painting; this module publishes
 //! their results in input order. The runner owns native windows and focus resolution.
-//! Input geometry uses popup-local logical units; content does not own native window
-//! or popup hierarchy lifetimes.
+//! Both hosts use window-local logical coordinates; the embedded form supplies
+//! its layout origin. The runner owns the native window and popup hierarchy.
 //! Paint callers supply resolved appearance for live input defaults; the request's
 //! colors and initial editing state remain independent of that input.
 
@@ -12,7 +12,7 @@ use crate::{
     AccessibilityBuilder, ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea,
     PopupValue, Window, WindowId,
     accesskit::{ActionRequest, NodeId},
-    color_model::{ColorValue, PREDEFINED_COLORS},
+    color_model::{ColorValue, PickedColor},
     graphics::{Canvas, Color, Point},
     input::{CursorIcon, ElementState, Ime, Key, KeyEvent, ModifiersState, MouseButton, NamedKey},
     platform::input,
@@ -36,9 +36,14 @@ use inputs::{ColorInputEdit, ColorPickerInputs};
 
 mod accessibility;
 mod editing;
+mod embedded;
+
+pub use embedded::{ColorEditor, ColorEditorHandle};
 mod geometry;
 mod input_model;
 mod inputs;
+mod navigation;
+mod palette;
 mod render;
 
 // The nested text menu and IME cases exercise the portable engine.
@@ -47,6 +52,8 @@ mod tests;
 
 pub(crate) struct ColorPickerPopup {
     request: ColorPickerPopupRequest,
+    origin: Point,
+    draft: PickedColor,
     drag_target: Option<ColorPickerDragTarget>,
     // What only the selected editing engine needs (see `editing`). The native
     // engine keeps nothing here, so it never reads the slot.
@@ -202,7 +209,9 @@ impl ColorPickerPopup {
             request.clipboard.clone(),
         );
         Self {
+            draft: PickedColor::new(request.color),
             request,
+            origin: Point::default(),
             drag_target: None,
             editing: editing::State::new(producer),
             hovered_input: None,
@@ -221,14 +230,18 @@ impl ColorPickerPopup {
         LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
     }
 
-    fn set_color(&mut self, color: ColorValue) -> bool {
-        let changed = self.request.color != color;
-        self.request.color = color;
-        changed
+    fn choose_preset(&mut self, index: usize) -> PopupUpdate {
+        let Some(preset) = self.geometry().palette.get(index) else {
+            return PopupUpdate::none();
+        };
+        let focus_changed = self.clear_text_input_focus();
+        let mut update = self.publish_color(preset.apply(self.current_color()));
+        update.redraw_popup |= focus_changed;
+        update
     }
 
     fn current_color(&self) -> ColorValue {
-        self.request.color
+        self.draft.color()
     }
 
     fn geometry(&self) -> ColorPickerGeometry<'_> {
@@ -237,6 +250,7 @@ impl ColorPickerPopup {
             self.request.logical_width as f32,
             self.inputs.mode(),
         )
+        .at(self.origin)
     }
 
     fn popup_height(&self) -> f64 {
@@ -244,8 +258,7 @@ impl ColorPickerPopup {
     }
 
     fn sync_inputs_from_color(&mut self, preserve_focused: bool) -> bool {
-        let color = self.current_color();
-        self.inputs.synchronize(color, preserve_focused)
+        self.inputs.synchronize(self.draft, preserve_focused)
     }
 
     fn clear_text_input_focus(&mut self) -> bool {
@@ -258,7 +271,7 @@ impl ColorPickerPopup {
     fn apply_text_input_state(&mut self) -> PopupUpdate {
         let color = self.current_color();
 
-        let parsed = match self.inputs.edited_color(color) {
+        let parsed = match self.inputs.edited_color(self.draft) {
             ColorInputEdit::Unfocused => {
                 return PopupUpdate::from(self.sync_inputs_from_color(false));
             }
@@ -268,7 +281,10 @@ impl ColorPickerPopup {
 
         // Publish before synchronizing other drafts, just as for pointer edits.
         // The form owns validation but never publishes through a hidden handle.
-        let redraw_owner = parsed.is_some_and(|color| self.set_color(color));
+        let redraw_owner = parsed.is_some_and(|draft| {
+            self.draft = draft;
+            draft.color() != color
+        });
         // This input event already redraws the popup unconditionally.
         let _ = self.sync_inputs_from_color(true);
         PopupUpdate {
@@ -308,10 +324,10 @@ impl ColorPickerPopup {
         point: Point,
         target: ColorPickerDragTarget,
     ) -> bool {
-        let color =
-            self.geometry()
-                .color_at_point(width, height, point, target, self.current_color());
-        let changed = self.set_color(color);
+        let color = self
+            .geometry()
+            .color_at_point(width, height, point, target, self.draft);
+        let changed = std::mem::replace(&mut self.draft, color) != color;
         // The color-change flag owns repaint; synchronization returns draft-change metadata.
         let _ = self.sync_inputs_from_color(false);
         changed
@@ -327,9 +343,9 @@ impl ColorPickerPopup {
         let mut redraw_owner = false;
 
         if let Some(target) = self.drag_target {
-            let color_changed = self.update_color_from_point(width, height, position, target);
-            changed |= color_changed;
-            redraw_owner |= color_changed;
+            let before = self.current_color();
+            changed |= self.update_color_from_point(width, height, position, target);
+            redraw_owner = self.current_color() != before;
         }
 
         PopupUpdate {
@@ -388,8 +404,7 @@ impl ColorPickerPopup {
                     self.geometry().mode_button_rect(width, height),
                     self.cursor_position,
                 ) {
-                    let color = self.current_color();
-                    self.inputs.next_mode(color);
+                    self.inputs.next_mode(self.draft);
                     // Mode switching already requests an unconditional popup redraw.
                     let _ = self.update_hover_state(width, height);
                     return PopupUpdate::redraw_popup();
@@ -399,18 +414,9 @@ impl ColorPickerPopup {
                     .geometry()
                     .hit_swatch(width, height, self.cursor_position)
                 {
-                    let redraw_popup = self.clear_text_input_focus()
-                        | self.set_color(PREDEFINED_COLORS[index])
-                        | self.sync_inputs_from_color(false);
-                    // Swatch selection owns the returned color and popup invalidation.
-                    let _ = self.update_hover_state(width, height);
-                    return PopupUpdate {
-                        result: None,
-                        redraw_popup,
-                        redraw_owner: true,
-                        close: PopupClose::None,
-                    }
-                    .with_result(PopupValue::Color(self.current_color()));
+                    let mut update = self.choose_preset(index);
+                    update.redraw_popup |= self.update_hover_state(width, height);
+                    return update;
                 }
 
                 PopupUpdate::from(

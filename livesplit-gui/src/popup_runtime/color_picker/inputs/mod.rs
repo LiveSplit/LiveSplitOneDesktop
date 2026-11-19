@@ -10,7 +10,7 @@
 
 use crate::{
     EditingContext, FontContext, ImeCursorArea, TextClipboard,
-    color_model::ColorValue,
+    color_model::{ColorValue, PickedColor},
     graphics::{Canvas, Color, Point, Size},
     input::ModifiersState,
     popup_runtime::color_picker::{
@@ -39,7 +39,7 @@ mod edit_tests;
 pub(crate) enum ColorInputEdit {
     Unfocused,
     Invalid,
-    Color(ColorValue),
+    Color(PickedColor),
 }
 
 pub(crate) struct ColorPickerInputs {
@@ -80,7 +80,7 @@ impl ColorPickerInputs {
         color: ColorValue,
         mut controller: TextInputController,
     ) -> Self {
-        let mut fields = ColorInputFields::new(mode, color);
+        let mut fields = ColorInputFields::new(mode, PickedColor::new(color));
         controller.set_focused_field(fields.fields_mut(), None);
         Self {
             controller,
@@ -94,15 +94,19 @@ impl ColorPickerInputs {
         self.fields.mode()
     }
 
-    pub(crate) fn next_mode(&mut self, color: ColorValue) {
-        self.fields = ColorInputFields::new(self.mode().next(), color);
+    pub(crate) fn next_mode(&mut self, color: PickedColor) {
+        self.reset(self.mode().next(), color);
+    }
+
+    pub(crate) fn reset(&mut self, mode: ColorPickerMode, color: PickedColor) {
+        self.fields = ColorInputFields::new(mode, color);
         self.bodies = bodies_for(&self.fields);
         self.layouts.clear();
         self.controller
             .set_focused_field(self.fields.fields_mut(), None);
     }
 
-    pub(crate) fn synchronize(&mut self, color: ColorValue, preserve_focused: bool) -> bool {
+    pub(crate) fn synchronize(&mut self, color: PickedColor, preserve_focused: bool) -> bool {
         let focused = if preserve_focused {
             self.controller.focused_field()
         } else {
@@ -112,7 +116,7 @@ impl ColorPickerInputs {
         self.fields.synchronize(color, focused)
     }
 
-    pub(crate) fn edited_color(&mut self, color: ColorValue) -> ColorInputEdit {
+    pub(crate) fn edited_color(&mut self, color: PickedColor) -> ColorInputEdit {
         let Some(index) = self.controller.focused_field() else {
             return ColorInputEdit::Unfocused;
         };
