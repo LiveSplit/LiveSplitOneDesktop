@@ -10,18 +10,76 @@ use crate::{
     windows::{
         WindowContent, WindowWidget,
         splits_editor_window::{
+            SplitsEditorWindow,
+            action::{SplitsEditorCommand, SplitsEditorTab},
             comparisons::ComparisonHeaderMenuAction,
             controller::tests::{draft, window},
         },
     },
 };
-use livesplit_core::{Lang, TimeSpan, TimingMethod};
+use livesplit_core::{Lang, Run, TimeSpan, TimingMethod};
 use livesplit_gui::{
     FontContext, PopupResult, PopupSourceId, PopupValue,
     accesskit::{Action, ActionData, ActionRequest, Role, TreeId},
     graphics::text::FontMgr,
     widgets::Update,
 };
+
+#[test]
+fn all_visible_custom_variable_values_survive_a_tab_change_and_apply() {
+    #[track_caller]
+    fn edit(editor: &SplitsEditorWindow, values: [(&str, &str); 2]) {
+        for (name, value) in values {
+            let row = editor
+                .variables
+                .variable_rows
+                .iter()
+                .find(|row| row.name == name)
+                .unwrap();
+            row.value
+                .with_field_mut(|field| field.input.set_text_and_reset_history(value.into()));
+        }
+    }
+
+    #[track_caller]
+    fn assert_values(run: &Run, values: [(&str, &str); 2]) {
+        for (name, value) in values {
+            assert_eq!(run.metadata().custom_variable(name).unwrap().value, value);
+        }
+    }
+
+    let mut editor = window();
+    for name in ["Route", "Player"] {
+        editor.editor.add_custom_variable(name);
+    }
+    editor.rebuild_root();
+    let edit_tab = SplitsEditorTab::Variables.index(editor.speedrun_com.enabled());
+    let time_tab = SplitsEditorTab::RealTime.index(editor.speedrun_com.enabled());
+    editor.shell.timing_tabs.set_selected(edit_tab);
+    editor.apply_non_action_update(Update::none());
+
+    // Both fields can change before the controller receives its next event.
+    let initial = [("Route", "A"), ("Player", "B")];
+    edit(&editor, initial);
+    editor.apply_non_action_update(Update::none());
+    assert_values(editor.run(), initial);
+
+    let revised = [("Route", ""), ("Player", "  C  ")];
+    edit(&editor, revised);
+    editor.shell.timing_tabs.set_selected(time_tab);
+    editor.apply_non_action_update(Update::none());
+    assert_values(editor.run(), revised);
+
+    editor.shell.timing_tabs.set_selected(edit_tab);
+    editor.apply_non_action_update(Update::none());
+    let final_values = [("Route", "D"), ("Player", "É")];
+    edit(&editor, final_values);
+    let update = editor.handle_action(SplitsEditorCommand::ConfirmClose);
+    let Some(SplitsEditorWindowCommand::Apply { run }) = update.message else {
+        panic!("OK must return the edited run");
+    };
+    assert_values(&run, final_values);
+}
 
 #[test]
 fn a_blur_batch_keeps_newer_and_unsubmitted_edits_in_the_grid() {

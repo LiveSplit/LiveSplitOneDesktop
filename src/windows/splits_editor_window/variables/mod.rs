@@ -223,7 +223,7 @@ pub fn custom_variable_prompt_config(lang: Lang) -> TextPromptDialogConfig {
     }
 }
 
-/// Retained permanent-variable rows and their existing first-change synchronization.
+/// Retained permanent-variable rows, keyed by the authored variable names.
 /// The controller supplies the domain editor/snapshot; this state never owns a window.
 pub struct VariablesEditor {
     pub variable_rows: Vec<VariableRowInputHandles>,
@@ -235,17 +235,13 @@ impl VariablesEditor {
         state: &RunEditorState,
         appearance: Appearance,
     ) {
-        let variables = permanent_custom_variables(state);
-
-        if self.variable_rows.len() != variables.len()
-            || self
-                .variable_rows
-                .iter()
-                .zip(&variables)
-                .any(|(row, (name, _))| row.name != *name)
+        if self
+            .variable_rows
+            .iter()
+            .map(|row| row.name.as_str())
+            .ne(permanent_custom_variables(state).map(|(name, _)| name))
         {
-            self.variable_rows = variables
-                .iter()
+            self.variable_rows = permanent_custom_variables(state)
                 .map(|(name, value)| {
                     variable_row_input_handles_from_values(name, value, appearance)
                 })
@@ -253,30 +249,31 @@ impl VariablesEditor {
             return;
         }
 
-        for (row, (_, value)) in self.variable_rows.iter().zip(&variables) {
+        for (row, (_, value)) in self
+            .variable_rows
+            .iter()
+            .zip(permanent_custom_variables(state))
+        {
             sync_text_input(&row.value, value);
         }
     }
 
-    pub fn sync_editor_from_variable_inputs(
-        &self,
-        editor: &mut RunEditor,
-        state: &RunEditorState,
-    ) -> bool {
+    pub fn sync_editor_from_variable_inputs(&self, editor: &mut RunEditor) -> bool {
+        let mut changed = false;
         for row in &self.variable_rows {
-            let current_value = state
-                .metadata
-                .custom_variable(row.name.as_str())
-                .filter(|variable| variable.is_permanent)
-                .map_or("", |variable| variable.value.as_str());
-            let next_value = row.value.text();
-
-            if next_value != current_value {
-                editor.set_custom_variable(row.name.as_str(), next_value);
-                return true;
-            }
+            row.value.with_field_mut(|field| {
+                let value = field.input.text();
+                if editor
+                    .run()
+                    .metadata()
+                    .custom_variable(&row.name)
+                    .is_some_and(|variable| variable.is_permanent && variable.value != value)
+                {
+                    editor.set_custom_variable(row.name.as_str(), value);
+                    changed = true;
+                }
+            });
         }
-
-        false
+        changed
     }
 }

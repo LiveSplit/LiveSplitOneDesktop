@@ -184,9 +184,8 @@ impl SplitsEditorWindow {
             })
             .collect();
         let variable_rows = permanent_custom_variables(&initial_state)
-            .into_iter()
             .map(|(name, value)| {
-                variable_row_input_handles_from_values(&name, &value, appearance.get())
+                variable_row_input_handles_from_values(name, value, appearance.get())
             })
             .collect();
 
@@ -564,6 +563,28 @@ impl SplitsEditorWindow {
         self.apply_non_action_update(Update::none());
     }
 
+    fn apply_variable_inputs(&mut self) -> bool {
+        let custom_changed = self
+            .variables
+            .sync_editor_from_variable_inputs(&mut self.editor);
+        let site_changed = self.speedrun_fields.apply(&mut self.editor);
+        custom_changed || site_changed
+    }
+
+    /// Flush the mounted fields before a command can read or rebuild them.
+    /// Inactive tabs retain their models and cannot supply new user input.
+    fn commit_tab_inputs(&mut self) {
+        match self.shell.active_tab {
+            SplitsEditorTab::RealTime | SplitsEditorTab::GameTime => {
+                self.segments_edit().commit_segment_drafts()
+            }
+            SplitsEditorTab::Variables => {
+                self.apply_variable_inputs();
+            }
+            SplitsEditorTab::Rules | SplitsEditorTab::AutoSplitter => {}
+        }
+    }
+
     fn sync_active_tab_from_tabs(&mut self) -> bool {
         let next_tab = SplitsEditorTab::from_index(
             self.shell.timing_tabs.selected(),
@@ -579,9 +600,7 @@ impl SplitsEditorWindow {
 
         // Tab activation through the keyboard or accessibility need not blur
         // a cell. Its text still belongs to the outgoing timing method.
-        if self.shell.active_tab.timing_method().is_some() {
-            self.segments_edit().commit_segment_drafts();
-        }
+        self.commit_tab_inputs();
         self.shell.active_tab = next_tab;
         if let Some(method) = new_method {
             self.editor.select_timing_method(method);
@@ -687,17 +706,7 @@ impl SplitsEditorWindow {
                         .sync_editor_selection_from_selected_row(),
                     false,
                 ),
-                SplitsEditorTab::Variables => {
-                    let state = self.editor_state();
-                    (
-                        false,
-                        false,
-                        false,
-                        self.variables
-                            .sync_editor_from_variable_inputs(&mut self.editor, &state)
-                            | self.speedrun_fields.apply(&mut self.editor),
-                    )
-                }
+                SplitsEditorTab::Variables => (false, false, false, self.apply_variable_inputs()),
                 SplitsEditorTab::AutoSplitter | SplitsEditorTab::Rules => {
                     (false, false, false, false)
                 }

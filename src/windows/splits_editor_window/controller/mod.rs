@@ -108,7 +108,7 @@ impl SplitsEditorWindow {
         let action = self.menu_action(result)?;
         // Menu delivery can bypass both the owner's left-click handler and a
         // field blur. Capture edits before a command reads or rebuilds the grid.
-        self.segments_edit().commit_segment_drafts();
+        self.commit_tab_inputs();
 
         Some(match action {
             MenuAction::GameIcon(action) => match action {
@@ -425,7 +425,7 @@ impl SplitsEditorWindow {
         // Accessibility can edit an unfocused field and activate an action
         // without a pointer event or blur. Gather every visible draft at this
         // command boundary before committing or changing canonical row owners.
-        self.segments_edit().commit_segment_drafts();
+        self.commit_tab_inputs();
 
         match action {
             SplitsEditorCommand::Segments(command) => self.handle_segments_command(command),

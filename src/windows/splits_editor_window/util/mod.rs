@@ -102,13 +102,12 @@ pub fn active_segment_index(state: &RunEditorState) -> usize {
         .unwrap_or(0)
 }
 
-pub fn permanent_custom_variables(state: &RunEditorState) -> Vec<(String, String)> {
+pub fn permanent_custom_variables(state: &RunEditorState) -> impl Iterator<Item = (&str, &str)> {
     state
         .metadata
         .custom_variables()
         .filter(|(_, variable)| variable.is_permanent)
-        .map(|(name, variable)| (name.to_owned(), variable.value.to_owned()))
-        .collect()
+        .map(|(name, variable)| (name, variable.value.as_str()))
 }
 
 // Input buffers are indexed by canonical segment identity while the visible
