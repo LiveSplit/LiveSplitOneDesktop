@@ -7,9 +7,7 @@
 
 use crate::{
     app::menu_bar::admits,
-    application_menu::{
-        Command, Description, FileOperation, FileTarget, KnownFile, KnownRow, State,
-    },
+    application_menu::{Command, FileOperation, FileTarget, KnownFile, KnownRow, State},
     localization::{Label, resolve},
 };
 use livesplit_core::{Lang, TimerPhase, TimingMethod};
@@ -21,19 +19,6 @@ use livesplit_gui::{
 // Product identity is not translated; templates determine its grammatical place.
 const APPLICATION_NAME: &str = "LiveSplit One";
 
-/// Describe a stable command slot against current state, including Start/Split.
-pub fn description(state: &State, command: Command, lang: Lang) -> Option<Description<'_>> {
-    // One stable slot covers Start/Split. Both commands use split_or_start;
-    // choose current presentation/availability without changing its identity.
-    let command = if command == Command::StartTimer && state.current_phase != TimerPhase::NotRunning
-    {
-        Command::Split
-    } else {
-        command
-    };
-    state.describe(command, lang)
-}
-
 struct Builder<'a> {
     state: &'a State,
     lang: Lang,
@@ -44,7 +29,9 @@ struct Builder<'a> {
 
 impl Builder<'_> {
     fn action(&mut self, command: Command, shortcut: Option<Shortcut>) -> Item {
-        let metadata = description(self.state, command, self.lang)
+        let metadata = self
+            .state
+            .describe(command, self.lang)
             .expect("native menu commands are enumerated from the supplied snapshot");
 
         let selection = Selection {
@@ -211,18 +198,35 @@ impl Builder<'_> {
         }
     }
 
+    // AppKit can deliver an item from a menu that was tracking before the
+    // phase changed. Give both labels a permanent slot even though only one
+    // is visible. Revalidation can then reject that exact action without
+    // invalidating unrelated items or changing the menu's layout.
+    fn alternating_action(&mut self, first: Command, second: Command, show_first: bool) -> Item {
+        if show_first {
+            let item = self.action(first, None);
+            self.commands.push(second);
+            item
+        } else {
+            self.commands.push(first);
+            self.action(second, None)
+        }
+    }
+
     fn timer(&mut self) -> Group {
-        let mut items: Vec<_> = [
-            Command::StartTimer,
-            Command::Reset,
-            Command::UndoSplit,
-            Command::SkipSplit,
-            Command::TogglePause,
-            Command::UndoAllPauses,
-        ]
-        .into_iter()
-        .map(|command| self.action(command, None))
-        .collect();
+        let phase = self.state.current_phase;
+        let mut items = vec![
+            self.alternating_action(
+                Command::StartTimer,
+                Command::Split,
+                phase == TimerPhase::NotRunning,
+            ),
+            self.action(Command::Reset, None),
+            self.action(Command::UndoSplit, None),
+            self.action(Command::SkipSplit, None),
+            self.alternating_action(Command::Pause, Command::Resume, phase != TimerPhase::Paused),
+            self.action(Command::UndoAllPauses, None),
+        ];
         items.push(Item::Separator);
 
         for method in [TimingMethod::RealTime, TimingMethod::GameTime] {

@@ -46,14 +46,18 @@ fn items(menu: &Group) -> Vec<&Item> {
 fn selection(app: &mut LiveSplitOne, wanted: Command) -> Selection {
     app.menu_bar().unwrap();
     let cached = app.menu_bar.current.as_ref().unwrap();
-    Selection {
-        generation: app.menu_bar.generation,
-        index: cached
-            .commands
-            .iter()
-            .position(|command| *command == wanted)
-            .unwrap(),
-    }
+    cached
+        .bar
+        .menus
+        .iter()
+        .flat_map(items)
+        .find_map(|item| match item {
+            Item::Command { command, .. } if cached.commands[command.index] == wanted => {
+                Some(*command)
+            }
+            _ => None,
+        })
+        .expect("the fixture selects an item present in the published menu")
 }
 
 #[test]
@@ -127,7 +131,23 @@ fn all_languages_and_timer_phases_keep_command_slots_and_authored_names() {
                 }
             }
 
-            assert!(seen.into_iter().all(|seen| seen));
+            // The two hidden alternatives retain their own command slots, so
+            // the rest of the menu keeps its identities across phase changes.
+            let hidden = [
+                if phase == TimerPhase::NotRunning {
+                    Command::Split
+                } else {
+                    Command::StartTimer
+                },
+                if phase == TimerPhase::Paused {
+                    Command::Pause
+                } else {
+                    Command::Resume
+                },
+            ];
+            for (command, seen) in commands.iter().zip(seen) {
+                assert_eq!(seen, !hidden.contains(command));
+            }
         }
     }
 }
@@ -236,8 +256,12 @@ fn fixed_tokens_survive_phase_changes_and_revalidate_current_availability() {
     let mut app = application();
     let start = selection(&mut app, Command::StartTimer);
     let edit = selection(&mut app, Command::EditSplits);
-    let pause = selection(&mut app, Command::TogglePause);
+    let pause = selection(&mut app, Command::Pause);
     let timer = app.main_window.as_ref().unwrap().shared_timer();
+    app.on_menu_command(start);
+    assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Running);
+    // A second activation of the original Start item cannot finish this
+    // single-segment run. A newly published Split item has its own token.
     app.on_menu_command(start);
     assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Running);
     app.on_menu_command(edit);
@@ -245,8 +269,18 @@ fn fixed_tokens_survive_phase_changes_and_revalidate_current_availability() {
     app.on_menu_command(pause);
     assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Paused);
     app.on_menu_command(pause);
+    assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Paused);
+    let resume = selection(&mut app, Command::Resume);
+    assert_ne!(pause, resume);
+    app.on_menu_command(resume);
     assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Running);
-    assert_eq!(selection(&mut app, Command::StartTimer), start);
+    app.on_menu_command(resume);
+    assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Running);
+    assert_eq!(selection(&mut app, Command::EditSplits), edit);
+    let split = selection(&mut app, Command::Split);
+    assert_ne!(start, split);
+    app.on_menu_command(split);
+    assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Ended);
 }
 
 #[test]

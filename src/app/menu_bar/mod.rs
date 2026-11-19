@@ -8,10 +8,7 @@
 //! availability.
 
 use crate::{
-    app::{
-        LiveSplitOne,
-        menu_bar::presentation::{build, description},
-    },
+    app::{LiveSplitOne, menu_bar::presentation::build},
     application_menu::{Command, State},
     localization::locale,
     windows::MainWindow,
@@ -109,7 +106,9 @@ impl Cache {
             return None;
         }
 
-        description(&cached.state, command, cached.lang)
+        cached
+            .state
+            .describe(command, cached.lang)
             .filter(|description| description.enabled)?;
         Some(command)
     }

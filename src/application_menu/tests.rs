@@ -43,6 +43,8 @@ fn command_descriptions_localize_labels_and_explain_disabled_editing() {
         (Command::Reset, Label::Reset),
         (Command::UndoSplit, Label::UndoSplit),
         (Command::SkipSplit, Label::SkipSplit),
+        (Command::Pause, Label::Pause),
+        (Command::Resume, Label::Resume),
         (Command::UndoAllPauses, Label::UndoAllPauses),
         (Command::Settings, Label::Settings),
         (Command::About, Label::About),
@@ -71,23 +73,13 @@ fn command_descriptions_localize_labels_and_explain_disabled_editing() {
                 );
             }
 
-            let pause = state.describe(Command::TogglePause, lang).unwrap();
-
             assert_eq!(
-                pause.label,
-                resolve(
-                    if phase == TimerPhase::Paused {
-                        Label::Resume
-                    } else {
-                        Label::Pause
-                    },
-                    lang,
-                ),
+                state.describe(Command::Pause, lang).unwrap().enabled,
+                phase == TimerPhase::Running
             );
-
             assert_eq!(
-                pause.enabled,
-                matches!(phase, TimerPhase::Running | TimerPhase::Paused)
+                state.describe(Command::Resume, lang).unwrap().enabled,
+                phase == TimerPhase::Paused
             );
 
             assert_eq!(
@@ -223,13 +215,17 @@ fn timer_policy_preserves_first_last_paused_and_ended_control_availability() {
         assert_eq!(buttons[2].control, pause);
 
         // Assert semantic commands independently of the presentation adapter's
-        // local ID assignment, including the shared Pause/Resume command.
+        // local ID assignment, including the action on the pause button.
         assert_eq!(
             buttons.map(|button| button.control.action()),
             [
                 Command::Split,
                 Command::UndoSplit,
-                Command::TogglePause,
+                if phase == TimerPhase::Paused {
+                    Command::Resume
+                } else {
+                    Command::Pause
+                },
                 Command::Reset,
                 Command::SkipSplit,
                 Command::UndoAllPauses

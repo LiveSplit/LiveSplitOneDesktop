@@ -38,7 +38,8 @@ pub enum Command {
     Reset,
     UndoSplit,
     SkipSplit,
-    TogglePause,
+    Pause,
+    Resume,
     UndoAllPauses,
     Settings,
     About,
@@ -150,7 +151,8 @@ impl Section {
     ];
 }
 
-/// Pause and Resume share a command but have distinct presentation identities.
+/// Controls captured when the timer's context menu opens. The action and
+/// the icon must continue to describe the same operation at activation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TimerControl {
     Split,
@@ -167,7 +169,8 @@ impl TimerControl {
         match self {
             Self::Split => Command::Split,
             Self::UndoSplit => Command::UndoSplit,
-            Self::Pause | Self::Resume => Command::TogglePause,
+            Self::Pause => Command::Pause,
+            Self::Resume => Command::Resume,
             Self::Reset => Command::Reset,
             Self::SkipSplit => Command::SkipSplit,
             Self::UndoAllPauses => Command::UndoAllPauses,
@@ -304,13 +307,8 @@ impl State {
             Command::Reset => Label::Reset,
             Command::UndoSplit => Label::UndoSplit,
             Command::SkipSplit => Label::SkipSplit,
-            Command::TogglePause => {
-                if self.current_phase == TimerPhase::Paused {
-                    Label::Resume
-                } else {
-                    Label::Pause
-                }
-            }
+            Command::Pause => Label::Pause,
+            Command::Resume => Label::Resume,
             Command::UndoAllPauses => Label::UndoAllPauses,
             Command::Settings => Label::Settings,
             Command::About => Label::About,
@@ -349,13 +347,11 @@ impl State {
             Command::AutoSplitter => {
                 self.auto_splitter_active || self.current_phase == TimerPhase::NotRunning
             }
-            Command::Split => self.current_phase == TimerPhase::Running,
+            Command::Split | Command::Pause => self.current_phase == TimerPhase::Running,
+            Command::Resume => self.current_phase == TimerPhase::Paused,
             Command::UndoSplit => {
                 self.current_phase == TimerPhase::Ended
                     || self.current_split_index.is_some_and(|index| index > 0)
-            }
-            Command::TogglePause => {
-                matches!(self.current_phase, TimerPhase::Running | TimerPhase::Paused)
             }
             Command::Reset | Command::UndoAllPauses => self.current_phase != TimerPhase::NotRunning,
             Command::SkipSplit => self

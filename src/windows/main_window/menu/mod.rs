@@ -205,8 +205,15 @@ impl MainWindow {
             Command::SaveLayoutAs => {
                 file_step_update(FileStep::choose(self, MainWindowFile::SaveLayout))
             }
-            Command::StartTimer | Command::Split => {
-                drop(self.command_sink.split_or_start());
+            // A module can change the phase between opening the menu and
+            // clicking the item. Let core check the displayed operation under
+            // the timer lock, so an obsolete Start cannot split a live run.
+            Command::StartTimer => {
+                drop(self.command_sink.start());
+                Update::redraw()
+            }
+            Command::Split => {
+                drop(self.command_sink.split());
                 Update::redraw()
             }
             Command::Reset => {
@@ -221,8 +228,12 @@ impl MainWindow {
                 drop(self.command_sink.skip_split());
                 Update::redraw()
             }
-            Command::TogglePause => {
-                drop(self.command_sink.toggle_pause_or_start());
+            Command::Pause => {
+                drop(self.command_sink.pause());
+                Update::redraw()
+            }
+            Command::Resume => {
+                drop(self.command_sink.resume());
                 Update::redraw()
             }
             Command::UndoAllPauses => {

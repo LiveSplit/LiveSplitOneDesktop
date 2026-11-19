@@ -161,7 +161,11 @@ fn saved_menu_language_preserves_timer_controls_comparisons_and_dirty_indicators
                     [
                         Command::Split,
                         Command::UndoSplit,
-                        Command::TogglePause,
+                        if phase == TimerPhase::Paused {
+                            Command::Resume
+                        } else {
+                            Command::Pause
+                        },
                         Command::Reset,
                         Command::SkipSplit,
                         Command::UndoAllPauses
@@ -479,9 +483,9 @@ fn rendered_sections_preserve_order_icons_tooltips_and_empty_comparisons_in_ever
                 };
 
                 let pause = if phase == TimerPhase::Paused {
-                    (Label::Resume, &FILLED_PLAY_ICON)
+                    (Command::Resume, Label::Resume, &FILLED_PLAY_ICON)
                 } else {
-                    (Label::Pause, &FILLED_PAUSE_ICON)
+                    (Command::Pause, Label::Pause, &FILLED_PAUSE_ICON)
                 };
 
                 assert_eq!(buttons.len(), 6);
@@ -491,7 +495,7 @@ fn rendered_sections_preserve_order_icons_tooltips_and_empty_comparisons_in_ever
                     .zip([
                         (Command::Split, Label::Split, &SPLIT_ICON),
                         (Command::UndoSplit, Label::UndoSplit, &ARROW_UP_ICON),
-                        (Command::TogglePause, pause.0, pause.1),
+                        pause,
                         (Command::Reset, Label::Reset, &FILLED_SQUARE_ICON),
                         (Command::SkipSplit, Label::SkipSplit, &ARROW_DOWN_ICON),
                         (

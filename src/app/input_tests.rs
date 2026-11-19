@@ -7,7 +7,7 @@
 
 use crate::{
     app::{LiveSplitOne, tests::bootstrap},
-    application_menu::Command as MenuCommand,
+    application_menu::{Command as MenuCommand, TimerControl},
     auto_splitter_catalog::PreparationGate,
     timer_command_sink::MainWindowCommandSink,
     window_commands::{AuxiliaryWindow, MainWindowCommand, MainWindowWorkflow, MessageDialogKind},
@@ -183,17 +183,11 @@ fn application_menu_commands_keep_existing_routes_without_popup_item_ids() {
 
     assert_eq!(timer.get_timer().current_phase(), TimerPhase::Running);
 
-    assert!(
-        main.apply_menu_command(MenuCommand::TogglePause)
-            .needs_redraw
-    );
+    assert!(main.apply_menu_command(MenuCommand::Pause).needs_redraw);
 
     assert_eq!(timer.get_timer().current_phase(), TimerPhase::Paused);
 
-    assert!(
-        main.apply_menu_command(MenuCommand::TogglePause)
-            .needs_redraw
-    );
+    assert!(main.apply_menu_command(MenuCommand::Resume).needs_redraw);
 
     assert_eq!(timer.get_timer().current_phase(), TimerPhase::Running);
 
@@ -216,6 +210,38 @@ fn application_menu_commands_keep_existing_routes_without_popup_item_ids() {
         timer.get_timer().current_timing_method(),
         TimingMethod::GameTime
     );
+}
+
+#[test]
+fn stale_timer_menu_actions_keep_the_operation_shown_to_the_runner() {
+    let (mut app, _, sink) = application();
+    let main = app.main_window.as_mut().unwrap();
+
+    // Each transition happens after the menu captures its action. A module
+    // can continue timing while the runner is choosing a menu item.
+    assert_ok(sink.start());
+    main.apply_menu_command(MenuCommand::StartTimer);
+    assert_eq!(sink.get_timer().current_phase(), TimerPhase::Running);
+
+    assert_ok(sink.pause());
+    main.apply_menu_command(TimerControl::Pause.action());
+    assert_eq!(sink.get_timer().current_phase(), TimerPhase::Paused);
+    assert_ok(sink.resume());
+    main.apply_menu_command(TimerControl::Resume.action());
+    assert_eq!(sink.get_timer().current_phase(), TimerPhase::Running);
+
+    let reset = sink.reset(Some(false));
+    app.take_global_redraw_request();
+    assert_ok(reset);
+    let main = app.main_window.as_mut().unwrap();
+    for action in [
+        TimerControl::Split,
+        TimerControl::Pause,
+        TimerControl::Resume,
+    ] {
+        main.apply_menu_command(action.action());
+        assert_eq!(sink.get_timer().current_phase(), TimerPhase::NotRunning);
+    }
 }
 
 #[track_caller]
