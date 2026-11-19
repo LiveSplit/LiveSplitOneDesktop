@@ -38,7 +38,10 @@ Hotkeys…** in **Settings** if you need to grant Input Monitoring access.
   made since the last Apply. Edit Splits is available while the timer is idle.
 - **Online integrations.** The splits editor can look up game categories,
   variables, and rules on [Speedrun.com]. Enter your [therun.gg] upload key in
-  **Settings** to share live splits or upload run statistics.
+  **Settings** to share live splits or upload run statistics. Turning either
+  feature off cancels its pending transfers. If the service falls behind,
+  LiveSplit keeps the latest live update and up to four waiting splits files.
+  It sends accepted files in order and logs any upload skipped at that limit.
 
 ## Building from source
 

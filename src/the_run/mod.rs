@@ -1,17 +1,16 @@
-//! Capture timer events synchronously, then send them on the existing GUI
-//! runtime. Reading the timer later in an async task would pair an old event
-//! with a newer split (or even a different run).
+//! Captures therun.gg payloads under the timer lock so each reflects the event
+//! that produced it. One configured upload key owns the clients, queue and
+//! worker. The delivery module schedules HTTP without borrowing the timer.
 
+mod delivery;
+#[cfg(test)]
+mod tests;
+
+use crate::the_run::delivery::Queue;
 use livesplit_core::{Timer, TimerPhase, event::Event, networking::therun_gg::Client};
-use livesplit_gui::{BackgroundExecutor, BackgroundTask, diagnostics};
+use livesplit_gui::BackgroundExecutor;
 use serde::{Deserialize, Deserializer, Serialize};
-use std::{
-    future::Future,
-    pin::Pin,
-    sync::{Arc, Mutex},
-    time::Duration,
-};
-use tokio::{sync::mpsc, time};
+use std::sync::{Arc, Mutex};
 
 #[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, rename_all = "kebab-case")]
@@ -42,74 +41,107 @@ fn empty_when_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String,
     Option::<String>::deserialize(deserializer).map(Option::unwrap_or_default)
 }
 
-type Request = Pin<Box<dyn Future<Output = ()> + Send>>;
+/// Length of a therun.gg upload key as accepted by the core client.
+const UPLOAD_KEY_LENGTH: usize = 36;
 
 struct Active {
-    client: Client,
+    // Drop the delivery owner first so key replacement revokes any in-flight
+    // request before releasing the clients that captured it.
+    queue: Queue,
     settings: TheRunSettings,
-    sender: mpsc::UnboundedSender<Request>,
+    live: Client,
+    stats: Option<Client>,
 }
 
-#[derive(Default)]
-struct State {
-    active: Option<Active>,
-    worker: Option<BackgroundTask<()>>,
+impl Active {
+    fn new(settings: TheRunSettings, executor: &BackgroundExecutor) -> Self {
+        // Each core client captures one independently revocable kind of data.
+        // In particular, a reset may prepare both a live update and a full file.
+        // No queued future is allowed to perform the other feature's upload.
+        let live = Client::new(settings.upload_key.clone(), settings.live_tracking, false);
+        let stats = Self::stats_client(&settings);
+        Self {
+            queue: Queue::new(executor),
+            settings,
+            live,
+            stats,
+        }
+    }
+
+    fn stats_client(settings: &TheRunSettings) -> Option<Client> {
+        settings
+            .stats_uploading
+            .then(|| Client::new(settings.upload_key.clone(), false, true))
+    }
+
+    fn configure(&mut self, settings: TheRunSettings) {
+        if self.settings == settings {
+            return;
+        }
+
+        self.queue
+            .restrict(settings.live_tracking, settings.stats_uploading);
+
+        // The live client also observes pauses while tracking is disabled.
+        // Re-enabling with the same key keeps its timing bookkeeping intact.
+        self.live.set_live_tracking_enabled(settings.live_tracking);
+        if settings.stats_uploading != self.settings.stats_uploading {
+            self.stats = Self::stats_client(&settings);
+        }
+
+        self.settings = settings;
+    }
+
+    fn capture(&mut self, event: Event, timer: &Timer) {
+        let snapshot = timer.snapshot();
+        if let Some(request) = self.live.handle_event(event, &snapshot)
+            && self.settings.live_tracking
+        {
+            self.queue.live(request);
+        }
+
+        if let Some(stats) = &mut self.stats
+            && matches!(event, Event::Reset | Event::Finished)
+        {
+            // Core's stats-only client accepts Reset for file dispatch. Its
+            // Finished path currently returns early when live tracking is off.
+            // Preserve the actual ended snapshot when uploading that file.
+            let event = if event == Event::Finished && snapshot.current_phase() == TimerPhase::Ended
+            {
+                Event::Reset
+            } else {
+                event
+            };
+            self.queue.stats(|| stats.handle_event(event, &snapshot));
+        }
+    }
 }
 
+/// Timer command producers share one ordered stream and one current upload key.
 #[derive(Clone, Default)]
-pub struct TheRunIntegration(Arc<Mutex<State>>);
+pub struct TheRunIntegration(Arc<Mutex<Option<Active>>>);
 
 impl TheRunIntegration {
+    /// Apply a consent change before accepting further events. Removing or
+    /// replacing a key retires all transfers associated with that key.
     pub fn configure(&self, settings: TheRunSettings, executor: &BackgroundExecutor) {
-        let mut state = self.0.lock().unwrap();
-
-        if settings.upload_key.len() != 36 || !(settings.live_tracking || settings.stats_uploading)
+        let mut active = self
+            .0
+            .lock()
+            .expect("integration lock should not be poisoned");
+        if settings.upload_key.len() != UPLOAD_KEY_LENGTH
+            || !(settings.live_tracking || settings.stats_uploading)
         {
-            // Dropping the worker aborts outstanding requests and drops queued
-            // payloads. A removed/replaced key must not keep uploading later.
-            state.active = None;
-            state.worker = None;
-            return;
-        }
-
-        if let Some(active) = &mut state.active
-            && active.settings.upload_key == settings.upload_key
+            *active = None;
+        } else if let Some(current) = active.as_mut()
+            && current.settings.upload_key == settings.upload_key
         {
-            // Other general settings also apply through this path. Preserve
-            // the client's pause bookkeeping when the key did not change.
-            active
-                .client
-                .set_live_tracking_enabled(settings.live_tracking);
-            active
-                .client
-                .set_stats_uploading_enabled(settings.stats_uploading);
-            active.settings = settings;
-            return;
+            current.configure(settings);
+        } else {
+            // Revoke the old key before a new worker can accept timer events.
+            *active = None;
+            *active = Some(Active::new(settings, executor));
         }
-
-        let (sender, mut receiver) = mpsc::unbounded_channel::<Request>();
-        state.worker = Some(executor.spawn(async move {
-            // Serialize deliveries so a slow start/pause request cannot arrive
-            // after a newer reset. A stalled service must not block all future
-            // events indefinitely. Core owns the HTTP protocol and error policy.
-            while let Some(request) = receiver.recv().await {
-                if time::timeout(Duration::from_secs(30), request)
-                    .await
-                    .is_err()
-                {
-                    diagnostics::report(format_args!("therun.gg request timed out"));
-                }
-            }
-        }));
-        state.active = Some(Active {
-            client: Client::new(
-                settings.upload_key.clone(),
-                settings.live_tracking,
-                settings.stats_uploading,
-            ),
-            settings,
-            sender,
-        });
     }
 
     /// Caller holds the timer write lock, which preserves the order of events
@@ -134,179 +166,13 @@ impl TheRunIntegration {
             return;
         }
 
-        let mut state = self.0.lock().unwrap();
-        let Some(active) = &mut state.active else {
-            return;
-        };
-
-        if let Some(request) = prepare_request(&mut active.client, &active.settings, event, timer)
-            && active.sender.send(request).is_err()
+        if let Some(active) = self
+            .0
+            .lock()
+            .expect("integration lock should not be poisoned")
+            .as_mut()
         {
-            // Do not format the rejected request: it can contain the upload
-            // key or run data. A stopped integration must not stop timing.
-            diagnostics::report(format_args!(
-                "Cannot queue therun.gg request: worker stopped"
-            ));
+            active.capture(event, timer);
         }
-    }
-}
-
-fn prepare_request(
-    client: &mut Client,
-    settings: &TheRunSettings,
-    event: Event,
-    timer: &Timer,
-) -> Option<Request> {
-    // The pinned core revision returns early for all non-reset events when
-    // live tracking is off, including Finished. Treat a finished stats-only
-    // upload as Reset for dispatch purposes, while retaining the actual Ended
-    // snapshot. Live tracking stays disabled, so no false reset is published.
-    let event = if event == Event::Finished
-        && !settings.live_tracking
-        && timer.current_phase() == TimerPhase::Ended
-    {
-        Event::Reset
-    } else {
-        event
-    };
-    client
-        .handle_event(event, &timer.snapshot())
-        .map(|request| Box::pin(request) as Request)
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::{
-        config::Config,
-        the_run::*,
-        timer_command_sink::{
-            MainWindowCommandBlocker, MainWindowCommandSink, PendingMainWindowCommandQueue,
-        },
-    };
-
-    use livesplit_core::{Run, Segment, TimeSpan, event::CommandSink};
-
-    fn timer() -> Timer {
-        let mut run = Run::new();
-        run.set_game_name("Game");
-        run.set_category_name("Category");
-        run.push_segment(Segment::new("First"));
-        run.push_segment(Segment::new("Last"));
-        Timer::new(run).unwrap()
-    }
-
-    fn settings(live_tracking: bool, stats_uploading: bool) -> TheRunSettings {
-        TheRunSettings {
-            upload_key: "00000000-0000-0000-0000-000000000000".into(),
-            live_tracking,
-            stats_uploading,
-        }
-    }
-
-    // Keep real core payload construction in these tests, but never poll its
-    // request futures: validation must not publish fake runs to the service.
-    fn capture(
-        integration: &TheRunIntegration,
-        settings: TheRunSettings,
-    ) -> mpsc::UnboundedReceiver<Request> {
-        let (sender, receiver) = mpsc::unbounded_channel();
-        integration.0.lock().unwrap().active = Some(Active {
-            client: Client::new(
-                settings.upload_key.clone(),
-                settings.live_tracking,
-                settings.stats_uploading,
-            ),
-            settings,
-            sender,
-        });
-        receiver
-    }
-
-    #[test]
-    fn commands_notify_even_when_their_futures_are_dropped_and_failures_do_not() {
-        let timer = timer().into_shared();
-        let blocker = MainWindowCommandBlocker::default();
-
-        let sink = MainWindowCommandSink::new(
-            timer.clone(),
-            PendingMainWindowCommandQueue::default(),
-            blocker.clone(),
-        );
-
-        let mut requests = capture(sink.the_run(), settings(true, false));
-        blocker.set_blocked(true);
-        drop(sink.start());
-        assert!(requests.try_recv().is_err());
-        blocker.set_blocked(false);
-        drop(sink.start());
-        assert!(requests.try_recv().is_ok());
-        drop(sink.start()); // Already running: no event and no duplicate upload.
-        drop(sink.initialize_game_time());
-        drop(sink.set_game_time(TimeSpan::from_seconds(1.0)));
-        assert!(requests.try_recv().is_err());
-        drop(sink.pause());
-        drop(sink.resume());
-        drop(sink.split());
-        drop(sink.undo_split());
-        drop(sink.skip_split());
-        drop(sink.split());
-
-        for _ in 0..6 {
-            assert!(requests.try_recv().is_ok());
-        }
-
-        assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Ended);
-        drop(sink.split());
-        assert!(requests.try_recv().is_err());
-    }
-
-    #[test]
-    fn stats_only_uploads_finished_attempts_and_resets() {
-        let settings = settings(false, true);
-        let mut client = Client::new(settings.upload_key.clone(), false, true);
-        let mut timer = timer();
-        let event = timer.start().unwrap();
-        assert!(prepare_request(&mut client, &settings, event, &timer).is_none());
-        let event = timer.split().unwrap();
-        assert!(prepare_request(&mut client, &settings, event, &timer).is_none());
-        let event = timer.split().unwrap();
-        assert_eq!(event, Event::Finished);
-        assert!(prepare_request(&mut client, &settings, event, &timer).is_some());
-        let event = timer.reset(true).unwrap();
-        assert!(prepare_request(&mut client, &settings, event, &timer).is_some());
-        assert_eq!(timer.run().attempt_history().len(), 1);
-    }
-
-    #[test]
-    fn incomplete_runs_and_invalid_keys_never_produce_requests() {
-        let mut timer = timer();
-        timer.start().unwrap();
-        let mut settings = settings(true, true);
-        settings.upload_key.clear();
-        let mut client = Client::new(settings.upload_key.clone(), true, true);
-        assert!(prepare_request(&mut client, &settings, Event::Started, &timer).is_none());
-        settings.upload_key = self::settings(true, true).upload_key;
-        let mut client = Client::new(settings.upload_key.clone(), true, true);
-        let mut run = Run::new();
-        run.push_segment(Segment::new("Unnamed game/category"));
-        let mut timer = Timer::new(run).unwrap();
-        timer.start().unwrap();
-        assert!(prepare_request(&mut client, &settings, Event::Started, &timer).is_none());
-    }
-
-    #[test]
-    fn old_configs_default_to_disabled_and_saved_preferences_round_trip() {
-        let mut config: Config =
-            serde_saphyr::from_str("general:\n  save-on-reset: true\n").unwrap();
-        let defaults = config.the_run_settings();
-        assert!(defaults.upload_key.is_empty());
-        assert!(defaults.live_tracking && defaults.stats_uploading);
-        config.set_the_run_settings(settings(false, true));
-        let yaml = serde_saphyr::to_string(&config).unwrap();
-        let reloaded: Config = serde_saphyr::from_str(&yaml).unwrap();
-        let saved = reloaded.the_run_settings();
-        assert_eq!(saved.upload_key, settings(false, true).upload_key);
-        assert!(!saved.live_tracking);
-        assert!(saved.stats_uploading);
     }
 }

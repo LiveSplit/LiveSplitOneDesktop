@@ -89,6 +89,13 @@ pub struct IdleRuntime {
 
 #[cfg(any(test, feature = "test-support"))]
 impl BackgroundExecutor {
+    /// Use the caller's runtime to drive real tasks in a windowless test.
+    /// Completion does not post native events. The test owns the runtime and
+    /// can observe progress through its tasks' own synchronization.
+    pub fn for_test_runtime(handle: &Handle) -> Self {
+        Self::new(handle.clone(), WakeHandle::from_callback(|| {}))
+    }
+
     /// Test support: an executor that accepts work but never runs it.
     ///
     /// Tests use it to check that an action starts background work (its task
@@ -98,7 +105,7 @@ impl BackgroundExecutor {
     /// runtime, which must outlive the executor's tasks.
     pub fn idle_for_tests() -> io::Result<(Self, IdleRuntime)> {
         let runtime = Builder::new_current_thread().build()?;
-        let executor = Self::new(runtime.handle().clone(), WakeHandle::from_callback(|| {}));
+        let executor = Self::for_test_runtime(runtime.handle());
         Ok((executor, IdleRuntime { _runtime: runtime }))
     }
 }
