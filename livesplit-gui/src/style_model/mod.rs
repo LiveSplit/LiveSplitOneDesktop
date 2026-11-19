@@ -18,6 +18,7 @@ mod panel;
 mod segmented_control;
 mod selectable_list;
 mod slider;
+mod surface;
 mod table;
 mod text_block;
 mod text_input;
@@ -35,6 +36,7 @@ pub use panel::PanelStyle;
 pub use segmented_control::{SegmentedControlColors, SegmentedControlStyle};
 pub use selectable_list::{SelectableListColors, SelectableListStyle};
 pub use slider::SliderStyle;
+pub use surface::SurfaceStyle;
 pub use table::{TableColumn, TableStyle};
 pub use text_block::{TextBlockAlign, TextBlockStyle};
 pub use text_input::{

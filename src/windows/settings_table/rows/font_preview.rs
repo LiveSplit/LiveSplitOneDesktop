@@ -41,7 +41,7 @@ pub struct FontPreview {
 struct Sample {
     fonts: LayoutFonts,
     width: f32,
-    indices: [Option<usize>; 4],
+    indices: Option<[Option<usize>; 4]>,
     paragraph: Paragraph,
 }
 
@@ -65,7 +65,7 @@ impl FontPreview {
 
     fn sample(&mut self, fonts: &FontContext) -> &Paragraph {
         let width = self.bounds.width();
-        let indices = self.model.selected_indices();
+        let indices = self.model.selection_key();
         if self
             .shaped
             .as_ref()

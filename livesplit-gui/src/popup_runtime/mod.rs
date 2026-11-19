@@ -16,6 +16,7 @@ mod geometry;
 mod material;
 mod menu;
 mod panel;
+mod panel_styles;
 mod source;
 pub(crate) mod text_input_context_menu;
 mod tooltip;
@@ -29,6 +30,7 @@ pub(crate) use content::{PopupAccessibilityInputs, PopupContent, PopupPaintInput
 pub(crate) use dropdown::SuggestionRequest;
 pub(crate) use menu::menu_height_limit;
 pub use panel::PopupPanel;
+pub use panel_styles::PopupStyles;
 pub use source::PopupSourceId;
 pub use update::{PopupClose, PopupUpdate};
 pub(crate) use window::PopupWindow;

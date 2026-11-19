@@ -303,6 +303,18 @@ fn layout_editor_refresh_matches_a_fresh_editor_and_preserves_focus() {
     })
     .into_iter()
     .collect();
+    // Font buttons now preview the retained setting in both modes. Their
+    // entire surface follows the live appearance, including in default mode.
+    let font_buttons: Vec<_> = tree
+        .nodes
+        .iter()
+        .filter(|(_, node)| {
+            node.role() == Role::Button
+                && node.value() == Some(resolve(Label::DefaultFont, Lang::English))
+        })
+        .map(|(_, node)| node.bounds().expect("font preview buttons have bounds"))
+        .collect();
+    assert!(!font_buttons.is_empty());
     let cancel = tree
         .nodes
         .iter()
@@ -343,8 +355,9 @@ fn layout_editor_refresh_matches_a_fresh_editor_and_preserves_focus() {
             assert!(
                 icons
                     .iter()
+                    .chain(&font_buttons)
                     .any(|rect| x >= rect.x0 && x < rect.x1 && y >= rect.y0 && y < rect.y1),
-                "cached controls outside the icons must retain their paint at ({x}, {y})"
+                "cached controls outside live buttons must retain their paint at ({x}, {y})"
             );
         }
     }

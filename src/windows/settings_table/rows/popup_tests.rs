@@ -4,7 +4,7 @@
 
 use crate::{
     layout_fonts,
-    localization::SUPPORTED_LANGUAGES,
+    localization::{SUPPORTED_LANGUAGES, text_input_context_menu_labels},
     windows::settings_table::{
         Appearance, Label, SettingsBackgroundImage, SettingsFont, SettingsLayoutBackground,
         appearance_tests::paint,
@@ -22,7 +22,9 @@ use crate::{
 use livesplit_gui::{
     FontContext, PopupClose, PopupCommandQueue, PopupPanel, PopupUpdate, PopupValue,
     accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Role, TreeId, TreeUpdate},
-    graphics::{Rect, text::FontMgr},
+    graphics::{AlphaType, ColorType, ImageInfo, Rect, surfaces, text::FontMgr},
+    text_input::TextInputContextMenuLabelsHandle,
+    theme::Contrast,
     widgets::measure_button,
 };
 
@@ -170,6 +172,40 @@ fn font_form_edits_the_retained_selection_and_publishes_each_change_once() {
                 None
             );
         }
+        let saved = model.selected_font().unwrap();
+        let update = activate(
+            &mut panel,
+            &fonts,
+            Role::Tab,
+            tr(Label::DefaultFont, lang),
+            None,
+        );
+        assert_eq!(update.close, PopupClose::None);
+        assert_eq!(update.result, Some(PopupValue::Custom(EDITED)));
+        assert!(model.selected_font().is_none());
+        let (disabled, _) = open().tree_for_tests(&fonts).unwrap().into_parts();
+        for (label, _, _) in fields {
+            let node = find(&disabled, Role::ComboBox, tr(label, lang)).1;
+            assert!(node.is_disabled());
+            assert!(!node.supports_action(Action::Focus));
+        }
+        let attempt = activate(
+            &mut panel,
+            &fonts,
+            Role::ComboBox,
+            tr(Label::Style, lang),
+            Some(ActionData::Value(tr(Label::Normal, lang).into())),
+        );
+        assert!(attempt.result.is_none());
+        let restored = activate(
+            &mut panel,
+            &fonts,
+            Role::Tab,
+            tr(Label::CustomFont, lang),
+            None,
+        );
+        assert_eq!(restored.result, Some(PopupValue::Custom(EDITED)));
+        assert_eq!(model.selected_font(), Some(saved));
         let (tree, _) = open().tree_for_tests(&fonts).unwrap().into_parts();
         let preview = find(&tree, Role::Label, tr(Label::FontPreview, lang)).1;
         assert!(
@@ -202,7 +238,11 @@ fn font_preview_renders_the_selected_face_and_restores_the_original_sample() {
     use livesplit_core::Lang;
 
     let fonts = FontContext::new(FontMgr::new());
-    let model = FontBinding::new(None, layout_fonts::families(&fonts), Lang::German);
+    let model = FontBinding::new(
+        Some(&SettingsFont::default()),
+        layout_fonts::families(&fonts),
+        Lang::German,
+    );
     let select = |family| {
         let index = model
             .family
@@ -219,6 +259,91 @@ fn font_preview_renders_the_selected_face_and_restores_the_original_sample() {
     assert!(first.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0));
     select("LiveSplit Timer");
     assert!(paint(&mut preview, &fonts, bounds) != first);
+    model.mode.set_selected(0);
+    let default = paint(&mut preview, &fonts, bounds);
+    model.mode.set_selected(1);
+    assert!(paint(&mut preview, &fonts, bounds) != default);
     select("Fira Sans");
     assert!(paint(&mut preview, &fonts, bounds) == first);
+}
+
+#[track_caller]
+fn fill_alpha(
+    panel: &mut PopupPanel<Caption>,
+    fonts: &FontContext,
+    appearance: Appearance,
+    material: bool,
+    control: (Role, &str),
+) -> u8 {
+    use livesplit_core::Lang;
+
+    let (tree, _) = panel.tree_for_tests(fonts).unwrap().into_parts();
+    let bounds = find(&tree, control.0, control.1).1.bounds().unwrap();
+    let size = tree
+        .nodes
+        .iter()
+        .find(|(_, n)| n.role() == Role::Document)
+        .unwrap()
+        .1
+        .bounds()
+        .unwrap();
+    let mut surface =
+        surfaces::raster_n32_premul((size.width() as i32, size.height() as i32)).unwrap();
+    let labels =
+        TextInputContextMenuLabelsHandle::new(text_input_context_menu_labels(Lang::English));
+    panel
+        .paint_for_tests(surface.canvas(), fonts, appearance, material, &labels)
+        .unwrap();
+    // A few logical pixels inside the left edge, clear of text, outlines and
+    // the nested dropdown indicator. The alpha here is the control's fill.
+    let sample = (
+        (bounds.x0 + 4.0) as i32,
+        ((bounds.y0 + bounds.y1) * 0.5) as i32,
+    );
+    let mut pixel = [0; 4];
+    assert!(surface.canvas().read_pixels(
+        &ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Premul),
+        &mut pixel,
+        4,
+        sample
+    ));
+    pixel[3]
+}
+
+#[test]
+fn panel_controls_follow_material_changes_and_high_contrast_in_both_themes() {
+    use livesplit_core::Lang;
+
+    let lang = Lang::English;
+    let fonts = FontContext::new(FontMgr::new());
+    let queue = PopupCommandQueue::new();
+    let font = FontBinding::new(Some(&SettingsFont::default()), [], lang);
+    let image = LayoutBackgroundBinding::new(
+        SettingsLayoutBackground::Image(SettingsBackgroundImage::default()),
+        lang,
+    );
+    for theme in [Appearance::Light, Appearance::Dark] {
+        for appearance in [theme, theme.with_contrast(Contrast::Increased)] {
+            let mut chooser = font_form(&font, appearance, lang, &queue.producer());
+            let mut image = image_form(&image.image, &image.percentages, appearance, lang);
+            for (panel, role, label) in [
+                (&mut image, Role::Button, Label::ChooseImage),
+                (&mut chooser, Role::ComboBox, Label::FontFamilyPlaceholder),
+            ] {
+                let control = (role, tr(label, lang));
+                let opaque = fill_alpha(panel, &fonts, appearance, false, control);
+                let glass = fill_alpha(panel, &fonts, appearance, true, control);
+                assert_eq!(opaque, 255);
+                if appearance.has_high_contrast() {
+                    assert_eq!(glass, opaque);
+                } else {
+                    assert!((1..128).contains(&glass), "control alpha {glass}");
+                }
+                assert_eq!(
+                    fill_alpha(panel, &fonts, appearance, false, control),
+                    opaque
+                );
+            }
+        }
+    }
 }

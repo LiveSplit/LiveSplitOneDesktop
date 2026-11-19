@@ -12,7 +12,7 @@ use livesplit_gui::{
 
 // Registered aliases in the GUI's paragraph font collection.
 const TIMER_FAMILY: &str = "LiveSplit Timer";
-const TEXT_FAMILY: &str = "Fira Sans";
+pub const TEXT_FAMILY: &str = "Fira Sans";
 
 /// The chooser sorts and deduplicates these names, including when a bundled
 /// family is also installed on the machine.

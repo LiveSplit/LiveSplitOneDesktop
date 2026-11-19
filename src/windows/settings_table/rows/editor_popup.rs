@@ -7,7 +7,7 @@ use crate::windows::{
 };
 use livesplit_gui::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupCommandProducer, PopupPanel,
-    PopupSourceId, PopupUpdate, PopupValue,
+    PopupSourceId, PopupStyles, PopupUpdate, PopupValue,
     accesskit::{ActionRequest, NodeId},
     graphics::{Canvas, Color, Rect},
     icons::SQUARE_PEN_ICON,
@@ -35,7 +35,7 @@ impl ButtonData for Caption {
 }
 
 #[derive(Clone)]
-struct FieldName(Rc<str>);
+pub struct FieldName(Rc<str>);
 
 impl ButtonData for FieldName {
     fn label(&self) -> &str {
@@ -43,13 +43,13 @@ impl ButtonData for FieldName {
     }
 }
 
-pub struct EditorButton<M> {
-    button: ActionButton<FieldName>,
+pub struct EditorButton<M, D> {
+    button: ActionButton<D>,
     source: PopupSourceId,
     result: Box<dyn Fn(usize) -> Option<M>>,
 }
 
-impl<M> EditorButton<M> {
+impl<M> EditorButton<M, FieldName> {
     pub fn new(
         label: &str,
         appearance: &AppearanceHandle,
@@ -57,11 +57,9 @@ impl<M> EditorButton<M> {
         build: impl Fn(Appearance) -> PopupPanel<Caption> + 'static,
         result: impl Fn(usize) -> Option<M> + 'static,
     ) -> Self {
-        let source = PopupSourceId::new();
         let captured = appearance.get();
         let chrome = appearance.clone();
         let ink = appearance.clone();
-        let panel = appearance.clone();
         let button = ActionButton::new(
             Button::with_style(FieldName(label.into()), captured.icon_button_style()),
             ButtonData::label,
@@ -73,8 +71,21 @@ impl<M> EditorButton<M> {
             let style = ink.get().icon_button_style();
             compact_action_icon_style(COMPACT_ICON_SIZE, state.text_color(&style.colors, enabled))
         })
-        .expect("the shared edit icon has valid static geometry")
-        .with_popup(source.clone(), move |source, window, rect, popups| {
+        .expect("the shared edit icon has valid static geometry");
+        Self::from_action(button, appearance, build, result)
+    }
+}
+
+impl<M, D: ButtonData + Clone + 'static> EditorButton<M, D> {
+    pub fn from_action(
+        button: ActionButton<D>,
+        appearance: &AppearanceHandle,
+        build: impl Fn(Appearance) -> PopupPanel<Caption> + 'static,
+        result: impl Fn(usize) -> Option<M> + 'static,
+    ) -> Self {
+        let source = PopupSourceId::new();
+        let panel = appearance.clone();
+        let button = button.with_popup(source.clone(), move |source, window, rect, popups| {
             build(panel.get()).open(source, window, rect, popups)
         });
         Self {
@@ -85,7 +96,7 @@ impl<M> EditorButton<M> {
     }
 }
 
-impl<M> Widget<M> for EditorButton<M> {
+impl<M, D: ButtonData + Clone + 'static> Widget<M> for EditorButton<M, D> {
     fn handle_event(&mut self, event: Event<'_>) -> Update<M> {
         if let Event::PopupResult(result) = &event
             && let Some(PopupValue::Custom(action)) = result.for_source(&self.source)
@@ -201,16 +212,16 @@ pub fn options<C: Widget<Caption> + 'static, const N: usize>(
 /// Reserve a readable field width independently of the parent table column.
 /// The popup measures its actual height with the current fonts and language.
 pub fn form(
-    content: Column<Caption>,
     appearance: Appearance,
+    content: impl FnOnce(&PopupStyles) -> Column<Caption>,
     mut changed: impl FnMut() -> bool + 'static,
 ) -> PopupPanel<Caption> {
     const WIDTH: f32 = 380.0;
     const INSET: f32 = 12.0;
-    PopupPanel::new(
-        Padding::new(Insets::all(INSET), content),
+    PopupPanel::with_styles(
         WIDTH,
         appearance.dropdown_style(),
+        |styles| Padding::new(Insets::all(INSET), content(styles)),
         move |button| {
             if button.is_some() {
                 // File choosers have their own native focus loop. Release the

@@ -14,24 +14,25 @@ use crate::{
     drawing::draw_round_rect_stroke,
     graphics::{Canvas, Paint, Rect, paint},
     input::CursorIcon,
+    style_model::SurfaceStyle,
     widgets::{Event, Measure, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
 
 pub struct Card<Message> {
-    style: CardStyle,
+    style: SurfaceStyle<CardStyle>,
     child: Box<dyn Widget<Message>>,
     rect: Rect,
     content_rect: Rect,
 }
 
 impl<Message> Card<Message> {
-    pub fn with_style<W>(child: W, style: CardStyle) -> Self
+    pub fn with_style<W>(child: W, style: impl Into<SurfaceStyle<CardStyle>>) -> Self
     where
         W: Widget<Message> + 'static,
     {
         Self {
-            style,
+            style: style.into(),
             child: Box::new(child),
             rect: Rect::new_empty(),
             content_rect: Rect::new_empty(),

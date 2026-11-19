@@ -293,6 +293,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Weight => "字重",
         Label::Stretch => "延展",
         Label::PercentSuffix => "%",
+        Label::DefaultFont => "預設字型",
+        Label::CustomFont => "自訂字型",
         Label::FontPreview => "字型預覽",
         Label::Brightness => "亮度",
         Label::Opacity => "不透明度",

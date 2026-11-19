@@ -72,7 +72,7 @@ pub use dpi;
 pub use graphics::text::FontContext;
 pub use popup_runtime::{
     PopupClose, PopupCommandProducer, PopupCommandQueue, PopupPanel, PopupQueueClosed,
-    PopupSourceId, PopupUpdate,
+    PopupSourceId, PopupStyles, PopupUpdate,
 };
 
 pub use platform::input::{

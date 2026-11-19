@@ -760,6 +760,7 @@ impl Appearance {
                 border: self.subtle_border_color(),
                 focused_border: self.focus_border_color(),
                 text: self.text_color(),
+                disabled_text: self.disabled_text_color(),
                 placeholder: self.text_color(),
                 indicator: self.text_color(),
                 popup_fill: palette.dropdown_popup_fill,

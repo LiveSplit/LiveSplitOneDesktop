@@ -11,7 +11,7 @@ use crate::{
     input::{CursorIcon, ElementState, Key, KeyEvent, ModifiersState, NamedKey},
     platform::input,
     popup_runtime::{
-        PopupAccessibilityInputs, PopupContent, PopupPaintInputs, PopupUpdate,
+        PopupAccessibilityInputs, PopupContent, PopupPaintInputs, PopupStyles, PopupUpdate,
         drawing::{clip_to_popup_panel, draw_popup_border, draw_popup_panel_fill},
         material::PopupSurface,
     },
@@ -27,6 +27,7 @@ pub struct PopupPanel<M> {
     root: Box<dyn Widget<M>>,
     size: LogicalSize<f64>,
     style: DropdownStyle,
+    material_styles: Option<PopupStyles>,
     pointer: Option<Point>,
     active: bool,
     on_edit: Box<dyn FnMut(Option<M>) -> PopupUpdate>,
@@ -46,10 +47,25 @@ impl<M> PopupPanel<M> {
             root: Box::new(root),
             size: LogicalSize::new(f64::from(width), 0.0),
             style,
+            material_styles: None,
             pointer: None,
             active: true,
             on_edit: Box::new(on_edit),
         }
+    }
+
+    /// Build the tree once, with control styles that use the current frame's
+    /// actual surface. A presenter switch preserves drafts, focus and geometry.
+    pub fn with_styles<W: Widget<M> + 'static>(
+        width: f32,
+        style: DropdownStyle,
+        build: impl FnOnce(&PopupStyles) -> W,
+        on_edit: impl FnMut(Option<M>) -> PopupUpdate + 'static,
+    ) -> Self {
+        let styles = PopupStyles::new(style.colors.popup_fill);
+        let mut panel = Self::new(build(&styles), width, style, on_edit);
+        panel.material_styles = Some(styles);
+        panel
     }
 
     /// Open horizontally centered below the button using its local bounds. Both coordinates and
@@ -225,6 +241,9 @@ impl<M> PopupContent for PopupPanel<M> {
             material: paint.material,
         }
         .backdrop_for(style.colors.popup_fill);
+        if let Some(styles) = &self.material_styles {
+            styles.present(backdrop);
+        }
         canvas.clear(Color::TRANSPARENT);
         let _clip = clip_to_popup_panel(canvas, bounds, style.popup_border_radius);
         let mut fill = Paint::default();
@@ -278,6 +297,31 @@ impl<M> PopupContent for PopupPanel<M> {
 // paths and exercise those actions without fabricating a native window.
 #[cfg(any(test, feature = "test-support"))]
 impl<M> PopupPanel<M> {
+    /// Paint the real panel and its controls with the presenter's material
+    /// decision. This exercises alpha composition on a windowless surface.
+    pub fn paint_for_tests(
+        &mut self,
+        canvas: &Canvas,
+        fonts: &FontContext,
+        appearance: Appearance,
+        material: bool,
+        labels: &crate::text_input::TextInputContextMenuLabelsHandle,
+    ) -> GuiResult<()> {
+        self.prepare(fonts)?;
+        self.render(
+            canvas,
+            fonts,
+            self.size.width as f32,
+            self.size.height as f32,
+            false,
+            PopupPaintInputs {
+                appearance,
+                material,
+                text_input_menu_labels: labels,
+            },
+        )
+    }
+
     pub fn tree_for_tests(
         &mut self,
         fonts: &FontContext,

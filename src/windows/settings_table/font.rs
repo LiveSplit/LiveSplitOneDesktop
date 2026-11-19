@@ -6,17 +6,22 @@
 //! explicit options. Disabling the override preserves its selections, and fixed
 //! style/weight/stretch index mappings remain independent of the host.
 
-use crate::windows::settings_table::{
-    DropdownHandle, Label, Lang, SettingsFont, SettingsFontStretch, SettingsFontStyle,
-    SettingsFontWeight, ToggleHandle, Value, tr,
+use crate::{
+    layout_fonts,
+    windows::settings_table::{
+        DropdownHandle, Label, Lang, SettingsFont, SettingsFontStretch, SettingsFontStyle,
+        SettingsFontWeight, Value, tr,
+    },
 };
+
+use livesplit_gui::widgets::SegmentedControlHandle;
 
 /// Own font choices together so hiding the override cannot discard a draft or
 /// re-enumerate installed fonts. Enumeration remains a bounded construction cost;
 /// extraction only reads these retained handles, as it does for other settings.
 #[derive(Clone)]
 pub struct FontBinding {
-    pub enabled: ToggleHandle,
+    pub mode: SegmentedControlHandle,
     pub family: DropdownHandle,
     pub style: DropdownHandle,
     pub weight: DropdownHandle,
@@ -29,19 +34,27 @@ impl FontBinding {
         families: impl IntoIterator<Item = String>,
         lang: Lang,
     ) -> Self {
-        let enabled = ToggleHandle::new(value.is_some());
+        let mode = SegmentedControlHandle::new(
+            [tr(Label::DefaultFont, lang), tr(Label::CustomFont, lang)],
+            usize::from(value.is_some()),
+        );
         let font = value.cloned().unwrap_or_default();
         let family_items = font_family_dropdown_items(&font.family, families);
 
-        let family = DropdownHandle::new(
-            family_items.iter().cloned(),
-            (!font.family.is_empty())
-                .then(|| family_items.iter().position(|item| item == &font.family))
-                .flatten(),
-        );
+        // Start a new custom draft with a usable, portable family. An
+        // existing override with an unspecified family retains its fallback.
+        let preferred = if value.is_none() {
+            layout_fonts::TEXT_FAMILY
+        } else {
+            &font.family
+        };
+        let selected = family_items
+            .iter()
+            .position(|item| !preferred.is_empty() && item == preferred);
+        let family = DropdownHandle::new(family_items, selected);
 
         Self {
-            enabled,
+            mode,
             family,
             style: DropdownHandle::new(font_style_labels(lang), Some(font_style_index(font.style))),
             weight: DropdownHandle::new(
@@ -55,12 +68,34 @@ impl FontBinding {
         }
     }
 
-    pub fn selected_indices(&self) -> [Option<usize>; 4] {
-        [&self.family, &self.style, &self.weight, &self.stretch].map(DropdownHandle::selected_index)
+    pub fn is_custom(&self) -> bool {
+        self.mode.selected() == 1
+    }
+
+    /// The disabled mode has no active face. Preserve its draft without
+    /// confusing a dormant selection with the face shown in either preview.
+    pub fn selection_key(&self) -> Option<[Option<usize>; 4]> {
+        self.is_custom().then(|| {
+            [&self.family, &self.style, &self.weight, &self.stretch]
+                .map(DropdownHandle::selected_index)
+        })
+    }
+
+    pub fn display_name(&self, lang: Lang) -> String {
+        if !self.is_custom() {
+            return tr(Label::DefaultFont, lang).into();
+        }
+        self.family
+            .selected_text()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| tr(Label::CustomFont, lang).into())
     }
 
     /// Both preview and persistence resolve the same retained face selection.
     pub fn selected_font(&self) -> Option<SettingsFont> {
+        if !self.is_custom() {
+            return None;
+        }
         Some(SettingsFont {
             family: self.family.selected_text().unwrap_or_default(),
             style: font_style_from_index(self.style.selected_index()?)?,
@@ -74,7 +109,7 @@ impl FontBinding {
             return None;
         };
 
-        if !self.enabled.get() {
+        if !self.is_custom() {
             current.is_some().then_some(Value::Font(None))
         } else {
             let next = self.selected_font()?;

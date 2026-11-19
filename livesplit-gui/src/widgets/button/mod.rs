@@ -10,6 +10,7 @@ use crate::{
     drawing::{draw_control_outline, draw_vertical_gradient_rect},
     graphics::{Canvas, Color, Point, RRect, Rect, text::TextAlign},
     input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+    style_model::SurfaceStyle,
     widgets::{
         Event, IconDefinition, IconParseError, IconStyle, Measure, Update, Widget,
         button::content::Content,
@@ -23,6 +24,12 @@ mod content;
 
 pub trait ButtonData {
     fn label(&self) -> &str;
+
+    /// A preview button can expose its current setting independently from its
+    /// stable action name. Called when assembling the accessibility tree.
+    fn accessibility_value(&self) -> Option<String> {
+        None
+    }
 }
 
 pub struct ButtonEnabledHandle(Rc<RefCell<bool>>);
@@ -109,7 +116,7 @@ pub struct ButtonResponse {
 
 pub struct Button<T> {
     data: T,
-    style: ButtonStyle,
+    style: SurfaceStyle<ButtonStyle>,
     content: Option<Content<T>>,
     layout: Option<ButtonLayout>,
     cursor_position: Point,
@@ -125,10 +132,10 @@ pub struct Button<T> {
 }
 
 impl<T> Button<T> {
-    pub fn with_style(data: T, style: ButtonStyle) -> Self {
+    pub fn with_style(data: T, style: impl Into<SurfaceStyle<ButtonStyle>>) -> Self {
         Self {
             data,
-            style,
+            style: style.into(),
             content: None,
             layout: None,
             cursor_position: Point::new(0.0, 0.0),
@@ -217,7 +224,7 @@ impl<T> Button<T> {
     }
 
     pub(crate) fn set_style(&mut self, style: ButtonStyle) {
-        self.style = style;
+        self.style = style.into();
     }
 
     fn content_state(&self) -> ButtonVisualState {
@@ -440,6 +447,9 @@ where
 
         let mut node = Node::new(Role::Button);
         node.set_label(self.data.label());
+        if let Some(value) = self.data.accessibility_value() {
+            node.set_value(value);
+        }
         node.set_bounds(rect_to_accesskit(layout.rect()));
 
         if let Some(popup) = self.popup {

@@ -21,6 +21,7 @@ mod menu_target;
 mod panel;
 mod popup_menu;
 mod segmented_control;
+pub use crate::style_model::SurfaceStyle;
 mod selectable_list;
 mod slider;
 mod slot;
@@ -55,7 +56,9 @@ pub use containers::{
 };
 pub use dialog_scaffold::{DialogScaffold, dialog_footer};
 pub(crate) use dropdown::DropdownPopupRequest;
-pub use dropdown::{Dropdown, DropdownColors, DropdownHandle, DropdownStyle};
+pub use dropdown::{
+    Dropdown, DropdownColors, DropdownHandle, DropdownStyle, draw_dropdown_indicator,
+};
 pub use form::{SCROLL_LINE_DISTANCE, ScrollState};
 pub use icon::{
     Icon, IconDefinition, IconElement, IconFit, IconGeometry, IconParseError, IconStyle,

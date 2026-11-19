@@ -24,7 +24,7 @@ use crate::windows::settings_table::{
     tr,
 };
 use livesplit_gui::{
-    PopupPanel,
+    PopupPanel, PopupStyles,
     widgets::{Button, PercentageHandle, PercentageSlider},
 };
 
@@ -232,31 +232,36 @@ pub fn image_form(
     } else {
         Label::ChangeImage
     };
-    let content = Column::new().spacing(IMAGE_OPTION_GAP).push(
-        Button::with_style(Caption(tr(caption, lang)), appearance.dialog_button_style())
-            .wrap_label(),
-    );
-    let labels = [Label::Brightness, Label::Opacity, Label::Blur];
-    let grid = editor_popup::options(
-        appearance,
-        std::array::from_fn::<_, 3, _>(|i| {
-            let name = tr(labels[i], lang);
-            (
-                name,
-                PercentageSlider::new(
-                    fields[i].clone(),
-                    name,
-                    tr(Label::PercentSuffix, lang),
-                    appearance.slider_style(),
-                ),
+    let content = |styles: &PopupStyles| {
+        let content = Column::new().spacing(IMAGE_OPTION_GAP).push(
+            Button::with_style(
+                Caption(tr(caption, lang)),
+                styles.button(appearance.dialog_button_style()),
             )
-        }),
-    );
-    let content = content.push(grid);
+            .wrap_label(),
+        );
+        let labels = [Label::Brightness, Label::Opacity, Label::Blur];
+        let grid = editor_popup::options(
+            appearance,
+            std::array::from_fn::<_, 3, _>(|i| {
+                let name = tr(labels[i], lang);
+                (
+                    name,
+                    PercentageSlider::new(
+                        fields[i].clone(),
+                        name,
+                        tr(Label::PercentSuffix, lang),
+                        styles.slider(appearance.slider_style()),
+                    ),
+                )
+            }),
+        );
+        content.push(grid)
+    };
     let fields = fields.clone();
     let percentages = move || fields.each_ref().map(PercentageHandle::fraction);
     let mut previous = percentages();
-    editor_popup::form(content, appearance, move || {
+    editor_popup::form(appearance, content, move || {
         let next = percentages();
         std::mem::replace(&mut previous, next) != next
     })

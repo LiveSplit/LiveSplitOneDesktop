@@ -16,6 +16,7 @@ use crate::{
         text::{LayoutFonts, Paragraph, TextAlign},
     },
     input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+    style_model::SurfaceStyle,
     widgets::{Event, Measure, Update, Widget, text::build_paragraph_aligned},
 };
 use accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Orientation, Role};
@@ -69,7 +70,7 @@ pub struct PercentageSlider {
     value: PercentageHandle,
     label: String,
     suffix: &'static str,
-    style: SliderStyle,
+    style: SurfaceStyle<SliderStyle>,
     bounds: Rect,
     hovered: bool,
     dragging: bool,
@@ -83,13 +84,13 @@ impl PercentageSlider {
         value: PercentageHandle,
         label: &str,
         suffix: &'static str,
-        style: SliderStyle,
+        style: impl Into<SurfaceStyle<SliderStyle>>,
     ) -> Self {
         Self {
             value,
             label: label.into(),
             suffix,
-            style,
+            style: style.into(),
             bounds: Rect::new_empty(),
             hovered: false,
             dragging: false,

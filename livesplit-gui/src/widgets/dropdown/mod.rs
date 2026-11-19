@@ -10,11 +10,12 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     diagnostics,
     drawing::draw_control_outline,
-    graphics::{Canvas, Paint, Point, Rect, paint},
+    graphics::{Canvas, Color, Paint, Point, Rect, paint},
     input::{CursorIcon, ElementState, MouseButton},
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     platform::input::popup,
     popup_runtime::PopupSourceId,
+    style_model::SurfaceStyle,
     widgets::{
         Event, Measure, Update, Widget,
         text::{build_paragraph, measure_text},
@@ -118,9 +119,10 @@ impl DropdownLayout {
 
 pub struct Dropdown {
     handle: DropdownHandle,
-    style: DropdownStyle,
+    style: SurfaceStyle<DropdownStyle>,
     placeholder: String,
     accessibility_label: Option<String>,
+    enabled: Option<Box<dyn Fn() -> bool>>,
     popup_source_id: PopupSourceId,
     layout: Option<DropdownLayout>,
     cursor_position: Point,
@@ -145,14 +147,15 @@ impl Dropdown {
     pub fn new_with_style(
         handle: DropdownHandle,
         placeholder: impl Into<String>,
-        style: DropdownStyle,
+        style: impl Into<SurfaceStyle<DropdownStyle>>,
         popups: &PopupCommandProducer,
     ) -> Self {
         Self {
             handle,
-            style,
+            style: style.into(),
             placeholder: placeholder.into(),
             accessibility_label: None,
+            enabled: None,
             popup_source_id: PopupSourceId::new(),
             layout: None,
             cursor_position: Point::new(0.0, 0.0),
@@ -167,8 +170,19 @@ impl Dropdown {
     }
 
     pub fn with_style(mut self, style: DropdownStyle) -> Self {
-        self.style = style;
+        self.style = style.into();
         self
+    }
+
+    /// Keep dependent choices visible at their usual size. Disabled controls
+    /// retain their selection and leave keyboard and assistive navigation.
+    pub fn with_enabled_reader(mut self, enabled: impl Fn() -> bool + 'static) -> Self {
+        self.enabled = Some(Box::new(enabled));
+        self
+    }
+
+    fn is_enabled(&self) -> bool {
+        self.enabled.as_ref().is_none_or(|read| read())
     }
 
     pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
@@ -243,6 +257,16 @@ mod tests;
 
 impl<Message> Widget<Message> for Dropdown {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
+        if !self.is_enabled() {
+            // A deferred keyboard opening and a returning child selection both
+            // belong to the old mode. Neither may edit a disabled setting.
+            let hovered = std::mem::take(&mut self.hovered);
+            let blurred = <Self as Widget<Message>>::clear_focus(self);
+            if let Event::WindowFocused(active) = event {
+                self.window_active = active;
+            }
+            return Update::redraw_if(hovered || blurred);
+        }
         match event {
             Event::PopupResult(result) => {
                 let changed = match result.for_source(&self.popup_source_id) {
@@ -387,8 +411,12 @@ impl<Message> Widget<Message> for Dropdown {
         node.set_bounds(rect_to_accesskit(layout.rect));
         node.set_has_popup(HasPopup::Listbox);
         node.set_expanded(false);
-        node.add_action(Action::Focus);
-        node.add_action(Action::SetValue);
+        if self.is_enabled() {
+            node.add_action(Action::Focus);
+            node.add_action(Action::SetValue);
+        } else {
+            node.set_disabled();
+        }
 
         if let Some(value) = self.handle.selected_text() {
             node.set_value(value.as_str());
@@ -398,7 +426,7 @@ impl<Message> Widget<Message> for Dropdown {
 
         let node_id = builder.push_node(path, node, Vec::new());
 
-        if self.focused {
+        if self.is_enabled() && self.focused {
             builder.set_focus(node_id);
         }
 
@@ -410,7 +438,7 @@ impl<Message> Widget<Message> for Dropdown {
         path: &[usize],
         request: &ActionRequest,
     ) -> Update<Message> {
-        if !path.is_empty() {
+        if !self.is_enabled() || !path.is_empty() {
             return Update::none();
         }
 
@@ -451,7 +479,7 @@ impl<Message> Widget<Message> for Dropdown {
     }
 
     fn has_focus(&self) -> bool {
-        self.focused
+        self.is_enabled() && self.focused
     }
 
     fn clear_focus(&mut self) -> bool {
@@ -464,6 +492,9 @@ impl<Message> Widget<Message> for Dropdown {
     }
 
     fn focus_first(&mut self) -> bool {
+        if !self.is_enabled() {
+            return false;
+        }
         let changed = !self.focused || !self.focus_visible;
         self.focused = true;
         self.focus_visible = true;
@@ -472,11 +503,7 @@ impl<Message> Widget<Message> for Dropdown {
     }
 
     fn focus_last(&mut self) -> bool {
-        let changed = !self.focused || !self.focus_visible;
-        self.focused = true;
-        self.focus_visible = true;
-        self.pressed = false;
-        changed
+        <Self as Widget<Message>>::focus_first(self)
     }
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> crate::GuiResult<Measure> {
@@ -541,7 +568,7 @@ impl<Message> Widget<Message> for Dropdown {
 
     fn focused_rect(&self) -> Option<Rect> {
         self.layout
-            .filter(|_| self.focused)
+            .filter(|_| self.is_enabled() && self.focused)
             .map(|layout| layout.rect)
     }
 
@@ -555,8 +582,11 @@ impl<Message> Widget<Message> for Dropdown {
             return Ok(());
         };
 
-        let focus_visible = self.focus_visible && self.window_active;
-        let fill_color = if self.pressed && self.hovered {
+        let enabled = self.is_enabled();
+        let focus_visible = enabled && self.focus_visible && self.window_active;
+        let fill_color = if !enabled {
+            Color::TRANSPARENT
+        } else if self.pressed && self.hovered {
             self.style.colors.pressed_fill
         } else if self.hovered || focus_visible {
             self.style.colors.hover_fill
@@ -605,7 +635,11 @@ impl<Message> Widget<Message> for Dropdown {
             &display_text,
             self.style.font_size,
             self.style.font_families,
-            text_color,
+            if enabled {
+                text_color
+            } else {
+                self.style.colors.disabled_text
+            },
             100_000.0,
             false,
             false,
@@ -616,40 +650,56 @@ impl<Message> Widget<Message> for Dropdown {
         paragraph.paint(canvas, Point::new(layout.text_rect.left, text_y));
         canvas.restore_to_count(save_count);
 
-        let center_x = layout.indicator_rect.left + layout.indicator_rect.width() * 0.5;
-        let center_y = layout.indicator_rect.top + layout.indicator_rect.height() * 0.5;
-        let half_width = layout.indicator_rect.width() * 0.35;
-        let half_height = layout.indicator_rect.height() * 0.2;
-        let mut indicator = Paint::default();
-        indicator.set_anti_alias(true);
-        indicator.set_style(paint::Style::Stroke);
-        indicator.set_stroke_width(self.style.indicator_stroke_width);
-        indicator.set_stroke_cap(paint::Cap::Round);
-        indicator.set_color(self.style.colors.indicator);
-
-        canvas.draw_line(
-            (center_x - half_width, center_y - half_height),
-            (center_x, center_y + half_height),
-            &indicator,
-        );
-
-        canvas.draw_line(
-            (center_x, center_y + half_height),
-            (center_x + half_width, center_y - half_height),
-            &indicator,
+        draw_dropdown_indicator(
+            canvas,
+            layout.indicator_rect,
+            self.style.indicator_stroke_width,
+            if enabled {
+                self.style.colors.indicator
+            } else {
+                self.style.colors.disabled_text
+            },
         );
 
         Ok(())
     }
 
     fn cursor_icon(&self) -> CursorIcon {
-        if self
-            .layout
-            .is_some_and(|layout| layout.contains(self.cursor_position))
+        if self.is_enabled()
+            && self
+                .layout
+                .is_some_and(|layout| layout.contains(self.cursor_position))
         {
             CursorIcon::Pointer
         } else {
             CursorIcon::Default
         }
     }
+}
+
+/// Paint the disclosure mark shared by selection fields and buttons that
+/// open a chooser. The caller supplies the indicator box in logical points.
+pub fn draw_dropdown_indicator(canvas: &Canvas, rect: Rect, stroke_width: f32, color: Color) {
+    let center_x = rect.left + rect.width() * 0.5;
+    let center_y = rect.top + rect.height() * 0.5;
+    let half_width = rect.width() * 0.35;
+    let half_height = rect.height() * 0.2;
+    let mut indicator = Paint::default();
+    indicator.set_anti_alias(true);
+    indicator.set_style(paint::Style::Stroke);
+    indicator.set_stroke_width(stroke_width);
+    indicator.set_stroke_cap(paint::Cap::Round);
+    indicator.set_color(color);
+
+    canvas.draw_line(
+        (center_x - half_width, center_y - half_height),
+        (center_x, center_y + half_height),
+        &indicator,
+    );
+
+    canvas.draw_line(
+        (center_x, center_y + half_height),
+        (center_x + half_width, center_y - half_height),
+        &indicator,
+    );
 }

@@ -1,19 +1,15 @@
-//! Font setting-row construction using the common labeled option-row helper.
-//!
-//! Enumerate only the caller's supplied font manager at construction; the font
-//! controller owns normalization, retained choices and subsequent value extraction.
-//! The caller supplies language and apply messages. Preserve optional font visibility
-//! and control order so toggling the override retains the same behavior.
+//! Assemble the font value button and its chooser. The binding owns both
+//! the active mode and the custom draft for the lifetime of the row.
 
 use crate::{
     layout_fonts,
     windows::settings_table::{
-        Appearance, AppearanceHandle, Column, Dropdown, Label, Lang, Row, SettingBinding,
-        SettingsFont, Toggle, ToggleVisibility, VerticalAlign,
+        Appearance, AppearanceHandle, Column, Dropdown, Label, Lang, SettingBinding, SettingsFont,
         font::FontBinding,
         rows::{
             SettingRow, SettingRowWidgets,
             editor_popup::{self, Caption, EditorButton},
+            font_button::{self, Face, FontValue},
             font_preview::FontPreview,
             setting_value_cell,
         },
@@ -23,9 +19,8 @@ use crate::{
 use livesplit_gui::{
     FontContext, PopupCommandProducer, PopupPanel,
     graphics::Color,
-    widgets::{Card, CardStyle, Insets},
+    widgets::{ActionButton, Button, ButtonData, Card, CardStyle, Insets, SegmentedControl},
 };
-
 pub fn build_font_row<Message: Clone + 'static>(
     row: SettingRow<'_>,
     value: Option<&SettingsFont>,
@@ -42,30 +37,25 @@ pub fn build_font_row<Message: Clone + 'static>(
 
     let model = control.clone();
     let popups = row.controls.popups.clone();
-    let apply = apply_message.clone();
-    let edit = EditorButton::new(
-        row.label,
+    let value = FontValue::new(row.label, control.clone(), lang);
+    let style = live.clone();
+    let action = ActionButton::new(
+        Button::with_style(value.clone(), font_button::style(live.get()))
+            .with_content(Face::new(value, live)),
+        ButtonData::label,
+        live.get().tooltip_style(),
+        &popups,
+    )
+    .with_style_reader(move || font_button::style(style.get()));
+    let button = EditorButton::from_action(
+        action,
         live,
-        &row.controls.popups,
         move |appearance| font_form(&model, appearance, lang, &popups),
-        move |action| (action == editor_popup::EDITED).then(|| apply.clone()),
+        move |action| (action == editor_popup::EDITED).then(|| apply_message.clone()),
     );
-    let value = Row::new()
-        .spacing(8.0)
-        .vertical_align(VerticalAlign::Center)
-        .push(
-            Toggle::<Message>::new_with_style(
-                "",
-                control.enabled.clone(),
-                row.appearance.toggle_style(),
-            )
-            .with_accessibility_label(row.label)
-            .with_message(apply_message),
-        )
-        .push(ToggleVisibility::new(edit, control.enabled.clone()));
 
     (
-        row.widgets(setting_value_cell(value)),
+        row.widgets(setting_value_cell(button)),
         Some(SettingBinding::Font {
             index: row.index,
             control,
@@ -81,38 +71,56 @@ pub fn font_form(
     lang: Lang,
     popups: &PopupCommandProducer,
 ) -> PopupPanel<Caption> {
-    let grid = editor_popup::options(
+    let selection = model.clone();
+    let mut previous = model.selection_key();
+    editor_popup::form(
         appearance,
-        [
-            (Label::FontFamilyPlaceholder, &model.family),
-            (Label::Style, &model.style),
-            (Label::Weight, &model.weight),
-            (Label::Stretch, &model.stretch),
-        ]
-        .map(|(label, handle)| {
-            let name = tr(label, lang);
-            (
-                name,
-                Dropdown::new_with_style(handle.clone(), name, appearance.dropdown_style(), popups)
-                    .with_accessibility_label(name),
-            )
-        }),
-    );
-    let preview = Card::with_style(
-        FontPreview::new(model.clone(), appearance, lang),
-        CardStyle {
-            fill: appearance.input_fill_color(),
-            shadow: Color::TRANSPARENT,
-            padding: Insets::all(8.0),
-            ..appearance.card_style()
+        |styles| {
+            let grid = editor_popup::options(
+                appearance,
+                [
+                    (Label::FontFamilyPlaceholder, &model.family),
+                    (Label::Style, &model.style),
+                    (Label::Weight, &model.weight),
+                    (Label::Stretch, &model.stretch),
+                ]
+                .map(|(label, handle)| {
+                    let name = tr(label, lang);
+                    let selection = model.clone();
+                    (
+                        name,
+                        Dropdown::new_with_style(
+                            handle.clone(),
+                            name,
+                            styles.dropdown(appearance.dropdown_style()),
+                            popups,
+                        )
+                        .with_enabled_reader(move || selection.is_custom())
+                        .with_accessibility_label(name),
+                    )
+                }),
+            );
+            let preview = Card::with_style(
+                FontPreview::new(model.clone(), appearance, lang),
+                styles.card(CardStyle {
+                    fill: appearance.input_fill_color(),
+                    shadow: Color::TRANSPARENT,
+                    padding: Insets::all(8.0),
+                    ..appearance.card_style()
+                }),
+            );
+            Column::new()
+                .spacing(8.0)
+                .push(SegmentedControl::new_with_style(
+                    model.mode.clone(),
+                    styles.segments(appearance.segmented_control_style()),
+                ))
+                .push(preview)
+                .push(grid)
         },
-    );
-    let content = Column::new().spacing(8.0).push(preview).push(grid);
-    let model = model.clone();
-    let indices = move || model.selected_indices();
-    let mut previous = indices();
-    editor_popup::form(content, appearance, move || {
-        let next = indices();
-        std::mem::replace(&mut previous, next) != next
-    })
+        move || {
+            let next = selection.selection_key();
+            std::mem::replace(&mut previous, next) != next
+        },
+    )
 }

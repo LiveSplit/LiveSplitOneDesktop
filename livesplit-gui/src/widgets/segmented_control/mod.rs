@@ -17,6 +17,7 @@ use crate::{
     drawing::{draw_round_rect_stroke, draw_vertical_gradient_rect, inset_rect},
     graphics::{Canvas, Color, Paint, Point, RRect, Rect, paint, text::LayoutFonts},
     input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+    style_model::SurfaceStyle,
     widgets::{
         Event, Measure, Update, Widget,
         text::{build_ellipsized_line, measure_text},
@@ -123,7 +124,7 @@ struct SegmentLayout {
 
 pub struct SegmentedControl {
     handle: SegmentedControlHandle,
-    style: SegmentedControlStyle,
+    style: SurfaceStyle<SegmentedControlStyle>,
     segments: SegmentLayout,
     rect: Rect,
     cursor_position: Point,
@@ -136,10 +137,13 @@ impl SegmentedControl {
     /// Captures the supplied style; the caller chooses its appearance.
     /// The shared model retains its selection and labels; construction neither
     /// reads nor modifies them and requests no frames.
-    pub fn new_with_style(handle: SegmentedControlHandle, style: SegmentedControlStyle) -> Self {
+    pub fn new_with_style(
+        handle: SegmentedControlHandle,
+        style: impl Into<SurfaceStyle<SegmentedControlStyle>>,
+    ) -> Self {
         Self {
             handle,
-            style,
+            style: style.into(),
             segments: SegmentLayout::default(),
             rect: Rect::new_empty(),
             cursor_position: Point::new(0.0, 0.0),
@@ -150,7 +154,7 @@ impl SegmentedControl {
     }
 
     pub fn with_style(mut self, style: SegmentedControlStyle) -> Self {
-        self.style = style;
+        self.style = style.into();
         // The font and padding the widths were measured with may have changed.
         self.segments.revision = None;
         self

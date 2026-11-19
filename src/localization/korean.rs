@@ -311,6 +311,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Weight => "굵기",
         Label::Stretch => "늘림",
         Label::PercentSuffix => "%",
+        Label::DefaultFont => "기본 글꼴",
+        Label::CustomFont => "사용자 지정 글꼴",
         Label::FontPreview => "글꼴 미리 보기",
         Label::Brightness => "밝기",
         Label::Opacity => "불투명도",

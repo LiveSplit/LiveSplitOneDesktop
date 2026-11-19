@@ -159,9 +159,9 @@ fn font_choices_retain_unavailable_families_and_drafts_across_override_toggles()
         expected.weight = SettingsFontWeight::Black;
         expected.stretch = SettingsFontStretch::Expanded;
         assert!(binding.current_value(&initial, None) == Some(Value::Font(Some(expected.clone()))));
-        control.enabled.set(false);
+        control.mode.set_selected(0);
         assert!(binding.current_value(&initial, None) == Some(Value::Font(None)));
-        control.enabled.set(true);
+        control.mode.set_selected(1);
 
         assert!(
             binding
@@ -184,6 +184,7 @@ fn font_choices_retain_unavailable_families_and_drafts_across_override_toggles()
     }
 }
 
+#[track_caller]
 fn tree(panel: &mut Table<()>, fonts: &FontContext, width: f32) -> TreeUpdate {
     // Logical client bounds cover compact and wide settings hosts without windows.
     let bounds = Rect::from_wh(width, 600.0);
@@ -194,11 +195,11 @@ fn tree(panel: &mut Table<()>, fonts: &FontContext, width: f32) -> TreeUpdate {
     builder.finish(nodes).into_parts().0
 }
 
+#[track_caller]
 fn override_toggle(binding: &SettingBinding) -> ToggleHandle {
     match binding {
         SettingBinding::OptionalText { control, .. } => control.enabled.clone(),
-        SettingBinding::Font { control, .. } => control.enabled.clone(),
-        _ => panic!("fixtures contain only optional text and font controls"),
+        _ => panic!("the fixture contains an optional text control"),
     }
 }
 
@@ -208,11 +209,7 @@ fn retained_optional_rows_keep_visible_control_order_and_geometry_in_every_langu
 
     for &lang in SUPPORTED_LANGUAGES {
         for appearance in [Appearance::Dark, Appearance::Light] {
-            for initial in [
-                Value::OptionalString(None),
-                Value::OptionalUInt(None),
-                Value::Font(None),
-            ] {
+            for initial in [Value::OptionalString(None), Value::OptionalUInt(None)] {
                 let mut retained = build(initial.clone(), lang, appearance);
                 let enabled = override_toggle(&retained.bindings[0]);
 
@@ -228,15 +225,11 @@ fn retained_optional_rows_keep_visible_control_order_and_geometry_in_every_langu
                                 matches!(node.role(), Role::Switch | Role::TextInput | Role::Button)
                             })
                             .collect();
-                        let font = matches!(initial, Value::Font(_));
                         assert_eq!(controls.len(), 1 + usize::from(show));
                         assert_eq!(controls[0].1.role(), Role::Switch);
 
                         for (_, node) in controls.iter().skip(1) {
-                            assert_eq!(
-                                node.role(),
-                                if font { Role::Button } else { Role::TextInput }
-                            );
+                            assert_eq!(node.role(), Role::TextInput);
                         }
 
                         // An enabled empty unsigned draft is invalid and cannot
@@ -257,7 +250,7 @@ fn retained_optional_rows_keep_visible_control_order_and_geometry_in_every_langu
                         assert_eq!(
                             (actual.width, actual.height),
                             (expected.width, expected.height),
-                            "language {}, font {font}, visible {show}, width {width}",
+                            "language {}, visible {show}, width {width}",
                             localization::locale(lang),
                         );
 
@@ -272,6 +265,60 @@ fn retained_optional_rows_keep_visible_control_order_and_geometry_in_every_langu
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+#[test]
+fn font_row_is_one_named_dialog_button_as_wide_as_the_color_swatch() {
+    let fonts = FontContext::new(FontMgr::new());
+    for &lang in SUPPORTED_LANGUAGES {
+        let mut panel = build(
+            Value::Font(Some(SettingsFont {
+                family: "fixture.family".into(),
+                ..Default::default()
+            })),
+            lang,
+            Appearance::Light,
+        );
+        let mut color = build(
+            Value::Color(SettingsColor::white()),
+            lang,
+            Appearance::Light,
+        );
+        let SettingBinding::Font { control, .. } = &panel.bindings[0] else {
+            panic!("the font row owns its model");
+        };
+        for width in [360.0, 800.0] {
+            let color_tree = tree(&mut color.panel, &fonts, width);
+            let swatch = color_tree
+                .nodes
+                .iter()
+                .find(|(_, n)| n.role() == Role::Button)
+                .unwrap()
+                .1
+                .bounds()
+                .unwrap();
+            for (mode, name) in [(0, tr(Label::DefaultFont, lang)), (1, "fixture.family")] {
+                control.mode.set_selected(mode);
+                panel.panel.clear_focus();
+                assert!(panel.panel.focus_first());
+                let snapshot = tree(&mut panel.panel, &fonts, width);
+                let buttons: Vec<_> = snapshot
+                    .nodes
+                    .iter()
+                    .filter(|(_, n)| matches!(n.role(), Role::Button | Role::Switch))
+                    .collect();
+                let [(id, button)] = buttons.as_slice() else {
+                    panic!("one control opens the font chooser");
+                };
+                assert_eq!(button.role(), Role::Button);
+                assert_eq!(button.label(), Some("fixture"));
+                assert_eq!(button.value(), Some(name));
+                assert_eq!(snapshot.focus, *id);
+                let bounds = button.bounds().unwrap();
+                assert_eq!((bounds.x0, bounds.x1), (swatch.x0, swatch.x1));
             }
         }
     }

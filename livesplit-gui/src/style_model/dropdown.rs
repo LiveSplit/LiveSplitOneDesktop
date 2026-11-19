@@ -15,6 +15,7 @@ pub struct DropdownColors {
     pub focused_border: Color,
     pub text: Color,
     pub placeholder: Color,
+    pub disabled_text: Color,
     pub indicator: Color,
     pub popup_fill: Color,
     pub popup_border: Color,

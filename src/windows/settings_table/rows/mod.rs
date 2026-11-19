@@ -9,6 +9,7 @@ mod basic;
 mod colors;
 mod editor_popup;
 mod font;
+mod font_button;
 mod font_preview;
 
 #[cfg(test)]

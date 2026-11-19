@@ -329,6 +329,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Weight => "Graisse",
         Label::Stretch => "Étirement",
         Label::PercentSuffix => "\u{202f}%",
+        Label::DefaultFont => "Police par défaut",
+        Label::CustomFont => "Police personnalisée",
         Label::FontPreview => "Aperçu de la police",
         Label::Brightness => "Luminosité",
         Label::Opacity => "Opacité",

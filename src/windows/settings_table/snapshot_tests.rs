@@ -195,7 +195,7 @@ fn all_row_kinds_capture_owner_styles_and_rebuild_without_changing_values_or_geo
         let live = matches!(
             field.value,
             Value::Hotkey(_)
-                | Value::Font(Some(_))
+                | Value::Font(_)
                 | Value::LayoutBackground(SettingsLayoutBackground::Image(_))
         );
 
