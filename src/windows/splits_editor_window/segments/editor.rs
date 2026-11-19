@@ -9,10 +9,16 @@ use crate::windows::splits_editor_window::{
         EditorRowTarget, PendingSegmentCellCommit, SegmentCellChrome, SegmentCellKind,
         SegmentsEdit, segment_cell_input_handle, segment_row_input_handles_from_values,
     },
-    util::{RunEditorStateExt, active_segment_index, sync_segment_cell_invalid_state},
+    util::{
+        RunEditorStateExt, active_segment_index, parse_segment_time,
+        sync_segment_cell_invalid_state,
+    },
 };
-use livesplit_core::run::editor::{
-    ButtonsState as RunEditorButtonsState, RowState as RunEditorRow, State as RunEditorState,
+use livesplit_core::{
+    Lang, TimeSpan,
+    run::editor::{
+        ButtonsState as RunEditorButtonsState, RowState as RunEditorRow, State as RunEditorState,
+    },
 };
 use livesplit_gui::{diagnostics, widgets::TextInputHandle};
 
@@ -45,6 +51,23 @@ impl Drafts {
                 text.clone_into(&mut stored);
             }
         });
+    }
+}
+
+impl PendingSegmentCellCommit {
+    fn apply_time(
+        &self,
+        lang: Lang,
+        current: Option<TimeSpan>,
+        set: impl FnOnce(Option<TimeSpan>),
+    ) {
+        // Core's setters recalculate splits and mark the run modified. Compare
+        // exact times before calling one, including when both values are empty.
+        if let Ok(time) = parse_segment_time(&self.value, lang)
+            && time != current
+        {
+            set(time);
+        }
     }
 }
 
@@ -301,68 +324,40 @@ impl SegmentsEdit<'_> {
         pending_commit: PendingSegmentCellCommit,
         comparison_names: &[String],
     ) {
-        let state = self.editor_state();
-        let Some(segment) = state
-            .segments()
-            .find(|segment| segment.segment_index == pending_commit.row_index)
-        else {
-            return;
-        };
+        // The caller selected the draft's owner. Read its live values because
+        // an earlier edit in this batch may have changed a derived time.
+        let mut segment = self.editor.active_segment();
+        let lang = self.language.get();
 
         match pending_commit.kind {
             SegmentCellKind::GroupName => {
                 unreachable!("group names commit without selecting a segment")
             }
             SegmentCellKind::Name => {
-                if pending_commit.value != segment.name {
-                    self.editor.active_segment().set_name(pending_commit.value);
+                if pending_commit.value != segment.name() {
+                    segment.set_name(pending_commit.value);
                 }
             }
             SegmentCellKind::SplitTime => {
-                if pending_commit.value != segment.split_time {
-                    // Invalid drafts are marked by validation; rejection retains the stored time.
-                    let _ = self
-                        .editor
-                        .active_segment()
-                        .parse_and_set_split_time(&pending_commit.value, self.language.get());
-                }
+                pending_commit.apply_time(lang, segment.split_time(), |time| {
+                    segment.set_split_time(time)
+                });
             }
             SegmentCellKind::SegmentTime => {
-                if pending_commit.value != segment.segment_time {
-                    // Invalid drafts are marked by validation; rejection retains the stored time.
-                    let _ = self
-                        .editor
-                        .active_segment()
-                        .parse_and_set_segment_time(&pending_commit.value, self.language.get());
-                }
+                pending_commit.apply_time(lang, segment.segment_time(), |time| {
+                    segment.set_segment_time(time)
+                });
             }
             SegmentCellKind::BestSegmentTime => {
-                if pending_commit.value != segment.best_segment_time {
-                    // Invalid drafts are marked by validation; rejection retains the stored time.
-                    let _ = self
-                        .editor
-                        .active_segment()
-                        .parse_and_set_best_segment_time(
-                            &pending_commit.value,
-                            self.language.get(),
-                        );
-                }
+                pending_commit.apply_time(lang, segment.best_segment_time(), |time| {
+                    segment.set_best_segment_time(time)
+                });
             }
             SegmentCellKind::ComparisonTime(comparison_index) => {
-                let current_time = segment
-                    .comparison_times
-                    .get(comparison_index)
-                    .map_or("", String::as_str);
-
-                if pending_commit.value != current_time
-                    && let Some(comparison_name) = comparison_names.get(comparison_index)
-                {
-                    // Invalid drafts are marked by validation; rejection retains the stored time.
-                    let _ = self.editor.active_segment().parse_and_set_comparison_time(
-                        comparison_name,
-                        &pending_commit.value,
-                        self.language.get(),
-                    );
+                if let Some(name) = comparison_names.get(comparison_index) {
+                    pending_commit.apply_time(lang, segment.comparison_time(name), |time| {
+                        segment.set_comparison_time(name, time)
+                    });
                 }
             }
         }

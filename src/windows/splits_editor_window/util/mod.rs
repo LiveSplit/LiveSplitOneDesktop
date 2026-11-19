@@ -11,7 +11,7 @@ use crate::windows::splits_editor_window::{
 use livesplit_core::{
     Lang, TimeSpan,
     run::editor::{
-        RowState as RunEditorRow, SegmentState as RunEditorSegment, SelectionState,
+        ParseError, RowState as RunEditorRow, SegmentState as RunEditorSegment, SelectionState,
         State as RunEditorState,
     },
     settings::{ImageCache, ImageId},
@@ -79,8 +79,18 @@ pub fn segment_cell_text_is_valid(kind: SegmentCellKind, text: &str, lang: Lang)
         SegmentCellKind::SplitTime
         | SegmentCellKind::SegmentTime
         | SegmentCellKind::BestSegmentTime
-        | SegmentCellKind::ComparisonTime(_) => TimeSpan::parse_opt_with_lang(text, lang)
-            .is_ok_and(|time| time.is_none_or(|time| time >= TimeSpan::zero())),
+        | SegmentCellKind::ComparisonTime(_) => parse_segment_time(text, lang).is_ok(),
+    }
+}
+
+/// Segment times can be cleared or zero. Only the timer offset may be negative.
+pub fn parse_segment_time(text: &str, lang: Lang) -> Result<Option<TimeSpan>, ParseError> {
+    let time = TimeSpan::parse_opt_with_lang(text, lang)
+        .map_err(|source| ParseError::ParseTime { source })?;
+    if time.is_some_and(|time| time < TimeSpan::zero()) {
+        Err(ParseError::NegativeTimeNotAllowed)
+    } else {
+        Ok(time)
     }
 }
 

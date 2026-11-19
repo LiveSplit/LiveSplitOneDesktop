@@ -5,7 +5,7 @@
 //! accessibility paths; these tests own no native windows or desktop resources.
 
 use crate::{
-    localization::{Label, resolve},
+    localization::{Label, LiveLanguage, resolve},
     window_commands::SplitsEditorWindowCommand,
     windows::{
         WindowContent, WindowWidget,
@@ -13,17 +13,69 @@ use crate::{
             SplitsEditorWindow,
             action::{SplitsEditorCommand, SplitsEditorTab},
             comparisons::ComparisonHeaderMenuAction,
-            controller::tests::{draft, window},
+            controller::tests::{draft, window, window_with_run_and_appearance_reader},
         },
     },
 };
-use livesplit_core::{Lang, Run, TimeSpan, TimingMethod};
+use livesplit_core::{Lang, Run, Segment, TimeSpan, TimingMethod};
 use livesplit_gui::{
     FontContext, PopupResult, PopupSourceId, PopupValue,
     accesskit::{Action, ActionData, ActionRequest, Role, TreeId},
     graphics::text::FontMgr,
+    theme::{Appearance, LiveAppearance},
     widgets::Update,
 };
+
+#[test]
+fn equivalent_segment_times_leave_saved_splits_clean() {
+    for (lang, spelling) in [(Lang::English, "0:12.5000"), (Lang::German, "0:12,5000")] {
+        let time = TimeSpan::from_seconds(12.5);
+        let mut segment = Segment::new("Finish");
+        segment.personal_best_split_time_mut().real_time = Some(time);
+        segment.best_segment_time_mut().real_time = Some(time);
+        segment.comparison_mut("Race").real_time = Some(time);
+        let mut run = Run::new();
+        run.add_custom_comparison("Race").unwrap();
+        run.push_segment(segment);
+        run.mark_as_unmodified();
+        let mut editor = window_with_run_and_appearance_reader(
+            run,
+            &LiveLanguage::new(lang),
+            LiveAppearance::new(Appearance::Dark).reader(),
+        );
+        let row = editor.segments.segment_rows[0].clone();
+        for cell in [
+            row.split_time,
+            row.segment_time,
+            row.best_segment_time,
+            row.comparison_times[0].clone(),
+        ] {
+            draft(&cell, spelling);
+            editor.apply_non_action_update(Update::none());
+            assert!(!editor.run().has_been_modified());
+            assert_eq!(TimeSpan::parse(&cell.text(), lang).unwrap(), time);
+        }
+    }
+}
+
+#[test]
+fn an_explicit_segment_time_edit_uses_the_full_precision_of_both_drafts() {
+    // Changing the split also derives the first segment's duration. A second
+    // explicit edit to that duration must have the same effect in either spelling,
+    // even if it happens to match the freshly derived time at display precision.
+    for segment_time in ["12.34", "0:12.3400"] {
+        let mut editor = window();
+        let row = &editor.segments.segment_rows[0];
+        draft(&row.split_time, "12.345678");
+        draft(&row.segment_time, segment_time);
+        editor.apply_non_action_update(Update::none());
+
+        assert_eq!(
+            editor.run().segment(0).personal_best_split_time().real_time,
+            Some(TimeSpan::parse(segment_time, Lang::English).unwrap())
+        );
+    }
+}
 
 #[test]
 fn accessibility_can_edit_a_custom_variable_by_its_authored_name() {
