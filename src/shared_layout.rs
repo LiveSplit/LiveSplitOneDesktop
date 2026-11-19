@@ -67,17 +67,22 @@ impl LayoutSession {
 
     fn open(&mut self) {
         if let Self::Closed(layout) = self {
-            let committed_layout = layout.clone();
+            *self = Self::editing(mem::take(layout));
+        }
+    }
 
-            let editor = Box::new(
-                LayoutEditor::new(layout.clone())
-                    .expect("shared layout should always create a non-empty editor"),
-            );
-            *self = Self::Open {
-                committed_layout,
-                editor,
-                changes: DraftChanges::Unchanged,
-            };
+    fn editing(committed_layout: Layout) -> Self {
+        // Keep the original for Cancel. Only the editor needs an independent
+        // copy, including when a newly loaded layout replaces an open draft.
+        let editor = Box::new(
+            LayoutEditor::new(committed_layout.clone())
+                .expect("shared layout should always create a non-empty editor"),
+        );
+
+        Self::Open {
+            committed_layout,
+            editor,
+            changes: DraftChanges::Unchanged,
         }
     }
 
@@ -111,20 +116,7 @@ impl LayoutSession {
     fn replace_layout(&mut self, layout: Layout) {
         *self = match self {
             Self::Closed(_) => Self::Closed(layout),
-            Self::Open { .. } => {
-                let committed_layout = layout.clone();
-
-                let editor = Box::new(
-                    LayoutEditor::new(layout)
-                        .expect("shared layout should always create a non-empty editor"),
-                );
-
-                Self::Open {
-                    committed_layout,
-                    editor,
-                    changes: DraftChanges::Unchanged,
-                }
-            }
+            Self::Open { .. } => Self::editing(layout),
         };
     }
 
@@ -420,6 +412,37 @@ fn window_sizes_equivalent(
 #[cfg(test)]
 mod tests {
     use crate::shared_layout::*;
+
+    #[test]
+    fn cancelling_an_edit_returns_the_original_component_storage() {
+        for replace_while_open in [false, true] {
+            let mut layout = Layout::default_layout(Lang::English);
+            layout.components.truncate(2);
+            let original = layout.components.as_ptr();
+            let mut session = if replace_while_open {
+                let mut session = LayoutSession::new(Layout::default_layout(Lang::English));
+                session.open();
+                session.replace_layout(layout);
+                session
+            } else {
+                let mut session = LayoutSession::new(layout);
+                session.open();
+                session
+            };
+
+            session
+                .try_with_editor_mut(LayoutEditor::duplicate_component)
+                .unwrap();
+            session.close_and_discard();
+            let LayoutSession::Closed(restored) = session else {
+                panic!("Cancel closes the editor");
+            };
+            assert_eq!(restored.components.len(), 2);
+            // The editable copy may reallocate freely. Cancel should return
+            // the original component vector, even for a newly opened file.
+            assert_eq!(restored.components.as_ptr(), original);
+        }
+    }
 
     #[test]
     fn save_and_scroll_keep_editor_selection_and_cancel_snapshot() {
