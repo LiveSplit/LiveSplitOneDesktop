@@ -13,11 +13,11 @@ use crate::{
     },
     graphics::{
         Canvas, Paint, Point, Rect,
-        text::{LayoutFonts, Paragraph, TextAlign},
+        text::{LayoutFonts, Paragraph},
     },
     input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     style_model::SurfaceStyle,
-    widgets::{Event, Measure, Update, Widget, text::build_paragraph_aligned},
+    widgets::{Event, Measure, Update, Widget, text::numeric_readout},
 };
 use accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Orientation, Role};
 use std::{cell::Cell, rc::Rc};
@@ -257,16 +257,13 @@ impl<M> Widget<M> for PercentageSlider {
             self.readout = Some(Readout {
                 percent,
                 fonts: LayoutFonts::new(fonts),
-                paragraph: build_paragraph_aligned(
+                paragraph: numeric_readout(
                     fonts,
                     &format!("{percent}{}", self.suffix),
                     self.style.font_size,
                     self.style.font_families,
                     self.style.text,
                     READOUT_WIDTH,
-                    false,
-                    false,
-                    TextAlign::Right,
                 ),
             });
         }
@@ -369,7 +366,10 @@ impl<M> Widget<M> for PercentageSlider {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::Appearance;
+    use crate::{
+        graphics::{surfaces, text::FontMgr},
+        theme::Appearance,
+    };
 
     fn slider() -> PercentageSlider {
         let mut slider = PercentageSlider::new(
@@ -380,6 +380,19 @@ mod tests {
         );
         slider.bounds = Rect::from_xywh(10.0, 5.0, 220.0, HEIGHT);
         slider
+    }
+
+    #[test]
+    fn changing_digits_preserves_the_width_of_the_painted_readout() {
+        let fonts = FontContext::new(FontMgr::new());
+        let mut surface = surfaces::raster_n32_premul((240, 40)).unwrap();
+        let mut slider = slider();
+        let mut readout_width = |percent| {
+            slider.value.set_percent(percent);
+            Widget::<()>::draw(&mut slider, surface.canvas(), &fonts, false).unwrap();
+            slider.readout.as_ref().unwrap().paragraph.longest_line()
+        };
+        assert_eq!(readout_width(11), readout_width(88));
     }
 
     #[test]

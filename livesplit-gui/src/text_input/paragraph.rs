@@ -10,7 +10,7 @@ use crate::{
         Color,
         text::{FontStyle, Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
     },
-    text_input::{NumberSpacing, TextInput, TextInputStyle, geometry::LABEL_TO_TEXT_GAP},
+    text_input::{TextInput, TextInputStyle, geometry::LABEL_TO_TEXT_GAP},
 };
 
 /// Measure label and displayed-text/placeholder height, including vertical padding.
@@ -122,17 +122,9 @@ pub(crate) fn make_text_style(font_size: f32, color: Color, style: &TextInputSty
     text_style.set_color(color);
     text_style.set_font_families(style.font_families);
 
-    if style.content.number_spacing() == NumberSpacing::Tabular {
-        text_style.add_font_feature(TABULAR_NUMBERS_FEATURE, FONT_FEATURE_ON);
-    }
-
+    style.content.number_spacing().apply(&mut text_style);
     text_style
 }
-
-/// The OpenType feature that gives every digit the same advance.
-const TABULAR_NUMBERS_FEATURE: &str = "tnum";
-/// The value that turns an OpenType feature on.
-const FONT_FEATURE_ON: i32 = 1;
 
 #[cfg(test)]
 mod tests {

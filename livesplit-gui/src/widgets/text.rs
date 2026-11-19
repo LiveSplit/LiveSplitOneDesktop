@@ -9,6 +9,7 @@ use crate::{
         Color,
         text::{FontStyle, Paragraph, ParagraphBuilder, ParagraphStyle, TextAlign, TextStyle},
     },
+    style_model::NumberSpacing,
     widgets::Measure,
 };
 
@@ -51,14 +52,7 @@ pub(crate) fn build_paragraph_aligned(
     bold_hint: bool,
     text_align: TextAlign,
 ) -> Paragraph {
-    let mut paragraph_style = ParagraphStyle::new();
-    paragraph_style.set_text_align(text_align);
-    let text_style = make_text_style(font_size, font_families, color);
-    paragraph_style.set_text_style(&text_style);
-
-    let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
-    let mut style = text_style.clone();
-
+    let style = make_text_style(font_size, font_families, color);
     // FontStyle encodes weight and slant together; setting them separately would
     // overwrite each other, so we must combine them in a single call.
     let font_style = match (italic_hint, bold_hint) {
@@ -68,6 +62,41 @@ pub(crate) fn build_paragraph_aligned(
         (false, false) => FontStyle::normal(),
     };
 
+    aligned_run(fonts, text, width, text_align, style, font_style)
+}
+
+pub(crate) fn numeric_readout(
+    fonts: &FontContext,
+    text: &str,
+    font_size: f32,
+    families: &[&str],
+    color: Color,
+    width: f32,
+) -> Paragraph {
+    let mut style = make_text_style(font_size, families, color);
+    NumberSpacing::Tabular.apply(&mut style);
+    aligned_run(
+        fonts,
+        text,
+        width,
+        TextAlign::Right,
+        style,
+        FontStyle::normal(),
+    )
+}
+
+fn aligned_run(
+    fonts: &FontContext,
+    text: &str,
+    width: f32,
+    align: TextAlign,
+    mut style: TextStyle,
+    font_style: FontStyle,
+) -> Paragraph {
+    let mut paragraph_style = ParagraphStyle::new();
+    paragraph_style.set_text_align(align);
+    paragraph_style.set_text_style(&style);
+    let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
     style.set_font_style(font_style);
     builder.push_style(&style);
     builder.add_text(text);

@@ -4,7 +4,7 @@
 //! or interaction. Callers supply these values explicitly; this vocabulary must
 //! remain independent of theme policy and concrete widgets or text fields.
 
-use crate::graphics::Color;
+use crate::graphics::{Color, text::TextStyle};
 
 #[derive(Clone, Copy)]
 pub struct TextInputColors {
@@ -101,6 +101,18 @@ pub enum NumberSpacing {
     /// Every digit equally wide (OpenType `tnum`), so numbers and times line
     /// up in columns and right-aligned values do not shift while they change.
     Tabular,
+}
+
+impl NumberSpacing {
+    /// Apply to a fresh run, preserving the font defaults for ordinary text.
+    pub(crate) fn apply(self, style: &mut TextStyle) {
+        if self == Self::Tabular {
+            // OpenType's tabular-figure feature gives every digit the same advance.
+            const TABULAR_NUMBERS_FEATURE: &str = "tnum";
+            const FONT_FEATURE_ON: i32 = 1;
+            style.add_font_feature(TABULAR_NUMBERS_FEATURE, FONT_FEATURE_ON);
+        }
+    }
 }
 
 #[derive(Clone)]
