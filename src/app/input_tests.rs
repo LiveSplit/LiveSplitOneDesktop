@@ -13,7 +13,7 @@ use crate::{
     window_commands::{AuxiliaryWindow, MainWindowCommand, MainWindowWorkflow, MessageDialogKind},
     windows::{
         ABOUT_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY,
-        SPLITS_EDITOR_WINDOW_KEY,
+        SPLITS_EDITOR_WINDOW_KEY, WindowWidget,
     },
 };
 use livesplit_core::{
@@ -23,7 +23,8 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     Application, PopupCommandQueue, WindowKey, WindowLevel,
-    input::{ElementState, Key, KeyCode, KeyEvent, KeyLocation, PhysicalKey},
+    input::{ElementState, Key, KeyCode, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
+    widgets::Event,
 };
 use std::{
     assert_matches,
@@ -43,31 +44,37 @@ const AUXILIARY_WINDOWS: [(AuxiliaryWindow, WindowKey); 4] = [
 fn unavailable_global_hooks_use_saved_local_bindings_and_respect_auxiliary_windows() {
     let (mut app, _, timer) = application();
 
-    assert_eq!(
-        app.config
-            .read(|config| config.hotkeys().split)
-            .unwrap()
-            .key_code,
-        hotkey::KeyCode::Numpad1,
-    );
-
+    // The saved fixture uses F9 for Start/Split so a fallback to core's
+    // default keypad bindings cannot pass this test.
     let event = KeyEvent {
-        physical_key: PhysicalKey::Code(KeyCode::Numpad1),
-        logical_key: Key::Character("1".into()),
-        key_without_modifiers: Key::Character("1".into()),
-        text: Some("1".into()),
+        physical_key: PhysicalKey::Code(KeyCode::F9),
+        logical_key: Key::Named(NamedKey::F9),
+        key_without_modifiers: Key::Named(NamedKey::F9),
+        text: None,
         text_with_all_modifiers: None,
-        location: KeyLocation::Numpad,
+        location: KeyLocation::Standard,
         state: ElementState::Pressed,
         repeat: false,
     };
 
-    let locally_supported = cfg!(any(target_os = "windows", target_os = "macos"));
+    let locally_supported = cfg!(any(
+        target_os = "windows",
+        target_os = "macos",
+        target_os = "linux"
+    ));
+    app.handle_main_window_command(MainWindowCommand::OpenWindow(AuxiliaryWindow::SplitsEditor));
+    assert!(app.has_window(SPLITS_EDITOR_WINDOW_KEY));
     let main = app.main_window.as_mut().unwrap();
-    main.set_focus_state(true);
+    main.handle_event(Event::WindowFocused(true));
+    assert!(!main.handle_event(Event::KeyboardInput(&event)).needs_redraw);
+    assert_eq!(timer.get_timer().current_phase(), TimerPhase::NotRunning);
+    assert!(app.on_window_close_requested(SPLITS_EDITOR_WINDOW_KEY));
+
+    let main = app.main_window.as_mut().unwrap();
+    main.handle_event(Event::WindowFocused(true));
 
     assert_eq!(
-        main.handle_focused_timer_hotkey(&event).needs_redraw,
+        main.handle_event(Event::KeyboardInput(&event)).needs_redraw,
         locally_supported
     );
 
@@ -78,6 +85,23 @@ fn unavailable_global_hooks_use_saved_local_bindings_and_respect_auxiliary_windo
     };
     assert_eq!(timer.get_timer().current_phase(), phase);
 
+    for (state, repeat) in [
+        (ElementState::Pressed, true),
+        (ElementState::Released, false),
+    ] {
+        let ignored = KeyEvent {
+            state,
+            repeat,
+            ..event.clone()
+        };
+        assert!(
+            !main
+                .handle_event(Event::KeyboardInput(&ignored))
+                .needs_redraw
+        );
+        assert_eq!(timer.get_timer().current_phase(), phase);
+    }
+
     for (window, key) in AUXILIARY_WINDOWS {
         app.handle_main_window_command(MainWindowCommand::OpenWindow(window));
         if key == SPLITS_EDITOR_WINDOW_KEY && phase != TimerPhase::NotRunning {
@@ -87,8 +111,8 @@ fn unavailable_global_hooks_use_saved_local_bindings_and_respect_auxiliary_windo
         let main = app.main_window.as_mut().unwrap();
         // Even a click back into the timer must not reactivate local bindings
         // while any editor/dialog owns the interaction.
-        main.set_focus_state(true);
-        assert!(!main.handle_focused_timer_hotkey(&event).needs_redraw);
+        main.handle_event(Event::WindowFocused(true));
+        assert!(!main.handle_event(Event::KeyboardInput(&event)).needs_redraw);
         assert_eq!(timer.get_timer().current_phase(), phase);
         assert!(app.on_window_close_requested(key));
     }
@@ -96,7 +120,7 @@ fn unavailable_global_hooks_use_saved_local_bindings_and_respect_auxiliary_windo
     let main = app.main_window.as_mut().unwrap();
 
     assert_eq!(
-        main.handle_focused_timer_hotkey(&event).needs_redraw,
+        main.handle_event(Event::KeyboardInput(&event)).needs_redraw,
         locally_supported
     );
 
@@ -195,7 +219,8 @@ fn application_menu_commands_keep_existing_routes_without_popup_item_ids() {
 #[track_caller]
 fn application() -> (LiveSplitOne, MainWindowCommandSink, MainWindowCommandSink) {
     let bootstrap = bootstrap(Lang::English, None);
-    let config = serde_saphyr::from_str("general:\n  always-on-top: true\n").unwrap();
+    let config =
+        serde_saphyr::from_str("general:\n  always-on-top: true\nhotkeys:\n  split: F9\n").unwrap();
     bootstrap.config.update(|stored| *stored = config);
     let mut hotkeys = None;
 

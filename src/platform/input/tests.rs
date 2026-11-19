@@ -118,10 +118,10 @@ fn windows_lookup_queries_activation_before_resolving() {
         let queries = RefCell::new(Vec::new());
 
         let result = windows::focused_hotkey(
-            || {
+            Some(|| {
                 queries.borrow_mut().push(Query::Activation);
                 active
-            },
+            }),
             || {
                 queries.borrow_mut().push(Query::Resolution);
                 Some(shortcut())
@@ -164,7 +164,7 @@ fn portable_policy_skips_registration_activation_and_resolution() {
 
     assert_eq!(
         portable::focused_hotkey(
-            || panic!("portable lookup must not query activation"),
+            Some(|| panic!("portable lookup must not query activation")),
             || panic!("portable lookup must not resolve a local hotkey"),
         ),
         None
@@ -214,10 +214,10 @@ fn selected_bindings_preserve_focus_and_menu_policy() {
     let queries = RefCell::new(Vec::new());
 
     let result = focused_hotkey(
-        || {
+        Some(|| {
             queries.borrow_mut().push(Query::Activation);
             false
-        },
+        }),
         || {
             queries.borrow_mut().push(Query::Resolution);
             Some(shortcut())
@@ -246,15 +246,14 @@ fn macos_missing_global_hooks_allow_local_keys_without_changing_focus_policy() {
     }
 
     assert_eq!(
-        macos::focused_hotkey(|| false, || Some(shortcut())),
+        macos::focused_hotkey(None::<fn() -> bool>, || Some(shortcut())),
         Some(shortcut())
     );
 
     assert_eq!(
-        macos::focused_hotkey(
-            || true,
-            || panic!("active global hooks must prevent duplicate local delivery")
-        ),
+        macos::focused_hotkey(Some(|| true), || panic!(
+            "active global hooks must prevent duplicate local delivery"
+        )),
         None,
     );
 }

@@ -7,8 +7,8 @@
 
 use crate::platform::input::GlobalHotkeyMode;
 
-// AppKit shares the focus policy but supplies its own local fallback query.
-#[cfg(any(not(target_os = "macos"), test))]
+// Linux and macOS share this focus policy and supply their own local routing.
+#[cfg(any(not(any(target_os = "macos", target_os = "linux")), test))]
 use livesplit_core::hotkey::Hotkey;
 
 #[derive(Default)]
@@ -34,9 +34,9 @@ pub fn should_ignore_focus_event(_focused: bool, _suppression: bool) -> bool {
     false
 }
 
-#[cfg(any(not(target_os = "macos"), test))]
+#[cfg(any(not(any(target_os = "macos", target_os = "linux")), test))]
 pub fn focused_hotkey(
-    _global_active: impl FnOnce() -> bool,
+    _global_hook: Option<impl FnOnce() -> bool>,
     _resolve: impl FnOnce() -> Option<Hotkey>,
 ) -> Option<Hotkey> {
     None

@@ -19,9 +19,11 @@ is written in Rust and uses [livesplit-core] for timing and layouts.
    **Numpad 8** to undo it.
 
 To change these keys, right-click the timer and open **Settings → Hotkeys**.
-Global hotkeys let you split while your game has focus. You can also start,
-split, pause, or reset from the timer menu. On macOS, choose **Enable Global
-Hotkeys…** in **Settings** if you need to grant Input Monitoring access.
+Global hotkeys let you split while your game has focus. If LiveSplit reports
+that global hotkeys are unavailable, focus the timer to use your saved keys.
+You can also start, split, pause, or reset from the timer menu. On macOS,
+choose **Enable Global Hotkeys…** in **Settings** if you need to grant Input
+Monitoring access.
 
 ## Features
 

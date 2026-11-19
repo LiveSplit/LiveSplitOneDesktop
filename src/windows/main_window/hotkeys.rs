@@ -1,11 +1,10 @@
 //! Owns the existing main-window focus/hotkey switching and configuration methods.
 //! Timer workflow decisions and native event dispatch stay outside this module.
 //! Callers update focus and modifiers on the UI thread. Windows switches between
-//! global and focused shortcuts; macOS falls back locally when global hooks are
-//! unavailable without changing registrations on focus. Other targets retain
-//! their existing input policy. Auxiliary
-//! windows suspend both registration and local dispatch, independently of commands
-//! supplied by auto splitters or explicit controls.
+//! global and focused shortcuts. Linux and macOS can use local bindings when
+//! global hooks are unavailable, without changing registrations on focus.
+//! Auxiliary windows suspend both registration and local dispatch independently
+//! of commands supplied by auto splitters or explicit controls.
 
 use crate::{
     config::Config,
@@ -64,19 +63,16 @@ impl MainWindow {
     }
 
     fn focused_hotkey(&self, event: &KeyEvent) -> Option<Hotkey> {
-        // Inactive global hooks enable the Windows/macOS local fallback.
-        // Auxiliary-window suspension must disable that fallback too, including
+        // Auxiliary-window suspension must disable focused shortcuts too, including
         // when the timer regains focus while an editor is still open.
         if self.hotkey_blocker.is_blocked() {
             return None;
         }
 
         input::focused_hotkey(
-            || {
-                self.hotkey_system
-                    .as_ref()
-                    .is_some_and(|system| global_hotkeys_active(system))
-            },
+            self.hotkey_system
+                .as_ref()
+                .map(|system| || global_hotkeys_active(system)),
             || hotkey::hotkey_from_key_event(event, self.modifiers),
         )
     }
@@ -86,9 +82,8 @@ impl MainWindow {
             return Update::none();
         };
 
-        // Preserve the backend's focused-key policy when global hooks are
-        // unavailable. Saved bindings remain usable locally on Windows/macOS;
-        // other platforms keep their existing input behavior.
+        // With no native hook, the saved configuration is the binding source.
+        // A backend that suspends a working hook can read its live bindings.
         let config = self.hotkey_system.as_ref().map_or_else(
             || self.config.read(Config::hotkeys),
             |system| {
