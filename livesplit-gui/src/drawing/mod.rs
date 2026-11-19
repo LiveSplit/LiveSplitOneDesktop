@@ -117,7 +117,7 @@ pub fn draw_vertical_gradient_rect_with_anti_alias(
 /// Stop positions, when supplied, must be increasing within zero to one. Their
 /// array length matches the colors at compile time. Shader failure draws nothing;
 /// canvas clip/transform and caller-owned color data are not changed.
-pub(crate) fn draw_linear_gradient_rect<const N: usize>(
+pub fn draw_linear_gradient_rect<const N: usize>(
     canvas: &Canvas,
     rect: Rect,
     endpoints: (Point, Point),

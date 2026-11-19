@@ -5,7 +5,8 @@
 //! describe user behavior independently of the row's composition tables.
 
 use crate::{
-    localization::{self, SUPPORTED_LANGUAGES},
+    localization::SUPPORTED_LANGUAGES,
+    windows::settings_table::gradient::{Axis, Fill},
     windows::{EditorControls, settings_table::*},
 };
 use livesplit_gui::{
@@ -24,8 +25,7 @@ const HEIGHT: f32 = 600.0;
 struct Family {
     initial: Value,
     values: Vec<Value>,
-    color_counts: &'static [usize],
-    labels: [Label; 2],
+    kinds: Vec<Fill>,
 }
 
 fn families() -> [Family; 4] {
@@ -67,16 +67,22 @@ fn families() -> [Family; 4] {
         Family {
             initial: Value::Gradient(SettingsGradient::Transparent),
             values: gradients.into_iter().map(Value::Gradient).collect(),
-            color_counts: &[0, 1, 2, 2],
-            labels: [Label::GradientColor, Label::GradientSecondaryColor],
+            kinds: vec![
+                Fill::Transparent,
+                Fill::Plain,
+                Fill::Gradient(Axis::Vertical),
+                Fill::Gradient(Axis::Horizontal),
+            ],
         },
         Family {
             initial: Value::ListGradient(SettingsListGradient::Same(SettingsGradient::Transparent)),
             values: list,
-            color_counts: &[0, 1, 2, 2, 2],
-            labels: [
-                Label::ListGradientPrimaryColor,
-                Label::ListGradientSecondaryColor,
+            kinds: vec![
+                Fill::Transparent,
+                Fill::Plain,
+                Fill::Gradient(Axis::Vertical),
+                Fill::Gradient(Axis::Horizontal),
+                Fill::Alternating,
             ],
         },
         Family {
@@ -84,10 +90,14 @@ fn families() -> [Family; 4] {
                 SettingsGradient::Transparent,
             )),
             values: delta,
-            color_counts: &[0, 1, 2, 2, 0, 0, 0],
-            labels: [
-                Label::DeltaGradientPrimaryColor,
-                Label::DeltaGradientSecondaryColor,
+            kinds: vec![
+                Fill::Transparent,
+                Fill::Plain,
+                Fill::Gradient(Axis::Vertical),
+                Fill::Gradient(Axis::Horizontal),
+                Fill::Delta(None),
+                Fill::Delta(Some(Axis::Vertical)),
+                Fill::Delta(Some(Axis::Horizontal)),
             ],
         },
         Family {
@@ -95,10 +105,12 @@ fn families() -> [Family; 4] {
                 SettingsGradient::Transparent,
             )),
             values: background,
-            color_counts: &[0, 1, 2, 2, 0],
-            labels: [
-                Label::BackgroundPrimaryColor,
-                Label::BackgroundSecondaryColor,
+            kinds: vec![
+                Fill::Transparent,
+                Fill::Plain,
+                Fill::Gradient(Axis::Vertical),
+                Fill::Gradient(Axis::Horizontal),
+                Fill::Image,
             ],
         },
     ]
@@ -119,6 +131,7 @@ fn build(description: &SettingsDescription, lang: Lang) -> BuiltSettingsPanel<()
     )
 }
 
+#[track_caller]
 fn colors(binding: &SettingBinding) -> &gradient::GradientControls {
     match binding {
         SettingBinding::Gradient { control, .. } => &control.controls,
@@ -139,7 +152,7 @@ fn all_gradient_variants_round_trip_and_retain_hidden_edited_colors() {
             controls.secondary.set(SECONDARY);
 
             for (selected, expected) in family.values.into_iter().enumerate() {
-                controls.kind.set_selected(Some(selected));
+                controls.select(family.kinds[selected]);
                 let update = binding.current_value(&initial, None);
 
                 if expected == initial.fields[0].value {
@@ -159,9 +172,6 @@ fn all_gradient_variants_round_trip_and_retain_hidden_edited_colors() {
                 assert_eq!(controls.secondary.get(), SECONDARY);
             }
 
-            controls.kind.set_selected(None);
-            assert!(binding.current_value(&initial, None).is_none());
-
             assert!(
                 binding
                     .current_value(&description(Value::Bool(false)), None)
@@ -171,6 +181,7 @@ fn all_gradient_variants_round_trip_and_retain_hidden_edited_colors() {
     }
 }
 
+#[track_caller]
 fn tree(panel: &mut Table<()>, fonts: &FontContext, width: f32) -> TreeUpdate {
     let bounds = Rect::from_wh(width, HEIGHT);
     panel
@@ -183,78 +194,32 @@ fn tree(panel: &mut Table<()>, fonts: &FontContext, width: f32) -> TreeUpdate {
 }
 
 #[test]
-fn variant_visibility_labels_geometry_and_tab_order_follow_retained_controls() {
+fn each_fill_row_has_one_named_focusable_preview_button() {
     let fonts = FontContext::new(FontMgr::new());
-
     for &lang in SUPPORTED_LANGUAGES {
         for family in families() {
             let mut panel = build(&description(family.initial), lang);
-            let kind = colors(&panel.bindings[0]).kind.clone();
-
-            for width in WIDTHS {
-                for (selected, expected) in family.values.iter().enumerate() {
+            for kind in family.kinds {
+                colors(&panel.bindings[0]).select(kind);
+                for width in WIDTHS {
                     panel.panel.clear_focus();
-                    kind.set_selected(Some(selected));
-                    let initial_tree = tree(&mut panel.panel, &fonts, width);
-                    let interactive: Vec<_> = initial_tree
+                    let tree_state = tree(&mut panel.panel, &fonts, width);
+                    let buttons: Vec<_> = tree_state
                         .nodes
                         .iter()
-                        .filter(|(_, node)| {
-                            matches!(node.role(), Role::ComboBox | Role::Button | Role::TextInput)
-                        })
+                        .filter(|(_, node)| matches!(node.role(), Role::ComboBox | Role::Button))
                         .collect();
-
-                    let image = matches!(
-                        expected,
-                        Value::LayoutBackground(SettingsLayoutBackground::Image(_))
-                    );
-
-                    let expected_count = 1 + family.color_counts[selected] + usize::from(image);
-                    assert_eq!(interactive.len(), expected_count);
-                    assert_eq!(interactive[0].1.role(), Role::ComboBox);
-
-                    if image {
-                        let button = &interactive[1].1;
-                        assert_eq!(button.role(), Role::Button);
-                        assert_eq!(
-                            button.has_popup(),
-                            Some(livesplit_gui::accesskit::HasPopup::Dialog)
-                        );
-                        assert!(button.supports_action(livesplit_gui::accesskit::Action::Click));
-                    }
-
-                    for (index, label) in family
-                        .labels
-                        .iter()
-                        .take(family.color_counts[selected])
-                        .enumerate()
-                    {
-                        assert_eq!(interactive[index + 1].1.label(), Some(tr(*label, lang)));
-                    }
-
-                    let measure = panel.panel.measure(&fonts, width).unwrap();
-                    // Captions use actual font metrics, so different localized
-                    // variants need not have identical heights. Switching a
-                    // retained row must match constructing that same variant.
-                    let mut fresh = build(&description(expected.clone()), lang);
-                    let expected_measure = fresh.panel.measure(&fonts, width).unwrap();
-
+                    assert_eq!(buttons.len(), 1);
+                    let (id, button) = buttons[0];
+                    assert_eq!(button.role(), Role::Button);
+                    assert_eq!(button.label(), Some("fixture.label"));
+                    assert_eq!(button.value(), Some(tr(kind.label(), lang)));
                     assert_eq!(
-                        (measure.width, measure.height),
-                        (expected_measure.width, expected_measure.height),
-                        "variant {selected}, language {}, width {width}",
-                        localization::locale(lang)
+                        button.has_popup(),
+                        Some(livesplit_gui::accesskit::HasPopup::Dialog)
                     );
-
                     assert!(panel.panel.focus_first());
-
-                    for (index, (id, _)) in interactive.iter().enumerate() {
-                        assert_eq!(tree(&mut panel.panel, &fonts, width).focus, *id);
-
-                        if index + 1 < interactive.len() {
-                            assert!(panel.panel.advance_focus_within(false));
-                        }
-                    }
+                    assert_eq!(tree(&mut panel.panel, &fonts, width).focus, *id);
                 }
             }
         }
@@ -278,13 +243,36 @@ fn switching_background_variants_preserves_fractional_image_adjustments() {
         panic!("the image row has its own controller");
     };
     assert!(binding.current_value(&initial, None).is_none());
-    control.colors.kind.set_selected(Some(0));
+    control.colors.select(Fill::Transparent);
     assert!(matches!(
         binding.current_value(&initial, None),
         Some(Value::LayoutBackground(SettingsLayoutBackground::Gradient(
             SettingsGradient::Transparent
         )))
     ));
-    control.colors.kind.set_selected(Some(4));
+    control.colors.select(Fill::Image);
     assert!(binding.current_value(&initial, None).is_none());
+}
+
+#[test]
+fn new_gradient_stops_fade_a_solid_color_but_authored_equal_stops_are_preserved() {
+    let color = SettingsColor::rgba(0.25, 0.5, 0.75, 0.5);
+    let edit = |gradient| {
+        let controls =
+            gradient::GradientControls::from_gradient(gradient::Family::Gradient, gradient);
+        controls.select(Fill::Gradient(Axis::Horizontal));
+        controls.gradient()
+    };
+    assert_eq!(
+        edit(SettingsGradient::Plain(color)),
+        Some(SettingsGradient::Horizontal(
+            color,
+            SettingsColor {
+                alpha: 0.0,
+                ..color
+            }
+        ))
+    );
+    let equal = SettingsGradient::Horizontal(color, color);
+    assert_eq!(edit(equal), Some(equal));
 }

@@ -25,6 +25,11 @@ mod content;
 pub trait ButtonData {
     fn label(&self) -> &str;
 
+    /// Expose the active state of a persistent choice to assistive technology.
+    fn toggled(&self) -> Option<bool> {
+        None
+    }
+
     /// A preview button can expose its current setting independently from its
     /// stable action name. Called when assembling the accessibility tree.
     fn accessibility_value(&self) -> Option<String> {
@@ -447,6 +452,9 @@ where
 
         let mut node = Node::new(Role::Button);
         node.set_label(self.data.label());
+        if let Some(selected) = self.data.toggled() {
+            node.set_toggled(accesskit::Toggled::from(selected));
+        }
         if let Some(value) = self.data.accessibility_value() {
             node.set_value(value);
         }

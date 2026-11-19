@@ -98,7 +98,7 @@ fn table_stripes_and_border_capture_the_owner_with_stable_row_geometry() {
 fn fields() -> Vec<Field> {
     // Both populated and absent optional controls matter: hidden children must
     // retain the same configuration when later made visible. Gradient variants
-    // exercise each shared trailing-control path without opening their popups.
+    // exercise the shared fill preview without opening a popup.
     let white = SettingsColor::white();
     let gradient = SettingsGradient::Vertical(white, SettingsColor::rgba(0.2, 0.3, 0.4, 0.5));
     let values = [
@@ -197,7 +197,10 @@ fn all_row_kinds_capture_owner_styles_and_rebuild_without_changing_values_or_geo
             field.value,
             Value::Hotkey(_)
                 | Value::Font(_)
-                | Value::LayoutBackground(SettingsLayoutBackground::Image(_))
+                | Value::Gradient(_)
+                | Value::ListGradient(_)
+                | Value::DeltaGradient(_)
+                | Value::LayoutBackground(_)
         );
 
         let description = SettingsDescription::with_fields(vec![field]);

@@ -55,6 +55,20 @@ pub const ARROW_DOWN_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("m19 12-7 7-7-7"),
 ]);
 
+/// Lucide: `arrow-left-right`.
+pub const ARROW_LEFT_RIGHT_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path("M8 3 4 7l4 4"),
+    IconElement::path("M4 7h16"),
+    IconElement::path("m16 21 4-4-4-4"),
+    IconElement::path("M20 17H4"),
+]);
+
+/// Lucide: `rotate-cw`.
+pub const ROTATE_CW_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path("M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"),
+    IconElement::path("M21 3v5h-5"),
+]);
+
 /// Lucide: `chevron-right`.
 pub const CHEVRON_RIGHT_ICON: IconDefinition =
     IconDefinition::new(&[IconElement::path("m9 18 6-6-6-6")]);

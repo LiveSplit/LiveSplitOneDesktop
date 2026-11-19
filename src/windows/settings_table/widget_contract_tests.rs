@@ -1,11 +1,11 @@
 //! Windowless clip and capture forwarding through settings visibility wrappers.
 
-use crate::windows::settings_table::{DropdownSelectionVisibility, ToggleVisibility, TooltipLabel};
+use crate::windows::settings_table::{ToggleVisibility, TooltipLabel};
 use livesplit_gui::{
     PopupCommandQueue,
     graphics::Rect,
     theme::Appearance,
-    widgets::{Align, DropdownHandle, Event, ToggleHandle, Tooltip, Update, Widget},
+    widgets::{Align, Event, ToggleHandle, Tooltip, Update, Widget},
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -42,19 +42,6 @@ fn visibility_wrappers_forward_clips_and_suspend_hidden_capture() {
 
     assert!(probe.0.get().is_empty());
     assert!(!toggled.captures_pointer());
-
-    let selected = DropdownHandle::new(["fixture.shown", "fixture.hidden"], Some(0));
-    let mut dropdown = DropdownSelectionVisibility::new(probe.clone(), selected.clone(), &[0]);
-    dropdown.set_viewport(clip);
-
-    assert_eq!(probe.0.get(), clip);
-    assert!(dropdown.captures_pointer());
-
-    selected.set_selected(Some(1));
-    dropdown.set_viewport(clip);
-
-    assert!(probe.0.get().is_empty());
-    assert!(!dropdown.captures_pointer());
 }
 
 #[test]

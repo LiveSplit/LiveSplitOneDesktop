@@ -1,4 +1,4 @@
-//! Exercise the real image and font forms at their measured size. AccessKit
+//! Exercise the real fill and font forms at their measured size. AccessKit
 //! actions use the same dispatch path as a mounted panel. Fixtures supply
 //! languages, fonts and row models without creating windows or opening files.
 
@@ -6,14 +6,16 @@ use crate::{
     layout_fonts,
     localization::{SUPPORTED_LANGUAGES, text_input_context_menu_labels},
     windows::settings_table::{
-        Appearance, Label, SettingsBackgroundImage, SettingsFont, SettingsImage,
-        SettingsLayoutBackground,
+        Appearance, Label, SettingsBackgroundImage, SettingsColor, SettingsDeltaGradient,
+        SettingsFont, SettingsGradient, SettingsImage, SettingsLayoutBackground,
+        SettingsListGradient,
         appearance_tests::paint,
         font::FontBinding,
+        gradient::{Axis, Fill, GradientBinding},
         layout_background::LayoutBackgroundBinding,
         rows::{
-            colors::image_form,
-            editor_popup::{BROWSE, Caption, EDITED},
+            editor_popup::{BROWSE, EDITED},
+            fill_editor::{self, Command, FillEditor},
             font::font_form,
             font_preview::FontPreview,
         },
@@ -40,8 +42,8 @@ fn find<'a>(tree: &'a TreeUpdate, role: Role, label: &str) -> (NodeId, &'a Node)
 }
 
 #[track_caller]
-fn activate(
-    panel: &mut PopupPanel<Caption>,
+fn activate<M>(
+    panel: &mut PopupPanel<M>,
     fonts: &FontContext,
     role: Role,
     label: &str,
@@ -65,15 +67,194 @@ fn activate(
 }
 
 #[test]
+fn fill_palette_rotates_swaps_and_retains_stops_and_image_adjustments() {
+    let fonts = FontContext::new(FontMgr::new());
+    let first = SettingsColor::rgba(0.18, 0.33, 0.91, 1.0);
+    let last = SettingsColor::rgba(0.88, 0.20, 0.56, 0.72);
+    for &lang in SUPPORTED_LANGUAGES {
+        let model = LayoutBackgroundBinding::new(SettingsLayoutBackground::Gradient(
+            SettingsGradient::Vertical(first, last),
+        ));
+        let mut panel = fill_editor::form(
+            &FillEditor::background(&model, None),
+            Appearance::Dark,
+            lang,
+            &crate::windows::EditorControls::for_tests(),
+        );
+        let (initial, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
+        let doc = initial
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == Role::Document)
+            .unwrap();
+        assert_eq!(initial.focus, doc.0);
+        let bounds = doc.1.bounds().unwrap();
+        assert_eq!(
+            find(&initial, Role::Button, tr(Label::GradientFill, lang))
+                .1
+                .toggled(),
+            Some(true.into())
+        );
+        let mut right = bounds.x0;
+        for label in [
+            Label::Transparent,
+            Label::Plain,
+            Label::GradientFill,
+            Label::Image,
+        ] {
+            let tile = find(&initial, Role::Button, tr(label, lang))
+                .1
+                .bounds()
+                .unwrap();
+            assert!(
+                tile.x0 >= right && tile.x1 <= bounds.x1,
+                "{tile:?} inside {bounds:?}"
+            );
+            right = tile.x1;
+        }
+        let click = |panel: &mut PopupPanel<Command>, label| {
+            activate(panel, &fonts, Role::Button, tr(label, lang), None).result
+        };
+        let edited = Some(PopupValue::Custom(EDITED));
+        assert_eq!(click(&mut panel, Label::GradientFill), None);
+        assert_eq!(click(&mut panel, Label::Direction), edited);
+        assert_eq!(model.colors.kind(), Fill::Gradient(Axis::Horizontal));
+        assert_eq!(click(&mut panel, Label::SwapColors), edited);
+        assert_eq!(
+            model.colors.gradient(),
+            Some(SettingsGradient::Horizontal(last, first))
+        );
+        for label in [Label::Transparent, Label::Plain, Label::Image] {
+            assert_eq!(click(&mut panel, label), edited);
+            let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
+            assert_eq!(
+                tree.nodes
+                    .iter()
+                    .find(|(_, n)| n.role() == Role::Document)
+                    .unwrap()
+                    .1
+                    .bounds(),
+                Some(bounds)
+            );
+            assert_eq!(
+                find(&tree, Role::Button, tr(label, lang)).1.toggled(),
+                Some(true.into())
+            );
+            assert!(
+                tree.nodes
+                    .iter()
+                    .all(|(_, n)| n.label() != Some(tr(Label::EndColor, lang)))
+            );
+        }
+        let change = activate(
+            &mut panel,
+            &fonts,
+            Role::Slider,
+            tr(Label::Brightness, lang),
+            Some(ActionData::NumericValue(37.0)),
+        );
+        assert_eq!(change.result, edited);
+        // Closing while viewing an image must retain the unused direction.
+        panel = fill_editor::form(
+            &FillEditor::background(&model, None),
+            Appearance::Dark,
+            lang,
+            &crate::windows::EditorControls::for_tests(),
+        );
+        assert_eq!(click(&mut panel, Label::GradientFill), edited);
+        assert_eq!(
+            model.colors.gradient(),
+            Some(SettingsGradient::Horizontal(last, first))
+        );
+        assert_eq!(click(&mut panel, Label::Image), edited);
+        let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
+        assert_eq!(
+            find(&tree, Role::Slider, tr(Label::Brightness, lang))
+                .1
+                .numeric_value(),
+            Some(37.0)
+        );
+    }
+}
+
+#[test]
+fn specialized_palettes_offer_only_supported_fills_and_delta_rotates_through_three_directions() {
+    let fonts = FontContext::new(FontMgr::new());
+    let lang = Lang::Japanese;
+    let start = SettingsGradient::Transparent;
+    for (model, extra) in [
+        (GradientBinding::gradient(start), None),
+        (
+            GradientBinding::list(SettingsListGradient::Same(start)),
+            Some(Label::Alternating),
+        ),
+        (
+            GradientBinding::delta(SettingsDeltaGradient::DeltaHorizontal),
+            Some(Label::Delta),
+        ),
+    ] {
+        let mut panel = fill_editor::form(
+            &FillEditor::colors(&model.controls),
+            Appearance::Light,
+            lang,
+            &crate::windows::EditorControls::for_tests(),
+        );
+        let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
+        let tiles: Vec<_> = tree
+            .nodes
+            .iter()
+            .filter(|(_, n)| n.toggled().is_some())
+            .map(|(_, n)| n.label().unwrap())
+            .collect();
+        let labels: Vec<_> = [Label::Transparent, Label::Plain, Label::GradientFill]
+            .into_iter()
+            .chain(extra)
+            .map(|label| tr(label, lang))
+            .collect();
+        assert_eq!(tiles, labels);
+        if let Some(mode) = extra {
+            activate(&mut panel, &fonts, Role::Button, tr(mode, lang), None);
+            if matches!(mode, Label::Alternating) {
+                assert_eq!(model.controls.kind(), Fill::Alternating);
+                let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
+                find(&tree, Role::Button, tr(Label::EndColor, lang));
+                assert!(
+                    tree.nodes
+                        .iter()
+                        .all(|(_, n)| n.label() != Some(tr(Label::Direction, lang)))
+                );
+            } else {
+                for expected in [None, Some(Axis::Vertical), Some(Axis::Horizontal)] {
+                    let update = activate(
+                        &mut panel,
+                        &fonts,
+                        Role::Button,
+                        tr(Label::Direction, lang),
+                        None,
+                    );
+                    assert_eq!(update.result, Some(PopupValue::Custom(EDITED)));
+                    assert_eq!(model.controls.kind(), Fill::Delta(expected));
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn image_form_fits_both_captions_and_keeps_adjustments_when_browsing() {
     let fonts = FontContext::new(FontMgr::new());
     for &lang in SUPPORTED_LANGUAGES {
-        let model = LayoutBackgroundBinding::new(
-            SettingsLayoutBackground::Image(SettingsBackgroundImage::default()),
-            lang,
-        );
-        let fields = model.percentages;
-        let open = || image_form(&model.image, None, &fields, Appearance::Light, lang);
+        let model = LayoutBackgroundBinding::new(SettingsLayoutBackground::Image(
+            SettingsBackgroundImage::default(),
+        ));
+        let open = || {
+            fill_editor::form(
+                &FillEditor::background(&model, None),
+                Appearance::Light,
+                lang,
+                &crate::windows::EditorControls::for_tests(),
+            )
+        };
         for caption in [Label::ChooseImage, Label::ChangeImage] {
             let mut panel = open();
             let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
@@ -139,7 +320,7 @@ fn image_form_fits_both_captions_and_keeps_adjustments_when_browsing() {
 /// accessible bounds. Sampling the middle scanline avoids antialiased edges.
 #[track_caller]
 fn image_pixel(
-    panel: &mut PopupPanel<Caption>,
+    panel: &mut PopupPanel<Command>,
     fonts: &FontContext,
     lang: Lang,
     x: f64,
@@ -179,9 +360,6 @@ fn image_pixel(
 
 #[test]
 fn saved_and_replacement_images_preview_live_brightness_opacity_and_blur() {
-    use crate::windows::settings_table::ImageSelectButtonHandle;
-    use livesplit_gui::widgets::PercentageHandle;
-
     let fonts = FontContext::new(FontMgr::new());
     let lang = Lang::German;
     // A portable pixmap keeps the two halves and their sharp seam explicit.
@@ -193,11 +371,24 @@ fn saved_and_replacement_images_preview_live_brightness_opacity_and_blur() {
         }
     }
     let saved = SettingsImage::new(bytes.into(), SettingsImage::LARGE);
-    let handle = ImageSelectButtonHandle::new(*saved.id());
-    let fields = [1.0, 1.0, 0.0].map(PercentageHandle::new);
-    let open = || image_form(&handle, Some(&saved), &fields, Appearance::Dark, lang);
+    let model =
+        LayoutBackgroundBinding::new(SettingsLayoutBackground::Image(SettingsBackgroundImage {
+            image: *saved.id(),
+            brightness: 1.0,
+            opacity: 1.0,
+            blur: 0.0,
+        }));
+    let editor = FillEditor::background(&model, Some(saved));
+    let open = || {
+        fill_editor::form(
+            &editor,
+            Appearance::Dark,
+            lang,
+            &crate::windows::EditorControls::for_tests(),
+        )
+    };
     let mut panel = open();
-    let adjust = |panel: &mut PopupPanel<Caption>, label, percent| {
+    let adjust = |panel: &mut PopupPanel<Command>, label, percent| {
         let edit = activate(
             panel,
             &fonts,
@@ -254,7 +445,7 @@ fn saved_and_replacement_images_preview_live_brightness_opacity_and_blur() {
     assert_eq!(image_pixel(&mut open(), &fonts, lang, 0.46), soft);
     let mut replacement = header.to_vec();
     replacement.extend([0, 255, 0].repeat(32 * 16));
-    assert!(handle.select_image_bytes(replacement));
+    assert!(model.image.select_image_bytes(replacement));
     assert_eq!(
         image_pixel(&mut open(), &fonts, lang, 0.5),
         [0, 255, 0, 255]
@@ -263,7 +454,7 @@ fn saved_and_replacement_images_preview_live_brightness_opacity_and_blur() {
 
 #[track_caller]
 fn select_font_variant(
-    panel: &mut PopupPanel<Caption>,
+    panel: &mut PopupPanel<()>,
     fonts: &FontContext,
     lang: Lang,
     field: Label,
@@ -516,8 +707,8 @@ fn font_preview_renders_the_selected_face_and_restores_the_original_sample() {
 }
 
 #[track_caller]
-fn fill_alpha(
-    panel: &mut PopupPanel<Caption>,
+fn fill_alpha<M>(
+    panel: &mut PopupPanel<M>,
     fonts: &FontContext,
     appearance: Appearance,
     material: bool,
@@ -562,32 +753,47 @@ fn panel_controls_follow_material_changes_and_high_contrast_in_both_themes() {
     let fonts = FontContext::new(FontMgr::new());
     let queue = PopupCommandQueue::new();
     let font = FontBinding::new(Some(&SettingsFont::default()), [], lang);
-    let image = LayoutBackgroundBinding::new(
-        SettingsLayoutBackground::Image(SettingsBackgroundImage::default()),
-        lang,
-    );
+    let image = LayoutBackgroundBinding::new(SettingsLayoutBackground::Image(
+        SettingsBackgroundImage::default(),
+    ));
     for theme in [Appearance::Light, Appearance::Dark] {
         for appearance in [theme, theme.with_contrast(Contrast::Increased)] {
             let mut chooser = font_form(&font, appearance, lang, &queue.producer(), Some(&fonts));
-            let mut image = image_form(&image.image, None, &image.percentages, appearance, lang);
-            for (panel, role, label) in [
-                (&mut image, Role::Button, Label::ChooseImage),
-                (&mut chooser, Role::ComboBox, Label::FontFamilyPlaceholder),
-            ] {
-                let control = (role, tr(label, lang));
-                let opaque = fill_alpha(panel, &fonts, appearance, false, control);
-                let glass = fill_alpha(panel, &fonts, appearance, true, control);
+            let mut image = fill_editor::form(
+                &FillEditor::background(&image, None),
+                appearance,
+                lang,
+                &crate::windows::EditorControls::for_tests(),
+            );
+            #[track_caller]
+            fn check<M>(
+                panel: &mut PopupPanel<M>,
+                fonts: &FontContext,
+                appearance: Appearance,
+                control: (Role, &str),
+            ) {
+                let opaque = fill_alpha(panel, fonts, appearance, false, control);
+                let glass = fill_alpha(panel, fonts, appearance, true, control);
                 assert_eq!(opaque, 255);
                 if appearance.has_high_contrast() {
                     assert_eq!(glass, opaque);
                 } else {
                     assert!((1..128).contains(&glass), "control alpha {glass}");
                 }
-                assert_eq!(
-                    fill_alpha(panel, &fonts, appearance, false, control),
-                    opaque
-                );
+                assert_eq!(fill_alpha(panel, fonts, appearance, false, control), opaque);
             }
+            check(
+                &mut image,
+                &fonts,
+                appearance,
+                (Role::Button, tr(Label::ChooseImage, lang)),
+            );
+            check(
+                &mut chooser,
+                &fonts,
+                appearance,
+                (Role::ComboBox, tr(Label::FontFamilyPlaceholder, lang)),
+            );
         }
     }
 }

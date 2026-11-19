@@ -12,7 +12,6 @@
 mod background;
 mod binding;
 mod dropdown;
-mod dropdown_selection_visibility;
 mod font;
 mod gradient;
 mod hotkey_button;
@@ -41,7 +40,6 @@ use crate::{
     localization::{Label, resolve},
     windows::EditorControls,
 };
-use dropdown_selection_visibility::DropdownSelectionVisibility;
 use hotkey_button::{HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget};
 pub use image_select_button::{ImageSelectButtonHandle, background_image_chooser};
 use livesplit_core::{

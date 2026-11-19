@@ -14,7 +14,7 @@ pub struct BackgroundSample {
 }
 
 impl BackgroundSample {
-    /// Decode only when opening the editor. Two pixels per logical point on
+    /// Decode once per image for the editor and its row. Two pixels per logical point on
     /// the chooser's longest edge keep high-DPI previews sharp at a bounded cost.
     pub fn decode(bytes: &[u8], max_edge: u32) -> Option<Self> {
         Some(Self {

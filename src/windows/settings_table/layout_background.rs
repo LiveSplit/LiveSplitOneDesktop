@@ -1,14 +1,11 @@
-//! Retained background controls and their conversion back into layout settings.
-//! The row supplies the language and owns popup and file chooser presentation.
+//! Retained fill, image and adjustments for a layout background. The editor
+//! owns browsing. Publish selected bytes into the core image cache only when
+//! extracting the image variant; switching to a color keeps the image draft.
 
 use crate::windows::settings_table::{
-    ImageCache, ImageId, ImageSelectButtonHandle, Lang, SettingsLayoutBackground, Value,
-    background::{
-        LayoutBackgroundControlValues, LayoutBackgroundSettingKind,
-        layout_background_color_handles, layout_background_image_id,
-        layout_background_value_from_controls,
-    },
-    gradient::GradientControls,
+    ImageCache, ImageId, ImageSelectButtonHandle, SettingsBackgroundImage, SettingsGradient,
+    SettingsLayoutBackground, Value,
+    gradient::{Family, Fill, GradientControls},
 };
 use livesplit_gui::widgets::PercentageHandle;
 
@@ -20,19 +17,20 @@ pub struct LayoutBackgroundBinding {
 }
 
 impl LayoutBackgroundBinding {
-    pub fn new(value: SettingsLayoutBackground<ImageId>, lang: Lang) -> Self {
-        let percentages = match value {
-            SettingsLayoutBackground::Image(image) => [image.brightness, image.opacity, image.blur],
-            SettingsLayoutBackground::Gradient(_) => [1.0, 1.0, 0.0],
+    pub fn new(value: SettingsLayoutBackground<ImageId>) -> Self {
+        let (gradient, image) = match value {
+            SettingsLayoutBackground::Image(image) => (SettingsGradient::Transparent, Some(image)),
+            SettingsLayoutBackground::Gradient(gradient) => (gradient, None),
         };
+        let colors = GradientControls::from_gradient(Family::Background, gradient);
+        if image.is_some() {
+            colors.select(Fill::Image);
+        }
+        let adjustments = image.map_or([1.0, 1.0, 0.0], |i| [i.brightness, i.opacity, i.blur]);
         Self {
-            colors: GradientControls::new(
-                LayoutBackgroundSettingKind::labels(lang),
-                LayoutBackgroundSettingKind::from_background(value).index(),
-                layout_background_color_handles(value),
-            ),
-            image: ImageSelectButtonHandle::new(layout_background_image_id(value)),
-            percentages: percentages.map(PercentageHandle::new),
+            colors,
+            image: ImageSelectButtonHandle::new(image.map(|i| i.image).unwrap_or_default()),
+            percentages: adjustments.map(PercentageHandle::new),
         }
     }
 
@@ -44,15 +42,21 @@ impl LayoutBackgroundBinding {
         let Value::LayoutBackground(current) = current else {
             return None;
         };
-
-        let next = layout_background_value_from_controls(LayoutBackgroundControlValues {
-            selected_kind: self.colors.kind.selected_index()?,
-            primary: self.colors.primary.get(),
-            secondary: self.colors.secondary.get(),
-            image: &self.image,
-            percentages: self.percentages.each_ref().map(PercentageHandle::fraction),
-            image_cache,
-        })?;
+        let next = if self.colors.kind() == Fill::Image {
+            if let (Some(cache), Some(image)) = (image_cache, self.image.selected_image()) {
+                cache.cache(image.id(), || image.clone());
+            }
+            let [brightness, opacity, blur] =
+                self.percentages.each_ref().map(PercentageHandle::fraction);
+            SettingsLayoutBackground::Image(SettingsBackgroundImage {
+                image: self.image.image_id(),
+                brightness,
+                opacity,
+                blur,
+            })
+        } else {
+            SettingsLayoutBackground::Gradient(self.colors.gradient()?)
+        };
         (next != *current).then_some(Value::LayoutBackground(next))
     }
 }

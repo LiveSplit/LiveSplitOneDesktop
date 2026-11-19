@@ -106,10 +106,9 @@ mod tests {
             SettingsBackgroundImage::default(),
         ));
 
-        let control = LayoutBackgroundBinding::new(
-            SettingsLayoutBackground::Image(SettingsBackgroundImage::default()),
-            Lang::Japanese,
-        );
+        let control = LayoutBackgroundBinding::new(SettingsLayoutBackground::Image(
+            SettingsBackgroundImage::default(),
+        ));
 
         // Selection transport needs an identity, not image decoding or a chooser.
         let image = SettingsImage::new(b"fixture.background".to_vec().into(), SettingsImage::LARGE);

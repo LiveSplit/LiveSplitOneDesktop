@@ -8,6 +8,7 @@
 mod basic;
 mod colors;
 mod editor_popup;
+mod fill_editor;
 mod font;
 mod font_button;
 mod font_preview;
@@ -21,12 +22,11 @@ use crate::{
     windows::{
         EditorControls,
         settings_table::{
-            Align, Appearance, ColorPicker, ColorPickerHandle, Dropdown, DropdownHandle,
-            DropdownSelectionVisibility, DropdownSettingKind, Field, FieldHint, Flexible,
-            HorizontalAlign, HotkeyDisplayResolver, Label, Lang, Row, SettingBinding,
+            Align, Appearance, ColorPicker, ColorPickerHandle, DropdownSettingKind, Field,
+            FieldHint, HorizontalAlign, HotkeyDisplayResolver, Lang, SettingBinding,
             SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext, TextBlock,
             TextBlockStyle, TextSettingKind, Toggle, ToggleHandle, Tooltip, TooltipLabel, Value,
-            VerticalAlign, Widget, tr,
+            VerticalAlign, Widget, gradient::GradientBinding,
         },
     },
 };
@@ -34,10 +34,7 @@ use basic::{
     build_comparison_row, build_custom_variable_row, build_dropdown_row, build_hotkey_row,
     build_optional_string_row, build_optional_uint_row, build_text_row,
 };
-use colors::{
-    build_color_row, build_delta_gradient_row, build_gradient_row, build_layout_background_row,
-    build_list_gradient_row,
-};
+use colors::{build_color_row, build_gradient_row, build_layout_background_row};
 use font::build_font_row;
 use livesplit_gui::widgets::{TextInput, TextInputChrome, TextInputHandle};
 use std::rc::Rc;
@@ -130,13 +127,27 @@ pub fn build_setting_row<Message: Clone + 'static>(
             context.fonts,
             appearance.live,
         ),
-        Value::Gradient(current) => build_gradient_row(row, *current, lang),
-        Value::ListGradient(current) => build_list_gradient_row(row, *current, lang),
-        Value::DeltaGradient(current) => build_delta_gradient_row(row, *current, lang),
+        Value::Gradient(current) => build_gradient_row(
+            row,
+            GradientBinding::gradient(*current),
+            appearance.live,
+            apply_message,
+        ),
+        Value::ListGradient(current) => build_gradient_row(
+            row,
+            GradientBinding::list(*current),
+            appearance.live,
+            apply_message,
+        ),
+        Value::DeltaGradient(current) => build_gradient_row(
+            row,
+            GradientBinding::delta(*current),
+            appearance.live,
+            apply_message,
+        ),
         Value::LayoutBackground(current) => build_layout_background_row(
             row,
             *current,
-            lang,
             appearance.live,
             context.images,
             messages.clone(),
@@ -198,51 +209,6 @@ pub fn build_setting_row<Message: Clone + 'static>(
         Value::Color(current) => build_color_row(row, Some(*current), false, apply_message),
         Value::OptionalColor(current) => build_color_row(row, *current, true, apply_message),
     }
-}
-
-fn dropdown_only_variant<Message: 'static>(
-    row: SettingRow<'_>,
-    lang: Lang,
-    kind: DropdownHandle,
-    visible_indices: &'static [usize],
-) -> DropdownSelectionVisibility<Message> {
-    DropdownSelectionVisibility::new(
-        Flexible::new(Dropdown::new_with_style(
-            kind.clone(),
-            tr(Label::SelectOption, lang),
-            row.appearance.dropdown_style(),
-            &row.controls.popups,
-        ))
-        .grow(1.0),
-        kind,
-        visible_indices,
-    )
-}
-
-fn dropdown_trailing_variant<Message: 'static>(
-    row: SettingRow<'_>,
-    lang: Lang,
-    kind: DropdownHandle,
-    visible_indices: &'static [usize],
-    trailing: impl Widget<Message> + 'static,
-) -> DropdownSelectionVisibility<Message> {
-    DropdownSelectionVisibility::new(
-        Row::new()
-            .spacing(10.0)
-            .vertical_align(VerticalAlign::Center)
-            .push(
-                Flexible::new(Dropdown::new_with_style(
-                    kind.clone(),
-                    tr(Label::SelectOption, lang),
-                    row.appearance.dropdown_style(),
-                    &row.controls.popups,
-                ))
-                .grow(1.0),
-            )
-            .push(trailing),
-        kind,
-        visible_indices,
-    )
 }
 
 impl SettingRow<'_> {

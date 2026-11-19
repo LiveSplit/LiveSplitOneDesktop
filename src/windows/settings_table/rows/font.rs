@@ -8,7 +8,7 @@ use crate::{
         font::FontBinding,
         rows::{
             SettingRow, SettingRowWidgets,
-            editor_popup::{self, Caption, EditorButton},
+            editor_popup::{self, EditorButton},
             font_button::{self, Face, FontValue},
             font_preview::FontPreview,
             setting_value_cell,
@@ -72,7 +72,7 @@ pub fn font_form(
     lang: Lang,
     popups: &PopupCommandProducer,
     fonts: Option<&FontContext>,
-) -> PopupPanel<Caption> {
+) -> PopupPanel<()> {
     let selection = model.clone();
     let fonts = fonts.cloned();
     let refresh = move |model: &FontBinding| {
