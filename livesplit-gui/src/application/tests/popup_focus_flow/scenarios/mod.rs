@@ -588,6 +588,13 @@ fn edit_nested_dropdown(runner: &mut Runner<TraceApp>, event_loop: &EventLoop) -
     let parent = source_popup(runner, &source)?.id();
     key(runner, event_loop, owner, NamedKey::Enter)?;
     runner.process_due_updates(event_loop)?;
+    require(
+        runner.popups.len() == 1,
+        "opening the panel must not focus its first control",
+    )?;
+    key(runner, event_loop, owner, NamedKey::Tab)?;
+    key(runner, event_loop, owner, NamedKey::Enter)?;
+    runner.process_due_updates(event_loop)?;
     child(runner, parent)?;
     key(runner, event_loop, parent, NamedKey::ArrowDown)?;
     key(runner, event_loop, parent, NamedKey::Enter)?;

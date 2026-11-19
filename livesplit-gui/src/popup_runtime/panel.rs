@@ -13,6 +13,7 @@ use crate::{
     popup_runtime::{
         PopupAccessibilityInputs, PopupContent, PopupPaintInputs, PopupStyles, PopupUpdate,
         drawing::{clip_to_popup_panel, draw_popup_border, draw_popup_panel_fill},
+        editor_origin,
         material::PopupSurface,
     },
     text_input::EditCommand,
@@ -80,7 +81,7 @@ impl<M> PopupPanel<M> {
     where
         M: 'static,
     {
-        let position = centered_origin(anchor, self.size.width as f32);
+        let position = editor_origin(anchor, self.size.width as f32);
         producer.open_custom(
             source,
             owner,
@@ -88,6 +89,17 @@ impl<M> PopupPanel<M> {
             self.style.popup_border_radius,
             self,
         )
+    }
+
+    // Native activation is independent of widget focus. Only navigation
+    // enters the tree, including when the panel hosts a single leaf widget.
+    fn enter_focus(&mut self, backwards: bool) -> PopupUpdate {
+        let changed = if backwards {
+            self.root.focus_last()
+        } else {
+            self.root.focus_first()
+        };
+        PopupUpdate::from(changed)
     }
 
     fn update(&mut self, update: Update<M>, may_edit: bool) -> PopupUpdate {
@@ -99,12 +111,6 @@ impl<M> PopupPanel<M> {
         result.redraw_popup |= update.needs_redraw;
         result
     }
-}
-
-// Work in owner-local points until the backend chooses the final display
-// placement. It can still flip or slide a panel that would cross a work area.
-fn centered_origin(anchor: Rect, width: f32) -> Point {
-    Point::new(anchor.center_x() - width * 0.5, anchor.bottom)
 }
 
 impl<M> PopupContent for PopupPanel<M> {
@@ -132,10 +138,6 @@ impl<M> PopupContent for PopupPanel<M> {
         self.root.frame_request().needs_frame()
     }
 
-    fn on_window_opened(&mut self, _: &Window) {
-        self.root.focus_first();
-    }
-
     fn animation_frame(
         &mut self,
         now: Instant,
@@ -155,6 +157,12 @@ impl<M> PopupContent for PopupPanel<M> {
         window: &Window,
         modifiers: ModifiersState,
     ) -> PopupUpdate {
+        if key.state == ElementState::Pressed
+            && key.logical_key == Key::Named(NamedKey::Tab)
+            && !self.root.has_focus()
+        {
+            return self.enter_focus(modifiers.contains(ModifiersState::SHIFT));
+        }
         self.handle_event(if input::context_menu_requested(key, modifiers) {
             Event::ContextMenu { window }
         } else {
@@ -163,6 +171,14 @@ impl<M> PopupContent for PopupPanel<M> {
     }
 
     fn handle_event(&mut self, event: Event<'_>) -> PopupUpdate {
+        if let Event::Edit {
+            command: EditCommand::NextField { backwards },
+            ..
+        } = &event
+            && !self.root.has_focus()
+        {
+            return self.enter_focus(*backwards);
+        }
         let may_edit = match &event {
             Event::CursorMoved { position, .. } => {
                 self.pointer = Some(*position);
@@ -342,15 +358,55 @@ impl<M> PopupPanel<M> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::{
+        FontContext, PopupPanel, PopupUpdate,
+        graphics::text::FontMgr,
+        popup_runtime::PopupContent,
+        text_input::EditCommand,
+        theme::Appearance,
+        widgets::{Column, Event, PercentageHandle, PercentageSlider},
+    };
 
     #[test]
-    fn panel_and_trigger_have_the_same_horizontal_center() {
-        for width in [19.5, 380.0] {
-            let button = Rect::from_xywh(-16.75, 23.5, 35.0, 28.0);
-            let origin = centered_origin(button, width);
-            assert_eq!(origin.x + width * 0.5, button.center_x());
-            assert_eq!(origin.y, button.bottom);
+    fn first_navigation_enters_a_fresh_panel_at_the_correct_end() {
+        let fonts = FontContext::new(FontMgr::new());
+        let appearance = Appearance::Dark;
+        for (backwards, label) in [(false, "first"), (true, "last")] {
+            let slider = |label| {
+                PercentageSlider::new(
+                    PercentageHandle::new(0.5),
+                    label,
+                    "%",
+                    appearance.slider_style(),
+                )
+            };
+            let mut panel = PopupPanel::<()>::new(
+                Column::new().push(slider("first")).push(slider("last")),
+                200.0,
+                appearance.dropdown_style(),
+                |_| PopupUpdate::none(),
+            );
+            panel.prepare(&fonts).unwrap();
+            panel.handle_event(Event::WindowFocused(true));
+            assert!(!panel.root.has_focus());
+            assert!(
+                panel
+                    .handle_event(Event::Edit {
+                        command: EditCommand::NextField { backwards },
+                        repeat: false,
+                        kill_buffer: &Default::default(),
+                        viewport: None,
+                    })
+                    .redraw_popup
+            );
+            let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
+            let focused = &tree
+                .nodes
+                .iter()
+                .find(|(id, _)| *id == tree.focus)
+                .unwrap()
+                .1;
+            assert_eq!(focused.label(), Some(label));
         }
     }
 }

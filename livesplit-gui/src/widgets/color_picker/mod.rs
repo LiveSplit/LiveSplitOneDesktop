@@ -13,7 +13,7 @@ use crate::{
     drawing::{draw_checkerboard, draw_round_rect_stroke},
     graphics::{Canvas, Paint, Point, RRect, Rect, paint},
     input::{CursorIcon, ElementState, MouseButton},
-    popup_runtime::{ColorPickerPopup, PopupSourceId},
+    popup_runtime::{ColorPickerPopup, PopupSourceId, editor_origin},
     widgets::{Event, Measure, Update, Widget},
 };
 pub use crate::{
@@ -185,12 +185,7 @@ impl ColorPicker {
         let Some(layout) = &self.layout else {
             return false;
         };
-        // Leave a small gutter between the swatch and its expanded controls.
-        const ANCHOR_GAP: f32 = 5.0;
-        let position = Point::new(
-            layout.rect.center_x() - self.style.popup_width * 0.5,
-            layout.rect.bottom + ANCHOR_GAP,
-        );
+        let position = editor_origin(layout.rect, self.style.popup_width);
         let request = ColorPickerPopupRequest {
             clipboard: self.clipboard.get_or_insert_default().clone(),
             color: self.handle.get(),
