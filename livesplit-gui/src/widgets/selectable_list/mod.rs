@@ -3,6 +3,9 @@
 //! Callers supply content and style data. Palette policy and the shared style
 //! vocabulary live elsewhere; callers keep mutable control state on the UI thread.
 //! Construction captures caller-supplied styles and does not own preference policy.
+//! Reorderable trees use preorder rows, with descendants immediately following
+//! their parent at greater indentation. A placeholder is an insertion slot in
+//! an empty container. The caller owns the actual move.
 
 pub use crate::style_model::{SelectableListColors, SelectableListStyle};
 use crate::{
@@ -33,6 +36,14 @@ enum ReorderIndicator {
     FillPlaceholder(usize),
 }
 
+/// The callback addresses a row in the flattened list. Its marker may lie
+/// beyond other rows when the destination has a visible subtree.
+#[derive(Clone, Copy)]
+struct ReorderTarget {
+    row: usize,
+    indicator: ReorderIndicator,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct SelectableListItem {
     pub label: String,
@@ -60,14 +71,20 @@ impl SelectableListItem {
     }
 }
 
+// Reordering starts only after physical motion crosses the drag threshold.
+// Both phases retain the pressed row while the pointer moves across the list.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Drag {
+    Idle,
+    Pressed { row: usize, start: Point },
+    Dragging { row: usize },
+}
+
 #[derive(Clone)]
 struct SelectableListState {
     items: Vec<SelectableListItem>,
     selected: Option<usize>,
-    pointer_down: bool,
-    pressed_index: Option<usize>,
-    drag_start_position: Option<Point>,
-    drag_origin: Option<usize>,
+    drag: Drag,
 }
 
 pub struct SelectableListHandle(Rc<RefCell<SelectableListState>>);
@@ -88,10 +105,7 @@ impl SelectableListHandle {
         Self(Rc::new(RefCell::new(SelectableListState {
             items,
             selected,
-            pointer_down: false,
-            pressed_index: None,
-            drag_start_position: None,
-            drag_origin: None,
+            drag: Drag::Idle,
         })))
     }
 
@@ -111,6 +125,7 @@ impl SelectableListHandle {
             return false;
         }
 
+        state.drag = Drag::Idle;
         state.selected = selected;
         true
     }
@@ -127,53 +142,21 @@ impl SelectableListHandle {
             return false;
         }
 
+        // A drag refers to the selected row in the list that was pressed.
+        // Rebuilding with an identical snapshot can keep it. Changed content
+        // can put a different component at the same index, even at equal length.
+        state.drag = Drag::Idle;
         state.items = items;
         state.selected = selected;
-
-        if state
-            .pressed_index
-            .is_some_and(|index| index >= state.items.len())
-            || state
-                .drag_origin
-                .is_some_and(|index| index >= state.items.len())
-        {
-            state.pointer_down = false;
-            state.pressed_index = None;
-            state.drag_start_position = None;
-            state.drag_origin = None;
-        }
-
         true
     }
 
-    fn drag_state(&self) -> (bool, Option<usize>, Option<Point>, Option<usize>) {
-        let state = self.0.borrow();
-        (
-            state.pointer_down,
-            state.pressed_index,
-            state.drag_start_position,
-            state.drag_origin,
-        )
+    fn drag_state(&self) -> Drag {
+        self.0.borrow().drag
     }
 
-    fn begin_press(&self, pressed_index: usize, cursor_position: Point) {
-        let mut state = self.0.borrow_mut();
-        state.pointer_down = true;
-        state.pressed_index = Some(pressed_index);
-        state.drag_start_position = Some(cursor_position);
-        state.drag_origin = None;
-    }
-
-    fn set_drag_origin(&self, drag_origin: Option<usize>) {
-        self.0.borrow_mut().drag_origin = drag_origin;
-    }
-
-    fn clear_interaction_state(&self) {
-        let mut state = self.0.borrow_mut();
-        state.pointer_down = false;
-        state.pressed_index = None;
-        state.drag_start_position = None;
-        state.drag_origin = None;
+    fn set_drag(&self, drag: Drag) {
+        self.0.borrow_mut().drag = drag;
     }
 }
 
@@ -210,6 +193,9 @@ impl<Message> SelectableList<Message> {
         self
     }
 
+    /// On drop, pass the destination row under the pointer. Moving down places
+    /// the selection after that row's subtree, moving up places it before the
+    /// row, and dropping on a placeholder fills it.
     pub fn with_reorder_message(mut self, on_drop: impl Fn(usize) -> Message + 'static) -> Self {
         self.on_drop = Some(Box::new(on_drop));
         self
@@ -225,66 +211,127 @@ impl<Message> SelectableList<Message> {
     }
 
     fn hit_index(&self, point: Point) -> Option<usize> {
-        let items = self.handle.items();
-        items.iter().enumerate().find_map(|(index, _)| {
+        (0..self.handle.0.borrow().items.len()).find(|&index| {
             let rect = self.row_rect(index);
-            (point.x >= rect.left
+            point.x >= rect.left
                 && point.x <= rect.right
                 && point.y >= rect.top
-                && point.y <= rect.bottom)
-                .then_some(index)
+                && point.y <= rect.bottom
         })
     }
 
-    fn reorder_indicator(&self) -> Option<ReorderIndicator> {
-        let (_, _, _, drag_origin) = self.handle.drag_state();
-        let items = self.handle.items();
+    fn update_hover(&mut self, position: Point) -> bool {
+        self.cursor_position = position;
+        let hovered = self.hit_index(position);
+        let changed = hovered != self.hovered_index;
+        self.hovered_index = hovered;
+        changed
+    }
 
-        match (drag_origin, self.hovered_index, self.on_drop.as_ref()) {
-            (Some(source), Some(target), Some(_)) if source != target => {
-                items.get(target).map(|item| {
-                    if item.is_placeholder {
-                        ReorderIndicator::FillPlaceholder(target)
-                    } else if source < target {
-                        ReorderIndicator::After(self.last_descendant_index(&items, target))
-                    } else {
-                        ReorderIndicator::Before(target)
+    fn handle_cursor_moved(&mut self, position: Point) -> Update<Message> {
+        let mut changed = self.update_hover(position);
+        if let Drag::Pressed { row, start } = self.handle.drag_state() {
+            let delta_x = position.x - start.x;
+            let delta_y = position.y - start.y;
+            if delta_x * delta_x + delta_y * delta_y >= DRAG_START_DISTANCE_SQUARED {
+                self.handle.set_drag(Drag::Dragging { row });
+                changed = true;
+            }
+        }
+        Update::redraw_if(changed)
+    }
+
+    fn handle_primary_button(
+        &mut self,
+        state: ElementState,
+        position: Option<Point>,
+    ) -> Update<Message> {
+        // A press or release can arrive without a preceding move at that
+        // position. Use its coordinates before choosing either end of a drag.
+        let hover_changed = position.is_some_and(|point| self.update_hover(point));
+        match state {
+            ElementState::Pressed => {
+                let focused = self.hovered_index.is_some();
+                let changed_focus = self.focused != focused || self.focus_visible;
+                self.focused = focused;
+                self.focus_visible = false;
+
+                let changed = self
+                    .hovered_index
+                    .is_some_and(|index| self.handle.set_selected(Some(index)));
+                let mut model = self.handle.0.borrow_mut();
+                model.drag = match self.hovered_index {
+                    Some(row)
+                        if self.on_drop.is_some()
+                            && model
+                                .items
+                                .get(row)
+                                .is_some_and(|item| !item.is_placeholder) =>
+                    {
+                        Drag::Pressed {
+                            row,
+                            start: self.cursor_position,
+                        }
                     }
-                })
+                    _ => Drag::Idle,
+                };
+
+                Update::redraw_if(changed || changed_focus || hover_changed)
             }
-            _ => None,
+            ElementState::Released => {
+                let pointer_down = self.handle.drag_state() != Drag::Idle;
+                let target = self.reorder_target();
+                self.handle.set_drag(Drag::Idle);
+                if let (Some(target), Some(on_drop)) = (target, &self.on_drop) {
+                    return Update::redraw_with(on_drop(target.row));
+                }
+                Update::redraw_if(pointer_down || hover_changed)
+            }
         }
     }
 
-    fn last_descendant_index(&self, items: &[SelectableListItem], target: usize) -> usize {
-        let Some(item) = items.get(target) else {
-            return target;
+    fn reorder_target(&self) -> Option<ReorderTarget> {
+        self.on_drop.as_ref()?;
+        let state = self.handle.0.borrow();
+        let Drag::Dragging { row: source } = state.drag else {
+            return None;
         };
-
-        let parent_indent = item.indent_level;
-        let mut last_descendant = target;
-
-        for (index, next_item) in items.iter().enumerate().skip(target + 1) {
-            if next_item.indent_level <= parent_indent {
-                break;
-            }
-
-            last_descendant = index;
+        let target = self.hovered_index?;
+        let origin = state.items.get(source)?;
+        let destination = state.items.get(target)?;
+        if state.selected != Some(source) || source == target || origin.is_placeholder {
+            return None;
         }
 
-        last_descendant
-    }
+        // A group's descendants move with it. Advertising a drop there would
+        // draw an insertion marker and submit a change the editor cannot make.
+        if source < target
+            && state.items[source + 1..=target]
+                .iter()
+                .all(|row| row.indent_level > origin.indent_level)
+        {
+            return None;
+        }
 
-    fn reorder_drop_target(&self) -> Option<usize> {
-        self.reorder_indicator().map(|indicator| match indicator {
+        let indicator = if destination.is_placeholder {
+            ReorderIndicator::FillPlaceholder(target)
+        } else if source < target {
+            let descendants = state.items[target + 1..]
+                .iter()
+                .take_while(|row| row.indent_level > destination.indent_level)
+                .count();
+            ReorderIndicator::After(target + descendants)
+        } else {
             ReorderIndicator::Before(target)
-            | ReorderIndicator::After(target)
-            | ReorderIndicator::FillPlaceholder(target) => target,
+        };
+        Some(ReorderTarget {
+            row: target,
+            indicator,
         })
     }
 
-    fn reorder_indicator_rect(&self, indicator: ReorderIndicator) -> Rect {
-        match indicator {
+    fn reorder_indicator_rect(&self, target: ReorderTarget) -> Rect {
+        let mut rect = match target.indicator {
             ReorderIndicator::Before(target) => {
                 let boundary_y = self.row_rect(target).top;
                 let top = if target == 0 {
@@ -300,7 +347,13 @@ impl<Message> SelectableList<Message> {
                 Rect::from_xywh(self.rect.left, boundary_y - 1.0, self.rect.width(), 2.0)
             }
             ReorderIndicator::FillPlaceholder(target) => self.row_rect(target),
-        }
+        };
+        // Dropping after a group and after its last child can share the same
+        // horizontal boundary. Indent the marker to show which sibling level
+        // will receive the moved row.
+        let depth = self.handle.0.borrow().items[target.row].indent_level;
+        rect.left = (rect.left + depth as f32 * self.style.indent_width).min(rect.right);
+        rect
     }
 }
 
@@ -315,42 +368,13 @@ impl<Message> Widget<Message> for SelectableList<Message> {
 
                 if !focused {
                     self.focus_visible = false;
-                    self.handle.clear_interaction_state();
+                    self.handle.set_drag(Drag::Idle);
                 }
 
                 Update::redraw_if(changed)
             }
-            Event::PointerPosition { position } => {
-                self.cursor_position = position;
-                let hovered = self.hit_index(position);
-                let changed = hovered != self.hovered_index;
-                self.hovered_index = hovered;
-                Update::redraw_if(changed)
-            }
-            Event::CursorMoved { position, .. } => {
-                self.cursor_position = position;
-                let hovered = self.hit_index(position);
-                let mut changed = hovered != self.hovered_index;
-                self.hovered_index = hovered;
-
-                let (pointer_down, pressed_index, drag_start_position, drag_origin) =
-                    self.handle.drag_state();
-
-                if pointer_down
-                    && drag_origin.is_none()
-                    && let (Some(pressed_index), Some(start)) = (pressed_index, drag_start_position)
-                {
-                    let delta_x = position.x - start.x;
-                    let delta_y = position.y - start.y;
-
-                    if delta_x * delta_x + delta_y * delta_y >= DRAG_START_DISTANCE_SQUARED {
-                        self.handle.set_drag_origin(Some(pressed_index));
-                        changed = true;
-                    }
-                }
-
-                Update::redraw_if(changed)
-            }
+            Event::PointerPosition { position } => Update::redraw_if(self.update_hover(position)),
+            Event::CursorMoved { position, .. } => self.handle_cursor_moved(position),
             Event::CursorLeft => {
                 self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
                 let changed = self.hovered_index.take().is_some();
@@ -360,46 +384,15 @@ impl<Message> Widget<Message> for SelectableList<Message> {
             Event::MouseInput {
                 state,
                 button: MouseButton::Left,
+                position,
                 ..
-            } => match state {
-                ElementState::Pressed => {
-                    let focused = self.hovered_index.is_some();
-                    let changed_focus = self.focused != focused || self.focus_visible;
-                    self.focused = focused;
-                    self.focus_visible = false;
-
-                    if let Some(index) = self.hovered_index {
-                        self.handle.begin_press(index, self.cursor_position);
-                    } else {
-                        self.handle.clear_interaction_state();
-                    }
-
-                    let changed = self
-                        .hovered_index
-                        .is_some_and(|index| self.handle.set_selected(Some(index)));
-                    Update::redraw_if(changed || changed_focus)
-                }
-                ElementState::Released => {
-                    let (pointer_down, _, _, drag_origin) = self.handle.drag_state();
-                    let reorder_target = self.reorder_drop_target();
-                    self.handle.clear_interaction_state();
-
-                    if let (Some(_source), Some(target), Some(on_drop)) =
-                        (drag_origin, reorder_target, self.on_drop.as_ref())
-                    {
-                        return Update::redraw_with(on_drop(target));
-                    }
-
-                    Update::redraw_if(pointer_down || drag_origin.is_some())
-                }
-            },
+            } => self.handle_primary_button(state, position),
             Event::MouseInput {
                 state: ElementState::Released,
                 ..
             } => {
-                let (pointer_down, _, _, drag_origin) = self.handle.drag_state();
-                let changed = pointer_down || drag_origin.is_some();
-                self.handle.clear_interaction_state();
+                let changed = self.handle.drag_state() != Drag::Idle;
+                self.handle.set_drag(Drag::Idle);
                 Update::redraw_if(changed)
             }
 
@@ -508,8 +501,9 @@ impl<Message> Widget<Message> for SelectableList<Message> {
     }
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
-        let items = self.handle.items();
-        let max_width = items
+        let state = self.handle.0.borrow();
+        let max_width = state
+            .items
             .iter()
             .map(|item| {
                 measure_text(
@@ -529,7 +523,7 @@ impl<Message> Widget<Message> for SelectableList<Message> {
 
         Ok(Measure {
             width: max_width.min(available_width.max(0.0)),
-            height: items.len() as f32 * self.style.row_height,
+            height: state.items.len() as f32 * self.style.row_height,
         })
     }
 
@@ -544,9 +538,9 @@ impl<Message> Widget<Message> for SelectableList<Message> {
         fonts: &FontContext,
         _caret_visible: bool,
     ) -> GuiResult<()> {
-        let items = self.handle.items();
+        let state = self.handle.0.borrow();
 
-        if items.is_empty() {
+        if state.items.is_empty() {
             return Ok(());
         }
 
@@ -564,15 +558,14 @@ impl<Message> Widget<Message> for SelectableList<Message> {
             &shadow,
         );
 
-        let selected = self.handle.selected();
-        let drag_origin = self.handle.drag_state().3;
-        let display_hovered_index = if drag_origin.is_some() {
+        let selected = state.selected;
+        let display_hovered_index = if matches!(state.drag, Drag::Dragging { .. }) {
             None
         } else {
             self.hovered_index
         };
 
-        for (index, item) in items.iter().enumerate() {
+        for (index, item) in state.items.iter().enumerate() {
             let row_rect = self.row_rect(index);
 
             if selected == Some(index) {
@@ -640,14 +633,14 @@ impl<Message> Widget<Message> for SelectableList<Message> {
             );
         }
 
-        if let Some(indicator) = self.reorder_indicator() {
+        if let Some(target) = self.reorder_target() {
             let mut marker = Paint::default();
             marker.set_anti_alias(true);
             marker.set_color(reorder_marker_color());
 
-            let indicator_rect = self.reorder_indicator_rect(indicator);
+            let indicator_rect = self.reorder_indicator_rect(target);
 
-            match indicator {
+            match target.indicator {
                 ReorderIndicator::FillPlaceholder(_) => {
                     marker.set_style(paint::Style::Stroke);
                     marker.set_stroke_width(2.0);
@@ -689,7 +682,7 @@ impl<Message> Widget<Message> for SelectableList<Message> {
     }
 
     fn cursor_icon(&self) -> CursorIcon {
-        if self.handle.drag_state().3.is_some() {
+        if matches!(self.handle.drag_state(), Drag::Dragging { .. }) {
             CursorIcon::Grabbing
         } else if self.hovered_index.is_some() {
             CursorIcon::Pointer
@@ -720,21 +713,19 @@ mod pointer_tests {
             Rect::from_xywh(0.0, 0.0, 200.0, 100.0),
         )
         .unwrap();
-        handle.begin_press(0, Point::new(5.0, 5.0));
+        let pressed = Drag::Pressed {
+            row: 0,
+            start: Point::new(5.0, 5.0),
+        };
+        handle.set_drag(pressed);
         let update = list.handle_event(Event::PointerPosition {
             position: Point::new(150.0, 15.0),
         });
         assert!(update.message.is_none());
-        let (down, _, _, drag_origin) = handle.drag_state();
-
-        assert!(
-            down,
-            "a layout refresh must not release a held mouse button"
-        );
-
-        assert!(
-            drag_origin.is_none(),
-            "only physical motion can cross the drag threshold"
+        assert_eq!(
+            handle.drag_state(),
+            pressed,
+            "only physical motion can start a drag"
         );
 
         assert_eq!(list.hovered_index, Some(0));

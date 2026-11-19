@@ -220,7 +220,7 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
                 );
 
                 assert_eq!(widget.hovered_index, (!empty).then_some(1));
-                assert_eq!(widget.handle.drag_state(), (false, None, None, None));
+                assert_eq!(widget.handle.drag_state(), Drag::Idle);
                 widget.handle.set_selected(Some(0));
             }
 
@@ -256,13 +256,151 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
 }
 
 #[test]
+fn dropping_on_a_group_heading_moves_beside_the_group_in_the_layout() {
+    use livesplit_core::{
+        Lang, Layout, LayoutEditor,
+        component::{group, separator, timer},
+        settings::ImageCache,
+    };
+
+    // The last visible row of a group can itself be an empty group's
+    // placeholder. Passing that row to core explicitly requests nesting.
+    for empty in [false, true] {
+        let mut group = group::Component::new();
+        if !empty {
+            group.components.push(separator::Component::new().into());
+            group.components.push(group::Component::new().into());
+        }
+        let mut layout = Layout::new();
+        layout.push(timer::Component::new());
+        layout.push(group);
+        let mut editor = LayoutEditor::new(layout).unwrap();
+        let mut images = ImageCache::new();
+        let state = editor.state(&mut images, Lang::English);
+        let rows = state.components.iter().enumerate().map(|(index, label)| {
+            SelectableListItem::new(label.clone())
+                .with_indent(state.indent_levels[index] as usize)
+                .placeholder(state.is_placeholder[index])
+        });
+        let mut list = SelectableList::new_with_style(
+            SelectableListHandle::new(rows, Some(0)),
+            style(Appearance::Dark),
+        )
+        .with_reorder_message(|target| target);
+        list.layout(&FontContext::new(FontMgr::empty()), bounds())
+            .unwrap();
+        list.handle_primary_button(ElementState::Pressed, Some(list.row_rect(0).center()));
+        list.handle_cursor_moved(list.row_rect(1).center());
+
+        let marker = list.reorder_indicator_rect(list.reorder_target().unwrap());
+        assert_eq!(
+            marker.center().y,
+            list.row_rect(state.components.len() - 1).bottom
+        );
+        let target = list
+            .handle_primary_button(ElementState::Released, Some(list.row_rect(1).center()))
+            .message
+            .unwrap();
+        editor.move_component(target);
+        let moved = editor.state(&mut images, Lang::English);
+        let timer_index = moved.selected_component as usize;
+        assert_eq!(
+            moved.indent_levels[timer_index], 0,
+            "the timer belongs beside the group"
+        );
+        assert_eq!(timer_index, moved.components.len() - 1);
+        assert_eq!(moved.components[timer_index], state.components[0]);
+    }
+}
+
+#[test]
+fn the_drop_uses_the_release_row_and_shows_its_nesting_level() {
+    let mut list = list(true, Appearance::Light, false, None);
+    list.layout(&FontContext::new(FontMgr::empty()), bounds())
+        .unwrap();
+    // Rows 2 and 3 are a group and its last child. Both drops draw at the
+    // child's bottom edge, but the child target is one level deeper.
+    list.handle_event(Event::PointerPosition {
+        position: list.row_rect(5).center(),
+    });
+    list.handle_primary_button(ElementState::Pressed, Some(list.row_rect(0).center()));
+    assert_eq!(list.handle.selected(), Some(0));
+    list.handle_cursor_moved(list.row_rect(3).center());
+    let child = list.reorder_target().unwrap();
+    assert_eq!(child.row, 3);
+    let child_marker = list.reorder_indicator_rect(child);
+    list.handle_cursor_moved(list.row_rect(2).center());
+    let group_marker = list.reorder_indicator_rect(list.reorder_target().unwrap());
+    assert_eq!(child_marker.top, group_marker.top);
+    assert_eq!(
+        child_marker.left,
+        group_marker.left + list.style.indent_width
+    );
+    let released =
+        list.handle_primary_button(ElementState::Released, Some(list.row_rect(3).center()));
+    assert_eq!(released.message, Some(3));
+
+    list.handle_primary_button(ElementState::Pressed, Some(list.row_rect(0).center()));
+    list.handle_cursor_moved(list.row_rect(2).center());
+    let outside = Point::new(list.rect.right + 1.0, list.row_rect(2).center().y);
+    assert!(
+        list.handle_primary_button(ElementState::Released, Some(outside))
+            .message
+            .is_none()
+    );
+}
+
+#[test]
+fn placeholders_and_a_groups_own_descendants_cannot_be_reordered() {
+    let mut list = list(true, Appearance::Dark, false, None);
+    list.layout(&FontContext::new(FontMgr::empty()), bounds())
+        .unwrap();
+    for (source, target) in [(2, 3), (4, 0), (3, 3)] {
+        list.handle_primary_button(ElementState::Pressed, Some(list.row_rect(source).center()));
+        list.handle_cursor_moved(list.row_rect(target).center());
+        assert!(list.reorder_target().is_none());
+        assert!(
+            list.handle_primary_button(ElementState::Released, None)
+                .message
+                .is_none()
+        );
+    }
+}
+
+#[test]
+fn replacing_the_dragged_row_or_changing_selection_cancels_the_drop() {
+    let mut list = list(true, Appearance::Dark, false, Some(0));
+    list.layout(&FontContext::new(FontMgr::empty()), bounds())
+        .unwrap();
+    for replace_row in [false, true] {
+        list.handle_primary_button(ElementState::Pressed, Some(list.row_rect(0).center()));
+        list.handle_cursor_moved(list.row_rect(5).center());
+        assert!(!list.handle.set_items_and_selected(items(), Some(0)));
+        assert!(list.reorder_target().is_some());
+        if replace_row {
+            let mut replacement = items();
+            replacement[0] = SelectableListItem::new("replacement");
+            list.handle.set_items_and_selected(replacement, Some(0));
+        } else {
+            list.handle.set_selected(Some(1));
+        }
+        assert_ne!(list.cursor_icon(), CursorIcon::Grabbing);
+        assert!(
+            list.handle_primary_button(ElementState::Released, None)
+                .message
+                .is_none()
+        );
+    }
+}
+
+#[test]
 fn explicit_style_preserves_before_after_descendants_and_placeholder_reorder_paint() {
     let fonts = FontContext::new(FontMgr::new());
 
     for appearance in [Appearance::Dark, Appearance::Light] {
         // Moving before the first row, after a group including its child, and
         // into a placeholder exercise all three marker shapes.
-        for (source, hovered, target) in [(5, 0, 0), (0, 2, 3), (0, 4, 4)] {
+        for (source, hovered, target) in [(5, 0, 0), (0, 2, 2), (0, 4, 4)] {
             let mut actual = list(true, appearance, false, Some(source));
             let mut reference = list(false, appearance, false, Some(source));
 
@@ -271,17 +409,14 @@ fn explicit_style_preserves_before_after_descendants_and_placeholder_reorder_pai
                     .layout(&fonts, bounds())
                     .expect("the reorder fixture lays out");
                 widget.focus_first();
-                widget
-                    .handle
-                    .begin_press(source, widget.row_rect(source).center());
-                widget.handle.set_drag_origin(Some(source));
+                widget.handle.set_drag(Drag::Dragging { row: source });
                 let drag = widget.handle.drag_state();
                 let update = widget.handle_event(Event::PointerPosition {
                     position: widget.row_rect(hovered).center(),
                 });
                 assert!(update.message.is_none());
                 assert_eq!(widget.handle.drag_state(), drag);
-                assert_eq!(widget.reorder_drop_target(), Some(target));
+                assert_eq!(widget.reorder_target().map(|drop| drop.row), Some(target));
                 assert_eq!(widget.cursor_icon(), CursorIcon::Grabbing);
             }
 
@@ -316,8 +451,7 @@ fn constructors_and_style_replacement_preserve_drag_model_and_reorder_callback_l
 
     for explicit in [false, true] {
         let handle = SelectableListHandle::new(items(), Some(1));
-        handle.begin_press(1, Point::new(INSET, INSET));
-        handle.set_drag_origin(Some(1));
+        handle.set_drag(Drag::Dragging { row: 1 });
         let drag = handle.drag_state();
         let retained = handle.clone();
 
@@ -382,14 +516,15 @@ fn constructors_and_style_replacement_preserve_drag_model_and_reorder_callback_l
         assert_eq!(calls.get(), 0);
         assert_eq!(drops.get(), 0);
         let target = widget
-            .reorder_drop_target()
-            .expect("the drag targets the placeholder");
+            .reorder_target()
+            .expect("the drag targets the placeholder")
+            .row;
         let message = widget.on_drop.as_ref().expect("the callback is retained")(target);
         assert_eq!(message, MESSAGE_OFFSET + 4);
         assert_eq!(calls.get(), 1);
         handle.set_items_and_selected([SelectableListItem::new("module.changed")], Some(0));
         assert_eq!(widget.handle.selected(), Some(0));
-        assert_eq!(widget.handle.drag_state(), (false, None, None, None));
+        assert_eq!(widget.handle.drag_state(), Drag::Idle);
         let update = widget.handle_event(Event::PointerPosition {
             position: widget.row_rect(0).center(),
         });
