@@ -198,7 +198,16 @@ impl SplitsEditorWindow {
                     })
                 }
                 ComparisonHeaderMenuAction::Copy => {
-                    Update::redraw_if(self.copy_custom_comparison(&comparison_name))
+                    match self.copy_comparison_name(&comparison_name) {
+                        Ok(()) => Update::redraw(),
+                        Err(description) => {
+                            Update::redraw_with(SplitsEditorWindowCommand::OpenMessageDialog {
+                                title: self.resolve(Label::CopyComparison).to_owned(),
+                                description,
+                                kind: MessageDialogKind::Error,
+                            })
+                        }
+                    }
                 }
                 ComparisonHeaderMenuAction::Remove => {
                     self.editor.remove_comparison(&comparison_name);
@@ -336,12 +345,7 @@ impl SplitsEditorWindow {
         self.rebuild_root();
     }
 
-    fn copy_custom_comparison(&mut self, comparison_name: &str) -> bool {
-        self.copy_comparison_name(comparison_name.to_owned())
-            .is_ok()
-    }
-
-    fn copy_comparison_name(&mut self, comparison_name: String) -> Result<(), String> {
+    fn copy_comparison_name(&mut self, comparison_name: &str) -> Result<(), String> {
         self.comparisons.copy_comparison_name(
             &mut self.editor,
             comparison_name,
@@ -393,7 +397,7 @@ impl SplitsEditorWindow {
                 .editor
                 .parse_and_generate_goal_comparison(&text, self.language.get())
                 .map_err(|_| self.resolve(Label::GenerateGoalComparisonError).to_owned()),
-            TextPromptSubmit::Copy => self.copy_comparison_name(text),
+            TextPromptSubmit::Copy => return self.copy_comparison_name(&text),
             TextPromptSubmit::RenameComparison { old_name } => self
                 .editor
                 .rename_comparison(&old_name, &text)

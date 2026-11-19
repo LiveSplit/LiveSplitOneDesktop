@@ -342,6 +342,14 @@ fn copy_names_use_supplied_suffix_and_preserve_authored_content() {
             (format!("{NAME}{suffix} 2"), format!("{NAME}{suffix} 3")),
             (format!("{NAME}{suffix} 19"), format!("{NAME}{suffix} 20")),
             (
+                format!("{NAME}{suffix} 4294967295"),
+                format!("{NAME}{suffix} 4294967296"),
+            ),
+            (
+                format!("{NAME}{suffix} {}", u64::MAX),
+                format!("{NAME}{suffix} {}{suffix}", u64::MAX),
+            ),
+            (
                 format!("{NAME}{suffix} many"),
                 format!("{NAME}{suffix} many{suffix}"),
             ),

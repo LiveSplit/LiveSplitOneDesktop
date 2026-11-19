@@ -15,7 +15,7 @@ use crate::{
             SplitsEditorWindow, SplitsEditorWindowUiInputs,
             action::{SplitsEditorCommand, SplitsEditorTab},
             auto_splitter::AutoSplitterSettingBinding,
-            comparisons::ComparisonsMenuAction,
+            comparisons::{ComparisonHeaderMenuAction, ComparisonsMenuAction},
             controller::{IconTarget, SplitsEditorFile},
             segments::{EditorRowTarget, SegmentCellChrome, SegmentCommand},
             util::{RunEditorStateExt, sync_text_input},
@@ -287,6 +287,74 @@ fn comparison_import_retries_use_the_personal_best_from_the_selected_file() {
         last.comparison("Practice").real_time,
         Some(TimeSpan::from_seconds(15.0))
     );
+}
+
+#[test]
+fn repeated_comparison_copies_preserve_existing_times_and_report_a_missing_source() {
+    let source = "Route";
+    for &lang in localization::SUPPORTED_LANGUAGES {
+        let mut editor = window_with_language(&LiveLanguage::new(lang));
+        editor.editor.add_comparison(source).unwrap();
+        let first_time = Some(TimeSpan::from_seconds(12.0));
+        let revised_time = Some(TimeSpan::from_seconds(10.0));
+        editor
+            .editor
+            .active_segment()
+            .set_comparison_time(source, first_time);
+        editor
+            .submit_text_prompt(TextPromptSubmit::Copy, source.into())
+            .unwrap();
+
+        let first = format!("{source}{}", resolve(Label::CopySuffix, lang));
+        let second = format!("{first} 2");
+        editor
+            .editor
+            .active_segment()
+            .set_comparison_time(source, revised_time);
+        let result = PopupResult::new(
+            editor.comparisons.comparison_header_menu_source.clone(),
+            PopupValue::Menu(ComparisonHeaderMenuAction::Copy.id()),
+        );
+        editor
+            .comparisons
+            .comparison_header_menu_name
+            .replace(Some(source.into()));
+        let update = WindowWidget::popup_result(&mut editor, &result);
+        assert!(update.needs_redraw && update.message.is_none());
+        assert_eq!(
+            editor.run().segment(0).comparison(&first).real_time,
+            first_time
+        );
+        assert_eq!(
+            editor.run().segment(0).comparison(&second).real_time,
+            revised_time
+        );
+
+        // Copying the first copy must skip the occupied second name while
+        // still taking its times from the comparison the user selected.
+        editor
+            .submit_text_prompt(TextPromptSubmit::Copy, first.clone())
+            .unwrap();
+        assert_eq!(
+            editor
+                .run()
+                .segment(0)
+                .comparison(&format!("{first} 3"))
+                .real_time,
+            first_time
+        );
+
+        // A header menu captures its target when opened. A stale target
+        // should receive the same error as an unknown typed source.
+        editor
+            .comparisons
+            .comparison_header_menu_name
+            .replace(Some("missing".into()));
+        let update = WindowWidget::popup_result(&mut editor, &result);
+        assert!(matches!(update.message,
+            Some(SplitsEditorWindowCommand::OpenMessageDialog { title, description, kind: MessageDialogKind::Error })
+            if title == resolve(Label::CopyComparison, lang) && description == resolve(Label::CopyComparisonError, lang)));
+    }
 }
 
 #[test]

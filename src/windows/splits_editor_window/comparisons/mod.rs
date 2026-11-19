@@ -18,7 +18,7 @@ use livesplit_gui::{
     file_chooser::FileChooser,
     widgets::{PopupMenuEntry, PopupMenuHandle, Update},
 };
-use std::{cell::RefCell, path::Path, rc::Rc};
+use std::{cell::RefCell, collections::HashSet, path::Path, rc::Rc};
 
 #[derive(Clone, Copy)]
 pub enum ComparisonHeaderMenuAction {
@@ -185,14 +185,18 @@ pub fn comparison_name_prompt_config(
 pub fn next_copy_comparison_name(comparison_name: &str, lang: Lang) -> String {
     let copy_suffix = resolve(Label::CopySuffix, lang);
 
-    if let Some(prefix) = comparison_name.strip_suffix(copy_suffix) {
-        return format!("{prefix}{copy_suffix} 2");
+    if comparison_name.ends_with(copy_suffix) {
+        return format!("{comparison_name} 2");
     }
 
-    if let Some((prefix, number)) = comparison_name.rsplit_once(&format!("{copy_suffix} "))
-        && let Ok(copy_number) = number.parse::<u32>()
+    // An out-of-range counter can be part of an authored name. Keep it
+    // intact and append the ordinary suffix when it cannot be incremented.
+    if let Some((base, number)) = comparison_name.rsplit_once(' ')
+        && base.ends_with(copy_suffix)
+        && let Ok(number) = number.parse::<u64>()
+        && let Some(next) = number.checked_add(1)
     {
-        return format!("{prefix}{copy_suffix} {}", copy_number + 1);
+        return format!("{base} {next}");
     }
 
     format!("{comparison_name}{copy_suffix}")
@@ -303,14 +307,22 @@ impl ComparisonsEditor {
     pub fn copy_comparison_name(
         &self,
         editor: &mut RunEditor,
-        comparison_name: String,
+        comparison_name: &str,
         lang: Lang,
     ) -> Result<(), String> {
-        let new_name = next_copy_comparison_name(&comparison_name, lang);
+        let mut new_name = next_copy_comparison_name(comparison_name, lang);
+        if editor.run().comparisons().any(|name| name == new_name) {
+            // Only a collision needs an index. Borrow the names so finding a
+            // gap in a long series of copies doesn't rescan the run each time.
+            let occupied: HashSet<_> = editor.run().comparisons().collect();
+            while occupied.contains(new_name.as_str()) {
+                new_name = next_copy_comparison_name(&new_name, lang);
+            }
+        }
+
         editor
-            .copy_comparison(&comparison_name, &new_name)
-            .map_err(|_| resolve(Label::CopyComparisonError, lang).to_owned())?;
-        Ok(())
+            .copy_comparison(comparison_name, &new_name)
+            .map_err(|_| resolve(Label::CopyComparisonError, lang).to_owned())
     }
 
     pub fn clear_history(&self, editor: &mut RunEditor) {
