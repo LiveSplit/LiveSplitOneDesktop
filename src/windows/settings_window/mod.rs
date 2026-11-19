@@ -359,7 +359,7 @@ impl SettingsWindow {
         Update {
             needs_redraw: redraw,
             message,
-            scroll_request: None,
+            ..Update::none()
         }
     }
 
@@ -448,7 +448,7 @@ impl SettingsWindow {
                         speedrun_com: self.general_speedrun_com.get(),
                         the_run: self.the_run.settings(),
                     }),
-                    scroll_request: None,
+                    ..Update::none()
                 }
             }
             SettingsWindowAction::CancelClose(_) => {
@@ -577,11 +577,7 @@ impl WindowWidget for SettingsWindow {
         if event_can_change_controls {
             self.apply_control_updates(update.needs_redraw)
         } else {
-            Update {
-                needs_redraw: update.needs_redraw,
-                message: None,
-                scroll_request: update.scroll_request,
-            }
+            update.replace_message(None)
         }
     }
 

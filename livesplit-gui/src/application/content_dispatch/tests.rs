@@ -97,7 +97,7 @@ impl Borrowed<'_> {
         Update {
             needs_redraw: true,
             message: self.content.command.take(),
-            scroll_request: None,
+            ..Update::none()
         }
     }
 }

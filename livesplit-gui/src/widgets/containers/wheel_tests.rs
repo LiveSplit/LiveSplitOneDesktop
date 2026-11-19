@@ -12,7 +12,9 @@ use crate::{
     theme::Appearance,
     widgets::{
         Event, Insets, Measure, Update, Widget,
-        containers::{Row, ScrollPanel, ScrollViewport, TableViewport, TableViewportColors},
+        containers::{
+            Column, Row, ScrollPanel, ScrollViewport, TableViewport, TableViewportColors,
+        },
     },
 };
 use dpi::PhysicalPosition;
@@ -48,7 +50,7 @@ impl Widget<()> for Content {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum Kind {
     Viewport,
     Panel,
@@ -83,6 +85,10 @@ fn area(kind: Kind) -> (Area, Rc<Cell<Rect>>) {
         height: CONTENT_HEIGHT,
     };
 
+    (wrap(kind, content), placed)
+}
+
+fn wrap(kind: Kind, content: impl Widget<()> + 'static) -> Area {
     let mut style = Appearance::Dark.panel_style();
     style.viewport_padding = 0.0;
     style.content_padding = Insets::default();
@@ -105,16 +111,125 @@ fn area(kind: Kind) -> (Area, Rc<Cell<Rect>>) {
         )),
     };
 
-    (Area(widget), placed)
+    Area(widget)
 }
 
 fn wheel(phase: TouchPhase) -> Event<'static> {
     const DELTA: MouseScrollDelta = MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, STEP));
+    wheel_event(&DELTA, phase)
+}
+
+fn wheel_event(delta: &MouseScrollDelta, phase: TouchPhase) -> Event<'_> {
     Event::MouseWheel {
-        delta: &DELTA,
+        delta,
         phase,
         source: ScrollSource::Unknown,
     }
+}
+
+#[test]
+fn the_innermost_overflowing_area_owns_the_wheel_even_at_its_edge() {
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_wh(WIDTH, HEIGHT);
+    for outer_kind in [Kind::Viewport, Kind::Panel, Kind::Table] {
+        for inner_kind in [Kind::Viewport, Kind::Panel, Kind::Table] {
+            let (inner, inner_body) = area(inner_kind);
+            // A sibling below the inner viewport overflows the outer area.
+            // Its window-space position reveals any accidental outer scroll.
+            let sibling = Rc::new(Cell::new(Rect::new_empty()));
+            let content = Column::new().push(inner).push(Content {
+                placed: sibling.clone(),
+                height: CONTENT_HEIGHT,
+            });
+            let mut outer = wrap(outer_kind, content);
+            outer.layout(&fonts, bounds).unwrap();
+            let sibling_start = sibling.get();
+            let inner_start = inner_body.get();
+            outer.handle_event(Event::PointerPosition {
+                position: Point::new(20.0, 20.0),
+            });
+            outer.handle_event(wheel(TouchPhase::Started));
+            outer.layout(&fonts, bounds).unwrap();
+            assert_eq!(
+                sibling.get(),
+                sibling_start,
+                "{outer_kind:?} containing {inner_kind:?}"
+            );
+            assert_eq!(inner_body.get().top, inner_start.top + STEP as f32);
+
+            // A large movement reaches the child's lower bound. Further
+            // motion must stay there, including the final gesture packet.
+            let bottom = MouseScrollDelta::PixelDelta(PhysicalPosition::new(
+                0.0,
+                -f64::from(CONTENT_HEIGHT),
+            ));
+            outer.handle_event(wheel_event(&bottom, TouchPhase::Moved));
+            outer.layout(&fonts, bounds).unwrap();
+            let at_edge = inner_body.get();
+            let end = outer.handle_event(wheel(TouchPhase::Ended));
+            assert!(end.wheel_consumed);
+            assert!(!end.needs_redraw);
+            let notch = MouseScrollDelta::wheel_steps(0.0, -1.0);
+            let at_limit = outer.handle_event(wheel_event(&notch, TouchPhase::Moved));
+            assert!(at_limit.wheel_consumed);
+            assert!(!at_limit.needs_redraw);
+            assert!(!outer.0.frame_request().animation);
+            outer.layout(&fonts, bounds).unwrap();
+            assert_eq!(inner_body.get(), at_edge);
+            assert_eq!(sibling.get(), sibling_start);
+        }
+    }
+}
+
+#[test]
+fn a_wide_short_table_leaves_vertical_scrolling_to_its_parent() {
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_wh(WIDTH, HEIGHT);
+    let body = Rc::new(Cell::new(Rect::new_empty()));
+    let table = wrap(
+        Kind::Table,
+        Content {
+            placed: body.clone(),
+            height: HEIGHT * 0.25,
+        },
+    );
+    let sibling = Rc::new(Cell::new(Rect::new_empty()));
+    let column = Column::new().push(table).push(Content {
+        placed: sibling.clone(),
+        height: CONTENT_HEIGHT,
+    });
+    let mut outer = wrap(Kind::Viewport, column);
+    outer.layout(&fonts, bounds).unwrap();
+    outer.handle_event(Event::PointerPosition {
+        position: Point::new(20.0, 20.0),
+    });
+    let start = sibling.get();
+    let table_left = body.get().left;
+
+    // Both areas receive the zero-distance start. The first real movement
+    // decides the owner, which keeps the gesture even when the axis changes.
+    let zero = MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, 0.0));
+    assert!(
+        !outer
+            .handle_event(wheel_event(&zero, TouchPhase::Started))
+            .needs_redraw
+    );
+    let vertical = outer.handle_event(wheel(TouchPhase::Moved));
+    assert!(vertical.wheel_consumed && vertical.needs_redraw);
+    let horizontal = MouseScrollDelta::PixelDelta(PhysicalPosition::new(STEP, 0.0));
+    let end = outer.handle_event(wheel_event(&horizontal, TouchPhase::Ended));
+    assert!(end.wheel_consumed);
+    assert!(!end.needs_redraw);
+    outer.layout(&fonts, bounds).unwrap();
+    assert_eq!(sibling.get().top, start.top + STEP as f32);
+    assert_eq!(body.get().left, table_left);
+
+    // A fresh horizontal wheel packet goes to the table.
+    let next = outer.handle_event(wheel_event(&horizontal, TouchPhase::Moved));
+    assert!(next.wheel_consumed && next.needs_redraw);
+    outer.layout(&fonts, bounds).unwrap();
+    assert_eq!(body.get().left, table_left + STEP as f32);
+    assert_eq!(sibling.get().top, start.top + STEP as f32);
 }
 
 #[test]

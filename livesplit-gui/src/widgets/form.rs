@@ -132,6 +132,12 @@ impl ScrollState {
         self.position.offset()
     }
 
+    /// Vertical range, including at either content edge. Wheel targeting uses
+    /// the range to distinguish a full viewport from a document that fits.
+    pub(crate) fn max_scroll_offset(&self) -> f32 {
+        self.position.max_offset()
+    }
+
     /// Publish the scroll origin used by a successfully placed child. Call after
     /// child layout, never after input alone; caret requests carry that geometry.
     pub(crate) fn did_layout(&mut self) {
@@ -334,10 +340,9 @@ impl ScrollState {
     /// this is testable without reading system wheel settings.
     fn scroll_by_wheel(&mut self, amount: f32, glide: bool) -> bool {
         if glide {
-            self.glide
+            return self
+                .glide
                 .push(-amount, self.position.offset(), self.position.max_offset());
-            // A frame starts the glide; the frame request keeps it going.
-            return true;
         }
 
         self.glide.cancel();

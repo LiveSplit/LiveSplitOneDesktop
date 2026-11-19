@@ -9,7 +9,10 @@ use crate::{
     input::{ElementState, MouseScrollDelta, ScrollSource, TouchPhase},
     platform::input::wheel,
     text_input::{EditCommand, Movement},
-    widgets::{Event, SCROLL_LINE_DISTANCE, Update, containers::table_viewport::TableViewport},
+    widgets::{
+        Event, SCROLL_LINE_DISTANCE, Update, containers::table_viewport::TableViewport,
+        merge_updates,
+    },
 };
 
 /// A table keeps the same child route as well as the same scroll owner. Moving
@@ -17,6 +20,7 @@ use crate::{
 #[derive(Clone, Copy)]
 pub(crate) enum WheelTarget {
     Outside,
+    Chrome,
     Header,
     Body,
 }
@@ -227,23 +231,34 @@ impl<Message, P> TableViewport<Message, P> {
             WheelTarget::Outside
         } else if self.cursor_in_viewport {
             WheelTarget::Body
-        } else {
+        } else if self.cursor_in_header {
             WheelTarget::Header
+        } else {
+            WheelTarget::Chrome
         };
         let target = self.wheel_gesture.route(phase, hit);
 
-        if target.is_none() {
-            // Release both child routes, including one that was not underneath
-            // the pointer. A lost native end must not leave nested capture.
-            let mut update = self.handle_header_event(event.clone(), false);
-            let body_update = self.handle_body_event(event, false);
-            update.needs_redraw |= body_update.needs_redraw;
-            update.message = update.message.or(body_update.message);
-            return update;
-        }
+        let mut update = match target {
+            // Cancellation must reach both routes, even outside the table.
+            None => {
+                return merge_updates([
+                    self.handle_header_event(event.clone(), false),
+                    self.handle_body_event(event, false),
+                ]);
+            }
+            Some(WheelTarget::Outside) => return Update::none(),
+            Some(WheelTarget::Body) => self.handle_body_event(event, false),
+            Some(WheelTarget::Header) => self.handle_header_event(event, false),
+            Some(WheelTarget::Chrome) => Update::none(),
+        };
 
-        if matches!(target, Some(WheelTarget::Outside)) {
-            return Update::none();
+        if !self.wheel_gesture.claim(
+            delta,
+            self.max_scroll_offset_x,
+            self.max_scroll_offset_y,
+            &mut update,
+        ) {
+            return update;
         }
 
         // Whole notches glide on the following frames where the platform and
@@ -257,30 +272,24 @@ impl<Message, P> TableViewport<Message, P> {
             _ => None,
         };
         let changed = if let Some((x, y)) = glide {
-            self.glide_x.push(
+            let changed_x = self.glide_x.push(
                 -x * SCROLL_LINE_DISTANCE,
                 self.scroll_offset_x,
                 self.max_scroll_offset_x,
             );
-            self.glide_y.push(
+            let changed_y = self.glide_y.push(
                 -y * SCROLL_LINE_DISTANCE,
                 self.scroll_offset_y,
                 self.max_scroll_offset_y,
             );
-            // A frame starts the glide; the frame request keeps it going.
-            true
+            changed_x || changed_y
         } else {
             self.cancel_glides();
             self.scroll_by_delta(delta)
         };
 
-        if matches!(target, Some(WheelTarget::Body)) {
-            let mut update = self.handle_body_event(event, false);
-            update.needs_redraw |= changed;
-            update
-        } else {
-            Update::redraw_if(changed)
-        }
+        update.needs_redraw |= changed;
+        update
     }
 
     /// Scroll both axes by a wheel delta at once. Returns whether the

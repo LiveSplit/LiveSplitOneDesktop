@@ -245,11 +245,7 @@ impl<C: DialogContent> DialogWindow<C> {
         match update.message {
             Some(_) if self.activation.suppressed(&mut now) => Update::none(),
             Some(action) => self.content.activate(self.key, action),
-            None => Update {
-                needs_redraw: update.needs_redraw,
-                message: None,
-                scroll_request: update.scroll_request,
-            },
+            None => update.replace_message(None),
         }
     }
 }
@@ -357,11 +353,7 @@ impl<C: DialogContent> WindowWidget for DialogWindow<C> {
 
         match update.message {
             Some(action) => self.content.activate(self.key, action),
-            None => Update {
-                needs_redraw: update.needs_redraw,
-                message: None,
-                scroll_request: update.scroll_request,
-            },
+            None => update.replace_message(None),
         }
     }
 }

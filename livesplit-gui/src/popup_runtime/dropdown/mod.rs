@@ -379,9 +379,10 @@ impl DropdownPopup {
         // Whole notches glide on the following frames where the platform and
         // the motion preference allow it; everything else lands at once.
         if self.request.style.wheel_glide && wheel::glides(delta, source) {
-            self.glide
-                .push(-scroll_amount, self.scroll_offset, self.max_scroll_offset());
-            return PopupUpdate::from(true);
+            let changed =
+                self.glide
+                    .push(-scroll_amount, self.scroll_offset, self.max_scroll_offset());
+            return PopupUpdate::from(changed);
         }
         self.glide.cancel();
 

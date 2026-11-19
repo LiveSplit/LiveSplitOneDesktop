@@ -624,8 +624,7 @@ impl SplitsEditorWindow {
 
             return Update {
                 needs_redraw: true,
-                message: update.message,
-                scroll_request: update.scroll_request,
+                ..update
             };
         }
 
@@ -719,8 +718,7 @@ impl SplitsEditorWindow {
                 || retry_requested
                 || auto_splitter_selection_changed
                 || auto_splitter_settings_changed,
-            message: update.message,
-            scroll_request: update.scroll_request,
+            ..update
         }
     }
 }

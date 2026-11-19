@@ -95,15 +95,22 @@ impl Glide {
     /// document). `current` is the content's offset and `max` the largest
     /// valid one. The new target extends the latest one (queued or running)
     /// and is clamped to the document right away, per event. It starts or
-    /// retargets the glide on the next frame.
-    pub(crate) fn push(&mut self, distance: f32, current: f32, max: f32) {
+    /// retargets the glide on the next frame. Returns whether a new target
+    /// needs a frame. A notch into a bound still belongs to this viewport.
+    pub(crate) fn push(&mut self, distance: f32, current: f32, max: f32) -> bool {
         let max = max.max(0.0);
-        let base = self
+        let previous = self
             .pending
             .or(self.motion.map(|motion| motion.to))
-            .unwrap_or(current)
-            .clamp(0.0, max);
-        self.pending = Some((base + distance).clamp(0.0, max));
+            .unwrap_or(current);
+        let base = previous.clamp(0.0, max);
+        let target = (base + distance).clamp(0.0, max);
+        if target == previous {
+            return false;
+        }
+
+        self.pending = Some(target);
+        true
     }
 
     /// Stop gliding where the content is, dropping any queued distance.
@@ -437,10 +444,10 @@ mod tests {
         glide.advance(start, 900.0, 1000.0);
         assert_eq!(glide.motion.unwrap().to, 1000.0);
 
-        // A glide toward the bound it is already at ends at once.
+        // Already at the bound, there is no new offset to produce on a frame.
         let mut glide = Glide::default();
-        glide.push(-50.0, 0.0, 1000.0);
-        assert_eq!(glide.advance(start, 0.0, 1000.0), Some(0.0));
+        assert!(!glide.push(-50.0, 0.0, 1000.0));
+        assert_eq!(glide.advance(start, 0.0, 1000.0), None);
         assert!(!glide.is_active());
     }
 
@@ -508,8 +515,9 @@ mod tests {
         // At the top, an upward notch and then a downward one before the next
         // frame: the upward one can do nothing, the downward one still counts.
         let mut glide = Glide::default();
-        glide.push(-100.0, 0.0, MAX);
-        glide.push(100.0, 0.0, MAX);
+        assert!(!glide.push(-100.0, 0.0, MAX));
+        assert!(!glide.is_active());
+        assert!(glide.push(100.0, 0.0, MAX));
         let start = Instant::now();
         glide.advance(start, 0.0, MAX);
         assert_eq!(glide.motion.unwrap().to, 100.0);

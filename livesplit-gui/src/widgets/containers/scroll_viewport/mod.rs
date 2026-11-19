@@ -485,9 +485,18 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                     Some(false) => Update::none(),
                     Some(true) => {
                         let mut update = self.handle_child_event(event, false);
-                        update.needs_redraw |=
-                            self.scroll
-                                .handle_mouse_wheel(delta, source, self.style.wheel_glide);
+                        if self.wheel_gesture.claim(
+                            delta,
+                            0.0,
+                            self.scroll.max_scroll_offset(),
+                            &mut update,
+                        ) {
+                            update.needs_redraw |= self.scroll.handle_mouse_wheel(
+                                delta,
+                                source,
+                                self.style.wheel_glide,
+                            );
+                        }
                         update
                     }
                     // Cancellation must reach nested areas even when this

@@ -160,7 +160,7 @@ impl Widget<Target> for Cells {
             Action::SetValue | Action::SetTextSelection => Update {
                 needs_redraw: true,
                 message: Some(Target("fixture.updated")),
-                scroll_request: None,
+                ..Update::none()
             },
             _ => Update::none(),
         }

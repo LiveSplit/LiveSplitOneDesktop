@@ -131,7 +131,7 @@ impl Widget<usize> for Control {
                 Update {
                     needs_redraw: state.redraw,
                     message: Some(self.id),
-                    scroll_request: None,
+                    ..Update::none()
                 }
             }
             Event::PointerPosition { position } => {

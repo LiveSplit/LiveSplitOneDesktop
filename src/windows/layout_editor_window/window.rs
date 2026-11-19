@@ -145,14 +145,7 @@ impl WindowWidget for LayoutEditorWindow {
             return self.handle_action(action);
         }
 
-        self.apply_non_action_update(
-            Update {
-                needs_redraw: update.needs_redraw,
-                message: None,
-                scroll_request: update.scroll_request,
-            },
-            sync_settings,
-        )
+        self.apply_non_action_update(update.replace_message(None), sync_settings)
     }
 
     fn handle_accessibility_action(
@@ -166,13 +159,6 @@ impl WindowWidget for LayoutEditorWindow {
             return self.handle_action(action);
         }
 
-        self.apply_non_action_update(
-            Update {
-                needs_redraw: update.needs_redraw,
-                message: None,
-                scroll_request: update.scroll_request,
-            },
-            true,
-        )
+        self.apply_non_action_update(update.replace_message(None), true)
     }
 }

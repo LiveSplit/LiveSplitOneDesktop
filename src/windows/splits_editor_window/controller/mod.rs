@@ -886,24 +886,15 @@ impl WindowWidget for SplitsEditorWindow {
                 .poll_auto_splitter_settings(now, auto_splitter_visible);
             return Update {
                 needs_redraw: update.needs_redraw || preparing || settings_changed,
-                message: None,
-                scroll_request: update.scroll_request,
+                ..update.replace_message(None)
             };
         }
 
         if !should_sync_editor {
-            return Update {
-                needs_redraw: update.needs_redraw,
-                message: None,
-                scroll_request: update.scroll_request,
-            };
+            return update.replace_message(None);
         }
 
-        self.apply_non_action_update(Update {
-            needs_redraw: update.needs_redraw,
-            message: None,
-            scroll_request: update.scroll_request,
-        })
+        self.apply_non_action_update(update.replace_message(None))
     }
 
     fn handle_accessibility_action(
@@ -917,11 +908,7 @@ impl WindowWidget for SplitsEditorWindow {
             return self.handle_action(action.command);
         }
 
-        self.apply_non_action_update(Update {
-            needs_redraw: update.needs_redraw,
-            message: None,
-            scroll_request: update.scroll_request,
-        })
+        self.apply_non_action_update(update.replace_message(None))
     }
 }
 

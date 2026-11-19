@@ -30,8 +30,7 @@ impl LayoutEditorWindow {
 
             return Update {
                 needs_redraw: true,
-                message: update.message,
-                scroll_request: update.scroll_request,
+                ..update
             };
         }
 
@@ -47,8 +46,7 @@ impl LayoutEditorWindow {
 
         Update {
             needs_redraw: update.needs_redraw || settings_sync.changed(),
-            message: update.message,
-            scroll_request: update.scroll_request,
+            ..update
         }
     }
 

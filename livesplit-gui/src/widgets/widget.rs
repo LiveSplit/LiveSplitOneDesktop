@@ -159,6 +159,9 @@ impl Default for RenderState {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Update<Message> {
     pub needs_redraw: bool,
+    /// A descendant or this widget owns the wheel input. Propagate this to
+    /// enclosing viewports even at a scroll limit, where no redraw is needed.
+    pub wheel_consumed: bool,
     pub message: Option<Message>,
     /// A focused editor's intention for its nearest enclosing viewport.
     /// The viewport consumes this even at a boundary: no redraw is not the same
@@ -178,6 +181,7 @@ impl<Message> Update<Message> {
     pub const fn none() -> Self {
         Self {
             needs_redraw: false,
+            wheel_consumed: false,
             message: None,
             scroll_request: None,
         }
@@ -186,6 +190,7 @@ impl<Message> Update<Message> {
     pub const fn redraw() -> Self {
         Self {
             needs_redraw: true,
+            wheel_consumed: false,
             message: None,
             scroll_request: None,
         }
@@ -194,6 +199,7 @@ impl<Message> Update<Message> {
     pub const fn with_message(message: Message) -> Self {
         Self {
             needs_redraw: false,
+            wheel_consumed: false,
             message: Some(message),
             scroll_request: None,
         }
@@ -202,6 +208,7 @@ impl<Message> Update<Message> {
     pub const fn redraw_with(message: Message) -> Self {
         Self {
             needs_redraw: true,
+            wheel_consumed: false,
             message: Some(message),
             scroll_request: None,
         }
@@ -219,47 +226,50 @@ impl<Message> Update<Message> {
     pub const fn scroll(target: ScrollTarget) -> Self {
         Self {
             needs_redraw: false,
+            wheel_consumed: false,
             message: None,
             scroll_request: Some(ScrollRequest::To(target)),
         }
     }
 
-    pub fn map_message<Next>(self, map: impl FnOnce(Message) -> Next) -> Update<Next> {
+    /// Translate or clear a child's message while preserving its input and
+    /// redraw results. Window controllers can change the message type here.
+    pub fn replace_message<Next>(&self, message: Option<Next>) -> Update<Next> {
         Update {
             needs_redraw: self.needs_redraw,
-            message: self.message.map(map),
+            wheel_consumed: self.wheel_consumed,
+            message,
             scroll_request: self.scroll_request,
         }
+    }
+
+    pub fn map_message<Next>(mut self, map: impl FnOnce(Message) -> Next) -> Update<Next> {
+        let message = self.message.take().map(map);
+        self.replace_message(message)
     }
 }
 
 /// Combine every update in child order, retaining the first message and scroll
-/// request while collecting redraws from later children. Iteration must not stop when
-/// a message appears because later callbacks can publish their own visible state.
+/// request, along with redraws and wheel ownership from any child. A message
+/// from an earlier child must not hide input results from a later one.
 pub(crate) fn merge_updates<Message>(
     updates: impl IntoIterator<Item = Update<Message>>,
 ) -> Update<Message> {
-    let mut needs_redraw = false;
-    let mut message = None;
-    let mut scroll_request = None;
+    let mut merged = Update::none();
 
     for update in updates {
-        needs_redraw |= update.needs_redraw;
-
-        if message.is_none() {
-            message = update.message;
+        merged.needs_redraw |= update.needs_redraw;
+        merged.wheel_consumed |= update.wheel_consumed;
+        if merged.message.is_none() {
+            merged.message = update.message;
         }
 
-        if scroll_request.is_none() {
-            scroll_request = update.scroll_request;
+        if merged.scroll_request.is_none() {
+            merged.scroll_request = update.scroll_request;
         }
     }
 
-    Update {
-        needs_redraw,
-        message,
-        scroll_request,
-    }
+    merged
 }
 
 pub trait Widget<Message = ()> {

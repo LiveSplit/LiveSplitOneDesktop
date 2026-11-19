@@ -193,9 +193,13 @@ impl AutoSplitterWindow {
         true
     }
 
-    fn update(&mut self, update: Update<Action>, input: bool) -> Update<AutoSplitterWindowCommand> {
+    fn update(
+        &mut self,
+        mut update: Update<Action>,
+        input: bool,
+    ) -> Update<AutoSplitterWindowCommand> {
         let changed = input && self.collect_edit();
-        let message = match update.message {
+        let message = match update.message.take() {
             Some(Action::Cancel(_)) => Some(AutoSplitterWindowCommand::Close),
             Some(Action::Apply(_)) => Some(AutoSplitterWindowCommand::Apply),
             Some(Action::File(key, _)) => self
@@ -212,8 +216,7 @@ impl AutoSplitterWindow {
         };
         Update {
             needs_redraw: changed || update.needs_redraw,
-            message,
-            scroll_request: update.scroll_request,
+            ..update.replace_message(message)
         }
     }
 }
@@ -322,8 +325,7 @@ impl WindowWidget for AutoSplitterWindow {
             let changed = self.collect_edit();
             return Update {
                 needs_redraw: update.needs_redraw || changed,
-                message: Some(AutoSplitterWindowCommand::FocusChanged),
-                scroll_request: update.scroll_request,
+                ..update.replace_message(Some(AutoSplitterWindowCommand::FocusChanged))
             };
         }
 
