@@ -10,7 +10,7 @@
 /// It is local intent rather than a native effect; the runner may defer a blur
 /// request and discard it when interaction remains within the same hierarchy.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) enum PopupClose {
+pub enum PopupClose {
     /// Retain the popup; independent redraw requests may still need processing.
     #[default]
     None,
@@ -21,7 +21,7 @@ pub(crate) enum PopupClose {
 }
 
 #[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct PopupUpdate {
+pub struct PopupUpdate {
     pub result: Option<crate::PopupValue>,
     pub redraw_popup: bool,
     pub redraw_owner: bool,

@@ -14,10 +14,13 @@ use crate::{
         popup::{PopupHandle, PopupRole as Role, x11_popup_role},
         windowing::WindowEvent,
     },
-    popup_runtime::{PopupClose, commands::PopupCommandQueue, window::*},
+    popup_runtime::{ColorPickerPopup, PopupClose, commands::PopupCommandQueue, window::*},
     text_input::EditCommand,
     theme::{Appearance, LiveAppearance},
-    widgets::{ColorPickerLabels, ColorValue, DropdownStyle, PopupMenuInitialSelection},
+    widgets::{
+        ColorPickerLabels, ColorPickerPopupRequest, ColorValue, DropdownStyle,
+        PopupMenuInitialSelection,
+    },
 };
 // The custom text menu exists only with the portable editing engine.
 #[cfg(not(native_text))]
@@ -173,19 +176,22 @@ impl Fixture {
                     logical_width: LOGICAL_WIDTH,
                 }),
             ),
-            Self::ColorPicker => PopupWindow::color_picker(
+            Self::ColorPicker => PopupWindow::custom(
                 source,
                 owner,
-                ColorPickerPopupRequest {
-                    clipboard: Default::default(),
-                    color: ColorValue::new(0.25, 0.5, 0.75, 1.0),
-                    style: Appearance::Dark.color_picker_style(),
-                    labels: Rc::new(ColorPickerLabels::for_tests()),
-                    logical_position,
-                    screen_position: SCREEN_POSITION,
-                    logical_width: LOGICAL_WIDTH,
-                },
-                PopupCommandQueue::new().producer(),
+                logical_position,
+                SCREEN_POSITION,
+                Appearance::Dark.color_picker_style().popup_border_radius,
+                ColorPickerPopup::new(
+                    ColorPickerPopupRequest {
+                        clipboard: Default::default(),
+                        color: ColorValue::new(0.25, 0.5, 0.75, 1.0),
+                        style: Appearance::Dark.color_picker_style(),
+                        labels: Rc::new(ColorPickerLabels::for_tests()),
+                        logical_width: LOGICAL_WIDTH,
+                    },
+                    PopupCommandQueue::new().producer(),
+                ),
             ),
             Self::Tooltip => PopupWindow::tooltip(
                 source,

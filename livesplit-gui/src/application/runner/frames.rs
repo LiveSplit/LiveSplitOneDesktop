@@ -203,17 +203,17 @@ impl<A: Application> Runner<A> {
     }
 
     fn deliver_native_switch_activations(&mut self) {
-        if !crate::platform::switch::SUPPORTED
-            || !self
-                .windows
-                .values()
-                .any(|window| window.switch_host.next_pending_activation().is_some())
-        {
+        if !crate::platform::switch::SUPPORTED {
             return;
         }
 
-        // Only after a click: dispatch may change the window set.
-        let keys = self.windows.keys().copied().collect::<Vec<_>>();
+        // Snapshot only hosts with clicks. Empty idle scans allocate nothing.
+        let keys = self
+            .windows
+            .iter()
+            .filter(|(_, window)| window.switch_host.next_pending_activation().is_some())
+            .map(|(&key, _)| key)
+            .collect::<Vec<_>>();
         for key in keys {
             let windows = &self.windows;
             let app = &mut self.app;
@@ -227,6 +227,36 @@ impl<A: Application> Runner<A> {
                     content_dispatch::dispatch_window_event(app, key, event);
                 },
             );
+        }
+
+        // Dispatch can close the panel. Take its activation separately from
+        // applying the update and look the host up again for the next click.
+        let ids = self
+            .popups
+            .iter()
+            .filter(|popup| {
+                popup
+                    .window_state
+                    .switch_host
+                    .next_pending_activation()
+                    .is_some()
+            })
+            .map(PopupState::id)
+            .collect::<Vec<_>>();
+        for id in ids {
+            while let Some(popup) = self.popups.iter_mut().find(|entry| entry.id() == id) {
+                let Some(slot) = popup.window_state.switch_host.next_pending_activation() else {
+                    break;
+                };
+                let update =
+                    popup
+                        .popup
+                        .event(Event::NativeSwitchActivated(crate::NativeSwitch::for_slot(
+                            &slot,
+                        )));
+                slot.take_activation();
+                self.apply_popup_update(id, update);
+            }
         }
     }
 
@@ -291,9 +321,14 @@ impl<A: Application> Runner<A> {
         // As for windows, sample animation time only after the presenter
         // admitted the frame, so animation reaches the display with the
         // youngest possible state.
-        if let Some(now) = FrameClock::animation_time(popup.popup.animating(), Instant::now) {
-            popup.popup.advance_frame(now);
-        }
+        let frame_update =
+            FrameClock::animation_time(popup.popup.animating(), Instant::now).map(|now| {
+                popup.popup.advance_frame(
+                    now,
+                    &popup.window_state.window,
+                    scroll::Frame::new(&popup.window_state.scroll_host),
+                )
+            });
 
         let fonts = self.fonts.clone();
         let appearance = self.appearance.get();
@@ -333,6 +368,17 @@ impl<A: Application> Runner<A> {
                 .popup
                 .present_native_text(&popup.window_state.native_text_frame);
             popup.window_state.present_native_text();
+        }
+
+        if crate::platform::switch::SUPPORTED && popup.popup.hosts_controls() {
+            popup.popup.event(Event::PresentNativeSwitches(
+                &popup.window_state.native_switch_frame,
+            ));
+            popup.window_state.present_native_switches();
+        }
+
+        if let Some(update) = frame_update {
+            self.apply_popup_update(window_id, update);
         }
 
         self.sync_popup_ime_allowed(window_id);

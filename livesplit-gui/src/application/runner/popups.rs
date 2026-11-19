@@ -193,6 +193,7 @@ impl<A: Application> Runner<A> {
                             .find(|entry| entry.id() == popup.owner_window_id())
                             .map(|entry| &entry.popup),
                     );
+                    popup.prepare(&self.fonts)?;
                     let window = event_loop.create_popup(
                         &popup.spec(self.context.surface_requirements()),
                         parent.window(),
@@ -422,15 +423,22 @@ impl<A: Application> Runner<A> {
         popup_input::forward(
             self,
             target,
-            |this, popup_window_id| {
-                this.popups
-                    .iter_mut()
-                    .find(|popup| popup.id() == popup_window_id)
-                    .map(|popup| popup.popup.handle_keyboard_input(event))
-                    .unwrap_or_else(PopupUpdate::none)
-            },
+            |this, id| this.popup_keyboard_input(id, event),
             Self::finish_popup_input_update,
         )
+    }
+
+    fn popup_keyboard_input(&mut self, id: WindowId, event: &KeyEvent) -> PopupUpdate {
+        self.popups
+            .iter_mut()
+            .find(|popup| popup.id() == id)
+            .map_or_else(PopupUpdate::none, |popup| {
+                popup.popup.keyboard_event(
+                    event,
+                    &popup.window_state.window,
+                    popup.window_state.modifiers,
+                )
+            })
     }
 
     pub(crate) fn forward_ime_to_popup(&mut self, owner_window_id: WindowId, event: Ime) -> bool {
@@ -479,18 +487,31 @@ impl<A: Application> Runner<A> {
 
     pub(crate) fn apply_popup_update(&mut self, popup_window_id: WindowId, update: PopupUpdate) {
         let owner_window_id = self.top_level_owner_window_id(popup_window_id);
-        // Capture only committed values before closure. Menu descendants share
-        // the root opener, while a text menu belongs to its immediate picker.
-        // These short borrows end before close hooks or application commands can
-        // remove windows. Cloning an identity costs no allocation and occurs only
-        // for a result, never for hover or ordinary redraw updates.
+        // Menu actions belong to the opener of the menu chain. A widget panel
+        // can own such a chain just like an application window. Capture its
+        // boundary before closing anything, and only walk it for those events
+        // that actually consume it.
+        let group = (update.close == PopupClose::Hierarchy
+            || matches!(update.result, Some(PopupValue::Menu(_))))
+        .then(|| {
+            self.popups.root(popup_window_id, |id| {
+                self.windows.contains_native(id)
+                    || self
+                        .popups
+                        .iter()
+                        .any(|entry| entry.id() == id && entry.popup.hosts_controls())
+            })
+        })
+        .flatten();
+        let (close_id, scope) = match (update.close, group) {
+            (PopupClose::Hierarchy, Some(root)) if !self.windows.contains_native(root.owner_id) => {
+                (root.popup_id, PopupClose::Subtree)
+            }
+            _ => (popup_window_id, update.close),
+        };
         let result_target = update.result.and_then(|value| {
             let target_id = if matches!(value, PopupValue::Menu(_)) {
-                self.popups
-                    .root(popup_window_id, |id| {
-                        self.windows.key_for_native(id).is_some()
-                    })?
-                    .popup_id
+                group?.popup_id
             } else {
                 popup_window_id
             };
@@ -505,7 +526,7 @@ impl<A: Application> Runner<A> {
         let owner_window_needs_redraw = popup_delivery::close_then_deliver(
             self,
             result_target,
-            |this| this.popups.close(popup_window_id, update.close),
+            |this| this.popups.close(close_id, scope),
             |this, (owner, result)| this.deliver_popup_result(owner, &result),
         );
 
@@ -553,6 +574,19 @@ impl<A: Application> Runner<A> {
         popup_window_id: WindowId,
         event: WindowEvent,
     ) -> GuiResult<()> {
+        // A widget panel acts as an opener like an ordinary window. Menu
+        // surfaces keep their own navigation when they receive a key directly,
+        // including moving the parent selection while a submenu is visible.
+        let panel_input = matches!(
+            &event,
+            WindowEvent::Keyboard(_)
+                | WindowEvent::ModifiersChanged(_)
+                | WindowEvent::Ime(_)
+                | WindowEvent::Focused(false)
+        ) && self
+            .popups
+            .iter()
+            .any(|popup| popup.id() == popup_window_id && popup.popup.hosts_controls());
         let child_popup_ids = self
             .popups
             .iter()
@@ -567,7 +601,14 @@ impl<A: Application> Runner<A> {
                 .find(|popup| popup.id() == child_popup_id)
                 .map(|popup| popup.popup.handle_owner_event(&event))
                 .unwrap_or_else(PopupUpdate::none);
-            self.apply_popup_update(child_popup_id, update);
+            if panel_input && matches!(event, WindowEvent::Focused(false)) && update.should_close()
+            {
+                // Opening the child may cause this blur. Resolve it after the
+                // native focus handoff, just as for an ordinary opener.
+                self.defer_popup_focus_update(child_popup_id, update);
+            } else {
+                self.apply_popup_update(child_popup_id, update);
+            }
         }
 
         // Content never sees touch and pen buttons; see `ends_at_modal_guard`.
@@ -605,8 +646,10 @@ impl<A: Application> Runner<A> {
                 self.sync_popup_cursor_icon(popup_window_id);
             }
             WindowEvent::ModifiersChanged(modifiers) => {
-                let update = self.popup_modifiers_changed(popup_window_id, modifiers);
-                self.apply_popup_update(popup_window_id, update);
+                if !panel_input || !self.forward_modifiers_to_popup(popup_window_id, modifiers) {
+                    let update = self.popup_modifiers_changed(popup_window_id, modifiers);
+                    self.apply_popup_update(popup_window_id, update);
+                }
             }
             WindowEvent::PointerMoved(position) => {
                 self.popup_pointer_moved(popup_window_id, position);
@@ -629,22 +672,28 @@ impl<A: Application> Runner<A> {
                 self.popup_mouse_wheel(popup_window_id, delta, phase, source);
             }
             WindowEvent::Keyboard(event) => {
-                let update = self
-                    .popups
-                    .iter_mut()
-                    .find(|popup| popup.id() == popup_window_id)
-                    .map(|popup| popup.popup.handle_keyboard_input(&event))
-                    .unwrap_or_else(PopupUpdate::none);
-                self.finish_popup_input_update(popup_window_id, update);
+                // Some compositors keep focus on the parent's surface while its
+                // child list is open. Route that key to the same input target
+                // as a key received by the ordinary owner window.
+                if !panel_input || !self.forward_keyboard_input_to_popup(popup_window_id, &event) {
+                    let update = self.popup_keyboard_input(popup_window_id, &event);
+                    self.finish_popup_input_update(popup_window_id, update);
+                }
             }
             WindowEvent::Ime(event) => {
+                let target = if panel_input {
+                    self.topmost_focusable_popup_descendant(popup_window_id)
+                        .unwrap_or(popup_window_id)
+                } else {
+                    popup_window_id
+                };
                 let update = self
                     .popups
                     .iter_mut()
-                    .find(|popup| popup.id() == popup_window_id)
+                    .find(|popup| popup.id() == target)
                     .map(|popup| popup.popup.handle_ime(event))
                     .unwrap_or_else(PopupUpdate::none);
-                self.finish_popup_input_update(popup_window_id, update);
+                self.finish_popup_input_update(target, update);
             }
             WindowEvent::Resized(size) => {
                 if let Some(popup) = self

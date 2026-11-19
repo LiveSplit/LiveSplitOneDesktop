@@ -7,6 +7,7 @@
 
 use crate::{
     AccessibilityBuilder, ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea,
+    Window,
     accesskit::{ActionRequest, NodeId},
     graphics::{Canvas, Color, Point},
     input::{
@@ -19,6 +20,7 @@ use crate::{
         native::{Edit as NativeTextEdit, Frame as NativeTextFrame},
     },
     theme::Appearance,
+    widgets::Event,
 };
 use dpi::LogicalSize;
 use std::time::Instant;
@@ -26,12 +28,12 @@ use std::time::Instant;
 /// Read-only data for one popup paint. Fonts remain a separately borrowed service;
 /// these inputs cannot create windows, publish effects or schedule frames.
 pub(crate) struct PopupPaintInputs<'a> {
-    pub(crate) appearance: Appearance,
+    pub appearance: Appearance,
     /// Whether a native material (macOS glass, Windows acrylic) shows behind
     /// the window this frame: the backend installed one and the presenter
     /// shows what lies behind transparent pixels. Content then leaves its
     /// panel to the material (see `material`).
-    pub(crate) material: bool,
+    pub material: bool,
     // Only the custom text context menu reads the labels.
     #[cfg_attr(
         native_text,
@@ -65,8 +67,73 @@ pub(crate) struct KeyboardReturn {
 /// simple popups, while menus report their own local hierarchy intent. IME is
 /// disabled unless the content exposes an editor and its cursor geometry.
 pub(crate) trait PopupContent {
+    /// Measure widget content before creating its native surface. Fixed-geometry
+    /// popups already know their extent at construction.
+    fn prepare(&mut self, _fonts: &FontContext) -> GuiResult<()> {
+        Ok(())
+    }
+
     /// Requested logical extent, preserving each content's minimum-size rules.
     fn logical_size(&self) -> LogicalSize<f64>;
+
+    /// The native surface is ready. Children may use its identity and scale
+    /// for nested popup requests. The runner retains ownership of the window.
+    fn on_window_opened(&mut self, _window: &crate::Window) {}
+
+    /// A nested control completed. Route its result by source even when the
+    /// child took native focus from this popup.
+    fn handle_result(&mut self, _result: &crate::PopupResult) -> PopupUpdate {
+        PopupUpdate::none()
+    }
+
+    /// Widget panels translate the platform context-menu shortcut using their
+    /// native owner. Built-in menus and pickers interpret the raw key themselves.
+    fn keyboard_event(
+        &mut self,
+        key: &KeyEvent,
+        _window: &Window,
+        _modifiers: ModifiersState,
+    ) -> PopupUpdate {
+        self.handle_event(Event::KeyboardInput(key))
+    }
+
+    /// Dispatch widget input with a borrowed owner for nested popup requests.
+    /// Built-in lightweight popups consume only their relevant input below.
+    fn handle_event(&mut self, event: Event<'_>) -> PopupUpdate {
+        match event {
+            Event::PopupResult(result) => self.handle_result(result),
+            Event::WindowFocused(active) => self.handle_focused(active),
+            Event::CursorMoved { position, .. } => self.handle_cursor_moved(position),
+            Event::CursorLeft => self.handle_cursor_left(),
+            Event::MouseInput {
+                state,
+                button,
+                click_settings,
+                ..
+            } => self.handle_mouse_input(state, button, click_settings),
+            Event::MouseWheel {
+                delta,
+                phase,
+                source,
+            } => self.handle_mouse_wheel(delta, phase, source),
+            Event::ModifiersChanged(modifiers) => self.handle_modifiers_changed(modifiers),
+            Event::KeyboardInput(key) => self.handle_keyboard_input(key),
+            Event::Edit {
+                command,
+                repeat,
+                kill_buffer,
+                ..
+            } => self.handle_edit_command(command, repeat, kill_buffer),
+            Event::Ime(ime) => self.handle_ime(ime),
+            Event::NativeText(edit) => self.native_text(edit),
+            Event::Frame { now, .. } => self.handle_update(now),
+            Event::PresentNativeText(frame) => {
+                self.present_native_text(frame);
+                PopupUpdate::none()
+            }
+            _ => PopupUpdate::none(),
+        }
+    }
 
     /// One-shot local work, independent of painting and caret animation. Idle
     /// content returns None; handling a due update must consume or advance it.
@@ -90,11 +157,25 @@ pub(crate) trait PopupContent {
     /// paints. Only called while `animating` reports true.
     fn advance_frame(&mut self, _now: Instant) {}
 
+    /// Native widget trees may need to mount a scroll view or open a child
+    /// from a frame. Borrow the same window and scroll host as pointer input.
+    fn animation_frame(
+        &mut self,
+        now: Instant,
+        _window: &crate::Window,
+        _scroll: crate::ScrollFrame<'_>,
+    ) -> PopupUpdate {
+        self.advance_frame(now);
+        PopupUpdate::none()
+    }
+
     fn handle_focused(&mut self, _focused: bool) -> PopupUpdate {
         PopupUpdate::none()
     }
 
-    fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate;
+    fn handle_cursor_moved(&mut self, _position: Point) -> PopupUpdate {
+        PopupUpdate::none()
+    }
 
     /// Describe the content to assistive technology: push its nodes, in
     /// popup-local logical coordinates, to `builder` and return the ones
@@ -125,10 +206,12 @@ pub(crate) trait PopupContent {
 
     fn handle_mouse_input(
         &mut self,
-        state: ElementState,
-        button: MouseButton,
-        click_settings: ClickSettings,
-    ) -> PopupUpdate;
+        _state: ElementState,
+        _button: MouseButton,
+        _click_settings: ClickSettings,
+    ) -> PopupUpdate {
+        PopupUpdate::none()
+    }
 
     fn handle_mouse_wheel(
         &mut self,

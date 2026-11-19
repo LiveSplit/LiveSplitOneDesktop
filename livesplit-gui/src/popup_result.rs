@@ -14,6 +14,9 @@ pub enum PopupValue {
     Menu(usize),
     Dropdown(usize),
     Color(ColorValue),
+    /// A custom editor's source-local action. The opener interprets it using
+    /// the same mapping it supplied to the panel for this opening.
+    Custom(usize),
     TextInput(TextInputContextMenuAction),
 }
 

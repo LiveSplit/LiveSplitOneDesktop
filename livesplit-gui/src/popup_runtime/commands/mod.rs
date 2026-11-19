@@ -16,11 +16,12 @@
 //! remains readable after consumer drop, so it cannot create a content cycle.
 
 use crate::{
-    FontContext, WindowId,
+    FontContext, Window, WindowId,
+    graphics::Point,
     platform::preferences::DEFAULT_TOOLTIP_DELAY,
-    popup_runtime::{PopupSourceId, PopupWindow, SuggestionRequest},
+    popup_runtime::{PopupContent, PopupSourceId, PopupWindow, SuggestionRequest},
     theme::AppearanceHandle,
-    widgets::{ColorPickerPopupRequest, DropdownPopupRequest, PopupMenuPopupRequest},
+    widgets::{DropdownPopupRequest, PopupMenuPopupRequest},
 };
 use std::{
     cell::{Cell, RefCell},
@@ -190,19 +191,34 @@ impl PopupCommandProducer {
         })
     }
 
-    /// Prepare the picker here and capture this producer for nested
-    /// context menus, before queueing the complete owned content.
-    pub(crate) fn request_color_picker_open(
+    /// Open focusable content at a logical position relative to its owner.
+    /// Native placement, dismissal, child lifetimes and result delivery use
+    /// the same hierarchy as built-in controls. The radius is in logical pixels.
+    pub(crate) fn open_custom(
         &self,
-        source_id: PopupSourceId,
-        owner_window_id: WindowId,
-        request: ColorPickerPopupRequest,
+        source: PopupSourceId,
+        owner: &Window,
+        position: Point,
+        border_radius: f32,
+        content: impl PopupContent + 'static,
     ) -> Result<(), PopupQueueClosed> {
-        self.request_popup_open(PopupWindow::color_picker(
-            source_id,
-            owner_window_id,
-            request,
-            self.clone(),
+        let origin = owner.surface_screen_position();
+        let scale = owner.scale_factor();
+        let screen = dpi::PhysicalPosition::new(
+            origin
+                .x
+                .saturating_add((f64::from(position.x) * scale).round() as i32),
+            origin
+                .y
+                .saturating_add((f64::from(position.y) * scale).round() as i32),
+        );
+        self.request_popup_open(PopupWindow::custom(
+            source,
+            owner.id(),
+            position,
+            screen,
+            border_radius,
+            content,
         ))
     }
 

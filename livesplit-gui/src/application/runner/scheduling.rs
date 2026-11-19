@@ -109,7 +109,16 @@ impl<A: Application> Runner<A> {
             .popups
             .iter_mut()
             .filter(|popup| popup.popup.next_update_at().is_some_and(|at| at <= now))
-            .map(|popup| (popup.id(), popup.popup.handle_update(now)))
+            .map(|popup| {
+                (
+                    popup.id(),
+                    popup.popup.event(Event::Frame {
+                        now,
+                        window: &popup.window_state.window,
+                        scroll: crate::ScrollFrame::new(&popup.window_state.scroll_host),
+                    }),
+                )
+            })
             .collect::<Vec<_>>();
         let had_popup_updates = !popup_updates.is_empty();
 

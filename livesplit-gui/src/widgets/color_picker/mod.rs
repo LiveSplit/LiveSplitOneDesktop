@@ -13,7 +13,7 @@ use crate::{
     drawing::{draw_checkerboard, draw_round_rect_stroke},
     graphics::{Canvas, Paint, Point, RRect, Rect, paint},
     input::{CursorIcon, ElementState, MouseButton},
-    popup_runtime::PopupSourceId,
+    popup_runtime::{ColorPickerPopup, PopupSourceId},
     widgets::{Event, Measure, Update, Widget},
 };
 pub use crate::{
@@ -21,7 +21,6 @@ pub use crate::{
     style_model::{ColorPickerColors, ColorPickerStyle},
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
-use dpi::PhysicalPosition;
 use std::{cell::RefCell, rc::Rc};
 
 struct ColorPickerLayout {
@@ -114,8 +113,6 @@ pub(crate) struct ColorPickerPopupRequest {
     pub style: ColorPickerStyle,
     /// Shared with the widget, which opens a request with them every time.
     pub labels: Rc<ColorPickerLabels>,
-    pub logical_position: Point,
-    pub screen_position: PhysicalPosition<i32>,
     pub logical_width: f64,
 }
 
@@ -184,28 +181,35 @@ impl ColorPicker {
         self
     }
 
-    fn popup_request(&mut self, window: &Window) -> Option<ColorPickerPopupRequest> {
-        let layout = self.layout.as_ref()?;
-        let inner_position = window.surface_screen_position();
-        let scale_factor = window.scale_factor();
-
-        let logical_position = Point::new(
+    fn open_popup(&mut self, window: &Window) -> bool {
+        let Some(layout) = &self.layout else {
+            return false;
+        };
+        // Leave a small gutter between the swatch and its expanded controls.
+        const ANCHOR_GAP: f32 = 5.0;
+        let position = Point::new(
             layout.rect.center_x() - self.style.popup_width * 0.5,
-            layout.rect.bottom + 5.0,
+            layout.rect.bottom + ANCHOR_GAP,
         );
-
-        Some(ColorPickerPopupRequest {
+        let request = ColorPickerPopupRequest {
             clipboard: self.clipboard.get_or_insert_default().clone(),
             color: self.handle.get(),
             style: self.style.clone(),
             labels: self.labels.clone(),
-            logical_position,
-            screen_position: PhysicalPosition::new(
-                inner_position.x + (logical_position.x as f64 * scale_factor).round() as i32,
-                inner_position.y + (logical_position.y as f64 * scale_factor).round() as i32,
-            ),
-            logical_width: self.style.popup_width as f64,
-        })
+            logical_width: f64::from(self.style.popup_width),
+        };
+        self.popups
+            .open_custom(
+                self.popup_source_id.clone(),
+                window,
+                position,
+                self.style.popup_border_radius,
+                ColorPickerPopup::new(request, self.popups.clone()),
+            )
+            .inspect_err(|error| {
+                diagnostics::report(format_args!("Failed to request color picker: {error}"))
+            })
+            .is_ok()
     }
 }
 
@@ -286,22 +290,7 @@ impl<Message> Widget<Message> for ColorPicker {
                             return Update::redraw_if(changed);
                         }
 
-                        let Some(request) = self.popup_request(window) else {
-                            return Update::redraw_if(changed);
-                        };
-
-                        if let Err(error) = self.popups.request_color_picker_open(
-                            self.popup_source_id.clone(),
-                            window.id(),
-                            request,
-                        ) {
-                            diagnostics::report(format_args!(
-                                "Failed to request color picker: {error}"
-                            ));
-                            return Update::redraw_if(changed);
-                        }
-
-                        Update::redraw()
+                        Update::redraw_if(self.open_popup(window) || changed)
                     }
                 }
             }

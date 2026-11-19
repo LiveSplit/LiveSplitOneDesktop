@@ -11,13 +11,13 @@
 //! supplies lazy inputs through the lower facade; this runtime owns state transitions.
 
 use crate::{
-    AccessibilityBuilder, AccessibilityTreeState, ClickSettings, EditingContext, FontContext,
-    GuiResult, ImeCursorArea, Window, WindowId, WindowTheme,
+    AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, GuiResult,
+    ImeCursorArea, Window, WindowId, WindowTheme,
     accesskit::ActionRequest,
     graphics::{Canvas, Point, Rect},
     input::{
-        CursorIcon, ElementState, Ime, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta,
-        ScrollSource, TouchPhase,
+        CursorIcon, ElementState, Ime, KeyEvent, ModifiersState, MouseScrollDelta, ScrollSource,
+        TouchPhase,
     },
     platform::{
         popup::{
@@ -29,7 +29,6 @@ use crate::{
     },
     popup_runtime::{
         PopupCommandProducer, PopupSourceId, PopupUpdate,
-        color_picker::ColorPickerPopup,
         content::{KeyboardReturn, PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
         dropdown::DropdownPopup,
         focus::{OwnerInput, PopupFocus, PopupFocusPolicy},
@@ -43,9 +42,7 @@ use crate::{
         native::{Edit as NativeTextEdit, Frame as NativeTextFrame},
     },
     theme::{Appearance, AppearanceHandle},
-    widgets::{
-        ColorPickerPopupRequest, DropdownPopupRequest, PopupMenuPopupRequest, TooltipPopupRequest,
-    },
+    widgets::{DropdownPopupRequest, Event, PopupMenuPopupRequest, TooltipPopupRequest},
 };
 use dpi::{LogicalPosition, PhysicalPosition};
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle};
@@ -135,16 +132,25 @@ impl PopupWindow {
         }
     }
 
-    pub(crate) fn color_picker(
+    /// Custom editors are focusable anchored surfaces. Their content controls
+    /// local interaction while the runner owns dismissal and nested windows.
+    pub(crate) fn custom(
         source_id: PopupSourceId,
         owner_window_id: WindowId,
-        request: ColorPickerPopupRequest,
-        producer: PopupCommandProducer,
+        logical_position: Point,
+        screen_position: PhysicalPosition<i32>,
+        border_radius: f32,
+        content: impl PopupContent + 'static,
     ) -> Self {
         Self {
             source_id,
             owner_window_id,
-            kind: PopupKind::ColorPicker(Box::new(ColorPickerPopup::new(request, producer))),
+            kind: PopupKind::Custom {
+                content: Box::new(content),
+                logical_position,
+                screen_position,
+                border_radius,
+            },
             native_handle: None,
             native_owner: None,
             window_theme: None,
@@ -209,17 +215,22 @@ impl PopupWindow {
         &self.source_id
     }
 
-    /// Nested text menus deliver to the picker that owns the text controller.
-    /// Other popup kinds have no editable child controls and ignore the result.
     pub(crate) fn handle_result(&mut self, result: &crate::PopupResult) -> PopupUpdate {
-        match &mut self.kind {
-            PopupKind::ColorPicker(picker) => picker.handle_result(result),
-            _ => PopupUpdate::none(),
-        }
+        self.event(Event::PopupResult(result))
     }
 
     pub(crate) fn source_matches(&self, source_id: &PopupSourceId) -> bool {
         self.source_id.matches(source_id)
+    }
+
+    pub(crate) fn prepare(&mut self, fonts: &FontContext) -> GuiResult<()> {
+        self.kind.content_mut().prepare(fonts)
+    }
+
+    /// An editor hosts independent interactions such as a dropdown or a whole
+    /// menu chain. Completing one must return to the editor that opened it.
+    pub(crate) fn hosts_controls(&self) -> bool {
+        matches!(self.kind, PopupKind::Custom { .. })
     }
 
     /// What the windowing backend needs to create this popup's window, with
@@ -384,7 +395,7 @@ impl PopupWindow {
             return PopupUpdate::none();
         }
 
-        let update = self.kind.content_mut().handle_focused(focused);
+        let update = self.event(Event::WindowFocused(focused));
         self.focus.after_content_focus(focused, update)
     }
 
@@ -392,16 +403,21 @@ impl PopupWindow {
         self.kind.content().next_update_at()
     }
 
-    pub(crate) fn handle_update(&mut self, now: Instant) -> PopupUpdate {
-        self.kind.content_mut().handle_update(now)
+    pub(crate) fn event(&mut self, event: Event<'_>) -> PopupUpdate {
+        self.kind.content_mut().handle_event(event)
     }
 
     pub(crate) fn animating(&self) -> bool {
         self.kind.content().animating()
     }
 
-    pub(crate) fn advance_frame(&mut self, now: Instant) {
-        self.kind.content_mut().advance_frame(now);
+    pub(crate) fn advance_frame(
+        &mut self,
+        now: Instant,
+        window: &Window,
+        scroll: crate::ScrollFrame<'_>,
+    ) -> PopupUpdate {
+        self.kind.content_mut().animation_frame(now, window, scroll)
     }
 
     /// The popup's accessibility tree at its logical `width` and `height`;
@@ -427,23 +443,8 @@ impl PopupWindow {
             .handle_accessibility_action(path, request)
     }
 
-    pub(crate) fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
-        self.kind.content_mut().handle_cursor_moved(position)
-    }
-
     pub(crate) fn handle_cursor_left(&mut self) -> PopupUpdate {
-        self.kind.content_mut().handle_cursor_left()
-    }
-
-    pub(crate) fn handle_mouse_input(
-        &mut self,
-        state: ElementState,
-        button: MouseButton,
-        click_settings: ClickSettings,
-    ) -> PopupUpdate {
-        self.kind
-            .content_mut()
-            .handle_mouse_input(state, button, click_settings)
+        self.event(Event::CursorLeft)
     }
 
     pub(crate) fn handle_mouse_wheel(
@@ -452,17 +453,31 @@ impl PopupWindow {
         phase: TouchPhase,
         source: ScrollSource,
     ) -> PopupUpdate {
-        self.kind
-            .content_mut()
-            .handle_mouse_wheel(delta, phase, source)
+        self.event(Event::MouseWheel {
+            delta,
+            phase,
+            source,
+        })
     }
 
     pub(crate) fn handle_modifiers_changed(&mut self, modifiers: ModifiersState) -> PopupUpdate {
-        self.kind.content_mut().handle_modifiers_changed(modifiers)
+        self.event(Event::ModifiersChanged(modifiers))
     }
 
+    pub(crate) fn keyboard_event(
+        &mut self,
+        event: &KeyEvent,
+        window: &Window,
+        modifiers: ModifiersState,
+    ) -> PopupUpdate {
+        self.kind
+            .content_mut()
+            .keyboard_event(event, window, modifiers)
+    }
+
+    #[cfg(test)]
     pub(crate) fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
-        self.kind.content_mut().handle_keyboard_input(event)
+        self.event(Event::KeyboardInput(event))
     }
 
     pub(crate) fn return_key_to_owner(&self, event: &KeyEvent) -> Option<KeyboardReturn> {
@@ -478,7 +493,7 @@ impl PopupWindow {
     }
 
     pub(crate) fn handle_ime(&mut self, event: Ime) -> PopupUpdate {
-        self.kind.content_mut().handle_ime(event)
+        self.event(Event::Ime(event))
     }
 
     pub(crate) fn handle_edit_command(
@@ -487,9 +502,12 @@ impl PopupWindow {
         repeat: bool,
         kill_buffer: &KillBuffer,
     ) -> PopupUpdate {
-        self.kind
-            .content_mut()
-            .handle_edit_command(command, repeat, kill_buffer)
+        self.event(Event::Edit {
+            command,
+            repeat,
+            kill_buffer,
+            viewport: None,
+        })
     }
 
     /// The owner's native text editor began or continued a composition. The
@@ -558,12 +576,13 @@ impl PopupWindow {
         self.kind.content().editing()
     }
 
-    pub(crate) fn present_native_text(&self, frame: &NativeTextFrame) {
-        self.kind.content().present_native_text(frame);
+    pub(crate) fn present_native_text(&mut self, frame: &NativeTextFrame) {
+        let update = self.event(Event::PresentNativeText(frame));
+        debug_assert!(update.result.is_none() && !update.should_close());
     }
 
     pub(crate) fn native_text(&mut self, edit: &NativeTextEdit) -> PopupUpdate {
-        self.kind.content_mut().native_text(edit)
+        self.event(Event::NativeText(edit))
     }
 }
 
@@ -571,7 +590,12 @@ impl PopupWindow {
 // destruction order. Content dispatch borrows the common interface only here;
 // native lifecycle and dismissal classification remain explicit window policy.
 enum PopupKind {
-    ColorPicker(Box<ColorPickerPopup>),
+    Custom {
+        content: Box<dyn PopupContent>,
+        logical_position: Point,
+        screen_position: PhysicalPosition<i32>,
+        border_radius: f32,
+    },
     Dropdown(DropdownPopup),
     Menu(MenuPopup),
     // Uninhabited with native text editing (see `text_input_context_menu`).
@@ -586,7 +610,7 @@ enum PopupKind {
 impl PopupKind {
     fn content(&self) -> &dyn PopupContent {
         match self {
-            Self::ColorPicker(popup) => popup.as_ref(),
+            Self::Custom { content, .. } => content.as_ref(),
             Self::Dropdown(popup) => popup,
             Self::Menu(popup) => popup,
             Self::TextInputContextMenu(popup) => popup,
@@ -596,7 +620,7 @@ impl PopupKind {
 
     fn content_mut(&mut self) -> &mut dyn PopupContent {
         match self {
-            Self::ColorPicker(popup) => popup.as_mut(),
+            Self::Custom { content, .. } => content.as_mut(),
             Self::Dropdown(popup) => popup,
             Self::Menu(popup) => popup,
             Self::TextInputContextMenu(popup) => popup,
@@ -609,14 +633,14 @@ impl PopupKind {
     fn native_role(&self) -> PopupRole {
         match self {
             Self::Menu(_) | Self::TextInputContextMenu(_) => PopupRole::PopupMenu,
-            Self::Dropdown(_) | Self::ColorPicker(_) => PopupRole::Combo,
+            Self::Dropdown(_) | Self::Custom { .. } => PopupRole::Combo,
             Self::Tooltip(_) => PopupRole::Tooltip,
         }
     }
 
     fn on_window_opened(&mut self, window: &Window) {
         match self {
-            Self::ColorPicker(popup) => popup.on_window_opened(window),
+            Self::Custom { content, .. } => content.on_window_opened(window),
             Self::Menu(popup) => popup.on_window_opened(window),
             Self::Dropdown(_) | Self::TextInputContextMenu(_) | Self::Tooltip(_) => {}
         }
@@ -624,7 +648,9 @@ impl PopupKind {
 
     fn screen_position(&self) -> PhysicalPosition<i32> {
         match self {
-            Self::ColorPicker(popup) => popup.screen_position(),
+            Self::Custom {
+                screen_position, ..
+            } => *screen_position,
             Self::Dropdown(popup) => popup.request().screen_position,
             Self::Menu(popup) => popup.request.screen_position,
             Self::TextInputContextMenu(popup) => popup.screen_position(),
@@ -635,7 +661,7 @@ impl PopupKind {
     fn anchor(&self) -> PopupAnchor {
         match self {
             Self::Menu(popup) => popup.request.anchor,
-            Self::ColorPicker(_)
+            Self::Custom { .. }
             | Self::Dropdown(_)
             | Self::TextInputContextMenu(_)
             | Self::Tooltip(_) => PopupAnchor::Point,
@@ -644,7 +670,9 @@ impl PopupKind {
 
     fn logical_position(&self) -> Point {
         match self {
-            Self::ColorPicker(popup) => popup.logical_position(),
+            Self::Custom {
+                logical_position, ..
+            } => *logical_position,
             Self::Dropdown(popup) => popup.request().logical_position,
             Self::Menu(popup) => popup.request.logical_position,
             Self::TextInputContextMenu(popup) => popup.logical_position(),
@@ -654,7 +682,7 @@ impl PopupKind {
 
     fn border_radius(&self) -> f32 {
         match self {
-            Self::ColorPicker(popup) => popup.border_radius(),
+            Self::Custom { border_radius, .. } => *border_radius,
             Self::Dropdown(popup) => popup.request().style.popup_border_radius,
             Self::Menu(_) => 14.0,
             Self::TextInputContextMenu(_) => 14.0,

@@ -64,6 +64,16 @@ pub(crate) struct ColorPickerPopup {
 }
 
 impl PopupContent for ColorPickerPopup {
+    fn on_window_opened(&mut self, window: &Window) {
+        self.window_id = Some(window.id());
+        self.window_scale_factor = window.scale_factor();
+        self.window_screen_position = window.surface_screen_position();
+    }
+
+    fn handle_result(&mut self, result: &crate::PopupResult) -> PopupUpdate {
+        self.apply_editing_result(result)
+    }
+
     fn panel_fill(&self, _appearance: Appearance) -> Color {
         self.request.style.colors.popup_fill
     }
@@ -207,26 +217,8 @@ impl ColorPickerPopup {
         }
     }
 
-    pub(crate) fn screen_position(&self) -> PhysicalPosition<i32> {
-        self.request.screen_position
-    }
-
     pub(crate) fn logical_size(&self) -> LogicalSize<f64> {
         LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
-    }
-
-    pub(crate) fn logical_position(&self) -> Point {
-        self.request.logical_position
-    }
-
-    pub(crate) fn border_radius(&self) -> f32 {
-        self.request.style.popup_border_radius
-    }
-
-    pub(crate) fn on_window_opened(&mut self, window: &Window) {
-        self.window_id = Some(window.id());
-        self.window_scale_factor = window.scale_factor();
-        self.window_screen_position = window.surface_screen_position();
     }
 
     fn set_color(&mut self, color: ColorValue) -> bool {
@@ -285,10 +277,6 @@ impl ColorPickerPopup {
             redraw_owner,
             close: PopupClose::None,
         }
-    }
-
-    pub(crate) fn handle_result(&mut self, result: &crate::PopupResult) -> PopupUpdate {
-        self.apply_editing_result(result)
     }
 
     fn update_hover_state(&mut self, width: f32, height: f32) -> bool {

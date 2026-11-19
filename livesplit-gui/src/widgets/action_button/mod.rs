@@ -7,7 +7,7 @@
 
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupCommandProducer,
-    PopupSourceId, Window,
+    PopupQueueClosed, PopupSourceId, Window, diagnostics,
     graphics::{Canvas, Point, Rect},
     input::CursorIcon,
     widgets::{
@@ -22,10 +22,25 @@ use std::time::Instant;
 #[cfg(test)]
 mod tests;
 
-struct Menu {
-    handle: PopupMenuHandle,
-    source: PopupSourceId,
-    width: f64,
+type OpenPanel =
+    dyn Fn(PopupSourceId, &Window, Rect, &PopupCommandProducer) -> Result<(), PopupQueueClosed>;
+
+enum PopupTarget {
+    Menu {
+        handle: PopupMenuHandle,
+        source: PopupSourceId,
+        width: f64,
+    },
+    Panel {
+        source: PopupSourceId,
+        open: Box<OpenPanel>,
+        producer: PopupCommandProducer,
+        opened: bool,
+    },
+}
+
+struct PopupBinding {
+    target: PopupTarget,
     pending: Option<Instant>,
 }
 
@@ -36,7 +51,7 @@ pub struct ActionButton<T> {
     tooltip: TooltipState,
     tooltip_text: fn(&T) -> &str,
     popups: PopupCommandProducer,
-    menu: Option<Menu>,
+    popup: Option<PopupBinding>,
     style_reader: Option<Box<dyn Fn() -> ButtonStyle>>,
 }
 
@@ -57,7 +72,7 @@ impl<T: ButtonData + Clone> ActionButton<T> {
             tooltip: help,
             tooltip_text: tooltip,
             popups: popups.clone(),
-            menu: None,
+            popup: None,
             style_reader: None,
         }
     }
@@ -106,17 +121,46 @@ impl<T: ButtonData + Clone> ActionButton<T> {
     /// the lower-left edge. The producer belongs to the original window's runtime.
     pub fn with_menu(mut self, handle: PopupMenuHandle, source: PopupSourceId, width: f64) -> Self {
         self.button = self.button.opens_menu();
-        self.menu = Some(Menu {
-            handle,
-            source,
-            width,
+        self.popup = Some(PopupBinding {
+            target: PopupTarget::Menu {
+                handle,
+                source,
+                width,
+            },
+            pending: None,
+        });
+        self
+    }
+
+    /// Open a custom editor anchored to this button. Mouse, keyboard and
+    /// assistive activation all supply the same button rectangle. The native
+    /// window is borrowed only for this call.
+    pub fn with_popup(
+        mut self,
+        source: PopupSourceId,
+        open: impl Fn(
+            PopupSourceId,
+            &Window,
+            Rect,
+            &PopupCommandProducer,
+        ) -> Result<(), PopupQueueClosed>
+        + 'static,
+    ) -> Self {
+        self.button = self.button.opens_dialog();
+        self.popup = Some(PopupBinding {
+            target: PopupTarget::Panel {
+                source,
+                open: Box::new(open),
+                producer: self.popups.clone(),
+                opened: false,
+            },
             pending: None,
         });
         self
     }
 
     fn cancel_pending(&mut self) -> bool {
-        self.menu
+        self.popup
             .as_mut()
             .is_some_and(|menu| menu.pending.take().is_some())
     }
@@ -136,7 +180,7 @@ impl<T: ButtonData + Clone> ActionButton<T> {
     }
 
     fn defer_keyboard_open(&mut self) {
-        if let Some(menu) = &mut self.menu {
+        if let Some(menu) = &mut self.popup {
             // Keyboard/accessibility callbacks carry no native owner. A concrete
             // immediate deadline requests exactly one Frame to borrow that owner;
             // repaint alone does not guarantee the callback will arrive.
@@ -144,30 +188,65 @@ impl<T: ButtonData + Clone> ActionButton<T> {
         }
     }
 
-    fn open_menu(&mut self, window: &Window, position: Point, keyboard: bool) -> bool {
-        let Some(menu) = &mut self.menu else {
+    fn open_popup(&mut self, window: &Window, position: Point, keyboard: bool) -> bool {
+        let Some(menu) = &mut self.popup else {
             return false;
         };
         menu.pending = None;
         self.tooltip.close_tooltip();
 
-        if keyboard {
-            menu.handle.open_from_keyboard(
+        match &mut menu.target {
+            PopupTarget::Panel {
+                source,
+                open,
+                opened,
+                ..
+            } => match open(source.clone(), window, self.tooltip.rect, &self.popups) {
+                Ok(()) => {
+                    *opened = true;
+                    true
+                }
+                Err(error) => {
+                    diagnostics::report(format_args!("Cannot open popup panel: {error}"));
+                    false
+                }
+            },
+            PopupTarget::Menu {
+                handle,
+                source,
+                width,
+            } if keyboard => {
+                handle.open_from_keyboard(window, source.clone(), position, *width, &self.popups)
+            }
+            PopupTarget::Menu {
+                handle,
+                source,
+                width,
+            } => open_popup_menu(
                 window,
-                menu.source.clone(),
+                source.clone(),
+                handle.clone(),
                 position,
-                menu.width,
+                *width,
                 &self.popups,
-            )
-        } else {
-            open_popup_menu(
-                window,
-                menu.source.clone(),
-                menu.handle.clone(),
-                position,
-                menu.width,
-                &self.popups,
-            )
+            ),
+        }
+    }
+}
+
+impl Drop for PopupTarget {
+    fn drop(&mut self) {
+        // A row can disappear during a settings rebuild. Release its panel and
+        // children before they can edit a model the owner no longer observes.
+        if let Self::Panel {
+            source,
+            producer,
+            opened: true,
+            ..
+        } = self
+        {
+            // A closed consumer has already released the whole hierarchy.
+            let _ = producer.request_popup_close(source);
         }
     }
 }
@@ -186,12 +265,12 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
         }
 
         let pending = self
-            .menu
+            .popup
             .as_ref()
             .is_some_and(|menu| menu.pending.is_some());
 
         if pending && let Event::Frame { window, .. } = event {
-            update.needs_redraw |= self.open_menu(
+            update.needs_redraw |= self.open_popup(
                 window,
                 Point::new(self.tooltip.rect.left, self.tooltip.rect.bottom),
                 true,
@@ -209,7 +288,7 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
             update.needs_redraw |= self.tooltip.handle_event(Event::CursorLeft);
         }
 
-        if self.menu.is_some() && update.message.take().is_some() {
+        if self.popup.is_some() && update.message.take().is_some() {
             update.needs_redraw |= self.tooltip.close_tooltip();
 
             match event {
@@ -218,10 +297,10 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
                     window,
                     ..
                 } => {
-                    update.needs_redraw |= self.open_menu(window, position, false);
+                    update.needs_redraw |= self.open_popup(window, position, false);
                 }
                 Event::ContextMenu { window } => {
-                    update.needs_redraw |= self.open_menu(
+                    update.needs_redraw |= self.open_popup(
                         window,
                         Point::new(self.tooltip.rect.left, self.tooltip.rect.bottom),
                         true,
@@ -256,7 +335,7 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
             update.needs_redraw |= self.tooltip.handle_event(Event::CursorLeft);
         }
 
-        if self.menu.is_some() && update.message.take().is_some() {
+        if self.popup.is_some() && update.message.take().is_some() {
             self.button.focus_first();
             self.defer_keyboard_open();
         }
@@ -290,7 +369,7 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
             .frame_request()
             .merge(self.tooltip.frame_request())
             .merge(FrameRequest::deadline(
-                self.menu.as_ref().and_then(|menu| menu.pending),
+                self.popup.as_ref().and_then(|menu| menu.pending),
             ))
     }
 

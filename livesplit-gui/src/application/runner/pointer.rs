@@ -161,7 +161,12 @@ impl<A: Application> Runner<A> {
             .popups
             .iter_mut()
             .find(|popup| popup.id() == popup_window_id)
-            .map(|popup| popup.popup.handle_cursor_moved(position))
+            .map(|popup| {
+                popup.popup.event(Event::CursorMoved {
+                    position,
+                    window: &popup.window_state.window,
+                })
+            })
             .unwrap_or_else(PopupUpdate::none);
         self.apply_popup_update(popup_window_id, update);
         self.sync_popup_cursor_icon(popup_window_id);
@@ -217,9 +222,13 @@ impl<A: Application> Runner<A> {
             .iter_mut()
             .find(|popup| popup.id() == popup_window_id)
             .map(|popup| {
-                popup
-                    .popup
-                    .handle_mouse_input(state, button, self.preferences.clicks(scale_factor))
+                popup.popup.event(Event::MouseInput {
+                    state,
+                    button,
+                    position: Some(position),
+                    window: &popup.window_state.window,
+                    click_settings: self.preferences.clicks(scale_factor),
+                })
             })
             .unwrap_or_else(PopupUpdate::none);
         self.finish_popup_input_update(popup_window_id, update);

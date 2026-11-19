@@ -120,7 +120,7 @@ pub struct Button<T> {
     focused: bool,
     focus_visible: bool,
     wrap_label: bool,
-    opens_menu: bool,
+    popup: Option<HasPopup>,
     activate_on_press: bool,
 }
 
@@ -139,7 +139,7 @@ impl<T> Button<T> {
             focused: false,
             focus_visible: false,
             wrap_label: false,
-            opens_menu: false,
+            popup: None,
             activate_on_press: false,
         }
     }
@@ -194,7 +194,14 @@ impl<T> Button<T> {
     /// A focused menu button treats the platform context-menu request as its
     /// ordinary activation. Opt-in keeps destructive/plain buttons unaffected.
     pub fn opens_menu(mut self) -> Self {
-        self.opens_menu = true;
+        self.popup = Some(HasPopup::Menu);
+        self
+    }
+
+    /// Expose a transient editor to assistive technology. A context-menu key
+    /// keeps its ordinary meaning even when this button opens a dialog popup.
+    pub(crate) fn opens_dialog(mut self) -> Self {
+        self.popup = Some(HasPopup::Dialog);
         self
     }
 
@@ -408,7 +415,9 @@ where
                 Update::redraw_with(self.data.clone())
             }
 
-            Event::ContextMenu { .. } if enabled && self.focused && self.opens_menu => {
+            Event::ContextMenu { .. }
+                if enabled && self.focused && self.popup == Some(HasPopup::Menu) =>
+            {
                 Update::redraw_with(self.data.clone())
             }
             _ => Update::none(),
@@ -433,10 +442,10 @@ where
         node.set_label(self.data.label());
         node.set_bounds(rect_to_accesskit(layout.rect()));
 
-        if self.opens_menu {
-            node.set_has_popup(HasPopup::Menu);
+        if let Some(popup) = self.popup {
+            node.set_has_popup(popup);
 
-            if self.is_enabled() {
+            if self.is_enabled() && popup == HasPopup::Menu {
                 node.add_action(Action::ShowContextMenu);
             }
         }
@@ -470,7 +479,9 @@ where
 
         match request.action {
             Action::Click => Update::redraw_with(self.data.clone()),
-            Action::ShowContextMenu if self.opens_menu => Update::redraw_with(self.data.clone()),
+            Action::ShowContextMenu if self.popup == Some(HasPopup::Menu) => {
+                Update::redraw_with(self.data.clone())
+            }
             Action::Focus => {
                 let changed = !self.focused || !self.focus_visible;
                 self.focused = true;

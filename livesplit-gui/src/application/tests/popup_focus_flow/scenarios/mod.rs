@@ -11,7 +11,7 @@
 //! routing on whichever backend the build selects.
 
 use crate::{
-    PopupValue,
+    PopupPanel, PopupUpdate, PopupValue,
     application::{
         PopupState,
         tests::{
@@ -22,7 +22,7 @@ use crate::{
             },
         },
     },
-    graphics::Point,
+    graphics::{Point, Rect},
     icons::PLUS_ICON,
     input::{ElementState, Ime, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey},
     platform::{
@@ -32,8 +32,9 @@ use crate::{
     popup_runtime::{PopupClose, PopupSourceId},
     theme::Appearance,
     widgets::{
-        ColorPickerHandle, ColorPickerLabels, ColorPickerPopupRequest, ColorValue, PopupMenuButton,
-        PopupMenuEntry, PopupMenuHandle, PopupMenuInitialSelection, PopupMenuPopupRequest,
+        ColorPickerHandle, ColorPickerLabels, ColorPickerPopupRequest, ColorValue, Dropdown,
+        DropdownHandle, PopupMenuButton, PopupMenuEntry, PopupMenuHandle,
+        PopupMenuInitialSelection, PopupMenuPopupRequest,
     },
 };
 use dpi::PhysicalPosition;
@@ -548,6 +549,69 @@ fn grid_commit_with_tooltip(
     Ok(())
 }
 
+/// Open a real list from a widget panel. Deliver the choosing keys to the
+/// parent surface to cover backends that retain native focus there.
+fn edit_nested_dropdown(runner: &mut Runner<TraceApp>, event_loop: &EventLoop) -> GuiResult<()> {
+    const CHANGED: usize = 7;
+    let owner = owner(runner)?;
+    let source = PopupSourceId::new();
+    let producer = runner.popup_commands.producer();
+    let selection = DropdownHandle::new(["one", "two"], Some(0));
+    let observed = selection.clone();
+    let mut previous = selection.selected_index();
+    let style = Appearance::Dark.dropdown_style();
+    let panel = PopupPanel::<()>::new(
+        Dropdown::new_with_style(selection.clone(), "", style.clone(), &producer),
+        POPUP_WIDTH as f32,
+        style,
+        move |_| {
+            let next = observed.selected_index();
+            if mem::replace(&mut previous, next) != next {
+                PopupUpdate::redraw_popup().with_result(PopupValue::Custom(CHANGED))
+            } else {
+                PopupUpdate::none()
+            }
+        },
+    );
+    let window = &runner
+        .windows
+        .get(&OWNER_KEY)
+        .ok_or_else(|| io::Error::other("missing owner"))?
+        .window;
+    panel.open(
+        source.clone(),
+        window,
+        Rect::from_wh(POPUP_WIDTH as f32, POPUP_ORIGIN.y),
+        &producer,
+    )?;
+    runner.sync_popup(event_loop)?;
+    let parent = source_popup(runner, &source)?.id();
+    key(runner, event_loop, owner, NamedKey::Enter)?;
+    runner.process_due_updates(event_loop)?;
+    child(runner, parent)?;
+    key(runner, event_loop, parent, NamedKey::ArrowDown)?;
+    key(runner, event_loop, parent, NamedKey::Enter)?;
+    require(
+        selection.selected_index() == Some(1)
+            && runner.popups.len() == 1
+            && runner
+                .app
+                .results
+                .iter()
+                .filter(|result| result.for_source(&source) == Some(PopupValue::Custom(CHANGED)))
+                .count()
+                == 1,
+        "a nested dropdown must deliver one selection and keep its editor open",
+    )?;
+    key(runner, event_loop, owner, NamedKey::Escape)?;
+    require(
+        runner.popups.is_empty(),
+        "Escape must close the remaining panel",
+    )?;
+    runner.app.effects.clear();
+    Ok(())
+}
+
 pub(crate) fn complete_menu_and_open_color(
     runner: &mut Runner<TraceApp>,
     event_loop: &EventLoop,
@@ -558,6 +622,7 @@ pub(crate) fn complete_menu_and_open_color(
     owner_fallback(runner, event_loop)?;
     context_menu::check(runner, event_loop)?;
     grid_commit_with_tooltip(runner, event_loop)?;
+    edit_nested_dropdown(runner, event_loop)?;
     eprintln!(
         "[popup-flow] native child focus, close/reopen/replacement, hierarchy commit and owner fallback verified"
     );
@@ -567,18 +632,26 @@ pub(crate) fn complete_menu_and_open_color(
     // Exact byte-channel blue avoids unrelated float/hex normalization changes.
     let handle = ColorPickerHandle::new(ColorValue::new(0.0, 0.0, 1.0, 1.0));
     runner.app.color_target = Some((source.clone(), handle.clone()));
-    runner.popup_commands.producer().request_color_picker_open(
+    let producer = runner.popup_commands.producer();
+    producer.open_custom(
         source.clone(),
-        owner,
-        ColorPickerPopupRequest {
-            clipboard: Default::default(),
-            color: handle.get(),
-            style: Appearance::Dark.color_picker_style(),
-            labels: Rc::new(ColorPickerLabels::for_tests()),
-            logical_position: POPUP_ORIGIN,
-            screen_position: FALLBACK_POSITION,
-            logical_width: POPUP_WIDTH,
-        },
+        &runner
+            .windows
+            .get(&OWNER_KEY)
+            .ok_or_else(|| io::Error::other("fixture owner is missing"))?
+            .window,
+        POPUP_ORIGIN,
+        Appearance::Dark.color_picker_style().popup_border_radius,
+        crate::popup_runtime::ColorPickerPopup::new(
+            ColorPickerPopupRequest {
+                clipboard: Default::default(),
+                color: handle.get(),
+                style: Appearance::Dark.color_picker_style(),
+                labels: Rc::new(ColorPickerLabels::for_tests()),
+                logical_width: POPUP_WIDTH,
+            },
+            producer.clone(),
+        ),
     )?;
     runner.sync_popup(event_loop)?;
     let color = source_popup(runner, &source)?;

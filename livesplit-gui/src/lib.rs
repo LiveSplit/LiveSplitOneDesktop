@@ -70,7 +70,10 @@ pub use application::{
 // than depending on the exact `dpi` source the GUI and its backends share.
 pub use dpi;
 pub use graphics::text::FontContext;
-pub use popup_runtime::{PopupCommandProducer, PopupCommandQueue, PopupQueueClosed, PopupSourceId};
+pub use popup_runtime::{
+    PopupClose, PopupCommandProducer, PopupCommandQueue, PopupPanel, PopupQueueClosed,
+    PopupSourceId, PopupUpdate,
+};
 
 pub use platform::input::{
     DialogKeyAction, command_modifier_active, context_menu_mouse_requested, dialog_key_action,
