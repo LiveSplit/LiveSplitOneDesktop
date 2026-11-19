@@ -65,7 +65,7 @@ pub(crate) enum Route<T> {
     Deliver(T),
     /// The router keeps it until the gesture's axis is known.
     Hold,
-    /// Deliver the events from `take_held` to this region, then this one.
+    /// Deliver the events from `take_held` to this region, including this one.
     Flush(T),
 }
 
@@ -75,17 +75,17 @@ enum Gesture<T> {
     /// Start events are held until movement decides between the deepest
     /// vertically and horizontally scrollable regions, which differ.
     Pending {
-        vertical: Option<T>,
-        horizontal: Option<T>,
-        // Whether a began event is among the held ones. A second one starts
-        // a new gesture: the previous one ended where this application could
-        // not see it, such as over another application's window.
-        began: bool,
+        vertical: T,
+        horizontal: T,
     },
 }
 
 pub(crate) struct Router<T, E> {
     gesture: Gesture<T>,
+    // MayBegin and its Began belong to the same contact. This also applies
+    // when the initial hit missed every region or already picked a single
+    // one. Keep the contact boundary independent of the hit-test result.
+    awaiting_begin: bool,
     // Retains its capacity between ambiguous gestures.
     held: Vec<E>,
 }
@@ -94,6 +94,7 @@ impl<T: Clone + PartialEq, E> Default for Router<T, E> {
     fn default() -> Self {
         Self {
             gesture: Gesture::Idle,
+            awaiting_begin: false,
             held: Vec::new(),
         }
     }
@@ -109,24 +110,24 @@ impl<T: Clone + PartialEq, E> Router<T, E> {
         sample: Sample,
         hit: impl Fn(f64, f64) -> Option<T>,
     ) -> Route<T> {
-        let joins_pending = matches!(
-            (&self.gesture, sample.phase),
-            (Gesture::Pending { began: false, .. }, Phase::Begin)
-        );
         match sample.phase {
             Phase::Unphased => {
                 return hit(sample.dx, sample.dy).map_or(Route::Pass, Route::Deliver);
             }
-            // A began event after a held touch belongs to the same gesture.
-            // When it already moves, it decides the axis below like any
-            // other movement, so the held touch is delivered first.
-            Phase::Begin if joins_pending => {
-                if let Gesture::Pending { began, .. } = &mut self.gesture {
-                    *began = true;
-                }
+            Phase::Touch => {
+                self.start(sample, &hit);
+                self.awaiting_begin = true;
             }
-            Phase::Touch | Phase::Begin => self.start(sample, &hit),
-            _ => {}
+            Phase::Begin => {
+                // Some devices begin without a preceding touch. A second
+                // Began also starts fresh if the previous end was missed.
+                if !self.awaiting_begin {
+                    self.start(sample, &hit);
+                }
+                self.awaiting_begin = false;
+            }
+            Phase::Continue => {}
+            Phase::Lift | Phase::Momentum | Phase::End => self.awaiting_begin = false,
         }
 
         let route = match &self.gesture {
@@ -135,7 +136,6 @@ impl<T: Clone + PartialEq, E> Router<T, E> {
             Gesture::Pending {
                 vertical,
                 horizontal,
-                ..
             } => {
                 if !sample.moves()
                     && matches!(sample.phase, Phase::Touch | Phase::Begin | Phase::Continue)
@@ -146,16 +146,14 @@ impl<T: Clone + PartialEq, E> Router<T, E> {
 
                 // The dominant axis decides, as in hit testing. Lifting or
                 // ending without any movement falls back to vertical
-                // scrolling, the common case. One of the two always exists.
-                let (preferred, other) = if sample.dx > sample.dy {
-                    (horizontal, vertical)
+                // scrolling, the common case. Only two distinct candidate
+                // regions can leave a gesture pending.
+                let target = if sample.dx > sample.dy {
+                    horizontal
                 } else {
-                    (vertical, horizontal)
-                };
-                let Some(target) = preferred.as_ref().or(other.as_ref()).cloned() else {
-                    self.reset();
-                    return Route::Pass;
-                };
+                    vertical
+                }
+                .clone();
                 self.gesture = Gesture::Latched(target.clone());
                 self.held.push(event);
                 Route::Flush(target)
@@ -185,10 +183,9 @@ impl<T: Clone + PartialEq, E> Router<T, E> {
             (Some(vertical), Some(horizontal)) if vertical == horizontal => {
                 Gesture::Latched(vertical)
             }
-            (vertical, horizontal) => Gesture::Pending {
+            (Some(vertical), Some(horizontal)) => Gesture::Pending {
                 vertical,
                 horizontal,
-                began: sample.phase == Phase::Begin,
             },
         };
     }
@@ -200,7 +197,8 @@ impl<T: Clone + PartialEq, E> Router<T, E> {
     }
 
     /// Drops the gesture in progress and its held events. Its remaining
-    /// events pass until the next gesture starts.
+    /// events pass until the next gesture starts. If a modal opened after
+    /// MayBegin, its companion Began still belongs to the discarded contact.
     pub(crate) fn reset(&mut self) {
         self.gesture = Gesture::Idle;
         self.held.clear();
@@ -306,6 +304,75 @@ mod tests {
             Route::Flush(TABLE)
         );
         assert_eq!(router.take_held().collect::<Vec<_>>(), ["may", "began"]);
+    }
+
+    #[test]
+    fn the_finger_and_momentum_keep_the_route_chosen_at_touch() {
+        let mut router = Router::<u8, ()>::default();
+        for initial in [Some(PANEL), None] {
+            let expected = initial.map_or(Route::Pass, Route::Deliver);
+            assert_eq!(
+                router.route((), sample(Phase::Touch, 0.0, 0.0), |_, _| initial),
+                expected
+            );
+
+            // The pointer is over another scroll region by the time movement
+            // begins. A touch outside all regions must also keep its route
+            // through the window rather than being taken by that region.
+            for (phase, dy) in [
+                (Phase::Begin, 4.0),
+                (Phase::Continue, 6.0),
+                (Phase::Lift, 0.0),
+                (Phase::Momentum, 2.0),
+                (Phase::End, 0.0),
+            ] {
+                assert_eq!(
+                    router.route((), sample(phase, 0.0, dy), |_, _| Some(TABLE)),
+                    expected,
+                    "{phase:?}"
+                );
+            }
+
+            // Some devices start directly at Began.
+            assert_eq!(
+                router.route((), sample(Phase::Begin, 4.0, 0.0), hit),
+                Route::Deliver(TABLE)
+            );
+        }
+    }
+
+    #[test]
+    fn discarding_a_touch_before_began_keeps_its_tail_out_of_other_regions() {
+        let mut router = Router::<u8, ()>::default();
+        assert_eq!(
+            router.route((), sample(Phase::Touch, 0.0, 0.0), hit),
+            Route::Hold
+        );
+        router.reset();
+        assert_eq!(router.take_held().count(), 0);
+
+        // A plain mouse wheel is independent of the interrupted trackpad
+        // contact. It can scroll here without starting that contact again.
+        assert_eq!(
+            router.route((), sample(Phase::Unphased, 3.0, 0.0), hit),
+            Route::Deliver(TABLE)
+        );
+        assert_eq!(
+            router.route((), sample(Phase::Begin, 3.0, 0.0), hit),
+            Route::Pass
+        );
+        assert_eq!(
+            router.route((), sample(Phase::Momentum, 2.0, 0.0), hit),
+            Route::Pass
+        );
+        assert_eq!(
+            router.route((), sample(Phase::End, 0.0, 0.0), hit),
+            Route::Pass
+        );
+        assert_eq!(
+            router.route((), sample(Phase::Begin, 2.0, 0.0), hit),
+            Route::Deliver(TABLE)
+        );
     }
 
     #[test]
