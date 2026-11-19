@@ -140,35 +140,24 @@ impl Splits {
     /// File the current file under `run`'s names, replacing wherever it was
     /// filed before. `run` must be the file's content as read or written.
     fn file_current(&mut self, run: &Run) {
-        self.remove_from_history();
-        self.add_to_history(run);
-    }
-
-    fn add_to_history(&mut self, run: &Run) {
-        if let Some(current) = &self.current {
-            self.history
-                .entry(run.game_name().to_owned())
-                .or_default()
-                .entry(run.extended_category_name(false, false, true).to_string())
-                .or_default()
-                .insert(current.clone());
-        }
-    }
-
-    fn remove_from_history(&mut self) {
         let Some(current) = &self.current else {
             return;
         };
 
-        for categories in self.history.values_mut() {
-            for paths in categories.values_mut() {
+        self.history.retain(|_, categories| {
+            categories.retain(|_, paths| {
                 paths.remove(current);
-            }
+                !paths.is_empty()
+            });
+            !categories.is_empty()
+        });
 
-            categories.retain(|_, paths| !paths.is_empty());
-        }
-
-        self.history.retain(|_, categories| !categories.is_empty());
+        self.history
+            .entry(run.game_name().to_owned())
+            .or_default()
+            .entry(run.extended_category_name(false, false, true).to_string())
+            .or_default()
+            .insert(current.clone());
     }
 
     fn current_state(&self) -> Option<&RememberedSplitsState> {
@@ -515,14 +504,11 @@ impl Config {
     /// Record a successful write using the names and timing preferences from
     /// its snapshot. A later command can already have changed the live timer.
     pub fn record_splits_save(&mut self, path: PathBuf, source: &Timer) {
-        if !self.splits.can_save {
-            self.splits.remove_from_history();
-        }
-
         self.splits.can_save = true;
         self.splits.current = Some(path);
         self.splits.capture_current_state(source);
-        // Overwriting another known file can also replace its game/category.
+        // Refile only the destination. After Save As the source, including
+        // an imported file, still belongs under the names last read from it.
         self.splits.file_current(source.run());
         self.save_config();
     }
@@ -1533,6 +1519,38 @@ hotkeys:
                 (renamed.0, renamed.1, other),
             ]
         );
+    }
+
+    #[test]
+    fn saving_an_imported_run_as_a_native_file_keeps_both_files_in_history() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("imported.wsplit");
+        let saved = directory.path().join("converted.lss");
+        let bytes = b"Title=Original category\nFinish,0,10,10\n";
+        fs::write(&source, bytes).unwrap();
+        let lang = Lang::English;
+        let mut config = Config::session_defaults_for_test();
+        let mut timer = Timer::new(default_run(lang)).unwrap();
+        config
+            .open_splits(&mut timer, source.clone(), lang)
+            .unwrap();
+
+        // The imported file still contains its original category. Only the
+        // native copy contains the edits made before Save As.
+        let mut edited = timer.run().clone();
+        edited.set_category_name("Edited category");
+        timer.set_run(edited).unwrap();
+        save_named_run(&mut config, &timer.into_shared(), saved.clone());
+
+        assert_eq!(config.direct_splits_save_path().as_ref(), Some(&saved));
+        assert_eq!(
+            known(&config),
+            [
+                (String::new(), "Edited category".into(), saved),
+                (String::new(), "Original category".into(), source.clone()),
+            ]
+        );
+        assert_eq!(fs::read(source).unwrap(), bytes);
     }
 
     #[test]
