@@ -12,6 +12,7 @@ mod scene;
 #[cfg(test)]
 mod tests;
 
+use labels::PaintedParagraph;
 use livesplit_core::{
     layout::{ComponentState, LayoutState},
     rendering::SceneManager,
@@ -44,6 +45,8 @@ struct RendererFont {
 struct RendererLabel(Rc<RendererLabelData>);
 
 struct RendererLabelData {
+    foreground: PaintedParagraph,
+    shadow: PaintedParagraph,
     text: String,
     text_style: TextStyle,
     font_collection: FontCollection,

@@ -4,15 +4,16 @@
 //! or presentation. Tests supply font managers and use embedded fonts without a desktop.
 
 use crate::scene_renderer::{
-    labels::{build_label, build_render_paragraph},
-    scene::{draw_layout_image, solid_paint, with_transform},
+    labels::build_label,
+    scene::{draw_label, draw_layout_image},
     *,
 };
 use image::ImageBuffer;
 use livesplit_core::{
     component::{detailed_timer, graph, group, key_value, timer},
     rendering::{
-        FontKind, Label as RendererLabelTrait, ResourceAllocator, SharedOwnership, Transform,
+        FillShader, FontKind, Label as RendererLabelTrait, ResourceAllocator, SharedOwnership,
+        Transform,
     },
 };
 use livesplit_gui::graphics::{AlphaType, ColorType, ImageInfo, Paint, surfaces, text::FontMgr};
@@ -240,22 +241,25 @@ fn small_icons_average_fine_detail() {
     }
 }
 
-fn painted_rows(scale: f32, crop_right: usize, draw: impl FnOnce(&Canvas)) -> (usize, usize) {
+#[track_caller]
+fn first_glyph_rows(label: RendererLabel, scale: f32, crop_right: usize) -> (usize, usize) {
     let info = ImageInfo::new((256, 512), ColorType::RGBA8888, AlphaType::Premul);
     let mut pixels = vec![0; 256 * 512 * 4];
     let mut surface = surfaces::raster_n32_premul((256, 512)).unwrap();
 
     // Keep enough space above the baseline to observe the regression
     // without the surface edge clipping away the displaced text.
-    with_transform(
+    draw_label(
         surface.canvas(),
+        &label.0,
+        &FillShader::SolidColor([1.0; 4]),
+        None,
         &Transform {
             scale_x: scale,
             scale_y: scale,
             x: 16.0,
             y: 350.0,
         },
-        draw,
     );
     assert!(surface.read_pixels(&info, &mut pixels, 256 * 4, (0, 0)));
 
@@ -276,11 +280,109 @@ fn painted_rows(scale: f32, crop_right: usize, draw: impl FnOnce(&Canvas)) -> (u
     (top, occupied_rows.next_back().unwrap_or(top))
 }
 
-fn first_glyph_rows(label: RendererLabel, scale: f32, crop_right: usize) -> (usize, usize) {
-    let paragraph = build_render_paragraph(&label.0, &solid_paint([1.0; 4]));
-    painted_rows(scale, crop_right, |canvas| {
-        paragraph.paint(canvas, (0.0, -label.0.baseline));
-    })
+/// Each draw gets a fresh destination so a retained paragraph must work across
+/// surfaces, just as it must after a resize or a presentation device change.
+#[track_caller]
+fn label_pixels(
+    label: &RendererLabelData,
+    fill: &FillShader,
+    shadow: Option<[f32; 4]>,
+    transform: &Transform,
+) -> Vec<u8> {
+    const SIZE: (i32, i32) = (192, 64);
+    let stride = SIZE.0 as usize * 4;
+    let mut surface = surfaces::raster_n32_premul(SIZE).unwrap();
+    surface.canvas().clear(Color4f::new(0.0, 0.0, 0.0, 0.0));
+    draw_label(surface.canvas(), label, fill, shadow, transform);
+
+    let mut pixels = vec![0; stride * SIZE.1 as usize];
+    let info = ImageInfo::new(SIZE, ColorType::RGBA8888, AlphaType::Premul);
+    assert!(surface.read_pixels(&info, &mut pixels, stride, (0, 0)));
+    pixels
+}
+
+#[test]
+fn moving_a_label_reuses_both_painted_paragraphs() {
+    let mut allocator = Allocator::new(&FontContext::new(FontMgr::new()));
+    let font = allocator.create_font(None, FontKind::Text);
+    let label = build_label("Segment", &font, None);
+    let fill = FillShader::SolidColor([1.0; 4]);
+    let shadow = [0.0, 0.0, 0.0, 0.5];
+    let mut transform = Transform {
+        x: 2.0,
+        y: 34.0,
+        scale_x: 24.0,
+        scale_y: 24.0,
+    };
+    let before = label_pixels(&label.0, &fill, Some(shadow), &transform);
+
+    let passes = || {
+        [
+            label
+                .0
+                .foreground
+                .get(&label.0, &fill, || panic!("foreground should be warm")),
+            label
+                .0
+                .shadow
+                .get(&label.0, &FillShader::SolidColor(shadow), || {
+                    panic!("shadow should be warm")
+                }),
+        ]
+    };
+    let first = passes();
+    transform.x += 7.5;
+    transform.scale_y = 32.5;
+    let moved = label_pixels(&label.0, &fill, Some(shadow), &transform);
+    assert!(before != moved);
+    for (before, after) in first.iter().zip(passes()) {
+        assert!(Rc::ptr_eq(before, &after));
+    }
+    let fresh = build_label("Segment", &font, None);
+    assert!(moved == label_pixels(&fresh.0, &fill, Some(shadow), &transform));
+}
+
+#[test]
+fn repainting_a_truncated_label_tracks_gradient_and_shadow_changes() {
+    let mut allocator = Allocator::new(&FontContext::new(FontMgr::new()));
+    let font = allocator.create_font(None, FontKind::Text);
+    let new_label = || build_label("Long segment name", &font, Some(4.0));
+    let label = new_label();
+    assert!(label.width(1.0) < label.width_without_max_width(1.0));
+    let transform = Transform {
+        x: 4.0,
+        y: 43.0,
+        scale_x: 31.5,
+        scale_y: 31.5,
+    };
+
+    let red = [1.0, 0.0, 0.0, 1.0];
+    let blue = [0.0, 0.0, 1.0, 1.0];
+    let faded_blue = [0.0, 0.0, 1.0, 0.25];
+    let shadow = Some([0.0, 1.0, 0.0, 0.75]);
+    let mut previous = Vec::new();
+    for (fill, shadow) in [
+        (FillShader::SolidColor(red), None),
+        (FillShader::SolidColor(red), shadow),
+        (FillShader::HorizontalGradient(red, blue), shadow),
+        (FillShader::VerticalGradient(red, blue), shadow),
+        (FillShader::VerticalGradient(red, faded_blue), shadow),
+        (FillShader::VerticalGradient(red, faded_blue), Some(blue)),
+        (FillShader::SolidColor(red), None),
+    ] {
+        let warm = label_pixels(&label.0, &fill, shadow, &transform);
+        let cold = label_pixels(&new_label().0, &fill, shadow, &transform);
+        assert!(cold.iter().any(|&channel| channel != 0));
+        assert!(
+            warm == cold,
+            "repaint should match a freshly laid out label"
+        );
+        assert!(
+            warm != previous,
+            "each paint change should alter visible ink"
+        );
+        previous = warm;
+    }
 }
 
 #[test]

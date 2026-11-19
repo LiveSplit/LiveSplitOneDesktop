@@ -7,8 +7,7 @@
 //! surfaces nor schedules frames.
 
 use crate::scene_renderer::{
-    RendererImage, RendererLabel, RendererPath,
-    labels::{build_render_paragraph, label_bounds},
+    RendererImage, RendererLabel, RendererLabelData, RendererPath, labels::label_bounds,
 };
 use image::{ImageBuffer, imageops::FilterType};
 use livesplit_core::{
@@ -122,46 +121,50 @@ pub fn render_layer(canvas: &Canvas, layer: &[Entity<RendererPath, RendererImage
                 });
             }
             Entity::Label(label, shader, text_shadow, transform) => {
-                let label = &label.0;
-
-                if label.text.is_empty() {
-                    continue;
-                }
-
-                let bounds = label_bounds(label);
-
-                if let Some(text_shadow) = text_shadow {
-                    let shadow_alpha = shader_alpha(shader);
-                    let mut shadow_paint = solid_paint([
-                        text_shadow[0],
-                        text_shadow[1],
-                        text_shadow[2],
-                        text_shadow[3] * shadow_alpha,
-                    ]);
-                    shadow_paint.set_anti_alias(true);
-
-                    let shadow_paragraph = build_render_paragraph(label, &shadow_paint);
-
-                    with_transform(
-                        canvas,
-                        &transform.pre_translate(SHADOW_OFFSET, SHADOW_OFFSET),
-                        |canvas| {
-                            shadow_paragraph.paint(canvas, (0.0, -label.baseline));
-                        },
-                    );
-                }
-
-                let paint = paint_for_shader(shader, bounds);
-                let paragraph = build_render_paragraph(label, &paint);
-                with_transform(canvas, transform, |canvas| {
-                    paragraph.paint(canvas, (0.0, -label.baseline));
-                });
+                draw_label(canvas, &label.0, shader, *text_shadow, transform);
             }
         }
     }
 }
 
-pub fn with_transform(canvas: &Canvas, transform: &Transform, draw: impl FnOnce(&Canvas)) {
+/// Draw both passes at the core-provided baseline. Only the final ink is a
+/// paragraph input; scaling and the shadow offset belong to the canvas.
+pub fn draw_label(
+    canvas: &Canvas,
+    label: &RendererLabelData,
+    shader: &FillShader,
+    text_shadow: Option<[f32; 4]>,
+    transform: &Transform,
+) {
+    if label.text.is_empty() {
+        return;
+    }
+
+    // Core positions the label by its baseline. Both native paragraphs paint
+    // from their layout origin, including when truncation inserts an ellipsis.
+    let origin = (0.0, -label.baseline);
+
+    if let Some(mut color) = text_shadow {
+        color[3] *= shader_alpha(shader);
+        let paragraph = label
+            .shadow
+            .get(label, &FillShader::SolidColor(color), || solid_paint(color));
+        with_transform(
+            canvas,
+            &transform.pre_translate(SHADOW_OFFSET, SHADOW_OFFSET),
+            |canvas| {
+                paragraph.paint(canvas, origin);
+            },
+        );
+    }
+
+    let paragraph = label.foreground.get(label, shader, || {
+        paint_for_shader(shader, label_bounds(label))
+    });
+    with_transform(canvas, transform, |canvas| paragraph.paint(canvas, origin));
+}
+
+fn with_transform(canvas: &Canvas, transform: &Transform, draw: impl FnOnce(&Canvas)) {
     canvas.save();
     canvas.concat(&Matrix::scale_translate(
         (transform.scale_x, transform.scale_y),
@@ -171,7 +174,7 @@ pub fn with_transform(canvas: &Canvas, transform: &Transform, draw: impl FnOnce(
     canvas.restore();
 }
 
-pub fn solid_paint(color: [f32; 4]) -> Paint {
+fn solid_paint(color: [f32; 4]) -> Paint {
     let mut paint = Paint::default();
     paint.set_anti_alias(true);
     paint.set_color4f(convert_color(color));

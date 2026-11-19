@@ -6,12 +6,12 @@
 //! metrics are rebuilt only through the existing label create/update operations.
 
 use crate::scene_renderer::{RendererFont, RendererLabel, RendererLabelData};
-use livesplit_core::rendering::{Label as RendererLabelTrait, SharedOwnership};
+use livesplit_core::rendering::{FillShader, Label as RendererLabelTrait, SharedOwnership};
 use livesplit_gui::graphics::{
     Paint, Rect,
     text::{FontCollection, Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
 };
-use std::rc::Rc;
+use std::{cell::RefCell, rc::Rc};
 
 const UNBOUNDED_LAYOUT_WIDTH: f32 = 100_000.0;
 
@@ -74,7 +74,7 @@ fn painted_label_baseline(paragraph: &mut Paragraph) -> f32 {
     )
 }
 
-fn label_vertical_bounds(paragraph: &mut Paragraph) -> [f32; 2] {
+fn label_vertical_bounds(paragraph: &mut Paragraph, baseline: f32) -> [f32; 2] {
     // Core's auto-fit needs the actual outlines relative to the painted baseline,
     // not the font-wide metrics used by gradients. Raster glyph bounds at our
     // unit font size are rounded to pixels, so measure the unrounded paths from
@@ -82,7 +82,6 @@ fn label_vertical_bounds(paragraph: &mut Paragraph) -> [f32; 2] {
     // Cache this when building the label; querying bounds each frame is then free
     // of shaping or outline extraction. Use the full paragraph so truncation and
     // its ellipsis cannot change the height recommendation.
-    let baseline = painted_label_baseline(paragraph);
     paragraph
         .glyph_outline_vertical_bounds()
         .map_or([0.0; 2], |[top, bottom]| {
@@ -90,9 +89,13 @@ fn label_vertical_bounds(paragraph: &mut Paragraph) -> [f32; 2] {
         })
 }
 
+/// Measure the full text for auto-fit and the displayed text for drawing. The
+/// paint for either drawing pass is supplied later by the scene.
 pub fn build_label(text: &str, font: &RendererFont, max_width: Option<f32>) -> RendererLabel {
     if text.is_empty() {
         return RendererLabel(Rc::new(RendererLabelData {
+            foreground: PaintedParagraph::default(),
+            shadow: PaintedParagraph::default(),
             text: String::new(),
             text_style: font.text_style.clone(),
             font_collection: font.font_collection.clone(),
@@ -108,26 +111,33 @@ pub fn build_label(text: &str, font: &RendererFont, max_width: Option<f32>) -> R
     let mut unconstrained =
         layout_paragraph(text, &font.text_style, &font.font_collection, None, None);
     let width_without_max_width = sanitize_label_metric(unconstrained.longest_line());
-    let vertical_bounds = label_vertical_bounds(&mut unconstrained);
+    let full_baseline = painted_label_baseline(&mut unconstrained);
+    let vertical_bounds = label_vertical_bounds(&mut unconstrained, full_baseline);
     let effective_max_width = max_width.filter(|max_width| width_without_max_width > *max_width);
 
-    let mut displayed = layout_paragraph(
-        text,
-        &font.text_style,
-        &font.font_collection,
-        effective_max_width,
-        None,
-    );
-
-    let width = sanitize_label_metric(displayed.longest_line());
-    // Core positions text by its baseline; Paragraph::paint takes a layout
-    // origin. Convert using the painted baseline, keeping gradient bounds
-    // separate because they describe the font's color range, not placement.
-    let baseline = painted_label_baseline(&mut displayed);
+    // Ellipsis can change both the advance and the painted baseline. For a
+    // label that already fits, both metrics came from this exact layout above.
+    let (width, baseline) = if let Some(limit) = effective_max_width {
+        let mut displayed = layout_paragraph(
+            text,
+            &font.text_style,
+            &font.font_collection,
+            Some(limit),
+            None,
+        );
+        (
+            sanitize_label_metric(displayed.longest_line()),
+            painted_label_baseline(&mut displayed),
+        )
+    } else {
+        (width_without_max_width, full_baseline)
+    };
 
     let bounds = label_shader_bounds(width, &font.text_style);
 
     RendererLabel(Rc::new(RendererLabelData {
+        foreground: PaintedParagraph::default(),
+        shadow: PaintedParagraph::default(),
         text: text.to_owned(),
         text_style: font.text_style.clone(),
         font_collection: font.font_collection.clone(),
@@ -148,14 +158,40 @@ fn sanitize_label_metric(metric: f32) -> f32 {
     }
 }
 
-pub fn build_render_paragraph(label: &RendererLabelData, paint: &Paint) -> Paragraph {
-    layout_paragraph(
-        &label.text,
-        &label.text_style,
-        &label.font_collection,
-        label.max_width,
-        Some(paint),
-    )
+/// The last painted paragraph for one pass of an immutable, UI-thread scene label.
+/// Native paragraphs include their ink. Keeping foreground and shadow in
+/// separate slots lets either change without evicting the other. A replacement
+/// label starts with empty slots, so text, width, font and locale are implicit
+/// in their lifetime. Gradient coordinates are label-local, and neither backend
+/// binds the paragraph to the destination canvas or its transform.
+#[derive(Default)]
+pub struct PaintedParagraph(RefCell<Option<(FillShader, Rc<Paragraph>)>>);
+
+impl PaintedParagraph {
+    /// Build the paint and paragraph only on a miss. The shared handle leaves
+    /// the slot free of borrows while the backend draws.
+    pub fn get(
+        &self,
+        label: &RendererLabelData,
+        shader: &FillShader,
+        paint: impl FnOnce() -> Paint,
+    ) -> Rc<Paragraph> {
+        if let Some((previous, paragraph)) = &*self.0.borrow()
+            && previous == shader
+        {
+            return paragraph.clone();
+        }
+
+        let paragraph = Rc::new(layout_paragraph(
+            &label.text,
+            &label.text_style,
+            &label.font_collection,
+            label.max_width,
+            Some(&paint()),
+        ));
+        *self.0.borrow_mut() = Some((*shader, paragraph.clone()));
+        paragraph
+    }
 }
 
 fn layout_paragraph(
