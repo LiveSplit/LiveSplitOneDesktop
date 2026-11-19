@@ -181,6 +181,7 @@ fn build(
             comparisons: &["fixture.available.comparison".into()],
             custom_variables: &["fixture.available.variable".into()],
             fonts: Some(fonts),
+            images: None,
         },
         SettingsPanelAppearance::capture(owner),
     )

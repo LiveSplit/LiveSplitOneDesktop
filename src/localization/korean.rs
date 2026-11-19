@@ -314,6 +314,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DefaultFont => "기본 글꼴",
         Label::CustomFont => "사용자 지정 글꼴",
         Label::FontPreview => "글꼴 미리 보기",
+        Label::ImagePreview => "이미지 미리 보기",
+        Label::ImagePreviewUnavailable => "이미지를 미리 볼 수 없습니다",
         Label::Brightness => "밝기",
         Label::Opacity => "불투명도",
         Label::ColorRed => "빨강",

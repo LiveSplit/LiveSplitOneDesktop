@@ -6,10 +6,11 @@
 //! hidden controls remain mounted so editing one variant does not erase another.
 
 use crate::windows::settings_table::{
-    Appearance, AppearanceHandle, ColorPickerHandle, Column, Flexible, ImageId,
+    Appearance, AppearanceHandle, ColorPickerHandle, Column, Flexible, ImageCache, ImageId,
     ImageSelectButtonHandle, Label, Lang, Row, SettingBinding, SettingsColor,
-    SettingsDeltaGradient, SettingsGradient, SettingsLayoutBackground, SettingsListGradient,
-    SettingsPanelMessages, Toggle, ToggleHandle, ToggleVisibility, VerticalAlign,
+    SettingsDeltaGradient, SettingsGradient, SettingsImage, SettingsLayoutBackground,
+    SettingsListGradient, SettingsPanelMessages, TextBlock, Toggle, ToggleHandle, ToggleVisibility,
+    VerticalAlign,
     background::{
         DeltaGradientSettingKind, GradientSettingKind, LayoutBackgroundSettingKind,
         ListGradientSettingKind, color_value_from_settings_color,
@@ -19,6 +20,7 @@ use crate::windows::settings_table::{
     rows::{
         SettingRow, SettingRowWidgets, dropdown_only_variant, dropdown_trailing_variant,
         editor_popup::{self, Caption, EditorButton},
+        image_preview::ImagePreview,
         setting_value_cell,
     },
     tr,
@@ -188,6 +190,7 @@ pub fn build_layout_background_row<Message: Clone + 'static>(
     value: SettingsLayoutBackground<ImageId>,
     lang: Lang,
     appearance: &AppearanceHandle,
+    images: Option<&ImageCache>,
     messages: SettingsPanelMessages<Message>,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let control = LayoutBackgroundBinding::new(value, lang);
@@ -195,11 +198,14 @@ pub fn build_layout_background_row<Message: Clone + 'static>(
     let image = control.image.clone();
     let fields = control.percentages.clone();
     let chosen = image.clone();
+    let saved = images
+        .and_then(|cache| cache.lookup(&image.image_id()))
+        .cloned();
     let edit = EditorButton::new(
         row.label,
         appearance,
         &row.controls.popups,
-        move |appearance| image_form(&image, &fields, appearance, lang),
+        move |appearance| image_form(&image, saved.as_ref(), &fields, appearance, lang),
         move |action| match action {
             editor_popup::EDITED => Some(messages.apply.clone()),
             editor_popup::BROWSE => Some((messages.choose_image)(chosen.clone())),
@@ -223,6 +229,7 @@ pub fn build_layout_background_row<Message: Clone + 'static>(
 /// next image and the reopened panel use the same values.
 pub fn image_form(
     image: &ImageSelectButtonHandle,
+    saved: Option<&SettingsImage>,
     fields: &[PercentageHandle; 3],
     appearance: Appearance,
     lang: Lang,
@@ -233,7 +240,22 @@ pub fn image_form(
         Label::ChangeImage
     };
     let content = |styles: &PopupStyles| {
-        let content = Column::new().spacing(IMAGE_OPTION_GAP).push(
+        let mut content = Column::new().spacing(IMAGE_OPTION_GAP);
+        if !image.image_id().is_empty() {
+            let selected = image.selected_image();
+            content = match selected
+                .as_ref()
+                .or(saved)
+                .and_then(|img| ImagePreview::new(img, fields, appearance, lang))
+            {
+                Some(preview) => content.push(preview),
+                None => content.push(TextBlock::new(
+                    tr(Label::ImagePreviewUnavailable, lang),
+                    appearance.body_text_style(),
+                )),
+            };
+        }
+        let content = content.push(
             Button::with_style(
                 Caption(tr(caption, lang)),
                 styles.button(appearance.dialog_button_style()),

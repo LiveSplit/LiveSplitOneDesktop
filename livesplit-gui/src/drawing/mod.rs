@@ -149,13 +149,8 @@ fn color_to_color4f(color: Color) -> Color4f {
     )
 }
 
-pub(crate) fn draw_checkerboard(
-    canvas: &Canvas,
-    rect: Rect,
-    cell_size: f32,
-    light: Color,
-    dark: Color,
-) {
+/// Paint alternating squares inside logical bounds to make an image's alpha visible.
+pub fn draw_checkerboard(canvas: &Canvas, rect: Rect, cell_size: f32, light: Color, dark: Color) {
     if rect.width() <= 0.0 || rect.height() <= 0.0 || cell_size <= 0.0 {
         return;
     }

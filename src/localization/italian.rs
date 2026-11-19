@@ -334,6 +334,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DefaultFont => "Carattere predefinito",
         Label::CustomFont => "Carattere personalizzato",
         Label::FontPreview => "Anteprima del carattere",
+        Label::ImagePreview => "Anteprima immagine",
+        Label::ImagePreviewUnavailable => "Anteprima immagine non disponibile",
         Label::Brightness => "Luminosità",
         Label::Opacity => "Opacità",
         Label::ColorRed => "Rosso",

@@ -332,6 +332,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DefaultFont => "Standaardlettertype",
         Label::CustomFont => "Aangepast lettertype",
         Label::FontPreview => "Lettertypevoorbeeld",
+        Label::ImagePreview => "Afbeeldingsvoorbeeld",
+        Label::ImagePreviewUnavailable => "Afbeeldingsvoorbeeld niet beschikbaar",
         Label::Brightness => "Helderheid",
         Label::Opacity => "Ondoorzichtigheid",
         Label::ColorRed => "Rood",

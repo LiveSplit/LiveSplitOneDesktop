@@ -11,6 +11,7 @@ mod editor_popup;
 mod font;
 mod font_button;
 mod font_preview;
+mod image_preview;
 
 #[cfg(test)]
 mod popup_tests;
@@ -132,9 +133,14 @@ pub fn build_setting_row<Message: Clone + 'static>(
         Value::Gradient(current) => build_gradient_row(row, *current, lang),
         Value::ListGradient(current) => build_list_gradient_row(row, *current, lang),
         Value::DeltaGradient(current) => build_delta_gradient_row(row, *current, lang),
-        Value::LayoutBackground(current) => {
-            build_layout_background_row(row, *current, lang, appearance.live, messages.clone())
-        }
+        Value::LayoutBackground(current) => build_layout_background_row(
+            row,
+            *current,
+            lang,
+            appearance.live,
+            context.images,
+            messages.clone(),
+        ),
         Value::LayoutDirection(_) => build_dropdown_row(
             row,
             &field.value,

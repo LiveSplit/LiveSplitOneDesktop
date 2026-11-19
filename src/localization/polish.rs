@@ -322,6 +322,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DefaultFont => "Czcionka domyślna",
         Label::CustomFont => "Czcionka niestandardowa",
         Label::FontPreview => "Podgląd czcionki",
+        Label::ImagePreview => "Podgląd obrazu",
+        Label::ImagePreviewUnavailable => "Podgląd obrazu niedostępny",
         Label::Brightness => "Jasność",
         Label::Opacity => "Krycie",
         Label::ColorRed => "Czerwony",

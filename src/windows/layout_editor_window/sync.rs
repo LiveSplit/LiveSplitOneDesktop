@@ -71,6 +71,7 @@ impl LayoutEditorWindow {
                 comparisons: &comparisons,
                 custom_variables: &self.add_component_custom_variables,
                 fonts: self.fonts.as_ref(),
+                images: Some(&self.image_cache),
             },
             SettingsPanelAppearance::capture(&self.appearance),
         );

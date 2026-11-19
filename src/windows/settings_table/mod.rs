@@ -148,6 +148,8 @@ pub struct SettingsUiContext<'a> {
     // Only font-row construction enumerates families. Borrow the embedding
     // editor's manager without looking up a runtime or scanning on each layout.
     pub fonts: Option<&'a FontContext>,
+    // Saved backgrounds reference encoded images by ID in the editor's cache.
+    pub images: Option<&'a ImageCache>,
 }
 
 impl<'a> SettingsUiContext<'a> {
@@ -157,6 +159,7 @@ impl<'a> SettingsUiContext<'a> {
             comparisons: &[],
             custom_variables: &[],
             fonts: None,
+            images: None,
         }
     }
 }

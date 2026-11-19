@@ -6,12 +6,14 @@
 //! on its UI thread and supply the existing canvas, font context and image cache.
 //! Preserve field/drop order, cache lifetimes and scene update/draw order.
 
+mod background_sample;
 mod labels;
 mod resources;
 mod scene;
 #[cfg(test)]
 mod tests;
 
+pub use background_sample::BackgroundSample;
 use labels::PaintedParagraph;
 use livesplit_core::{
     layout::{ComponentState, LayoutState},

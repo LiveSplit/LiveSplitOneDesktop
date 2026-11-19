@@ -324,6 +324,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DefaultFont => "既定のフォント",
         Label::CustomFont => "カスタムフォント",
         Label::FontPreview => "フォントのプレビュー",
+        Label::ImagePreview => "画像のプレビュー",
+        Label::ImagePreviewUnavailable => "画像をプレビューできません",
         Label::Brightness => "明るさ",
         Label::Opacity => "不透明度",
         Label::ColorRed => "赤",

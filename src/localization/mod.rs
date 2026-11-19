@@ -413,6 +413,8 @@ pub enum Label {
     Stretch,
     PercentSuffix,
     FontPreview,
+    ImagePreview,
+    ImagePreviewUnavailable,
     DefaultFont,
     CustomFont,
     Brightness,

@@ -332,6 +332,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DefaultFont => "Fonte padrão",
         Label::CustomFont => "Fonte personalizada",
         Label::FontPreview => "Prévia da fonte",
+        Label::ImagePreview => "Prévia da imagem",
+        Label::ImagePreviewUnavailable => "Prévia da imagem indisponível",
         Label::Brightness => "Brilho",
         Label::Opacity => "Opacidade",
         Label::ColorRed => "Vermelho",

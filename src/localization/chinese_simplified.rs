@@ -290,6 +290,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DefaultFont => "默认字体",
         Label::CustomFont => "自定义字体",
         Label::FontPreview => "字体预览",
+        Label::ImagePreview => "图像预览",
+        Label::ImagePreviewUnavailable => "无法预览图像",
         Label::Brightness => "亮度",
         Label::Opacity => "不透明度",
         Label::ColorRed => "红",

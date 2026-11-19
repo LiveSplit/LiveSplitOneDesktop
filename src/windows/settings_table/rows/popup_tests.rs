@@ -6,7 +6,8 @@ use crate::{
     layout_fonts,
     localization::{SUPPORTED_LANGUAGES, text_input_context_menu_labels},
     windows::settings_table::{
-        Appearance, Label, SettingsBackgroundImage, SettingsFont, SettingsLayoutBackground,
+        Appearance, Label, SettingsBackgroundImage, SettingsFont, SettingsImage,
+        SettingsLayoutBackground,
         appearance_tests::paint,
         font::FontBinding,
         layout_background::LayoutBackgroundBinding,
@@ -19,6 +20,7 @@ use crate::{
         tr,
     },
 };
+use livesplit_core::Lang;
 use livesplit_gui::{
     FontContext, PopupClose, PopupCommandQueue, PopupPanel, PopupUpdate, PopupValue,
     accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Role, TreeId, TreeUpdate},
@@ -71,12 +73,16 @@ fn image_form_fits_both_captions_and_keeps_adjustments_when_browsing() {
             lang,
         );
         let fields = model.percentages;
-        let open = || image_form(&model.image, &fields, Appearance::Light, lang);
+        let open = || image_form(&model.image, None, &fields, Appearance::Light, lang);
         for caption in [Label::ChooseImage, Label::ChangeImage] {
             let mut panel = open();
             let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
             let label = tr(caption, lang);
             let button = find(&tree, Role::Button, label).1.bounds().unwrap();
+            assert_eq!(
+                tree.nodes.iter().any(|(_, node)| node.label() == Some(tr(Label::ImagePreviewUnavailable, lang))),
+                matches!(caption, Label::ChangeImage)
+            );
             let intrinsic = measure_button(&fonts, &Appearance::Light.dialog_button_style(), label);
             assert!(button.width() >= f64::from(intrinsic.width));
             assert!(button.height() >= f64::from(intrinsic.height));
@@ -127,6 +133,132 @@ fn image_form_fits_both_captions_and_keeps_adjustments_when_browsing() {
             model.image.select_image_bytes(b"fixture.image".to_vec());
         }
     }
+}
+
+/// Render the actual panel, then read a pixel relative to the image's
+/// accessible bounds. Sampling the middle scanline avoids antialiased edges.
+#[track_caller]
+fn image_pixel(
+    panel: &mut PopupPanel<Caption>,
+    fonts: &FontContext,
+    lang: Lang,
+    x: f64,
+) -> [u8; 4] {
+    let (tree, _) = panel.tree_for_tests(fonts).unwrap().into_parts();
+    let rect = find(&tree, Role::Image, tr(Label::ImagePreview, lang))
+        .1
+        .bounds()
+        .unwrap();
+    let size = tree
+        .nodes
+        .iter()
+        .find(|(_, n)| n.role() == Role::Document)
+        .unwrap()
+        .1
+        .bounds()
+        .unwrap();
+    let mut surface =
+        surfaces::raster_n32_premul((size.width().ceil() as i32, size.height().ceil() as i32))
+            .unwrap();
+    let labels = TextInputContextMenuLabelsHandle::new(text_input_context_menu_labels(lang));
+    panel
+        .paint_for_tests(surface.canvas(), fonts, Appearance::Dark, false, &labels)
+        .unwrap();
+    let mut pixel = [0; 4];
+    assert!(surface.canvas().read_pixels(
+        &ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Premul),
+        &mut pixel,
+        4,
+        (
+            (rect.x0 + rect.width() * x) as i32,
+            (rect.y0 + rect.height() * 0.5) as i32
+        )
+    ));
+    pixel
+}
+
+#[test]
+fn saved_and_replacement_images_preview_live_brightness_opacity_and_blur() {
+    use crate::windows::settings_table::ImageSelectButtonHandle;
+    use livesplit_gui::widgets::PercentageHandle;
+
+    let fonts = FontContext::new(FontMgr::new());
+    let lang = Lang::German;
+    // A portable pixmap keeps the two halves and their sharp seam explicit.
+    let header = b"P6\n32 16\n255\n";
+    let mut bytes = header.to_vec();
+    for _ in 0..16 {
+        for x in 0..32 {
+            bytes.extend(if x < 16 { [255, 0, 0] } else { [0, 0, 255] });
+        }
+    }
+    let saved = SettingsImage::new(bytes.into(), SettingsImage::LARGE);
+    let handle = ImageSelectButtonHandle::new(*saved.id());
+    let fields = [1.0, 1.0, 0.0].map(PercentageHandle::new);
+    let open = || image_form(&handle, Some(&saved), &fields, Appearance::Dark, lang);
+    let mut panel = open();
+    let adjust = |panel: &mut PopupPanel<Caption>, label, percent| {
+        let edit = activate(
+            panel,
+            &fonts,
+            Role::Slider,
+            tr(label, lang),
+            Some(ActionData::NumericValue(percent)),
+        );
+        assert_eq!(edit.result, Some(PopupValue::Custom(EDITED)));
+    };
+    assert_eq!(
+        image_pixel(&mut panel, &fonts, lang, 0.25),
+        [255, 0, 0, 255]
+    );
+    assert_eq!(
+        image_pixel(&mut panel, &fonts, lang, 0.75),
+        [0, 0, 255, 255]
+    );
+    adjust(&mut panel, Label::Brightness, 50.0);
+    let dim = image_pixel(&mut panel, &fonts, lang, 0.25);
+    assert!(
+        (125..=130).contains(&dim[0]) && dim[1..] == [0, 0, 255],
+        "{dim:?}"
+    );
+    adjust(&mut panel, Label::Opacity, 0.0);
+    let checks = image_pixel(&mut panel, &fonts, lang, 0.25);
+    adjust(&mut panel, Label::Brightness, 100.0);
+    assert_eq!(image_pixel(&mut panel, &fonts, lang, 0.25), checks);
+    adjust(&mut panel, Label::Opacity, 50.0);
+    let blend = image_pixel(&mut panel, &fonts, lang, 0.25);
+    for (channel, source) in [255_u8, 0, 0].into_iter().enumerate() {
+        let expected = checks[channel].midpoint(source);
+        assert!(
+            blend[channel].abs_diff(expected) <= 2,
+            "{blend:?} over {checks:?}"
+        );
+    }
+    adjust(&mut panel, Label::Brightness, 0.0);
+    let dark = image_pixel(&mut panel, &fonts, lang, 0.25);
+    for channel in 0..3 {
+        assert!(
+            dark[channel].abs_diff(checks[channel] / 2) <= 2,
+            "{dark:?} over {checks:?}"
+        );
+    }
+    adjust(&mut panel, Label::Brightness, 100.0);
+    adjust(&mut panel, Label::Opacity, 100.0);
+    let sharp = image_pixel(&mut panel, &fonts, lang, 0.46);
+    adjust(&mut panel, Label::Blur, 100.0);
+    let soft = image_pixel(&mut panel, &fonts, lang, 0.46);
+    assert!(
+        soft[0] < sharp[0] && soft[2] > sharp[2],
+        "{soft:?}, {sharp:?}"
+    );
+    assert_eq!(image_pixel(&mut open(), &fonts, lang, 0.46), soft);
+    let mut replacement = header.to_vec();
+    replacement.extend([0, 255, 0].repeat(32 * 16));
+    assert!(handle.select_image_bytes(replacement));
+    assert_eq!(
+        image_pixel(&mut open(), &fonts, lang, 0.5),
+        [0, 255, 0, 255]
+    );
 }
 
 #[test]
@@ -235,8 +367,6 @@ fn font_form_edits_the_retained_selection_and_publishes_each_change_once() {
 
 #[test]
 fn font_preview_renders_the_selected_face_and_restores_the_original_sample() {
-    use livesplit_core::Lang;
-
     let fonts = FontContext::new(FontMgr::new());
     let model = FontBinding::new(
         Some(&SettingsFont::default()),
@@ -275,8 +405,6 @@ fn fill_alpha(
     material: bool,
     control: (Role, &str),
 ) -> u8 {
-    use livesplit_core::Lang;
-
     let (tree, _) = panel.tree_for_tests(fonts).unwrap().into_parts();
     let bounds = find(&tree, control.0, control.1).1.bounds().unwrap();
     let size = tree
@@ -312,8 +440,6 @@ fn fill_alpha(
 
 #[test]
 fn panel_controls_follow_material_changes_and_high_contrast_in_both_themes() {
-    use livesplit_core::Lang;
-
     let lang = Lang::English;
     let fonts = FontContext::new(FontMgr::new());
     let queue = PopupCommandQueue::new();
@@ -325,7 +451,7 @@ fn panel_controls_follow_material_changes_and_high_contrast_in_both_themes() {
     for theme in [Appearance::Light, Appearance::Dark] {
         for appearance in [theme, theme.with_contrast(Contrast::Increased)] {
             let mut chooser = font_form(&font, appearance, lang, &queue.producer());
-            let mut image = image_form(&image.image, &image.percentages, appearance, lang);
+            let mut image = image_form(&image.image, None, &image.percentages, appearance, lang);
             for (panel, role, label) in [
                 (&mut image, Role::Button, Label::ChooseImage),
                 (&mut chooser, Role::ComboBox, Label::FontFamilyPlaceholder),

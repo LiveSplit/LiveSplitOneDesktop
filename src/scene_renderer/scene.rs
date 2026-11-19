@@ -50,26 +50,27 @@ pub fn render_background(
             };
 
             with_transform(canvas, transform, |canvas| {
-                let mut paint = Paint::default();
-                paint.set_alpha_f(background.opacity);
-                draw_layout_image(canvas, &image, &paint);
-
-                if background.brightness != 1.0 {
-                    let mut modulate = Paint::default();
-
-                    modulate.set_color4f(Color4f::new(
-                        background.brightness,
-                        background.brightness,
-                        background.brightness,
-                        1.0,
-                    ));
-
-                    modulate.set_blend_mode(BlendMode::Modulate);
-                    canvas.draw_rect(Rect::from_xywh(0.0, 0.0, 1.0, 1.0), &modulate);
-                }
+                paint_background_image(canvas, &image, background.brightness, background.opacity);
             });
         }
         None => {}
+    }
+}
+
+/// Paint into a unit square on a transparent destination. Brightness modulates
+/// its pixels, so a caller with an existing backdrop must isolate the image.
+pub fn paint_background_image(canvas: &Canvas, image: &RasterImage, brightness: f32, opacity: f32) {
+    let mut paint = Paint::default();
+    paint.set_alpha_f(opacity);
+    draw_layout_image(canvas, image, &paint);
+
+    if brightness != 1.0 {
+        let mut modulate = Paint::default();
+
+        modulate.set_color4f(Color4f::new(brightness, brightness, brightness, 1.0));
+
+        modulate.set_blend_mode(BlendMode::Modulate);
+        canvas.draw_rect(Rect::from_xywh(0.0, 0.0, 1.0, 1.0), &modulate);
     }
 }
 
@@ -252,47 +253,49 @@ fn blurred_background_image_for(
         .as_ref()
         .is_none_or(|(cached_key, _)| *cached_key != key)
     {
-        let source = &*image.image;
-        let original = ImageBuffer::<image::Rgba<u8>, _>::from_raw(
-            source.width,
-            source.height,
-            source.pixels.clone(),
-        )?;
-
-        let dim = source.width.max(source.height) as f32;
-        let sigma = BLUR_FACTOR * image.blur * dim;
-        const SIGMA_WHEN_SCALED: f32 = 2.0;
-        let scale = SIGMA_WHEN_SCALED / sigma;
-
-        let blurred = if scale < 1.0 {
-            let resized = image::imageops::resize(
-                &original,
-                ((scale * original.width() as f32) as u32).max(1),
-                ((scale * original.height() as f32) as u32).max(1),
-                FilterType::Triangle,
-            );
-
-            image::imageops::blur(&resized, SIGMA_WHEN_SCALED)
-        } else {
-            image::imageops::blur(&original, sigma)
-        };
-
-        let info = ImageInfo::new(
-            (blurred.width() as i32, blurred.height() as i32),
-            ColorType::RGBA8888,
-            AlphaType::Premul,
-        );
-
-        let blurred_image =
-            RasterImage::from_pixels(&info, &blurred, blurred.width() as usize * 4)?;
-        // Blur results replace the source image, so retain the same cached
-        // minification support when the background is drawn smaller as well.
-        *blurred_background_image = Some((key, blurred_image.with_default_mipmaps()));
+        *blurred_background_image = Some((key, blur_background(&image.image, image.blur)?));
     }
 
     blurred_background_image
         .as_ref()
         .map(|(_, image)| image.clone())
+}
+
+pub fn blur_background(source: &RendererImage, blur: f32) -> Option<RasterImage> {
+    let original = ImageBuffer::<image::Rgba<u8>, _>::from_raw(
+        source.width,
+        source.height,
+        source.pixels.as_slice(),
+    )?;
+
+    let dim = source.width.max(source.height) as f32;
+    let sigma = BLUR_FACTOR * blur * dim;
+    const SIGMA_WHEN_SCALED: f32 = 2.0;
+    let scale = SIGMA_WHEN_SCALED / sigma;
+
+    let blurred = if scale < 1.0 {
+        let resized = image::imageops::resize(
+            &original,
+            ((scale * original.width() as f32) as u32).max(1),
+            ((scale * original.height() as f32) as u32).max(1),
+            FilterType::Triangle,
+        );
+
+        image::imageops::blur(&resized, SIGMA_WHEN_SCALED)
+    } else {
+        image::imageops::blur(&original, sigma)
+    };
+
+    let info = ImageInfo::new(
+        (blurred.width() as i32, blurred.height() as i32),
+        ColorType::RGBA8888,
+        AlphaType::Premul,
+    );
+
+    let blurred_image = RasterImage::from_pixels(&info, &blurred, blurred.width() as usize * 4)?;
+    // Blur results replace the source image, so retain the same cached
+    // minification support when the background is drawn smaller as well.
+    Some(blurred_image.with_default_mipmaps())
 }
 
 fn hash_blurred_background(image: &BackgroundImage<Handle<RendererImage>>) -> u64 {

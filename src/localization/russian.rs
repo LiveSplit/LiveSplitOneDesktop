@@ -320,6 +320,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DefaultFont => "Шрифт по умолчанию",
         Label::CustomFont => "Свой шрифт",
         Label::FontPreview => "Предпросмотр шрифта",
+        Label::ImagePreview => "Предпросмотр изображения",
+        Label::ImagePreviewUnavailable => "Предпросмотр изображения недоступен",
         Label::Brightness => "Яркость",
         Label::Opacity => "Непрозрачность",
         Label::ColorRed => "Красный",
