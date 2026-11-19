@@ -2,9 +2,8 @@
 //!
 //! The model owns command identities, localized labels and availability, not
 //! icons, native menu state or command effects. Callers supply an immutable
-//! timer/run snapshot and a resolved language. Comparison, known-splits and
-//! known-layout indices retain their existing selection-time meaning; refresh
-//! native menu caches when state changes.
+//! timer/run snapshot and a resolved language. Comparison and file indices
+//! belong to the snapshot that supplied the corresponding menu entries.
 
 use crate::localization::{Label, resolve};
 use livesplit_core::{Lang, TimingMethod, timing::TimerPhase};
@@ -19,7 +18,7 @@ use std::{
 pub mod tests;
 
 /// Application actions shared by menu renderers, independent of native item IDs.
-/// Comparison indices must be resolved against the current run at dispatch time.
+/// Resolve dynamic indices against the state that assigned them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     EditSplits,
@@ -47,8 +46,7 @@ pub enum Command {
     SetComparison(usize),
     SetTimingMethod(TimingMethod),
     /// Open one of the snapshot's known splits files, by its index in
-    /// [`State::known_splits`]. Like comparison indices, it must be resolved
-    /// against the current configuration at dispatch time.
+    /// [`State::known_splits`]. Verify that its path is still known at dispatch.
     OpenKnownSplits(usize),
     /// Open one of the snapshot's known layout files, by its index in
     /// [`State::known_layouts`], resolved like [`Command::OpenKnownSplits`].
@@ -104,8 +102,8 @@ pub struct KnownFile {
     pub selected: bool,
 }
 
-/// Snapshot captured for menu opening, changed native publications or comparison
-/// selection. Unchanged cache checks borrow live state without copying names.
+/// Snapshot captured for menu opening or changed native publications.
+/// Unchanged cache checks borrow live state without copying names.
 /// Owned names release the timer read lock before localization or popup effects.
 pub struct State {
     pub current_phase: TimerPhase,

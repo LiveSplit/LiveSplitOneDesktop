@@ -5,7 +5,6 @@
 //! field order determines implicit resource teardown.
 
 use crate::{
-    application_menu,
     auto_splitter_catalog::{CatalogError, CatalogService, PreparationGate, PreparedAutoSplitter},
     config::{Config, SharedConfig},
     localization,
@@ -21,11 +20,7 @@ use livesplit_core::{
     settings::ImageCache,
 };
 use livesplit_gui::{
-    FontContext, PopupSourceId, ResizeDirection,
-    dpi::LogicalSize,
-    graphics::Point,
-    input::ModifiersState,
-    widgets::{PopupMenuActionMap, PopupMenuEntry, PopupMenuHandle},
+    FontContext, ResizeDirection, dpi::LogicalSize, graphics::Point, input::ModifiersState,
 };
 use std::{
     path::PathBuf,
@@ -87,9 +82,7 @@ pub struct MainWindow {
     always_on_top_suspended: bool,
     pub editing_auto_splitter: bool,
     suppress_focus_loss_from_context_menu: bool,
-    context_menu: PopupMenuHandle,
-    context_menu_actions: PopupMenuActionMap<application_menu::Command>,
-    context_menu_source: PopupSourceId,
+    context_menu: Option<menu::ContextMenu>,
     initial_resize_sync_pending: bool,
     pending_programmatic_resize: Option<LogicalSize<f64>>,
     // Sizing can run outside drawing, so it retains the same validated font context
@@ -173,9 +166,7 @@ impl MainWindow {
             always_on_top_suspended: false,
             editing_auto_splitter: false,
             suppress_focus_loss_from_context_menu: false,
-            context_menu: PopupMenuHandle::new(Vec::<PopupMenuEntry>::new()),
-            context_menu_actions: PopupMenuActionMap::new(),
-            context_menu_source: PopupSourceId::new(),
+            context_menu: None,
             initial_resize_sync_pending: true,
             pending_programmatic_resize: None,
             fonts: None,

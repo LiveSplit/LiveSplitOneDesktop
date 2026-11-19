@@ -52,6 +52,8 @@ mod workflow;
 #[cfg(test)]
 mod auto_splitter_tests;
 #[cfg(test)]
+mod context_menu_tests;
+#[cfg(test)]
 mod frame_tests;
 #[cfg(test)]
 mod input_tests;

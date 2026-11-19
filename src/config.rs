@@ -642,6 +642,20 @@ impl Config {
         self.general.layout_history.iter().map(PathBuf::as_path)
     }
 
+    /// Check a captured menu path against the current history. A splits file
+    /// can move to another game or category after a save and still be known.
+    pub fn knows_file(&self, kind: document::Kind, path: &Path) -> bool {
+        match kind {
+            document::Kind::Splits => self
+                .splits
+                .history
+                .values()
+                .flat_map(BTreeMap::values)
+                .any(|paths| paths.contains(path)),
+            document::Kind::Layout => self.general.layout_history.contains(path),
+        }
+    }
+
     pub fn persist(&self) {
         self.save_config();
     }

@@ -91,9 +91,9 @@ impl Cache {
         self.current.as_ref().map(|cached| &cached.bar)
     }
 
-    /// Resolve against the most recently refreshed state. Wrong generations,
-    /// missing slots and currently disabled commands are harmless no-ops.
-    pub fn resolve(&self, selection: Selection) -> Option<Command> {
+    /// Keep the selected slot paired with the snapshot that validated it.
+    /// Wrong generations, missing slots and disabled commands have no effect.
+    pub fn resolve(&self, selection: Selection) -> Option<(Command, &State)> {
         let cached = self.current.as_ref()?;
 
         if selection.generation != self.generation {
@@ -110,7 +110,7 @@ impl Cache {
             .state
             .describe(command, cached.lang)
             .filter(|description| description.enabled)?;
-        Some(command)
+        Some((command, &cached.state))
     }
 }
 
@@ -131,12 +131,12 @@ impl LiveSplitOne {
     /// Revalidate before applying the existing window/workflow update route.
     pub fn apply_native_menu(&mut self, selection: Selection) {
         self.refresh_native_menu();
-        let Some(command) = self.menu_bar.resolve(selection) else {
+        let Some((command, state)) = self.menu_bar.resolve(selection) else {
             return;
         };
 
         if let Some(main) = &mut self.main_window {
-            let update = main.apply_menu_command(command);
+            let update = main.apply_menu_selection(command, state);
             self.global_redraw_requested |= self.apply_update(update);
         }
     }

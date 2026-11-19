@@ -19,7 +19,7 @@ use livesplit_gui::{
 use std::{collections::BTreeSet, iter, path::PathBuf};
 
 #[track_caller]
-fn id(actions: &PopupMenuActionMap<Command>, target: Command) -> usize {
+pub fn id(actions: &PopupMenuActionMap<Command>, target: Command) -> usize {
     let mut id = 0;
 
     while let Some(action) = actions.get(id) {

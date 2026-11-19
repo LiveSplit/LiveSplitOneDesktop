@@ -20,10 +20,10 @@ use crate::{
 };
 use livesplit_core::event::CommandSink;
 use livesplit_gui::{
-    PopupValue, Window,
+    PopupCommandProducer, PopupResult, PopupSourceId, PopupValue, Window,
     dpi::PhysicalSize,
     graphics::Point,
-    widgets::{Update, open_popup_menu},
+    widgets::{PopupMenuActionMap, PopupMenuHandle, Update, open_popup_menu},
 };
 use std::path::{Path, PathBuf};
 
@@ -33,6 +33,14 @@ mod presentation;
 mod presentation_tests;
 
 const MAIN_WINDOW_MENU_WIDTH: f64 = 260.0;
+
+/// One published opening. Each action ID indexes this map, and any comparison
+/// or file index inside the action indexes this same opening's state.
+pub struct ContextMenu {
+    source: PopupSourceId,
+    actions: PopupMenuActionMap<Command>,
+    state: State,
+}
 
 fn keyboard_context_menu_anchor(size: PhysicalSize<u32>, scale_factor: f64) -> Point {
     let size = size.to_logical::<f64>(scale_factor);
@@ -153,21 +161,27 @@ impl MainWindow {
 
     pub fn apply_popup_result(
         &mut self,
-        result: &livesplit_gui::PopupResult,
+        result: &PopupResult,
     ) -> Option<Update<MainWindowCommand>> {
-        let PopupValue::Menu(id) = result.for_source(&self.context_menu_source)? else {
+        let menu = self.context_menu.as_ref()?;
+        let PopupValue::Menu(id) = result.for_source(&menu.source)? else {
             return None;
         };
-
-        let action = *self.context_menu_actions.get(id)?;
-
-        Some(self.apply_menu_command(action))
+        let command = *menu.actions.get(id)?;
+        // Only a valid selection consumes the opening. A late reply from an
+        // older popup must leave the current menu available to its own click.
+        let selected = self.context_menu.take()?;
+        Some(self.apply_menu_selection(command, &selected.state))
     }
 
-    /// Apply an application-menu command through the existing timer and file
-    /// workflows. Native menu callbacks must enqueue the command for UI-thread
-    /// delivery, never reenter window content while it is borrowed.
-    pub fn apply_menu_command(&mut self, command: Command) -> Update<MainWindowCommand> {
+    /// Apply a selection on the UI thread. The caller must supply the snapshot
+    /// that assigned the command's indices. File history can change while a
+    /// popup is open, and the timer checks the chosen comparison at delivery.
+    pub fn apply_menu_selection(
+        &mut self,
+        command: Command,
+        shown: &State,
+    ) -> Update<MainWindowCommand> {
         match command {
             Command::AutoSplitter => {
                 Update::redraw_with(MainWindowCommand::OpenWindow(AuxiliaryWindow::AutoSplitter))
@@ -244,7 +258,7 @@ impl MainWindow {
                 Update::redraw_with(MainWindowCommand::BeginWorkflow(MainWindowWorkflow::Exit))
             }
             Command::SetComparison(comparison_index) => {
-                if let Some(comparison) = self.menu_state().comparisons.get(comparison_index) {
+                if let Some(comparison) = shown.comparisons.get(comparison_index) {
                     drop(
                         self.command_sink
                             .set_current_comparison(comparison.clone().into()),
@@ -259,37 +273,29 @@ impl MainWindow {
                 drop(self.command_sink.set_current_timing_method(timing_method));
                 Update::redraw()
             }
-            Command::OpenKnownSplits(index) => {
-                // The index came from a snapshot of this same configuration
-                // order; a file forgotten since then opens nothing.
-                let path = self.config.read(|config| {
-                    config
-                        .known_splits()
-                        .nth(index)
-                        .map(|(_, _, path)| path.to_owned())
-                });
+            Command::OpenKnownSplits(index) => self.open_known_file(
+                Kind::Splits,
+                shown
+                    .known_splits
+                    .get(index)
+                    .map(|file| file.path.as_path()),
+            ),
+            Command::OpenKnownLayout(index) => self.open_known_file(
+                Kind::Layout,
+                shown.known_layouts.get(index).map(PathBuf::as_path),
+            ),
+        }
+    }
 
-                match path {
-                    Some(path) => {
-                        Update::redraw_with(MainWindowCommand::OpenKnown(Kind::Splits, path))
-                    }
-                    None => Update::none(),
-                }
-            }
-            Command::OpenKnownLayout(index) => {
-                // As for known splits, a layout forgotten since the snapshot
-                // opens nothing.
-                let path = self
-                    .config
-                    .read(|config| config.known_layouts().nth(index).map(Path::to_owned));
+    fn open_known_file(&self, kind: Kind, path: Option<&Path>) -> Update<MainWindowCommand> {
+        let Some(path) = path else {
+            return Update::none();
+        };
 
-                match path {
-                    Some(path) => {
-                        Update::redraw_with(MainWindowCommand::OpenKnown(Kind::Layout, path))
-                    }
-                    None => Update::none(),
-                }
-            }
+        if self.config.read(|config| config.knows_file(kind, path)) {
+            Update::redraw_with(MainWindowCommand::OpenKnown(kind, path.to_owned()))
+        } else {
+            Update::none()
         }
     }
 
@@ -298,62 +304,82 @@ impl MainWindow {
             return false;
         };
 
-        self.refresh_context_menu();
-
-        let opened = open_popup_menu(
-            window,
-            self.context_menu_source.clone(),
-            self.context_menu.clone(),
-            cursor_position,
-            MAIN_WINDOW_MENU_WIDTH,
-            &self.popups,
-        );
-
-        self.hotkey_focus
-            .context_menu_opened(opened, &mut self.suppress_focus_loss_from_context_menu);
-        opened
+        self.publish_context_menu(|source, handle, popups| {
+            open_popup_menu(
+                window,
+                source,
+                handle,
+                cursor_position,
+                MAIN_WINDOW_MENU_WIDTH,
+                popups,
+            )
+        })
     }
 
     pub fn open_keyboard_context_menu(&mut self, window: &Window) -> bool {
-        self.refresh_context_menu();
-
         // The timer has no focused child. Place the menu's top-left corner at
         // the client area's center, independently of pointer history. Query the
         // actual surface here: a layout's requested size can precede OS resizing.
         // Popup placement still handles screen-edge constraints normally.
-        let opened = self.context_menu.open_from_keyboard(
-            window,
-            self.context_menu_source.clone(),
-            keyboard_context_menu_anchor(window.surface_size(), window.scale_factor()),
-            MAIN_WINDOW_MENU_WIDTH,
-            &self.popups,
-        );
+        self.publish_context_menu(|source, handle, popups| {
+            handle.open_from_keyboard(
+                window,
+                source,
+                keyboard_context_menu_anchor(window.surface_size(), window.scale_factor()),
+                MAIN_WINDOW_MENU_WIDTH,
+                popups,
+            )
+        })
+    }
+
+    fn publish_context_menu(
+        &mut self,
+        publish: impl FnOnce(PopupSourceId, PopupMenuHandle, &PopupCommandProducer) -> bool,
+    ) -> bool {
+        let state = self.menu_state();
+        let lang = self
+            .config
+            .read(|config| Self::configured_language(config, &self.automatic_language));
+        let (entries, actions) = build_main_window_menu_entries(&state, lang);
+        let source = PopupSourceId::new();
+        let opened = publish(source.clone(), PopupMenuHandle::new(entries), &self.popups);
+
+        if opened {
+            self.context_menu = Some(ContextMenu {
+                source,
+                actions,
+                state,
+            });
+        }
 
         self.hotkey_focus
             .context_menu_opened(opened, &mut self.suppress_focus_loss_from_context_menu);
         opened
-    }
-
-    fn refresh_context_menu(&mut self) {
-        // Entries and their mapping are published together, only on menu open.
-        // No arithmetic namespace can turn a comparison into another command.
-        let (entries, actions) = build_main_window_menu_entries(
-            &self.menu_state(),
-            self.config
-                .read(|config| Self::configured_language(config, &self.automatic_language)),
-        );
-
-        self.context_menu.set_entries(entries);
-        self.context_menu_actions = actions;
     }
 }
 
 #[cfg(test)]
 mod tests {
-    //! Keyboard menu placement without native windows or persisted layout state.
+    //! Windowless menu selection fixtures and keyboard placement checks.
     //! The anchor is the menu's top-left corner, expressed in logical client units.
 
     use crate::windows::main_window::menu::*;
+
+    impl MainWindow {
+        /// Capture the source and action ID of a newly opened test menu.
+        #[track_caller]
+        pub fn capture_context_menu_item(&mut self, command: Command) -> PopupResult {
+            self.publish_context_menu(|_, _, _| true);
+            let menu = self.context_menu.as_ref().unwrap();
+            let id = presentation_tests::id(&menu.actions, command);
+            PopupResult::new(menu.source.clone(), PopupValue::Menu(id))
+        }
+
+        /// Dispatch against the current snapshot in windowless command fixtures.
+        pub fn apply_menu_command(&mut self, command: Command) -> Update<MainWindowCommand> {
+            self.apply_menu_selection(command, &self.menu_state())
+        }
+    }
 
     #[test]
     fn keyboard_menu_starts_at_client_center_after_resizing_or_scaling() {
