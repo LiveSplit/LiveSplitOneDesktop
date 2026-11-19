@@ -20,9 +20,7 @@ mod render;
 use crate::graphics::{
     Color, Paint,
     direct2d::{self, factories},
-    text::{
-        FontEdging, FontMetrics, FontStyle, LayoutLocale, Slant, TextAlign, TextDecoration, Weight,
-    },
+    text::{FontEdging, FontMetrics, FontStyle, LayoutLocale, Slant, TextAlign, TextDecoration},
 };
 use livesplit_core::rendering::{TEXT_FONT, TIMER_FONT};
 use std::{
@@ -36,8 +34,8 @@ use windows::{
             DWRITE_FONT_METRICS, DWRITE_FONT_SIMULATIONS_BOLD, DWRITE_FONT_SIMULATIONS_NONE,
             DWRITE_FONT_SIMULATIONS_OBLIQUE, DWRITE_FONT_STRETCH, DWRITE_FONT_STYLE,
             DWRITE_FONT_STYLE_ITALIC, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STYLE_OBLIQUE,
-            DWRITE_FONT_WEIGHT, IDWriteFontCollection1, IDWriteFontFace3, IDWriteFontFamily,
-            IDWriteLocalizedStrings, IDWriteTextRenderer,
+            DWRITE_FONT_WEIGHT, DWRITE_FONT_WEIGHT_BOLD, IDWriteFontCollection1, IDWriteFontFace3,
+            IDWriteFontFamily, IDWriteLocalizedStrings, IDWriteTextRenderer,
         },
     },
     core::HSTRING,
@@ -560,10 +558,10 @@ impl FamilyMatcher {
         // DirectWrite's simulated face when one was selected.
         unsafe {
             let simulations = font.GetSimulations();
-            let weight = if simulations.contains(DWRITE_FONT_SIMULATIONS_BOLD)
-                && requested.weight() >= Weight::SEMI_BOLD
-            {
-                weight
+            // DirectWrite exposes a single bold simulation. Several requested
+            // weights can select it, but only Bold names the resulting style.
+            let weight = if simulations.contains(DWRITE_FONT_SIMULATIONS_BOLD) {
+                DWRITE_FONT_WEIGHT_BOLD
             } else {
                 font.GetWeight()
             };

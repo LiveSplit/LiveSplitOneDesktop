@@ -13,6 +13,7 @@ use crate::graphics::{
         self, Affinity, FontEdging, FontMetrics, FontStyle, LayoutLocale, LineMetrics,
         PlaceholderAlignment, PlaceholderStyle, PositionWithAffinity, RectHeightStyle,
         RectWidthStyle, Slant, TextAlign, TextBaseline, TextBox, TextDecoration, TextDirection,
+        Weight,
     },
 };
 use livesplit_core::rendering::{TEXT_FONT, TIMER_FONT};
@@ -128,9 +129,11 @@ impl FamilyMatcher {
         let face = self.0.match_style(font_style(requested))?;
         let matched = face_style(face.font_style());
         // SkParagraph's OneLineShaper applies these simulations *after* the
-        // platform manager matches a face. It skews italic requests only.
+        // platform manager matches a face. Its embolden flag produces a
+        // single bold treatment for every weight that triggers it. It skews
+        // italic requests only.
         let weight = if requested.weight().needs_emboldening(matched.weight()) {
-            requested.weight()
+            Weight::BOLD
         } else {
             matched.weight()
         };

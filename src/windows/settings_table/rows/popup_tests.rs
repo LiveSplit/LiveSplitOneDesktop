@@ -261,6 +261,29 @@ fn saved_and_replacement_images_preview_live_brightness_opacity_and_blur() {
     );
 }
 
+#[track_caller]
+fn select_font_variant(
+    panel: &mut PopupPanel<Caption>,
+    fonts: &FontContext,
+    lang: Lang,
+    field: Label,
+    variant: Label,
+) -> Option<String> {
+    let name = tr(field, lang);
+    let update = activate(
+        panel,
+        fonts,
+        Role::ComboBox,
+        name,
+        Some(ActionData::Value(tr(variant, lang).into())),
+    );
+    assert_eq!(update.result, Some(PopupValue::Custom(EDITED)));
+    let (tree, _) = panel.tree_for_tests(fonts).unwrap().into_parts();
+    let node = find(&tree, Role::ComboBox, name).1;
+    assert!(!node.is_disabled());
+    node.description().map(str::to_owned)
+}
+
 #[test]
 fn font_chooser_hints_match_the_rendered_variants_and_keep_them_selectable() {
     let fonts = FontContext::new(FontMgr::new());
@@ -289,46 +312,48 @@ fn font_chooser_hints_match_the_rendered_variants_and_keep_them_selectable() {
     let mut preview = FontPreview::new(model.clone(), Appearance::Dark, lang);
     let bounds = Rect::from_xywh(0.0, 0.0, 350.0, 76.0);
     let regular = paint(&mut preview, &fonts, bounds);
+    let unavailable = Some(tr(Label::FontVariantUnavailable, lang));
+    let hint = select_font_variant(&mut panel, &fonts, lang, Label::Weight, Label::Bold);
+    let bold = paint(&mut preview, &fonts, bounds);
+    assert!(bold != regular);
+    assert!(hint.is_none());
+    for weight in [
+        Label::SemiBold,
+        Label::ExtraBold,
+        Label::Black,
+        Label::ExtraBlack,
+    ] {
+        let hint = select_font_variant(&mut panel, &fonts, lang, Label::Weight, weight);
+        assert!(
+            paint(&mut preview, &fonts, bounds) == bold,
+            "{} should use the same bold simulation",
+            tr(weight, lang)
+        );
+        assert_eq!(hint.as_deref(), unavailable, "{}", tr(weight, lang));
+    }
+    let hint = select_font_variant(&mut panel, &fonts, lang, Label::Weight, Label::Normal);
+    assert!(hint.is_none());
+
     for (field, variant) in [
         (Label::Style, Label::Italic),
         (Label::Style, Label::Oblique),
-        (Label::Weight, Label::Bold),
         (Label::Weight, Label::Light),
         (Label::Stretch, Label::Condensed),
     ] {
-        let name = tr(field, lang);
-        let update = activate(
-            &mut panel,
-            &fonts,
-            Role::ComboBox,
-            name,
-            Some(ActionData::Value(tr(variant, lang).into())),
-        );
-        assert_eq!(update.result, Some(PopupValue::Custom(EDITED)));
-        let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
-        let node = find(&tree, Role::ComboBox, name).1;
-        assert!(!node.is_disabled());
+        let hint = select_font_variant(&mut panel, &fonts, lang, field, variant);
         let visibly_changed = paint(&mut preview, &fonts, bounds) != regular;
         match variant {
-            Label::Bold | Label::Italic => assert!(visibly_changed, "expected a synthesized face"),
+            Label::Italic => assert!(visibly_changed, "expected a synthesized face"),
             Label::Light | Label::Condensed => assert!(!visibly_changed),
             _ => {} // Oblique synthesis depends on the paragraph backend.
         }
         assert_eq!(
-            node.description(),
+            hint.as_deref(),
             (!visibly_changed).then(|| tr(Label::FontVariantUnavailable, lang)),
             "chooser hint disagrees with rendered {}",
             tr(variant, lang)
         );
-        activate(
-            &mut panel,
-            &fonts,
-            Role::ComboBox,
-            name,
-            Some(ActionData::Value(tr(Label::Normal, lang).into())),
-        );
-        let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
-        assert!(find(&tree, Role::ComboBox, name).1.description().is_none());
+        assert!(select_font_variant(&mut panel, &fonts, lang, field, Label::Normal).is_none());
     }
     activate(
         &mut panel,

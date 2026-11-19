@@ -60,7 +60,8 @@ pub struct FamilyStyles {
 }
 
 impl FamilyStyles {
-    /// Includes a bold simulation when the backend applies it to this request.
+    /// A matching weight from the family or its backend. A synthetic Bold
+    /// satisfies Bold even if several other weight requests fall back to it.
     pub fn supports_weight(&mut self, weight: Weight) -> bool {
         self.advertised.iter().any(|f| f.weight() == weight)
             || self
