@@ -6,6 +6,7 @@
 
 use crate::graphics::{Canvas, Color, Color4f, Paint, Point, Rect, Shader, paint};
 
+pub(crate) mod color;
 pub(crate) mod slider;
 
 #[cfg(test)]
