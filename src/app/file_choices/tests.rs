@@ -170,6 +170,116 @@ fn a_chosen_save_path_resumes_the_waiting_workflow() {
 }
 
 #[test]
+fn layout_save_as_during_quit_offers_to_save_the_new_run_link() {
+    use crate::{
+        app::documents::tests::{modify_layout, write_linked_run},
+        document::RunFile,
+    };
+    use livesplit_core::run::LinkedLayout;
+
+    let fonts = FontContext::new(FontMgr::new());
+    let dir = tempfile::tempdir().unwrap();
+    let splits = dir.path().join("current.lss");
+    let layout = dir.path().join("chosen.ls1l");
+    let lang = Lang::English;
+
+    for answer in [Label::Yes, Label::No, Label::Cancel] {
+        write_linked_run(&splits, "Current", Some(LinkedLayout::Default));
+        let mut app = application(lang);
+        app.open_document(Kind::Splits, splits.clone());
+        modify_layout(&app);
+        let window = app.main_window.as_mut().unwrap();
+        let timer = window.shared_timer();
+        timer.write().unwrap().start().unwrap();
+        timer.write().unwrap().split().unwrap();
+
+        // The runner declined the new PB, saved the splits, then agreed to
+        // save the modified layout. Resume the real chooser with its new name.
+        assert!(window.save_splits(AttemptTimes::Discard).saved().is_some());
+        let state = window.main_window_dialog_state();
+        let WorkflowStep::CheckSplits(confirmed) =
+            MainWindowWorkflow::Exit.begin(Some(false), state)
+        else {
+            panic!("the runner already answered Update Times");
+        };
+        let WorkflowStep::Question(question_to_save) = confirmed.check_layout(state, false) else {
+            panic!("the modified layout requires confirmation");
+        };
+        let WorkflowStep::Save(save) = question_to_save.answer(WorkflowAnswer::Yes) else {
+            panic!("Yes must save the layout");
+        };
+        let (pending, completion) = defer_quit();
+        app.finish_file_choice(
+            MAIN_WINDOW_KEY,
+            FilePurpose::Main(
+                MainWindowFile::SaveLayout,
+                FileFollowUp::Workflow {
+                    save,
+                    completion: WorkflowCompletion::Quit(completion),
+                },
+            ),
+            FileChoice::Selected(layout.clone()),
+        );
+
+        assert_eq!(pending.decision(), None);
+        let key = question(&app);
+        assert_eq!(
+            app.dialogs.get_mut(&key).unwrap().definition(None).title,
+            resolve(Label::SaveSplitsQuestionTitle, lang)
+        );
+        respond(&mut app, &fonts, answer);
+        let disk = RunFile::read(splits.clone(), lang).unwrap().into_parts().0;
+        let new_link = LinkedLayout::Path(layout.to_str().unwrap().into());
+        let expected_link = if matches!(answer, Label::Yes) {
+            &new_link
+        } else {
+            &LinkedLayout::Default
+        };
+        assert_eq!(disk.linked_layout(), Some(expected_link));
+        assert!(
+            disk.segment(0)
+                .personal_best_split_time()
+                .real_time
+                .is_none()
+        );
+        if matches!(answer, Label::Cancel) {
+            assert_eq!(pending.decision(), Some(QuitDecision::Cancelled));
+            assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Ended);
+            assert_eq!(timer.read().unwrap().run().linked_layout(), Some(&new_link));
+            assert!(timer.read().unwrap().run().has_been_modified());
+        } else {
+            assert_eq!(pending.decision(), Some(QuitDecision::Allowed));
+        }
+    }
+}
+
+#[test]
+fn choosing_an_unchanged_layout_link_does_not_reopen_a_splits_decision() {
+    use crate::config::default_run;
+    use livesplit_core::run::LinkedLayout;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("layout.ls1l");
+    let lang = Lang::English;
+    for link in [
+        None,
+        Some(LinkedLayout::Path(path.to_str().unwrap().into())),
+    ] {
+        let mut app = application(lang);
+        let window = app.main_window.as_mut().unwrap();
+        let mut run = default_run(lang);
+        run.set_linked_layout(link.clone());
+        run.mark_as_modified();
+        let timer = window.shared_timer();
+        timer.write().unwrap().set_run(run).unwrap();
+        let step = FileStep::Finished(window.save_layout_to(path.clone()));
+        assert!(step.saved().is_some());
+        assert!(!step.relinked_run());
+        assert_eq!(timer.read().unwrap().run().linked_layout(), link.as_ref());
+    }
+}
+
+#[test]
 fn a_finish_during_save_before_quit_gets_its_own_update_times_question() {
     let dir = tempfile::tempdir().unwrap();
     let lang = Lang::English;

@@ -305,9 +305,9 @@ impl LiveSplitOne {
         }
     }
 
-    /// Both a direct save and a Save As chooser can finish with a file older
-    /// than the live attempt. Refresh the incoming document first (it may be
-    /// that very file), then reconsider the destructive action with fresh state.
+    /// Refresh the incoming document first, since it may be the file that was
+    /// just written. Concurrent splits can require a new timing decision. A
+    /// changed layout link requires only a new save decision for the run.
     pub fn finish_workflow_save(
         &mut self,
         save: WorkflowSave,
@@ -320,6 +320,10 @@ impl LiveSplitOne {
 
         if step.saved().is_some_and(|saved| saved.has_newer_splits()) {
             return Some(save.reconsider(self.main_window_dialog_state()));
+        }
+
+        if step.relinked_run() {
+            return Some(save.after_layout_relink());
         }
 
         save.complete(self.continue_main_window_file(step, FileFollowUp::Nothing))

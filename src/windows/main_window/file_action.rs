@@ -19,6 +19,8 @@ pub enum FileAction {
     Unchanged,
     Changed,
     Saved(Saved),
+    /// The layout reached disk and choosing its path also edited the run.
+    SavedAndRelinked(Saved),
 }
 
 impl FileAction {

@@ -46,10 +46,18 @@ pub enum FileStep {
 impl FileStep {
     pub fn saved(&self) -> Option<&document::Saved> {
         match self {
-            Self::Finished(Ok(FileAction::Saved(saved))) => Some(saved),
+            Self::Finished(Ok(FileAction::Saved(saved) | FileAction::SavedAndRelinked(saved))) => {
+                Some(saved)
+            }
             Self::Finished(Ok(FileAction::Unchanged | FileAction::Changed) | Err(_))
             | Self::Choose(..) => None,
         }
+    }
+
+    /// Save As can make a previously confirmed splits file dirty. Ordinary
+    /// layout saves, unlinked runs and unchanged links carry no such effect.
+    pub fn relinked_run(&self) -> bool {
+        matches!(self, Self::Finished(Ok(FileAction::SavedAndRelinked(_))))
     }
 
     pub fn choose(window: &MainWindow, file: MainWindowFile) -> Self {
@@ -227,18 +235,29 @@ impl MainWindow {
             |error| FileActionError::new(self.resolve(Label::SaveLayoutFailedTitle), error),
         )?;
 
-        if let LayoutSave::SaveAs = mode {
-            // The destination now exists. Hold the timer only while updating
-            // its run link, so neither file sync can delay an incoming split.
-            self.timer
-                .write()
-                .expect("timer lock should not be poisoned")
-                .layout_path_changed(path.to_str());
-        }
+        let action = match mode {
+            LayoutSave::Current => FileAction::Saved(saved),
+            LayoutSave::SaveAs => {
+                // The destination now exists. Compare the link across the core's
+                // update so the UI follows its decision even for unlinked runs.
+                // Copying a single path is confined to an explicit Save As.
+                let mut timer = self
+                    .timer
+                    .write()
+                    .expect("timer lock should not be poisoned");
+                let previous = timer.run().linked_layout().cloned();
+                timer.layout_path_changed(path.to_str());
+                if previous.as_ref() != timer.run().linked_layout() {
+                    FileAction::SavedAndRelinked(saved)
+                } else {
+                    FileAction::Saved(saved)
+                }
+            }
+        };
 
         self.config
             .update(|config| config.record_layout_save(path, self.shared_layout.window_size()));
         self.shared_layout.mark_as_saved();
-        Ok(FileAction::Saved(saved))
+        Ok(action)
     }
 }

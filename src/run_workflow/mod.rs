@@ -222,6 +222,13 @@ impl WorkflowSave {
         self.workflow.workflow.begin(None, state)
     }
 
+    /// A layout Save As changed the outgoing run after its save decision.
+    /// Recheck the splits before any run replacement, preserving the
+    /// runner's update-times choice for that same attempt.
+    pub fn after_layout_relink(self) -> WorkflowStep {
+        WorkflowStep::CheckSplits(self.workflow)
+    }
+
     /// None stops the workflow after a failed/cancelled requested save. A skipped
     /// save needs no result. Some also authorizes the established redraw request.
     pub fn complete(self, succeeded: bool) -> Option<WorkflowStep> {

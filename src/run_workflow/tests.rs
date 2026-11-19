@@ -74,6 +74,26 @@ fn only_run_changing_questions_conflict_with_another_reset() {
 }
 
 #[test]
+fn saving_a_new_layout_link_only_rechecks_splits_for_run_replacement() {
+    for workflow in [
+        MainWindowWorkflow::NewLayout,
+        MainWindowWorkflow::OpenLayout,
+    ] {
+        let save = save(
+            question(workflow.begin(None, dirty()), dirty()).answer(WorkflowAnswer::Yes),
+            SaveTarget::Layout,
+        );
+        let after_save = MainWindowDialogState {
+            layout_modified: false,
+            ..dirty()
+        };
+        assert!(
+            matches!(inspect(save.after_layout_relink(), after_save), WorkflowStep::Finish(action) if action == workflow)
+        );
+    }
+}
+
+#[test]
 fn exit_saves_both_files_before_reset_and_retains_the_update_times_choice() {
     for answer in [WorkflowAnswer::Yes, WorkflowAnswer::No] {
         let initial = dirty();
