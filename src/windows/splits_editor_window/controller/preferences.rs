@@ -35,16 +35,7 @@ impl SplitsEditorWindow {
             .segments
             .segment_rows
             .iter()
-            .flat_map(|row| {
-                [
-                    &row.name,
-                    &row.split_time,
-                    &row.segment_time,
-                    &row.best_segment_time,
-                ]
-                .into_iter()
-                .chain(&row.comparison_times)
-            })
+            .flat_map(|row| row.cells())
             .chain(&self.segments.group_names)
         {
             handle.with_field_mut(|field| {

@@ -377,6 +377,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SplitTime => "Czas splitu",
         Label::BestSegment => "Najlepszy segment",
         Label::SegmentName => "Nazwa segmentu",
+        Label::GroupName => "Nazwa grupy",
+        Label::NumberedRow => "Wiersz {number}",
         Label::Icon => "Ikona",
         Label::IconDisplayModeHidden => "Ukryta",
         Label::IconDisplayModeBothRows => "Oba wiersze",

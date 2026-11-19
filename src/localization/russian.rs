@@ -375,6 +375,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SplitTime => "Время сплита",
         Label::BestSegment => "Лучший сегмент",
         Label::SegmentName => "Название сегмента",
+        Label::GroupName => "Название группы",
+        Label::NumberedRow => "Строка {number}",
         Label::Icon => "Иконка",
         Label::IconDisplayModeHidden => "Скрыта",
         Label::IconDisplayModeBothRows => "Обе строки",

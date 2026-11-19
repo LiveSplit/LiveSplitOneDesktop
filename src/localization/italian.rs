@@ -393,6 +393,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SplitTime => "Tempo split",
         Label::BestSegment => "Miglior segmento",
         Label::SegmentName => "Nome segmento",
+        Label::GroupName => "Nome gruppo",
+        Label::NumberedRow => "Riga {number}",
         Label::Icon => "Icona",
         Label::HotkeyAlreadyInUseDescription => {
             "Quel tasto rapido è già assegnato a un’altra azione."

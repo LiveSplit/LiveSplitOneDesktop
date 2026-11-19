@@ -63,6 +63,20 @@ pub struct SegmentRowInputHandles {
     pub comparison_times: Vec<TextInputHandle<SegmentCellChrome>>,
 }
 
+impl SegmentRowInputHandles {
+    /// Editable cells in visual column order, including every authored comparison.
+    pub fn cells(&self) -> impl Iterator<Item = &TextInputHandle<SegmentCellChrome>> {
+        [
+            &self.name,
+            &self.split_time,
+            &self.segment_time,
+            &self.best_segment_time,
+        ]
+        .into_iter()
+        .chain(&self.comparison_times)
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum SegmentCellKind {
     GroupName,
@@ -182,6 +196,9 @@ impl SelectedSegmentHandle {
 
 #[derive(Clone)]
 pub struct SegmentCellChrome {
+    /// Set when the table mounts the field. Rows share the column's localized
+    /// heading or the comparison's authored name without painting it per cell.
+    pub column_heading: Option<Rc<str>>,
     pub style: TextInputStyle,
     pub placeholder: String,
     pub highlight_as_best_segment: bool,
@@ -197,6 +214,10 @@ pub struct SegmentCellChrome {
 }
 
 impl TextInputChrome for SegmentCellChrome {
+    fn accessibility_label(&self) -> &str {
+        self.column_heading.as_deref().unwrap_or_default()
+    }
+
     fn focus_on_accessible_edit(&self) -> bool {
         true
     }
@@ -338,6 +359,7 @@ fn segment_cell_input_handle(
     // differs only in its initial best-time flag; later synchronization owns it.
     TextInputHandle::new(
         SegmentCellChrome {
+            column_heading: None,
             placeholder: String::new(),
             style: segment_cell_input_style(kind.content(), appearance.get()),
             highlight_as_best_segment,

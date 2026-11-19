@@ -493,6 +493,8 @@ pub enum Label {
     SplitTime,
     BestSegment,
     SegmentName,
+    GroupName,
+    NumberedRow,
     Icon,
     IconDisplayModeHidden,
     IconDisplayModeBothRows,

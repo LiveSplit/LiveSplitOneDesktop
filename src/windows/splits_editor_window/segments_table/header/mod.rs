@@ -13,7 +13,8 @@ use crate::{
         comparisons::{ComparisonsCommand, build_comparison_header_menu_entries},
         layout::FixedSize,
         segments_table::{
-            SEGMENT_TABLE_COMPARISON_CELL_WIDTH, SegmentsTableData, segments_table_columns_rect,
+            SEGMENT_TABLE_COMPARISON_CELL_WIDTH, SegmentsTableData, comparison_accessibility_label,
+            segments_table_columns_rect,
         },
     },
 };
@@ -415,7 +416,10 @@ impl ComparisonHeaderCellWidget {
         popups: &livesplit_gui::PopupCommandProducer,
     ) -> Self {
         Self {
-            target: MenuTarget::new(comparison.clone(), appearance.button_style()),
+            target: MenuTarget::new(
+                comparison_accessibility_label(&comparison, language.get()),
+                appearance.button_style(),
+            ),
             popups: popups.clone(),
             comparison: comparison.clone(),
             content: Box::new(segments_table_header_text(

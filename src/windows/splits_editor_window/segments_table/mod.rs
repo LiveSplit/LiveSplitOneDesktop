@@ -9,7 +9,7 @@
 //! serve existing live header, viewport and row paint without owning preferences.
 
 use crate::{
-    localization::LanguageHandle,
+    localization::{Label, LanguageHandle, resolve},
     windows::{
         EditorControls,
         splits_editor_window::{
@@ -24,6 +24,7 @@ use crate::{
     },
 };
 use livesplit_core::{
+    Lang,
     run::editor::{RowState as RunEditorRow, State as RunEditorState},
     settings::ImageCache,
 };
@@ -55,6 +56,16 @@ mod appearance_tests;
 struct SegmentsTableData {
     comparison_names: Vec<String>,
     rows: Vec<SegmentsTableRowData>,
+}
+
+// Imported comparisons can have an empty or whitespace-only name. Keep its
+// exact identity for editing, but give the column an audible name in the tree.
+fn comparison_accessibility_label(name: &str, lang: Lang) -> &str {
+    if name.trim().is_empty() {
+        resolve(Label::ComparisonTime, lang)
+    } else {
+        name
+    }
 }
 
 #[derive(Clone)]

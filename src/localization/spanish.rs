@@ -393,6 +393,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SplitTime => "Tiempo del split",
         Label::BestSegment => "Mejor segmento",
         Label::SegmentName => "Nombre del segmento",
+        Label::GroupName => "Nombre del grupo",
+        Label::NumberedRow => "Fila {number}",
         Label::Icon => "Icono",
         Label::IconDisplayModeHidden => "Oculto",
         Label::IconDisplayModeBothRows => "Ambas filas",

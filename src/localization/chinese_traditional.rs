@@ -349,6 +349,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SplitTime => "累計時間",
         Label::BestSegment => "最佳分段",
         Label::SegmentName => "分段名稱",
+        Label::GroupName => "群組名稱",
+        Label::NumberedRow => "第 {number} 列",
         Label::Icon => "圖示",
         Label::IconDisplayModeHidden => "隱藏",
         Label::IconDisplayModeBothRows => "兩列",

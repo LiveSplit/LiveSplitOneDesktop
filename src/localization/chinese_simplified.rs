@@ -343,6 +343,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SplitTime => "累计时间",
         Label::BestSegment => "最佳分段",
         Label::SegmentName => "分段名称",
+        Label::GroupName => "群组名称",
+        Label::NumberedRow => "第 {number} 行",
         Label::Icon => "图标",
         Label::IconDisplayModeHidden => "隐藏",
         Label::IconDisplayModeBothRows => "两行",

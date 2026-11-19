@@ -389,6 +389,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SplitTime => "Splittijd",
         Label::BestSegment => "Beste segment",
         Label::SegmentName => "Segmentnaam",
+        Label::GroupName => "Groepsnaam",
+        Label::NumberedRow => "Rij {number}",
         Label::Icon => "Pictogram",
         Label::HotkeyAlreadyInUseDescription => {
             "Die sneltoets is al aan een andere actie toegewezen."

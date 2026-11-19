@@ -64,7 +64,7 @@ fn row(reader: AppearanceHandle) -> (SegmentsTableRowWidget, TextInputHandle<Seg
             has_explicit_icon: true,
             icon: None,
         },
-        false,
+        1,
         selected,
         TableRowInputs::Segment(inputs),
         SegmentRowControls {
@@ -111,7 +111,7 @@ fn row_background_priority_gradients_and_dividers_follow_the_live_owner() {
                     (true, true, true),
                 ] {
                     row.hovered = hovered;
-                    row.even = even;
+                    row.row_index = usize::from(!even);
                     row.row.starts_new_section = section;
 
                     // The four backgrounds define priority independently

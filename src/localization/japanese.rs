@@ -379,6 +379,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SplitTime => "スプリットタイム",
         Label::BestSegment => "区間ベスト",
         Label::SegmentName => "区間名",
+        Label::GroupName => "グループ名",
+        Label::NumberedRow => "{number} 行目",
         Label::Icon => "アイコン",
         Label::IconDisplayModeHidden => "非表示",
         Label::IconDisplayModeBothRows => "両方の行",

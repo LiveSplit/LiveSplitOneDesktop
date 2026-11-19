@@ -6,7 +6,7 @@
 //! section dividers sample that reader at draw time without rebuilding cells.
 
 use crate::{
-    localization::LanguageHandle,
+    localization::{Label, LanguageHandle, resolve},
     windows::{
         EditorControls,
         splits_editor_window::{
@@ -24,7 +24,8 @@ use crate::{
 use livesplit_core::run::editor::SelectionState;
 use livesplit_gui::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
-    accesskit::{ActionRequest, NodeId},
+    accessibility::rect_to_accesskit,
+    accesskit::{ActionRequest, Node, NodeId, Role},
     command_modifier_active, context_menu_mouse_requested,
     drawing::draw_vertical_gradient_rect,
     graphics::{Canvas, Paint, Point, Rect},
@@ -39,7 +40,8 @@ use livesplit_gui::{
 pub struct SegmentsTableRowWidget {
     row: SegmentsTableRowData,
     language: LanguageHandle,
-    even: bool,
+    row_index: usize,
+    name: TextInputHandle<SegmentCellChrome>,
     selected_segment: SelectedSegmentHandle,
     content: Row<SplitsEditorAction>,
     rect: Rect,
@@ -53,7 +55,7 @@ pub struct SegmentsTableRowWidget {
 impl SegmentsTableRowWidget {
     pub fn new(
         row: SegmentsTableRowData,
-        even: bool,
+        row_index: usize,
         selected_segment: SelectedSegmentHandle,
         inputs: TableRowInputs,
         segment_icon_menu: SegmentRowControls,
@@ -79,6 +81,10 @@ impl SegmentsTableRowWidget {
 
         let mut cell_handles = vec![icon];
 
+        let name = match &inputs {
+            TableRowInputs::Segment(inputs) => inputs.name.clone(),
+            TableRowInputs::Group(name) => name.clone(),
+        };
         match inputs {
             TableRowInputs::Segment(row_inputs) => {
                 let name_cell =
@@ -118,7 +124,8 @@ impl SegmentsTableRowWidget {
             Self {
                 row,
                 language,
-                even,
+                row_index,
+                name,
                 selected_segment,
                 content,
                 rect: Rect::new_empty(),
@@ -276,7 +283,32 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
         path: &mut Vec<usize>,
         nodes: &mut Vec<NodeId>,
     ) {
-        self.content.append_accessibility(builder, path, nodes);
+        // Keep the same action paths and tab stops. The group gives the
+        // individual fields row context even when several values are empty.
+        let mut children = Vec::new();
+        self.content
+            .append_accessibility(builder, path, &mut children);
+        if children.is_empty() {
+            return;
+        }
+
+        let mut row = Node::new(Role::Group);
+        row.set_bounds(rect_to_accesskit(self.rect));
+        row.set_label(
+            resolve(Label::NumberedRow, self.language.get())
+                .replace("{number}", &(self.row_index + 1).to_string()),
+        );
+        self.name.with_field_mut(|field| {
+            let name = if field.input.text().is_empty() {
+                &field.data.placeholder
+            } else {
+                field.input.text()
+            };
+            if !name.is_empty() {
+                row.set_description(name);
+            }
+        });
+        nodes.push(builder.push_node(path, row, children));
     }
 
     fn handle_accessibility_action(
@@ -363,7 +395,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
             background.set_anti_alias(true);
             background.set_color(appearance.hover_row_color());
             canvas.draw_rect(self.rect, &background);
-        } else if self.even {
+        } else if self.row_index.is_multiple_of(2) {
             let mut background = Paint::default();
             background.set_anti_alias(true);
             background.set_color(appearance.light_row_color());

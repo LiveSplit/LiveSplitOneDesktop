@@ -27,6 +27,96 @@ use livesplit_gui::{
 };
 
 #[test]
+fn every_segment_field_exposes_its_column_inside_its_own_row() {
+    let mut language = LiveLanguage::new(Lang::English);
+    let mut editor = window_with_language(&language);
+    let original = "  Route {number} 日本語  ";
+    let renamed = "  Δ {column}  ";
+    editor.editor.add_comparison(original).unwrap();
+    editor.editor.add_comparison("  ").unwrap();
+    editor.editor.select_only(1);
+    editor.editor.select_range(2);
+    editor
+        .editor
+        .create_segment_group_from_selection(None::<String>)
+        .unwrap();
+    editor.rebuild_root();
+    let fonts = FontContext::new(FontMgr::new());
+    let mut comparison = original;
+    for &lang in SUPPORTED_LANGUAGES {
+        if matches!(lang, Lang::German) {
+            editor.editor.rename_comparison(original, renamed).unwrap();
+            comparison = renamed;
+            editor.rebuild_root();
+        }
+        language.set(lang);
+        editor.theme_changed();
+        let (tree, _) = editor
+            .accessibility_tree("fixture", &fonts, 1200.0, 700.0)
+            .unwrap()
+            .into_parts();
+        let expected = [
+            resolve(Label::SegmentName, lang),
+            resolve(Label::SplitTime, lang),
+            resolve(Label::SegmentTime, lang),
+            resolve(Label::BestSegment, lang),
+            comparison,
+            resolve(Label::ComparisonTime, lang),
+        ];
+        let template = resolve(Label::NumberedRow, lang);
+        assert_eq!(template.matches("{number}").count(), 1);
+        let row_label = |number: usize| template.replace("{number}", &number.to_string());
+        for (number, name) in [
+            (1, "Start"),
+            (3, "Subsplit A"),
+            (4, "Subsplit B"),
+            (5, "Finish"),
+        ] {
+            let (id, field) = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == Role::TextInput && node.value() == Some(name))
+                .unwrap();
+            assert_eq!(field.label(), Some(expected[0]));
+            let row = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == Role::Group && node.children().contains(id))
+                .unwrap();
+            assert_eq!(row.1.label(), Some(row_label(number).as_str()));
+            assert_eq!(row.1.description(), Some(name));
+            let fields: Vec<_> = row
+                .1
+                .children()
+                .iter()
+                .filter_map(|id| {
+                    let field = &tree.nodes.iter().find(|(child, _)| child == id).unwrap().1;
+                    (field.role() == Role::TextInput).then(|| field.label().unwrap())
+                })
+                .collect();
+            assert_eq!(fields, expected);
+        }
+
+        let group_label = row_label(2);
+        let (_, group) = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| {
+                node.role() == Role::Group && node.label() == Some(group_label.as_str())
+            })
+            .unwrap();
+        let (_, name) = tree
+            .nodes
+            .iter()
+            .find(|(id, node)| group.children().contains(id) && node.role() == Role::TextInput)
+            .unwrap();
+        assert_eq!(name.label(), Some(resolve(Label::GroupName, lang)));
+        assert_eq!(group.description(), name.placeholder());
+        assert_eq!(group.description(), Some("Subsplit B"));
+    }
+}
+
+#[test]
 fn live_editor_language_preserves_footer_focus_commands_and_instance_independence() {
     let fonts = FontContext::new(FontMgr::new());
     let mut language = LiveLanguage::new(Lang::English);

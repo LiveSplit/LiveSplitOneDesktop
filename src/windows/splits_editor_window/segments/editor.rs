@@ -112,16 +112,7 @@ impl SegmentsEdit<'_> {
         }
 
         for row in &self.state.segment_rows {
-            for handle in [
-                &row.name,
-                &row.split_time,
-                &row.segment_time,
-                &row.best_segment_time,
-            ] {
-                collect(handle);
-            }
-
-            for handle in &row.comparison_times {
+            for handle in row.cells() {
                 collect(handle);
             }
         }
@@ -306,12 +297,7 @@ impl SegmentsEdit<'_> {
         let lang = self.language.get();
 
         for row in &self.state.segment_rows {
-            changed |= sync_segment_cell_invalid_state(&row.name, lang);
-            changed |= sync_segment_cell_invalid_state(&row.split_time, lang);
-            changed |= sync_segment_cell_invalid_state(&row.segment_time, lang);
-            changed |= sync_segment_cell_invalid_state(&row.best_segment_time, lang);
-
-            for handle in &row.comparison_times {
+            for handle in row.cells() {
                 changed |= sync_segment_cell_invalid_state(handle, lang);
             }
         }

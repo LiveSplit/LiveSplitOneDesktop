@@ -457,6 +457,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SplitTime => "Split Time",
         Label::BestSegment => "Best Segment",
         Label::SegmentName => "Segment Name",
+        Label::GroupName => "Group Name",
+        Label::NumberedRow => "Row {number}",
         Label::Icon => "Icon",
         Label::IconDisplayModeHidden => "Hidden",
         Label::IconDisplayModeBothRows => "Both Rows",

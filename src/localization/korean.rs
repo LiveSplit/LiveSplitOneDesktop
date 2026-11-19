@@ -367,6 +367,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SplitTime => "스플릿 시간",
         Label::BestSegment => "최고 세그먼트",
         Label::SegmentName => "세그먼트 이름",
+        Label::GroupName => "그룹 이름",
+        Label::NumberedRow => "{number}행",
         Label::Icon => "아이콘",
         Label::IconDisplayModeHidden => "숨김",
         Label::IconDisplayModeBothRows => "두 행 모두",

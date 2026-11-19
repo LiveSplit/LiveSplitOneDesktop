@@ -6,13 +6,13 @@
 //! UI-thread handles; construction never mutates the run or opens native windows.
 
 use crate::{
-    localization::LanguageHandle,
+    localization::{Label, LanguageHandle, resolve},
     windows::splits_editor_window::{
         action::SplitsEditorAction,
         segments::{EditorRowTarget, HoveredSegmentRowHandle, SelectedSegmentHandle},
         segments_table::{
             SEGMENT_TABLE_ROW_HEIGHT, SegmentRowControls, SegmentsTableData, SegmentsTableInputs,
-            TableRowInputs, row::SegmentsTableRowWidget,
+            TableRowInputs, comparison_accessibility_label, row::SegmentsTableRowWidget,
         },
     },
 };
@@ -20,6 +20,7 @@ use livesplit_gui::{
     theme::AppearanceHandle,
     widgets::{EditableTableBody, EditableTableRow, SlotHandle, TableBodyInteraction, Widget},
 };
+use std::rc::Rc;
 
 struct SegmentTableInteraction {
     language: LanguageHandle,
@@ -58,19 +59,46 @@ pub fn build(
         selected_segment: selected_segment.clone(),
     };
 
+    // Each heading is shared down its column. Remounting the table refreshes
+    // names after a language change or a comparison rename or reorder without
+    // replacing the retained text editors or touching their drafts.
+    let lang = language.get();
+    let columns: Vec<Rc<str>> = [
+        Label::SegmentName,
+        Label::SplitTime,
+        Label::SegmentTime,
+        Label::BestSegment,
+    ]
+    .into_iter()
+    .map(|label| resolve(label, lang))
+    .chain(
+        data.comparison_names
+            .iter()
+            .map(|name| comparison_accessibility_label(name, lang)),
+    )
+    .map(Rc::from)
+    .collect();
+    let group_name: Rc<str> = resolve(Label::GroupName, lang).into();
     let rows = data.rows.iter().enumerate().map(|(row_index, row)| {
+        let cells = match row.target {
+            EditorRowTarget::Segment(index) => {
+                let row = &inputs.segments[index];
+                for (cell, label) in row.cells().zip(&columns) {
+                    cell.with_field_mut(|field| field.data.column_heading = Some(label.clone()));
+                }
+                TableRowInputs::Segment(row.clone())
+            }
+            EditorRowTarget::Group(index) => {
+                let name = &inputs.groups[index];
+                name.with_field_mut(|field| field.data.column_heading = Some(group_name.clone()));
+                TableRowInputs::Group(name.clone())
+            }
+        };
         let (row_widget, cells) = SegmentsTableRowWidget::new(
             row.clone(),
-            row_index % 2 == 0,
+            row_index,
             selected_segment.clone(),
-            match row.target {
-                EditorRowTarget::Segment(index) => {
-                    TableRowInputs::Segment(inputs.segments[index].clone())
-                }
-                EditorRowTarget::Group(index) => {
-                    TableRowInputs::Group(inputs.groups[index].clone())
-                }
-            },
+            cells,
             segment_icon_menu.clone(),
             language.clone(),
             appearance.clone(),

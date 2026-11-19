@@ -389,6 +389,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SplitTime => "Temps du split",
         Label::BestSegment => "Meilleur segment",
         Label::SegmentName => "Nom du segment",
+        Label::GroupName => "Nom du groupe",
+        Label::NumberedRow => "Ligne {number}",
         Label::Icon => "Icône",
         Label::HotkeyAlreadyInUseDescription => {
             "Ce raccourci est déjà attribué à une autre action."
