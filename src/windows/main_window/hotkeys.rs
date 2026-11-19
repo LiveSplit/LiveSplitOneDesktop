@@ -218,7 +218,8 @@ impl MainWindow {
 mod tests {
     use crate::{
         auto_splitter_catalog::PreparationGate,
-        config::{Config, SharedConfig, default_run},
+        config::{Config, SharedConfig},
+        document::default_run,
         localization::{AutomaticLanguage, LiveLanguage},
         shared_layout::SharedLayout,
         timer_command_sink::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},

@@ -89,17 +89,17 @@ impl FileStep {
 
 impl MainWindow {
     pub fn new_splits(&mut self) {
-        let mut timer = self
-            .timer
+        let lang = self
+            .config
+            .read(|config| Self::configured_language(config, &self.automatic_language));
+        let run = document::default_run(lang);
+        self.timer
             .write()
-            .expect("timer lock should not be poisoned");
-        self.config.update(|config| {
-            config.new_splits(
-                &mut timer,
-                Self::configured_language(config, &self.automatic_language),
-            )
-        });
-        drop(timer);
+            .expect("timer lock should not be poisoned")
+            .set_run(run)
+            .expect("the default run has a single segment");
+
+        self.config.update(Config::clear_current_splits);
         self.load_run_auto_splitter_state();
         self.config.read(Config::persist);
     }

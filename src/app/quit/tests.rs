@@ -250,8 +250,7 @@ fn quit_rechecks_a_pause_after_saving_but_allows_live_clock_updates() {
 fn quit_offers_to_save_new_auto_splitter_data_without_accepting_a_declined_pb() {
     use crate::{
         app::documents::tests::{application, modify_layout, write_layout},
-        config::default_run,
-        document::{Kind, RunFile},
+        document::{Kind, RunFile, default_run},
     };
     use livesplit_core::{StoredAutoSplitterSettings, event::CommandSink, run::saver::livesplit};
     use std::fs;

@@ -12,7 +12,7 @@ use crate::{
         file_choices::{FileChoiceInProgress, FileFollowUp, FilePurpose},
         test_support::{dirty_splits, question, respond},
     },
-    document::{AttemptTimes, Kind, SplitsSnapshot},
+    document::{AttemptTimes, Kind, SplitsSnapshot, default_run},
     localization::{Label, SUPPORTED_LANGUAGES, resolve},
     run_workflow::{SaveTarget, SplitsSave, WorkflowAnswer, WorkflowSave, WorkflowStep},
     timer_command_sink::ResetRequestCompletion,
@@ -276,7 +276,6 @@ fn layout_save_as_during_quit_offers_to_save_the_new_run_link() {
 
 #[test]
 fn choosing_an_unchanged_layout_link_does_not_reopen_a_splits_decision() {
-    use crate::config::default_run;
     use livesplit_core::run::LinkedLayout;
 
     let dir = tempfile::tempdir().unwrap();

@@ -1,7 +1,7 @@
 //! File-boundary validation and continuation ownership without UI or preferences.
 //! Fixtures use temporary documents; malformed files are never rewritten.
 
-use crate::{config::default_run, document::*, localization::SUPPORTED_LANGUAGES};
+use crate::{document::*, localization::SUPPORTED_LANGUAGES};
 use livesplit_core::{Segment, TimeSpan, run::saver::livesplit};
 use std::thread;
 

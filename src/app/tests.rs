@@ -5,7 +5,8 @@
 use crate::{
     app::{AppBootstrap, AppUiState, LiveSplitOne},
     auto_splitter_catalog::PreparationGate,
-    config::{Config, SharedConfig, default_run},
+    config::{Config, SharedConfig},
+    document::default_run,
     localization::{AutomaticLanguage, Label, SUPPORTED_LANGUAGES, resolve},
     shared_layout::SharedLayout,
     timer_command_sink::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},

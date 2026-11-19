@@ -4,6 +4,7 @@
 //! event before optional saving, and comparison/timing preferences keep their order.
 
 use crate::{
+    document,
     run_workflow::{ConfirmedWorkflow, SplitsSave, WorkflowReset, WorkflowStep},
     windows::{
         MainWindowAction, MainWindowDialogState,
@@ -201,18 +202,13 @@ impl MainWindow {
     }
 
     pub fn replace_run(&mut self, run: Run) -> Result<(), String> {
+        let lang = self
+            .config
+            .read(|config| Self::configured_language(config, &self.automatic_language));
         let mut timer = self
             .timer
             .write()
             .expect("timer lock should not be poisoned");
-        self.config
-            .update(|config| {
-                config.replace_run(
-                    &mut timer,
-                    run,
-                    Self::configured_language(config, &self.automatic_language),
-                )
-            })
-            .map_err(|error| error.to_string())
+        document::replace_run(&mut timer, run, lang).map_err(|error| error.to_string())
     }
 }

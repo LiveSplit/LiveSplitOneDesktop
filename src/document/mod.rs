@@ -1,13 +1,13 @@
 //! Reads, validates and writes application documents independently of windows
 //! and preferences. Pending opens retain their parsed content and file identity.
-//! Callers own confirmation and activation, and publish documents after success.
+//! Callers confirm replacements and publish file paths after activation succeeds.
 
 use crate::{
     file_replacement::{self, Contents, Replacement, Source},
     localization::{Label, resolve},
 };
 use livesplit_core::{
-    Lang, Layout, Run, SharedTimer, Timer, TimerPhase,
+    Lang, Layout, Run, Segment, SharedTimer, Timer, TimerPhase,
     layout::{self, LayoutSettings},
     run::{
         LinkedLayout,
@@ -448,6 +448,24 @@ pub fn read_layout(path: &Path) -> Result<(Layout, bool)> {
     parse_layout(&fs::read(path)?)
 }
 
+/// Construct a single-segment run that the timer can start, using the caller's
+/// resolved language for the initial segment name.
+pub fn default_run(lang: Lang) -> Run {
+    let mut run = Run::new();
+    run.push_segment(Segment::new(resolve(Label::Time, lang)));
+    run
+}
+
+/// Install an edited or opened run. An empty replacement leaves the timer
+/// untouched. File history belongs to the caller that opened or saved a file.
+pub fn replace_run(timer: &mut Timer, run: Run, lang: Lang) -> io::Result<()> {
+    timer.set_run(run).map_err(|_| empty_run_error(lang))
+}
+
+fn empty_run_error(lang: Lang) -> io::Error {
+    io::Error::other(resolve(Label::EmptySplitsError, lang))
+}
+
 /// Load the configured splits without preparing a document replacement. Startup
 /// resolves its linked layout separately and can fall back to the configured
 /// layout. Direct saving is allowed only for the native splits format.
@@ -460,7 +478,7 @@ pub fn read_run(path: &Path, lang: Lang) -> Result<(Run, bool)> {
 fn parse_run(bytes: &[u8], path: &Path, lang: Lang) -> Result<(Run, bool)> {
     let parsed = composite::parse(bytes, Some(path))?;
     if parsed.run.is_empty() {
-        return Err(io::Error::other(resolve(Label::EmptySplitsError, lang)).into());
+        return Err(empty_run_error(lang).into());
     }
     Ok((parsed.run, parsed.kind == TimerKind::LiveSplit))
 }

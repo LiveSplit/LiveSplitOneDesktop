@@ -18,7 +18,7 @@ use crate::{
 };
 use directories::ProjectDirs;
 use livesplit_core::{
-    HotkeyConfig, HotkeySystem, Lang, Layout, Run, Segment, Timer, TimingMethod, event, hotkey,
+    HotkeyConfig, HotkeySystem, Lang, Layout, Run, Timer, TimingMethod, event, hotkey,
     run::LinkedLayout,
 };
 use livesplit_gui::{diagnostics, dpi::LogicalSize};
@@ -280,7 +280,7 @@ impl Config {
             }
             None => {
                 self.splits.can_save = false;
-                default_run(lang)
+                document::default_run(lang)
             }
         }
     }
@@ -407,30 +407,11 @@ impl Config {
         })
     }
 
-    /// Install a localized default and clear the current file in memory. The
-    /// caller persists document changes after releasing the timer lock.
-    pub fn new_splits(&mut self, timer: &mut Timer, lang: Lang) {
-        timer
-            .set_run(default_run(lang))
-            .expect("default run should be valid for timing");
+    /// New Splits has no source or direct-save destination. Previously opened
+    /// documents keep their history entries and remembered timer preferences.
+    pub fn clear_current_splits(&mut self) {
         self.splits.can_save = false;
         self.splits.current = None;
-    }
-
-    /// Replace the run, reporting an empty-run error in the supplied language.
-    ///
-    /// The replacement is an unsaved edit, so the history keeps the current
-    /// file under the names saved in it until a save writes the new ones.
-    /// Filing it under the edited names would list the file under a game or
-    /// category it does not have if the edit is never saved.
-    pub fn replace_run(&mut self, timer: &mut Timer, run: Run, lang: Lang) -> ConfigResult<()> {
-        timer.set_run(run).map_err(|_| {
-            io::Error::other(localization::resolve(
-                localization::Label::EmptySplitsError,
-                lang,
-            ))
-        })?;
-        Ok(())
     }
 
     /// Select the default layout in memory. Its eventual window size belongs
@@ -455,12 +436,7 @@ impl Config {
         lang: Lang,
     ) -> ConfigResult<Option<Layout>> {
         let (run, path, native, linked_layout) = file.into_parts();
-        timer.set_run(run).map_err(|_| {
-            io::Error::other(localization::resolve(
-                localization::Label::EmptySplitsError,
-                lang,
-            ))
-        })?;
+        document::replace_run(timer, run, lang)?;
 
         self.splits.can_save = native;
         self.splits.current = Some(path);
@@ -785,15 +761,6 @@ fn config_path() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("config.yml"))
 }
 
-pub fn default_run(lang: Lang) -> Run {
-    let mut run = Run::new();
-    run.push_segment(Segment::new(localization::resolve(
-        localization::Label::Time,
-        lang,
-    )));
-    run
-}
-
 #[cfg(test)]
 mod tests {
     //! Language inputs and file recovery through instance-owned configurations.
@@ -804,6 +771,7 @@ mod tests {
 
     use crate::{
         config::*,
+        document::default_run,
         localization::{Label, SUPPORTED_LANGUAGES, get_locale_opt, locale, resolve},
         shared_layout::SharedLayout,
     };
@@ -1428,46 +1396,6 @@ hotkeys:
     }
 
     #[test]
-    fn unsaved_edits_keep_a_file_under_the_names_saved_in_it() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("known.lss");
-        let saved = write_named_run(&path, "fixture.game", "fixture.category");
-        // Writes are blocked, so nothing reaches the maintainer's configuration.
-        let mut config = Config::session_defaults_for_test();
-        let mut timer = Timer::new(saved).unwrap();
-        config
-            .open_splits(&mut timer, path.clone(), Lang::English)
-            .unwrap();
-        let filed = vec![(
-            "fixture.game".to_owned(),
-            "fixture.category".to_owned(),
-            path.clone(),
-        )];
-        assert_eq!(known(&config), filed);
-
-        // The splits editor applies a renamed run: the file still has the old
-        // names, so it stays listed under them.
-        let mut edited = timer.run().clone();
-        edited.set_game_name("fixture.renamed-game");
-        edited.set_category_name("fixture.renamed-category");
-        config
-            .replace_run(&mut timer, edited, Lang::English)
-            .unwrap();
-        assert_eq!(known(&config), filed);
-
-        // Saving writes the new names, which the history then follows.
-        save_named_run(&mut config, &timer.into_shared(), path.clone());
-        assert_eq!(
-            known(&config),
-            [(
-                "fixture.renamed-game".to_owned(),
-                "fixture.renamed-category".to_owned(),
-                path,
-            )]
-        );
-    }
-
-    #[test]
     fn saving_as_files_the_destination_only_under_the_names_written() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("known.lss");
@@ -1488,9 +1416,7 @@ hotkeys:
         let mut edited = timer.run().clone();
         edited.set_game_name("fixture.renamed-game");
         edited.set_category_name("fixture.renamed-category");
-        config
-            .replace_run(&mut timer, edited, Lang::English)
-            .unwrap();
+        document::replace_run(&mut timer, edited, Lang::English).unwrap();
         let timer = timer.into_shared();
         save_named_run(&mut config, &timer, path.clone());
 
@@ -1844,21 +1770,5 @@ hotkeys:
         }
 
         Ok(())
-    }
-
-    #[test]
-    fn rejected_empty_run_uses_explicit_language_and_preserves_timer() {
-        for &lang in SUPPORTED_LANGUAGES {
-            let mut config = config_with_other_language(lang);
-            let mut timer = Timer::new(default_run(lang))
-                .expect("the default fixture contains a valid single-segment run");
-            let error = config
-                .replace_run(&mut timer, Run::new(), lang)
-                .expect_err("an empty run cannot replace a valid timer run");
-
-            assert_eq!(error.to_string(), resolve(Label::EmptySplitsError, lang));
-            assert_eq!(timer.run().len(), 1);
-            assert_eq!(timer.run().segment(0).name(), resolve(Label::Time, lang));
-        }
     }
 }

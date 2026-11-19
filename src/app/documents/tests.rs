@@ -9,14 +9,15 @@ use crate::{
         LiveSplitOne,
         test_support::{self, dirty_splits, question, respond},
     },
-    config::{Config, default_run},
-    document::{Kind, Prepared},
+    config::Config,
+    document::{Kind, Prepared, default_run},
     localization::{Label, SUPPORTED_LANGUAGES, resolve},
+    run_workflow::SplitsSave,
     window_commands::{AuxiliaryWindow, MainWindowCommand, MessageDialogKind},
     windows::{MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY},
 };
 use livesplit_core::{
-    Lang, Layout, LayoutEditor, TimerPhase,
+    Lang, Layout, LayoutEditor, Run, TimerPhase,
     run::{LinkedLayout, saver::livesplit},
 };
 use livesplit_gui::{Application, FontContext, graphics::text::FontMgr};
@@ -67,6 +68,49 @@ pub fn game(app: &LiveSplitOne) -> String {
         .current_run()
         .game_name()
         .to_owned()
+}
+
+#[test]
+fn rejecting_an_empty_editor_run_preserves_the_timer_and_reports_its_language() {
+    for &lang in SUPPORTED_LANGUAGES {
+        let mut app = application(lang);
+        let window = app.main_window.as_mut().unwrap();
+        let previous = window.current_run();
+        let error = window.replace_run(Run::new()).unwrap_err();
+        assert_eq!(error, resolve(Label::EmptySplitsError, lang));
+        assert_eq!(window.current_run(), previous);
+    }
+}
+
+#[test]
+fn applying_an_editor_run_keeps_the_saved_names_until_save() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("known.lss");
+    write_run(&path, "fixture.saved");
+    let mut app = application(Lang::English);
+    app.open_document(Kind::Splits, path.clone());
+
+    let writes = Rc::new(Cell::new(0));
+    app.config.update(|config| {
+        let writes = writes.clone();
+        config.set_test_writer(move |_| writes.set(writes.get() + 1));
+    });
+    let filed_as = |game, category| {
+        app.config
+            .read(|config| config.known_splits().eq([(game, category, path.as_path())]))
+    };
+    let window = app.main_window.as_mut().unwrap();
+    let mut edited = window.current_run();
+    edited.set_game_name("fixture.edited");
+    edited.set_category_name("fixture.category");
+    window.replace_run(edited).unwrap();
+
+    // The Open menu describes the file on disk throughout the edit.
+    assert_eq!(writes.get(), 0);
+    assert!(filed_as("fixture.saved", ""));
+    assert!(window.save_splits(SplitsSave::Current).saved().is_some());
+    assert_eq!(writes.get(), 1);
+    assert!(filed_as("fixture.edited", "fixture.category"));
 }
 
 #[test]
