@@ -39,6 +39,7 @@ struct RendererImage(Rc<DecodedImage>);
 
 #[derive(Clone)]
 struct RendererFont {
+    shader_vertical_bounds: [f32; 2],
     text_style: TextStyle,
     font_collection: FontCollection,
 }

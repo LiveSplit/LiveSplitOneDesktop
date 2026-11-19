@@ -180,7 +180,10 @@ impl ParagraphBuilder {
 /// the surrounding text's font, as SkParagraph positions placeholders.
 fn placeholder_baseline(style: &PlaceholderStyle, run: &Run) -> f32 {
     let size = run.style.font_size;
-    let (ascent, descent) = (run.font.ascent * size, run.font.descent * size);
+    let (ascent, descent) = (
+        -run.font.metrics.ascent * size,
+        run.font.metrics.descent * size,
+    );
     match style.alignment {
         PlaceholderAlignment::Baseline => style.baseline_offset,
         PlaceholderAlignment::AboveBaseline => style.height,
@@ -810,7 +813,9 @@ impl Paragraph {
     /// overlapping `range`, or of the default style when none does, as for
     /// an empty line.
     fn line_font_extent(&self, range: Range<u32>) -> (f32, f32) {
-        let extent = |font: &ResolvedFont, size: f32| (font.ascent * size, font.descent * size);
+        let extent = |font: &ResolvedFont, size: f32| {
+            (-font.metrics.ascent * size, font.metrics.descent * size)
+        };
         // The builder appends runs in text order without overlaps, so their
         // ends ascend too and a binary search finds the first one reaching
         // into the range. Boxes of text no glyph run shapes (a line of

@@ -152,6 +152,9 @@ impl ResourceAllocator for Allocator {
         let font_collection = self.fonts.collection();
 
         RendererFont {
+            // All labels of this font share the gradient coordinates, even
+            // as the timer digits change. Resolve the face once per font.
+            shader_vertical_bounds: font_collection.font_vertical_bounds(&text_style),
             text_style,
             font_collection,
         }

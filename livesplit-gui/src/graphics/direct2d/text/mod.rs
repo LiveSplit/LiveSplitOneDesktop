@@ -394,13 +394,22 @@ struct ResolvedFont {
     weight: DWRITE_FONT_WEIGHT,
     stretch: DWRITE_FONT_STRETCH,
     style: DWRITE_FONT_STYLE,
-    /// Unscaled ascent and descent (both positive) per unit of font size,
-    /// for line heights and tight boxes.
-    ascent: f32,
-    descent: f32,
+    /// Baseline-relative metrics per unit of font size, shared by paragraph
+    /// layout and paints anchored to the resolved face.
+    metrics: FontMetrics,
 }
 
 impl FontCollection {
+    /// The top and bottom of the primary face's glyph box relative to the
+    /// baseline, at the requested size. Both are zero if no face resolves.
+    pub fn font_vertical_bounds(&self, style: &TextStyle) -> [f32; 2] {
+        let metrics = self.resolve(style).metrics;
+        [
+            metrics.top * style.font_size,
+            metrics.bottom * style.font_size,
+        ]
+    }
+
     /// The font `style` selects: its typeface, else the first of its
     /// families that a bundled face or the system provides, else the system
     /// default family.
@@ -457,8 +466,7 @@ impl FontCollection {
             weight,
             stretch,
             style,
-            ascent: metrics.map_or(0.0, |metrics| -metrics.ascent),
-            descent: metrics.map_or(0.0, |metrics| metrics.descent),
+            metrics: metrics.unwrap_or_default(),
         }
     }
 
@@ -510,8 +518,7 @@ fn resolved_typeface(typeface: &Typeface, requested: FontStyle) -> ResolvedFont 
         weight,
         stretch: data.stretch,
         style,
-        ascent: -metrics.ascent,
-        descent: metrics.descent,
+        metrics,
     }
 }
 
@@ -528,8 +535,7 @@ fn unresolved(
         weight,
         stretch,
         style,
-        ascent: 0.0,
-        descent: 0.0,
+        metrics: FontMetrics::default(),
     }
 }
 

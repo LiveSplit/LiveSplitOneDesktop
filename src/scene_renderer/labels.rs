@@ -42,15 +42,13 @@ pub fn label_bounds(label: &RendererLabelData) -> ([f32; 2], [f32; 2]) {
     )
 }
 
-fn label_shader_bounds(width: f32, text_style: &TextStyle) -> Rect {
-    let metrics = text_style.font_metrics();
-
+fn label_shader_bounds(width: f32, [top, bottom]: [f32; 2]) -> Rect {
     // livesplit-core's text renderers build label gradients from the font's
     // top / bottom metrics and the label advance width, not from the tight
     // glyph bounds of the specific string. That keeps the timer gradient
     // visually consistent between the large main time and the smaller
     // fractional part.
-    Rect::new(0.0, metrics.top, width, metrics.bottom)
+    Rect::new(0.0, top, width, bottom)
 }
 
 fn painted_label_baseline(paragraph: &mut Paragraph) -> f32 {
@@ -133,7 +131,7 @@ pub fn build_label(text: &str, font: &RendererFont, max_width: Option<f32>) -> R
         (width_without_max_width, full_baseline)
     };
 
-    let bounds = label_shader_bounds(width, &font.text_style);
+    let bounds = label_shader_bounds(width, font.shader_vertical_bounds);
 
     RendererLabel(Rc::new(RendererLabelData {
         foreground: PaintedParagraph::default(),

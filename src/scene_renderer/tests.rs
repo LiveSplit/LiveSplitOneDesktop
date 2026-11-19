@@ -280,6 +280,9 @@ fn first_glyph_rows(label: RendererLabel, scale: f32, crop_right: usize) -> (usi
     (top, occupied_rows.next_back().unwrap_or(top))
 }
 
+const LABEL_SURFACE_SIZE: (i32, i32) = (192, 64);
+const LABEL_ROW_BYTES: usize = LABEL_SURFACE_SIZE.0 as usize * 4;
+
 /// Each draw gets a fresh destination so a retained paragraph must work across
 /// surfaces, just as it must after a resize or a presentation device change.
 #[track_caller]
@@ -289,16 +292,52 @@ fn label_pixels(
     shadow: Option<[f32; 4]>,
     transform: &Transform,
 ) -> Vec<u8> {
-    const SIZE: (i32, i32) = (192, 64);
-    let stride = SIZE.0 as usize * 4;
-    let mut surface = surfaces::raster_n32_premul(SIZE).unwrap();
+    let mut surface = surfaces::raster_n32_premul(LABEL_SURFACE_SIZE).unwrap();
     surface.canvas().clear(Color4f::new(0.0, 0.0, 0.0, 0.0));
     draw_label(surface.canvas(), label, fill, shadow, transform);
 
-    let mut pixels = vec![0; stride * SIZE.1 as usize];
-    let info = ImageInfo::new(SIZE, ColorType::RGBA8888, AlphaType::Premul);
-    assert!(surface.read_pixels(&info, &mut pixels, stride, (0, 0)));
+    let mut pixels = vec![0; LABEL_ROW_BYTES * LABEL_SURFACE_SIZE.1 as usize];
+    let info = ImageInfo::new(LABEL_SURFACE_SIZE, ColorType::RGBA8888, AlphaType::Premul);
+    assert!(surface.read_pixels(&info, &mut pixels, LABEL_ROW_BYTES, (0, 0)));
     pixels
+}
+
+#[test]
+fn timer_gradient_changes_color_down_the_digits() {
+    let mut allocator = Allocator::new(&FontContext::new(FontMgr::new()));
+    let font = allocator.create_font(None, FontKind::Timer);
+    let label = build_label("88", &font, None);
+    let fill = FillShader::VerticalGradient([1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0]);
+    let transform = Transform {
+        x: 4.0,
+        y: 49.0,
+        scale_x: 45.0,
+        scale_y: 45.0,
+    };
+
+    for shadow in [None, Some([0.0, 0.0, 0.0, 0.5])] {
+        let pixels = label_pixels(&label.0, &fill, shadow, &transform);
+        // Sample fully covered foreground pixels. Antialiasing and shadow
+        // coverage can vary at the outline even for a completely solid fill.
+        let mut rows = pixels
+            .as_chunks::<LABEL_ROW_BYTES>()
+            .0
+            .iter()
+            .filter_map(|row| {
+                row.as_chunks::<4>()
+                    .0
+                    .iter()
+                    .find(|p| p[3] == 255 && u16::from(p[0]) + u16::from(p[2]) >= 250)
+            });
+        let top = rows.next().expect("timer digits must cover an upper row");
+        let bottom = rows
+            .next_back()
+            .expect("timer digits must cover a lower row");
+        assert!(
+            top[0].saturating_sub(bottom[0]) > 32 && bottom[2].saturating_sub(top[2]) > 32,
+            "expected a red-to-blue gradient, got {top:?} above {bottom:?} with shadow {shadow:?}"
+        );
+    }
 }
 
 #[test]

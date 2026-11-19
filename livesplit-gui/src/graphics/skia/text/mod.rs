@@ -93,6 +93,27 @@ pub struct FontCollection {
     locale: Rc<str>,
 }
 
+impl FontCollection {
+    /// The top and bottom of the primary face's glyph box relative to the
+    /// baseline, at the requested size. Both are zero if no face resolves.
+    pub fn font_vertical_bounds(&self, style: &TextStyle) -> [f32; 2] {
+        // A family list is resolved by SkParagraph's collection, including
+        // its asset aliases. TextStyle alone only knows an explicit typeface.
+        let face = style.0.typeface().or_else(|| {
+            let families = style.0.font_families();
+            self.native
+                .clone()
+                .find_typefaces(&families.iter().collect::<Vec<_>>(), style.0.font_style())
+                .into_iter()
+                .next()
+        });
+        face.map_or([0.0; 2], |face| {
+            let (_, metrics) = sk::Font::new(face, style.0.font_size()).metrics();
+            [metrics.top, metrics.bottom]
+        })
+    }
+}
+
 /// Font manager and cached paragraph resources for one UI resource domain.
 ///
 /// Clones share resources without discovering or decoding fonts again; constructing
