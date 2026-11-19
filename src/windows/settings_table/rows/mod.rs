@@ -7,7 +7,11 @@
 
 mod basic;
 mod colors;
+mod editor_popup;
 mod font;
+
+#[cfg(test)]
+mod popup_tests;
 
 use crate::{
     localization::{color_picker_labels, text_input_action_labels},
@@ -115,9 +119,14 @@ pub fn build_setting_row<Message: Clone + 'static>(
             lang,
             appearance.live,
         ),
-        Value::Font(current) => {
-            build_font_row(row, current.as_ref(), apply_message, lang, context.fonts)
-        }
+        Value::Font(current) => build_font_row(
+            row,
+            current.as_ref(),
+            apply_message,
+            lang,
+            context.fonts,
+            appearance.live,
+        ),
         Value::Gradient(current) => build_gradient_row(row, *current, lang),
         Value::ListGradient(current) => build_list_gradient_row(row, *current, lang),
         Value::DeltaGradient(current) => build_delta_gradient_row(row, *current, lang),
@@ -311,8 +320,8 @@ pub fn value_text_style(appearance: Appearance) -> TextBlockStyle {
     }
 }
 
-fn font_option_row<Message: 'static>(
-    row: SettingRow<'_>,
+fn option_row<Message: 'static>(
+    appearance: Appearance,
     label: &str,
     control: impl Widget<Message> + 'static,
 ) -> Row<Message> {
@@ -320,7 +329,7 @@ fn font_option_row<Message: 'static>(
         .spacing(8.0)
         .vertical_align(VerticalAlign::Center)
         .push(
-            Flexible::new(TextBlock::new(label, value_text_style(row.appearance)))
+            Flexible::new(TextBlock::new(label, value_text_style(appearance)))
                 .shrink(0.0)
                 .min_width(56.0),
         )

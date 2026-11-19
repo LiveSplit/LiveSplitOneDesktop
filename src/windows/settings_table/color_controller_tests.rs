@@ -209,24 +209,18 @@ fn variant_visibility_labels_geometry_and_tab_order_follow_retained_controls() {
                         Value::LayoutBackground(SettingsLayoutBackground::Image(_))
                     );
 
-                    // The existing image chooser is mouse-only and publishes no
-                    // accessible/focusable node. Its separate widget issue is
-                    // recorded; retain the dropdown plus three editable fields
-                    // here without adding keyboard behavior in a structural edit.
-                    let expected_count =
-                        1 + family.color_counts[selected] + if image { 3 } else { 0 };
+                    let expected_count = 1 + family.color_counts[selected] + usize::from(image);
                     assert_eq!(interactive.len(), expected_count);
                     assert_eq!(interactive[0].1.role(), Role::ComboBox);
 
                     if image {
-                        for label in [Label::Brightness, Label::Opacity, Label::Blur] {
-                            assert!(
-                                initial_tree
-                                    .nodes
-                                    .iter()
-                                    .any(|(_, node)| node.label() == Some(tr(label, lang)))
-                            );
-                        }
+                        let button = &interactive[1].1;
+                        assert_eq!(button.role(), Role::Button);
+                        assert_eq!(
+                            button.has_popup(),
+                            Some(livesplit_gui::accesskit::HasPopup::Dialog)
+                        );
+                        assert!(button.supports_action(livesplit_gui::accesskit::Action::Click));
                     }
 
                     for (index, label) in family

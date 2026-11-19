@@ -5,28 +5,36 @@
 //! Variant tables preserve each family's ordering, labels and visible controls;
 //! hidden controls remain mounted so editing one variant does not erase another.
 
-use crate::windows::settings_table::{
-    AppearanceHandle, ColorPickerHandle, Column, DropdownSelectionVisibility, Flexible, ImageId,
-    ImageSelectButtonWidget, Label, Lang, Row, SettingBinding, SettingsColor,
-    SettingsDeltaGradient, SettingsGradient, SettingsLayoutBackground, SettingsListGradient,
-    SettingsPanelMessages, Toggle, ToggleHandle, ToggleVisibility, VerticalAlign,
-    background::{
-        DeltaGradientSettingKind, GradientSettingKind, LayoutBackgroundSettingKind,
-        ListGradientSettingKind, color_value_from_settings_color,
+use crate::{
+    localization::text_input_action_labels,
+    windows::{
+        EditorControls,
+        settings_table::{
+            Appearance, AppearanceHandle, ColorPickerHandle, Column, Flexible, ImageId,
+            ImageSelectButtonHandle, Label, Lang, Row, SettingBinding, SettingTextChrome,
+            SettingsColor, SettingsDeltaGradient, SettingsGradient, SettingsLayoutBackground,
+            SettingsListGradient, SettingsPanelMessages, TextInputHandle, Toggle, ToggleHandle,
+            ToggleVisibility, VerticalAlign,
+            background::{
+                DeltaGradientSettingKind, GradientSettingKind, LayoutBackgroundSettingKind,
+                ListGradientSettingKind, color_value_from_settings_color, parse_percentage_text,
+            },
+            gradient::{GradientBinding, GradientControls},
+            layout_background::LayoutBackgroundBinding,
+            rows::{
+                SettingRow, SettingRowWidgets, dropdown_only_variant, dropdown_trailing_variant,
+                editor_popup::{self, Caption, EditorButton},
+                option_row, setting_value_cell,
+            },
+            tr,
+        },
     },
-    gradient::{GradientBinding, GradientControls},
-    layout_background::LayoutBackgroundBinding,
-    rows::{
-        SettingRow, SettingRowWidgets, dropdown_only_variant, dropdown_trailing_variant,
-        font_option_row, setting_value_cell,
-    },
-    tr,
 };
+use livesplit_gui::{PopupPanel, widgets::Button};
 
 // Logical-pixel gaps preserve the established color-pair and image detail rows.
 const COLOR_PAIR_GAP: f32 = 10.0;
 const IMAGE_OPTION_GAP: f32 = 6.0;
-const IMAGE_SECTION_GAP: f32 = 8.0;
 
 struct GradientRowVariants {
     dropdown_only: &'static [usize],
@@ -188,40 +196,27 @@ pub fn build_layout_background_row<Message: Clone + 'static>(
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let control = LayoutBackgroundBinding::new(value, lang, row.appearance);
 
-    let top_row = gradient_variant_rows(row, lang, &control.colors, &BACKGROUND_VARIANTS).push(
-        dropdown_trailing_variant(
-            row,
-            lang,
-            control.colors.kind.clone(),
-            IMAGE_VARIANT,
-            ImageSelectButtonWidget::new(control.image.clone(), lang, appearance.clone(), messages),
-        ),
+    let image = control.image.clone();
+    let fields = [
+        control.brightness.clone(),
+        control.opacity.clone(),
+        control.blur.clone(),
+    ];
+    let controls = row.controls.clone();
+    let chosen = image.clone();
+    let edit = EditorButton::new(
+        row.label,
+        appearance,
+        &row.controls.popups,
+        move |appearance| image_form(&image, &fields, appearance, lang, &controls),
+        move |action| match action {
+            editor_popup::EDITED => Some(messages.apply.clone()),
+            editor_popup::BROWSE => Some((messages.choose_image)(chosen.clone())),
+            _ => None,
+        },
     );
-
-    let image_controls = Column::new()
-        .spacing(IMAGE_OPTION_GAP)
-        .push(font_option_row(
-            row,
-            tr(Label::Brightness, lang),
-            row.text_input(control.brightness.clone()),
-        ))
-        .push(font_option_row(
-            row,
-            tr(Label::Opacity, lang),
-            row.text_input(control.opacity.clone()),
-        ))
-        .push(font_option_row(
-            row,
-            tr(Label::Blur, lang),
-            row.text_input(control.blur.clone()),
-        ));
-
-    let widgets = Column::new().spacing(IMAGE_SECTION_GAP).push(top_row).push(
-        DropdownSelectionVisibility::new(
-            image_controls,
-            control.colors.kind.clone(),
-            IMAGE_VARIANT,
-        ),
+    let widgets = gradient_variant_rows(row, lang, &control.colors, &BACKGROUND_VARIANTS).push(
+        dropdown_trailing_variant(row, lang, control.colors.kind.clone(), IMAGE_VARIANT, edit),
     );
 
     (
@@ -231,6 +226,51 @@ pub fn build_layout_background_row<Message: Clone + 'static>(
             control,
         }),
     )
+}
+
+/// Browsing uses the existing owner/row file workflow. Keeping the text
+/// handles with the row also preserves all three drafts across file selection.
+pub fn image_form(
+    image: &ImageSelectButtonHandle,
+    fields: &[TextInputHandle<SettingTextChrome>; 3],
+    appearance: Appearance,
+    lang: Lang,
+    controls: &EditorControls,
+) -> PopupPanel<Caption> {
+    let caption = if image.image_id().is_empty() {
+        Label::ChooseImage
+    } else {
+        Label::ChangeImage
+    };
+    let mut content = Column::new().spacing(IMAGE_OPTION_GAP).push(
+        Button::with_style(Caption(tr(caption, lang)), appearance.dialog_button_style())
+            .wrap_label(),
+    );
+    for (label, field) in [Label::Brightness, Label::Opacity, Label::Blur]
+        .into_iter()
+        .zip(fields)
+    {
+        content = content.push(option_row(
+            appearance,
+            tr(label, lang),
+            controls
+                .input(field.clone())
+                .with_action_tooltips(text_input_action_labels(lang), appearance.tooltip_style()),
+        ));
+    }
+    let fields = fields.clone();
+    // Compare parsed values in place. Hover, caret movement and a different
+    // spelling of the same percentage do not need another layout preview.
+    let percentages = move || {
+        fields
+            .each_ref()
+            .map(|field| field.with_field_mut(|field| parse_percentage_text(field.input.text())))
+    };
+    let mut previous = percentages();
+    editor_popup::form(content, appearance, move || {
+        let next = percentages();
+        std::mem::replace(&mut previous, next) != next
+    })
 }
 
 pub fn build_color_row<Message: Clone + 'static>(

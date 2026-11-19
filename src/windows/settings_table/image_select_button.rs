@@ -1,21 +1,16 @@
-//! Image-selection button state, selected-image transport and widget presentation.
+//! Image-selection state shared by the background editor and its file chooser.
 //!
-//! A click asks the embedding window for a chooser for this row's handle. The
-//! window names the row by its setting index, since its handles can be
-//! replaced while the chooser is open; the application selects the chosen
-//! image in that row as the window shows it then, and has the window apply
-//! its settings. Shared handles and button callbacks stay on
-//! the UI thread with caller-supplied fonts and resolved language. Embedding
-//! windows rebuild row configuration on language changes; this widget never
-//! chooses a language or observes global preferences. Its caller's appearance
-//! reader supplies live button styles at the existing measure/draw boundary.
+//! The application owns the native chooser. Its result names the row by
+//! setting index because a theme change can replace the controls while the
+//! chooser is open. Both the row and its popup borrow the same UI-thread
+//! image model; file selection is the only operation that supplies new bytes.
 
 use crate::{
     file_dialog,
     localization::{Label, resolve},
     windows::settings_table::*,
 };
-use livesplit_gui::{file_chooser::FileChooser, widgets::ButtonStyle};
+use livesplit_gui::file_chooser::FileChooser;
 use std::{cell::RefCell, rc::Rc};
 
 /// A row's image, shared between its button and the window that applies it.
@@ -77,151 +72,9 @@ struct ImageSelectButtonState {
     selected_image: Option<SettingsImage>,
 }
 
-pub struct ImageSelectButtonWidget<Message> {
-    messages: SettingsPanelMessages<Message>,
-    handle: ImageSelectButtonHandle,
-    rect: Rect,
-    cursor_position: Point,
-    lang: Lang,
-    appearance: AppearanceHandle,
-}
-
-impl<Message: Clone> ImageSelectButtonWidget<Message> {
-    pub fn new(
-        handle: ImageSelectButtonHandle,
-        lang: Lang,
-        appearance: AppearanceHandle,
-        messages: SettingsPanelMessages<Message>,
-    ) -> Self {
-        Self {
-            messages,
-            handle,
-            rect: Rect::new_empty(),
-            cursor_position: Point::new(-1.0, -1.0),
-            lang,
-            appearance,
-        }
-    }
-
-    /// Ask for a chooser whose image this row shows. Nothing changes until
-    /// one was chosen, so there is nothing to redraw yet.
-    fn request_image(&self) -> Update<Message> {
-        Update::with_message((self.messages.choose_image)(self.handle.clone()))
-    }
-
-    fn style(&self) -> ButtonStyle {
-        let mut style = self.appearance.get().dialog_button_style();
-        style.min_width = 150.0;
-        style.min_height = 22.0;
-        style.font_size = 16.0;
-        style.padding_y = 0.0;
-        style
-    }
-
-    fn label(&self) -> &'static str {
-        if self.handle.image_id().is_empty() {
-            resolve(Label::ChooseImage, self.lang)
-        } else {
-            resolve(Label::ChangeImage, self.lang)
-        }
-    }
-
-    fn contains_cursor(&self) -> bool {
-        rect_contains(self.rect, self.cursor_position)
-    }
-}
-
-impl<Message: Clone> Widget<Message> for ImageSelectButtonWidget<Message> {
-    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
-        match event {
-            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
-                // Pointer coordinates are needed for clicks, but only entering
-                // or leaving the hover state changes the pixels. Repainting on
-                // every move redraws the whole scroll panel at mouse poll rate.
-                let was_hovered = self.contains_cursor();
-                self.cursor_position = position;
-                Update::redraw_if(was_hovered != self.contains_cursor())
-            }
-            Event::CursorLeft => {
-                let was_hovered = self.contains_cursor();
-                self.cursor_position = Point::new(-1.0, -1.0);
-                Update::redraw_if(was_hovered)
-            }
-
-            Event::MouseInput {
-                state: ElementState::Pressed,
-                button: MouseButton::Left,
-                position,
-                ..
-            } => {
-                if let Some(position) = position {
-                    self.cursor_position = position;
-                }
-
-                if !self.contains_cursor() {
-                    return Update::none();
-                }
-
-                self.request_image()
-            }
-            _ => Update::none(),
-        }
-    }
-
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
-        let measure = measure_button(fonts, &self.style(), self.label());
-        Ok(Measure {
-            width: measure.width.min(available_width.max(measure.width)),
-            height: measure.height,
-        })
-    }
-
-    fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> GuiResult<()> {
-        self.rect = rect;
-        Ok(())
-    }
-
-    fn draw(
-        &mut self,
-        canvas: &Canvas,
-        fonts: &FontContext,
-        _caret_visible: bool,
-    ) -> GuiResult<()> {
-        draw_button(
-            canvas,
-            fonts,
-            &self.style(),
-            ButtonProps {
-                label: self.label(),
-                rect: self.rect,
-                state: ButtonVisualState {
-                    hovered: self.contains_cursor(),
-                    pressed: false,
-                },
-                enabled: true,
-                focused: false,
-            },
-        );
-
-        Ok(())
-    }
-
-    fn cursor_icon(&self) -> CursorIcon {
-        if self.contains_cursor() {
-            CursorIcon::Pointer
-        } else {
-            CursorIcon::Default
-        }
-    }
-}
-
 /// The chooser for a settings row's image.
 pub fn background_image_chooser(lang: Lang) -> FileChooser {
     file_dialog::image_chooser(resolve(Label::ChooseBackgroundImageTitle, lang), lang)
-}
-
-fn rect_contains(rect: Rect, point: Point) -> bool {
-    point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom
 }
 
 #[cfg(test)]
@@ -229,48 +82,20 @@ mod tests {
     //! Explicit row-language and selected-image transport checks. No chooser,
     //! image decoding, desktop resources or global preference changes are used.
 
-    use crate::{
-        localization::SUPPORTED_LANGUAGES, windows::settings_table::image_select_button::*,
-    };
-    use livesplit_gui::theme::LiveAppearance;
+    use crate::windows::settings_table::image_select_button::*;
 
     #[test]
-    fn clicks_ask_for_a_chooser_for_their_row_and_labels_follow_the_selection() {
-        for &lang in SUPPORTED_LANGUAGES {
-            let handle = ImageSelectButtonHandle::new(ImageId::default());
-            let other = ImageSelectButtonHandle::new(ImageId::default());
-
-            let widget = ImageSelectButtonWidget::new(
-                handle.clone(),
-                lang,
-                LiveAppearance::new(Appearance::Dark).reader(),
-                SettingsPanelMessages::new(None, Some),
-            );
-
-            assert_eq!(widget.label(), resolve(Label::ChooseImage, lang));
-            let requested = widget.request_image();
-            assert!(!requested.needs_redraw);
-            assert!(
-                requested
-                    .message
-                    .flatten()
-                    .is_some_and(|row| row == handle && row != other)
-            );
-            // Asking changes nothing until the application selects the answer.
-            assert!(handle.selected_image().is_none());
-
-            // The model identifies encoded bytes without decoding them. This
-            // fixture only exercises selection transport, never image drawing.
-            let bytes = b"fixture.image".to_vec();
-            let image = SettingsImage::new(bytes.clone().into(), SettingsImage::LARGE);
-            assert!(handle.select_image_bytes(bytes));
-            assert_eq!(widget.label(), resolve(Label::ChangeImage, lang));
-            assert_eq!(handle.image_id(), *image.id());
-            assert_eq!(
-                handle.selected_image().as_ref().map(|image| *image.id()),
-                Some(*image.id())
-            );
-        }
+    fn selecting_encoded_bytes_preserves_their_image_identity() {
+        let handle = ImageSelectButtonHandle::new(ImageId::default());
+        let bytes = b"fixture.image".to_vec();
+        let image = SettingsImage::new(bytes.clone().into(), SettingsImage::LARGE);
+        assert!(handle.selected_image().is_none());
+        assert!(handle.select_image_bytes(bytes));
+        assert_eq!(handle.image_id(), *image.id());
+        assert_eq!(
+            handle.selected_image().as_ref().map(|image| *image.id()),
+            Some(*image.id())
+        );
     }
 
     #[test]

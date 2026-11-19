@@ -12,7 +12,7 @@ use livesplit_gui::{
     widgets::{ButtonStyle, Icon, IconFit, IconStyle},
 };
 
-// A logical viewport large enough for both table rows, including image options.
+// A logical viewport large enough for both table rows, including the compact image editor trigger.
 pub const WIDTH: i32 = 480;
 pub const HEIGHT: i32 = 300;
 // Packed RGBA readback excludes native N32 byte order and row padding.
@@ -50,11 +50,11 @@ pub fn paint(widget: &mut impl Widget<()>, fonts: &FontContext, rect: Rect) -> V
     })
 }
 
-fn reference_style(appearance: Appearance, image: bool) -> ButtonStyle {
+fn reference_style(appearance: Appearance) -> ButtonStyle {
     // Expected compact-control metrics in logical pixels. The
     // pure palette supplies all other fields, independently of any live reader.
     let mut style = appearance.dialog_button_style();
-    style.min_width = if image { 150.0 } else { 132.0 };
+    style.min_width = 132.0;
     style.min_height = 22.0;
     style.font_size = 16.0;
     style.padding_y = 0.0;
@@ -117,7 +117,7 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
 
         for recording in [false, true] {
             handle.set_recording(recording);
-            let mut style = reference_style(appearance, false);
+            let mut style = reference_style(appearance);
 
             if recording {
                 style.colors.text = Color::RED;
@@ -218,83 +218,7 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
 
     assert_eq!(
         paint(&mut button, &fonts, BUTTON_RECT),
-        reference_button(&fonts, &reference_style(Appearance::Light, false), "")
-    );
-}
-
-#[test]
-fn image_buttons_follow_owner_appearance_without_changing_language_or_image_state() {
-    let fonts = FontContext::new(FontMgr::new());
-    let handle = ImageSelectButtonHandle::new(ImageId::default());
-    let mut owner = LiveAppearance::new(Appearance::Dark);
-    let mut other = LiveAppearance::new(Appearance::Dark);
-
-    let mut button = ImageSelectButtonWidget::new(
-        handle.clone(),
-        Lang::German,
-        owner.reader(),
-        SettingsPanelMessages::new((), |_| ()),
-    );
-
-    let mut independent = ImageSelectButtonWidget::new(
-        handle.clone(),
-        Lang::German,
-        other.reader(),
-        SettingsPanelMessages::new((), |_| ()),
-    );
-
-    let label = resolve(Label::ChooseImage, Lang::German);
-    let independent_pixels = paint(&mut independent, &fonts, BUTTON_RECT);
-    let mut previous = None;
-
-    for appearance in [
-        Appearance::Dark,
-        Appearance::Light,
-        Appearance::Dark,
-        Appearance::Light,
-    ] {
-        owner.set(appearance);
-        let style = reference_style(appearance, true);
-        let expected = measure_button(&fonts, &style, label);
-        let actual =
-            <ImageSelectButtonWidget<()> as Widget<()>>::measure(&mut button, &fonts, WIDTH as f32)
-                .expect("image-button measurement uses only supplied fonts");
-
-        assert_eq!(
-            (actual.width, actual.height),
-            (expected.width, expected.height)
-        );
-
-        let pixels = paint(&mut button, &fonts, BUTTON_RECT);
-        assert_eq!(pixels, reference_button(&fonts, &style, label));
-
-        if let Some(previous) = previous.replace(pixels.clone()) {
-            assert_ne!(pixels, previous);
-        }
-
-        assert_eq!(
-            paint(&mut independent, &fonts, BUTTON_RECT),
-            independent_pixels
-        );
-
-        let mut fresh = ImageSelectButtonWidget::new(
-            handle.clone(),
-            Lang::German,
-            owner.reader(),
-            SettingsPanelMessages::new((), |_| ()),
-        );
-
-        assert_eq!(paint(&mut fresh, &fonts, BUTTON_RECT), pixels);
-        assert!(handle.image_id().is_empty());
-        assert!(handle.selected_image().is_none());
-    }
-
-    drop(owner);
-    other.set(Appearance::Light);
-
-    assert_eq!(
-        paint(&mut button, &fonts, BUTTON_RECT),
-        reference_button(&fonts, &reference_style(Appearance::Light, true), label)
+        reference_button(&fonts, &reference_style(Appearance::Light), "")
     );
 }
 

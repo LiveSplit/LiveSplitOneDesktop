@@ -43,7 +43,6 @@ use crate::{
 };
 use dropdown_selection_visibility::DropdownSelectionVisibility;
 use hotkey_button::{HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget};
-use image_select_button::ImageSelectButtonWidget;
 pub use image_select_button::{ImageSelectButtonHandle, background_image_chooser};
 use livesplit_core::{
     Lang, TimingMethod,

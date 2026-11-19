@@ -194,7 +194,9 @@ fn all_row_kinds_capture_owner_styles_and_rebuild_without_changing_values_or_geo
     for (index, field) in fields().into_iter().enumerate() {
         let live = matches!(
             field.value,
-            Value::Hotkey(_) | Value::LayoutBackground(SettingsLayoutBackground::Image(_))
+            Value::Hotkey(_)
+                | Value::Font(Some(_))
+                | Value::LayoutBackground(SettingsLayoutBackground::Image(_))
         );
 
         let description = SettingsDescription::with_fields(vec![field]);

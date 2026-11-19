@@ -6,7 +6,7 @@
 //! publication happens before percentage parsing.
 
 use crate::windows::settings_table::{
-    Appearance, ImageCache, ImageId, ImageSelectButtonHandle, Lang, SettingTextChrome,
+    Appearance, ImageCache, ImageId, ImageSelectButtonHandle, Label, Lang, SettingTextChrome,
     SettingsLayoutBackground, TextInputHandle, TextSettingKind, Value,
     background::{
         LayoutBackgroundControlValues, LayoutBackgroundPercentageField,
@@ -15,6 +15,7 @@ use crate::windows::settings_table::{
     },
     gradient::GradientControls,
     text::setting_text_input_handle,
+    tr,
 };
 
 pub struct LayoutBackgroundBinding {
@@ -31,13 +32,15 @@ impl LayoutBackgroundBinding {
         lang: Lang,
         appearance: Appearance,
     ) -> Self {
-        let percentage = |field| {
-            setting_text_input_handle(
+        let percentage = |field, label| {
+            let input = setting_text_input_handle(
                 layout_background_percentage(value, field),
                 "",
                 TextSettingKind::UInt,
                 appearance,
-            )
+            );
+            input.with_field_mut(|field| field.data.accessibility_label = tr(label, lang));
+            input
         };
 
         Self {
@@ -47,9 +50,12 @@ impl LayoutBackgroundBinding {
                 layout_background_color_handles(value),
             ),
             image: ImageSelectButtonHandle::new(layout_background_image_id(value)),
-            brightness: percentage(LayoutBackgroundPercentageField::Brightness),
-            opacity: percentage(LayoutBackgroundPercentageField::Opacity),
-            blur: percentage(LayoutBackgroundPercentageField::Blur),
+            brightness: percentage(
+                LayoutBackgroundPercentageField::Brightness,
+                Label::Brightness,
+            ),
+            opacity: percentage(LayoutBackgroundPercentageField::Opacity, Label::Opacity),
+            blur: percentage(LayoutBackgroundPercentageField::Blur, Label::Blur),
         }
     }
 

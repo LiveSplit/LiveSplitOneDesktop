@@ -14,6 +14,7 @@ use crate::windows::settings_table::{
 /// Own font choices together so hiding the override cannot discard a draft or
 /// re-enumerate installed fonts. Enumeration remains a bounded construction cost;
 /// extraction only reads these retained handles, as it does for other settings.
+#[derive(Clone)]
 pub struct FontBinding {
     pub enabled: ToggleHandle,
     pub family: DropdownHandle,

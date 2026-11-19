@@ -225,25 +225,17 @@ fn retained_optional_rows_keep_visible_control_order_and_geometry_in_every_langu
                             .nodes
                             .iter()
                             .filter(|(_, node)| {
-                                matches!(
-                                    node.role(),
-                                    Role::Switch | Role::TextInput | Role::ComboBox
-                                )
+                                matches!(node.role(), Role::Switch | Role::TextInput | Role::Button)
                             })
                             .collect();
                         let font = matches!(initial, Value::Font(_));
-                        let visible_children = if font { 4 } else { 1 };
-                        assert_eq!(controls.len(), 1 + if show { visible_children } else { 0 });
+                        assert_eq!(controls.len(), 1 + usize::from(show));
                         assert_eq!(controls[0].1.role(), Role::Switch);
 
                         for (_, node) in controls.iter().skip(1) {
                             assert_eq!(
                                 node.role(),
-                                if font {
-                                    Role::ComboBox
-                                } else {
-                                    Role::TextInput
-                                }
+                                if font { Role::Button } else { Role::TextInput }
                             );
                         }
 
