@@ -35,7 +35,6 @@ use livesplit_gui::{
     },
 };
 use std::path::{Path, PathBuf};
-use tokio::task;
 
 type LookupTask = BackgroundTask<Result<Option<CatalogEntry>, CatalogError>>;
 type InstallTask = BackgroundTask<Result<PreparedAutoSplitter, CatalogError>>;
@@ -57,7 +56,7 @@ pub struct AutoSplitterSelection {
     preparation: PreparationGate,
     lookup: Option<LookupTask>,
     install: Option<InstallTask>,
-    website: Option<BackgroundTask<Result<(), String>>>,
+    website: Option<browser::LaunchTask>,
     game: String,
     entry: Option<CatalogEntry>,
     lookup_done: bool,
@@ -354,12 +353,7 @@ impl AutoSplitterEdit<'_> {
         };
         // Starting the default browser can wait on the shell or DDE. Keep that
         // operation off the UI thread too, even though it needs no HTTP here.
-        self.state.catalog.website = Some(executor.spawn(async move {
-            task::spawn_blocking(move || browser::open(&url))
-                .await
-                .map_err(|error| error.to_string())?
-                .map_err(|error| error.to_string())
-        }));
+        self.state.catalog.website = Some(browser::launch(executor, url));
     }
 
     pub fn take_background_result(&mut self) -> bool {
@@ -370,16 +364,13 @@ impl AutoSplitterEdit<'_> {
             .catalog
             .website
             .as_mut()
-            .and_then(BackgroundTask::take_result)
+            .and_then(browser::take_result)
         {
             self.state.catalog.website = None;
 
-            if let Err(error) = result
-                .map_err(|error| error.to_string())
-                .and_then(|result| result)
-            {
+            if let Err(error) = result {
                 self.state.catalog.status = Some(Label::AutoSplitterWebsiteFailed);
-                self.state.catalog.error = Some(CatalogError::Diagnostic(error));
+                self.state.catalog.error = Some(CatalogError::Diagnostic(error.to_string()));
                 changed = true;
             }
         }

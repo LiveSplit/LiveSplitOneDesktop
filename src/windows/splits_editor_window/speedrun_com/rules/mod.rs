@@ -47,7 +47,7 @@ pub struct View {
     waiting: VecDeque<(String, Vec<u8>)>,
     decoding: Option<(String, BackgroundTask<DecodedImage>)>,
     executor: Option<BackgroundExecutor>,
-    link: Option<BackgroundTask<Result<(), String>>>,
+    link: Option<browser::LaunchTask>,
 }
 
 pub struct Completion {
@@ -142,12 +142,7 @@ impl View {
             return false;
         };
 
-        self.link = Some(executor.spawn(async move {
-            task::spawn_blocking(move || browser::open(&url))
-                .await
-                .map_err(|error| error.to_string())?
-                .map_err(|error| error.to_string())
-        }));
+        self.link = Some(browser::launch(executor, url));
 
         true
     }
@@ -187,14 +182,11 @@ impl View {
 
         let mut link_failed = false;
 
-        if let Some(result) = self.link.as_mut().and_then(BackgroundTask::take_result) {
+        if let Some(result) = self.link.as_mut().and_then(browser::take_result) {
             self.link = None;
             changed = true;
 
-            if let Err(error) = result
-                .map_err(|error| error.to_string())
-                .and_then(|result| result)
-            {
+            if let Err(error) = result {
                 diagnostics::report(format_args!("Rules link: {error}"));
                 link_failed = true;
             }

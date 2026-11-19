@@ -4,7 +4,7 @@
 //! and closing it restores persisted inputs through the common lifetime path.
 
 use crate::{
-    app::LiveSplitOne,
+    app::{LiveSplitOne, dialog_links::DialogLink},
     config::SettingsPreferences,
     localization,
     window_commands::{MessageDialogKind, SettingsWindowCommand},
@@ -14,6 +14,9 @@ use crate::{
 impl LiveSplitOne {
     pub fn handle_settings_command(&mut self, command: SettingsWindowCommand) {
         match command {
+            SettingsWindowCommand::OpenTheRunSetup => {
+                self.open_dialog_link(DialogLink::TheRunSetup)
+            }
             SettingsWindowCommand::RequestHotkeyAccess => {
                 // A delayed command from a closed window cannot prompt. Do not
                 // retain a Settings content borrow while the OS handles access.

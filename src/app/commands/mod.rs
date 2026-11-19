@@ -4,7 +4,10 @@
 //! only selects their typed vocabulary and preserves widget redraw metadata.
 
 use crate::{
-    app::{LiveSplitOne, file_choices::FilePurpose, window_dispatch::WindowCommand},
+    app::{
+        LiveSplitOne, dialog_links::DialogLink, file_choices::FilePurpose,
+        window_dispatch::WindowCommand,
+    },
     window_commands::{AboutWindowCommand, AutoSplitterWindowCommand, LayoutEditorWindowCommand},
     windows::{ABOUT_WINDOW_KEY, AUTO_SPLITTER_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY},
 };
@@ -50,12 +53,8 @@ impl LiveSplitOne {
                 }
             },
             WindowCommand::About(AboutWindowCommand::Close) => self.close_window(ABOUT_WINDOW_KEY),
-            WindowCommand::About(AboutWindowCommand::OpenMessageDialog {
-                title,
-                description,
-                kind,
-            }) => {
-                self.open_message_dialog(ABOUT_WINDOW_KEY, title, description, kind);
+            WindowCommand::About(AboutWindowCommand::OpenRepository) => {
+                self.open_dialog_link(DialogLink::Repository);
             }
         }
     }

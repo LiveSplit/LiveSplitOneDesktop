@@ -41,6 +41,7 @@ fn application(config: Config) -> LiveSplitOne {
     shared_config.update(|stored| *stored = config);
     LiveSplitOne {
         menu_bar: Default::default(),
+        dialog_links: Default::default(),
         background: None,
         speedrun_com: crate::speedrun_com::Service::default(),
         config: shared_config,

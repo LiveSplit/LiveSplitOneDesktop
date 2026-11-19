@@ -10,6 +10,7 @@ resolver = "3"
 rust-version = "1.100"
 
 [workspace.dependencies]
+tokio = "1"
 windows-sys = "0.61.2"
 arboard = "3.7.0"
 # Parse CommonMark rather than maintaining a partial Markdown grammar in widgets.
@@ -51,7 +52,12 @@ tempfile = "3.27.0"
 # File identities distinguish a replaced entry from surviving hard links during
 # save-before-open. Already present through walkdir.
 same-file = "1.0.6"
-tokio = { version = "1", features = ["time", "sync"] }
+tokio = { workspace = true, features = ["time", "sync"] }
+
+# Unix browser launchers may live as long as the viewer. Await their exit
+# on the existing runtime without dedicating a blocking thread to each one.
+[target.'cfg(unix)'.dependencies]
+tokio = { workspace = true, features = ["process"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = ["Win32_Security", "Win32_Storage_FileSystem", "Win32_Foundation", "Win32_UI_Shell", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }

@@ -1,14 +1,10 @@
-//! Linux browser-launch policy through the shared process facility.
-//!
-//! Preserve the existing opener and error contract. URL validation and reporting
-//! belong to the caller; no application, window or child lifetime is retained.
+//! Opens validated web URLs through the system's xdg-open command. The shared
+//! process backend owns waiting and reaping. No UI state crosses this boundary.
 
 use crate::platform::browser::portable;
 use std::io;
+use url::Url;
 
-// Executable resolved through PATH, with the URL supplied as its single argument.
-const BROWSER_OPENER: &str = "xdg-open";
-
-pub fn open(url: &str) -> io::Result<()> {
-    portable::open_with(BROWSER_OPENER, url)
+pub async fn open(url: Url) -> io::Result<()> {
+    portable::open_with("xdg-open", url.as_str()).await
 }

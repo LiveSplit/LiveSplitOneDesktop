@@ -7,9 +7,7 @@
 use crate::{
     app::preferences::tests::*,
     localization::{Label, get_locale_opt, resolve},
-    window_commands::{
-        AboutWindowCommand, AuxiliaryWindow, MainWindowCommand, SettingsWindowCommand,
-    },
+    window_commands::{AuxiliaryWindow, MainWindowCommand, SettingsWindowCommand},
     windows::{
         ABOUT_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY, LayoutEditorWindow, SETTINGS_WINDOW_KEY,
     },
@@ -232,31 +230,4 @@ fn about_close_keeps_other_auxiliary_content_open() {
     activate(&mut app, &fonts, ABOUT_WINDOW_KEY, Label::Ok);
     assert!(!app.has_window(ABOUT_WINDOW_KEY));
     assert!(app.has_window(SETTINGS_WINDOW_KEY));
-}
-
-#[test]
-fn about_link_error_is_owned_by_about_and_closes_with_it() {
-    let mut app = application(Config::default());
-    app.apply_update(Update::with_message(MainWindowCommand::OpenWindow(
-        AuxiliaryWindow::About,
-    )));
-    app.apply_update(Update::with_message(
-        AboutWindowCommand::OpenMessageDialog {
-            title: resolve(
-                Label::OpenBrowserFailedTitle,
-                app.ui_state.effective_language(),
-            )
-            .to_owned(),
-            description: "fixture.browser.failure".into(),
-            kind: MessageDialogKind::Error,
-        },
-    ));
-    assert!(app.has_window(ABOUT_WINDOW_KEY));
-    assert_eq!(app.dialogs.len(), 1);
-    let dialog = *app.dialogs.keys().next().unwrap();
-    assert_eq!(app.window_owner.get(&dialog), Some(&ABOUT_WINDOW_KEY));
-
-    app.apply_update(Update::with_message(AboutWindowCommand::Close));
-    assert!(!app.has_window(ABOUT_WINDOW_KEY));
-    assert!(app.dialogs.is_empty() && app.window_owner.is_empty());
 }

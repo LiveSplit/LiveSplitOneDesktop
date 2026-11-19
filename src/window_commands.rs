@@ -35,6 +35,7 @@ pub enum MessageDialogKind {
 /// Requests produced by Settings; preview does not persist the supplied choices.
 #[derive(Clone)]
 pub enum SettingsWindowCommand {
+    OpenTheRunSetup,
     /// Explicit user admission for the backend permission request and hook retry.
     RequestHotkeyAccess,
     PreviewUiPreferences {
@@ -81,15 +82,12 @@ pub enum AutoSplitterWindowCommand {
     ChooseFile(FileChooser, String),
 }
 
-/// About content reports link failures to its owner without dismissing itself.
+/// About delegates its fixed repository URL to the application. Its window
+/// stays open so a launcher failure can be delivered to the original owner.
 #[derive(Clone)]
 pub enum AboutWindowCommand {
     Close,
-    OpenMessageDialog {
-        title: String,
-        description: String,
-        kind: MessageDialogKind,
-    },
+    OpenRepository,
 }
 
 #[derive(Clone, PartialEq, Eq)]

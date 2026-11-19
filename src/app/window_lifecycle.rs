@@ -165,6 +165,7 @@ impl LiveSplitOne {
         self.modal_hosts.remove(&key);
         // A chooser's answer would continue work of a window that is gone.
         self.abandon_file_choice_of(key);
+        self.dialog_links.forget_owner(key);
         let direct_owner = self.window_owner.get(&key).copied();
         let owned_windows = self.owned_windows.remove(&key).unwrap_or_default();
 

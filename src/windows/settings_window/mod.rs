@@ -9,7 +9,6 @@
 
 use crate::{
     appearance::ThemePreference,
-    browser,
     hotkey::HotkeyDisplayResolver,
     localization::{self, AutomaticLanguage, Label, resolve},
     the_run::TheRunSettings,
@@ -396,16 +395,7 @@ impl SettingsWindow {
                 }
             }
             SettingsWindowAction::OpenTheRunSetup(_) => {
-                match browser::open("https://therun.gg/livesplit") {
-                    Ok(()) => Update::none(),
-                    Err(_) => Update::redraw_with(SettingsWindowCommand::OpenMessageDialog {
-                        title: resolve(Label::TheRunGgIntegration, self.effective_language())
-                            .to_owned(),
-                        description: resolve(Label::TheRunGgSetupFailed, self.effective_language())
-                            .to_owned(),
-                        kind: MessageDialogKind::Error,
-                    }),
-                }
+                Update::with_message(SettingsWindowCommand::OpenTheRunSetup)
             }
             SettingsWindowAction::ApplySettingsControls(_) => {
                 match self.sync_settings_from_controls() {

@@ -76,6 +76,7 @@ impl Application for LiveSplitOne {
 
     fn on_background_work(&mut self) {
         self.take_file_choice_answer();
+        self.take_dialog_link_results();
 
         if let Some(editor) = &mut self.splits_editor {
             let update = editor.take_speedrun_com_result();
