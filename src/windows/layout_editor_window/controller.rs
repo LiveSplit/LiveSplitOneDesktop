@@ -11,7 +11,7 @@ use crate::{
         layout_editor_window::{
             LayoutEditorAction, LayoutEditorCommand, LayoutEditorWindow, SettingsSyncResult,
         },
-        settings_table::{ImageRow, image_row, select_image},
+        settings_table::{ImageRow, LayoutBackgroundBinding, image_row},
     },
 };
 use livesplit_gui::{diagnostics, widgets::Update};
@@ -52,10 +52,9 @@ impl LayoutEditorWindow {
         }
     }
 
-    /// Select an image file's bytes in `row` of the settings shown now; see
-    /// [`select_image`].
-    pub fn select_image(&self, row: ImageRow, bytes: Vec<u8>) -> Option<bool> {
-        select_image(&self.setting_bindings, row, bytes)
+    /// Resolve the background control currently displayed at the chooser's row.
+    pub fn image_control(&self, row: ImageRow) -> Option<&LayoutBackgroundBinding> {
+        row.resolve(&self.setting_bindings)
     }
 
     /// The handle of the first image row the settings show now.

@@ -368,9 +368,12 @@ fn a_chosen_image_reaches_its_row_after_a_theme_change_rebuilt_the_rows() {
     let rebuilt = shown_image(&editor);
     assert!(rebuilt != button);
 
-    assert_eq!(
-        editor.select_image(row, b"fixture.image".to_vec()),
-        Some(true)
+    assert!(
+        editor
+            .image_control(row)
+            .unwrap()
+            .image
+            .select_image_bytes(b"fixture.image".to_vec())
     );
     assert!(rebuilt.selected_image().is_some());
     assert!(button.selected_image().is_none());

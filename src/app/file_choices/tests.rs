@@ -19,13 +19,16 @@ use crate::{
     window_commands::{MainWindowWorkflow, MainWindowWorkflowResponse, WorkflowCompletion},
     windows::{
         FileStep, ImageRow, LAYOUT_EDITOR_WINDOW_KEY, LayoutEditorWindow, MAIN_WINDOW_KEY,
-        MainWindowFile,
+        MainWindowFile, WindowContent,
     },
 };
-use livesplit_core::{Lang, Run, Segment, Timer, TimerPhase, event};
+use livesplit_core::{
+    Lang, Layout, Run, Segment, Timer, TimerPhase, event,
+    settings::{BackgroundImage, LayoutBackground},
+};
 use livesplit_gui::{
     Application, BackgroundExecutor, FontContext, IdleRuntime, QuitDecision, QuitReason,
-    QuitResponse, WindowKey, defer_quit,
+    QuitResponse, WindowKey, WindowPresentation, defer_quit,
     file_chooser::{ChooserFailure, FailureReason, FileChoice, FileChooser, PendingFile},
     graphics::text::FontMgr,
 };
@@ -579,6 +582,17 @@ fn request_background_image(app: &mut LiveSplitOne, fonts: &FontContext) -> Imag
     let timer = Timer::new(run)
         .expect("the timer fixture contains one valid segment")
         .into_shared();
+    // Browse is available on the image page. A non-default adjustment also
+    // detects rebuilding from defaults when the original row is replaced.
+    let mut settings = app.shared_layout.settings();
+    settings.general.background = LayoutBackground::Image(BackgroundImage {
+        brightness: 0.57,
+        ..Default::default()
+    });
+    app.shared_layout.replace(
+        Layout::from_settings(settings),
+        app.shared_layout.window_size(),
+    );
     let editor = app.layout_editor.insert(LayoutEditorWindow::new(
         app.shared_layout.clone(),
         timer,
@@ -590,6 +604,48 @@ fn request_background_image(app: &mut LiveSplitOne, fonts: &FontContext) -> Imag
     editor
         .request_shown_image()
         .expect("the layout settings' background image row asks for a chooser")
+}
+
+#[test]
+fn browsing_returns_to_the_current_image_swatch_on_open_and_cancel() {
+    let fonts = FontContext::new(FontMgr::new());
+    let directory = tempfile::tempdir().unwrap();
+    let image = directory.path().join("background.png");
+    fs::write(&image, b"fixture.image").unwrap();
+
+    for choose in [true, false] {
+        let mut app = application(Lang::English);
+        let row = request_background_image(&mut app, &fonts);
+        let editor = app.layout_editor.as_mut().unwrap();
+        let old = editor.shown_image().unwrap();
+        editor.theme_changed();
+        let current = editor.shown_image().unwrap();
+        assert!(old != current);
+
+        app.finish_file_choice(
+            LAYOUT_EDITOR_WINDOW_KEY,
+            FilePurpose::Image(row),
+            if choose {
+                FileChoice::Selected(image.clone())
+            } else {
+                FileChoice::Cancelled
+            },
+        );
+
+        let editor = app.layout_editor.as_mut().unwrap();
+        editor
+            .accessibility_tree("fixture", &fonts, 500.0, 700.0)
+            .unwrap();
+        assert!(editor.frame_request().deadline.is_some());
+        let LayoutBackground::Image(background) = app.shared_layout.settings().general.background
+        else {
+            panic!("returning from the chooser must keep the image page selected");
+        };
+        assert_eq!(background.brightness, 0.57);
+        assert_eq!(current.selected_image().is_some(), choose);
+        assert!(old.selected_image().is_none());
+        assert!(app.dialogs.is_empty());
+    }
 }
 
 #[test]

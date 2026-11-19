@@ -97,14 +97,17 @@ pub fn image_row(
         .map(|binding| ImageRow(binding.index()))
 }
 
-/// Select an image file's bytes in `row` as `bindings` show it now. Returns
-/// whether the selection changed, or `None` if no image row has that index.
-pub fn select_image(bindings: &[SettingBinding], row: ImageRow, bytes: Vec<u8>) -> Option<bool> {
-    let handle = bindings
-        .iter()
-        .filter(|binding| binding.index() == row.0)
-        .find_map(SettingBinding::image)?;
-    Some(handle.select_image_bytes(bytes))
+impl ImageRow {
+    /// Resolve the live row after a native chooser yields the UI thread. Both
+    /// the image and the panel's return address belong to this generation.
+    pub fn resolve(self, bindings: &[SettingBinding]) -> Option<&LayoutBackgroundBinding> {
+        bindings.iter().find_map(|binding| match binding {
+            SettingBinding::LayoutBackground { index, control } if *index == self.0 => {
+                Some(control)
+            }
+            _ => None,
+        })
+    }
 }
 
 impl SettingBinding {

@@ -7,10 +7,11 @@ use crate::windows::settings_table::{
     SettingsLayoutBackground, Value,
     gradient::{Family, Fill, GradientControls},
 };
-use livesplit_gui::widgets::PercentageHandle;
+use livesplit_gui::widgets::{PanelReturn, PercentageHandle};
 
 pub struct LayoutBackgroundBinding {
     pub colors: GradientControls,
+    pub return_to: PanelReturn,
     pub image: ImageSelectButtonHandle,
     /// Brightness, opacity and blur keep their serialized precision until edited.
     pub percentages: [PercentageHandle; 3],
@@ -29,6 +30,7 @@ impl LayoutBackgroundBinding {
         let adjustments = image.map_or([1.0, 1.0, 0.0], |i| [i.brightness, i.opacity, i.blur]);
         Self {
             colors,
+            return_to: PanelReturn::default(),
             image: ImageSelectButtonHandle::new(image.map(|i| i.image).unwrap_or_default()),
             percentages: adjustments.map(PercentageHandle::new),
         }

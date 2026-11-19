@@ -38,7 +38,7 @@ pub struct Measure {
     pub height: f32,
 }
 
-pub use action_button::ActionButton;
+pub use action_button::{ActionButton, PanelReturn};
 pub use button::{
     Button, ButtonColors, ButtonData, ButtonEnabledHandle, ButtonLayout, ButtonProps,
     ButtonResponse, ButtonStyle, ButtonVisualState, draw_button, measure_button,

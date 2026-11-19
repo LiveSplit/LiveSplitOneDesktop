@@ -19,8 +19,9 @@ use crate::{
     run_workflow::WorkflowSave,
     window_commands::{MainWindowWorkflowResponse, MessageDialogKind, WorkflowCompletion},
     windows::{
-        FileStep, ImageRow, LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, MainWindowFile,
-        SETTINGS_WINDOW_KEY, SplitsEditorFile, background_image_chooser, finish_file_action,
+        FileStep, ImageRow, LAYOUT_EDITOR_WINDOW_KEY, LayoutBackgroundBinding, MAIN_WINDOW_KEY,
+        MainWindowFile, SETTINGS_WINDOW_KEY, SplitsEditorFile, background_image_chooser,
+        finish_file_action,
     },
 };
 use livesplit_gui::{
@@ -197,7 +198,7 @@ impl LiveSplitOne {
                     self.ui_state.resolve(description).to_owned(),
                     MessageDialogKind::Error,
                 );
-                None
+                return;
             }
         };
 
@@ -219,10 +220,7 @@ impl LiveSplitOne {
                     self.global_redraw_requested |= window.select_file(&key, &path);
                 }
             }
-            FilePurpose::Image(row) => {
-                let Some(path) = path else { return };
-                self.finish_image_choice(owner, row, path);
-            }
+            FilePurpose::Image(row) => self.finish_image_choice(owner, row, path),
         }
     }
 
@@ -284,42 +282,43 @@ impl LiveSplitOne {
         }
     }
 
-    /// Select the chosen image in `row` of `owner`'s settings and apply it as
-    /// the window does for its other controls, or report why it is unreadable.
-    fn finish_image_choice(&mut self, owner: WindowKey, row: ImageRow, path: PathBuf) {
-        match file_dialog::read_image(&path) {
-            Ok(bytes) => {
-                let selected = match owner {
-                    LAYOUT_EDITOR_WINDOW_KEY => self
-                        .layout_editor
-                        .as_ref()
-                        .and_then(|editor| editor.select_image(row, bytes)),
-                    SETTINGS_WINDOW_KEY => self
-                        .settings_window
-                        .as_ref()
-                        .and_then(|window| window.select_image(row, bytes)),
-                    _ => None,
-                };
+    fn image_control(&self, owner: WindowKey, row: ImageRow) -> Option<&LayoutBackgroundBinding> {
+        match owner {
+            LAYOUT_EDITOR_WINDOW_KEY => self.layout_editor.as_ref()?.image_control(row),
+            SETTINGS_WINDOW_KEY => self.settings_window.as_ref()?.image_control(row),
+            _ => None,
+        }
+    }
 
-                match selected {
-                    Some(true) => self.apply_settings_controls(owner),
-                    Some(false) => {}
-                    // The window closed or shows other settings now. The
-                    // chooser belongs to the window and closes with it, so
-                    // this is not expected.
-                    None => diagnostics::report(format_args!(
-                        "Window {owner:?} no longer shows image row {row:?}"
-                    )),
+    fn finish_image_choice(&mut self, owner: WindowKey, row: ImageRow, path: Option<PathBuf>) {
+        let Some(control) = self.image_control(owner, row) else {
+            return;
+        };
+        if let Some(path) = path {
+            let bytes = match file_dialog::read_image(&path) {
+                Ok(bytes) => bytes,
+                Err(description) => {
+                    self.open_message_dialog(
+                        owner,
+                        self.ui_state
+                            .resolve(Label::FailedToOpenImageTitle)
+                            .to_owned(),
+                        description,
+                        MessageDialogKind::Error,
+                    );
+                    return;
                 }
+            };
+            if control.image.select_image_bytes(bytes) {
+                self.apply_settings_controls(owner);
             }
-            Err(description) => self.open_message_dialog(
-                owner,
-                self.ui_state
-                    .resolve(Label::FailedToOpenImageTitle)
-                    .to_owned(),
-                description,
-                MessageDialogKind::Error,
-            ),
+        }
+
+        // The native modal has released focus. Open a fresh image page at the
+        // current swatch, including on Cancel. Applying a value or a theme
+        // change while browsing may have replaced the original widget.
+        if let Some(control) = self.image_control(owner, row) {
+            control.return_to.request();
         }
     }
 }

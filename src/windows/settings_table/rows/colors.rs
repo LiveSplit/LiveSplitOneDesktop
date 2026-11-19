@@ -22,7 +22,7 @@ pub fn build_gradient_row<M: Clone + 'static>(
     apply: M,
 ) -> (SettingRowWidgets<M>, Option<SettingBinding>) {
     let editor = FillEditor::colors(&control.controls);
-    let button = fill_editor::button(row, appearance, editor, move |action| {
+    let button = fill_editor::button(row, appearance, editor, None, move |action| {
         (action == editor_popup::EDITED).then(|| apply.clone())
     });
     (
@@ -47,11 +47,17 @@ pub fn build_layout_background_row<M: Clone + 'static>(
         .and_then(|cache| cache.lookup(&chosen.image_id()))
         .cloned();
     let editor = FillEditor::background(&control, saved);
-    let button = fill_editor::button(row, appearance, editor, move |action| match action {
-        editor_popup::EDITED => Some(messages.apply.clone()),
-        editor_popup::BROWSE => Some((messages.choose_image)(chosen.clone())),
-        _ => None,
-    });
+    let button = fill_editor::button(
+        row,
+        appearance,
+        editor,
+        Some(control.return_to.clone()),
+        move |action| match action {
+            editor_popup::EDITED => Some(messages.apply.clone()),
+            editor_popup::BROWSE => Some((messages.choose_image)(chosen.clone())),
+            _ => None,
+        },
+    );
     (
         row.widgets(setting_value_cell(button)),
         Some(SettingBinding::LayoutBackground {

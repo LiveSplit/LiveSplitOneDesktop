@@ -38,8 +38,8 @@ use livesplit_gui::{
     ColorEditor, ColorEditorHandle, PopupPanel, PopupStyles, PopupUpdate, PopupValue,
     icons::ARROW_LEFT_RIGHT_ICON,
     widgets::{
-        ActionButton, Button, ButtonData, ButtonStyle, Flexible, Insets, Padding, PercentageHandle,
-        PercentageSlider, SegmentedControl, SegmentedControlHandle, Widget,
+        ActionButton, Button, ButtonData, ButtonStyle, Flexible, Insets, Padding, PanelReturn,
+        PercentageHandle, PercentageSlider, SegmentedControl, SegmentedControlHandle, Widget,
     },
 };
 use std::{cell::Cell, rc::Rc};
@@ -100,6 +100,7 @@ pub fn button<M: 'static>(
     row: SettingRow<'_>,
     live: &AppearanceHandle,
     editor: FillEditor,
+    return_to: Option<PanelReturn>,
     result: impl Fn(usize) -> Option<M> + 'static,
 ) -> impl Widget<M> + 'static {
     let appearance = row.appearance;
@@ -137,6 +138,7 @@ pub fn button<M: 'static>(
     EditorButton::from_action(
         action,
         live,
+        return_to,
         move |appearance| form(&editor, appearance, lang, &controls),
         result,
     )

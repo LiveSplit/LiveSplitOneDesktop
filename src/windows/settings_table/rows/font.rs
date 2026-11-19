@@ -51,6 +51,7 @@ pub fn build_font_row<Message: Clone + 'static>(
     let button = EditorButton::from_action(
         action,
         live,
+        None,
         move |appearance| font_form(&model, appearance, lang, &popups, fonts.as_ref()),
         move |action| (action == editor_popup::EDITED).then(|| apply_message.clone()),
     );

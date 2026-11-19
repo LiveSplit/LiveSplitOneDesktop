@@ -37,7 +37,7 @@ pub use main_window::{
     FileStep, MainWindow, MainWindowFile, MainWindowLanguageInputs, finish_file_action,
 };
 pub use message_dialog_window::MessageDialogWindow;
-pub use settings_table::{ImageRow, background_image_chooser};
+pub use settings_table::{ImageRow, LayoutBackgroundBinding, background_image_chooser};
 pub use settings_window::{
     SettingsWindow, SettingsWindowLanguageInputs, SettingsWindowThemeInputs,
 };

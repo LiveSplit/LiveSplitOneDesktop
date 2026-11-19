@@ -1,14 +1,14 @@
 //! Windowless menu activation, named control semantics and deadline regressions.
 
 use crate::{
-    FontContext, FrameRequest, PopupCommandQueue,
+    FontContext, FrameRequest, PopupCommandQueue, PopupSourceId,
     graphics::{Point, Rect, text::FontMgr},
     icons::PLUS_ICON,
     input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     theme::Appearance,
     widgets::{
-        ActionButton, Button, ButtonData, ButtonEnabledHandle, Event, IconStyle, PopupMenuEntry,
-        PopupMenuHandle, Widget,
+        ActionButton, Button, ButtonData, ButtonEnabledHandle, Event, IconStyle, PanelReturn,
+        PopupMenuEntry, PopupMenuHandle, Widget,
     },
 };
 use std::time::{Duration, Instant};
@@ -20,6 +20,39 @@ impl ButtonData for Action {
     fn label(&self) -> &str {
         "fixture.menu"
     }
+}
+
+#[test]
+fn returning_from_a_modal_waits_for_layout_and_arms_one_frame() {
+    let commands = PopupCommandQueue::new();
+    let appearance = Appearance::Light;
+    let return_to = PanelReturn::default();
+    let mut button = ActionButton::new(
+        Button::with_style(Action, appearance.button_style()),
+        ButtonData::label,
+        appearance.tooltip_style(),
+        &commands.producer(),
+    )
+    .with_panel_return(
+        PopupSourceId::new(),
+        Some(return_to.clone()),
+        |_, _, _, _| Ok(()),
+    );
+
+    return_to.request();
+    return_to.request();
+    assert_eq!(button.frame_request(), FrameRequest::default());
+    assert!(!button.take_panel_return());
+    let fonts = FontContext::new(FontMgr::new());
+    button.layout(&fonts, Rect::from_wh(160.0, 40.0)).unwrap();
+    // Modal focus notifications may arrive after the answer. Only keyboard
+    // activation belongs to the focus that was lost.
+    button.handle_event(Event::WindowFocused(false));
+    button.clear_focus();
+    assert!(button.frame_request().deadline.is_some());
+    assert!(button.take_panel_return());
+    assert!(!button.take_panel_return());
+    assert_eq!(button.frame_request(), FrameRequest::default());
 }
 
 #[test]

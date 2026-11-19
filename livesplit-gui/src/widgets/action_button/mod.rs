@@ -17,7 +17,7 @@ use crate::{
     },
 };
 use accesskit::{ActionRequest, NodeId};
-use std::time::Instant;
+use std::{cell::Cell, rc::Rc, time::Instant};
 
 #[cfg(test)]
 mod tests;
@@ -39,7 +39,22 @@ enum PopupTarget {
     },
 }
 
+/// One UI-thread return address for an anchored panel. When an owned modal
+/// finishes, request one opening at the button's current laid-out rectangle.
+/// The owner must wake its event loop after requesting the return.
+#[derive(Clone, Default)]
+pub struct PanelReturn(Rc<Cell<Option<Instant>>>);
+
+impl PanelReturn {
+    /// Coalesce repeated requests. A removed button can no longer consume
+    /// the request, so a stale address cannot open an unrelated editor.
+    pub fn request(&self) {
+        self.0.set(Some(Instant::now()));
+    }
+}
+
 struct PopupBinding {
+    return_to: Option<PanelReturn>,
     target: PopupTarget,
     pending: Option<Instant>,
 }
@@ -122,6 +137,7 @@ impl<T: ButtonData + Clone> ActionButton<T> {
     pub fn with_menu(mut self, handle: PopupMenuHandle, source: PopupSourceId, width: f64) -> Self {
         self.button = self.button.opens_menu();
         self.popup = Some(PopupBinding {
+            return_to: None,
             target: PopupTarget::Menu {
                 handle,
                 source,
@@ -136,8 +152,25 @@ impl<T: ButtonData + Clone> ActionButton<T> {
     /// assistive activation all supply the same button rectangle. The native
     /// window is borrowed only for this call.
     pub fn with_popup(
+        self,
+        source: PopupSourceId,
+        open: impl Fn(
+            PopupSourceId,
+            &Window,
+            Rect,
+            &PopupCommandProducer,
+        ) -> Result<(), PopupQueueClosed>
+        + 'static,
+    ) -> Self {
+        self.with_panel_return(source, None, open)
+    }
+
+    /// Bind an anchored editor and, optionally, the return address used by
+    /// a modal that temporarily takes over from it.
+    pub fn with_panel_return(
         mut self,
         source: PopupSourceId,
+        return_to: Option<PanelReturn>,
         open: impl Fn(
             PopupSourceId,
             &Window,
@@ -148,6 +181,7 @@ impl<T: ButtonData + Clone> ActionButton<T> {
     ) -> Self {
         self.button = self.button.opens_dialog();
         self.popup = Some(PopupBinding {
+            return_to,
             target: PopupTarget::Panel {
                 source,
                 open: Box::new(open),
@@ -157,6 +191,19 @@ impl<T: ButtonData + Clone> ActionButton<T> {
             pending: None,
         });
         self
+    }
+
+    fn panel_return(&self) -> Option<&PanelReturn> {
+        self.popup
+            .as_ref()?
+            .return_to
+            .as_ref()
+            .filter(|_| self.button.is_enabled() && !self.tooltip.rect.is_empty())
+    }
+
+    fn take_panel_return(&self) -> bool {
+        self.panel_return()
+            .is_some_and(|request| request.0.take().is_some())
     }
 
     fn cancel_pending(&mut self) -> bool {
@@ -193,6 +240,9 @@ impl<T: ButtonData + Clone> ActionButton<T> {
             return false;
         };
         menu.pending = None;
+        if let Some(return_to) = &menu.return_to {
+            return_to.0.take();
+        }
         self.tooltip.close_tooltip();
 
         match &mut menu.target {
@@ -269,7 +319,9 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
             .as_ref()
             .is_some_and(|menu| menu.pending.is_some());
 
-        if pending && let Event::Frame { window, .. } = event {
+        if let Event::Frame { window, .. } = event
+            && (pending || self.take_panel_return())
+        {
             update.needs_redraw |= self.open_popup(
                 window,
                 Point::new(self.tooltip.rect.left, self.tooltip.rect.bottom),
@@ -368,6 +420,12 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
         self.button
             .frame_request()
             .merge(self.tooltip.frame_request())
+            // A theme change during the modal can replace the row. Wait for
+            // layout before arming its deadline so a return never uses (0, 0)
+            // or requests idle frames while there is no visible anchor.
+            .merge(FrameRequest::deadline(
+                self.panel_return().and_then(|request| request.0.get()),
+            ))
             .merge(FrameRequest::deadline(
                 self.popup.as_ref().and_then(|menu| menu.pending),
             ))

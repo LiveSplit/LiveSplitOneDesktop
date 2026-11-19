@@ -11,8 +11,8 @@ use livesplit_gui::{
     input::CursorIcon,
     theme::{Appearance, AppearanceHandle},
     widgets::{
-        ActionButton, ButtonData, Column, Event, Insets, Measure, Padding, Table, TableColumn,
-        TableStyle, TextBlock, Update, Widget,
+        ActionButton, ButtonData, Column, Event, Insets, Measure, Padding, PanelReturn, Table,
+        TableColumn, TableStyle, TextBlock, Update, Widget,
     },
 };
 
@@ -31,14 +31,19 @@ impl<M, D: ButtonData + Clone + 'static> EditorButton<M, D> {
     pub fn from_action<T: 'static>(
         button: ActionButton<D>,
         appearance: &AppearanceHandle,
+        return_to: Option<PanelReturn>,
         build: impl Fn(Appearance) -> PopupPanel<T> + 'static,
         result: impl Fn(usize) -> Option<M> + 'static,
     ) -> Self {
         let source = PopupSourceId::new();
         let panel = appearance.clone();
-        let button = button.with_popup(source.clone(), move |source, window, rect, popups| {
-            build(panel.get()).open(source, window, rect, popups)
-        });
+        let button = button.with_panel_return(
+            source.clone(),
+            return_to,
+            move |source, window, rect, popups| {
+                build(panel.get()).open(source, window, rect, popups)
+            },
+        );
         Self {
             button,
             source,

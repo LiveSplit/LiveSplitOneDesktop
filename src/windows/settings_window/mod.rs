@@ -17,9 +17,9 @@ use crate::{
         EditorControls, MessageDialogKind, SETTINGS_WINDOW_KEY, WindowContent, WindowWidget,
         main_window_icon,
         settings_table::{
-            ImageRow, ImageSelectButtonHandle, SettingBinding, SettingsPanelAppearance,
-            SettingsPanelMessages, SettingsUiContext, build_settings_panel, image_row,
-            select_image,
+            ImageRow, ImageSelectButtonHandle, LayoutBackgroundBinding, SettingBinding,
+            SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext,
+            build_settings_panel, image_row,
         },
     },
 };
@@ -329,10 +329,9 @@ impl SettingsWindow {
         }
     }
 
-    /// Select an image file's bytes in `row` of the settings shown now; see
-    /// [`select_image`].
-    pub fn select_image(&self, row: ImageRow, bytes: Vec<u8>) -> Option<bool> {
-        select_image(&self.setting_bindings, row, bytes)
+    /// Resolve the background control currently displayed at the chooser's row.
+    pub fn image_control(&self, row: ImageRow) -> Option<&LayoutBackgroundBinding> {
+        row.resolve(&self.setting_bindings)
     }
 
     /// Apply the settings rows' values, as after an image was selected in one.
