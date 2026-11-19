@@ -83,9 +83,10 @@ pub fn segment_cell_text_is_valid(kind: SegmentCellKind, text: &str, lang: Lang)
     }
 }
 
-/// Segment times can be cleared or zero. Only the timer offset may be negative.
+/// Segment times can be cleared or zero. Ignore surrounding whitespace from
+/// a paste in both validation and commit. Only the timer offset may be negative.
 pub fn parse_segment_time(text: &str, lang: Lang) -> Result<Option<TimeSpan>, ParseError> {
-    let time = TimeSpan::parse_opt_with_lang(text, lang)
+    let time = TimeSpan::parse_opt_with_lang(text.trim(), lang)
         .map_err(|source| ParseError::ParseTime { source })?;
     if time.is_some_and(|time| time < TimeSpan::zero()) {
         Err(ParseError::NegativeTimeNotAllowed)

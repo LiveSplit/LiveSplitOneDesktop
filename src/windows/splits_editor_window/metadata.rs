@@ -544,7 +544,9 @@ fn sync_number<T: PartialEq, E>(
             return mem::take(&mut field.data.invalid);
         }
 
-        let Ok(value) = parse(text) else {
+        // A pasted number may include surrounding whitespace. Trim only the
+        // parser's view, keeping the accepted spelling for editing and blur.
+        let Ok(value) = parse(text.trim()) else {
             return !mem::replace(&mut field.data.invalid, true);
         };
 

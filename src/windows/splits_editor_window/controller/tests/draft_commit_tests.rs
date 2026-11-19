@@ -64,7 +64,7 @@ fn an_explicit_segment_time_edit_uses_the_full_precision_of_both_drafts() {
     // Changing the split also derives the first segment's duration. A second
     // explicit edit to that duration must have the same effect in either spelling,
     // even if it happens to match the freshly derived time at display precision.
-    for segment_time in ["12.34", "0:12.3400"] {
+    for segment_time in ["12.34", "0:12.3400", " 12.34 "] {
         let mut editor = window();
         let row = &editor.segments.segment_rows[0];
         draft(&row.split_time, "12.345678");
@@ -73,7 +73,7 @@ fn an_explicit_segment_time_edit_uses_the_full_precision_of_both_drafts() {
 
         assert_eq!(
             editor.run().segment(0).personal_best_split_time().real_time,
-            Some(TimeSpan::parse(segment_time, Lang::English).unwrap())
+            Some(TimeSpan::parse(segment_time.trim(), Lang::English).unwrap())
         );
     }
 }

@@ -57,6 +57,22 @@ fn equivalent_metadata_spellings_leave_saved_splits_clean() {
 }
 
 #[test]
+fn pasted_attempt_counts_accept_surrounding_whitespace_and_keep_the_draft() {
+    let mut window = saved_editor(&LiveLanguage::new(Lang::English), TimeSpan::zero());
+    let attempts = window.metadata.attempts.clone();
+
+    for (text, invalid) in [(" 008 ", false), ("8 9", true)] {
+        attempts.with_field_mut(|field| field.input.replace_text(text));
+        window.apply_non_action_update(Update::none());
+        assert_eq!(window.run().attempt_count(), 8);
+        attempts.with_field_mut(|field| {
+            assert_eq!(field.data.invalid, invalid);
+            assert_eq!(field.input.text(), text);
+        });
+    }
+}
+
+#[test]
 fn changing_the_editor_language_preserves_the_exact_saved_offset() {
     let mut language = LiveLanguage::new(Lang::English);
     let offset = TimeSpan::from_seconds(12.345678);
@@ -74,7 +90,7 @@ fn changing_the_editor_language_preserves_the_exact_saved_offset() {
     assert!(!window.run().has_been_modified());
 
     window.metadata.offset.with_field_mut(|field| {
-        field.input.set_text_and_reset_history("1,2345".into());
+        field.input.set_text_and_reset_history(" 1,2345 ".into());
     });
     window.apply_non_action_update(Update::none());
     assert_eq!(
