@@ -47,13 +47,22 @@ impl MainWindow {
         });
     }
 
-    fn set_current_comparison(&mut self, comparison: String) {
-        drop(self.timer.set_current_comparison(comparison.clone().into()));
+    /// Remember a named comparison only after the live run accepts it. A
+    /// queued selection may refer to a comparison from the previous run.
+    pub fn set_current_comparison(&mut self, comparison: String) -> event::Result {
+        let event = self
+            .timer
+            .write()
+            .expect("timer lock should not be poisoned")
+            .set_current_comparison(comparison.as_str())?;
+
+        // Preference I/O and the caller's eventual wake both run unlocked.
         self.config.update(|config| {
             if config.set_comparison(comparison) {
                 config.persist();
             }
         });
+        Ok(event)
     }
 
     fn toggle_timing_method(&mut self) {
@@ -153,10 +162,6 @@ impl MainWindow {
             }
             MainWindowAction::NextComparison => {
                 self.switch_to_next_comparison();
-                Ok(true.into())
-            }
-            MainWindowAction::SetComparison(comparison) => {
-                self.set_current_comparison(comparison);
                 Ok(true.into())
             }
             MainWindowAction::ToggleTimingMethod => {

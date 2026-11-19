@@ -98,7 +98,6 @@ pub enum MainWindowAction {
     SaveLayout,
     PreviousComparison,
     NextComparison,
-    SetComparison(String),
     ToggleTimingMethod,
     SetTimingMethod(TimingMethod),
 }

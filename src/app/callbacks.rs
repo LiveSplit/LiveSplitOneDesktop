@@ -12,6 +12,7 @@ use crate::{
     timer_command_sink::PendingMainWindowCommand,
     windows::{LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, MainWindowAction, WindowContent},
 };
+use livesplit_core::event;
 use livesplit_gui::{
     Application, FontContext, GuiResult, NativeModalHost, QuitReason, QuitResponse,
     WindowDefinition, WindowKey, WindowPresentation, WindowTheme, menu_bar,
@@ -107,14 +108,13 @@ impl Application for LiveSplitOne {
         needs_redraw |= self.shared_layout.take_preview_changed();
 
         for command in self.pending_main_window_commands.drain() {
-            needs_redraw = true;
-
             match command {
                 PendingMainWindowCommand::Reset {
                     save_attempt,
                     completion,
                 } => {
                     self.begin_main_window_reset(save_attempt, completion);
+                    needs_redraw = true;
                 }
                 PendingMainWindowCommand::PreviousComparison => {
                     needs_redraw |=
@@ -124,9 +124,15 @@ impl Application for LiveSplitOne {
                     needs_redraw |=
                         self.perform_main_window_action(MainWindowAction::NextComparison);
                 }
-                PendingMainWindowCommand::SetComparison(comparison) => {
-                    needs_redraw |= self
-                        .perform_main_window_action(MainWindowAction::SetComparison(comparison));
+                PendingMainWindowCommand::SetComparison { name, completion } => {
+                    let result = self
+                        .main_window
+                        .as_mut()
+                        .ok_or(event::Error::Unsupported)
+                        .and_then(|window| window.set_current_comparison(name));
+                    needs_redraw |= result.is_ok();
+                    // The menu needs only the effect and drops its receiver.
+                    let _ = completion.send(result);
                 }
                 PendingMainWindowCommand::ToggleTimingMethod => {
                     needs_redraw |=

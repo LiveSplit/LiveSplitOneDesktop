@@ -17,7 +17,7 @@ use crate::{
     },
 };
 use livesplit_core::{
-    Lang, TimeSpan, TimerPhase, TimingMethod,
+    Lang, TimeSpan, Timer, TimerPhase, TimingMethod,
     event::{self, CommandSink, TimerQuery},
     hotkey,
 };
@@ -28,8 +28,10 @@ use livesplit_gui::{
 };
 use std::{
     assert_matches,
+    cell::Cell,
     future::Future,
     pin::pin,
+    rc::Rc,
     task::{Context, Poll, Waker},
 };
 
@@ -242,6 +244,66 @@ fn application() -> (LiveSplitOne, MainWindowCommandSink, MainWindowCommandSink)
         .unwrap()
         .auto_splitter_command_sink();
     (app, hotkeys.unwrap(), auto_splitter)
+}
+
+#[test]
+fn queued_comparisons_remember_only_names_accepted_by_the_current_run() {
+    let (mut app, _, sink) = application();
+    let run = sink.get_timer().run().clone();
+    let selected = run.comparisons().nth(1).unwrap().to_owned();
+    let writes = Rc::new(Cell::new(0));
+    app.config.update(|config| {
+        let writes = writes.clone();
+        config.set_test_writer(move |_| writes.set(writes.get() + 1));
+        config.record_splits_save("fixture.lss".into(), &sink.get_timer());
+    });
+    writes.set(0);
+
+    // A menu or module can request a comparison that exists at enqueue time
+    // and disappears when the splits are replaced before the next UI wake.
+    const REMOVED: &str = "fixture.removed";
+    let mut edited = run.clone();
+    edited.add_custom_comparison(REMOVED).unwrap();
+    app.main_window
+        .as_mut()
+        .unwrap()
+        .replace_run(edited)
+        .unwrap();
+    let valid = sink.set_current_comparison(selected.as_str().into());
+    let obsolete = sink.set_current_comparison(REMOVED.into());
+    app.main_window
+        .as_mut()
+        .unwrap()
+        .replace_run(run.clone())
+        .unwrap();
+    app.take_global_redraw_request();
+
+    assert_eq!(sink.get_timer().current_comparison(), selected);
+    let mut reopened = Timer::new(run).unwrap();
+    app.config
+        .read(|config| config.configure_timer(&mut reopened));
+    assert_eq!(reopened.current_comparison(), selected);
+    assert_eq!(writes.get(), 1);
+    assert_eq!(
+        poll_result(valid),
+        Poll::Ready(Ok(event::Event::ComparisonChanged))
+    );
+    assert_eq!(
+        poll_result(obsolete),
+        Poll::Ready(Err(event::Error::ComparisonDoesntExist))
+    );
+}
+
+#[test]
+fn queued_comparison_replies_when_delivered_or_suspended() {
+    let (mut app, hotkeys, _) = application();
+    let comparison = hotkeys.get_timer().current_comparison().to_owned();
+    let mut request = pin!(hotkeys.set_current_comparison(comparison.as_str().into()));
+    assert!(poll_result(request.as_mut()).is_pending());
+    app.set_main_window_hotkeys_suspended(true);
+    assert_busy(hotkeys.set_current_comparison(comparison.into()));
+    app.take_global_redraw_request();
+    assert_busy(request);
 }
 
 #[track_caller]

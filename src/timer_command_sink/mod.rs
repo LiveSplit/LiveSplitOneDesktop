@@ -120,7 +120,6 @@ impl Future for ResetResult {
     }
 }
 
-#[derive(Clone)]
 pub enum PendingMainWindowCommand {
     Reset {
         save_attempt: Option<bool>,
@@ -128,7 +127,10 @@ pub enum PendingMainWindowCommand {
     },
     PreviousComparison,
     NextComparison,
-    SetComparison(String),
+    SetComparison {
+        name: String,
+        completion: oneshot::Sender<event::Result>,
+    },
     ToggleTimingMethod,
     SetTimingMethod(TimingMethod),
 }
@@ -165,8 +167,15 @@ struct QueuedCommand {
 impl QueuedCommand {
     fn into_ready(self) -> Option<PendingMainWindowCommand> {
         if self.blocker.is_some_and(|blocker| blocker.is_blocked()) {
-            if let PendingMainWindowCommand::Reset { completion, .. } = self.command {
-                completion.complete(Err(event::Error::Busy));
+            match self.command {
+                PendingMainWindowCommand::Reset { completion, .. } => {
+                    completion.complete(Err(event::Error::Busy));
+                }
+                PendingMainWindowCommand::SetComparison { completion, .. } => {
+                    // Menu callers can discard their reply before delivery.
+                    let _ = completion.send(Err(event::Error::Busy));
+                }
+                _ => {}
             }
 
             None
@@ -258,7 +267,7 @@ impl PendingMainWindowCommandQueue {
     }
 
     /// Release the queue lock before checking each producer's admission or
-    /// completing a rejected reset. Iteration stays lazy: an earlier command
+    /// completing a rejected request. Iteration stays lazy: an earlier command
     /// may open a dialog and suspend hotkeys before the next one is delivered.
     pub fn drain(&self) -> impl Iterator<Item = PendingMainWindowCommand> + use<> {
         let commands = match self.0.commands.lock() {
@@ -583,10 +592,29 @@ impl CommandSink for MainWindowCommandSink {
         &self,
         comparison: Cow<str>,
     ) -> impl Future<Output = event::Result> + 'static {
-        self.ready_pending_command(
-            PendingMainWindowCommand::SetComparison(comparison.into_owned()),
-            event::Event::ComparisonChanged,
-        )
+        // The name belongs to a particular run. Only the UI thread that
+        // applies queued commands knows whether it is still valid at delivery.
+        // Enqueue before returning, even when a menu drops the future.
+        let reply = if self.is_blocked() {
+            None
+        } else {
+            let (completion, reply) = oneshot::channel();
+            self.pending_commands.push_from(
+                PendingMainWindowCommand::SetComparison {
+                    name: comparison.into_owned(),
+                    completion,
+                },
+                Some(self.command_blocker.clone()),
+            );
+            Some(reply)
+        };
+
+        async move {
+            match reply {
+                Some(reply) => reply.await.unwrap_or(Err(event::Error::Unsupported)),
+                None => Err(event::Error::Busy),
+            }
+        }
     }
 
     fn toggle_timing_method(&self) -> impl Future<Output = event::Result> + 'static {

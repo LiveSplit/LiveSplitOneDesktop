@@ -12,12 +12,22 @@ use std::{
     thread,
 };
 
+// These tests inspect the queued payload directly, as a caller that discarded
+// its reply would. Application tests exercise the result at delivery.
+fn comparison(name: &str) -> PendingMainWindowCommand {
+    let (completion, _) = oneshot::channel();
+    PendingMainWindowCommand::SetComparison {
+        name: name.into(),
+        completion,
+    }
+}
+
 #[track_caller]
 fn comparisons(queue: &PendingMainWindowCommandQueue) -> Vec<String> {
     queue
         .drain()
         .map(|command| match command {
-            PendingMainWindowCommand::SetComparison(value) => value,
+            PendingMainWindowCommand::SetComparison { name, .. } => name,
             _ => panic!("the fixture only queues comparison values"),
         })
         .collect()
@@ -61,8 +71,8 @@ fn startup_commands_are_delivered_in_order_after_binding() {
     let queue = PendingMainWindowCommandQueue::default();
     let producer = queue.clone();
     let (wake, observed) = observer(&queue);
-    producer.push(PendingMainWindowCommand::SetComparison("first".into()));
-    producer.push(PendingMainWindowCommand::SetComparison("second".into()));
+    producer.push(comparison("first"));
+    producer.push(comparison("second"));
     assert_matches!(observed.try_recv(), Err(mpsc::TryRecvError::Empty));
 
     queue.bind_wake(wake);
@@ -77,7 +87,7 @@ fn published_commands_wake_after_releasing_the_queue_lock() {
     queue.bind_wake(wake);
     assert_matches!(observed.try_recv(), Err(mpsc::TryRecvError::Empty));
 
-    queue.push(PendingMainWindowCommand::SetComparison("published".into()));
+    queue.push(comparison("published"));
     assert_eq!(observed.try_recv().unwrap(), ["published"]);
     assert!(queue.drain().next().is_none());
 }
@@ -93,14 +103,14 @@ fn late_producers_keep_their_own_runtime_target() {
     second.bind_wake(second_wake);
 
     thread::spawn(move || {
-        late_producer.push(PendingMainWindowCommand::SetComparison("first".into()));
+        late_producer.push(comparison("first"));
     })
     .join()
     .unwrap();
     assert_eq!(first_observed.try_recv().unwrap(), ["first"]);
     assert_matches!(second_observed.try_recv(), Err(mpsc::TryRecvError::Empty));
 
-    second.push(PendingMainWindowCommand::SetComparison("second".into()));
+    second.push(comparison("second"));
     assert_eq!(second_observed.try_recv().unwrap(), ["second"]);
     assert_matches!(first_observed.try_recv(), Err(mpsc::TryRecvError::Empty));
 }
@@ -114,7 +124,7 @@ fn rebinding_cannot_redirect_existing_producers() {
     queue.bind_wake(original);
     queue.bind_wake(replacement);
 
-    producer.push(PendingMainWindowCommand::SetComparison("original".into()));
+    producer.push(comparison("original"));
     assert_eq!(original_observed.try_recv().unwrap(), ["original"]);
     assert_matches!(
         replacement_observed.try_recv(),
@@ -137,7 +147,7 @@ fn racing_binding_and_enqueue_preserve_a_wake() {
         thread::scope(|scope| {
             scope.spawn(move || {
                 producer_barrier.wait();
-                producer.push(PendingMainWindowCommand::SetComparison("racing".into()));
+                producer.push(comparison("racing"));
             });
             barrier.wait();
             queue.bind_wake(WakeHandle::from_callback(move || {
