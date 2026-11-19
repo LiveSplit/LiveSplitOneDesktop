@@ -94,7 +94,7 @@ fn a_split_column_animates_independently_of_static_scroll_outlines() {
 
         assert_eq!(
             renderer
-                .render(surface.canvas(), &fonts, &state, &images, [300, 500])
+                .render(surface.canvas(), &fonts, &state, &images, [300.0, 500.0])
                 .animation,
             frequent,
         );
@@ -116,7 +116,7 @@ fn a_new_text_locale_rebuilds_the_scene_s_fonts_and_labels() {
     let mut surface = surfaces::raster_n32_premul((300, 500)).unwrap();
     let mut renderer = Renderer::new();
     let mut render = |renderer: &mut Renderer| {
-        renderer.render(surface.canvas(), &fonts, &state, &images, [300, 500]);
+        renderer.render(surface.canvas(), &fonts, &state, &images, [300.0, 500.0]);
         renderer.state.as_ref().unwrap().locale_generation
     };
 
@@ -168,15 +168,14 @@ fn supplied_fonts_probe_layout_resize_without_changing_live_renderer_size()
     let mut surface = surfaces::raster_n32_premul((SIZE[0] as i32, SIZE[1] as i32))
         .ok_or_else(|| io::Error::other("sizing fixture surface allocation failed"))?;
     let mut renderer = Renderer::new();
+    let resolution = SIZE.map(|value| value as f32);
 
     assert_eq!(
         renderer
-            .render(surface.canvas(), &fonts, &previous, &images, SIZE)
+            .render(surface.canvas(), &fonts, &previous, &images, resolution)
             .recommended_size,
         None
     );
-
-    let resolution = SIZE.map(|value| value as f32);
 
     assert_eq!(
         recommended_layout_resolution(&fonts, &previous, resolution, &previous, &images),
@@ -190,14 +189,14 @@ fn supplied_fonts_probe_layout_resize_without_changing_live_renderer_size()
 
     assert_eq!(
         renderer
-            .render(surface.canvas(), &fonts, &previous, &images, SIZE)
+            .render(surface.canvas(), &fonts, &previous, &images, resolution)
             .recommended_size,
         None
     );
 
     assert_eq!(
         renderer
-            .render(surface.canvas(), &fonts, &next, &images, SIZE)
+            .render(surface.canvas(), &fonts, &next, &images, resolution)
             .recommended_size,
         Some([300.0, 200.0])
     );

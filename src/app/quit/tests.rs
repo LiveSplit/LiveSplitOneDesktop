@@ -43,6 +43,74 @@ fn clean_quit_and_main_window_close_keep_existing_owner_cleanup() {
 }
 
 #[test]
+fn cancelling_a_split_row_preview_restores_the_timer_size_and_allows_quit() {
+    use crate::{
+        window_commands::{AuxiliaryWindow, MainWindowCommand},
+        windows::MainWindow,
+    };
+    use livesplit_core::settings::Value;
+    use livesplit_gui::{WindowPresentation, dpi::PhysicalSize, graphics::surfaces};
+
+    const SCALE: f64 = 1.25;
+    const ORIGINAL: PhysicalSize<u32> = PhysicalSize::new(375, 625);
+    // In the default layout, Splits follows Title. Total Rows follows Background
+    // in the component's settings, the same order exposed to the editor.
+    const SPLITS: usize = 1;
+    const TOTAL_ROWS: usize = 1;
+
+    let mut app = application(Lang::English);
+    let fonts = FontContext::new(FontMgr::new());
+    let mut surface = surfaces::raster_n32_premul(ORIGINAL.into()).unwrap();
+    let mut size = ORIGINAL;
+    let main = app.main_window.as_mut().unwrap();
+    main.resized(size.to_logical(SCALE), SCALE);
+    let mut render = |main: &mut MainWindow, size: PhysicalSize<u32>| {
+        let logical = size.to_logical::<f32>(SCALE);
+        main.render(
+            surface.canvas(),
+            &fonts,
+            logical.width,
+            logical.height,
+            Default::default(),
+        )
+    };
+    assert!(render(main, size).unwrap().is_none());
+
+    app.handle_main_window_command(MainWindowCommand::OpenWindow(AuxiliaryWindow::LayoutEditor));
+    for rows in [17, 16] {
+        app.shared_layout
+            .try_with_editor_mut(|editor| {
+                editor.select(SPLITS);
+                editor.set_component_settings_value(TOTAL_ROWS, Value::UInt(rows));
+            })
+            .unwrap();
+        app.shared_layout.mark_editor_modified();
+
+        // The window system acknowledges each request in whole physical pixels.
+        // Feed those actual dimensions into the next frame as the runner does.
+        let main = app.main_window.as_mut().unwrap();
+        let requested = render(main, size).unwrap().unwrap();
+        size = requested.to_physical(SCALE);
+        main.resized(size.to_logical(SCALE), SCALE);
+        if rows == 17 {
+            assert!(size.height > ORIGINAL.height);
+        }
+    }
+
+    app.close_layout_editor(false);
+    assert!(
+        render(app.main_window.as_mut().unwrap(), size)
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(size, ORIGINAL);
+    assert_matches!(
+        app.on_quit_requested(QuitReason::Application),
+        QuitResponse::Allowed
+    );
+}
+
+#[test]
 fn main_window_close_preserves_unsaved_splits_and_can_be_cancelled() {
     let fonts = FontContext::new(FontMgr::new());
 

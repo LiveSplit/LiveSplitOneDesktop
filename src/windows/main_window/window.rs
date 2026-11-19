@@ -75,8 +75,6 @@ impl livesplit_gui::WindowPresentation for MainWindow {
         height: f32,
         _render_state: RenderState,
     ) -> GuiResult<Option<LogicalSize<f64>>> {
-        let render_width = width.max(1.0).round() as u32;
-        let render_height = height.max(1.0).round() as u32;
         {
             let timer = self
                 .timer
@@ -97,7 +95,7 @@ impl livesplit_gui::WindowPresentation for MainWindow {
             _fonts,
             &self.layout_state,
             &self.image_cache,
-            [render_width, render_height],
+            [width, height],
         );
 
         self.layout_animates = output.animation;

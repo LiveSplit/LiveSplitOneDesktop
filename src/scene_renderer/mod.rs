@@ -129,7 +129,7 @@ impl Renderer {
         fonts: &FontContext,
         state: &LayoutState,
         image_cache: &ImageCache,
-        [width, height]: [u32; 2],
+        logical_size: [f32; 2],
     ) -> RenderOutput {
         // Fonts and labels keep the locale they were shaped for. Rebuilding the
         // scene once per language change is cheap next to keeping glyph forms
@@ -144,9 +144,12 @@ impl Renderer {
 
         let stateful_renderer = self.state.get_or_insert_with(|| RendererState::new(fonts));
 
+        // Core sizes a changed layout relative to the current canvas. On a
+        // scaled display a whole physical pixel can be a fraction of a logical
+        // pixel. Rounding here can make undoing a preview resize lose a pixel.
         let new_resolution = stateful_renderer.scene_manager.update_scene(
             &mut stateful_renderer.allocator,
-            [width as f32, height as f32],
+            logical_size,
             state,
             image_cache,
         );
