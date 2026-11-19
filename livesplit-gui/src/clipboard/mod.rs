@@ -1,4 +1,4 @@
-//! Explicit, lazy clipboard writers for selected rich content.
+//! On-demand system clipboard access for rich selections and portable text editing.
 //! The existing arboard backends own CF_HTML, NSPasteboard and Linux MIME offers.
 //! Writers stay alive with their UI owner for X11/Wayland selection ownership;
 //! construction and ordinary frames never touch the user's clipboard.
@@ -34,26 +34,43 @@ impl RichClipboard {
     }
 }
 
+/// Keep a successful connection alive with its owner. A failed open leaves
+/// the slot empty so the next clipboard operation can try the service again.
 #[derive(Default)]
-struct System {
+pub(crate) struct System {
     native: Option<Clipboard>,
+}
+
+impl System {
+    #[cfg(all(test, not(native_text)))]
+    pub(crate) fn is_connected(&self) -> bool {
+        self.native.is_some()
+    }
+
+    pub(crate) fn connect(&mut self) -> Option<&mut Clipboard> {
+        open_on_demand(&mut self.native, Clipboard::new)
+            .inspect_err(|error| {
+                diagnostics::report(format_args!("Cannot initialize clipboard: {error}"))
+            })
+            .ok()
+    }
+}
+
+// Only successful opens acquire ownership. Keeping the factory separate also
+// lets windowless tests exercise a temporarily unavailable desktop service.
+fn open_on_demand<T, E>(
+    slot: &mut Option<T>,
+    open: impl FnOnce() -> Result<T, E>,
+) -> Result<&mut T, E> {
+    match slot {
+        Some(service) => Ok(service),
+        empty @ None => Ok(empty.insert(open()?)),
+    }
 }
 
 impl RichText for System {
     fn write(&mut self, plain: &str, html: &str) -> bool {
-        if self.native.is_none() {
-            match Clipboard::new() {
-                Ok(clipboard) => self.native = Some(clipboard),
-                Err(error) => {
-                    diagnostics::report(format_args!(
-                        "Cannot initialize rich-text clipboard: {error}"
-                    ));
-                    return false;
-                }
-            }
-        }
-
-        let Some(clipboard) = &mut self.native else {
+        let Some(clipboard) = self.connect() else {
             return false;
         };
 
@@ -71,5 +88,25 @@ impl RichText for System {
                     .is_ok()
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::open_on_demand;
+
+    #[test]
+    fn failed_clipboard_opens_are_retried_and_a_successful_connection_is_reused() {
+        let mut slot = None;
+        assert_eq!(
+            open_on_demand(&mut slot, || Err("unavailable")),
+            Err("unavailable")
+        );
+        let value = open_on_demand(&mut slot, || Ok::<_, &str>(String::new())).unwrap();
+        value.push_str("selection");
+        let retained = open_on_demand(&mut slot, || -> Result<String, &str> {
+            panic!("the connection is already open")
+        });
+        assert_eq!(retained.unwrap(), "selection");
     }
 }

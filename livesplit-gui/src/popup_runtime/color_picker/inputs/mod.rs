@@ -5,8 +5,7 @@
 //! text-input widget uses, so channel fields present and edit their text
 //! natively exactly like every other field. Native
 //! menu publication and color effects belong to the popup; an edit returns an
-//! explicit proposal so publication can still precede synchronization. Construction
-//! keeps field creation before clipboard/controller setup. Geometry must match the
+//! explicit proposal so publication can still precede synchronization. Geometry must match the
 //! current mode; drawing reuses layout storage without copying validity or bounds.
 
 use crate::{
@@ -30,9 +29,8 @@ use crate::{
 
 mod editing;
 
-// The pinned Windows clipboard constructor needs no native service. Linux/macOS
-// controller construction does, so pure field-model tests cover those platforms.
-#[cfg(all(test, target_os = "windows"))]
+// These fixtures drive the portable editor's pointer, IME and menu behavior.
+#[cfg(all(test, not(native_text)))]
 mod tests;
 
 #[cfg(test)]
@@ -65,8 +63,24 @@ fn bodies_for(fields: &ColorInputFields) -> Vec<NativeBody> {
 
 impl ColorPickerInputs {
     pub(crate) fn new(mode: ColorPickerMode, color: ColorValue) -> Self {
+        Self::with_controller(mode, color, TextInputController::new())
+    }
+
+    #[cfg(all(test, not(native_text)))]
+    pub(crate) fn without_clipboard(mode: ColorPickerMode, color: ColorValue) -> Self {
+        Self::with_controller(
+            mode,
+            color,
+            crate::text_input::controller_without_clipboard(),
+        )
+    }
+
+    fn with_controller(
+        mode: ColorPickerMode,
+        color: ColorValue,
+        mut controller: TextInputController,
+    ) -> Self {
         let mut fields = ColorInputFields::new(mode, color);
-        let mut controller = TextInputController::new();
         controller.set_focused_field(fields.fields_mut(), None);
         Self {
             controller,

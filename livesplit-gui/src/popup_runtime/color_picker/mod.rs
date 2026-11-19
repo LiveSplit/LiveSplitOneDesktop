@@ -6,7 +6,7 @@
 //! Input geometry uses popup-local logical units; content does not own native window
 //! or popup hierarchy lifetimes.
 //! Paint callers supply resolved appearance for live input defaults; the request's
-//! colors and controller/clipboard construction remain independent of that input.
+//! colors and initial editing state remain independent of that input.
 
 use crate::{
     AccessibilityBuilder, ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea,

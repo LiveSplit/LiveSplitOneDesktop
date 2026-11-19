@@ -50,13 +50,49 @@ fn edit_context_tracks_history_and_invalidates_focus_without_native_services() {
 }
 
 #[test]
+fn declaring_clipboard_actions_does_not_open_a_connection() {
+    let mut fields = [TextInputField::new((), "segment".into(), false)];
+    let mut controller = TextInputController::new();
+
+    for masked in [false, true, false] {
+        fields[0].input.set_secret(masked);
+        controller.apply_edit_command(&mut fields, &[], EditCommand::SelectAll);
+        let actions = controller.editing(&fields).unwrap().availability;
+        assert_eq!(actions.can_copy, !masked);
+        assert_eq!(actions.can_cut, !masked);
+        assert!(actions.can_paste);
+        assert!(!controller.engine.clipboard.as_ref().unwrap().is_connected());
+    }
+}
+
+#[test]
+#[ignore = "reads and overwrites a disposable desktop session's clipboard"]
+fn copy_cut_and_paste_across_controllers_use_the_system_clipboard() {
+    let mut source = TextInputController::new();
+    let mut target = TextInputController::new();
+    let mut from = [TextInputField::new((), "split 中".into(), false)];
+    let mut to = [TextInputField::new((), String::new(), false)];
+    source.apply_edit_command(&mut from, &[], EditCommand::SelectAll);
+    source.apply_edit_command(&mut from, &[], EditCommand::Copy);
+    assert!(target.focused_context_menu_state(&to).unwrap().can_paste);
+    assert!(target.apply_edit_command(&mut to, &[], EditCommand::Paste));
+    assert_eq!(to[0].input.text(), "split 中");
+
+    from[0].input.set_selection(0, "split".len());
+    assert!(source.apply_edit_command(&mut from, &[], EditCommand::Cut));
+    assert_eq!(from[0].input.text(), " 中");
+    target.apply_edit_command(&mut to, &[], EditCommand::SelectAll);
+    assert!(target.apply_edit_command(&mut to, &[], EditCommand::Paste));
+    assert_eq!(to[0].input.text(), "split");
+}
+
+#[test]
 fn keyboard_context_menu_preserves_unicode_selection_and_secret_export_policy() {
     let mut fields = [
         TextInputField::new((), "é🔒中".into(), false),
         TextInputField::new((), "other".into(), false),
     ];
-    let mut controller = TextInputController::new();
-    controller.engine.clipboard = None;
+    let mut controller = controller_without_clipboard();
     controller.set_focused_field(&mut fields, Some(0));
     fields[0].input.set_selection(2, 6);
 
@@ -98,8 +134,7 @@ fn supplied_click_limits_control_word_and_line_selection_without_sleeping() {
         (narrow, 100, 2.0, false),
         (ClickSettings::SINGLE, 0, 0.0, false),
     ] {
-        let mut controller = TextInputController::new();
-        controller.engine.clipboard = None;
+        let mut controller = controller_without_clipboard();
         let mut field = TextInputField::new((), "alpha beta".into(), false);
         let layouts = [layout(&mut field.input)];
         controller.begin_mouse_selection(slice::from_mut(&mut field), &layouts, point, slow, start);
@@ -169,8 +204,7 @@ fn dragging_after_multiple_clicks_extends_by_whole_units() {
         // A triple-click selects the first line, then a drag adds "next".
         (3, 18, (0, 21)),
     ] {
-        let mut controller = TextInputController::new();
-        controller.engine.clipboard = None;
+        let mut controller = controller_without_clipboard();
         let text = if clicks == 3 {
             "alpha beta gamma
 next"
@@ -208,8 +242,7 @@ fn another_field_or_a_reversed_timestamp_starts_a_new_click_sequence() {
     let point = Point::new(30.0, 20.0);
 
     for (previous_field, previous_time) in [(1, start), (0, start + Duration::from_millis(1))] {
-        let mut controller = TextInputController::new();
-        controller.engine.clipboard = None;
+        let mut controller = controller_without_clipboard();
         let mut field = TextInputField::new((), "alpha beta".into(), false);
         let layouts = [layout(&mut field.input)];
         controller.engine.last_click = Some(ClickState {
@@ -354,8 +387,7 @@ fn masked_character_and_endpoint_actions_work_and_revealing_restores_words() {
 #[test]
 fn masked_multiple_clicks_select_all_including_hidden_line_breaks() {
     for text in ["alpha beta!", "first\nsecond", "日本語 한국어 中文"] {
-        let mut controller = TextInputController::new();
-        controller.engine.clipboard = None;
+        let mut controller = controller_without_clipboard();
         let clicks = ClickSettings::within_radius(Duration::from_secs(60), 6.0).unwrap();
         let mut field = TextInputField::new((), text.into(), true);
         field.input.set_secret(true);
@@ -382,8 +414,7 @@ fn masked_multiple_clicks_select_all_including_hidden_line_breaks() {
 fn secret_ime_keeps_cjk_composition_and_sensitive_hints_when_revealed() {
     use crate::input::ImeHint;
 
-    let mut controller = TextInputController::new();
-    controller.engine.clipboard = None;
+    let mut controller = controller_without_clipboard();
     let mut field = TextInputField::new((), "existing secret ".into(), false);
     field.input.set_secret(true);
     let layouts = [layout(&mut field.input)];
@@ -508,8 +539,7 @@ fn revealing_enables_exports_and_cut_preserves_text_on_clipboard_failure() {
 fn context_menu_tracks_visibility_while_preserving_delete_and_select_all() {
     let mut field = TextInputField::new((), "secret".into(), false);
     field.input.set_secret(true);
-    let mut controller = TextInputController::new();
-    controller.engine.clipboard = None;
+    let mut controller = controller_without_clipboard();
     let mut surface = surfaces::raster_n32_premul((320, 40)).unwrap();
 
     for visible in [false, true, false] {

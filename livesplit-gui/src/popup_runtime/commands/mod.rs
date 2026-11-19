@@ -190,7 +190,7 @@ impl PopupCommandProducer {
         })
     }
 
-    /// Prepare the controller/clipboard here and capture this producer for nested
+    /// Prepare the picker here and capture this producer for nested
     /// context menus, before queueing the complete owned content.
     pub(crate) fn request_color_picker_open(
         &self,
@@ -198,8 +198,6 @@ impl PopupCommandProducer {
         owner_window_id: WindowId,
         request: ColorPickerPopupRequest,
     ) -> Result<(), PopupQueueClosed> {
-        // Controller/clipboard initialization belongs to the publication site,
-        // before the prepared payload is queued, rather than to runtime drain.
         self.request_popup_open(PopupWindow::color_picker(
             source_id,
             owner_window_id,
@@ -236,7 +234,7 @@ pub(crate) enum PopupCommand {
 }
 
 // Only font-dependent content waits for runtime construction. Other content can
-// own controllers/clipboard resources whose initialization belongs to the caller.
+// capture their initial editing state and producer at publication.
 // Each variant owns one box, keeping allocation bounded to the same open effect.
 pub(crate) enum PopupOpen {
     Prepared(Box<PopupWindow>),

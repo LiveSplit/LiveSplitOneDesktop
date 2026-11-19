@@ -15,7 +15,7 @@ mod keyboard_tests;
 mod tests;
 
 use crate::{
-    ClickSettings, diagnostics,
+    ClickSettings, clipboard, diagnostics,
     graphics::Point,
     input::{ElementState, Ime, ImeSurrounding, Key, KeyEvent, MouseButton, NamedKey},
     platform,
@@ -26,12 +26,12 @@ use crate::{
     },
     words::drag_by_units,
 };
-use arboard::{Clipboard, Error as ClipboardError};
+use arboard::Error as ClipboardError;
 use std::{ops::Range, rc::Rc, time::Instant};
 
 /// The engine's state between events.
 pub(crate) struct Engine {
-    clipboard: Option<Clipboard>,
+    clipboard: Option<clipboard::System>,
     drag_state: Option<DragState>,
     last_click: Option<ClickState>,
     // Allocated lazily for standalone controllers; application callers inject a
@@ -42,13 +42,10 @@ pub(crate) struct Engine {
 impl Engine {
     pub(crate) fn new() -> Self {
         Self {
-            clipboard: Clipboard::new()
-                .inspect_err(|error| {
-                    diagnostics::report(format_args!(
-                        "Cannot initialize text-input clipboard: {error}"
-                    ))
-                })
-                .ok(),
+            // Building a form may construct many editors. A clipboard service
+            // is only needed to transfer selected text or validate Paste when
+            // opening the context menu. Keep ordinary capability queries local.
+            clipboard: Some(clipboard::System::default()),
             ..Self::hermetic()
         }
     }
@@ -338,7 +335,12 @@ impl TextInputController {
     }
 
     fn clipboard_set_text(&mut self, text: String) -> bool {
-        let Some(clipboard) = &mut self.engine.clipboard else {
+        let Some(clipboard) = self
+            .engine
+            .clipboard
+            .as_mut()
+            .and_then(clipboard::System::connect)
+        else {
             return false;
         };
 
@@ -351,7 +353,7 @@ impl TextInputController {
     }
 
     fn clipboard_get_text(&mut self) -> Option<String> {
-        match self.engine.clipboard.as_mut()?.get_text() {
+        match self.engine.clipboard.as_mut()?.connect()?.get_text() {
             Ok(text) => Some(text),
             // Availability probes are normal when another app has no text.
             Err(ClipboardError::ContentNotAvailable) => None,

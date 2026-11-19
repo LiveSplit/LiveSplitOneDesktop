@@ -1,12 +1,9 @@
 //! Color-picker styling and local effects across nested text-menu dismissal.
 //!
-//! Style tests construct no controller or native service. The Windows publication
-//! case uses the pinned clipboard constructor's empty wrapper, without opening or
-//! querying a native clipboard/window. Other platforms omit that construction.
-//! Caller-authored request colors remain snapshots; only the text-input defaults
-//! identified by the helper may follow the supplied resolved appearance.
-//! The Escape sequence uses real child/parent content without native windows;
-//! hosts with a native clipboard constructor run it explicitly on a desktop.
+//! Fixtures own their popup queues and edit fields. Opening a text menu probes
+//! pasteable content, so menu-key tests use a controller without a clipboard.
+//! Caller-authored request colors remain snapshots while the text-input
+//! defaults follow the supplied appearance.
 
 use crate::{
     PopupCommandQueue,
@@ -63,10 +60,6 @@ fn key(named: NamedKey) -> KeyEvent {
     }
 }
 
-#[cfg_attr(
-    not(target_os = "windows"),
-    ignore = "requires a native clipboard service; run in a desktop session"
-)]
 #[test]
 fn interpreted_edits_publish_valid_color_changes_and_cancel_preedit_first() {
     let (mut picker, queue) = picker();
@@ -133,13 +126,6 @@ fn interpreted_edits_publish_valid_color_changes_and_cancel_preedit_first() {
     assert!(!editor.target.is_live());
 }
 
-// The pinned Windows clipboard constructor creates an inert wrapper. Other
-// platforms need their native clipboard service even though these tests create
-// no windows; run them explicitly in a desktop session on those hosts.
-#[cfg_attr(
-    not(target_os = "windows"),
-    ignore = "requires a native clipboard service; run in a desktop session"
-)]
 #[test]
 fn escape_release_after_a_nested_menu_closes_keeps_the_picker_open() {
     let (mut picker, queue) = picker();
@@ -178,10 +164,6 @@ fn escape_release_after_a_nested_menu_closes_keeps_the_picker_open() {
     assert!(queue.drain().is_empty());
 }
 
-#[cfg_attr(
-    not(target_os = "windows"),
-    ignore = "requires a native clipboard service; run in a desktop session"
-)]
 #[test]
 fn escape_closes_focused_color_fields_without_publishing_valid_or_invalid_drafts() {
     for invalid in [false, true] {
@@ -212,10 +194,6 @@ fn escape_closes_focused_color_fields_without_publishing_valid_or_invalid_drafts
     }
 }
 
-#[cfg_attr(
-    not(target_os = "windows"),
-    ignore = "requires a native clipboard service; run in a desktop session"
-)]
 #[test]
 fn escape_cancels_color_field_preedit_before_dismissing_the_picker() {
     let (mut picker, queue) = picker();
@@ -247,9 +225,6 @@ fn escape_cancels_color_field_preedit_before_dismissing_the_picker() {
     assert!(queue.drain().is_empty());
 }
 
-// Construction uses the Windows clipboard's empty wrapper; the test never opens
-// a clipboard or window. Other hosts keep their pure field-model coverage.
-#[cfg(target_os = "windows")]
 #[test]
 fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::GuiResult<()> {
     use crate::{
@@ -385,18 +360,19 @@ fn input_styles_preserve_request_colors_and_use_only_explicit_live_defaults() {
 // The Menu key acts on its release on Windows (as DefWindowProc does) and on its
 // press elsewhere; the picker ignores other releases (see the Escape case
 // above), which must not swallow the Windows menu request.
-#[cfg_attr(
-    not(target_os = "windows"),
-    ignore = "requires a native clipboard service; run in a desktop session"
-)]
 #[test]
 fn the_menu_key_opens_a_focused_fields_menu_on_the_platforms_edge() {
     use crate::{
         WindowId,
-        popup_runtime::commands::{PopupCommand, PopupOpen},
+        popup_runtime::{
+            color_picker::{input_model::ColorPickerMode, inputs::ColorPickerInputs},
+            commands::{PopupCommand, PopupOpen},
+        },
     };
 
     let (mut picker, queue) = picker();
+    picker.inputs =
+        ColorPickerInputs::without_clipboard(ColorPickerMode::Hex, picker.current_color());
     // Stands in for the popup's opened window, which anchors the menu.
     picker.window_id = Some(WindowId::from_raw(1));
     picker.handle_keyboard_input(&key(NamedKey::Tab));
@@ -423,9 +399,6 @@ fn the_menu_key_opens_a_focused_fields_menu_on_the_platforms_edge() {
     assert_eq!(menus, 1, "one press and release opens exactly one menu");
 }
 
-// On Windows the pinned arboard constructor creates an empty wrapper. Linux and
-// macOS require a native clipboard service, which this ordinary fixture must avoid.
-#[cfg(target_os = "windows")]
 #[test]
 fn context_menu_publication_uses_the_picker_queue_and_preserves_selection_only_on_success() {
     use crate::popup_runtime::{
@@ -525,10 +498,6 @@ fn act(
 }
 
 #[test]
-#[cfg_attr(
-    not(target_os = "windows"),
-    ignore = "constructs a native clipboard controller"
-)]
 fn controls_are_named_by_the_callers_labels_and_set_colors() {
     use crate::{
         PopupValue,
@@ -602,10 +571,6 @@ fn controls_are_named_by_the_callers_labels_and_set_colors() {
 }
 
 #[test]
-#[cfg_attr(
-    not(target_os = "windows"),
-    ignore = "constructs a native clipboard controller"
-)]
 fn accessibility_field_edits_preserve_the_draft_and_repaint_focus_changes() {
     use crate::{
         accesskit::{Action, ActionData},

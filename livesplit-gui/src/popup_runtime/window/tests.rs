@@ -17,7 +17,7 @@ use crate::{
     popup_runtime::{PopupClose, commands::PopupCommandQueue, window::*},
     text_input::EditCommand,
     theme::{Appearance, LiveAppearance},
-    widgets::{DropdownStyle, PopupMenuInitialSelection},
+    widgets::{ColorPickerLabels, ColorValue, DropdownStyle, PopupMenuInitialSelection},
 };
 // The custom text menu exists only with the portable editing engine.
 #[cfg(not(native_text))]
@@ -40,17 +40,13 @@ use std::{
     ffi,
     num::{NonZeroIsize, NonZeroU32},
     ptr::NonNull,
+    rc::Rc,
 };
 #[cfg(winit_backend)]
 use winit::window::{
     WindowAnchor, WindowAttributes, WindowConstraintAdjustment, WindowGravity, WindowLevel,
     WindowPositioner, WindowType,
 };
-
-#[cfg(target_os = "windows")]
-use crate::widgets::{ColorPickerLabels, ColorValue};
-#[cfg(target_os = "windows")]
-use std::rc::Rc;
 
 // Distinct logical/desktop coordinates make an accidental coordinate-space swap
 // observable. Quarter pixels are exactly representable in both f32 and f64.
@@ -73,10 +69,6 @@ enum Fixture {
     // The custom text menu exists only with the portable editing engine.
     #[cfg(not(native_text))]
     ContextMenu,
-    // ColorPickerPopup::new initializes TextInputController's native clipboard.
-    // The pinned arboard Windows constructor only creates an empty wrapper;
-    // Linux/macOS need a separately reviewed clipboard-free construction seam.
-    #[cfg(target_os = "windows")]
     ColorPicker,
     Tooltip,
 }
@@ -87,7 +79,6 @@ const FIXTURES: &[Fixture] = &[
     Fixture::Submenu,
     #[cfg(not(native_text))]
     Fixture::ContextMenu,
-    #[cfg(target_os = "windows")]
     Fixture::ColorPicker,
     Fixture::Tooltip,
 ];
@@ -182,7 +173,6 @@ impl Fixture {
                     logical_width: LOGICAL_WIDTH,
                 }),
             ),
-            #[cfg(target_os = "windows")]
             Self::ColorPicker => PopupWindow::color_picker(
                 source,
                 owner,
@@ -220,7 +210,6 @@ impl Fixture {
             Self::Dropdown | Self::Menu => CLOSE_HIERARCHY,
             #[cfg(not(native_text))]
             Self::ContextMenu => CLOSE_HIERARCHY,
-            #[cfg(target_os = "windows")]
             Self::ColorPicker => CLOSE_HIERARCHY,
             Self::Submenu | Self::Tooltip => NO_EFFECT,
         }
@@ -231,7 +220,6 @@ impl Fixture {
             Self::Dropdown => CLOSE,
             #[cfg(not(native_text))]
             Self::ContextMenu => CLOSE,
-            #[cfg(target_os = "windows")]
             Self::ColorPicker => CLOSE,
             Self::Menu | Self::Submenu => CLOSE_HIERARCHY,
             Self::Tooltip => NO_EFFECT,
@@ -241,7 +229,6 @@ impl Fixture {
     fn x11_role(self) -> Role {
         match self {
             Self::Dropdown => Role::Combo,
-            #[cfg(target_os = "windows")]
             Self::ColorPicker => Role::Combo,
             Self::Menu | Self::Submenu => Role::PopupMenu,
             #[cfg(not(native_text))]
@@ -643,7 +630,6 @@ fn keyboard_escape_ignores_releases_for_every_popup_kind() {
             #[cfg(not(native_text))]
             Fixture::ContextMenu => [CLOSE, NO_EFFECT],
             Fixture::Tooltip => [NO_EFFECT, NO_EFFECT],
-            #[cfg(target_os = "windows")]
             Fixture::ColorPicker => [CLOSE, NO_EFFECT],
         };
 
@@ -683,10 +669,8 @@ fn ime_is_inert_without_editing_content_or_a_focused_color_field() {
     }
 }
 
-// Keep the existing fixture's host restriction: Windows arboard construction is
-// an empty wrapper. These inputs do not read/write the clipboard or shape text;
-// other platforms need the separately reviewed clipboard-free construction seam.
-#[cfg(target_os = "windows")]
+// This drives the portable editing engine. AppKit routes input to native fields.
+#[cfg(not(native_text))]
 #[test]
 fn color_picker_keyboard_focus_and_ime_commit_report_ordered_updates() {
     const RED_HEX: &str = "#FF0000";
@@ -901,7 +885,6 @@ fn every_popup_publishes_a_window_with_its_content_under_the_document() {
             Fixture::Menu | Fixture::Submenu => vec![AccessRole::Menu],
             #[cfg(not(native_text))]
             Fixture::ContextMenu => vec![AccessRole::Menu],
-            #[cfg(target_os = "windows")]
             Fixture::ColorPicker => vec![AccessRole::Group],
             Fixture::Tooltip => vec![AccessRole::Tooltip],
         };
