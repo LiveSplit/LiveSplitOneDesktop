@@ -182,6 +182,8 @@ pub enum TextPromptSubmit {
 pub struct TextPromptDialogConfig {
     pub title: String,
     pub description: String,
+    /// Screen-reader name for the single input. The description above it
+    /// already tells sighted users what to enter.
     pub label: String,
     pub default_value: String,
     pub confirm_label: String,
