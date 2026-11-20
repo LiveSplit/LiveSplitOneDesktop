@@ -120,6 +120,65 @@ fn keyboard_context_menu_preserves_unicode_selection_and_secret_export_policy() 
 }
 
 #[test]
+fn keyboard_menu_follows_the_active_end_before_repaint_and_after_a_field_moves() {
+    let mut fields = [TextInputField::new((), "é🔒中 field".into(), false)];
+    let mut controller = controller_without_clipboard();
+    controller.set_focused_field(&mut fields, Some(0));
+
+    // Retain one paragraph while selection changes in both directions and the
+    // container moves. Compare to the caret a fresh paint would actually show.
+    let layouts = [layout(&mut fields[0].input)];
+    let bounds = Rect::from_xywh(47.0, 23.0, 320.0, 80.0);
+    let mut positions = Vec::new();
+    for (anchor, caret) in [(2, 9), (9, 2)] {
+        fields[0].input.set_selection(anchor, caret);
+        let (_, point) = controller
+            .keyboard_context_menu(&fields, &layouts, bounds)
+            .unwrap();
+        let painted = layout(&mut fields[0].input).ime_cursor_area().unwrap();
+        assert_eq!(
+            point,
+            bounds.tl() + Point::new(painted.position.x, painted.position.y + painted.size.1)
+        );
+        assert_eq!(fields[0].input.anchor(), anchor);
+        assert_eq!(fields[0].input.display_caret(), Some(caret));
+        positions.push(point);
+    }
+    assert!(positions[0].x > positions[1].x);
+
+    // Focus is possible before the first frame has shaped any glyphs.
+    let (_, point) = controller
+        .keyboard_context_menu(&fields, &[], bounds)
+        .unwrap();
+    assert_eq!(point, Point::new(bounds.left, bounds.bottom));
+}
+
+#[test]
+fn keyboard_menu_uses_the_drawn_caret_for_multiline_empty_and_masked_fields() {
+    let bounds = Rect::from_wh(320.0, 80.0);
+    for (value, multiline, masked) in [
+        ("first\nsecond", true, false),
+        ("", false, false),
+        ("é🔒中", false, true),
+    ] {
+        let mut fields = [TextInputField::new((), value.into(), multiline)];
+        fields[0].input.set_secret(masked);
+        let mut controller = controller_without_clipboard();
+        controller.set_focused_field(&mut fields, Some(0));
+        fields[0].input.set_caret(value.len(), false);
+        let layouts = [layout(&mut fields[0].input)];
+        let painted = layouts[0].ime_cursor_area().unwrap();
+        let (_, point) = controller
+            .keyboard_context_menu(&fields, &layouts, bounds)
+            .unwrap();
+        assert_eq!(
+            point,
+            Point::new(painted.position.x, painted.position.y + painted.size.1)
+        );
+    }
+}
+
+#[test]
 fn supplied_click_limits_control_word_and_line_selection_without_sleeping() {
     let slow = ClickSettings::within_radius(Duration::from_millis(900), 6.0).unwrap();
     let fast = ClickSettings::within_radius(Duration::from_millis(450), 6.0).unwrap();

@@ -187,6 +187,10 @@ impl TextInputLayout {
     /// Current caret geometry from the retained paragraph, before another paint.
     /// Page movement changes selection only, so this layout still matches text.
     pub(crate) fn caret_rect(&self, input: &TextInput) -> Option<Rect> {
+        self.caret_rect_with_height(input, self.line_height * FALLBACK_CARET_LINE_FRACTION)
+    }
+
+    fn caret_rect_with_height(&self, input: &TextInput, fallback_height: f32) -> Option<Rect> {
         let display_text = input.display_text();
         Some(
             caret_rect_for_display(
@@ -196,7 +200,7 @@ impl TextInputLayout {
                     offset: input.display_caret()?,
                     affinity: input.caret_affinity(),
                 },
-                self.line_height * FALLBACK_CARET_LINE_FRACTION,
+                fallback_height,
                 self.caret_width,
             )
             .with_offset(self.text_origin),

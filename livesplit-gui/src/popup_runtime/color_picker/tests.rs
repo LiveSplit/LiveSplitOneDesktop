@@ -357,12 +357,14 @@ fn input_styles_preserve_request_colors_and_use_only_explicit_live_defaults() {
 // press elsewhere; the picker ignores other releases (see the Escape case
 // above), which must not swallow the Windows menu request.
 #[test]
-fn the_menu_key_opens_a_focused_fields_menu_on_the_platforms_edge() {
+fn the_menu_key_opens_once_at_the_embedded_fields_caret() {
     use crate::{
-        WindowId,
+        FontContext, WindowId,
+        graphics::{surfaces, text::FontMgr},
         popup_runtime::{
             color_picker::{input_model::ColorPickerMode, inputs::ColorPickerInputs},
             commands::{PopupCommand, PopupOpen},
+            material::PopupSurface,
         },
     };
 
@@ -375,6 +377,32 @@ fn the_menu_key_opens_a_focused_fields_menu_on_the_platforms_edge() {
     picker.origin = Point::new(65.0, 140.0);
     picker.handle_keyboard_input(&key(NamedKey::Tab));
     assert!(picker.ime_allowed(), "Tab focuses the first color field");
+    let width = picker.request.logical_width as f32;
+    let height = picker.popup_height() as f32;
+    let mut surface = surfaces::raster_n32_premul((
+        (picker.origin.x + width).ceil() as i32,
+        (picker.origin.y + height).ceil() as i32,
+    ))
+    .unwrap();
+    picker
+        .render(
+            surface.canvas(),
+            &FontContext::new(FontMgr::new()),
+            width,
+            height,
+            false,
+            PopupSurface {
+                appearance: Appearance::Dark,
+                material: false,
+            },
+        )
+        .unwrap();
+    let caret = picker.ime_cursor_area().unwrap();
+    let expected = Point::new(caret.position.x, caret.position.y + caret.size.1);
+    assert_ne!(
+        expected.x,
+        picker.geometry().input_rect(0, width, height).center_x()
+    );
     queue.drain();
 
     let mut menu_key = key(NamedKey::ContextMenu);
@@ -392,14 +420,9 @@ fn the_menu_key_opens_a_focused_fields_menu_on_the_platforms_edge() {
     else {
         panic!("one press and release opens exactly one menu");
     };
-    let field = picker.geometry().input_rect(
-        0,
-        picker.request.logical_width as f32,
-        picker.popup_height() as f32,
-    );
     assert_eq!(
         menu.spec(Default::default()).anchor,
-        PopupAnchor::Point(field.center())
+        PopupAnchor::Point(expected)
     );
 }
 

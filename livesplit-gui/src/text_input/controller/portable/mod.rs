@@ -16,7 +16,7 @@ mod tests;
 
 use crate::{
     ClickSettings, TextClipboard, diagnostics,
-    graphics::Point,
+    graphics::{Point, Rect},
     input::{ElementState, Ime, ImeSurrounding, Key, KeyEvent, MouseButton, NamedKey},
     platform,
     text_input::{
@@ -226,6 +226,24 @@ impl TextInputController {
             can_delete: actions.can_delete,
             can_select_all: actions.can_select_all,
         })
+    }
+
+    /// Keyboard and accessibility invoke the editing menu at the caret. Before
+    /// the field's first paint there is no shaped text yet, so use its leading
+    /// lower corner. The pointer path supplies its own event position.
+    pub(crate) fn keyboard_context_menu<T>(
+        &mut self,
+        fields: &[TextInputField<T>],
+        layouts: &[TextInputLayout],
+        bounds: Rect,
+    ) -> Option<(TextInputContextMenuState, Point)> {
+        let index = self.focused_field?;
+        let field = fields.get(index)?;
+        let position = layouts
+            .get(index)
+            .and_then(|layout| layout.context_menu_position(&field.input, bounds))
+            .unwrap_or(Point::new(bounds.left, bounds.bottom));
+        Some((self.focused_context_menu_state(fields)?, position))
     }
 
     pub fn apply_context_menu_action<T>(

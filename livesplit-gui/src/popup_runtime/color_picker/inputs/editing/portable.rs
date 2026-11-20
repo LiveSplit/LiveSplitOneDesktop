@@ -2,7 +2,7 @@
 
 use crate::{
     ClickSettings,
-    graphics::Point,
+    graphics::{Point, Rect},
     input::{ElementState, Ime, KeyEvent, MouseButton},
     popup_runtime::color_picker::inputs::ColorPickerInputs,
     text_input::{EditCommand, KillBuffer, TextInputContextMenuAction, TextInputContextMenuState},
@@ -26,12 +26,12 @@ impl ColorPickerInputs {
         self.controller.context_menu_requested(event)
     }
 
-    pub(crate) fn focused_context_menu(&mut self) -> Option<(usize, TextInputContextMenuState)> {
-        let index = self.controller.focused_field()?;
-        let state = self
-            .controller
-            .focused_context_menu_state(self.fields.fields())?;
-        Some((index, state))
+    pub(crate) fn focused_context_menu(
+        &mut self,
+        bounds: Rect,
+    ) -> Option<(TextInputContextMenuState, Point)> {
+        self.controller
+            .keyboard_context_menu(self.fields.fields(), &self.layouts, bounds)
     }
 
     pub(crate) fn handle_cursor_moved(&mut self, position: Point) -> bool {

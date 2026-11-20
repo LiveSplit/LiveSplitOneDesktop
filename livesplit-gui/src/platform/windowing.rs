@@ -248,7 +248,7 @@ pub(crate) struct WindowSpec<'a> {
 /// Owner-relative geometry used to choose the preferred and flipped popup edges.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum PopupAnchor {
-    /// A context menu at the click, focused widget center or document caret.
+    /// A context menu at the click, focused widget center or text caret.
     Point(Point),
     /// Centered chooser or tooltip. Bounds include clearance on both sides.
     Below(Rect),

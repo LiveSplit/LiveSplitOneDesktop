@@ -58,7 +58,7 @@ impl ColorPickerPopup {
     }
 
     /// The keyboard menu shortcut opens the focused field's context menu
-    /// at its center. None for any other key.
+    /// at its caret. None for any other key.
     pub(crate) fn open_keyboard_context_menu(&mut self, event: &KeyEvent) -> Option<PopupUpdate> {
         if !self.inputs.context_menu_requested(event) {
             return None;
@@ -68,7 +68,7 @@ impl ColorPickerPopup {
     }
 
     pub(crate) fn open_focused_context_menu(&mut self) -> Option<PopupUpdate> {
-        let Some((index, state)) = self.inputs.focused_context_menu() else {
+        let Some(index) = self.inputs.focused() else {
             return Some(PopupUpdate::none());
         };
 
@@ -81,10 +81,13 @@ impl ColorPickerPopup {
             self.request.logical_width as f32,
             self.popup_height() as f32,
         );
+        let Some((state, position)) = self.inputs.focused_context_menu(rect) else {
+            return Some(PopupUpdate::none());
+        };
 
         let request = TextInputContextMenuPopupRequest::new(
             state,
-            ContextMenuTrigger::Focus(rect.center()),
+            ContextMenuTrigger::Focus(position),
             self.window_screen_position,
             self.window_scale_factor,
         );

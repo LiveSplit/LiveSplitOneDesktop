@@ -662,7 +662,7 @@ impl PopupMenuHandle {
 pub enum ContextMenuTrigger {
     /// The position reported by the mouse event.
     Pointer(Point),
-    /// The center of the focused control, or the caret in a selectable document.
+    /// The center of the focused control, or the caret when working with text.
     /// Assistive actions use the same position and initial selection as keys.
     Focus(Point),
 }

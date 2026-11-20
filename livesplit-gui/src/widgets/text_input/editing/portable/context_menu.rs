@@ -26,14 +26,14 @@ where
     /// Keep an unavailable focused menu distinct from a rejected popup request:
     /// only the latter completes the normal input path's chrome redraw merge.
     pub(crate) fn open_keyboard_context_menu(&mut self, window: &Window) -> Option<bool> {
-        let state = self.model.with_field_mut(|field| {
+        let (state, position) = self.model.with_field_mut(|field| {
             self.controller
-                .focused_context_menu_state(slice::from_ref(field))
+                .keyboard_context_menu(slice::from_ref(field), &self.layouts, self.rect)
         })?;
 
         let request = TextInputContextMenuPopupRequest::new(
             state,
-            ContextMenuTrigger::Focus(self.rect.center()),
+            ContextMenuTrigger::Focus(position),
             window.surface_screen_position(),
             window.scale_factor(),
         );

@@ -22,6 +22,37 @@ use crate::{
 };
 
 impl TextInputLayout {
+    /// Place the keyboard menu at the foot of the active selection end. A
+    /// caret move can precede repaint, so resolve its current offset and wrap
+    /// affinity against the same paragraph used for pointer hit testing.
+    pub(crate) fn context_menu_position(&self, input: &TextInput, bounds: Rect) -> Option<Point> {
+        let area = self.ime_cursor_area.as_ref();
+        let point = if input.has_active_preedit()
+            && let Some(area) = area
+        {
+            // The displayed composition can place the caret at the edge of a
+            // clause even when its committed-text offset has not moved.
+            Point::new(area.position.x, area.position.y + area.size.1)
+        } else {
+            let caret = self.caret_rect_with_height(input, self.line_height)?;
+            // Password masks use an optically centered line box; the glyph's
+            // ascent and descent alone do not locate its painted caret.
+            let bottom = area
+                .filter(|_| input.is_secret_masked() && !input.is_multiline())
+                .map_or(caret.top + caret.height().ceil(), |area| {
+                    area.position.y + area.size.1
+                });
+            Point::new(caret.left.round(), bottom)
+        };
+
+        // A container can move the field between paint and key dispatch.
+        let point = point + (bounds.tl() - self.outer_rect.tl());
+        Some(Point::new(
+            point.x.max(bounds.left).min(bounds.right),
+            point.y.max(bounds.top).min(bounds.bottom),
+        ))
+    }
+
     pub fn hit_test(&self, input: &TextInput, point: Point) -> TextInputHit {
         let display_text = input.display_text();
 
