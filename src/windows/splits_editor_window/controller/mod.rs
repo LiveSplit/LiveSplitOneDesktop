@@ -40,7 +40,7 @@ use livesplit_gui::{
     dpi::LogicalSize,
     graphics::{Canvas, Rect},
     input::{CursorIcon, ElementState, MouseButton},
-    widgets::{Event, RenderState, Update, Widget},
+    widgets::{Event, LabelHit, RenderState, Update, Widget},
 };
 
 use std::path::PathBuf;
@@ -710,6 +710,10 @@ impl livesplit_gui::WindowPresentation for SplitsEditorWindow {
         // Presentation only collects painted toggle tracks; toggles return no
         // update for it, and no settings synchronization may run per paint.
         let _ = self.shell.root.handle_event(switches.event());
+    }
+
+    fn inspect_label(&mut self, hit: LabelHit<'_>) {
+        let _ = self.shell.root.handle_event(Event::InspectLabel(hit));
     }
 
     fn present_native_text(&mut self, bodies: NativeTextBodies<'_>) {

@@ -34,6 +34,53 @@ fn bounds() -> Rect {
 }
 
 #[test]
+fn a_tooltip_keeps_its_help_when_its_child_caption_is_clipped() {
+    use crate::widgets::{Button, ButtonData, LabelHit};
+
+    #[derive(Clone)]
+    struct Caption(&'static str);
+    impl ButtonData for Caption {
+        fn label(&self) -> &str {
+            self.0
+        }
+    }
+
+    let queue = crate::PopupCommandQueue::new();
+    let fonts = FontContext::new(FontMgr::new());
+    let style = Appearance::Dark.button_style();
+    let caption = "fixture.long caption with several words";
+    let mut button = Tooltip::new_with_style(
+        Button::with_style(Caption(caption), style),
+        "fixture.help",
+        Appearance::Dark.tooltip_style(),
+        &queue.producer(),
+    );
+    let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT)).unwrap();
+    for (width, expected) in [
+        (60.0, format!("{caption}\nfixture.help")),
+        (460.0, "fixture.help".into()),
+    ] {
+        let rect = Rect::from_wh(width, CHILD_HEIGHT);
+        button.layout(&fonts, rect).unwrap();
+        button.draw(surface.canvas(), &fonts, false).unwrap();
+        button.handle_event(Event::PointerPosition {
+            position: rect.center(),
+        });
+        let reported_to_window = LabelHit::inspect(
+            rect.center(),
+            &fonts,
+            |hit| {
+                button.handle_event(Event::InspectLabel(hit));
+            },
+            |_, _| {},
+        );
+        assert!(!reported_to_window);
+        assert_eq!(button.state.text, expected);
+        assert!(button.frame_request().deadline.is_some());
+    }
+}
+
+#[test]
 fn tooltip_close_uses_its_supplied_queue_and_clears_visibility_after_consumer_drop() {
     use crate::popup_runtime::{PopupCommand, PopupCommandQueue};
 

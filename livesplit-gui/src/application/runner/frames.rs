@@ -148,6 +148,7 @@ impl<A: Application> Runner<A> {
             window.present_native_switches();
         }
 
+        self.refresh_window_label(key);
         self.sync_ime_allowed_for(key);
         self.sync_ime_cursor_area_for(key);
         self.sync_cursor_icon_for(key);
@@ -381,6 +382,7 @@ impl<A: Application> Runner<A> {
             self.apply_popup_update(window_id, update);
         }
 
+        self.refresh_popup_label(window_id);
         self.sync_popup_ime_allowed(window_id);
         self.sync_popup_ime_cursor_area(window_id);
         self.sync_popup_cursor_icon(window_id);

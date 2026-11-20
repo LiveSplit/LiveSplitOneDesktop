@@ -24,6 +24,8 @@ pub use crate::scroll::Request as ScrollRequest;
 
 #[derive(Clone)]
 pub enum Event<'a> {
+    /// Presentation-only hit test for the full value of a clipped label.
+    InspectLabel(crate::widgets::LabelHit<'a>),
     /// A result for its source, delivered independently of current keyboard focus.
     PopupResult(&'a crate::PopupResult),
     /// Logical control focus, including explicit traversal and sibling blur.

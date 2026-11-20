@@ -29,6 +29,7 @@ use crate::{
     switch::Frame as NativeSwitchFrame,
     text_input::native::Frame as NativeTextFrame,
     wake::WakeHandle,
+    widgets::tooltip::label::Hover,
 };
 use dpi::{LogicalPosition, LogicalSize};
 use std::{cell::Cell, rc::Rc, time::Instant};
@@ -93,6 +94,7 @@ pub(crate) struct WindowState {
     pub(crate) frame_clock: WindowFrameClock,
     current_cursor_icon: CursorIcon,
     pub(crate) current_cursor_position: Option<Point>,
+    pub(crate) label_tooltip: Hover,
     pub(crate) modifiers: ModifiersState,
     pointer_buttons: PointerButtons,
     pub(crate) key_interpretation: KeyInterpretation,
@@ -160,6 +162,7 @@ impl WindowState {
             frame_clock: WindowFrameClock::new(Instant::now(), preferences.caret_blink()),
             current_cursor_icon: CursorIcon::Default,
             current_cursor_position: None,
+            label_tooltip: Hover::default(),
             modifiers: ModifiersState::empty(),
             pointer_buttons: PointerButtons::default(),
             key_interpretation: KeyInterpretation::default(),

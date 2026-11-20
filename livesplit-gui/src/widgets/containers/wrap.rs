@@ -48,7 +48,8 @@ impl<Message> Wrap<Message> {
 
 impl<Message> Widget<Message> for Wrap<Message> {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
-        self.event_router.dispatch(&mut self.children, event)
+        self.event_router
+            .dispatch_in(&mut self.children, self.layout_cache.child_rects(), event)
     }
 
     fn append_accessibility(

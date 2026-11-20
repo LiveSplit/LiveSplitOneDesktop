@@ -10,7 +10,7 @@ use livesplit_gui::{
     PopupCommandQueue,
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
     theme::{Contrast, LiveAppearance},
-    widgets::{ButtonStyle, DropdownLayout, Icon, IconFit, IconStyle},
+    widgets::{ButtonStyle, DropdownLayout, Icon, IconFit, IconStyle, LabelHit},
 };
 
 // A logical viewport large enough for both table rows, including the compact image editor trigger.
@@ -141,6 +141,17 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
             let pixels = paint(&mut button, &fonts, BUTTON_RECT);
 
             assert!(pixels == reference_button(&fonts, &style, &caption));
+            assert!(LabelHit::inspect(
+                BUTTON_RECT.center(),
+                &fonts,
+                |hit| {
+                    let _: Update<()> = button.handle_event(Event::InspectLabel(hit));
+                },
+                |rect, text| {
+                    assert_eq!(rect, BUTTON_RECT);
+                    assert_eq!(text, caption);
+                },
+            ));
 
             if !recording {
                 if let Some(previous) = previous.replace(pixels.clone()) {
@@ -406,9 +417,32 @@ fn a_narrow_dropdown_shows_the_same_slice_of_its_value_as_a_wide_one() {
         picker_row(Value::OptionalColor(None), lang, &owner, &controls),
         picker_row(Value::Font(None), lang, &owner, &controls),
     ];
-    for mut field in fields {
+    for (mut field, label) in
+        fields
+            .into_iter()
+            .zip([Label::NotSpecified, Label::NotSpecified, Label::DefaultFont])
+    {
         let full = paint(field.as_mut(), &fonts, wide);
+        assert!(!LabelHit::inspect(
+            wide.center(),
+            &fonts,
+            |hit| {
+                field.handle_event(Event::InspectLabel(hit));
+            },
+            |_, _| {}
+        ));
         let clipped = paint(field.as_mut(), &fonts, narrow);
+        assert!(LabelHit::inspect(
+            narrow.center(),
+            &fonts,
+            |hit| {
+                field.handle_event(Event::InspectLabel(hit));
+            },
+            |anchor, text| {
+                assert_eq!(anchor, narrow);
+                assert_eq!(text, tr(label, lang));
+            }
+        ));
         // Only compare the value area: the border and disclosure move when
         // the field shrinks. An ellipsis or second line changes this crop.
         for y in value.top as usize + 2..value.bottom as usize - 2 {

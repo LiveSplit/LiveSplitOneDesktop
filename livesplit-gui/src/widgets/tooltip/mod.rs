@@ -28,6 +28,7 @@ pub(crate) struct TooltipPopupRequest {
 }
 
 pub(crate) mod geometry;
+pub(crate) mod label;
 pub(crate) mod state;
 use state::State;
 
@@ -55,6 +56,7 @@ impl TooltipPopupRequest {
 
 pub struct Tooltip<Message> {
     child: Box<dyn Widget<Message>>,
+    description: String,
     state: State,
 }
 
@@ -72,9 +74,11 @@ impl<Message> Tooltip<Message> {
         W: Widget<Message> + 'static,
     {
         let child = Box::new(child);
+        let description = text.into();
         Self {
             child,
-            state: State::new(text, style, popups),
+            state: State::new(description.as_str(), style, popups),
+            description,
         }
     }
 
@@ -91,6 +95,28 @@ impl<Message> Tooltip<Message> {
 
 impl<Message> Widget<Message> for Tooltip<Message> {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
+        if let Event::InspectLabel(hit) = event {
+            if self.state.rect.contains(hit.position()) {
+                // This wrapper owns the tooltip for its child. Capture any
+                // clipped caption here instead of opening a second popup.
+                let found = label::LabelHit::inspect(
+                    hit.position(),
+                    hit.fonts,
+                    |inner| {
+                        self.child.handle_event(Event::InspectLabel(inner));
+                    },
+                    |_, caption| {
+                        self.state
+                            .set_help(label::Help::new(Some(caption), &self.description));
+                    },
+                );
+                if !found {
+                    self.state.set_text(&self.description);
+                }
+                self.state.measure(hit.fonts);
+            }
+            return Update::none();
+        }
         let mut update = self.child.handle_event(event.clone());
 
         update.needs_redraw |= self.state.handle_event(event);

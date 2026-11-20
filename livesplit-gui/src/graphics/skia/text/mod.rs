@@ -629,6 +629,11 @@ impl Paragraph {
         self.0.longest_line()
     }
 
+    /// Whether the layout omitted text at its line limit.
+    pub fn is_truncated(&self) -> bool {
+        self.0.did_exceed_max_lines()
+    }
+
     /// The first line's alphabetic baseline, from the paragraph top.
     pub fn alphabetic_baseline(&self) -> f32 {
         self.0.alphabetic_baseline()

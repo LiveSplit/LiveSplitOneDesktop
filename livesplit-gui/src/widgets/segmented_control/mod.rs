@@ -116,6 +116,8 @@ struct SegmentLayout {
     fonts: Option<LayoutFonts>,
     /// Each label's single-line width plus the padding on both of its sides.
     natural_widths: Vec<f32>,
+    /// The text backend's actual trimming result for each painted segment.
+    clipped: Vec<bool>,
     /// The control width `right_edges` divide; `None` until distributed.
     distributed_width: Option<f32>,
     /// Each segment's right edge as an offset from the control's left edge.
@@ -324,6 +326,18 @@ fn common_width(natural_widths: &[f32], width: f32, grow: bool) -> f32 {
 
 impl<Message> Widget<Message> for SegmentedControl {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
+        if let Event::InspectLabel(hit) = event {
+            if let Some(index) = self.hit_index(hit.position())
+                && self.segments.clipped.get(index) == Some(&true)
+            {
+                let state = self.handle.0.borrow();
+                hit.offer(
+                    self.segment_rect(index, state.items.len()),
+                    Some(&state.items[index]),
+                );
+            }
+            return Update::none();
+        }
         match event {
             // Activation must not grant keyboard focus to an untouched control.
             Event::WindowFocused(true) => Update::none(),
@@ -487,6 +501,7 @@ impl<Message> Widget<Message> for SegmentedControl {
         self.update_segments(fonts);
         let state = self.handle.0.borrow();
         let items = &state.items;
+        self.segments.clipped.clear();
 
         if items.is_empty() {
             return Ok(());
@@ -550,7 +565,7 @@ impl<Message> Widget<Message> for SegmentedControl {
                 (segment_rect.width() - 2.0 * self.style.padding_x).max(0.0),
                 segment_rect.height(),
             );
-            draw_single_line(
+            let clipped = draw_single_line(
                 canvas,
                 fonts,
                 item,
@@ -563,6 +578,7 @@ impl<Message> Widget<Message> for SegmentedControl {
                 },
                 bounds,
             );
+            self.segments.clipped.push(clipped);
         }
 
         canvas.restore_to_count(save_count);

@@ -9,7 +9,7 @@ use crate::{
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
     input::{KeyEvent, KeyLocation, PhysicalKey},
     theme::Appearance,
-    widgets::segmented_control::*,
+    widgets::{LabelHit, segmented_control::*},
 };
 
 // Bounded logical-pixel viewport and fractional control bounds expose clipping,
@@ -399,6 +399,19 @@ fn narrow_controls_keep_labels_on_one_padded_line() {
     let painted = |x: usize, y: usize| pixels[y * ROW_BYTES + x * 4 + 3] != 0;
 
     for (index, segment) in segments.iter().enumerate() {
+        let clipped = LabelHit::inspect(
+            segment.center(),
+            &fonts,
+            |hit| {
+                Widget::<()>::handle_event(&mut widget, Event::InspectLabel(hit));
+            },
+            |anchor, text| {
+                assert_eq!(anchor, *segment);
+                assert_eq!(text, labels[index]);
+            },
+        );
+        assert_eq!(clipped, index == 1);
+
         let columns = segment.left.floor() as usize..segment.right.ceil() as usize;
         let rows = 0..HEIGHT as usize;
         let ink = columns

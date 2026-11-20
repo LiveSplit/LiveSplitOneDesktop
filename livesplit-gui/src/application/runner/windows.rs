@@ -406,6 +406,7 @@ impl<A: Application> Runner<A> {
             WindowEvent::Focused(focused) => {
                 if !focused && let Some(window) = self.windows.get_mut(&key) {
                     window.modifiers = Default::default();
+                    window.label_tooltip.suspend();
                 }
 
                 if content_dispatch::dispatch_window_event(

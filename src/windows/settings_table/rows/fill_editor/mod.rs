@@ -123,7 +123,8 @@ pub fn button<M: 'static>(
         &row.controls.popups,
         return_to,
         move |_, canvas, fonts, appearance, props| {
-            sample.draw_button(canvas, fonts, appearance, props)
+            sample.draw_button(canvas, fonts, appearance, props)?;
+            Ok(None)
         },
         move |appearance| form(&editor, appearance, lang, &controls),
         result,

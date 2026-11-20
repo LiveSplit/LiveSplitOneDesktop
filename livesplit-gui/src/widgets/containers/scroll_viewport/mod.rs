@@ -246,6 +246,16 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
 
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match event {
+            Event::InspectLabel(hit) => {
+                if self.contains_cursor_position(hit.position())
+                    && !self.pointer_over_track()
+                    && !self.scroll.is_dragging()
+                {
+                    self.child.handle_event(event)
+                } else {
+                    Update::none()
+                }
+            }
             Event::Frame {
                 now,
                 window,

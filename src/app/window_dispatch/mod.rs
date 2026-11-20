@@ -20,7 +20,7 @@ use livesplit_gui::{
     dpi::LogicalSize,
     graphics::Canvas,
     input::CursorIcon,
-    widgets::{Event, RenderState, Update},
+    widgets::{Event, LabelHit, RenderState, Update},
 };
 
 #[cfg(test)]
@@ -137,6 +137,10 @@ impl livesplit_gui::WindowPresentation for RoutedContent<'_> {
 
     fn present_native_switches(&mut self, switches: livesplit_gui::NativeSwitches<'_>) {
         self.window.present_native_switches(switches);
+    }
+
+    fn inspect_label(&mut self, hit: LabelHit<'_>) {
+        self.window.inspect_label(hit);
     }
 
     fn present_native_text(&mut self, bodies: livesplit_gui::NativeTextBodies<'_>) {

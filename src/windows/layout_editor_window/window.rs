@@ -20,7 +20,7 @@ use livesplit_gui::{
     dpi::LogicalSize,
     graphics::{Canvas, Rect},
     input::CursorIcon,
-    widgets::{Event, RenderState, Update, Widget},
+    widgets::{Event, LabelHit, RenderState, Update, Widget},
 };
 
 impl WindowContent for LayoutEditorWindow {
@@ -64,6 +64,10 @@ impl livesplit_gui::WindowPresentation for LayoutEditorWindow {
         // Presentation only collects painted toggle tracks; toggles return no
         // update for it, and no settings synchronization may run per paint.
         let _ = self.root.handle_event(switches.event());
+    }
+
+    fn inspect_label(&mut self, hit: LabelHit<'_>) {
+        let _ = self.root.handle_event(Event::InspectLabel(hit));
     }
 
     fn present_native_text(&mut self, bodies: NativeTextBodies<'_>) {

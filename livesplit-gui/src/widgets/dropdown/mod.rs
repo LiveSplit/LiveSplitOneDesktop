@@ -208,7 +208,9 @@ impl DropdownLayout {
         }
     }
 
-    /// Paint a closed field with its single-line value clipped before the chevron.
+    /// Paint a closed field and return the full value if the single line
+    /// was clipped before the chevron. Custom picker faces forward the same
+    /// result to the button that owns their tooltip.
     pub fn draw(
         &self,
         canvas: &Canvas,
@@ -217,7 +219,7 @@ impl DropdownLayout {
         state: ButtonVisualState,
         enabled: bool,
         focus_visible: bool,
-    ) {
+    ) -> Option<Rc<str>> {
         let fill_color = if !enabled {
             Color::TRANSPARENT
         } else if state.pressed {
@@ -250,8 +252,9 @@ impl DropdownLayout {
             },
         );
 
-        label.paint(canvas, self.value_rect);
+        let clipped = label.paint(canvas, self.value_rect);
         self.draw_indicator(canvas, style, enabled);
+        clipped
     }
 
     /// Paint the chevron over the field background, clear of any value preview.
@@ -281,6 +284,7 @@ pub struct Dropdown {
     style: SurfaceStyle<DropdownStyle>,
     placeholder: String,
     label: DropdownLabelCache,
+    clipped_label: Option<Rc<str>>,
     accessibility_label: Option<String>,
     enabled: Option<Box<dyn Fn() -> bool>>,
     popup_source_id: PopupSourceId,
@@ -315,6 +319,7 @@ impl Dropdown {
             style: style.into(),
             placeholder: placeholder.into(),
             label: DropdownLabelCache::default(),
+            clipped_label: None,
             accessibility_label: None,
             enabled: None,
             popup_source_id: PopupSourceId::new(),
@@ -413,6 +418,12 @@ mod tests;
 
 impl<Message> Widget<Message> for Dropdown {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
+        if let Event::InspectLabel(hit) = event {
+            if let Some(layout) = self.layout {
+                hit.offer(layout.rect, self.clipped_label.as_deref());
+            }
+            return Update::none();
+        }
         if !self.is_enabled() {
             // A deferred keyboard opening and a returning child selection both
             // belong to the old mode. Neither may edit a disabled setting.
@@ -729,7 +740,7 @@ impl<Message> Widget<Message> for Dropdown {
             enabled,
         );
 
-        layout.draw(
+        self.clipped_label = layout.draw(
             canvas,
             &self.style,
             label,

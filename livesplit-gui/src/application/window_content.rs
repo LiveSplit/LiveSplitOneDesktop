@@ -10,7 +10,7 @@ use crate::{
     NativeSwitches, NativeTextBodies,
     graphics::Canvas,
     input::CursorIcon,
-    widgets::{Event, RenderState, Update},
+    widgets::{Event, LabelHit, RenderState, Update},
 };
 use accesskit::ActionRequest;
 use dpi::LogicalSize;
@@ -18,6 +18,10 @@ use dpi::LogicalSize;
 /// UI-thread presentation and input queries for one logical window.
 /// Shared queries do not borrow application workflows or native registry storage.
 pub trait WindowPresentation {
+    /// Query the painted widget tree without dispatching application input.
+    /// Surfaces without widget captions have nothing to report.
+    fn inspect_label(&mut self, _hit: LabelHit<'_>) {}
+
     /// An idle default requests neither continuous frames nor a deadline.
     fn frame_request(&self) -> FrameRequest {
         FrameRequest::default()
@@ -120,6 +124,10 @@ pub trait WindowContent: WindowPresentation {
 // Borrowed application fixtures and simple applications can return their content
 // directly; no allocation or separate owning wrapper is required by the runtime.
 impl<T: WindowPresentation + ?Sized> WindowPresentation for &mut T {
+    fn inspect_label(&mut self, hit: LabelHit<'_>) {
+        (**self).inspect_label(hit);
+    }
+
     fn frame_request(&self) -> FrameRequest {
         (**self).frame_request()
     }

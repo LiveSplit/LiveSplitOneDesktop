@@ -12,7 +12,7 @@ use crate::{
     popup_runtime::{PopupSourceId, PopupWindow},
     widgets::{
         Event, TooltipStyle,
-        tooltip::{TooltipPopupRequest, geometry},
+        tooltip::{TooltipPopupRequest, geometry, label::Help},
     },
 };
 use std::time::Instant;
@@ -111,13 +111,16 @@ impl State {
     /// Reuse storage while live caller text is unchanged. Closing a visible old
     /// label prevents a language change from leaving stale popup content around.
     pub(crate) fn set_text(&mut self, text: &str) -> bool {
-        if self.text == text {
+        self.set_help(Help::new(None, text))
+    }
+
+    pub(crate) fn set_help(&mut self, help: Help<'_>) -> bool {
+        if help.matches(&self.text) {
             return false;
         }
 
         self.close_tooltip();
-        self.text.clear();
-        self.text.push_str(text);
+        help.write_to(&mut self.text);
         self.popup_size = (0.0, 0.0);
         self.measurement = None;
         true
@@ -146,6 +149,10 @@ impl State {
         self.style
             .delay
             .deadline(self.hover_started_at?, self.popups.tooltip_delay())
+    }
+
+    pub(crate) fn show_if_due(&mut self, now: Instant, window: &Window) -> bool {
+        self.frame_request().deadline.is_some_and(|at| now >= at) && self.open_tooltip(window)
     }
 
     pub(crate) fn handle_event(&mut self, event: Event<'_>) -> bool {
@@ -193,14 +200,7 @@ impl State {
                 }
             }
             Event::Frame { now, window, .. } => {
-                if self.hovered
-                    && !self.popup_visible
-                    && self
-                        .hover_deadline()
-                        .is_some_and(|deadline| now >= deadline)
-                {
-                    changed |= self.open_tooltip(window);
-                }
+                changed |= self.show_if_due(now, window);
             }
 
             Event::MouseInput { .. }
@@ -216,7 +216,8 @@ impl State {
                     changed |= self.close_tooltip();
                 }
             }
-            Event::Focused(true)
+            Event::InspectLabel(_)
+            | Event::Focused(true)
             | Event::WindowFocused(true)
             | Event::SelectionActive(_)
             | Event::PresentNativeText(_)

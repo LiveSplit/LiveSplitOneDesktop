@@ -99,6 +99,8 @@ pub struct ButtonProps<'a> {
 #[derive(Clone, Copy)]
 pub struct ButtonLayout {
     rect: Rect,
+    /// True only when the text painter omitted part of the supplied caption.
+    pub label_clipped: bool,
 }
 
 impl ButtonLayout {
@@ -124,6 +126,7 @@ pub struct Button<T> {
     data: T,
     style: SurfaceStyle<ButtonStyle>,
     content: Option<Content<T>>,
+    clipped_face_label: Option<Rc<str>>,
     layout: Option<ButtonLayout>,
     cursor_position: Point,
     enabled: bool,
@@ -143,6 +146,7 @@ impl<T> Button<T> {
             data,
             style: style.into(),
             content: None,
+            clipped_face_label: None,
             layout: None,
             cursor_position: Point::new(0.0, 0.0),
             enabled: true,
@@ -186,9 +190,17 @@ impl<T> Button<T> {
     /// Paint the entire allocated face, including the border and focus treatment.
     /// The button still owns input, accessibility and popup activation. Painted
     /// faces fill the available width and use the style's minimum height.
+    /// Return the full visible caption if it was clipped, or None for a
+    /// caption that fits or a purely graphical face.
     pub fn with_painted_face(
         mut self,
-        paint: impl FnMut(&T, &Canvas, &FontContext, ButtonProps<'_>) -> crate::GuiResult<()> + 'static,
+        paint: impl FnMut(
+            &T,
+            &Canvas,
+            &FontContext,
+            ButtonProps<'_>,
+        ) -> crate::GuiResult<Option<Rc<str>>>
+        + 'static,
     ) -> Self {
         self.content = Some(Content::Painted(Box::new(paint)));
         self
@@ -231,6 +243,17 @@ impl<T> Button<T> {
 
     pub fn data(&self) -> &T {
         &self.data
+    }
+
+    pub(crate) fn clipped_label(&self) -> Option<&str>
+    where
+        T: ButtonData,
+    {
+        self.clipped_face_label.as_deref().or_else(|| {
+            self.layout
+                .filter(|layout| layout.label_clipped)
+                .map(|_| self.data.label())
+        })
     }
 
     /// Preserve press activation for compact inline actions whose owning row
@@ -359,6 +382,12 @@ where
     T: ButtonData + Clone,
 {
     fn handle_event(&mut self, event: Event<'_>) -> Update<T> {
+        if let Event::InspectLabel(hit) = event {
+            if let Some(layout) = self.layout {
+                hit.offer(layout.rect, self.clipped_label());
+            }
+            return Update::none();
+        }
         let enabled = self.is_enabled();
 
         match event {
@@ -608,7 +637,12 @@ where
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> crate::GuiResult<()> {
         // Layout consumes synchronized state; its change flag needs no redraw here.
         let _ = self.sync_enabled_state();
-        self.layout = Some(ButtonLayout { rect });
+        if self.layout.is_none_or(|layout| layout.rect != rect) {
+            self.layout = Some(ButtonLayout {
+                rect,
+                label_clipped: false,
+            });
+        }
 
         let state = self.content_state();
         let enabled = self.is_enabled();
@@ -659,7 +693,7 @@ where
             };
 
             if let Some(Content::Painted(paint)) = &mut self.content {
-                paint(&self.data, canvas, fonts, props)?;
+                self.clipped_face_label = paint(&self.data, canvas, fonts, props)?;
             } else if let Some(content) = self
                 .content
                 .as_mut()
@@ -723,8 +757,8 @@ fn draw_text_button(
     props: ButtonProps<'_>,
     label_layout: LabelLayout,
 ) -> ButtonLayout {
-    let layout = draw_button_background(canvas, style, props);
-    label_layout.draw(canvas, fonts, style, props);
+    let mut layout = draw_button_background(canvas, style, props);
+    layout.label_clipped = label_layout.draw(canvas, fonts, style, props);
 
     layout
 }
@@ -780,7 +814,10 @@ fn draw_button_background(
         },
     );
 
-    ButtonLayout { rect: props.rect }
+    ButtonLayout {
+        rect: props.rect,
+        label_clipped: false,
+    }
 }
 
 fn draw_vertical_gradient_rounded(
@@ -829,6 +866,7 @@ mod tests {
     fn menu_buttons_open_once_per_gesture_while_other_buttons_keep_primary_activation() {
         let layout = ButtonLayout {
             rect: Rect::from_wh(100.0, 30.0),
+            label_clipped: false,
         };
         let button = || Button::with_style(Action, Appearance::Dark.button_style());
         for (mut button, is_menu) in [

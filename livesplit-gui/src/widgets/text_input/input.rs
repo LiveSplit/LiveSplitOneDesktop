@@ -150,7 +150,8 @@ impl<T: TextInputChrome> TextInput<T> {
             }
             Event::Frame { .. }
             | Event::PresentNativeSwitches(_)
-            | Event::NativeSwitchActivated(_) => Update::none(),
+            | Event::NativeSwitchActivated(_)
+            | Event::InspectLabel(_) => Update::none(),
         };
 
         update.needs_redraw |= visibility_redraw;

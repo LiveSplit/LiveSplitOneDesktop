@@ -34,8 +34,8 @@ use livesplit_gui::{
     input::{CursorIcon, ModifiersState},
     theme::AppearanceHandle,
     widgets::{
-        ButtonData, Column, DropdownHandle, Event, RenderState, Slot, SlotHandle, ToggleHandle,
-        Update, Widget,
+        ButtonData, Column, DropdownHandle, Event, LabelHit, RenderState, Slot, SlotHandle,
+        ToggleHandle, Update, Widget,
     },
 };
 use view::{
@@ -488,6 +488,10 @@ impl livesplit_gui::WindowPresentation for SettingsWindow {
         // Presentation only collects painted toggle tracks; toggles return no
         // update for it, and no settings synchronization may run per paint.
         let _ = self.root.handle_event(switches.event());
+    }
+
+    fn inspect_label(&mut self, hit: LabelHit<'_>) {
+        let _ = self.root.handle_event(Event::InspectLabel(hit));
     }
 
     fn present_native_text(&mut self, bodies: NativeTextBodies<'_>) {

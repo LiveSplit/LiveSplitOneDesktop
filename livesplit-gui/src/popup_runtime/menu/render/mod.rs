@@ -11,7 +11,7 @@ use crate::{
         draw_control_outline, draw_vertical_gradient_rect,
         draw_vertical_gradient_rect_with_anti_alias,
     },
-    graphics::{Canvas, Color, Paint, Point, RRect, Rect, paint::Style},
+    graphics::{Canvas, Color, Paint, Point, RRect, Rect, paint::Style, text::Paragraph},
     popup_runtime::{
         drawing::{
             MENU_PANEL_RADIUS, build_paragraph, clip_to_popup_panel, draw_menu_highlight,
@@ -35,6 +35,18 @@ mod tests;
 
 /// Logical side of a menu entry's icon square.
 const ENTRY_ICON_SIZE: f32 = 16.0;
+
+/// Hit testing uses precisely the line and available width that a row paints.
+pub(crate) fn entry_line(fonts: &FontContext, label: &str, color: Color, width: f32) -> Paragraph {
+    build_ellipsized_line(
+        fonts,
+        label,
+        LABEL_FONT_SIZE,
+        theme::FONT_FAMILIES,
+        color,
+        width,
+    )
+}
 
 /// Absolute logical stroke width of menu entry icons.
 const ENTRY_ICON_STROKE_WIDTH: f32 = 2.0;
@@ -80,6 +92,12 @@ impl MenuPopup {
         surface: PopupSurface,
     ) -> GuiResult<()> {
         let (appearance, material) = (surface.appearance, surface.material);
+        if self.painted_width != Some(width) {
+            self.painted_width = Some(width);
+            self.clipped_captions.clear();
+            self.clipped_captions
+                .resize(self.request.entries.len(), None);
+        }
         canvas.clear(Color::TRANSPARENT);
 
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
@@ -311,14 +329,8 @@ impl MenuPopup {
                 // labels (see `submenu_width`); what still does not fit is cut
                 // short rather than wrapped onto a second line the row cannot
                 // show.
-                let paragraph = build_ellipsized_line(
-                    fonts,
-                    label,
-                    LABEL_FONT_SIZE,
-                    theme::FONT_FAMILIES,
-                    text_color,
-                    text_width,
-                );
+                let paragraph = entry_line(fonts, label, text_color, text_width);
+                self.clipped_captions[index] = Some(paragraph.is_truncated());
 
                 let text_y =
                     item_rect.top + ((item_rect.height() - paragraph.height()) * 0.5).max(0.0);

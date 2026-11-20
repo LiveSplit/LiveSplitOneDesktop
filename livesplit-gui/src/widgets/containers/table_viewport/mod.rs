@@ -341,6 +341,17 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             event
         };
         let mut update = match event {
+            Event::InspectLabel(_) if self.thumb_drag.is_some() => Update::none(),
+            Event::InspectLabel(hit) if self.header_rect.contains(hit.position()) => {
+                self.header.handle_event(event)
+            }
+            Event::InspectLabel(hit)
+                if self.visible_cells_rect().contains(hit.position())
+                    && self.scrollbar_at(hit.position()).is_none() =>
+            {
+                self.body.handle_event(event)
+            }
+            Event::InspectLabel(_) => Update::none(),
             Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 self.handle_pointer_position(event, position)
             }

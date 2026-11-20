@@ -32,6 +32,24 @@ pub(crate) struct ChildEventRouter {
 const CANCELLED_WHEEL_DELTA: MouseScrollDelta = MouseScrollDelta::wheel_steps(0.0, 0.0);
 
 impl ChildEventRouter {
+    /// A geometry query only visits the topmost child under the pointer.
+    /// In particular, off-screen settings rows need no widget dispatch.
+    pub(crate) fn dispatch_in<Message>(
+        &mut self,
+        children: &mut [Box<dyn Widget<Message>>],
+        rects: &[Rect],
+        event: Event<'_>,
+    ) -> Update<Message> {
+        if let Event::InspectLabel(hit) = event {
+            return rects
+                .iter()
+                .rposition(|rect| rect.contains(hit.position()))
+                .and_then(|index| children.get_mut(index))
+                .map_or_else(Update::none, |child| child.handle_event(event));
+        }
+        self.dispatch(children, event)
+    }
+
     /// Select the common collection policy without taking ownership of children.
     /// Modifier events still reach every child; only pressed Tab traverses, and
     /// ordinary keyboard events go to the first focused child. Pointer refresh

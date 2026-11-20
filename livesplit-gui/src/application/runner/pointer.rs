@@ -7,7 +7,7 @@
 
 use crate::{
     WindowId, WindowKey,
-    application::{Application, PopupUpdate, Runner, content_dispatch},
+    application::{Application, PopupUpdate, Runner, WindowPresentation, content_dispatch},
     graphics::Point,
     input::{ElementState, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase},
     widgets::Event,
@@ -15,6 +15,49 @@ use crate::{
 use dpi::PhysicalPosition;
 
 impl<A: Application> Runner<A> {
+    /// Inspect the last painted captions on pointer entry and after repaint.
+    /// A resize or edit under a stationary pointer can also change the help.
+    pub(crate) fn refresh_window_label(&mut self, key: WindowKey) {
+        let Some(state) = self.windows.get_mut(&key) else {
+            return;
+        };
+        let Some(position) = state.current_cursor_position else {
+            return;
+        };
+        if let Some(mut content) = self.app.content_mut(key) {
+            state.label_tooltip.refresh(
+                position,
+                &self.fonts,
+                &self.appearance.get().tooltip_style(),
+                &self.popup_commands.producer(),
+                |hit| content.inspect_label(hit),
+            );
+        }
+    }
+
+    pub(crate) fn refresh_popup_label(&mut self, id: WindowId) {
+        let Some(popup) = self
+            .popups
+            .iter_mut()
+            .find(|p| p.id() == id && p.popup.hosts_controls())
+        else {
+            return;
+        };
+        let state = &mut popup.window_state;
+        let Some(position) = state.current_cursor_position else {
+            return;
+        };
+        state.label_tooltip.refresh(
+            position,
+            &self.fonts,
+            &self.appearance.get().tooltip_style(),
+            &self.popup_commands.producer(),
+            |hit| {
+                popup.popup.event(Event::InspectLabel(hit));
+            },
+        );
+    }
+
     pub(crate) fn window_pointer_moved(&mut self, key: WindowKey, position: PhysicalPosition<f64>) {
         let scale_factor = self
             .windows
@@ -28,6 +71,7 @@ impl<A: Application> Runner<A> {
 
         if let Some(window_state) = self.windows.get_mut(&key) {
             window_state.current_cursor_position = Some(position);
+            window_state.label_tooltip.pointer_moved();
         }
 
         if window.as_ref().is_some_and(|window| {
@@ -40,12 +84,14 @@ impl<A: Application> Runner<A> {
             self.request_window_redraw(key);
         }
 
+        self.refresh_window_label(key);
         self.sync_cursor_icon_for(key);
     }
 
     pub(crate) fn window_pointer_left(&mut self, key: WindowKey) {
         if let Some(window_state) = self.windows.get_mut(&key) {
             window_state.current_cursor_position = None;
+            window_state.label_tooltip.leave();
         }
 
         if content_dispatch::dispatch_window_event(&mut self.app, key, Event::CursorLeft) {
@@ -79,6 +125,7 @@ impl<A: Application> Runner<A> {
             // so clicks like "move the window, then right click" don't require an extra
             // motion event to rebuild the cache.
             window_state.current_cursor_position = Some(event_position);
+            window_state.label_tooltip.suspend();
             window_state.mouse_button(state, button)
         } else {
             button
@@ -155,6 +202,7 @@ impl<A: Application> Runner<A> {
             .find(|popup| popup.id() == popup_window_id)
         {
             popup.window_state.current_cursor_position = Some(position);
+            popup.window_state.label_tooltip.pointer_moved();
         }
 
         let update = self
@@ -169,6 +217,7 @@ impl<A: Application> Runner<A> {
             })
             .unwrap_or_else(PopupUpdate::none);
         self.apply_popup_update(popup_window_id, update);
+        self.refresh_popup_label(popup_window_id);
         self.sync_popup_cursor_icon(popup_window_id);
     }
 
@@ -179,6 +228,7 @@ impl<A: Application> Runner<A> {
             .find(|popup| popup.id() == popup_window_id)
             .map(|popup| {
                 popup.window_state.current_cursor_position = None;
+                popup.window_state.label_tooltip.leave();
                 popup.popup.handle_cursor_left()
             })
             .unwrap_or_else(PopupUpdate::none);
@@ -212,6 +262,7 @@ impl<A: Application> Runner<A> {
             // position from the button event so popup interactions don't depend on a
             // prior motion event.
             popup.window_state.current_cursor_position = Some(position);
+            popup.window_state.label_tooltip.suspend();
             popup.window_state.mouse_button(state, button)
         } else {
             button

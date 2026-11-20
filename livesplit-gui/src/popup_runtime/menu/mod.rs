@@ -63,6 +63,10 @@ pub(crate) struct MenuPopup {
     // instant so live system timing updates can move the deadline without
     // resetting hover or delivering a previous row's help after selection changes.
     pending_tooltip: Option<PendingTooltip>,
+    // The presenter can round the requested width to a physical pixel. Keep
+    // the actual text layout result for each painted row at that width.
+    painted_width: Option<f32>,
+    clipped_captions: Vec<Option<bool>>,
     /// The pointer heading for the open submenu across other rows (see
     /// `sync_hover_submenu_at`).
     submenu_aim: Option<SubmenuAim>,
@@ -292,6 +296,8 @@ impl MenuPopup {
             tooltip_source_id: None,
             open_tooltip_target: None,
             pending_tooltip: None,
+            painted_width: None,
+            clipped_captions: Vec::new(),
             submenu_aim: None,
             child_rect: None,
             known_screen_position: None,

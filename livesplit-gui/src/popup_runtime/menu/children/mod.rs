@@ -13,13 +13,14 @@ use crate::{
         menu::{
             LABEL_FONT_SIZE, LABEL_X, MAX_SUBMENU_WIDTH, MENU_PADDING, MenuPopup,
             MenuTooltipTarget, PendingTooltip, SUBMENU_AIM_TIMEOUT, SUBMENU_OVERLAP, SubmenuAim,
-            action_grid_button_rects, label_inset, menu_entry_height, menu_height_limit,
+            action_grid_button_rects, label_inset, menu_entry_height, menu_height_limit, render,
         },
     },
     theme,
     widgets::{
         PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest, TooltipPopupRequest,
-        TooltipStyle, build_ellipsized_line, tooltip::geometry,
+        TooltipStyle, build_ellipsized_line,
+        tooltip::{geometry, label::Help},
     },
 };
 use dpi::{LogicalPosition, PhysicalPosition, PhysicalSize};
@@ -287,7 +288,7 @@ impl MenuPopup {
 
         // Retain the hover instant while moving within one row. Like ordinary
         // widgets, menus use the supplied style's delay; only icon actions opt
-        // into immediate identification. Do not shape text until it is due.
+        // into immediate identification. Measure the tooltip itself only when due.
         let pending = self
             .pending_tooltip
             .filter(|pending| Some(pending.target) == selected);
@@ -321,10 +322,11 @@ impl MenuPopup {
             return changed;
         }
 
-        let Some((source_id, request)) = self
-            .tooltip_text(target)
-            .and_then(|text| self.tooltip_request(target, text))
-        else {
+        let Some((source_id, request)) = self.tooltip_text(target).and_then(|help| {
+            let mut text = String::new();
+            help.write_to(&mut text);
+            self.tooltip_request(target, text)
+        }) else {
             return changed;
         };
 
@@ -357,9 +359,41 @@ impl MenuPopup {
 
     // Only the target survives across the hover delay. Borrow the actual
     // description from the captured menu until a tooltip window needs a copy.
-    fn tooltip_text(&self, target: MenuTooltipTarget) -> Option<&str> {
+    fn tooltip_text(&self, target: MenuTooltipTarget) -> Option<Help<'_>> {
         match target {
-            MenuTooltipTarget::Entry(index) => self.request.entries.get(index)?.tooltip(),
+            MenuTooltipTarget::Entry(index) => {
+                let entry = self.request.entries.get(index)?;
+                let (PopupMenuEntry::Action { label, .. } | PopupMenuEntry::Submenu { label, .. }) =
+                    entry
+                else {
+                    return None;
+                };
+                // Keyboard selection can precede the first paint of a row.
+                // In that case use the same layout the row will paint.
+                let clipped = self
+                    .clipped_captions
+                    .get(index)
+                    .copied()
+                    .flatten()
+                    .unwrap_or_else(|| {
+                        let width = self
+                            .painted_width
+                            .unwrap_or(self.request.logical_width as f32);
+                        let icons = self
+                            .request
+                            .entries
+                            .iter()
+                            .any(|entry| entry.icon().is_some());
+                        let available = width - label_inset(entry, icons);
+                        self.fonts.as_ref().is_some_and(|fonts| {
+                            render::entry_line(fonts, label, Color::WHITE, available).is_truncated()
+                        })
+                    });
+                let caption = clipped.then_some(label.as_ref());
+                let description = entry.tooltip();
+                (caption.is_some() || description.is_some())
+                    .then(|| Help::new(caption, description.unwrap_or_default()))
+            }
             MenuTooltipTarget::GridButton(index, button) => {
                 let PopupMenuEntry::ButtonGrid { buttons, .. } = self.request.entries.get(index)?
                 else {
@@ -369,6 +403,7 @@ impl MenuPopup {
                 button
                     .tooltip
                     .filter(|text| button.enabled && !text.is_empty())
+                    .map(|text| Help::new(None, text))
             }
         }
     }
@@ -385,7 +420,7 @@ impl MenuPopup {
     fn tooltip_request(
         &self,
         target: MenuTooltipTarget,
-        tooltip: &str,
+        tooltip: impl Into<String>,
     ) -> Option<(PopupSourceId, TooltipPopupRequest)> {
         let target_rect = match target {
             MenuTooltipTarget::Entry(entry_index) => {
@@ -409,12 +444,13 @@ impl MenuPopup {
         };
 
         let style = self.tooltip_style(target);
-        let size = geometry::measure(self.fonts.as_ref()?, tooltip, &style);
+        let tooltip = tooltip.into();
+        let size = geometry::measure(self.fonts.as_ref()?, &tooltip, &style);
 
         Some((
             PopupSourceId::new(),
             TooltipPopupRequest::new(
-                tooltip.to_owned(),
+                tooltip,
                 style,
                 target_rect,
                 size,

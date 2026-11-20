@@ -56,7 +56,7 @@ impl LabelLayout {
         fonts: &FontContext,
         style: &ButtonStyle,
         props: ButtonProps<'_>,
-    ) {
+    ) -> bool {
         let bounds = Rect::from_xywh(
             props.rect.left + style.padding_x,
             props.rect.top,
@@ -86,7 +86,7 @@ impl LabelLayout {
                     Point::new(bounds.left, bounds.center_y() - paragraph.height() * 0.5),
                 );
                 canvas.restore_to_count(save);
-                return;
+                return false;
             }
         }
         draw_single_line(
@@ -97,7 +97,7 @@ impl LabelLayout {
             style.font_families,
             color,
             bounds,
-        );
+        )
     }
 }
 
@@ -125,9 +125,9 @@ pub(crate) fn draw_single_line(
     families: &[&str],
     color: Color,
     bounds: Rect,
-) {
+) -> bool {
     if text.is_empty() || bounds.is_empty() {
-        return;
+        return !text.is_empty();
     }
     let line = build_ellipsized_line(fonts, text, font_size, families, color, bounds.width());
     let origin = Point::new(
@@ -138,4 +138,5 @@ pub(crate) fn draw_single_line(
     canvas.clip_rect(bounds, true);
     line.paint(canvas, origin);
     canvas.restore_to_count(save);
+    line.is_truncated()
 }

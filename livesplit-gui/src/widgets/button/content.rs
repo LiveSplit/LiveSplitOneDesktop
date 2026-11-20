@@ -13,7 +13,10 @@ use crate::{
     },
 };
 
-type FacePainter<T> = dyn FnMut(&T, &Canvas, &FontContext, ButtonProps<'_>) -> GuiResult<()>;
+use std::rc::Rc;
+
+type FacePainter<T> =
+    dyn FnMut(&T, &Canvas, &FontContext, ButtonProps<'_>) -> GuiResult<Option<Rc<str>>>;
 
 pub(crate) enum Content<T> {
     Painted(Box<FacePainter<T>>),

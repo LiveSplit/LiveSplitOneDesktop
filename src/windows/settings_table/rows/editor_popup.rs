@@ -15,6 +15,7 @@ use livesplit_gui::{
         Padding, PanelReturn, Table, TableColumn, TableStyle, TextBlock, Update, Widget,
     },
 };
+use std::rc::Rc;
 
 /// The two notifications supported by a settings form. Integer identifiers
 /// belong only to this button's popup source.
@@ -35,7 +36,13 @@ impl<M, D: ButtonData + Clone + 'static> EditorButton<M, D> {
         appearance: &AppearanceHandle,
         popups: &PopupCommandProducer,
         return_to: Option<PanelReturn>,
-        mut draw: impl FnMut(&D, &Canvas, &FontContext, Appearance, ButtonProps<'_>) -> GuiResult<()>
+        mut draw: impl FnMut(
+            &D,
+            &Canvas,
+            &FontContext,
+            Appearance,
+            ButtonProps<'_>,
+        ) -> GuiResult<Option<Rc<str>>>
         + 'static,
         build: impl Fn(Appearance) -> PopupPanel<T> + 'static,
         result: impl Fn(usize) -> Option<M> + 'static,

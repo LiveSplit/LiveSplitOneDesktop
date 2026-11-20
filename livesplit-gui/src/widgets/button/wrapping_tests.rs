@@ -69,6 +69,7 @@ fn a_fixed_height_button_paints_one_ellipsized_line() {
         button.layout(&fonts, rect).unwrap();
         assert!(pixels(|canvas| button.draw(canvas, &fonts, false).unwrap()) == expected);
         assert_eq!(button.data.label(), text);
+        assert_eq!(button.clipped_label(), Some(text));
     }
 }
 
@@ -102,6 +103,7 @@ fn wrapping_grows_to_paint_every_line_and_tracks_label_changes() {
             surfaces::raster_n32_premul((WIDTH as i32, wrapped.height.ceil() as i32)).unwrap();
         surface.canvas().clear(Color::TRANSPARENT);
         button.draw(surface.canvas(), &fonts, false).unwrap();
+        assert_eq!(button.clipped_label(), None);
 
         // Compare against the same button without its text. Ink below the old
         // single-line height proves that later lines are painted inside the new

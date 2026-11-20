@@ -788,6 +788,8 @@ mod tests {
         let full = layout(None).longest_line();
         let limit = full / 2.0;
         let mut ellipsized = layout(Some(limit));
+        assert!(ellipsized.is_truncated());
+        assert!(!layout(Some(full + 1.0)).is_truncated());
         let width = ellipsized.longest_line();
         assert!(
             width > limit / 2.0 && width <= limit + METRIC_TOLERANCE,

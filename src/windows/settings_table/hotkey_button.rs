@@ -85,6 +85,7 @@ pub struct HotkeyButtonWidget {
     modifiers: ModifiersState,
     appearance: AppearanceHandle,
     lang: Lang,
+    clipped_label: Option<String>,
 }
 
 impl HotkeyButtonWidget {
@@ -99,6 +100,7 @@ impl HotkeyButtonWidget {
             modifiers: ModifiersState::default(),
             appearance,
             lang,
+            clipped_label: None,
         }
     }
 
@@ -154,6 +156,10 @@ impl HotkeyButtonWidget {
 impl<Message> Widget<Message> for HotkeyButtonWidget {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match event {
+            Event::InspectLabel(hit) => {
+                hit.offer(self.rect, self.clipped_label.as_deref());
+                Update::none()
+            }
             Event::Focused(false) | Event::WindowFocused(false) => {
                 Update::redraw_if(self.handle.set_recording(false))
             }
@@ -255,7 +261,7 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
 
         let label = self.button_label();
 
-        draw_button(
+        let layout = draw_button(
             canvas,
             fonts,
             &style,
@@ -268,6 +274,7 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
             },
         );
 
+        self.clipped_label = layout.label_clipped.then_some(label);
         if self.shows_recording_dot() {
             draw_recording_dot(
                 canvas,

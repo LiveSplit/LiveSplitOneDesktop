@@ -633,7 +633,12 @@ impl<A: Application> Runner<A> {
                     .popups
                     .iter_mut()
                     .find(|popup| popup.id() == popup_window_id)
-                    .map(|popup| popup.popup.handle_focused(focused))
+                    .map(|popup| {
+                        if !focused {
+                            popup.window_state.label_tooltip.suspend();
+                        }
+                        popup.popup.handle_focused(focused)
+                    })
                     .unwrap_or_else(PopupUpdate::none);
 
                 if !focused && update.should_close() {

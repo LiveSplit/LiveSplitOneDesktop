@@ -15,8 +15,10 @@ use std::time::Instant;
 
 impl<A: Application> Runner<A> {
     fn next_window_deadline(&self, key: WindowKey, now: Instant) -> Option<Instant> {
-        let request = content_dispatch::frame_request(&self.app, key);
         let window = self.windows.get(&key)?;
+        let request = content_dispatch::frame_request(&self.app, key).merge(
+            crate::FrameRequest::deadline(window.label_tooltip.deadline()),
+        );
         FrameClock::window_deadline(
             request,
             window.animation_deadline(request.needs_frame(), now),
@@ -39,6 +41,7 @@ impl<A: Application> Runner<A> {
                     .popup
                     .next_update_at()
                     .into_iter()
+                    .chain(popup.window_state.label_tooltip.deadline())
                     .chain(
                         (popup.popup.ime_allowed() && !popup.window_state.text_editor.active())
                             .then(|| popup.window_state.next_caret_toggle_at(now))
@@ -70,6 +73,17 @@ impl<A: Application> Runner<A> {
         self.process_pending_popup_focus_updates();
 
         let now = Instant::now();
+        // Caption help only publishes popup commands. It needs no animation
+        // or synthetic input to the application when the hover delay expires.
+        let mut frame_changed = false;
+        for window in self
+            .windows
+            .iter_mut()
+            .map(|(_, window)| window)
+            .chain(self.popups.iter_mut().map(|popup| &mut popup.window_state))
+        {
+            frame_changed |= window.label_tooltip.show_if_due(now, &window.window);
+        }
         let frame_windows = self
             .windows
             .iter()
@@ -80,8 +94,6 @@ impl<A: Application> Runner<A> {
                     .map(|_| (key, state.window.duplicate(), state.scroll_host.clone()))
             })
             .collect::<Vec<_>>();
-        let mut frame_changed = false;
-
         for (key, window, scroll_host) in frame_windows {
             if content_dispatch::dispatch_window_event(
                 &mut self.app,

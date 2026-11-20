@@ -67,7 +67,7 @@ impl Face {
         fonts: &FontContext,
         appearance: Appearance,
         props: ButtonProps<'_>,
-    ) -> GuiResult<()> {
+    ) -> GuiResult<Option<Rc<str>>> {
         if let Some(color) = value.model.selected() {
             draw_color_button(
                 canvas,
@@ -77,7 +77,7 @@ impl Face {
                 props.state,
                 props.focused,
             );
-            return Ok(());
+            return Ok(None);
         }
 
         let field = appearance.dropdown_style();
@@ -85,15 +85,14 @@ impl Face {
         let line = self
             .label
             .get(fonts, value.unset, &field, field.colors.text);
-        layout.draw(
+        Ok(layout.draw(
             canvas,
             &field,
             line,
             props.state,
             props.enabled,
             props.focused,
-        );
-        Ok(())
+        ))
     }
 }
 

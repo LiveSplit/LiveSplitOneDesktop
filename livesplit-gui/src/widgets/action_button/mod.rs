@@ -13,7 +13,8 @@ use crate::{
     widgets::{
         Button, ButtonData, ButtonEnabledHandle, ButtonStyle, ButtonVisualState,
         ContextMenuTrigger, Event, IconDefinition, IconParseError, IconStyle, Measure,
-        PopupMenuHandle, TooltipStyle, Update, Widget, tooltip::state::State as TooltipState,
+        PopupMenuHandle, TooltipStyle, Update, Widget,
+        tooltip::{label::Help, state::State as TooltipState},
     },
 };
 use accesskit::{ActionRequest, NodeId};
@@ -114,6 +115,16 @@ impl<T: ButtonData + Clone> ActionButton<T> {
     fn sync_style(&mut self) {
         if let Some(read) = &self.style_reader {
             self.button.set_style(read());
+        }
+    }
+
+    fn sync_help(&mut self) -> bool {
+        let description = (self.tooltip_text)(self.button.data());
+        if description.is_empty() {
+            self.tooltip.set_text("")
+        } else {
+            self.tooltip
+                .set_help(Help::new(self.button.clipped_label(), description))
         }
     }
 
@@ -288,10 +299,19 @@ impl Drop for PopupTarget {
 
 impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
     fn handle_event(&mut self, event: Event<'_>) -> Update<T> {
+        if let Event::InspectLabel(hit) = event {
+            if self.tooltip.rect.contains(hit.position()) {
+                self.sync_help();
+                if self.tooltip.text.is_empty() {
+                    hit.offer(self.tooltip.rect, self.button.clipped_label());
+                } else {
+                    self.tooltip.measure(hit.fonts);
+                }
+            }
+            return Update::none();
+        }
         let mut update = self.button.handle_event(event.clone());
-        update.needs_redraw |= self
-            .tooltip
-            .set_text((self.tooltip_text)(self.button.data()));
+        update.needs_redraw |= self.sync_help();
 
         if matches!(event, Event::Focused(false) | Event::WindowFocused(false))
             || !self.button.is_enabled()
@@ -417,8 +437,7 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         self.sync_style();
-        self.tooltip
-            .set_text((self.tooltip_text)(self.button.data()));
+        self.sync_help();
         let measure = self.button.measure(fonts, available_width)?;
         self.tooltip.measure(fonts);
         Ok(measure)

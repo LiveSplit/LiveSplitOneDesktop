@@ -128,6 +128,39 @@ fn menu(
 }
 
 #[test]
+fn a_clipped_menu_caption_and_its_description_share_one_tooltip() {
+    let queue = PopupCommandQueue::new();
+    let mut menu = menu(
+        Some(FontContext::new(FontMgr::new())),
+        LiveAppearance::new(Appearance::Dark).reader(),
+        queue.producer(),
+    );
+    let caption = "fixture.path.with.a.long.common.prefix.and.a.distinct.filename";
+    menu.request.entries = vec![
+        PopupMenuEntry::action(1, caption).with_tooltip("fixture.description"),
+        PopupMenuEntry::action(2, caption),
+        PopupMenuEntry::action(3, caption).with_tooltip(caption),
+    ];
+    menu.request.logical_width = 80.0;
+    let target = MenuTooltipTarget::Entry;
+    assert!(
+        menu.tooltip_text(target(0))
+            .unwrap()
+            .matches(&format!("{caption}\nfixture.description"))
+    );
+    assert!(menu.tooltip_text(target(1)).unwrap().matches(caption));
+    assert!(menu.tooltip_text(target(2)).unwrap().matches(caption));
+
+    menu.request.logical_width = 1000.0;
+    assert!(
+        menu.tooltip_text(target(0))
+            .unwrap()
+            .matches("fixture.description")
+    );
+    assert!(menu.tooltip_text(target(1)).is_none());
+}
+
+#[test]
 fn omitted_fonts_keep_tooltip_measurement_unavailable() {
     let queue = PopupCommandQueue::new();
 
@@ -407,9 +440,11 @@ fn keyboard_selected_row_opens_its_owned_description_after_the_delay() {
         .expect("keyboard selection arms row help");
     assert!(queue.drain().is_empty());
     popup.handle_update(deadline);
-    assert_eq!(
-        popup.tooltip_text(MenuTooltipTarget::Entry(0)),
-        Some("fixture.named.help")
+    assert!(
+        popup
+            .tooltip_text(MenuTooltipTarget::Entry(0))
+            .unwrap()
+            .matches("fixture.named.help")
     );
     assert!(popup.open_tooltip_target == Some(MenuTooltipTarget::Entry(0)));
     assert!(matches!(&queue.drain()[..], [PopupCommand::Open { .. }]));

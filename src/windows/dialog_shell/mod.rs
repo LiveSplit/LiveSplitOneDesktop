@@ -17,7 +17,7 @@ use livesplit_gui::{
     input::{CursorIcon, ElementState, Key, ModifiersState, NamedKey},
     text_input::EditCommand,
     theme::{Appearance, AppearanceHandle},
-    widgets::{DialogScaffold, Event, RenderState, Update, Widget},
+    widgets::{DialogScaffold, Event, LabelHit, RenderState, Update, Widget},
 };
 use std::{
     borrow::Cow,
@@ -292,6 +292,10 @@ impl<C: DialogContent> livesplit_gui::WindowPresentation for DialogWindow<C> {
 
     fn frame_request(&self) -> FrameRequest {
         self.root.frame_request()
+    }
+
+    fn inspect_label(&mut self, hit: LabelHit<'_>) {
+        let _ = self.root.handle_event(Event::InspectLabel(hit));
     }
 
     fn present_native_text(&mut self, bodies: NativeTextBodies<'_>) {

@@ -62,7 +62,7 @@ impl Face {
         fonts: &FontContext,
         appearance: Appearance,
         props: ButtonProps<'_>,
-    ) -> GuiResult<()> {
+    ) -> GuiResult<Option<Rc<str>>> {
         let field = appearance.dropdown_style();
         let color = field.colors.text;
         let layout = DropdownLayout::new(props.rect, &field);
@@ -88,14 +88,13 @@ impl Face {
                 size: field.font_size,
             }
         });
-        layout.draw(
+        Ok(layout.draw(
             canvas,
             &field,
             &cached.label,
             props.state,
             props.enabled,
             props.focused,
-        );
-        Ok(())
+        ))
     }
 }

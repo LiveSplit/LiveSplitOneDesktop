@@ -326,6 +326,7 @@ pub(crate) struct Layout {
     baselines: BaselineShifts,
     height: f32,
     longest_line: f32,
+    truncated: bool,
     glyph_runs: OnceCell<Vec<GlyphRun>>,
     /// The paragraph text's glyph runs as text ranges and font extents,
     /// ordered by text, so a range finds the fonts that shaped it by binary
@@ -702,9 +703,11 @@ impl Paragraph {
         }
 
         let mut native_lines = line_metrics(&native)?;
-        if let Some(max_lines) = self.style.max_lines
-            && native_lines.len() > max_lines
-        {
+        let exceeded_limit = self
+            .style
+            .max_lines
+            .filter(|&limit| native_lines.len() > limit);
+        if let Some(max_lines) = exceeded_limit {
             // Cut the box below the last allowed line, so the trimming sign
             // (if any) ends that line, then keep only those lines.
             let height: f32 = native_lines[..max_lines.max(1)]
@@ -717,6 +720,9 @@ impl Paragraph {
             native_lines.truncate(max_lines.max(1));
         }
 
+        // A no-wrap layout can trim horizontally while still having one line.
+        let truncated =
+            exceeded_limit.is_some() || native_lines.iter().any(|line| line.isTrimmed.as_bool());
         let mut lines = Vec::with_capacity(native_lines.len());
         let (mut start, mut top, mut native_top) = (0, 0.0, 0.0);
         for metrics in native_lines {
@@ -755,6 +761,7 @@ impl Paragraph {
             width,
             height: top,
             longest_line,
+            truncated,
             lines,
             baselines,
             glyph_runs: OnceCell::new(),
@@ -873,6 +880,11 @@ impl Paragraph {
     /// The width of the widest line.
     pub fn longest_line(&self) -> f32 {
         self.layout_ref().map_or(0.0, |layout| layout.longest_line)
+    }
+
+    /// Whether DirectWrite trimmed a line or the paragraph exceeded its line limit.
+    pub fn is_truncated(&self) -> bool {
+        self.layout_ref().is_some_and(|layout| layout.truncated)
     }
 
     /// The first line's alphabetic baseline, from the paragraph top. Like

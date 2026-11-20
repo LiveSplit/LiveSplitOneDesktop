@@ -25,7 +25,7 @@ use livesplit_gui::{
     theme::AppearanceHandle,
     widgets::{
         Align, Button, ButtonData, ButtonEnabledHandle, DialogScaffold, Event, HorizontalAlign,
-        RenderState, Row, Slot, TextBlock, Update, Widget,
+        LabelHit, RenderState, Row, Slot, TextBlock, Update, Widget,
     },
 };
 use std::{
@@ -290,6 +290,10 @@ impl WindowPresentation for AutoSplitterWindow {
         // Presentation only collects painted toggle tracks; toggles return no
         // update for it, and no settings synchronization may run per paint.
         let _ = self.root.handle_event(switches.event());
+    }
+
+    fn inspect_label(&mut self, hit: LabelHit<'_>) {
+        let _ = self.root.handle_event(Event::InspectLabel(hit));
     }
 
     fn present_native_text(&mut self, bodies: NativeTextBodies<'_>) {
