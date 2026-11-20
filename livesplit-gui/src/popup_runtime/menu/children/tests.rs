@@ -24,7 +24,7 @@ use crate::{
 use std::time::Duration;
 
 #[test]
-fn menu_help_uses_centered_shared_geometry_and_scales_its_screen_offset() {
+fn grid_button_help_anchors_to_its_own_cell_at_the_menu_scale() {
     let queue = PopupCommandQueue::new();
     let mut popup = grid_menu(&queue, &[true, true, true], 3);
     popup.fonts = Some(FontContext::new(FontMgr::new()));
@@ -43,22 +43,13 @@ fn menu_help_uses_centered_shared_geometry_and_scales_its_screen_offset() {
         buttons,
     )[0];
 
-    assert!(
-        (f64::from(request.logical_position.x) + request.logical_width * 0.5
-            - f64::from(rect.center_x()))
-        .abs()
-            < 0.001
-    );
-
-    assert!(request.logical_position.x < 0.0);
-
+    let anchor = rect.with_outset((0.0, request.style.offset_y));
+    assert_eq!(request.anchor.rect, anchor);
     assert_eq!(
-        request.screen_position,
+        request.anchor.screen_position,
         PhysicalPosition::new(
-            popup.screen_position.x
-                + (f64::from(request.logical_position.x) * popup.scale_factor).round() as i32,
-            popup.screen_position.y
-                + (f64::from(request.logical_position.y) * popup.scale_factor).round() as i32,
+            popup.screen_position.x + (f64::from(anchor.left) * popup.scale_factor).round() as i32,
+            popup.screen_position.y + (f64::from(anchor.top) * popup.scale_factor).round() as i32,
         )
     );
 }
@@ -123,12 +114,11 @@ fn menu(
     MenuPopup::new(
         PopupMenuPopupRequest {
             entries,
-            logical_position: Point::new(5.0, 6.0),
+            anchor: PopupAnchor::Point(Point::new(5.0, 6.0)),
             screen_position: PhysicalPosition::new(-200, 350),
             logical_width: 200.0,
-            is_submenu: false,
+
             max_logical_height: None,
-            anchor: crate::platform::windowing::PopupAnchor::Point,
             initial_selection: widgets::PopupMenuInitialSelection::None,
         },
         fonts,
@@ -185,23 +175,13 @@ fn supplied_fonts_measure_tooltips_and_preserve_placement_and_source_identity() 
     for request in [short, wrapped] {
         let row = menu.item_rect(0, menu.request.logical_width as f32);
 
-        assert!(
-            (f64::from(request.logical_position.x) + request.logical_width * 0.5
-                - f64::from(row.center_x()))
-            .abs()
-                < 0.001
-        );
-
+        let anchor = row.with_outset((0.0, request.style.offset_y));
+        assert_eq!(request.anchor.rect, anchor);
         assert_eq!(
-            request.logical_position.y,
-            row.bottom + request.style.offset_y
-        );
-
-        assert_eq!(
-            request.screen_position,
+            request.anchor.screen_position,
             PhysicalPosition::new(
-                menu.screen_position.x + request.logical_position.x.round() as i32,
-                menu.screen_position.y + request.logical_position.y.round() as i32,
+                menu.screen_position.x + anchor.left.round() as i32,
+                menu.screen_position.y + anchor.top.round() as i32,
             )
         );
     }
@@ -218,8 +198,7 @@ fn tooltip_requests_snapshot_the_originating_appearance_at_construction() {
         .expect("the supplied fonts measure the fixture tooltip");
 
     let geometry = (
-        original.logical_position,
-        original.screen_position,
+        original.anchor,
         original.logical_width,
         original.logical_height,
     );
@@ -239,8 +218,7 @@ fn tooltip_requests_snapshot_the_originating_appearance_at_construction() {
 
         assert_eq!(
             (
-                request.logical_position,
-                request.screen_position,
+                request.anchor,
                 request.logical_width,
                 request.logical_height
             ),
@@ -326,19 +304,17 @@ fn submenu_requests_and_closes_keep_fifo_and_the_originating_queue() {
     assert!(source_id.matches(&source));
     assert!(closed.matches(&source));
     assert_eq!(owner_window_id, parent_owner);
-    assert!(request.is_submenu);
+    assert!(request.is_submenu());
     assert_eq!(request.logical_width, parent.request.logical_width);
     // The child opens beside its parent's whole width, less the overlap on
     // each side, so a flip puts it left of the parent rather than over it.
     assert_eq!(
         request.anchor,
-        crate::platform::windowing::PopupAnchor::After {
-            span: parent.request.logical_width - 2.0 * f64::from(SUBMENU_OVERLAP),
-        }
-    );
-    assert_eq!(
-        f64::from(request.logical_position.x),
-        parent.request.logical_width - f64::from(SUBMENU_OVERLAP)
+        PopupAnchor::Beside(
+            parent
+                .item_rect(0, parent.request.logical_width as f32)
+                .with_inset((SUBMENU_OVERLAP, -MENU_PADDING))
+        )
     );
     assert!(request.entries == parent.submenu_entries(0).expect("the row is a submenu").0);
     let mut child = MenuPopup::new(*request, None, appearance.reader(), producer);
@@ -347,7 +323,7 @@ fn submenu_requests_and_closes_keep_fifo_and_the_originating_queue() {
     assert!(child.open_submenu(0, PopupMenuInitialSelection::None));
     assert!(matches!(&queue.drain()[..], [PopupCommand::Open {
         popup: PopupOpen::Menu { owner_window_id, request, .. }
-    }] if *owner_window_id == child_owner && request.is_submenu));
+    }] if *owner_window_id == child_owner && request.is_submenu()));
     assert!(independent.drain().is_empty());
     assert!(queue.drain().is_empty());
 }
@@ -939,77 +915,6 @@ fn a_submenu_widens_to_fit_its_longest_label_up_to_a_limit() {
 
     // Beyond the limit the label ends in an ellipsis instead.
     assert_eq!(submenu_width_for(&long.repeat(10)), MAX_SUBMENU_WIDTH);
-}
-
-#[test]
-fn a_wider_submenu_flips_by_its_own_width() {
-    let queue = PopupCommandQueue::new();
-    let appearance = LiveAppearance::new(Appearance::Dark);
-    let mut parent = menu(None, appearance.reader(), queue.producer());
-    parent.request.entries = vec![PopupMenuEntry::submenu(
-        "fixture.parent",
-        [PopupMenuEntry::action(9, "fixture.child")],
-    )];
-    parent.scale_factor = 1.0;
-    parent.screen_position = PhysicalPosition::new(1000, 0);
-    // A child as wide as the parent (200) fits right of it; one of 300 does not.
-    parent.monitor_bounds = Some(ScreenBounds {
-        left: 0,
-        top: 0,
-        right: 1000 + 200 - 8 + 250,
-        bottom: 1000,
-    });
-    let entries = parent.request.entries[0].clone();
-    let PopupMenuEntry::Submenu { entries, .. } = entries else {
-        unreachable!("the fixture row is a submenu");
-    };
-
-    assert_eq!(
-        parent.submenu_screen_position(0, &entries, 200.0).x,
-        1000 + 200 - 8
-    );
-    assert_eq!(
-        parent.submenu_screen_position(0, &entries, 300.0).x,
-        1000 - 300 + 8
-    );
-}
-
-#[test]
-fn a_submenu_that_fits_on_neither_side_stays_on_the_monitor() {
-    let queue = PopupCommandQueue::new();
-    let appearance = LiveAppearance::new(Appearance::Dark);
-    let mut parent = menu(None, appearance.reader(), queue.producer());
-    parent.request.entries = vec![PopupMenuEntry::submenu(
-        "fixture.parent",
-        [PopupMenuEntry::action(9, "fixture.child")],
-    )];
-    let PopupMenuEntry::Submenu { entries, .. } = parent.request.entries[0].clone() else {
-        unreachable!("the fixture row is a submenu");
-    };
-    parent.scale_factor = 1.0;
-    // A 1024 pixel wide monitor right of another one, with a 200 pixel wide
-    // menu 400 pixels into it.
-    let monitor = |left| ScreenBounds {
-        left,
-        top: 0,
-        right: left + 1024,
-        bottom: 768,
-    };
-    parent.monitor_bounds = Some(monitor(1920));
-    parent.screen_position = PhysicalPosition::new(1920 + 400, 0);
-
-    // A 480 pixel wide child would end at 1072 on the right and start at -72
-    // on the left. The right has more room, so it opens there and slides
-    // back over its parent until it fits.
-    assert_eq!(
-        parent.submenu_screen_position(0, &entries, 480.0).x,
-        1920 + 1024 - 480
-    );
-
-    // Further right, the left has more room, and the child stops at the
-    // monitor's left edge rather than the screen's.
-    parent.screen_position = PhysicalPosition::new(1920 + 500, 0);
-    assert_eq!(parent.submenu_screen_position(0, &entries, 600.0).x, 1920);
 }
 
 #[test]

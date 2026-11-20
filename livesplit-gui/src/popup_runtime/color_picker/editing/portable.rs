@@ -2,20 +2,15 @@
 
 use crate::{
     ClickSettings, PopupResult, PopupSourceId, PopupValue, WindowId, diagnostics,
-    graphics::Point,
     input::{ElementState, KeyEvent, MouseButton},
     popup_runtime::{
         PopupCommandProducer, PopupUpdate, PopupWindow,
         color_picker::ColorPickerPopup,
         text_input_context_menu::{TextInputContextMenuPopup, TextInputContextMenuPopupRequest},
     },
-    text_input::{TextInputContextMenuAction, TextInputContextMenuState},
-    widgets::PopupMenuInitialSelection,
+    text_input::TextInputContextMenuAction,
+    widgets::MenuAnchor,
 };
-use dpi::PhysicalPosition;
-
-/// Logical width of the nested text context menu.
-pub(crate) const TEXT_INPUT_CONTEXT_MENU_WIDTH: f64 = 188.0;
 
 /// Popup state the portable engine needs.
 pub(crate) struct State {
@@ -53,11 +48,12 @@ impl ColorPickerPopup {
             return PopupUpdate::none();
         };
 
-        let Some(request) = self.context_menu_popup_request(menu_state, self.cursor_position)
-        else {
-            return PopupUpdate::none();
-        };
-
+        let request = TextInputContextMenuPopupRequest::new(
+            menu_state,
+            MenuAnchor::At(self.cursor_position),
+            self.window_screen_position,
+            self.window_scale_factor,
+        );
         self.publish_context_menu(window_id, request)
     }
 
@@ -86,13 +82,12 @@ impl ColorPickerPopup {
             self.popup_height() as f32,
         );
 
-        let Some(mut request) =
-            self.context_menu_popup_request(state, Point::new(rect.left, rect.bottom))
-        else {
-            return Some(PopupUpdate::none());
-        };
-
-        request.initial_selection = PopupMenuInitialSelection::FirstSelectable;
+        let request = TextInputContextMenuPopupRequest::new(
+            state,
+            MenuAnchor::Below(rect),
+            self.window_screen_position,
+            self.window_scale_factor,
+        );
         Some(self.publish_context_menu(window, request))
     }
 
@@ -113,25 +108,6 @@ impl ColorPickerPopup {
         } else {
             PopupUpdate::none()
         }
-    }
-
-    fn context_menu_popup_request(
-        &self,
-        state: TextInputContextMenuState,
-        position: Point,
-    ) -> Option<TextInputContextMenuPopupRequest> {
-        Some(TextInputContextMenuPopupRequest {
-            state,
-            initial_selection: PopupMenuInitialSelection::None,
-            logical_position: position,
-            screen_position: PhysicalPosition::new(
-                self.window_screen_position.x
-                    + (position.x as f64 * self.window_scale_factor).round() as i32,
-                self.window_screen_position.y
-                    + (position.y as f64 * self.window_scale_factor).round() as i32,
-            ),
-            logical_width: TEXT_INPUT_CONTEXT_MENU_WIDTH,
-        })
     }
 
     pub(crate) fn publish_context_menu(

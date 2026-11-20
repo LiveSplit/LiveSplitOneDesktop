@@ -75,12 +75,11 @@ pub(crate) fn popup_placement_attributes(
         parent,
         || spec.wants_focus,
         || spec.logical_size,
-        || spec.logical_position,
-        spec.anchor,
+        || spec.anchor,
         || {
-            // X11 uses absolute window positions. Only editor popups need the
-            // owner's monitor here; point menus retain their WM placement.
-            if let PopupAnchor::Below { .. } = spec.anchor {
+            // X11 needs the owner's monitor to fit rectangle-anchored popups.
+            // Point menus retain their window manager's placement.
+            if !matches!(spec.anchor, PopupAnchor::Point(_)) {
                 let (scale, monitor) = desktop();
                 let area = monitor.known().map(|(origin, size)| Area {
                     left: origin.x,

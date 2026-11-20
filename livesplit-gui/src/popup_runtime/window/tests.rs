@@ -9,6 +9,7 @@
 
 use crate::{
     WindowTheme,
+    graphics::Point,
     input::{ElementState, Ime, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey},
     platform::{
         popup::{PopupHandle, PopupRole as Role, x11_popup_role},
@@ -132,6 +133,16 @@ impl Fixture {
         let source = PopupSourceId::new();
         let logical_position = Point::new(LOGICAL_X as f32, LOGICAL_Y as f32);
 
+        let rect_anchor = RectAnchor {
+            rect: Rect::from_xywh(
+                logical_position.x,
+                logical_position.y,
+                ANCHOR_WIDTH as f32,
+                ANCHOR_HEIGHT as f32,
+            ),
+            screen_position: SCREEN_POSITION,
+        };
+
         match self {
             Self::Dropdown => PopupWindow::dropdown(
                 source,
@@ -146,9 +157,15 @@ impl Fixture {
                     },
                     items: Vec::new(),
                     selected: None,
-                    logical_position,
-                    screen_position: SCREEN_POSITION,
-                    logical_width: LOGICAL_WIDTH,
+                    anchor: RectAnchor {
+                        rect: Rect::from_xywh(
+                            logical_position.x,
+                            logical_position.y,
+                            LOGICAL_WIDTH as f32,
+                            ANCHOR_HEIGHT as f32,
+                        ),
+                        screen_position: SCREEN_POSITION,
+                    },
                 },
                 None,
                 LiveAppearance::new(Appearance::Dark).reader(),
@@ -158,12 +175,15 @@ impl Fixture {
                 owner,
                 PopupMenuPopupRequest {
                     entries: Vec::new(),
-                    logical_position,
+                    anchor: if matches!(self, Self::Submenu) {
+                        PopupAnchor::Beside(rect_anchor.rect)
+                    } else {
+                        PopupAnchor::Point(logical_position)
+                    },
                     screen_position: SCREEN_POSITION,
                     logical_width: LOGICAL_WIDTH,
-                    is_submenu: matches!(self, Self::Submenu),
+
                     max_logical_height: None,
-                    anchor: crate::platform::windowing::PopupAnchor::Point,
                     initial_selection: PopupMenuInitialSelection::None,
                 },
                 None,
@@ -178,7 +198,7 @@ impl Fixture {
                 TextInputContextMenuPopup::new(TextInputContextMenuPopupRequest {
                     initial_selection: PopupMenuInitialSelection::None,
                     state: TextInputContextMenuState::default(),
-                    logical_position,
+                    anchor: PopupAnchor::Point(logical_position),
                     screen_position: SCREEN_POSITION,
                     logical_width: LOGICAL_WIDTH,
                 }),
@@ -186,13 +206,7 @@ impl Fixture {
             Self::ColorPicker => PopupWindow::custom(
                 source,
                 owner,
-                Rect::from_xywh(
-                    logical_position.x,
-                    logical_position.y,
-                    ANCHOR_WIDTH as f32,
-                    ANCHOR_HEIGHT as f32,
-                ),
-                SCREEN_POSITION,
+                rect_anchor,
                 Appearance::Dark.color_picker_style().popup_border_radius,
                 ColorPickerPopup::new(
                     ColorPickerPopupRequest {
@@ -211,8 +225,7 @@ impl Fixture {
                 TooltipPopupRequest {
                     text: String::new(),
                     style: Appearance::Dark.tooltip_style(),
-                    logical_position,
-                    screen_position: SCREEN_POSITION,
+                    anchor: rect_anchor,
                     logical_width: LOGICAL_WIDTH,
                     logical_height: TOOLTIP_HEIGHT,
                 },
@@ -351,9 +364,15 @@ fn completion_lists_keep_owner_focus_and_close_before_composition_delivery() {
                 style: Appearance::Dark.dropdown_style(),
                 items: vec!["fixture.choice".into()],
                 selected: None,
-                logical_position: Point::new(LOGICAL_X as f32, LOGICAL_Y as f32),
-                screen_position: SCREEN_POSITION,
-                logical_width: LOGICAL_WIDTH,
+                anchor: RectAnchor {
+                    rect: Rect::from_xywh(
+                        LOGICAL_X as f32,
+                        LOGICAL_Y as f32,
+                        LOGICAL_WIDTH as f32,
+                        ANCHOR_HEIGHT as f32,
+                    ),
+                    screen_position: SCREEN_POSITION,
+                },
             },
             None,
             LiveAppearance::new(Appearance::Dark).reader(),
@@ -405,9 +424,15 @@ fn a_native_owner_composition_closes_completion_lists_like_a_preedit() {
             style: Appearance::Dark.dropdown_style(),
             items: vec!["fixture.choice".into()],
             selected: None,
-            logical_position: Point::new(LOGICAL_X as f32, LOGICAL_Y as f32),
-            screen_position: SCREEN_POSITION,
-            logical_width: LOGICAL_WIDTH,
+            anchor: RectAnchor {
+                rect: Rect::from_xywh(
+                    LOGICAL_X as f32,
+                    LOGICAL_Y as f32,
+                    LOGICAL_WIDTH as f32,
+                    ANCHOR_HEIGHT as f32,
+                ),
+                screen_position: SCREEN_POSITION,
+            },
         },
         None,
         LiveAppearance::new(Appearance::Dark).reader(),
@@ -499,21 +524,34 @@ fn retained_or_failed_handle_policy_does_not_rearm_consumed_owner_blur_suppressi
 
 #[cfg(winit_backend)]
 fn expected_positioner(fixture: Fixture) -> WindowPositioner {
-    let (anchor, size, gravity, flip) = if matches!(fixture, Fixture::ColorPicker) {
-        (
-            WindowAnchor::Bottom,
-            LogicalSize::new(ANCHOR_WIDTH, ANCHOR_HEIGHT),
-            WindowGravity::Bottom,
-            WindowConstraintAdjustment::FLIP_Y,
-        )
-    } else {
-        (
-            WindowAnchor::TopLeft,
-            LogicalSize::new(1.0, 1.0),
-            WindowGravity::BottomRight,
-            WindowConstraintAdjustment::FLIP_X | WindowConstraintAdjustment::FLIP_Y,
-        )
-    };
+    let (anchor, size, gravity, flip) =
+        if matches!(fixture, Fixture::ColorPicker | Fixture::Tooltip) {
+            (
+                WindowAnchor::Bottom,
+                LogicalSize::new(ANCHOR_WIDTH, ANCHOR_HEIGHT),
+                WindowGravity::Bottom,
+                WindowConstraintAdjustment::FLIP_Y,
+            )
+        } else if matches!(fixture, Fixture::Dropdown | Fixture::Submenu) {
+            let (corner, width) = if matches!(fixture, Fixture::Dropdown) {
+                (WindowAnchor::BottomLeft, LOGICAL_WIDTH)
+            } else {
+                (WindowAnchor::TopRight, ANCHOR_WIDTH)
+            };
+            (
+                corner,
+                LogicalSize::new(width, ANCHOR_HEIGHT),
+                WindowGravity::BottomRight,
+                WindowConstraintAdjustment::FLIP_X | WindowConstraintAdjustment::FLIP_Y,
+            )
+        } else {
+            (
+                WindowAnchor::TopLeft,
+                LogicalSize::new(1.0, 1.0),
+                WindowGravity::BottomRight,
+                WindowConstraintAdjustment::FLIP_X | WindowConstraintAdjustment::FLIP_Y,
+            )
+        };
     WindowPositioner::new(
         anchor,
         (
@@ -558,10 +596,20 @@ fn desktop_fallback_preserves_physical_placement_and_common_window_flags() {
             assert_eq!(
                 attributes.position,
                 Some(Position::Physical(
-                    if matches!(fixture, Fixture::ColorPicker) {
+                    if matches!(fixture, Fixture::ColorPicker | Fixture::Tooltip) {
                         PhysicalPosition::new(
                             SCREEN_POSITION.x + ((ANCHOR_WIDTH - LOGICAL_WIDTH) / 2.0) as i32,
                             SCREEN_POSITION.y + ANCHOR_HEIGHT as i32,
+                        )
+                    } else if matches!(fixture, Fixture::Dropdown) {
+                        PhysicalPosition::new(
+                            SCREEN_POSITION.x,
+                            SCREEN_POSITION.y + ANCHOR_HEIGHT as i32,
+                        )
+                    } else if matches!(fixture, Fixture::Submenu) {
+                        PhysicalPosition::new(
+                            SCREEN_POSITION.x + ANCHOR_WIDTH as i32,
+                            SCREEN_POSITION.y,
                         )
                     } else {
                         SCREEN_POSITION

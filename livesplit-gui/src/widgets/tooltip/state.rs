@@ -12,10 +12,7 @@ use crate::{
     popup_runtime::{PopupSourceId, PopupWindow},
     widgets::{
         Event, TooltipStyle,
-        tooltip::{
-            TooltipPopupRequest,
-            geometry::{self, Geometry},
-        },
+        tooltip::{TooltipPopupRequest, geometry},
     },
 };
 use std::time::Instant;
@@ -65,18 +62,13 @@ impl State {
             return None;
         }
 
-        let geometry = Geometry::below(
-            self.rect,
-            self.popup_size,
-            &self.style,
-            window.surface_screen_position(),
-            window.scale_factor(),
-        );
-
         Some(TooltipPopupRequest::new(
             self.text.clone(),
             self.style.clone(),
-            geometry,
+            self.rect,
+            self.popup_size,
+            window.surface_screen_position(),
+            window.scale_factor(),
         ))
     }
 

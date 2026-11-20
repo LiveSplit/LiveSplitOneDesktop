@@ -29,6 +29,7 @@ pub(crate) use commands::PopupCommand;
 pub use commands::{PopupCommandProducer, PopupCommandQueue, PopupQueueClosed};
 pub(crate) use content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs};
 pub(crate) use dropdown::SuggestionRequest;
+pub(crate) use geometry::RectAnchor;
 pub(crate) use menu::menu_height_limit;
 pub use panel::PopupPanel;
 pub use panel_styles::PopupStyles;

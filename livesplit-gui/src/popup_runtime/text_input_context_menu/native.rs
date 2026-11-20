@@ -4,6 +4,7 @@ use crate::{
     ClickSettings, FontContext, GuiResult,
     graphics::{Canvas, Color, Point},
     input::{CursorIcon, ElementState, MouseButton},
+    platform::windowing::PopupAnchor,
     popup_runtime::{
         PopupUpdate,
         content::{PopupContent, PopupPaintInputs},
@@ -16,11 +17,7 @@ use dpi::{LogicalSize, PhysicalPosition};
 pub(crate) enum TextInputContextMenuPopup {}
 
 impl TextInputContextMenuPopup {
-    pub(crate) fn screen_position(&self) -> PhysicalPosition<i32> {
-        match *self {}
-    }
-
-    pub(crate) fn logical_position(&self) -> Point {
+    pub(crate) fn placement(&self) -> (PopupAnchor, PhysicalPosition<i32>) {
         match *self {}
     }
 }

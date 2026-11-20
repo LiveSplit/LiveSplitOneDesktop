@@ -17,6 +17,7 @@
 
 use crate::{
     GuiResult, WakeHandle, WindowDefinition, WindowId, WindowLevel, WindowTheme,
+    graphics::{Point, Rect},
     input::{
         CursorIcon, ElementState, Ime, ImeHint, ImeSurrounding, KeyEvent, ModifiersState,
         MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
@@ -247,17 +248,43 @@ pub(crate) struct WindowSpec<'a> {
 /// Owner-relative geometry used to choose the preferred and flipped popup edges.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum PopupAnchor {
-    /// A point, such as the pointer for a context menu. The popup opens with
-    /// its left edge at the point, or flipped, its right edge there.
-    Point,
-    /// A span of `span` logical pixels ending at the popup's position, such
-    /// as the menu a submenu opens from. The popup opens right of the span,
-    /// or flipped, left of it: mirrored around the point alone, a popup
-    /// wider than its parent menu would cover that menu.
-    After { span: f64 },
-    /// A button rectangle starting at the supplied position, expanded vertically
-    /// by the editor gutter. Center the popup below or above the rectangle.
-    Below { size: LogicalSize<f64> },
+    /// A context menu at the pointer, or a deliberate location in a surface
+    /// without a focused control (the main timer's keyboard menu).
+    Point(Point),
+    /// Centered chooser or tooltip. Bounds include clearance on both sides.
+    Below(Rect),
+    /// Leading-aligned dropdown, suggestions or menu attached to a control.
+    BelowStart(Rect),
+    /// Submenu aligned with a row. Bounds include the intended panel overlap.
+    Beside(Rect),
+}
+
+impl PopupAnchor {
+    /// Local origin of the geometry. Both desktop and protocol backends use
+    /// the same origin, even when the popup opens at a different edge.
+    pub(crate) fn origin(self) -> Point {
+        match self {
+            Self::Point(point) => point,
+            Self::Below(rect) | Self::BelowStart(rect) | Self::Beside(rect) => rect.tl(),
+        }
+    }
+
+    pub(crate) fn logical_position(self) -> LogicalPosition<f64> {
+        let point = self.origin();
+        LogicalPosition::new(f64::from(point.x), f64::from(point.y))
+    }
+
+    pub(crate) fn screen_position(
+        self,
+        owner: PhysicalPosition<i32>,
+        scale: f64,
+    ) -> PhysicalPosition<i32> {
+        let offset = self.logical_position().to_physical::<i32>(scale);
+        PhysicalPosition::new(
+            owner.x.saturating_add(offset.x),
+            owner.y.saturating_add(offset.y),
+        )
+    }
 }
 
 pub(crate) struct PopupSpec {
@@ -269,17 +296,14 @@ pub(crate) struct PopupSpec {
     /// Whether the popup takes keyboard focus when shown.
     pub(crate) wants_focus: bool,
     pub(crate) logical_size: LogicalSize<f64>,
-    /// Position relative to the parent's drawable area, for backends that
-    /// anchor popups to their parent.
-    pub(crate) logical_position: LogicalPosition<f64>,
     /// What the popup must clear when it flips around its anchor.
     pub(crate) anchor: PopupAnchor,
     /// Screen position, for backends that place popups in screen space.
     #[cfg_attr(
-        win32_backend,
+        all(win32_backend, not(test)),
         expect(
             dead_code,
-            reason = "the Win32 backend anchors popups to their parent's drawable area"
+            reason = "only placement tests compare the desktop fallback on Win32"
         )
     )]
     pub(crate) screen_position: PhysicalPosition<i32>,

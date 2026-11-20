@@ -13,7 +13,7 @@ use crate::{
     accesskit::{Action, ActionRequest, Node, NodeId, Role},
     graphics::{Canvas, Color, Paint, Point, Rect},
     input::{CursorIcon, ElementState, KeyEvent, MouseButton},
-    platform::input::popup,
+    platform::{input::popup, windowing::PopupAnchor},
     popup_runtime::{
         PopupUpdate,
         content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
@@ -28,7 +28,7 @@ use crate::{
         TextInputContextMenuAction, TextInputContextMenuLabels, TextInputContextMenuState,
     },
     theme::{self, RowHighlight},
-    widgets::PopupMenuInitialSelection,
+    widgets::{MenuAnchor, PopupMenuInitialSelection},
 };
 use dpi::{LogicalSize, PhysicalPosition};
 
@@ -37,9 +37,37 @@ use dpi::{LogicalSize, PhysicalPosition};
 pub(crate) struct TextInputContextMenuPopupRequest {
     pub state: TextInputContextMenuState,
     pub initial_selection: PopupMenuInitialSelection,
-    pub logical_position: Point,
+    pub anchor: PopupAnchor,
     pub screen_position: PhysicalPosition<i32>,
     pub logical_width: f64,
+}
+
+impl TextInputContextMenuPopupRequest {
+    /// Standard editing-menu width in logical pixels, shared by standalone
+    /// text fields and the color editor's channel fields.
+    pub(crate) const WIDTH: f64 = 188.0;
+
+    pub(crate) fn new(
+        state: TextInputContextMenuState,
+        target: MenuAnchor,
+        owner_origin: PhysicalPosition<i32>,
+        scale: f64,
+    ) -> Self {
+        // A keyboard invocation belongs to the focused field. A secondary
+        // click belongs to its pointer position and starts without a selection.
+        let initial_selection = match target {
+            MenuAnchor::At(_) => PopupMenuInitialSelection::None,
+            MenuAnchor::Below(_) => PopupMenuInitialSelection::FirstSelectable,
+        };
+        let anchor = PopupAnchor::from(target);
+        Self {
+            state,
+            initial_selection,
+            anchor,
+            screen_position: anchor.screen_position(owner_origin, scale),
+            logical_width: Self::WIDTH,
+        }
+    }
 }
 
 pub(crate) struct TextInputContextMenuPopup {
@@ -241,12 +269,8 @@ impl TextInputContextMenuPopup {
         popup
     }
 
-    pub(crate) fn screen_position(&self) -> PhysicalPosition<i32> {
-        self.request.screen_position
-    }
-
-    pub(crate) fn logical_position(&self) -> Point {
-        self.request.logical_position
+    pub(crate) fn placement(&self) -> (PopupAnchor, PhysicalPosition<i32>) {
+        (self.request.anchor, self.request.screen_position)
     }
 
     pub(crate) fn popup_height(&self) -> f64 {

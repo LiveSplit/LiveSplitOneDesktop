@@ -38,8 +38,7 @@ pub(crate) fn popup_definition_attributes(
     parent_window_handle: Option<RawWindowHandle>,
     wants_focus: impl FnOnce() -> bool,
     logical_size: impl FnOnce() -> LogicalSize<f64>,
-    logical_position: impl FnOnce() -> LogicalPosition<f64>,
-    anchor: PopupAnchor,
+    anchor: impl FnOnce() -> PopupAnchor,
     screen_position: impl FnOnce() -> PhysicalPosition<i32>,
     role: impl FnOnce() -> PopupRole,
 ) -> WindowAttributes {
@@ -69,7 +68,8 @@ pub(crate) fn popup_definition_attributes(
         .with_window_level(WindowLevel::AlwaysOnTop)
         .with_surface_size(logical_size());
     let attributes = if is_anchored_popup {
-        let position = logical_position();
+        let anchor = anchor();
+        let position = anchor.logical_position();
         let zero = LogicalPosition::new(0.0, 0.0);
         let pixel = LogicalSize::new(1.0, 1.0);
         let (corner, anchor_rect, gravity, constraints) = {
@@ -78,35 +78,42 @@ pub(crate) fn popup_definition_attributes(
             // menu bar and Dock, including when the owner moves. Wayland
             // likewise needs compositor flip/slide: a height-capped submenu
             // anchored low on the screen otherwise still hides its last rows.
-            let (corner, anchor_rect, gravity, flip) = match anchor {
-                PopupAnchor::Point => (
+            // Wayland requires a nonempty anchor rectangle, including for a
+            // caret. A pointer has no extent beyond the protocol's one pixel.
+            let size = |rect: crate::graphics::Rect| {
+                LogicalSize::new(
+                    f64::from(rect.width().max(1.0)),
+                    f64::from(rect.height().max(1.0)),
+                )
+            };
+            let flip_both = WindowConstraintAdjustment::FLIP_X | WindowConstraintAdjustment::FLIP_Y;
+            let (corner, extent, gravity, flip) = match anchor {
+                PopupAnchor::Point(_) => (
                     WindowAnchor::TopLeft,
-                    (position, pixel),
+                    pixel,
                     WindowGravity::BottomRight,
-                    WindowConstraintAdjustment::FLIP_X | WindowConstraintAdjustment::FLIP_Y,
+                    flip_both,
                 ),
-                PopupAnchor::Below { size } => (
+                PopupAnchor::Below(rect) => (
                     WindowAnchor::Bottom,
-                    (position, size),
+                    size(rect),
                     WindowGravity::Bottom,
                     WindowConstraintAdjustment::FLIP_Y,
                 ),
-                // The span ends at the position: opening at its right edge
-                // keeps the popup there, and a flip ends it where the span
-                // starts, beside rather than over the parent menu.
-                PopupAnchor::After { span } => {
-                    let span = span.max(pixel.width);
-                    (
-                        WindowAnchor::TopRight,
-                        (
-                            LogicalPosition::new(position.x - span, position.y),
-                            LogicalSize::new(span, pixel.height),
-                        ),
-                        WindowGravity::BottomRight,
-                        WindowConstraintAdjustment::FLIP_X | WindowConstraintAdjustment::FLIP_Y,
-                    )
-                }
+                PopupAnchor::BelowStart(rect) => (
+                    WindowAnchor::BottomLeft,
+                    size(rect),
+                    WindowGravity::BottomRight,
+                    flip_both,
+                ),
+                PopupAnchor::Beside(rect) => (
+                    WindowAnchor::TopRight,
+                    size(rect),
+                    WindowGravity::BottomRight,
+                    flip_both,
+                ),
             };
+            let anchor_rect = (position, extent);
 
             (
                 corner,

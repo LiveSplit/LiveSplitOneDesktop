@@ -4,13 +4,13 @@
 
 use crate::{
     EditingContext, FrameRequest, PopupValue, Window,
-    graphics::{Point, Rect, text::Affinity},
+    graphics::{Rect, text::Affinity},
     input::{CursorIcon, ElementState, MouseButton},
     markdown::selection::{Position, Selection},
     platform::input,
     text_input::editing::Availability,
     widgets::{
-        Column, Event, PopupMenuEntry, PopupMenuHandle, ScrollRequest, Update, Widget,
+        Column, Event, MenuAnchor, PopupMenuEntry, PopupMenuHandle, ScrollRequest, Update, Widget,
         markdown::selection::{Drag, State},
         open_popup_menu,
     },
@@ -153,7 +153,7 @@ impl State {
         }
     }
 
-    fn menu(&mut self, window: &Window, point: Point) -> bool {
+    fn menu(&mut self, window: &Window, anchor: MenuAnchor) -> bool {
         let entries = [
             if self.view.selection.get().is_empty() {
                 PopupMenuEntry::disabled_action(COPY, self.labels.copy)
@@ -171,7 +171,7 @@ impl State {
             window,
             self.menu.clone(),
             PopupMenuHandle::new(entries),
-            point,
+            anchor,
             MENU_WIDTH,
             &self.popups,
         );
@@ -292,15 +292,13 @@ impl State {
             {
                 content.clear_focus();
                 self.focus();
-                return Update::redraw_if(self.menu(window, *point));
+                return Update::redraw_if(self.menu(window, MenuAnchor::At(*point)));
             }
             Event::ContextMenu { window } if self.view.focused.get() || content.has_focus() => {
-                let point = self
+                let caret = self
                     .caret(self.view.selection.get().focus)
-                    .map_or(Point::new(self.rect.left, self.rect.top), |rect| {
-                        Point::new(rect.left, rect.bottom)
-                    });
-                return Update::redraw_if(self.menu(window, point));
+                    .unwrap_or(self.rect);
+                return Update::redraw_if(self.menu(window, MenuAnchor::Below(caret)));
             }
             Event::KeyboardInput(key) if self.view.focused.get() || content.has_focus() => {
                 if let Some(command) = input::document_command_for_key(key, self.modifiers)

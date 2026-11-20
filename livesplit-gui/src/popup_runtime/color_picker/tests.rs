@@ -10,12 +10,10 @@ use crate::{
     color_model::ColorValue,
     graphics::{Color, Point},
     input::{ElementState, Ime, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
+    platform::windowing::PopupAnchor,
     popup_runtime::{
         PopupClose,
-        color_picker::{
-            ColorPickerPopup, editing::portable::TEXT_INPUT_CONTEXT_MENU_WIDTH,
-            inputs::color_picker_text_input_style,
-        },
+        color_picker::{ColorPickerPopup, inputs::color_picker_text_input_style},
         content::PopupContent,
         text_input_context_menu::{TextInputContextMenuPopup, TextInputContextMenuPopupRequest},
     },
@@ -137,9 +135,9 @@ fn escape_release_after_a_nested_menu_closes_keeps_the_picker_open() {
         let mut menu = TextInputContextMenuPopup::new(TextInputContextMenuPopupRequest {
             state: TextInputContextMenuState::default(),
             initial_selection: PopupMenuInitialSelection::FirstSelectable,
-            logical_position: Point::new(0.0, 0.0),
+            anchor: PopupAnchor::Point(Point::new(0.0, 0.0)),
             screen_position: PhysicalPosition::new(0, 0),
-            logical_width: TEXT_INPUT_CONTEXT_MENU_WIDTH,
+            logical_width: TextInputContextMenuPopupRequest::WIDTH,
         });
         let update = menu.handle_keyboard_input(&escape);
         assert_eq!(update.close, PopupClose::Subtree);
@@ -424,9 +422,9 @@ fn context_menu_publication_uses_the_picker_queue_and_preserves_selection_only_o
     let request = || TextInputContextMenuPopupRequest {
         initial_selection: PopupMenuInitialSelection::None,
         state: TextInputContextMenuState::default(),
-        logical_position: Point::new(4.0, 5.0),
+        anchor: PopupAnchor::Point(Point::new(4.0, 5.0)),
         screen_position: PhysicalPosition::new(40, 50),
-        logical_width: TEXT_INPUT_CONTEXT_MENU_WIDTH,
+        logical_width: TextInputContextMenuPopupRequest::WIDTH,
     };
 
     let update = picker.publish_context_menu(owner, request());

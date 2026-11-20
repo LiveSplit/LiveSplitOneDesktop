@@ -19,7 +19,7 @@ use crate::{
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     platform::input::{popup, wheel},
     popup_runtime::{
-        PopupUpdate,
+        PopupUpdate, RectAnchor,
         content::{KeyboardReturn, PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
         drawing::{
             build_paragraph, clip_to_popup_panel, draw_popup_border, draw_popup_panel_fill,
@@ -34,7 +34,7 @@ use crate::{
     theme::{Appearance, AppearanceHandle},
     widgets::DropdownPopupRequest,
 };
-use dpi::{LogicalSize, PhysicalPosition};
+use dpi::LogicalSize;
 #[cfg(test)]
 use std::cell::Cell;
 use std::{cell::Ref, time::Instant};
@@ -51,9 +51,7 @@ mod tests;
 pub(crate) struct SuggestionRequest {
     pub items: Vec<String>,
     pub selected: Option<usize>,
-    pub logical_position: Point,
-    pub screen_position: PhysicalPosition<i32>,
-    pub logical_width: f64,
+    pub anchor: RectAnchor,
 }
 
 impl SuggestionRequest {
@@ -68,12 +66,7 @@ impl SuggestionRequest {
         Self {
             items,
             selected,
-            logical_position: Point::new(anchor.left, anchor.bottom),
-            screen_position: PhysicalPosition::new(
-                origin.x + (anchor.left as f64 * scale).round() as i32,
-                origin.y + (anchor.bottom as f64 * scale).round() as i32,
-            ),
-            logical_width: anchor.width() as f64,
+            anchor: RectAnchor::new(anchor, 0.0, origin, scale),
         }
     }
 
@@ -82,9 +75,7 @@ impl SuggestionRequest {
             hints: Default::default(),
             items: self.items,
             selected: self.selected,
-            logical_position: self.logical_position,
-            screen_position: self.screen_position,
-            logical_width: self.logical_width,
+            anchor: self.anchor,
             style: appearance.get().dropdown_style(),
         }
     }
@@ -146,7 +137,10 @@ impl PopupContent for DropdownPopup {
     }
 
     fn logical_size(&self) -> LogicalSize<f64> {
-        LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
+        LogicalSize::new(
+            f64::from(self.request.anchor.rect.width()).max(1.0),
+            self.popup_height(),
+        )
     }
 
     fn handle_focused(&mut self, focused: bool) -> PopupUpdate {
@@ -203,7 +197,7 @@ impl PopupContent for DropdownPopup {
             self.scroll_offset = offset;
             // The rows move under a pointer that may hold still, so the row
             // beneath it changes without a cursor event.
-            let width = self.request.logical_width as f32;
+            let width = self.request.anchor.rect.width();
             let hovered = self.row_under_pointer(width, self.cursor_position);
             self.apply_hover(hovered);
         }
@@ -403,7 +397,7 @@ impl DropdownPopup {
 
     pub(crate) fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
         self.cursor_position = position;
-        let width = self.request.logical_width as f32;
+        let width = self.request.anchor.rect.width();
         let previous_hovered = self.hovered_index;
         let previous_scroll_offset = self.scroll_offset;
 
@@ -455,7 +449,7 @@ impl DropdownPopup {
 
         match gesture {
             popup::PointerAction::Track => {
-                let width = self.request.logical_width as f32;
+                let width = self.request.anchor.rect.width();
 
                 if let Some(thumb_offset_y) = self.scrollbar_thumb_drag_offset(width) {
                     self.pointer.cancel();
@@ -491,7 +485,7 @@ impl DropdownPopup {
                     return PopupUpdate::redraw_popup();
                 }
 
-                self.hit_test(self.request.logical_width as f32, self.cursor_position)
+                self.hit_test(self.request.anchor.rect.width(), self.cursor_position)
                     .map_or_else(PopupUpdate::none, |index| {
                         PopupUpdate::close_with_owner_redraw()
                             .with_result(self.purpose.result(index))
@@ -712,7 +706,7 @@ impl DropdownPopup {
 
     pub(crate) fn cursor_icon(&self) -> CursorIcon {
         if self.scrollbar_drag_thumb_offset_y.is_some()
-            || self.scrollbar_contains(self.request.logical_width as f32, self.cursor_position)
+            || self.scrollbar_contains(self.request.anchor.rect.width(), self.cursor_position)
         {
             CursorIcon::Default
         } else {
@@ -911,7 +905,7 @@ impl DropdownPopup {
         self.cache.measurements.get(
             self.fonts.as_ref(),
             cache::Key {
-                width: self.request.logical_width as f32,
+                width: self.request.anchor.rect.width(),
                 scrollbar_margin: panel_style.scrollbar_margin,
                 scrollbar_width: panel_style.scrollbar_width,
                 item_count: self.request.items.len(),
@@ -922,7 +916,7 @@ impl DropdownPopup {
 
     fn compute_metrics(&self, scrollbar_margin: f32, scrollbar_width: f32) -> RowMetrics {
         if let Some(fonts) = &self.fonts {
-            let popup_width = self.request.logical_width as f32;
+            let popup_width = self.request.anchor.rect.width();
             let full_width_metrics = self.metrics_with_width_and_fonts(popup_width, fonts);
             let max_viewport_height =
                 self.request.style.popup_item_height * Self::MAX_VISIBLE_ITEMS as f32;

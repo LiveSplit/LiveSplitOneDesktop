@@ -6,7 +6,8 @@
 //! while typed publication cases retain FIFO and payload coverage.
 
 use crate::{
-    graphics::{Point, text::FontMgr},
+    graphics::{Point, Rect, text::FontMgr},
+    platform::windowing::PopupAnchor,
     popup_runtime::commands::*,
     theme::{Appearance, LiveAppearance},
     widgets::{
@@ -63,9 +64,10 @@ fn suggestion_requests_keep_all_rows_and_prepare_for_the_same_owner() {
             SuggestionRequest {
                 items: Vec::from_fn(40, |index| format!("category {index}")),
                 selected: None,
-                logical_position: Point::new(4.0, 5.0),
-                screen_position: PhysicalPosition::new(40, 50),
-                logical_width: 180.0,
+                anchor: RectAnchor {
+                    rect: Rect::from_xywh(4.0, 5.0, 180.0, 24.0),
+                    screen_position: PhysicalPosition::new(40, 50),
+                },
             },
         )
         .unwrap();
@@ -108,9 +110,10 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
                 style: Appearance::Dark.dropdown_style(),
                 items: handle.items(),
                 selected: handle.selected_index(),
-                logical_position: Point::new(2.0, 3.0),
-                screen_position: PhysicalPosition::new(20, 30),
-                logical_width: 160.0,
+                anchor: RectAnchor {
+                    rect: Rect::from_xywh(2.0, 3.0, 160.0, 24.0),
+                    screen_position: PhysicalPosition::new(20, 30),
+                },
             },
         )
         .expect("the fixture consumer is owned");
@@ -124,12 +127,11 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
             other_owner,
             PopupMenuPopupRequest {
                 entries: menu.entries(),
-                logical_position: Point::new(4.0, 5.0),
+                anchor: PopupAnchor::Beside(Rect::from_xywh(4.0, 5.0, 180.0, 24.0)),
                 screen_position: PhysicalPosition::new(40, 50),
                 logical_width: 180.0,
-                is_submenu: true,
+
                 max_logical_height: None,
-                anchor: crate::platform::windowing::PopupAnchor::Point,
                 initial_selection: PopupMenuInitialSelection::None,
             },
         )
@@ -138,14 +140,14 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
         .request_popup_open(PopupWindow::tooltip(
             tooltip_source.clone(),
             owner,
-            TooltipPopupRequest {
-                text: String::from("fixture.tooltip"),
-                style: Appearance::Dark.tooltip_style(),
-                logical_position: Point::new(6.0, 7.0),
-                screen_position: PhysicalPosition::new(60, 70),
-                logical_width: 80.0,
-                logical_height: 24.0,
-            },
+            TooltipPopupRequest::new(
+                String::from("fixture.tooltip"),
+                Appearance::Dark.tooltip_style(),
+                Rect::from_xywh(6.0, 7.0, 40.0, 20.0),
+                (80.0, 24.0),
+                PhysicalPosition::new(60, 70),
+                1.0,
+            ),
         ))
         .expect("the fixture consumer is owned");
 
@@ -169,9 +171,12 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
             assert_eq!(*owner_window_id, owner);
             assert_eq!(request.items, ["fixture.original"]);
             assert_eq!(request.selected, Some(0));
-            assert_eq!(request.logical_position, Point::new(2.0, 3.0));
-            assert_eq!(request.screen_position, PhysicalPosition::new(20, 30));
-            assert_eq!(request.logical_width, 160.0);
+            assert_eq!(request.anchor.rect.tl(), Point::new(2.0, 3.0));
+            assert_eq!(
+                request.anchor.screen_position,
+                PhysicalPosition::new(20, 30)
+            );
+            assert_eq!(request.anchor.rect.width(), 160.0);
         }
         _ => panic!("the first queued fixture is a dropdown open"),
     }
@@ -192,11 +197,11 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
         } => {
             assert!(source_id.matches(&menu_source));
             assert_eq!(*owner_window_id, other_owner);
-            assert!(request.is_submenu);
+            assert!(request.is_submenu());
             assert!(
                 matches!(&request.entries[..], [PopupMenuEntry::Action { id: 7, label, .. }] if label == "fixture.menu")
             );
-            assert_eq!(request.logical_position, Point::new(4.0, 5.0));
+            assert_eq!(request.anchor.origin(), Point::new(4.0, 5.0));
             assert_eq!(request.screen_position, PhysicalPosition::new(40, 50));
             assert_eq!(request.logical_width, 180.0);
         }
@@ -359,14 +364,14 @@ fn detached_prepared_payload_survives_consumer_drop_without_reviving_the_queue()
             popup: PopupOpen::Prepared(Box::new(PopupWindow::tooltip(
                 source.clone(),
                 owner,
-                TooltipPopupRequest {
-                    text: String::from("fixture.detached"),
-                    style: Appearance::Dark.tooltip_style(),
-                    logical_position: Point::new(6.0, 7.0),
-                    screen_position: PhysicalPosition::new(60, 70),
-                    logical_width: 80.0,
-                    logical_height: 24.0,
-                },
+                TooltipPopupRequest::new(
+                    String::from("fixture.detached"),
+                    Appearance::Dark.tooltip_style(),
+                    Rect::from_xywh(6.0, 7.0, 40.0, 20.0),
+                    (80.0, 24.0),
+                    PhysicalPosition::new(60, 70),
+                    1.0,
+                ),
             ))),
         })
         .expect("the fixture queue retains the prepared payload");
@@ -400,12 +405,11 @@ fn typed_menu_payloads_retain_weak_originating_producers_without_owning_the_cons
 
     let request = || PopupMenuPopupRequest {
         entries: Vec::new(),
-        logical_position: Point::new(4.0, 5.0),
+        anchor: PopupAnchor::Point(Point::new(4.0, 5.0)),
         screen_position: PhysicalPosition::new(40, 50),
         logical_width: 180.0,
-        is_submenu: false,
+
         max_logical_height: None,
-        anchor: crate::platform::windowing::PopupAnchor::Point,
         initial_selection: PopupMenuInitialSelection::None,
     };
 

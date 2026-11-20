@@ -303,7 +303,6 @@ pub(crate) fn create_popup(
     let styles = style::popup_styles(spec.wants_focus, spec.surface);
     let anchor = Anchor {
         window: parent.hwnd(),
-        position: spec.logical_position,
         beside: spec.anchor,
     };
     let (placement, fallbacks) = placement::place(anchor, spec.logical_size);

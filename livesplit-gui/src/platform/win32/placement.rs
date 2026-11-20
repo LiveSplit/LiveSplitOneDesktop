@@ -19,6 +19,7 @@
 
 use crate::{
     diagnostics,
+    graphics::Point,
     platform::{
         popup_placement::{self, Area},
         win32::{
@@ -28,7 +29,7 @@ use crate::{
         windowing::PopupAnchor,
     },
 };
-use dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
+use dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use std::{io, mem, ptr};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, POINT, RECT, TRUE},
@@ -49,7 +50,6 @@ use windows_sys::Win32::{
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Anchor {
     pub(crate) window: HWND,
-    pub(crate) position: LogicalPosition<f64>,
     pub(crate) beside: PopupAnchor,
 }
 
@@ -112,22 +112,24 @@ pub(crate) fn place(
     unsafe { ClientToScreen(anchor.window, &mut origin) };
 
     let anchor_scale = anchor_scale(anchor.window);
-    let offset = anchor.position.to_physical::<i32>(anchor_scale);
-    let point = PhysicalPosition::new(
-        origin.x.saturating_add(offset.x),
-        origin.y.saturating_add(offset.y),
-    );
+    let point = anchor
+        .beside
+        .screen_position(PhysicalPosition::new(origin.x, origin.y), anchor_scale);
     // Pick the monitor containing the middle of a button, even if the owner
     // straddles displays with different scales.
     let monitor_point = match anchor.beside {
-        PopupAnchor::Below { size } => {
-            let extent = size.to_physical::<i32>(anchor_scale);
+        PopupAnchor::Below(rect) | PopupAnchor::BelowStart(rect) => {
+            let extent =
+                LogicalSize::new(rect.width(), rect.height()).to_physical::<i32>(anchor_scale);
             PhysicalPosition::new(
                 point.x.saturating_add(extent.width / 2),
                 point.y.saturating_add(extent.height / 2),
             )
         }
-        _ => point,
+        // Submenus prefer the monitor at the opening edge of the parent.
+        PopupAnchor::Beside(rect) => PopupAnchor::Point(Point::new(rect.right, rect.top))
+            .screen_position(PhysicalPosition::new(origin.x, origin.y), anchor_scale),
+        PopupAnchor::Point(_) => point,
     };
 
     let (work_area, dpi, fallbacks) = resolve_monitor(query_monitor(monitor_point));
@@ -373,7 +375,10 @@ pub(crate) fn follow(moved: HWND) {
 
 #[cfg(test)]
 mod tests {
-    use crate::platform::win32::{placement::*, style::Frame};
+    use crate::{
+        graphics::Rect,
+        platform::win32::{placement::*, style::Frame},
+    };
     use std::rc::Weak;
 
     const WORK_AREA: Area = Area {
@@ -386,7 +391,7 @@ mod tests {
     fn at(x: i32, y: i32, width: u32, height: u32) -> PhysicalPosition<i32> {
         popup_placement::position(
             PhysicalPosition::new(x, y),
-            PopupAnchor::Point,
+            PopupAnchor::Point(Point::default()),
             1.0,
             PhysicalSize::new(width, height),
             Some(WORK_AREA),
@@ -399,8 +404,7 @@ mod tests {
             // No window: placement falls back to the screen's origin and the
             // nearest monitor, and moving the popup fails harmlessly.
             window: ptr::null_mut(),
-            position: LogicalPosition::new(10.0, 20.0),
-            beside: PopupAnchor::Point,
+            beside: PopupAnchor::Point(Point::new(10.0, 20.0)),
         }));
         data
     }
@@ -448,7 +452,7 @@ mod tests {
         assert_eq!(
             popup_placement::position(
                 PhysicalPosition::new(5000, -3000),
-                PopupAnchor::Point,
+                PopupAnchor::Point(Point::default()),
                 1.0,
                 PhysicalSize::new(300, 200),
                 area
@@ -531,11 +535,11 @@ mod tests {
     fn submenus_flip_to_the_left_of_their_parent_menu() {
         // A 300 px submenu opening at x = 1800, the right edge of a parent
         // menu spanning 1500..1800 at scale 2 (150 logical pixels).
-        let point = PhysicalPosition::new(1800, 100);
+        let point = PhysicalPosition::new(1500, 100);
         assert_eq!(
             popup_placement::position(
                 point,
-                PopupAnchor::After { span: 150.0 },
+                PopupAnchor::Beside(Rect::from_wh(150.0, 24.0)),
                 2.0,
                 PhysicalSize::new(300, 200),
                 Some(WORK_AREA)
@@ -544,8 +548,8 @@ mod tests {
         );
         assert_eq!(
             popup_placement::position(
-                point,
-                PopupAnchor::Point,
+                PhysicalPosition::new(1800, 100),
+                PopupAnchor::Point(Point::default()),
                 2.0,
                 PhysicalSize::new(300, 200),
                 Some(WORK_AREA)
@@ -576,7 +580,7 @@ mod tests {
         };
         let position = popup_placement::position(
             PhysicalPosition::new(-100, 10),
-            PopupAnchor::Point,
+            PopupAnchor::Point(Point::default()),
             1.0,
             PhysicalSize::new(300, 200),
             Some(left_monitor),

@@ -4,7 +4,10 @@
 //! display, GPU, global content state or native focus is exercised by these tests.
 //! Runtime tests independently assert placement/output values.
 
-use crate::platform::{popup::x11_popup_role, popup_definition::*};
+use crate::{
+    graphics::{Point, Rect},
+    platform::{popup::x11_popup_role, popup_definition::*},
+};
 use std::{
     cell::{Cell, RefCell},
     ffi,
@@ -94,9 +97,11 @@ fn content_queries_follow_selected_backend_order() {
             },
             || {
                 inputs.borrow_mut().push(Input::LogicalPosition);
-                LOGICAL_POSITION
+                PopupAnchor::Point(Point::new(
+                    LOGICAL_POSITION.x as f32,
+                    LOGICAL_POSITION.y as f32,
+                ))
             },
-            PopupAnchor::Point,
             || {
                 inputs.borrow_mut().push(Input::PhysicalPosition);
                 PHYSICAL_POSITION
@@ -149,8 +154,7 @@ fn submenus_flip_beside_their_parent_menu_where_the_positioner_flips() {
             parent,
             || false,
             || SURFACE_SIZE,
-            || LOGICAL_POSITION,
-            anchor,
+            || anchor,
             || PHYSICAL_POSITION,
             || PopupRole::PopupMenu,
         )
@@ -159,22 +163,33 @@ fn submenus_flip_beside_their_parent_menu_where_the_positioner_flips() {
     };
 
     // A point anchor opens at the point, as before.
-    let point = attributes(appkit, PopupAnchor::Point);
+    let point = attributes(
+        appkit,
+        PopupAnchor::Point(Point::new(
+            LOGICAL_POSITION.x as f32,
+            LOGICAL_POSITION.y as f32,
+        )),
+    );
     assert_eq!(point.anchor, WindowAnchor::TopLeft);
     assert_eq!(
         point.anchor_rect,
         (LOGICAL_POSITION.into(), LogicalSize::new(1.0, 1.0).into())
     );
 
-    // A span ending at the position opens at its right edge, which is the
-    // position, and a flip ends the popup where the span starts.
-    let after = attributes(appkit, PopupAnchor::After { span: 100.0 });
+    // Flipping uses both dimensions of the menu row.
+    let row = Rect::from_xywh(
+        LOGICAL_POSITION.x as f32,
+        LOGICAL_POSITION.y as f32,
+        100.0,
+        32.0,
+    );
+    let after = attributes(appkit, PopupAnchor::Beside(row));
     assert_eq!(after.anchor, WindowAnchor::TopRight);
     assert_eq!(
         after.anchor_rect,
         (
-            LogicalPosition::new(LOGICAL_POSITION.x - 100.0, LOGICAL_POSITION.y).into(),
-            LogicalSize::new(100.0, 1.0).into()
+            LOGICAL_POSITION.into(),
+            LogicalSize::new(100.0, 32.0).into()
         )
     );
     assert_eq!(after.gravity, WindowGravity::BottomRight);
@@ -185,7 +200,7 @@ fn submenus_flip_beside_their_parent_menu_where_the_positioner_flips() {
     );
 
     // Wayland must fit long, scrollable menus through the compositor too.
-    let wayland = attributes(wayland, PopupAnchor::After { span: 100.0 });
+    let wayland = attributes(wayland, PopupAnchor::Beside(row));
     assert_eq!(wayland.anchor, after.anchor);
     assert_eq!(wayland.anchor_rect, after.anchor_rect);
     assert_eq!(wayland.constraint_adjustment, after.constraint_adjustment);

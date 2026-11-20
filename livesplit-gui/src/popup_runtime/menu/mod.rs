@@ -638,7 +638,7 @@ impl MenuPopup {
             MenuToggleSide::Right => index.is_some_and(|index| {
                 self.open_submenu(index, PopupMenuInitialSelection::FirstSelectable)
             }),
-            MenuToggleSide::Left if self.request.is_submenu => return PopupUpdate::close(),
+            MenuToggleSide::Left if self.request.is_submenu() => return PopupUpdate::close(),
             MenuToggleSide::Left => self.close_child_popup(),
         };
 

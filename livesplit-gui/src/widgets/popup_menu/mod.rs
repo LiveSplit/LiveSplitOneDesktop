@@ -6,7 +6,7 @@
 
 use crate::{
     PopupCommandProducer, Window, diagnostics,
-    graphics::Point,
+    graphics::{Point, Rect},
     platform::windowing::PopupAnchor,
     popup_runtime::{PopupSourceId, menu_height_limit},
     widgets::{ButtonData, IconDefinition},
@@ -586,16 +586,91 @@ impl PopupMenuHandle {
         &self,
         window: &Window,
         source_id: PopupSourceId,
-        anchor: Point,
+        anchor: MenuAnchor,
         logical_width: f64,
         popups: &PopupCommandProducer,
     ) -> bool {
-        let Some(mut request) = popup_request(window, self.clone(), anchor, logical_width) else {
-            return false;
+        self.open(
+            window,
+            source_id,
+            anchor,
+            logical_width,
+            PopupMenuInitialSelection::FirstSelectable,
+            popups,
+        )
+    }
+
+    /// Both pointer and keyboard activation of a menu button open against the
+    /// same bounds. Input modality only affects the initial highlighted row.
+    pub(crate) fn open_below(
+        &self,
+        window: &Window,
+        source_id: PopupSourceId,
+        bounds: Rect,
+        logical_width: f64,
+        keyboard: bool,
+        popups: &PopupCommandProducer,
+    ) -> bool {
+        let selection = if keyboard {
+            PopupMenuInitialSelection::FirstSelectable
+        } else {
+            PopupMenuInitialSelection::None
+        };
+        self.open(
+            window,
+            source_id,
+            MenuAnchor::Below(bounds),
+            logical_width,
+            selection,
+            popups,
+        )
+    }
+
+    fn open(
+        &self,
+        window: &Window,
+        source_id: PopupSourceId,
+        anchor: MenuAnchor,
+        logical_width: f64,
+        initial_selection: PopupMenuInitialSelection,
+        popups: &PopupCommandProducer,
+    ) -> bool {
+        let scale = window.scale_factor();
+        let anchor = PopupAnchor::from(anchor);
+        let request = PopupMenuPopupRequest {
+            entries: self.entries(),
+            anchor,
+            screen_position: anchor.screen_position(window.surface_screen_position(), scale),
+            logical_width,
+            max_logical_height: window
+                .popup_area()
+                .map(|(_, size)| menu_height_limit(size.height, scale)),
+            initial_selection,
         };
 
-        request.initial_selection = PopupMenuInitialSelection::FirstSelectable;
-        publish_menu(window, source_id, request, popups)
+        if let Err(error) = popups.request_menu_open(source_id, window.id(), request) {
+            diagnostics::report(format_args!("Failed to request popup menu: {error}"));
+            return false;
+        }
+        true
+    }
+}
+
+/// Geometry for opening a menu in its owner's logical coordinates. A context
+/// click has a position; a menu attached to a button, field or caret needs
+/// both vertical edges so a screen-edge flip clears its target.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MenuAnchor {
+    At(Point),
+    Below(Rect),
+}
+
+impl From<MenuAnchor> for PopupAnchor {
+    fn from(anchor: MenuAnchor) -> Self {
+        match anchor {
+            MenuAnchor::At(point) => Self::Point(point),
+            MenuAnchor::Below(rect) => Self::BelowStart(rect),
+        }
     }
 }
 
@@ -611,18 +686,24 @@ pub(crate) enum PopupMenuInitialSelection {
 #[derive(Clone)]
 pub(crate) struct PopupMenuPopupRequest {
     pub entries: Vec<PopupMenuEntry>,
-    pub logical_position: Point,
     pub screen_position: PhysicalPosition<i32>,
     pub logical_width: f64,
     /// The tallest the menu may be, from the monitor it opens on (see
     /// `popup_runtime::menu_height_limit`); a menu with more entries
     /// scrolls. None while the monitor is unknown.
     pub max_logical_height: Option<f64>,
-    pub is_submenu: bool,
-    /// What the menu opens beside: a point for a root menu, the parent menu
-    /// for a submenu.
+
+    /// Geometry in the opening window, retained through native placement.
     pub anchor: PopupAnchor,
     pub initial_selection: PopupMenuInitialSelection,
+}
+
+impl PopupMenuPopupRequest {
+    /// Only a child opened beside a parent row participates in submenu focus
+    /// and Left-arrow dismissal. The row is required to construct this case.
+    pub(crate) fn is_submenu(&self) -> bool {
+        matches!(self.anchor, PopupAnchor::Beside(_))
+    }
 }
 
 /// Capture the menu's current entries/owner geometry for this explicit producer.
@@ -632,53 +713,16 @@ pub fn open_popup_menu(
     window: &Window,
     source_id: PopupSourceId,
     handle: PopupMenuHandle,
-    cursor_position: Point,
+    anchor: MenuAnchor,
     logical_width: f64,
     popups: &PopupCommandProducer,
 ) -> bool {
-    let Some(request) = popup_request(window, handle, cursor_position, logical_width) else {
-        return false;
-    };
-
-    publish_menu(window, source_id, request, popups)
-}
-
-fn publish_menu(
-    window: &Window,
-    source_id: PopupSourceId,
-    request: PopupMenuPopupRequest,
-    popups: &PopupCommandProducer,
-) -> bool {
-    if let Err(error) = popups.request_menu_open(source_id, window.id(), request) {
-        diagnostics::report(format_args!("Failed to request popup menu: {error}"));
-        return false;
-    }
-
-    true
-}
-
-fn popup_request(
-    window: &Window,
-    handle: PopupMenuHandle,
-    cursor_position: Point,
-    logical_width: f64,
-) -> Option<PopupMenuPopupRequest> {
-    let inner_position = window.surface_screen_position();
-    let scale_factor = window.scale_factor();
-
-    Some(PopupMenuPopupRequest {
-        entries: handle.entries(),
-        logical_position: cursor_position,
-        screen_position: PhysicalPosition::new(
-            inner_position.x + (cursor_position.x as f64 * scale_factor).round() as i32,
-            inner_position.y + (cursor_position.y as f64 * scale_factor).round() as i32,
-        ),
+    handle.open(
+        window,
+        source_id,
+        anchor,
         logical_width,
-        max_logical_height: window
-            .popup_area()
-            .map(|(_, size)| menu_height_limit(size.height, scale_factor)),
-        is_submenu: false,
-        anchor: PopupAnchor::Point,
-        initial_selection: PopupMenuInitialSelection::None,
-    })
+        PopupMenuInitialSelection::None,
+        popups,
+    )
 }

@@ -7,21 +7,17 @@
 
 use crate::{
     Window, diagnostics,
-    graphics::Point,
     popup_runtime::{
         PopupWindow,
         text_input_context_menu::{TextInputContextMenuPopup, TextInputContextMenuPopupRequest},
     },
-    text_input::{TextInputContextMenuAction, TextInputContextMenuState},
+    text_input::TextInputContextMenuAction,
     widgets::{
-        PopupMenuInitialSelection,
+        MenuAnchor,
         text_input::{TextInput, TextInputChrome},
     },
 };
-use dpi::PhysicalPosition;
 use std::slice;
-
-const TEXT_INPUT_CONTEXT_MENU_WIDTH: f64 = 188.0;
 
 impl<T> TextInput<T>
 where
@@ -35,13 +31,12 @@ where
                 .focused_context_menu_state(slice::from_ref(field))
         })?;
 
-        let mut request = self.context_menu_popup_request(
-            window,
+        let request = TextInputContextMenuPopupRequest::new(
             state,
-            Point::new(self.rect.left, self.rect.bottom),
-        )?;
-
-        request.initial_selection = PopupMenuInitialSelection::FirstSelectable;
+            MenuAnchor::Below(self.rect),
+            window.surface_screen_position(),
+            window.scale_factor(),
+        );
         Some(self.publish_context_menu(window, request))
     }
 
@@ -53,27 +48,6 @@ where
                 .set_focused_field(slice::from_mut(field), Some(0));
             self.controller
                 .apply_context_menu_action(slice::from_mut(field), action)
-        })
-    }
-
-    pub(crate) fn context_menu_popup_request(
-        &self,
-        window: &Window,
-        state: TextInputContextMenuState,
-        logical_position: Point,
-    ) -> Option<TextInputContextMenuPopupRequest> {
-        let inner_position = window.surface_screen_position();
-        let scale_factor = window.scale_factor();
-
-        Some(TextInputContextMenuPopupRequest {
-            state,
-            initial_selection: PopupMenuInitialSelection::None,
-            logical_position,
-            screen_position: PhysicalPosition::new(
-                inner_position.x + (logical_position.x as f64 * scale_factor).round() as i32,
-                inner_position.y + (logical_position.y as f64 * scale_factor).round() as i32,
-            ),
-            logical_width: TEXT_INPUT_CONTEXT_MENU_WIDTH,
         })
     }
 

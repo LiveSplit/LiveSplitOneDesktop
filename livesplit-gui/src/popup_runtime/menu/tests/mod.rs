@@ -7,6 +7,7 @@ use crate::{
     PopupCommandQueue, PopupValue,
     icons::PLUS_ICON,
     input::{Key, KeyLocation, NamedKey, PhysicalKey},
+    platform::windowing::PopupAnchor,
     popup_runtime::{
         PopupClose,
         commands::{PopupCommand, PopupOpen},
@@ -59,7 +60,7 @@ fn explicit_submenu_entry_and_pointer_hover_keep_their_opening_contracts() {
         };
 
         assert_eq!(Some(owner_window_id), menu.window_id);
-        assert!(request.is_submenu && source_id.matches(menu.child_source_id.as_ref().unwrap()));
+        assert!(request.is_submenu() && source_id.matches(menu.child_source_id.as_ref().unwrap()));
         let mut child = MenuPopup::new(*request, None, menu.appearance.clone(), producer);
 
         assert_eq!(
@@ -306,12 +307,11 @@ fn row_navigation_skips_ineligible_entries_wraps_and_starts_at_directional_edge(
     let mut menu = MenuPopup::new(
         PopupMenuPopupRequest {
             entries,
-            logical_position: Point::new(0.0, 0.0),
+            anchor: PopupAnchor::Point(Point::new(0.0, 0.0)),
             screen_position: PhysicalPosition::new(0, 0),
             logical_width: 200.0,
-            is_submenu: false,
+
             max_logical_height: None,
-            anchor: crate::platform::windowing::PopupAnchor::Point,
             initial_selection: PopupMenuInitialSelection::None,
         },
         None,
@@ -376,12 +376,11 @@ fn navigable_menu(queue: &PopupCommandQueue) -> MenuPopup {
     let mut menu = MenuPopup::new(
         PopupMenuPopupRequest {
             entries,
-            logical_position: Point::new(0.0, 0.0),
+            anchor: PopupAnchor::Point(Point::new(0.0, 0.0)),
             screen_position: PhysicalPosition::new(0, 0),
             logical_width: 240.0,
-            is_submenu: false,
+
             max_logical_height: None,
-            anchor: crate::platform::windowing::PopupAnchor::Point,
             initial_selection: PopupMenuInitialSelection::None,
         },
         None,
@@ -438,12 +437,11 @@ fn long_menu(queue: &PopupCommandQueue, rows: usize, submenus: bool, limit: f64)
     MenuPopup::new(
         PopupMenuPopupRequest {
             entries,
-            logical_position: Point::new(0.0, 0.0),
+            anchor: PopupAnchor::Point(Point::new(0.0, 0.0)),
             screen_position: PhysicalPosition::new(0, 0),
             logical_width: 200.0,
             max_logical_height: Some(limit),
-            is_submenu: false,
-            anchor: crate::platform::windowing::PopupAnchor::Point,
+
             initial_selection: PopupMenuInitialSelection::None,
         },
         None,

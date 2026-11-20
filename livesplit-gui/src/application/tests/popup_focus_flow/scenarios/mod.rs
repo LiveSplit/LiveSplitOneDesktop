@@ -27,7 +27,9 @@ use crate::{
     input::{ElementState, Ime, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey},
     platform::{
         backend::{EventLoop, NativeWindow, WeakNativeWindow},
-        windowing::{EventHandler, EventLoopOps, NativeWindowOps, SurfaceRequirements},
+        windowing::{
+            EventHandler, EventLoopOps, NativeWindowOps, PopupAnchor, SurfaceRequirements,
+        },
     },
     popup_runtime::{PopupClose, PopupSourceId},
     theme::Appearance,
@@ -255,12 +257,11 @@ pub(crate) fn open_menu(
         owner,
         PopupMenuPopupRequest {
             entries: handle.entries(),
-            logical_position: POPUP_ORIGIN,
+            anchor: PopupAnchor::Point(POPUP_ORIGIN),
             screen_position: FALLBACK_POSITION,
             logical_width: POPUP_WIDTH,
-            is_submenu: false,
+
             max_logical_height: None,
-            anchor: crate::platform::windowing::PopupAnchor::Point,
             initial_selection: PopupMenuInitialSelection::None,
         },
     )?;
@@ -491,12 +492,11 @@ fn grid_commit_with_tooltip(
         owner,
         PopupMenuPopupRequest {
             entries: handle.entries(),
-            logical_position: POPUP_ORIGIN,
+            anchor: PopupAnchor::Point(POPUP_ORIGIN),
             screen_position: FALLBACK_POSITION,
             logical_width: POPUP_WIDTH,
-            is_submenu: false,
+
             max_logical_height: None,
-            anchor: crate::platform::windowing::PopupAnchor::Point,
             initial_selection: PopupMenuInitialSelection::None,
         },
     )?;

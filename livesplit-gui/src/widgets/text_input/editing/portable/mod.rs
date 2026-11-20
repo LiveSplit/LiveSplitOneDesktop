@@ -11,9 +11,10 @@ use crate::{
     ClickSettings, PopupResult, PopupSourceId, PopupValue, Window,
     graphics::{Point, Rect},
     input::{ElementState, Ime, KeyEvent, MouseButton},
+    popup_runtime::text_input_context_menu::TextInputContextMenuPopupRequest,
     text_input::{EditCommand, KillBuffer},
     widgets::{
-        Update,
+        MenuAnchor, Update,
         text_input::{TextInput, TextInputChrome, pointer_geometry},
     },
 };
@@ -72,11 +73,12 @@ impl<T: TextInputChrome> TextInput<T> {
             return ControlFlow::Break(Update::none());
         };
 
-        let Some(request) =
-            self.context_menu_popup_request(window, menu_state, self.cursor_position)
-        else {
-            return ControlFlow::Break(Update::none());
-        };
+        let request = TextInputContextMenuPopupRequest::new(
+            menu_state,
+            MenuAnchor::At(self.cursor_position),
+            window.surface_screen_position(),
+            window.scale_factor(),
+        );
 
         ControlFlow::Break(Update::redraw_if(
             self.publish_context_menu(window, request),

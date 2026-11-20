@@ -19,8 +19,7 @@ use crate::{
     theme,
     widgets::{
         PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest, TooltipPopupRequest,
-        TooltipStyle, build_ellipsized_line,
-        tooltip::geometry::{self, Geometry},
+        TooltipStyle, build_ellipsized_line, tooltip::geometry,
     },
 };
 use dpi::{LogicalPosition, PhysicalPosition, PhysicalSize};
@@ -119,29 +118,24 @@ impl MenuPopup {
 
         let source_id = PopupSourceId::new();
         let logical_width = self.submenu_width(entries);
-        let requested = Point::new(
-            self.request.logical_width as f32 - SUBMENU_OVERLAP,
-            self.item_rect(index, self.request.logical_width as f32)
-                .top
-                .round()
-                - 6.0,
-        );
+        // Include the child's top/bottom padding so its first row lines up
+        // with this row when opening down, and its last row when flipped up.
+        // Inset both horizontal edges for the usual overlap with the parent.
+        let row = self
+            .item_rect(index, self.request.logical_width as f32)
+            .with_inset((SUBMENU_OVERLAP, -MENU_PADDING));
+        let anchor = PopupAnchor::Beside(row);
 
         if let Err(error) = self.producer.request_menu_open(
             source_id.clone(),
             owner_window_id,
             PopupMenuPopupRequest {
                 entries: entries.to_vec(),
-                logical_position: requested,
-                screen_position: self.submenu_screen_position(index, entries, logical_width),
+                screen_position: anchor.screen_position(self.screen_position, self.scale_factor),
                 logical_width,
                 max_logical_height: self.child_height_limit(),
-                is_submenu: true,
-                // The child overlaps this menu by `SUBMENU_OVERLAP` on the
-                // right; flipped, it overlaps it as much on the left.
-                anchor: PopupAnchor::After {
-                    span: self.request.logical_width - 2.0 * f64::from(SUBMENU_OVERLAP),
-                },
+
+                anchor,
                 initial_selection,
             },
         ) {
@@ -152,8 +146,8 @@ impl MenuPopup {
         // Where the submenu was asked to open, until its window says where
         // it did (see `child_opened`).
         self.child_rect = Some(Rect::from_xywh(
-            requested.x,
-            requested.y,
+            row.right,
+            row.top,
             logical_width as f32,
             self.child_logical_height(entries) as f32,
         ));
@@ -417,17 +411,16 @@ impl MenuPopup {
         let style = self.tooltip_style(target);
         let size = geometry::measure(self.fonts.as_ref()?, tooltip, &style);
 
-        let geometry = Geometry::below(
-            target_rect,
-            size,
-            &style,
-            self.screen_position,
-            self.scale_factor,
-        );
-
         Some((
             PopupSourceId::new(),
-            TooltipPopupRequest::new(tooltip.to_owned(), style, geometry),
+            TooltipPopupRequest::new(
+                tooltip.to_owned(),
+                style,
+                target_rect,
+                size,
+                self.screen_position,
+                self.scale_factor,
+            ),
         ))
     }
 
@@ -485,53 +478,6 @@ impl MenuPopup {
         self.monitor_bounds
             .map(|bounds| menu_height_limit((bounds.bottom - bounds.top) as u32, self.scale_factor))
             .or(self.request.max_logical_height)
-    }
-
-    fn submenu_screen_position(
-        &self,
-        index: usize,
-        entries: &[PopupMenuEntry],
-        child_logical_width: f64,
-    ) -> PhysicalPosition<i32> {
-        // Popup window positions are physical screen coordinates, but menu geometry is
-        // laid out in logical units. Convert the submenu offsets into physical pixels
-        // here so submenu placement stays aligned on HiDPI screens.
-        let scale_factor = self.scale_factor;
-        let overlap = (f64::from(SUBMENU_OVERLAP) * scale_factor).round() as i32;
-        let row_top = (self.item_rect(index, self.request.logical_width as f32).top as f64
-            * scale_factor)
-            .round() as i32;
-        let child_height = (self.child_logical_height(entries) * scale_factor).round() as i32;
-        let width = (self.request.logical_width * scale_factor).round() as i32;
-        let child_width = (child_logical_width * scale_factor).round() as i32;
-        let parent_left = self.screen_position.x;
-        let parent_right = parent_left + width;
-        let right = parent_right - overlap;
-        let left = parent_left - child_width + overlap;
-        let mut x = right;
-        let mut y = self.screen_position.y + row_top - (6.0 * scale_factor).round() as i32;
-
-        // A wider child can overflow where one of the parent's width would
-        // not, so the flip decision uses the child's own width. X11 places
-        // override-redirect popups exactly where asked, so a child that fits
-        // on neither side opens on the roomier one and slides back onto the
-        // monitor, over its parent if it has to, rather than off its edge.
-        if let Some(bounds) = self.monitor_bounds {
-            if right + child_width > bounds.right {
-                let room_left = parent_left + overlap - bounds.left;
-                let room_right = bounds.right - right;
-                x = if left >= bounds.left || room_left > room_right {
-                    left
-                } else {
-                    right
-                };
-                x = x.clamp(bounds.left, (bounds.right - child_width).max(bounds.left));
-            }
-
-            y = y.clamp(bounds.top, (bounds.bottom - child_height).max(bounds.top));
-        }
-
-        PhysicalPosition::new(x, y)
     }
 }
 

@@ -5,7 +5,7 @@
 //! keeping content, identity, dimensions and restore behavior.
 
 use crate::{
-    graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
+    graphics::{AlphaType, ColorType, ImageInfo, Point, surfaces, text::FontMgr},
     icons::PLUS_ICON,
     popup_runtime::{
         commands::{PopupCommandQueue, PopupOpen},
@@ -52,12 +52,14 @@ fn menu(is_submenu: bool) -> PopupWindow {
         WindowId::from_raw(OWNER_TOKEN),
         PopupMenuPopupRequest {
             entries,
-            logical_position: Point::new(0.0, 0.0),
+            anchor: if is_submenu {
+                PopupAnchor::Beside(Rect::from_wh(200.0, 30.0))
+            } else {
+                PopupAnchor::Point(Point::default())
+            },
             screen_position: PhysicalPosition::new(0, 0),
             logical_width: POPUP_WIDTH,
             max_logical_height: None,
-            is_submenu,
-            anchor: crate::platform::windowing::PopupAnchor::Point,
             initial_selection: PopupMenuInitialSelection::None,
         },
         None,
@@ -81,7 +83,7 @@ fn text_menu() -> PopupWindow {
                 can_delete: false,
                 can_select_all: true,
             },
-            logical_position: Point::new(0.0, 0.0),
+            anchor: PopupAnchor::Point(Point::new(0.0, 0.0)),
             screen_position: PhysicalPosition::new(0, 0),
             logical_width: POPUP_WIDTH,
         }),
@@ -229,9 +231,10 @@ fn dropdown_open(source_id: PopupSourceId) -> PopupOpen {
             style: Appearance::Dark.dropdown_style(),
             items,
             selected: Some(ITEM_COUNT - 1),
-            logical_position: Point::new(0.0, 0.0),
-            screen_position: PhysicalPosition::new(0, 0),
-            logical_width: POPUP_WIDTH,
+            anchor: RectAnchor {
+                rect: Rect::from_xywh(0.0, 0.0, POPUP_WIDTH as f32, 24.0),
+                screen_position: PhysicalPosition::new(0, 0),
+            },
         }),
     }
 }

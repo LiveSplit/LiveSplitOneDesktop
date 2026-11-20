@@ -306,7 +306,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
 ) {
     use crate::{
         popup_runtime::PopupSourceId,
-        widgets::{PopupMenuEntry, PopupMenuHandle, open_popup_menu},
+        widgets::{MenuAnchor, PopupMenuEntry, PopupMenuHandle, open_popup_menu},
     };
 
     /// How long setup may take: opening and painting the popup, and the
@@ -461,7 +461,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                     owner,
                     PopupSourceId::new(),
                     PopupMenuHandle::new([PopupMenuEntry::action(1, "Test action")]),
-                    anchor,
+                    MenuAnchor::At(anchor),
                     180.0,
                     &self.runner.popup_commands.producer(),
                 ));
@@ -1186,7 +1186,7 @@ fn submenu_keeps_its_native_window_while_hovering() {
 fn assert_idle_runtime(gpu: bool, submenu: bool) {
     use crate::{
         popup_runtime::PopupSourceId,
-        widgets::{PopupMenuEntry, PopupMenuHandle, open_popup_menu},
+        widgets::{MenuAnchor, PopupMenuEntry, PopupMenuHandle, open_popup_menu},
     };
 
     struct Harness {
@@ -1232,7 +1232,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
                             vec![PopupMenuEntry::action(2, "Other action")]
                         )
                     ]),
-                    Point::new(5.0, 5.0),
+                    MenuAnchor::At(Point::new(5.0, 5.0)),
                     180.0,
                     &self.runner.popup_commands.producer(),
                 ));

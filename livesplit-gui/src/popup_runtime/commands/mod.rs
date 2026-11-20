@@ -19,7 +19,7 @@ use crate::{
     FontContext, Window, WindowId,
     graphics::Rect,
     platform::preferences::DEFAULT_TOOLTIP_DELAY,
-    popup_runtime::{PopupContent, PopupSourceId, PopupWindow, SuggestionRequest, geometry},
+    popup_runtime::{PopupContent, PopupSourceId, PopupWindow, RectAnchor, SuggestionRequest},
     theme::AppearanceHandle,
     widgets::{DropdownPopupRequest, PopupMenuPopupRequest},
 };
@@ -202,22 +202,18 @@ impl PopupCommandProducer {
         border_radius: f32,
         content: impl PopupContent + 'static,
     ) -> Result<(), PopupQueueClosed> {
-        let anchor = geometry::editor_anchor(button);
-        let origin = owner.surface_screen_position();
-        let scale = owner.scale_factor();
-        let screen = dpi::PhysicalPosition::new(
-            origin
-                .x
-                .saturating_add((f64::from(anchor.left) * scale).round() as i32),
-            origin
-                .y
-                .saturating_add((f64::from(anchor.top) * scale).round() as i32),
+        // Logical pixels between a settings button and its editor.
+        const EDITOR_GAP: f32 = 5.0;
+        let anchor = RectAnchor::new(
+            button,
+            EDITOR_GAP,
+            owner.surface_screen_position(),
+            owner.scale_factor(),
         );
         self.request_popup_open(PopupWindow::custom(
             source,
             owner.id(),
             anchor,
-            screen,
             border_radius,
             content,
         ))

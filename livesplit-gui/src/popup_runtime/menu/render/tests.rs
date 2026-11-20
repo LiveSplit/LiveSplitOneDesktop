@@ -8,6 +8,7 @@ use crate::{
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
     icons::PLUS_ICON,
     input::NamedKey,
+    platform::windowing::PopupAnchor,
     popup_runtime::{
         material::Backdrop,
         menu::{
@@ -329,7 +330,7 @@ fn keyboard_opening_paints_initial_selection_without_waiting_for_an_arrow_key() 
         let mut pointer = toggle_menu(&queue, false);
         pointer.request.entries =
             vec![PopupMenuEntry::action(10, "fixture.child").with_dirty(true)];
-        pointer.request.is_submenu = true;
+        pointer.request.anchor = PopupAnchor::Beside(Rect::from_wh(200.0, 30.0));
         let baseline = pixels(&mut pointer, &fonts, appearance);
         pointer.request.initial_selection = PopupMenuInitialSelection::FirstSelectable;
         let mut keyboard =
@@ -418,7 +419,7 @@ fn edge_rows_and_the_retained_shadow_stay_inside_the_rounded_corners() {
         let mut menu = toggle_menu(&queue, false);
         // One keyboard-selected row covers both the top and bottom edges.
         menu.request.entries = vec![PopupMenuEntry::action(10, "fixture.only")];
-        menu.request.is_submenu = true;
+        menu.request.anchor = PopupAnchor::Beside(Rect::from_wh(200.0, 30.0));
         menu.request.initial_selection = PopupMenuInitialSelection::FirstSelectable;
         let mut menu = MenuPopup::new(menu.request, None, menu.appearance, menu.producer);
 

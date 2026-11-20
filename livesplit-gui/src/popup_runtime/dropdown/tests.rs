@@ -259,7 +259,7 @@ fn font_list_hot_path_profile() -> GuiResult<()> {
         let mut input = request("");
         input.items = families.iter().cycle().take(count).cloned().collect();
         input.style = Appearance::Dark.dropdown_style();
-        input.logical_width = f64::from(PROFILE_WIDTH);
+        input.anchor.rect.right = input.anchor.rect.left + PROFILE_WIDTH;
         input.selected = Some(count - 1);
         let start = Instant::now();
 
@@ -361,9 +361,10 @@ fn request(text: &str) -> DropdownPopupRequest {
         },
         items,
         selected: Some(ITEM_COUNT - 1),
-        logical_position: Point::new(0.0, 0.0),
-        screen_position: PhysicalPosition::new(0, 0),
-        logical_width: WIDTH as f64,
+        anchor: RectAnchor {
+            rect: Rect::from_xywh(0.0, 0.0, WIDTH, 24.0),
+            screen_position: PhysicalPosition::new(0, 0),
+        },
     }
 }
 
@@ -806,7 +807,7 @@ fn a_glide_moves_hover_to_the_row_under_a_still_pointer() {
     );
 
     // The pointer rests over the first row while the list glides past it.
-    let width = popup.request.logical_width as f32;
+    let width = popup.request.anchor.rect.width();
     let row = popup.item_rect_with_metrics(0, popup.content_width(width), &popup.metrics());
     let pointer = Point::new(1.0, row.center_y());
     popup.handle_cursor_moved(pointer);

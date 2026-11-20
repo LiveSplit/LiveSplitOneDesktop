@@ -8,12 +8,12 @@
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupCommandProducer,
     PopupQueueClosed, PopupSourceId, Window, diagnostics,
-    graphics::{Canvas, Point, Rect},
+    graphics::{Canvas, Rect},
     input::CursorIcon,
     widgets::{
         Button, ButtonData, ButtonEnabledHandle, ButtonStyle, ButtonVisualState, Event,
         IconDefinition, IconParseError, IconStyle, Measure, PopupMenuHandle, TooltipStyle, Update,
-        Widget, open_popup_menu, tooltip::state::State as TooltipState,
+        Widget, tooltip::state::State as TooltipState,
     },
 };
 use accesskit::{ActionRequest, NodeId};
@@ -131,9 +131,8 @@ impl<T: ButtonData + Clone> ActionButton<T> {
         Ok(self)
     }
 
-    /// Bind this control directly to its menu. Pointer activation keeps the click
-    /// anchor; keyboard/accessibility activation selects the first menu entry at
-    /// the lower-left edge. The producer belongs to the original window's runtime.
+    /// Bind the menu to this button’s bounds for all activation methods.
+    /// Keyboard and accessibility activation also highlight the first entry.
     pub fn with_menu(mut self, handle: PopupMenuHandle, source: PopupSourceId, width: f64) -> Self {
         self.button = self.button.opens_menu();
         self.popup = Some(PopupBinding {
@@ -235,7 +234,7 @@ impl<T: ButtonData + Clone> ActionButton<T> {
         }
     }
 
-    fn open_popup(&mut self, window: &Window, position: Point, keyboard: bool) -> bool {
+    fn open_popup(&mut self, window: &Window, keyboard: bool) -> bool {
         let Some(menu) = &mut self.popup else {
             return false;
         };
@@ -265,19 +264,12 @@ impl<T: ButtonData + Clone> ActionButton<T> {
                 handle,
                 source,
                 width,
-            } if keyboard => {
-                handle.open_from_keyboard(window, source.clone(), position, *width, &self.popups)
-            }
-            PopupTarget::Menu {
-                handle,
-                source,
-                width,
-            } => open_popup_menu(
+            } => handle.open_below(
                 window,
                 source.clone(),
-                handle.clone(),
-                position,
+                self.tooltip.rect,
                 *width,
+                keyboard,
                 &self.popups,
             ),
         }
@@ -322,11 +314,7 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
         if let Event::Frame { window, .. } = event
             && (pending || self.take_panel_return())
         {
-            update.needs_redraw |= self.open_popup(
-                window,
-                Point::new(self.tooltip.rect.left, self.tooltip.rect.bottom),
-                true,
-            );
+            update.needs_redraw |= self.open_popup(window, true);
 
             return update;
         }
@@ -345,18 +333,14 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
 
             match event {
                 Event::MouseInput {
-                    position: Some(position),
+                    position: Some(_),
                     window,
                     ..
                 } => {
-                    update.needs_redraw |= self.open_popup(window, position, false);
+                    update.needs_redraw |= self.open_popup(window, false);
                 }
                 Event::ContextMenu { window } => {
-                    update.needs_redraw |= self.open_popup(
-                        window,
-                        Point::new(self.tooltip.rect.left, self.tooltip.rect.bottom),
-                        true,
-                    );
+                    update.needs_redraw |= self.open_popup(window, true);
                 }
                 _ => self.defer_keyboard_open(),
             }

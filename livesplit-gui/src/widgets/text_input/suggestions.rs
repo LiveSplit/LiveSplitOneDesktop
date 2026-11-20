@@ -8,7 +8,6 @@
 
 use crate::{
     Window, diagnostics,
-    graphics::Point,
     platform::{input::popup, words::POLICY},
     popup_runtime::SuggestionRequest,
     text_input::{
@@ -16,7 +15,7 @@ use crate::{
         next_grapheme_boundary, order_suggestions,
     },
     widgets::{
-        Event, PopupMenuActionMap, PopupMenuEntry, open_popup_menu,
+        Event, PopupMenuActionMap, PopupMenuEntry,
         text_input::{DismissedInlineSuggestion, TextInput, TextInputChrome},
     },
     words::Words,
@@ -309,24 +308,14 @@ where
             .set_entries(entries.collect::<Vec<_>>());
         self.suggestion_actions = actions;
 
-        let opened = if keyboard {
-            self.suggestion_menu.open_from_keyboard(
-                window,
-                self.suggestion_menu_source_id.clone(),
-                Point::new(self.rect.left, self.rect.bottom),
-                self.rect.width() as f64,
-                &self.popups,
-            )
-        } else {
-            open_popup_menu(
-                window,
-                self.suggestion_menu_source_id.clone(),
-                self.suggestion_menu.clone(),
-                Point::new(self.rect.left, self.rect.bottom),
-                self.rect.width() as f64,
-                &self.popups,
-            )
-        };
+        let opened = self.suggestion_menu.open_below(
+            window,
+            self.suggestion_menu_source_id.clone(),
+            self.rect,
+            f64::from(self.rect.width()),
+            keyboard,
+            &self.popups,
+        );
 
         self.suggestion_popup_visible = opened;
         opened

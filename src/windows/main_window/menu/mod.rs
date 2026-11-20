@@ -22,7 +22,7 @@ use livesplit_gui::{
     PopupCommandProducer, PopupResult, PopupSourceId, PopupValue, Window,
     dpi::PhysicalSize,
     graphics::Point,
-    widgets::{PopupMenuActionMap, PopupMenuHandle, Update, open_popup_menu},
+    widgets::{MenuAnchor, PopupMenuActionMap, PopupMenuHandle, Update, open_popup_menu},
 };
 use std::path::{Path, PathBuf};
 
@@ -308,7 +308,7 @@ impl MainWindow {
                 window,
                 source,
                 handle,
-                cursor_position,
+                MenuAnchor::At(cursor_position),
                 MAIN_WINDOW_MENU_WIDTH,
                 popups,
             )
@@ -324,7 +324,10 @@ impl MainWindow {
             handle.open_from_keyboard(
                 window,
                 source,
-                keyboard_context_menu_anchor(window.surface_size(), window.scale_factor()),
+                MenuAnchor::At(keyboard_context_menu_anchor(
+                    window.surface_size(),
+                    window.scale_factor(),
+                )),
                 MAIN_WINDOW_MENU_WIDTH,
                 popups,
             )

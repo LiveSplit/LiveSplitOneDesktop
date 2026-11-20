@@ -15,7 +15,7 @@ mod app;
 use crate::{
     PopupCommandQueue, WindowId,
     application::{GuiResult, PopupUpdate, Runner},
-    graphics::Point,
+    graphics::Rect,
     platform::{
         application::Session as NativeApplication,
         backend::EventLoop as RunnerEventLoop,
@@ -54,7 +54,7 @@ const OBSERVATION_TIMEOUT: Duration = Duration::from_secs(5);
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 // Logical pixels: a small visible surface with an inset anchor, independent of
 // any user content or monitor geometry. Only lifecycle ordering is under test.
-const POPUP_SIZE: f64 = 40.0;
+const POPUP_SIZE: f32 = 40.0;
 const POPUP_OFFSET: f32 = 5.0;
 
 #[derive(Clone, Copy, Debug)]
@@ -139,14 +139,14 @@ fn queue_popup(runner: &Runner<TraceApp>, owner: WindowId) -> GuiResult<()> {
         .request_popup_open(PopupWindow::tooltip(
             PopupSourceId::new(),
             owner,
-            TooltipPopupRequest {
-                text: String::new(),
-                style: Appearance::Dark.tooltip_style(),
-                logical_position: Point::new(POPUP_OFFSET, POPUP_OFFSET),
-                screen_position: PhysicalPosition::new(0, 0),
-                logical_width: POPUP_SIZE,
-                logical_height: POPUP_SIZE,
-            },
+            TooltipPopupRequest::new(
+                String::new(),
+                Appearance::Dark.tooltip_style(),
+                Rect::from_xywh(POPUP_OFFSET, POPUP_OFFSET, POPUP_SIZE, POPUP_SIZE),
+                (POPUP_SIZE, POPUP_SIZE),
+                PhysicalPosition::new(0, 0),
+                1.0,
+            ),
         ))?;
     Ok(())
 }

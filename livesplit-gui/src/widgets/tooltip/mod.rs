@@ -11,6 +11,7 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, PopupCommandProducer,
     graphics::{Point, Rect},
     input::CursorIcon,
+    popup_runtime::RectAnchor,
     widgets::{Event, Measure, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
@@ -21,8 +22,7 @@ use std::time::Duration;
 pub(crate) struct TooltipPopupRequest {
     pub text: String,
     pub style: TooltipStyle,
-    pub logical_position: Point,
-    pub screen_position: PhysicalPosition<i32>,
+    pub anchor: RectAnchor,
     pub logical_width: f64,
     pub logical_height: f64,
 }
@@ -34,14 +34,21 @@ use state::State;
 impl TooltipPopupRequest {
     /// Assemble identical tooltip geometry for widget and composite-menu callers.
     /// The popup manager resolves native ownership from the opener's window.
-    pub(crate) fn new(text: String, style: TooltipStyle, geometry: geometry::Geometry) -> Self {
+    pub(crate) fn new(
+        text: String,
+        style: TooltipStyle,
+        target: Rect,
+        size: (f32, f32),
+        owner_origin: PhysicalPosition<i32>,
+        scale: f64,
+    ) -> Self {
+        let anchor = RectAnchor::new(target, style.offset_y, owner_origin, scale);
         Self {
             text,
             style,
-            logical_position: geometry.logical_position,
-            screen_position: geometry.screen_position,
-            logical_width: f64::from(geometry.size.0),
-            logical_height: f64::from(geometry.size.1),
+            anchor,
+            logical_width: f64::from(size.0),
+            logical_height: f64::from(size.1),
         }
     }
 }

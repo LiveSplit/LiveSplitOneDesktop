@@ -16,7 +16,7 @@ use crate::{
 
 impl DropdownPopup {
     pub(crate) fn accessibility_nodes(&self, builder: &mut AccessibilityBuilder) -> Vec<NodeId> {
-        let width = self.request.logical_width as f32;
+        let width = self.request.anchor.rect.width();
         let content_width = self.content_width(width);
         let options = {
             let metrics = self.metrics();

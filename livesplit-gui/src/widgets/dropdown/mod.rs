@@ -14,7 +14,7 @@ use crate::{
     input::{CursorIcon, ElementState, MouseButton},
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     platform::input::popup,
-    popup_runtime::PopupSourceId,
+    popup_runtime::{PopupSourceId, RectAnchor},
     style_model::SurfaceStyle,
     widgets::{
         ButtonVisualState, Event, Measure, Update, Widget,
@@ -22,7 +22,6 @@ use crate::{
     },
 };
 use accesskit::{Action, ActionData, ActionRequest, HasPopup, Node, NodeId, Role};
-use dpi::PhysicalPosition;
 use std::{cell::RefCell, rc::Rc, time::Instant};
 
 struct DropdownState {
@@ -143,9 +142,7 @@ pub(crate) struct DropdownPopupRequest {
     pub items: Vec<String>,
     pub hints: ItemHints,
     pub selected: Option<usize>,
-    pub logical_position: Point,
-    pub screen_position: PhysicalPosition<i32>,
-    pub logical_width: f64,
+    pub anchor: RectAnchor,
 }
 
 /// Logical bounds shared by list dropdowns and fields that open a chooser.
@@ -345,23 +342,17 @@ impl Dropdown {
 
     fn popup_request(&self, window: &Window) -> Option<DropdownPopupRequest> {
         let layout = self.layout?;
-        let inner_position = window.surface_screen_position();
-        let scale_factor = window.scale_factor();
-        let logical_position = Point::new(layout.rect.left, layout.rect.bottom);
-
-        let screen_position = PhysicalPosition::new(
-            inner_position.x + (logical_position.x as f64 * scale_factor).round() as i32,
-            inner_position.y + (logical_position.y as f64 * scale_factor).round() as i32,
-        );
-
         Some(DropdownPopupRequest {
             style: self.style.clone(),
             items: self.handle.items(),
             hints: self.handle.item_hints(),
             selected: self.handle.selected_index(),
-            logical_position,
-            screen_position,
-            logical_width: layout.rect.width() as f64,
+            anchor: RectAnchor::new(
+                layout.rect,
+                0.0,
+                window.surface_screen_position(),
+                window.scale_factor(),
+            ),
         })
     }
 

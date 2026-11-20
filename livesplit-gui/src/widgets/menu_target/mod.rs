@@ -14,7 +14,7 @@ use crate::{
     graphics::{Canvas, Point, Rect},
     input::{ElementState, MouseButton},
     platform::input::{self, popup},
-    widgets::{self, ButtonStyle, Event, PopupMenuHandle, containers::geometry},
+    widgets::{self, ButtonStyle, Event, MenuAnchor, PopupMenuHandle, containers::geometry},
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
 use std::time::Instant;
@@ -39,7 +39,7 @@ pub struct MenuTarget {
 /// caching a handle beyond event dispatch; the menu runner retains actual owners.
 pub struct MenuInvocation<'a> {
     window: &'a Window,
-    position: crate::graphics::Point,
+    anchor: MenuAnchor,
     keyboard: bool,
 }
 
@@ -53,13 +53,13 @@ impl MenuInvocation<'_> {
         producer: &PopupCommandProducer,
     ) -> bool {
         if self.keyboard {
-            menu.open_from_keyboard(self.window, source, self.position, width, producer)
+            menu.open_from_keyboard(self.window, source, self.anchor, width, producer)
         } else {
             widgets::open_popup_menu(
                 self.window,
                 source,
                 menu.clone(),
-                self.position,
+                self.anchor,
                 width,
                 producer,
             )
@@ -148,7 +148,11 @@ impl MenuTarget {
                 changed = redraw;
                 activation = opening_position.map(|position| MenuInvocation {
                     window,
-                    position,
+                    anchor: if *button == MouseButton::Left {
+                        MenuAnchor::Below(self.rect)
+                    } else {
+                        MenuAnchor::At(position)
+                    },
                     keyboard: false,
                 });
             }
@@ -159,7 +163,7 @@ impl MenuTarget {
                 self.focus_visible = true;
                 activation = Some(MenuInvocation {
                     window,
-                    position: Point::new(self.rect.left, self.rect.bottom),
+                    anchor: MenuAnchor::Below(self.rect),
                     keyboard: true,
                 });
                 changed = true;
@@ -175,7 +179,7 @@ impl MenuTarget {
                 self.pending_open = None;
                 activation = Some(MenuInvocation {
                     window,
-                    position: Point::new(self.rect.left, self.rect.bottom),
+                    anchor: MenuAnchor::Below(self.rect),
                     keyboard: true,
                 });
             }

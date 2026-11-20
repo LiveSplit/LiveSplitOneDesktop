@@ -14,7 +14,7 @@ use crate::{
     AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, GuiResult,
     ImeCursorArea, Window, WindowId, WindowTheme,
     accesskit::ActionRequest,
-    graphics::{Canvas, Point, Rect},
+    graphics::{Canvas, Rect},
     input::{
         CursorIcon, ElementState, Ime, KeyEvent, ModifiersState, MouseScrollDelta, ScrollSource,
         TouchPhase,
@@ -28,7 +28,7 @@ use crate::{
         windowing::{PopupAnchor, PopupSpec, SurfaceRequirements, WindowEvent},
     },
     popup_runtime::{
-        PopupCommandProducer, PopupSourceId, PopupUpdate,
+        PopupCommandProducer, PopupSourceId, PopupUpdate, RectAnchor,
         content::{KeyboardReturn, PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
         dropdown::DropdownPopup,
         focus::{OwnerInput, PopupFocus, PopupFocusPolicy},
@@ -44,7 +44,7 @@ use crate::{
     theme::{Appearance, AppearanceHandle},
     widgets::{DropdownPopupRequest, Event, PopupMenuPopupRequest, TooltipPopupRequest},
 };
-use dpi::{LogicalPosition, PhysicalPosition};
+use dpi::PhysicalPosition;
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle};
 use std::time::Instant;
 
@@ -137,8 +137,7 @@ impl PopupWindow {
     pub(crate) fn custom(
         source_id: PopupSourceId,
         owner_window_id: WindowId,
-        anchor: Rect,
-        screen_position: PhysicalPosition<i32>,
+        anchor: RectAnchor,
         border_radius: f32,
         content: impl PopupContent + 'static,
     ) -> Self {
@@ -148,7 +147,6 @@ impl PopupWindow {
             kind: PopupKind::Custom {
                 content: Box::new(content),
                 anchor,
-                screen_position,
                 border_radius,
             },
             native_handle: None,
@@ -190,7 +188,7 @@ impl PopupWindow {
         appearance: AppearanceHandle,
         producer: PopupCommandProducer,
     ) -> Self {
-        let focus = PopupFocus::active(if request.is_submenu {
+        let focus = PopupFocus::active(if request.is_submenu() {
             PopupFocusPolicy::Submenu
         } else {
             PopupFocusPolicy::ContentManaged
@@ -236,13 +234,13 @@ impl PopupWindow {
     /// What the windowing backend needs to create this popup's window, with
     /// presentation's creation-time `surface` requirements.
     pub(crate) fn spec(&self, surface: SurfaceRequirements) -> PopupSpec {
+        let (anchor, screen_position) = self.kind.placement();
         PopupSpec {
             role: self.kind.native_role(),
             wants_focus: self.focus.wants_focus(),
             logical_size: self.kind.content().logical_size(),
-            logical_position: point_to_logical_position(self.kind.logical_position()),
-            anchor: self.kind.anchor(),
-            screen_position: self.kind.screen_position(),
+            anchor,
+            screen_position,
             native_owner: self.native_owner,
             surface,
         }
@@ -592,8 +590,7 @@ impl PopupWindow {
 enum PopupKind {
     Custom {
         content: Box<dyn PopupContent>,
-        anchor: Rect,
-        screen_position: PhysicalPosition<i32>,
+        anchor: RectAnchor,
         border_radius: f32,
     },
     Dropdown(DropdownPopup),
@@ -646,37 +643,21 @@ impl PopupKind {
         }
     }
 
-    fn screen_position(&self) -> PhysicalPosition<i32> {
+    fn placement(&self) -> (PopupAnchor, PhysicalPosition<i32>) {
         match self {
-            Self::Custom {
-                screen_position, ..
-            } => *screen_position,
-            Self::Dropdown(popup) => popup.request().screen_position,
-            Self::Menu(popup) => popup.request.screen_position,
-            Self::TextInputContextMenu(popup) => popup.screen_position(),
-            Self::Tooltip(popup) => popup.request.screen_position,
-        }
-    }
-
-    fn anchor(&self) -> PopupAnchor {
-        match self {
-            Self::Menu(popup) => popup.request.anchor,
-            Self::Custom { anchor, .. } => PopupAnchor::Below {
-                size: dpi::LogicalSize::new(f64::from(anchor.width()), f64::from(anchor.height())),
-            },
-            Self::Dropdown(_) | Self::TextInputContextMenu(_) | Self::Tooltip(_) => {
-                PopupAnchor::Point
+            Self::Custom { anchor, .. } => {
+                (PopupAnchor::Below(anchor.rect), anchor.screen_position)
             }
-        }
-    }
-
-    fn logical_position(&self) -> Point {
-        match self {
-            Self::Custom { anchor, .. } => Point::new(anchor.left, anchor.top),
-            Self::Dropdown(popup) => popup.request().logical_position,
-            Self::Menu(popup) => popup.request.logical_position,
-            Self::TextInputContextMenu(popup) => popup.logical_position(),
-            Self::Tooltip(popup) => popup.request.logical_position,
+            Self::Tooltip(popup) => {
+                let anchor = popup.request.anchor;
+                (PopupAnchor::Below(anchor.rect), anchor.screen_position)
+            }
+            Self::Dropdown(popup) => {
+                let anchor = popup.request().anchor;
+                (PopupAnchor::BelowStart(anchor.rect), anchor.screen_position)
+            }
+            Self::Menu(popup) => (popup.request.anchor, popup.request.screen_position),
+            Self::TextInputContextMenu(popup) => popup.placement(),
         }
     }
 
@@ -689,8 +670,4 @@ impl PopupKind {
             Self::Tooltip(popup) => popup.request.style.border_radius,
         }
     }
-}
-
-fn point_to_logical_position(position: Point) -> LogicalPosition<f64> {
-    LogicalPosition::new(position.x as f64, position.y as f64)
 }
