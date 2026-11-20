@@ -42,6 +42,7 @@ pub struct MessageDialogContent {
 const GEOMETRY: DialogGeometry = DialogGeometry {
     initial: LogicalSize::new(420.0, 190.0),
     minimum: LogicalSize::new(360.0, 170.0),
+    resizable: false,
 };
 
 struct DialogWindowConfig {

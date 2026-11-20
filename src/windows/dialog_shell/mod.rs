@@ -60,6 +60,8 @@ pub trait DialogContent {
 pub struct DialogGeometry {
     pub initial: LogicalSize<f64>,
     pub minimum: LogicalSize<f64>,
+    /// Allow the user to adjust the viewport independently of its initial size.
+    pub resizable: bool,
 }
 
 pub enum InitialFocus {
@@ -264,7 +266,7 @@ impl<C: DialogContent> WindowContent for DialogWindow<C> {
     fn definition(&self, theme: Option<WindowTheme>) -> WindowDefinition {
         WindowDefinition::new(self.key, self.content.title().into_owned())
             .icon(main_window_icon())
-            .resizable(false)
+            .resizable(self.geometry.resizable)
             .surface_size(self.geometry.initial)
             .min_surface_size(self.geometry.minimum)
             .dialog(self.owner)

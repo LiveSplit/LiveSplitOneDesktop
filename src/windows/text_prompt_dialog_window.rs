@@ -47,6 +47,7 @@ pub struct TextPromptContent {
 const GEOMETRY: DialogGeometry = DialogGeometry {
     initial: LogicalSize::new(420.0, 200.0),
     minimum: LogicalSize::new(380.0, 180.0),
+    resizable: false,
 };
 
 impl TextPromptDialogWindow {

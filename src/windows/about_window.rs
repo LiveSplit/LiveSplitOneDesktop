@@ -41,6 +41,7 @@ const PROFILE_GAP: f32 = 14.0;
 const GEOMETRY: DialogGeometry = DialogGeometry {
     initial: LogicalSize::new(600.0, 540.0),
     minimum: LogicalSize::new(420.0, 260.0),
+    resizable: true,
 };
 
 struct Profile {
@@ -400,6 +401,52 @@ mod tests {
         time::{Duration, Instant},
     };
     use tokio::runtime::Builder;
+
+    #[test]
+    fn resizing_reflows_about_text_and_keeps_ok_at_the_bottom() {
+        let lang = Lang::English;
+        let mut window = AboutWindow::new(
+            LiveLanguage::new(lang).reader(),
+            LiveAppearance::new(Appearance::Light).reader(),
+            EditorControls::for_tests().popups,
+            RichClipboard::default(),
+            None,
+        );
+        let definition = window.definition(None);
+        assert!(definition.resizable);
+        assert_eq!(definition.min_surface_size, Some(GEOMETRY.minimum.into()));
+
+        let fonts = FontContext::new(FontMgr::new());
+        let mut layout = |size: LogicalSize<f64>| {
+            let (tree, _) = window
+                .accessibility_tree(
+                    &definition.title,
+                    &fonts,
+                    size.width as f32,
+                    size.height as f32,
+                )
+                .unwrap()
+                .into_parts();
+            let bounds = |role, label| {
+                tree.nodes
+                    .iter()
+                    .find(|(_, node)| {
+                        node.role() == role && node.label() == Some(resolve(label, lang))
+                    })
+                    .and_then(|(_, node)| node.bounds())
+                    .unwrap()
+            };
+            let ok = bounds(Role::Button, Label::Ok);
+            assert!(ok.x0 >= 0.0 && ok.y0 >= 0.0 && ok.x1 <= size.width && ok.y1 <= size.height);
+            let description = bounds(Role::Paragraph, Label::AboutDescription);
+            (description.y1 - description.y0, size.height - ok.y1)
+        };
+        let narrow = layout(GEOMETRY.minimum);
+        let wide = layout(LogicalSize::new(1000.0, 700.0));
+        assert!(wide.0 < narrow.0, "wider text wraps onto fewer lines");
+        assert_eq!(wide.1, narrow.1, "the footer keeps its bottom inset");
+        assert_eq!(layout(GEOMETRY.minimum), narrow);
+    }
 
     #[test]
     #[ignore = "downloads public avatars and requires a build with contributor credits"]
