@@ -189,6 +189,11 @@ pub fn build_segments_table(
 
 const SEGMENT_TABLE_ROW_HEIGHT: f32 = 30.0;
 const SEGMENT_TABLE_ICON_CELL_WIDTH: f32 = 52.0;
+/// The name gets any spare width, but in a narrow editor it gives way to the
+/// timing columns down to this many logical pixels before the table scrolls.
+const SEGMENT_TABLE_NAME_MIN_WIDTH: f32 = 140.0;
+/// Split time, segment time and best segment each keep this logical width.
+const SEGMENT_TABLE_TIME_CELL_WIDTH: f32 = 110.0;
 /// Logical width of each comparison's column, the trailing columns.
 const SEGMENT_TABLE_COMPARISON_CELL_WIDTH: f32 = 120.0;
 
@@ -203,10 +208,9 @@ enum TableRowInputs {
 }
 
 fn segments_table_content_width(comparison_count: usize) -> f32 {
-    52.0 + 180.0
-        + 110.0
-        + 110.0
-        + 110.0
+    SEGMENT_TABLE_ICON_CELL_WIDTH
+        + SEGMENT_TABLE_NAME_MIN_WIDTH
+        + 3.0 * SEGMENT_TABLE_TIME_CELL_WIDTH
         + SEGMENT_TABLE_COMPARISON_CELL_WIDTH * comparison_count as f32
         + PANEL_SCROLLBAR_LANE_WIDTH
 }

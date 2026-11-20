@@ -15,8 +15,9 @@ use crate::{
             segments::{EditorRowTarget, SegmentCellChrome, SegmentCommand, SelectedSegmentHandle},
             segments_table::{
                 SEGMENT_TABLE_COMPARISON_CELL_WIDTH, SEGMENT_TABLE_ICON_CELL_WIDTH,
-                SegmentRowControls, SegmentsTableRowData, TableRowInputs,
-                icon::segments_table_icon_cell, segments_table_columns_rect,
+                SEGMENT_TABLE_NAME_MIN_WIDTH, SEGMENT_TABLE_ROW_HEIGHT,
+                SEGMENT_TABLE_TIME_CELL_WIDTH, SegmentRowControls, SegmentsTableRowData,
+                TableRowInputs, icon::segments_table_icon_cell, segments_table_columns_rect,
             },
         },
     },
@@ -486,8 +487,8 @@ fn segments_table_name_input_cell(
             Slot::new(slot.clone()),
         ))
         .grow(1.0)
-        .min_width(180.0)
-        .min_height(30.0),
+        .min_width(SEGMENT_TABLE_NAME_MIN_WIDTH)
+        .min_height(SEGMENT_TABLE_ROW_HEIGHT),
         slot,
     )
 }
@@ -500,7 +501,14 @@ fn segments_table_time_input_cell(
     SlotHandle<SplitsEditorAction>,
 ) {
     let slot = SlotHandle::new(controls.retained_input(handle));
-    (FixedSize::new(Slot::new(slot.clone()), 110.0, 30.0), slot)
+    (
+        FixedSize::new(
+            Slot::new(slot.clone()),
+            SEGMENT_TABLE_TIME_CELL_WIDTH,
+            SEGMENT_TABLE_ROW_HEIGHT,
+        ),
+        slot,
+    )
 }
 
 fn segments_table_comparison_input_cell(
@@ -515,7 +523,7 @@ fn segments_table_comparison_input_cell(
         FixedSize::new(
             Slot::new(slot.clone()),
             SEGMENT_TABLE_COMPARISON_CELL_WIDTH,
-            30.0,
+            SEGMENT_TABLE_ROW_HEIGHT,
         ),
         slot,
     )

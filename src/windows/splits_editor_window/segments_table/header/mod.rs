@@ -13,8 +13,9 @@ use crate::{
         comparisons::{ComparisonsCommand, build_comparison_header_menu_entries},
         layout::FixedSize,
         segments_table::{
-            SEGMENT_TABLE_COMPARISON_CELL_WIDTH, SegmentsTableData, comparison_accessibility_label,
-            segments_table_columns_rect,
+            SEGMENT_TABLE_COMPARISON_CELL_WIDTH, SEGMENT_TABLE_ICON_CELL_WIDTH,
+            SEGMENT_TABLE_NAME_MIN_WIDTH, SEGMENT_TABLE_TIME_CELL_WIDTH, SegmentsTableData,
+            comparison_accessibility_label, segments_table_columns_rect,
         },
     },
 };
@@ -276,7 +277,7 @@ pub fn segments_table_header(
         .vertical_align(VerticalAlign::Center)
         .push(segments_table_header_cell(
             resolve(Label::Icon, lang),
-            52.0,
+            SEGMENT_TABLE_ICON_CELL_WIDTH,
             HorizontalAlign::Center,
             captured,
         ))
@@ -287,23 +288,23 @@ pub fn segments_table_header(
                 captured,
             ))
             .grow(1.0)
-            .min_width(180.0),
+            .min_width(SEGMENT_TABLE_NAME_MIN_WIDTH),
         )
         .push(segments_table_header_cell(
             resolve(Label::SplitTime, lang),
-            110.0,
+            SEGMENT_TABLE_TIME_CELL_WIDTH,
             HorizontalAlign::End,
             captured,
         ))
         .push(segments_table_header_cell(
             resolve(Label::SegmentTime, lang),
-            110.0,
+            SEGMENT_TABLE_TIME_CELL_WIDTH,
             HorizontalAlign::End,
             captured,
         ))
         .push(segments_table_header_cell(
             resolve(Label::BestSegment, lang),
-            110.0,
+            SEGMENT_TABLE_TIME_CELL_WIDTH,
             HorizontalAlign::End,
             captured,
         ));

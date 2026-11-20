@@ -30,9 +30,10 @@ use livesplit_gui::{
 };
 use std::{cell::RefCell, rc::Rc};
 
-// Minimum width of five fixed headings plus one flexible name and two comparisons.
-// Using that width keeps the comparison hit-test coordinates unambiguous.
-const COLUMNS_WIDTH: f32 = 52.0 + 180.0 + 110.0 * 3.0 + 120.0 * 2.0;
+// Reference geometry for the icon, flexible name and three timing columns.
+const NAME_MIN_WIDTH: f32 = 140.0;
+const FIRST_COMPARISON_X: f32 = 52.0 + NAME_MIN_WIDTH + 110.0 * 3.0;
+const COLUMNS_WIDTH: f32 = FIRST_COMPARISON_X + 120.0 * 2.0;
 // The header also spans the trailing inset under the vertical scrollbar.
 const HEADER_WIDTH: f32 = COLUMNS_WIDTH + PANEL_SCROLLBAR_LANE_WIDTH;
 const HEADER_HEIGHT: f32 = 32.0;
@@ -83,7 +84,7 @@ fn reference(
                 captured,
             ))
             .grow(1.0)
-            .min_width(180.0),
+            .min_width(NAME_MIN_WIDTH),
         )
         .push(fixed(
             resolve(Label::SplitTime, lang),
@@ -158,7 +159,7 @@ fn header_captures_text_but_paints_live_owner_without_resetting_drag_or_menu_tar
     );
 
     let independent_pixels = draw(&mut independent, &fonts);
-    let start = Point::new(563.0, 16.0);
+    let start = Point::new(FIRST_COMPARISON_X + 1.0, HEADER_HEIGHT / 2.0);
     assert_eq!(header.comparison_index_at_position(start), Some(0));
     let update = header.handle_event(Event::PointerPosition { position: start });
     assert!(update.message.is_none());
@@ -248,7 +249,7 @@ fn comparison_headings_are_hit_where_they_are_laid_out_in_a_wide_table() {
         Rect::from_wh(HEADER_WIDTH + EXTRA, HEADER_HEIGHT),
     );
 
-    let first = 52.0 + 180.0 + 110.0 * 3.0 + EXTRA;
+    let first = FIRST_COMPARISON_X + EXTRA;
     let hit = |x: f32| header.comparison_index_at_position(Point::new(x, HEADER_HEIGHT / 2.0));
     assert_eq!(hit(first - 1.0), None, "best segment heading");
     assert_eq!(hit(first + 1.0), Some(0));

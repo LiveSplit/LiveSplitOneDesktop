@@ -17,7 +17,7 @@ use crate::{
         },
         layout::FixedSize,
         segments::{SegmentCellChrome, SegmentCellKind, SegmentCommand},
-        style::segment_cell_input_style,
+        style::{PANEL_SCROLLBAR_LANE_WIDTH, segment_cell_input_style},
         util::RunEditorStateExt,
     },
 };
@@ -28,7 +28,7 @@ use livesplit_core::{
 use livesplit_gui::{
     FontContext, PopupCommandQueue, WindowPresentation,
     accesskit::{Role, TreeUpdate},
-    graphics::{Color, text::FontMgr},
+    graphics::{Color, Rect, text::FontMgr},
     text_input::{
         NumberSpacing, TextInput as TextInputModel, TextInputCaret, TextInputSingleLineAlign,
         TextInputStyle,
@@ -215,6 +215,47 @@ fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_input
         paint_slot(&independent.shell.editor_panel, &fonts),
         independent_pixels
     );
+}
+
+#[test]
+fn segment_name_column_shrinks_to_its_minimum_before_the_table_scrolls() {
+    let fonts = FontContext::new(FontMgr::new());
+    let language = LiveLanguage::new(Lang::English);
+    let editor = window_with_appearance(&language, Appearance::Dark);
+    let first_row = &editor.segments.segment_rows[0];
+    let first_name = first_row.name.text();
+    let mut panel = Slot::new(editor.shell.editor_panel.clone());
+
+    // Account for both frame edges, the icon, the three standard times, and
+    // each custom comparison. Only the name takes up the remaining width.
+    let comparisons = first_row.comparison_times.len();
+    let fixed_width =
+        2.0 + 52.0 + 3.0 * 110.0 + comparisons as f32 * 120.0 + PANEL_SCROLLBAR_LANE_WIDTH;
+
+    for (available, expected) in [
+        (120.0, 140.0),
+        (140.0, 140.0),
+        (141.0, 141.0),
+        (220.0, 220.0),
+    ] {
+        panel
+            .layout(&fonts, Rect::from_wh(fixed_width + available, 300.0))
+            .unwrap();
+        let (tree, _) = tree(&panel).into_parts();
+        let name = tree
+            .nodes
+            .iter()
+            .find_map(|(_, node)| {
+                (node.role() == Role::TextInput && node.value() == Some(first_name.as_str()))
+                    .then(|| node.bounds().unwrap())
+            })
+            .expect("the first segment name is visible");
+        assert_eq!(
+            name.x1 - name.x0,
+            expected,
+            "{available} px available for the name"
+        );
+    }
 }
 
 #[test]
