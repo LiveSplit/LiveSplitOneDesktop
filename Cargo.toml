@@ -10,6 +10,9 @@ resolver = "3"
 rust-version = "1.100"
 
 [workspace.dependencies]
+# Both host-specific build dependencies use the same HTTP API. Each selects
+# its own TLS backend below, matching livesplit-core's platform policy.
+reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "json"] }
 serde = { version = "1.0.229", features = ["derive"] }
 tokio = "1"
 windows-sys = "0.61.2"
@@ -80,9 +83,6 @@ skia-windows = ["livesplit-gui/skia-windows"]
 livesplit-gui = { path = "livesplit-gui", features = ["test-support"] }
 
 [build-dependencies]
-# GitHub's public contributor lists and UTC build metadata for About. These
-# crates already supply transport, JSON and dates elsewhere in the workspace.
-reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "json", "rustls"] }
 serde.workspace = true
 time = "0.3.55"
 image = { workspace = true, features = ["png", "ico"] }
@@ -90,6 +90,15 @@ winres = "0.1.12"
 # Render the canonical vector icon during the build. The artwork uses paths,
 # gradients and filters, and requires neither fonts nor embedded raster images.
 resvg = { version = "0.50.0", default-features = false }
+
+# The contributor fetch runs on the build host. Use its maintained TLS
+# implementation on Windows and Apple; elsewhere rustls avoids depending
+# on the system's OpenSSL installation.
+[target.'cfg(any(windows, target_vendor = "apple"))'.build-dependencies]
+reqwest = { workspace = true, features = ["native-tls"] }
+
+[target.'cfg(not(any(windows, target_vendor = "apple")))'.build-dependencies]
+reqwest = { workspace = true, features = ["rustls"] }
 
 [profile.release]
 lto = true
