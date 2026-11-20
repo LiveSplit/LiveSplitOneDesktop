@@ -160,6 +160,12 @@ impl WakeTarget {
         let shared = self.shared.clone();
         WakeHandle::from_callback(move || shared.wake())
     }
+
+    /// Post the same coalesced wake from the UI thread without allocating a
+    /// cross-thread handle for each paint in a native move/resize loop.
+    pub(crate) fn notify(&self) {
+        self.shared.wake();
+    }
 }
 
 impl Drop for WakeTarget {

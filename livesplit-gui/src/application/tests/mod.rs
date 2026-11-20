@@ -13,6 +13,7 @@
 
 mod popup_acrylic;
 pub(crate) mod popup_focus_flow;
+mod size_move;
 mod title_bar;
 
 use crate::{
@@ -43,7 +44,8 @@ use std::{
     rc::Rc,
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        mpsc,
     },
     thread,
     time::{Duration, Instant},
@@ -905,8 +907,13 @@ fn assert_activation_preserves_popup_pixels(popup: &mut WindowState) {
 #[derive(Default)]
 struct MenuApp {
     dropdown: Option<widgets::Dropdown>,
-    animate: bool,
-    frames: Rc<Cell<usize>>,
+    animate: Arc<AtomicBool>,
+    /// Exercise the main timer's borderless, alpha-capable surface in drag tests.
+    timer_surface: bool,
+    frames: Arc<AtomicUsize>,
+    // The drag fixture starts its native gesture only once the real presenter
+    // admits the first frame. Other tests need no cross-thread notification.
+    first_frame: Option<mpsc::Sender<isize>>,
 }
 impl Application for MenuApp {
     type Command = ();
@@ -931,7 +938,9 @@ impl Application for MenuApp {
     fn windows(&self) -> Vec<WindowDefinition> {
         vec![
             WindowDefinition::new(WindowKey::new(1), "Popup regression test")
-                .surface_size(PhysicalSize::new(100, 80)),
+                .surface_size(PhysicalSize::new(100, 80))
+                .decorations(!self.timer_surface)
+                .transparent(self.timer_surface),
         ]
     }
 
@@ -954,7 +963,7 @@ impl Application for MenuApp {
 
 impl crate::WindowPresentation for MenuApp {
     fn frame_request(&self) -> FrameRequest {
-        FrameRequest::new(self.animate, None)
+        FrameRequest::new(self.animate.load(Ordering::Relaxed), None)
     }
 
     fn render(
@@ -965,7 +974,7 @@ impl crate::WindowPresentation for MenuApp {
         _height: f32,
         _state: widgets::RenderState,
     ) -> GuiResult<Option<LogicalSize<f64>>> {
-        self.frames.set(self.frames.get() + 1);
+        self.frames.fetch_add(1, Ordering::Relaxed);
         canvas.clear(Color::WHITE);
         Ok(None)
     }
@@ -983,6 +992,13 @@ impl crate::WindowContent for MenuApp {
     type Command = ();
 
     fn handle_event(&mut self, event: widgets::Event<'_>) -> Update<()> {
+        if let widgets::Event::Frame { window, .. } = &event
+            && let Some(first) = self.first_frame.take()
+        {
+            first
+                .send(window_hwnd(window.native()).unwrap() as isize)
+                .unwrap();
+        }
         // The runner reports the owner window's activation as WindowFocused.
         // Forward it the way containers do (see `child_dispatch`): unchanged,
         // without ending the child's logical focus, which window activation
@@ -1307,7 +1323,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
     }
 
     let finished = Arc::new(AtomicBool::new(false));
-    let frames = Rc::new(Cell::new(0));
+    let frames = Arc::new(AtomicUsize::new(0));
     let child = Rc::new(Cell::new(None));
     let movements = Rc::new(Cell::new(0));
     let mut worker = None;
@@ -1335,7 +1351,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
         let runner = Runner::new(
             RenderContext::new(startup.display, gpu, wake.clone()),
             MenuApp {
-                animate: !submenu,
+                animate: Arc::new(AtomicBool::new(!submenu)),
                 frames: frames.clone(),
                 ..MenuApp::default()
             },
@@ -1364,10 +1380,10 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
     if submenu {
         assert!(child.get().is_some() && movements.get() >= 10);
     } else {
+        let frames = frames.load(Ordering::Relaxed);
         assert!(
-            frames.get() >= 10,
-            "animation stalled at {} frames without input",
-            frames.get()
+            frames >= 10,
+            "animation stalled at {frames} frames without input"
         );
     }
 }

@@ -78,6 +78,10 @@ pub(crate) struct EventLoop {
     // WM_ACTIVATEAPP can reach multiple HWNDs in this loop for one switch.
     // Keep one transition in message order, including during nested callbacks.
     active: Cell<bool>,
+    /// DefWindowProc is pumping messages on this thread while it tracks a
+    /// move or resize. This affects paints for every window, including a
+    /// running timer when the user is moving a different window.
+    in_size_move: Cell<bool>,
     /// A handler panic, to resume once Windows has returned to the loop.
     panic: RefCell<Option<Box<dyn Any + Send>>>,
     exit: Cell<bool>,
@@ -156,6 +160,7 @@ impl EventLoop {
             handler: RefCell::new(None),
             pending: RefCell::new(VecDeque::new()),
             active: Cell::new(false),
+            in_size_move: Cell::new(false),
             panic: RefCell::new(None),
             exit: Cell::new(false),
             deadline: Cell::new(None),
@@ -185,7 +190,31 @@ impl EventLoop {
     /// Deliver a window event to the handler now, or after the running
     /// callback if the handler is busy.
     pub(crate) fn deliver(&self, window: WindowId, event: WindowEvent) {
+        let nested_paint = self.in_size_move.get() && matches!(event, WindowEvent::RedrawRequested);
         self.deliver_pending(Pending::Window(window, event));
+
+        if nested_paint {
+            // The outer loop normally calls about_to_wait after WM_PAINT.
+            // Here it cannot do so until the drag ends. A coalesced wake
+            // runs the same frame scheduler after this dispatch unwinds:
+            // it rearms native readiness or a deadline only if content
+            // still needs it. A stationary, idle window stays asleep.
+            self.wake.notify();
+        }
+    }
+
+    /// Let Windows own capture, snapping and keyboard tracking. Only the
+    /// scheduling opportunity normally supplied by our outer loop changes.
+    pub(crate) fn run_size_move<T>(&self, default_processing: impl FnOnce() -> T) -> T {
+        let previous = self.in_size_move.replace(true);
+        // The initiating input may already have dirtied a window before
+        // the outer loop had a chance to ask for its first frame.
+        self.wake.notify();
+        let result = default_processing();
+        // Default processing returns on cancellation and window destruction,
+        // too. A nested command restores the scope that was already active.
+        self.in_size_move.set(previous);
+        result
     }
 
     pub(crate) fn activation_changed(&self, active: bool) {
@@ -486,6 +515,7 @@ mod tests {
         event_loop: Weak<EventLoop>,
         seen: Rc<RefCell<Vec<WindowEvent>>>,
         activations: Rc<RefCell<Vec<bool>>>,
+        wakes: Rc<Cell<usize>>,
     }
 
     impl EventHandler for Recorder {
@@ -517,7 +547,9 @@ mod tests {
             self.seen.borrow_mut().push(event);
         }
 
-        fn wake(&mut self, _: &EventLoop) {}
+        fn wake(&mut self, _: &EventLoop) {
+            self.wakes.set(self.wakes.get() + 1);
+        }
 
         fn key_binding(&mut self, _: &EventLoop, _: WindowId, _: &str) {}
     }
@@ -531,6 +563,7 @@ mod tests {
             event_loop: Rc::downgrade(&event_loop),
             seen: seen.clone(),
             activations: activations.clone(),
+            wakes: Rc::default(),
         }));
 
         let window = WindowId::from_raw(1);
@@ -553,6 +586,37 @@ mod tests {
         );
         assert_eq!(*activations.borrow(), [true, false]);
         assert!(event_loop.pending.borrow().is_empty());
+    }
+
+    #[test]
+    fn paints_share_one_scheduler_wake_only_while_windows_tracks_bounds() {
+        let event_loop = EventLoop::new().unwrap();
+        let wakes = Rc::new(Cell::new(0));
+        *event_loop.handler.borrow_mut() = Some(Box::new(Recorder {
+            event_loop: Rc::downgrade(&event_loop),
+            seen: Rc::default(),
+            activations: Rc::default(),
+            wakes: wakes.clone(),
+        }));
+        let paint = |id| event_loop.deliver(WindowId::from_raw(id), WindowEvent::RedrawRequested);
+        let drain = || {
+            event_loop.dispatch_messages();
+            wakes.replace(0)
+        };
+
+        paint(1);
+        assert_eq!(drain(), 0);
+        event_loop.run_size_move(|| {
+            assert_eq!(drain(), 1);
+            event_loop.run_size_move(|| paint(1));
+            paint(2);
+            assert_eq!(drain(), 1);
+            paint(2);
+            assert_eq!(drain(), 1);
+            assert_eq!(drain(), 0);
+        });
+        paint(1);
+        assert_eq!(drain(), 0);
     }
 
     #[test]

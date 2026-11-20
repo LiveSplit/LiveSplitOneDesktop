@@ -39,12 +39,12 @@ use windows_sys::{
             WindowsAndMessaging::{
                 CREATESTRUCTW, DM_POINTERHITTEST, DefWindowProcW, GCLP_WNDPROC, GWLP_USERDATA,
                 GetClassLongPtrW, GetWindowLongPtrW, HTCLIENT, IsZoomed, MINMAXINFO, MNC_CLOSE,
-                NCCALCSIZE_PARAMS, SIZE_MINIMIZED, SWP_NOACTIVATE, SWP_NOZORDER, SetCursor,
-                SetWindowLongPtrW, SetWindowPos, WM_ACTIVATEAPP, WM_CLOSE, WM_DESTROY,
+                NCCALCSIZE_PARAMS, SC_MOVE, SC_SIZE, SIZE_MINIMIZED, SWP_NOACTIVATE, SWP_NOZORDER,
+                SetCursor, SetWindowLongPtrW, SetWindowPos, WM_ACTIVATEAPP, WM_CLOSE, WM_DESTROY,
                 WM_DPICHANGED, WM_ERASEBKGND, WM_GETMINMAXINFO, WM_INPUTLANGCHANGE, WM_KEYDOWN,
                 WM_KEYUP, WM_KILLFOCUS, WM_MENUCHAR, WM_MOVE, WM_NCCALCSIZE, WM_NCCREATE,
                 WM_NCDESTROY, WM_PAINT, WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE,
-                WM_SYSCOLORCHANGE, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
+                WM_SYSCOLORCHANGE, WM_SYSCOMMAND, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
             },
         },
     },
@@ -54,6 +54,10 @@ use windows_sys::{
 
 /// The class of the backend's application windows and popups.
 pub(crate) const CLASS: PCWSTR = w!("LiveSplitOne.Window");
+
+/// Windows reserves the low four bits for details such as the dragged edge.
+/// See <https://learn.microsoft.com/en-us/windows/win32/menurc/wm-syscommand>.
+const SYSTEM_COMMAND_MASK: u32 = 0xfff0;
 
 /// The GUI's identifier for `hwnd`. Window handles are unique among live
 /// windows, as winit's Windows backend also relies on.
@@ -180,6 +184,15 @@ unsafe fn handle(
     }
 
     match message {
+        // Both a caption/border press and the keyboard Move/Size commands
+        // enter the system's nested message loop through DefWindowProc here.
+        WM_SYSCOMMAND if matches!(wparam as u32 & SYSTEM_COMMAND_MASK, SC_MOVE | SC_SIZE) => {
+            Some(event_loop.as_ref()?.run_size_move(|| {
+                // SAFETY: Default handling for this live HWND and the
+                // unchanged parameters of its current system command.
+                unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
+            }))
+        }
         WM_NCCALCSIZE if wparam != 0 && data.frame == Frame::Undecorated => {
             // SAFETY: With wparam set, lparam is the writable
             // NCCALCSIZE_PARAMS of this message.
