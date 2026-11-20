@@ -56,6 +56,26 @@ fn reduced_motion_settles_switches_and_cancels_frame_demand() {
     }
 }
 
+#[test]
+fn a_switch_without_inline_text_centers_its_track_and_hit_target() {
+    let fonts = FontContext::new(FontMgr::new());
+    let style = custom_style(Appearance::Dark);
+    let cell = Rect::from_xywh(12.0, 8.0, 240.0, 40.0);
+    let mut switch: Toggle<()> = Toggle::new_with_style("", ToggleHandle::new(false), style);
+    switch.layout(&fonts, cell).unwrap();
+    let layout = switch.layout.unwrap();
+    assert_eq!(layout.track_rect.center(), cell.center());
+    assert_eq!(layout.rect, layout.track_rect);
+
+    for (position, over_switch) in [
+        (Point::new(cell.left + 1.0, cell.center_y()), false),
+        (cell.center(), true),
+    ] {
+        switch.handle_event(Event::PointerPosition { position });
+        assert_eq!(switch.hovered, over_switch);
+    }
+}
+
 fn custom_style(appearance: Appearance) -> ToggleStyle {
     let mut style = appearance.toggle_style();
     // Distinct logical-pixel metrics expose accidental default substitution.

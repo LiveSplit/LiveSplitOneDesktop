@@ -186,16 +186,8 @@ impl Controls {
                     appearance,
                     &self.popups,
                 ),
-                Align::new(
-                    Toggle::<SettingsWindowAction>::new_with_style(
-                        "",
-                        toggle,
-                        appearance.toggle_style(),
-                    )
+                Toggle::new_with_style("", toggle, appearance.toggle_style())
                     .with_accessibility_label(resolve(label, lang)),
-                )
-                .horizontal(HorizontalAlign::Center)
-                .vertical(VerticalAlign::Center),
             );
         }
 

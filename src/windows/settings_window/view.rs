@@ -159,13 +159,8 @@ pub fn build_general_panel(
                 appearance,
                 popups,
             ),
-            Align::new(Toggle::<SettingsWindowAction>::new_with_style(
-                "",
-                always_on_top,
-                appearance.toggle_style(),
-            ))
-            .horizontal(HorizontalAlign::Center)
-            .vertical(VerticalAlign::Center),
+            Toggle::new_with_style("", always_on_top, appearance.toggle_style())
+                .with_accessibility_label(resolve(Label::AlwaysOnTop, lang)),
         )
         .push_row(
             general_label_cell(
@@ -174,13 +169,8 @@ pub fn build_general_panel(
                 appearance,
                 popups,
             ),
-            Align::new(Toggle::<SettingsWindowAction>::new_with_style(
-                "",
-                save_on_reset,
-                appearance.toggle_style(),
-            ))
-            .horizontal(HorizontalAlign::Center)
-            .vertical(VerticalAlign::Center),
+            Toggle::new_with_style("", save_on_reset, appearance.toggle_style())
+                .with_accessibility_label(resolve(Label::SaveOnReset, lang)),
         );
 
     let panel = panel.push_row(
@@ -190,16 +180,8 @@ pub fn build_general_panel(
             appearance,
             popups,
         ),
-        Align::new(
-            Toggle::<SettingsWindowAction>::new_with_style(
-                "",
-                speedrun_com,
-                appearance.toggle_style(),
-            )
+        Toggle::new_with_style("", speedrun_com, appearance.toggle_style())
             .with_accessibility_label(resolve(Label::SpeedrunComIntegration, lang)),
-        )
-        .horizontal(HorizontalAlign::Center)
-        .vertical(VerticalAlign::Center),
     );
 
     if capabilities::offers_hardware_acceleration_setting() {
@@ -225,16 +207,8 @@ pub fn build_general_panel(
                     )
                     .when_value(!startup_hardware_acceleration),
                 ),
-            Align::new(
-                Toggle::<SettingsWindowAction>::new_with_style(
-                    "",
-                    hardware_acceleration,
-                    appearance.toggle_style(),
-                )
+            Toggle::new_with_style("", hardware_acceleration, appearance.toggle_style())
                 .with_accessibility_label(resolve(Label::HardwareAcceleration, lang)),
-            )
-            .horizontal(HorizontalAlign::Center)
-            .vertical(VerticalAlign::Center),
         )
     } else {
         panel

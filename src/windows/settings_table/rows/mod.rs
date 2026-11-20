@@ -83,14 +83,9 @@ pub fn build_setting_row<Message: Clone + 'static>(
         Value::Bool(current) => {
             let handle = ToggleHandle::new(*current);
 
-            let value = centered_setting_value_cell(
-                Toggle::<Message>::new_with_style(
-                    "",
-                    handle.clone(),
-                    row.appearance.toggle_style(),
-                )
-                .with_message(apply_message),
-            );
+            let value = Toggle::new_with_style("", handle.clone(), row.appearance.toggle_style())
+                .with_accessibility_label(row.label)
+                .with_message(apply_message);
 
             (
                 row.widgets(value),
@@ -276,14 +271,6 @@ fn setting_label_cell<Message: 'static>(
 fn setting_value_cell<Message: 'static>(value: impl Widget<Message> + 'static) -> Align<Message> {
     Align::new(value)
         .horizontal(HorizontalAlign::Stretch)
-        .vertical(VerticalAlign::Center)
-}
-
-fn centered_setting_value_cell<Message: 'static>(
-    value: impl Widget<Message> + 'static,
-) -> Align<Message> {
-    Align::new(value)
-        .horizontal(HorizontalAlign::Center)
         .vertical(VerticalAlign::Center)
 }
 

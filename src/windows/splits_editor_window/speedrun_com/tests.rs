@@ -223,7 +223,7 @@ fn site_fields_are_named_select_only_controls_without_internal_textbox_labels() 
 }
 
 #[test]
-fn emulator_label_is_centered_on_its_toggle_in_every_language() {
+fn emulator_switch_is_centered_in_the_value_column_and_on_its_label() {
     let fonts = FontContext::new(FontMgr::new());
     let info = info();
     let editor = editor();
@@ -260,6 +260,19 @@ fn emulator_label_is_centered_on_its_toggle_in_every_language() {
             .bounds()
             .unwrap();
 
+        let column = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == Role::ComboBox)
+            .unwrap()
+            .1
+            .bounds()
+            .unwrap();
+        assert_eq!(
+            toggle.width(),
+            f64::from(Appearance::Dark.toggle_style().track_width)
+        );
+        assert_eq!(toggle.x0 + toggle.x1, column.x0 + column.x1);
         assert!(((label.y0 + label.y1) - (toggle.y0 + toggle.y1)).abs() < 1.0);
     }
 }

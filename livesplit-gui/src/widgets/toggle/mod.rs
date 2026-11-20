@@ -2,7 +2,9 @@
 //!
 //! Callers supply content and style data. Palette policy and the shared style
 //! vocabulary live elsewhere; callers keep mutable control state on the UI thread.
-//! Construction captures caller-supplied styles and does not own preference policy.
+//! A switch with a visible label leads into that label. A switch on its own
+//! centers its track in the space supplied by the parent. Hit testing, focus,
+//! accessibility and the native projection all follow the same layout.
 //!
 //! Where the platform offers a native switch (AppKit), the toggle publishes its
 //! painted track after each frame and the window's switch host draws the real
@@ -21,6 +23,7 @@ use crate::{
     switch::{Candidate, Frame as SwitchFrame, Geometry as SwitchGeometry, Slot},
     widgets::{
         Event, FlexProperties, Measure, Update, Widget,
+        containers::geometry::clipped_rect,
         text::{build_paragraph, measure_text},
     },
 };
@@ -507,6 +510,14 @@ where
     }
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> crate::GuiResult<Measure> {
+        if self.label.is_empty() {
+            // A separate table label has its own widget and measurement.
+            return Ok(Measure {
+                width: self.style.track_width.min(available_width.max(0.0)),
+                height: self.style.track_height,
+            });
+        }
+
         let label = measure_text(
             fonts,
             &self.label,
@@ -517,43 +528,47 @@ where
             false,
         );
 
-        let label_gap = if self.label.is_empty() {
-            0.0
-        } else {
-            self.style.label_gap
-        };
-
         Ok(Measure {
-            width: (self.style.track_width + label_gap + label.width).min(available_width.max(0.0)),
+            width: (self.style.track_width + self.style.label_gap + label.width)
+                .min(available_width.max(0.0)),
             height: self.style.track_height.max(label.height),
         })
     }
 
     fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> crate::GuiResult<()> {
+        let standalone = self.label.is_empty();
+        let track_x = if standalone {
+            rect.left + ((rect.width() - self.style.track_width) * 0.5).max(0.0)
+        } else {
+            rect.left
+        };
         let track_y = rect.top + ((rect.height() - self.style.track_height) * 0.5).max(0.0);
-
         let track_rect = Rect::from_xywh(
-            rect.left,
+            track_x,
             track_y,
             self.style.track_width,
             self.style.track_height,
         );
 
-        let label_gap = if self.label.is_empty() {
-            0.0
+        // Only inline text enlarges the click target. In a wide table cell the
+        // space beside a bare switch is padding, including for assistive input.
+        let (target, label_rect) = if standalone {
+            (clipped_rect(track_rect, rect), Rect::new_empty())
         } else {
-            self.style.label_gap
+            let label_left = track_rect.right + self.style.label_gap;
+            (
+                rect,
+                Rect::new(
+                    label_left,
+                    rect.top,
+                    rect.right.max(label_left),
+                    rect.bottom,
+                ),
+            )
         };
 
-        let label_rect = Rect::from_xywh(
-            track_rect.right + label_gap,
-            rect.top,
-            (rect.right - track_rect.right - label_gap).max(0.0),
-            rect.height(),
-        );
-
         self.layout = Some(ToggleLayout {
-            rect,
+            rect: target,
             track_rect,
             label_rect,
         });
