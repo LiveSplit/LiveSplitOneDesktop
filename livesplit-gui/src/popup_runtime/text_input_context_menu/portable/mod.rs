@@ -55,10 +55,7 @@ impl TextInputContextMenuPopupRequest {
     ) -> Self {
         // A keyboard invocation belongs to the focused field. A secondary
         // click belongs to its pointer position and starts without a selection.
-        let initial_selection = match target {
-            MenuAnchor::At(_) => PopupMenuInitialSelection::None,
-            MenuAnchor::Below(_) => PopupMenuInitialSelection::FirstSelectable,
-        };
+        let initial_selection = target.context_menu_selection();
         let anchor = PopupAnchor::from(target);
         Self {
             state,

@@ -14,7 +14,7 @@ use crate::{
     graphics::{Canvas, Point, Rect},
     input::{ElementState, MouseButton},
     platform::input::{self, popup},
-    widgets::{self, ButtonStyle, Event, MenuAnchor, PopupMenuHandle, containers::geometry},
+    widgets::{ButtonStyle, Event, MenuAnchor, PopupMenuHandle, containers::geometry},
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
 use std::time::Instant;
@@ -40,7 +40,6 @@ pub struct MenuTarget {
 pub struct MenuInvocation<'a> {
     window: &'a Window,
     anchor: MenuAnchor,
-    keyboard: bool,
 }
 
 impl MenuInvocation<'_> {
@@ -52,18 +51,7 @@ impl MenuInvocation<'_> {
         width: f64,
         producer: &PopupCommandProducer,
     ) -> bool {
-        if self.keyboard {
-            menu.open_from_keyboard(self.window, source, self.anchor, width, producer)
-        } else {
-            widgets::open_popup_menu(
-                self.window,
-                source,
-                menu.clone(),
-                self.anchor,
-                width,
-                producer,
-            )
-        }
+        menu.open_context_menu(self.window, source, self.anchor, width, producer)
     }
 }
 
@@ -144,17 +132,9 @@ impl MenuTarget {
                 window,
                 ..
             } if matches!(button, MouseButton::Left | MouseButton::Right) => {
-                let (redraw, opening_position) = self.pointer_input(*state, *button, *position);
+                let (redraw, anchor) = self.pointer_input(*state, *button, *position);
                 changed = redraw;
-                activation = opening_position.map(|position| MenuInvocation {
-                    window,
-                    anchor: if *button == MouseButton::Left {
-                        MenuAnchor::Below(self.rect)
-                    } else {
-                        MenuAnchor::At(position)
-                    },
-                    keyboard: false,
-                });
+                activation = anchor.map(|anchor| MenuInvocation { window, anchor });
             }
             Event::ContextMenu { window } if self.focused => {
                 // A direct request supersedes an Enter/accessibility request
@@ -164,7 +144,6 @@ impl MenuTarget {
                 activation = Some(MenuInvocation {
                     window,
                     anchor: MenuAnchor::Below(self.rect),
-                    keyboard: true,
                 });
                 changed = true;
             }
@@ -180,7 +159,6 @@ impl MenuTarget {
                 activation = Some(MenuInvocation {
                     window,
                     anchor: MenuAnchor::Below(self.rect),
-                    keyboard: true,
                 });
             }
             _ => {}
@@ -197,7 +175,7 @@ impl MenuTarget {
         state: ElementState,
         button: MouseButton,
         position: Option<Point>,
-    ) -> (bool, Option<Point>) {
+    ) -> (bool, Option<MenuAnchor>) {
         let hit = position.is_some_and(|point| geometry::rect_contains(self.rect, point, 0.0));
         let mut changed = false;
 
@@ -219,7 +197,9 @@ impl MenuTarget {
             self.pending_open = None;
         }
 
-        (changed, position.filter(|_| opens))
+        // Primary activation on an icon is a shortcut to its context menu.
+        // Both mouse buttons therefore use the position of the opening event.
+        (changed, position.filter(|_| opens).map(MenuAnchor::At))
     }
 
     pub fn append_accessibility(

@@ -600,8 +600,7 @@ impl PopupMenuHandle {
         )
     }
 
-    /// Both pointer and keyboard activation of a menu button open against the
-    /// same bounds. Input modality only affects the initial highlighted row.
+    /// A field's suggestions open against its bounds for both input methods.
     pub(crate) fn open_below(
         &self,
         window: &Window,
@@ -622,6 +621,26 @@ impl PopupMenuHandle {
             MenuAnchor::Below(bounds),
             logical_width,
             selection,
+            popups,
+        )
+    }
+
+    /// A control's context menu opens at the click or at the keyboard focus.
+    /// Only the latter starts with a highlighted item.
+    pub(crate) fn open_context_menu(
+        &self,
+        window: &Window,
+        source_id: PopupSourceId,
+        anchor: MenuAnchor,
+        logical_width: f64,
+        popups: &PopupCommandProducer,
+    ) -> bool {
+        self.open(
+            window,
+            source_id,
+            anchor,
+            logical_width,
+            anchor.context_menu_selection(),
             popups,
         )
     }
@@ -663,6 +682,17 @@ impl PopupMenuHandle {
 pub enum MenuAnchor {
     At(Point),
     Below(Rect),
+}
+
+impl MenuAnchor {
+    /// For a control's context menu these variants distinguish a pointer
+    /// invocation from one that belongs to the focused control.
+    pub(crate) fn context_menu_selection(self) -> PopupMenuInitialSelection {
+        match self {
+            Self::At(_) => PopupMenuInitialSelection::None,
+            Self::Below(_) => PopupMenuInitialSelection::FirstSelectable,
+        }
+    }
 }
 
 impl From<MenuAnchor> for PopupAnchor {

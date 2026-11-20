@@ -12,8 +12,8 @@ use crate::{
     input::CursorIcon,
     widgets::{
         Button, ButtonData, ButtonEnabledHandle, ButtonStyle, ButtonVisualState, Event,
-        IconDefinition, IconParseError, IconStyle, Measure, PopupMenuHandle, TooltipStyle, Update,
-        Widget, tooltip::state::State as TooltipState,
+        IconDefinition, IconParseError, IconStyle, Measure, MenuAnchor, PopupMenuHandle,
+        TooltipStyle, Update, Widget, tooltip::state::State as TooltipState,
     },
 };
 use accesskit::{ActionRequest, NodeId};
@@ -131,8 +131,8 @@ impl<T: ButtonData + Clone> ActionButton<T> {
         Ok(self)
     }
 
-    /// Bind the menu to this button’s bounds for all activation methods.
-    /// Keyboard and accessibility activation also highlight the first entry.
+    /// Open at the click position. Keyboard and accessibility activation open
+    /// against the full button rectangle so a flipped menu clears the button.
     pub fn with_menu(mut self, handle: PopupMenuHandle, source: PopupSourceId, width: f64) -> Self {
         self.button = self.button.opens_menu();
         self.popup = Some(PopupBinding {
@@ -234,7 +234,7 @@ impl<T: ButtonData + Clone> ActionButton<T> {
         }
     }
 
-    fn open_popup(&mut self, window: &Window, keyboard: bool) -> bool {
+    fn open_popup(&mut self, window: &Window, menu_anchor: MenuAnchor) -> bool {
         let Some(menu) = &mut self.popup else {
             return false;
         };
@@ -264,14 +264,9 @@ impl<T: ButtonData + Clone> ActionButton<T> {
                 handle,
                 source,
                 width,
-            } => handle.open_below(
-                window,
-                source.clone(),
-                self.tooltip.rect,
-                *width,
-                keyboard,
-                &self.popups,
-            ),
+            } => {
+                handle.open_context_menu(window, source.clone(), menu_anchor, *width, &self.popups)
+            }
         }
     }
 }
@@ -314,7 +309,7 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
         if let Event::Frame { window, .. } = event
             && (pending || self.take_panel_return())
         {
-            update.needs_redraw |= self.open_popup(window, true);
+            update.needs_redraw |= self.open_popup(window, MenuAnchor::Below(self.tooltip.rect));
 
             return update;
         }
@@ -333,14 +328,15 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
 
             match event {
                 Event::MouseInput {
-                    position: Some(_),
+                    position: Some(position),
                     window,
                     ..
                 } => {
-                    update.needs_redraw |= self.open_popup(window, false);
+                    update.needs_redraw |= self.open_popup(window, MenuAnchor::At(position));
                 }
                 Event::ContextMenu { window } => {
-                    update.needs_redraw |= self.open_popup(window, true);
+                    update.needs_redraw |=
+                        self.open_popup(window, MenuAnchor::Below(self.tooltip.rect));
                 }
                 _ => self.defer_keyboard_open(),
             }

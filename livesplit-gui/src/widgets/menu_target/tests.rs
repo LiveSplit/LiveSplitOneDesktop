@@ -45,25 +45,30 @@ fn releasing_a_sibling_drag_over_a_menu_target_does_not_move_focus() {
 }
 
 #[test]
-fn secondary_click_opens_once_without_changing_focus_on_release() {
-    let mut target = MenuTarget::new("fixture.icon", Appearance::Dark.button_style());
+fn primary_and_secondary_icon_menus_open_once_at_the_event_position() {
+    let mut target =
+        MenuTarget::new("fixture.icon", Appearance::Dark.button_style()).open_on_primary_click();
     let rect = Rect::from_xywh(4.0, 6.0, 160.0, 160.0);
     target.set_bounds(rect);
-    let mut openings = 0;
+    for button in [MouseButton::Left, MouseButton::Right] {
+        let mut openings = 0;
+        for (state, point) in [
+            (ElementState::Pressed, Point::new(13.0, 21.0)),
+            (ElementState::Released, Point::new(27.0, 38.0)),
+        ] {
+            let (_, anchor) = target.pointer_input(state, button, Some(point));
+            let opens = if button == MouseButton::Left {
+                state == ElementState::Pressed
+            } else {
+                input::context_menu_mouse_requested(state, button)
+            };
 
-    for state in [ElementState::Pressed, ElementState::Released] {
-        let (_, position) = target.pointer_input(state, MouseButton::Right, Some(rect.center()));
-
-        assert_eq!(
-            position.is_some(),
-            input::context_menu_mouse_requested(state, MouseButton::Right)
-        );
-
-        openings += usize::from(position.is_some());
-        assert!(target.has_focus());
+            assert_eq!(anchor, opens.then_some(MenuAnchor::At(point)));
+            openings += usize::from(anchor.is_some());
+            assert!(target.has_focus());
+        }
+        assert_eq!(openings, 1);
     }
-
-    assert_eq!(openings, 1);
 }
 
 #[test]

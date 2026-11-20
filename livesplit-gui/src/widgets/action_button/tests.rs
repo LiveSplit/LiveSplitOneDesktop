@@ -226,3 +226,77 @@ fn accessibility_menu_activation_keeps_focus_and_names_the_control() {
         assert_eq!(button.frame_request(), FrameRequest::default());
     }
 }
+
+#[cfg(win32_backend)]
+#[test]
+#[ignore = "uses a hidden native owner to dispatch pointer and keyboard events"]
+fn action_menu_uses_the_click_or_the_focused_button_bounds() {
+    use crate::{
+        ClickSettings,
+        input::MouseButton,
+        platform::windowing::PopupAnchor,
+        popup_runtime::PopupCommand,
+        run_with_hidden_window,
+        theme::{AppearanceHandle, LiveAppearance},
+    };
+
+    #[track_caller]
+    fn queued_anchor(
+        queue: &PopupCommandQueue,
+        fonts: &FontContext,
+        appearance: &AppearanceHandle,
+    ) -> PopupAnchor {
+        let Ok([PopupCommand::Open { popup }]) = <[_; 1]>::try_from(queue.drain()) else {
+            panic!("each activation must publish exactly one popup");
+        };
+        popup
+            .into_popup(fonts, appearance)
+            .spec(Default::default())
+            .anchor
+    }
+
+    run_with_hidden_window(|window| {
+        let queue = PopupCommandQueue::new();
+        let appearance = Appearance::Dark;
+        let reader = LiveAppearance::new(appearance).reader();
+        let fonts = FontContext::new(FontMgr::empty());
+        let mut button = ActionButton::new(
+            Button::with_style(Action, appearance.button_style()),
+            |_| "",
+            appearance.tooltip_style(),
+            &queue.producer(),
+        )
+        .with_menu(
+            PopupMenuHandle::new([PopupMenuEntry::action(1, "fixture.first")]),
+            PopupSourceId::new(),
+            200.0,
+        );
+        let bounds = Rect::from_xywh(10.0, 20.0, 160.0, 40.0);
+        button.layout(&fonts, bounds).unwrap();
+
+        // Distinct points catch both a cached pointer and a collapsed button
+        // edge. Inspect the real queued request before any native popup opens.
+        for point in [Point::new(18.0, 27.0), Point::new(153.0, 49.0)] {
+            for state in [ElementState::Pressed, ElementState::Released] {
+                button.handle_event(Event::MouseInput {
+                    state,
+                    button: MouseButton::Left,
+                    position: Some(point),
+                    window,
+                    click_settings: ClickSettings::SINGLE,
+                });
+            }
+            assert_eq!(
+                queued_anchor(&queue, &fonts, &reader),
+                PopupAnchor::Point(point)
+            );
+        }
+
+        button.handle_event(Event::ContextMenu { window });
+        assert_eq!(
+            queued_anchor(&queue, &fonts, &reader),
+            PopupAnchor::BelowStart(bounds)
+        );
+    })
+    .unwrap();
+}
