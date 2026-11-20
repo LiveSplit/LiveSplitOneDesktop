@@ -273,20 +273,16 @@ where
             self.suggestion_actions = actions;
             let request =
                 SuggestionRequest::capture(window, items, keyboard.then_some(0), self.rect);
-            let opened = match self.popups.request_suggestions_open(
-                self.suggestion_menu_source_id.clone(),
-                window.id(),
-                request,
-            ) {
-                Ok(()) => true,
-                Err(error) => {
-                    diagnostics::report(format_args!("Failed to request suggestion list: {error}"));
-                    false
-                }
-            };
-
-            self.suggestion_popup_visible = opened;
-            return opened;
+            return self.suggestion_popup.open(self.rect, |source, commands| {
+                commands
+                    .request_suggestions_open(source, window.id(), request)
+                    .inspect_err(|error| {
+                        diagnostics::report(format_args!(
+                            "Failed to request suggestion list: {error}"
+                        ))
+                    })
+                    .is_ok()
+            });
         }
 
         // Text and its action each own one string for the actual open request.
@@ -308,37 +304,21 @@ where
             .set_entries(entries.collect::<Vec<_>>());
         self.suggestion_actions = actions;
 
-        let opened = self.suggestion_menu.open_below(
-            window,
-            self.suggestion_menu_source_id.clone(),
-            self.rect,
-            f64::from(self.rect.width()),
-            keyboard,
-            &self.popups,
-        );
-
-        self.suggestion_popup_visible = opened;
-        opened
+        self.suggestion_popup.open(self.rect, |source, commands| {
+            self.suggestion_menu.open_below(
+                window,
+                source,
+                self.rect,
+                f64::from(self.rect.width()),
+                keyboard,
+                commands,
+            )
+        })
     }
 
     pub(crate) fn close_suggestion_menu(&mut self) -> bool {
         self.pending_suggestions = None;
-        let changed = self.suggestion_popup_visible;
-
-        if changed {
-            if let Err(error) = self
-                .popups
-                .request_popup_close(&self.suggestion_menu_source_id)
-            {
-                diagnostics::report(format_args!(
-                    "Failed to request suggestion menu close: {error}"
-                ));
-            }
-
-            self.suggestion_popup_visible = false;
-        }
-
-        changed
+        self.suggestion_popup.close()
     }
 }
 

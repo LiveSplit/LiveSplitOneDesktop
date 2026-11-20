@@ -15,7 +15,7 @@ use crate::{
     graphics::{Canvas, Paint, Point, RRect, Rect},
     input::{CursorIcon, ElementState, MouseButton},
     platform::input::popup,
-    popup_runtime::{ColorPickerPopup, PopupSourceId},
+    popup_runtime::{AnchoredPopup, ColorPickerPopup, PopupSourceId},
     widgets::{ButtonVisualState, Event, Measure, Update, Widget},
 };
 pub use crate::{
@@ -126,7 +126,7 @@ pub(crate) struct ColorPickerPopupRequest {
 pub struct ColorPicker {
     handle: ColorPickerHandle,
     style: ColorPickerStyle,
-    popup_source_id: PopupSourceId,
+    popup: AnchoredPopup,
     layout: Option<ColorPickerLayout>,
     cursor_position: Point,
     hovered: bool,
@@ -136,7 +136,6 @@ pub struct ColorPicker {
     pending_open: Option<Instant>,
     accessible_label: String,
     labels: Rc<ColorPickerLabels>,
-    popups: PopupCommandProducer,
     clipboard: Option<TextClipboard>,
 }
 
@@ -159,7 +158,7 @@ impl ColorPicker {
         Self {
             handle,
             style,
-            popup_source_id: PopupSourceId::new(),
+            popup: AnchoredPopup::new(PopupSourceId::new(), popups),
             layout: None,
             cursor_position: Point::new(0.0, 0.0),
             hovered: false,
@@ -167,7 +166,6 @@ impl ColorPicker {
             focused: false,
             focus_visible: false,
             pending_open: None,
-            popups: popups.clone(),
             clipboard: None,
             accessible_label: accessible_label.into(),
             labels,
@@ -201,18 +199,20 @@ impl ColorPicker {
             labels: self.labels.clone(),
             logical_width: f64::from(self.style.popup_width),
         };
-        self.popups
-            .open_custom(
-                self.popup_source_id.clone(),
-                window,
-                layout.rect,
-                self.style.popup_border_radius,
-                ColorPickerPopup::new(request, self.popups.clone()),
-            )
-            .inspect_err(|error| {
-                diagnostics::report(format_args!("Failed to request color picker: {error}"))
-            })
-            .is_ok()
+        self.popup.open(layout.rect, |source, commands| {
+            commands
+                .open_custom(
+                    source,
+                    window,
+                    layout.rect,
+                    self.style.popup_border_radius,
+                    ColorPickerPopup::new(request, commands.clone()),
+                )
+                .inspect_err(|error| {
+                    diagnostics::report(format_args!("Failed to request color picker: {error}"))
+                })
+                .is_ok()
+        })
     }
 }
 
@@ -220,7 +220,7 @@ impl<Message> Widget<Message> for ColorPicker {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match event {
             Event::PopupResult(result) => {
-                let changed = match result.for_source(&self.popup_source_id) {
+                let changed = match result.for_source(&self.popup.source) {
                     Some(PopupValue::Color(color)) => self.handle.set(color),
                     _ => false,
                 };
@@ -418,6 +418,7 @@ impl<Message> Widget<Message> for ColorPicker {
     }
 
     fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> crate::GuiResult<()> {
+        self.popup.layout(rect);
         self.layout = Some(ColorPickerLayout { rect });
         Ok(())
     }

@@ -173,14 +173,14 @@ fn suggestion_menu_activation_keeps_the_menu_and_its_insertion_target() {
     let target = Widget::<()>::editing(&input).unwrap().target;
     // Publication has already succeeded. Native activation arrives later and
     // must not publish a close for the menu that is taking the owner's focus.
-    input.suggestion_popup_visible = true;
+    input.suggestion_popup.open(input.rect, |_, _| true);
     let action = input.suggestion_actions.insert("chosen".into());
     Widget::<()>::handle_event(&mut input, Event::WindowFocused(false));
     assert!(target.is_live());
     let commands = queue.drain();
     let closes_menu = commands.iter().any(|command| {
         matches!(command,
-        PopupCommand::Close { source_id } if source_id.matches(&input.suggestion_menu_source_id))
+        PopupCommand::Close { source_id } if source_id.matches(&input.suggestion_popup.source))
     });
 
     assert!(
@@ -188,17 +188,17 @@ fn suggestion_menu_activation_keeps_the_menu_and_its_insertion_target() {
         "native activation queued a close for the open suggestion menu"
     );
 
-    assert!(input.suggestion_popup_visible);
+    assert!(input.suggestion_popup.requested());
 
     let result = PopupResult::new(
-        input.suggestion_menu_source_id.clone(),
+        input.suggestion_popup.source.clone(),
         PopupValue::Menu(action),
     );
 
     Widget::<()>::handle_event(&mut input, Event::PopupResult(&result));
     assert_eq!(model.text(), "chosen");
     assert!(target.is_live());
-    assert!(!input.suggestion_popup_visible);
+    assert!(!input.suggestion_popup.requested());
 }
 
 #[test]
@@ -209,9 +209,9 @@ fn explicit_suggestion_field_blur_closes_the_menu_and_ends_editing() {
         TextInput::with_controller(model, &queue.producer(), controller_without_clipboard());
     assert!(Widget::<()>::focus_first(&mut input));
     let target = Widget::<()>::editing(&input).unwrap().target;
-    input.suggestion_popup_visible = true;
+    input.suggestion_popup.open(input.rect, |_, _| true);
     Widget::<()>::handle_event(&mut input, Event::Focused(false));
-    assert!(!input.suggestion_popup_visible);
+    assert!(!input.suggestion_popup.requested());
 
     assert!(
         !target.is_live(),

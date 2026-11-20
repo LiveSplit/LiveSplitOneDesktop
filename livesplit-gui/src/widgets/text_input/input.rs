@@ -37,7 +37,7 @@ impl<T: TextInputChrome> TextInput<T> {
                 let changed = if let Some(changed) = self.apply_editing_result(result) {
                     changed
                 } else if let Some(PopupValue::Menu(action)) =
-                    result.for_source(&self.suggestion_menu_source_id)
+                    result.for_source(&self.suggestion_popup.source)
                 {
                     self.apply_suggestion_action(action)
                 } else {

@@ -12,7 +12,7 @@
 use crate::{
     PopupCommandProducer, TextClipboard,
     graphics::{Point, Rect},
-    popup_runtime::PopupSourceId,
+    popup_runtime::{AnchoredPopup, PopupSourceId},
     text_input::{
         KillBuffer, TextInputController, TextInputField, TextInputLayout, body::NativeBody,
     },
@@ -112,10 +112,9 @@ pub struct TextInput<T> {
         allow(dead_code, reason = "the native engine keeps no widget state")
     )]
     editing: editing::State,
-    suggestion_menu_source_id: PopupSourceId,
+    suggestion_popup: AnchoredPopup,
     suggestion_menu: PopupMenuHandle,
     suggestion_actions: PopupMenuActionMap<String>,
-    suggestion_popup_visible: bool,
     pending_suggestions: Option<Instant>,
     dismissed_inline_suggestion: Option<DismissedInlineSuggestion>,
     preserve_selection_on_next_blur: bool,
@@ -245,10 +244,9 @@ where
             rect: Rect::new_empty(),
             cursor_position: Point::new(0.0, 0.0),
             editing: editing::State::new(),
-            suggestion_menu_source_id: PopupSourceId::new(),
+            suggestion_popup: AnchoredPopup::new(PopupSourceId::new(), popups),
             suggestion_menu: PopupMenuHandle::new(Vec::new()),
             suggestion_actions: PopupMenuActionMap::new(),
-            suggestion_popup_visible: false,
             pending_suggestions: None,
             dismissed_inline_suggestion: None,
             preserve_selection_on_next_blur: false,

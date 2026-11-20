@@ -347,6 +347,7 @@ where
     }
 
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
+        self.suggestion_popup.layout(rect);
         let bounds_changed = self.rect != rect;
         self.rect = rect;
 
@@ -574,7 +575,7 @@ where
         // being delivered, so the native view interprets the press itself.
         context.native = self
             .native
-            .candidate(&field.input, self.suggestion_popup_visible);
+            .candidate(&field.input, self.suggestion_popup.requested());
         Some(context)
     }
 

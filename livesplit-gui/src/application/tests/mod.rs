@@ -11,6 +11,7 @@
 //! deliver the contract's window events. Native state the contract does not
 //! expose (visibility, styles, pixels) is read through the window's HWND.
 
+mod dropdown_scroll;
 mod popup_acrylic;
 pub(crate) mod popup_focus_flow;
 mod size_move;
@@ -283,6 +284,12 @@ fn dropdown_keeps_its_owner_active_and_closes_on_external_focus() {
 }
 
 #[test]
+#[ignore = "requires a Windows desktop; run this test separately"]
+fn scrolling_the_owner_dismisses_the_dropdown_while_list_scrolling_keeps_it_open() {
+    assert_popup_shows_immediately_and_renders_on_redraw(false, PopupFixture::ScrollingDropdown);
+}
+
+#[test]
 #[ignore = "requires a Windows 11 SDR desktop with transparency effects on; run separately"]
 fn software_menu_acrylic_matches_explorer_in_both_themes() {
     assert_popup_shows_immediately_and_renders_on_redraw(false, PopupFixture::MenuTints);
@@ -298,6 +305,7 @@ fn gpu_menu_acrylic_matches_explorer_in_both_themes() {
 enum PopupFixture {
     Menu,
     Dropdown,
+    ScrollingDropdown,
     MenuTints,
 }
 
@@ -343,6 +351,12 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
 
         fn surfaces_ready(&mut self, event_loop: &RunnerEventLoop) {
             self.runner.surfaces_ready(event_loop);
+            if self.fixture == PopupFixture::ScrollingDropdown {
+                // Its opening click needs the real panel layout from the
+                // first admitted owner frame.
+                return;
+            }
+
             let owner = &self
                 .runner
                 .windows
@@ -424,7 +438,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
             let origin = owner.surface_screen_position();
             let anchor = match self.fixture {
                 PopupFixture::Menu => Point::new(5.0, 5.0),
-                PopupFixture::Dropdown => Point::new(5.0, 35.0),
+                PopupFixture::Dropdown | PopupFixture::ScrollingDropdown => Point::new(5.0, 35.0),
                 PopupFixture::MenuTints => Point::new(96.0, 96.0),
             };
             let offset =
@@ -505,7 +519,12 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
             id: WindowId,
             event: GuiWindowEvent,
         ) {
+            let awaiting_first_frame = self.fixture == PopupFixture::ScrollingDropdown
+                && self.runner.app.frames.load(Ordering::Relaxed) == 0;
             self.runner.window_event(event_loop, id, event);
+            if awaiting_first_frame && self.runner.app.frames.load(Ordering::Relaxed) != 0 {
+                dropdown_scroll::open(&mut self.runner, event_loop);
+            }
         }
 
         fn wake(&mut self, event_loop: &RunnerEventLoop) {
@@ -520,7 +539,15 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
             self.runner.about_to_wait(event_loop);
 
             if self.rendered.get() {
-                if self.runner.app.dropdown.is_none() {
+                if self.fixture == PopupFixture::ScrollingDropdown {
+                    if self.runner.popups.is_empty() {
+                        // The dropdown is the first row of a padding-free
+                        // panel. The wheel must have advanced that panel.
+                        assert!(dropdown_scroll::control_bounds(&self.runner).y0 < 0.0);
+                        self.dismissed.set(true);
+                        event_loop.exit();
+                    }
+                } else if self.runner.app.dropdown.is_none() {
                     event_loop.exit();
                 } else if self.external.is_none() {
                     // Focus a separate top-level window after the dropdown has
@@ -552,6 +579,12 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                 popup.window_state.frame_clock.last_presented_at().is_some()
                     && native_visible(popup.window_state.window.native())
             }));
+
+            if self.rendered.get() && self.fixture == PopupFixture::ScrollingDropdown {
+                dropdown_scroll::scroll_list_then_owner(&mut self.runner, event_loop);
+                self.deadline = Instant::now() + DISMISSAL_TIMEOUT;
+                return;
+            }
 
             if self.rendered.get() {
                 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -613,6 +646,8 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
         let runner = Runner::new(
             context,
             MenuApp {
+                scroll_panel: (fixture == PopupFixture::ScrollingDropdown)
+                    .then(|| dropdown_scroll::panel(&popup_commands.producer())),
                 dropdown: (fixture == PopupFixture::Dropdown).then(|| {
                     widgets::Dropdown::new_with_style(
                         DropdownHandle::new(["One", "Two"], Some(0)),
@@ -652,6 +687,10 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
     assert!(
         fixture != PopupFixture::Dropdown || dismissed.get(),
         "dropdown stayed open after external focus"
+    );
+    assert!(
+        fixture != PopupFixture::ScrollingDropdown || dismissed.get(),
+        "dropdown stayed open after scrolling its owner"
     );
 }
 
@@ -907,6 +946,7 @@ fn assert_activation_preserves_popup_pixels(popup: &mut WindowState) {
 #[derive(Default)]
 struct MenuApp {
     dropdown: Option<widgets::Dropdown>,
+    scroll_panel: Option<widgets::ScrollViewport<()>>,
     animate: Arc<AtomicBool>,
     /// Exercise the main timer's borderless, alpha-capable surface in drag tests.
     timer_surface: bool,
@@ -969,13 +1009,16 @@ impl crate::WindowPresentation for MenuApp {
     fn render(
         &mut self,
         canvas: &crate::graphics::Canvas,
-        _fonts: &FontContext,
-        _width: f32,
-        _height: f32,
-        _state: widgets::RenderState,
+        fonts: &FontContext,
+        width: f32,
+        height: f32,
+        state: widgets::RenderState,
     ) -> GuiResult<Option<LogicalSize<f64>>> {
         self.frames.fetch_add(1, Ordering::Relaxed);
         canvas.clear(Color::WHITE);
+        if let Some(panel) = &mut self.scroll_panel {
+            widgets::Widget::render(panel, canvas, fonts, width, height, state)?;
+        }
         Ok(None)
     }
 
@@ -992,6 +1035,9 @@ impl crate::WindowContent for MenuApp {
     type Command = ();
 
     fn handle_event(&mut self, event: widgets::Event<'_>) -> Update<()> {
+        if let Some(panel) = &mut self.scroll_panel {
+            return widgets::Widget::handle_event(panel, event);
+        }
         if let widgets::Event::Frame { window, .. } = &event
             && let Some(first) = self.first_frame.take()
         {

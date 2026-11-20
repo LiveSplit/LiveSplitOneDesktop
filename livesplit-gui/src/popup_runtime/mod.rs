@@ -33,6 +33,7 @@ pub(crate) use geometry::RectAnchor;
 pub(crate) use menu::menu_height_limit;
 pub use panel::PopupPanel;
 pub use panel_styles::PopupStyles;
+pub(crate) use source::AnchoredPopup;
 pub use source::PopupSourceId;
 pub use update::{PopupClose, PopupUpdate};
 pub(crate) use window::PopupWindow;

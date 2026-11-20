@@ -16,7 +16,7 @@ use crate::{
     input::{CursorIcon, ElementState, MouseButton},
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     platform::input::popup,
-    popup_runtime::{PopupSourceId, RectAnchor},
+    popup_runtime::{AnchoredPopup, PopupSourceId, RectAnchor},
     style_model::SurfaceStyle,
     widgets::{ButtonVisualState, Event, Measure, Update, Widget},
 };
@@ -287,7 +287,7 @@ pub struct Dropdown {
     clipped_label: Option<Rc<str>>,
     accessibility_label: Option<String>,
     enabled: Option<Box<dyn Fn() -> bool>>,
-    popup_source_id: PopupSourceId,
+    popup: AnchoredPopup,
     layout: Option<DropdownLayout>,
     cursor_position: Point,
     hovered: bool,
@@ -296,8 +296,6 @@ pub struct Dropdown {
     focus_visible: bool,
     window_active: bool,
     pending_open: Option<Instant>,
-    // Only the originating consumer owns pending requests; this handle is weak.
-    popups: PopupCommandProducer,
 }
 
 impl Dropdown {
@@ -322,7 +320,7 @@ impl Dropdown {
             clipped_label: None,
             accessibility_label: None,
             enabled: None,
-            popup_source_id: PopupSourceId::new(),
+            popup: AnchoredPopup::new(PopupSourceId::new(), popups),
             layout: None,
             cursor_position: Point::new(0.0, 0.0),
             hovered: false,
@@ -331,7 +329,6 @@ impl Dropdown {
             focus_visible: false,
             window_active: true,
             pending_open: None,
-            popups: popups.clone(),
         }
     }
 
@@ -363,9 +360,12 @@ impl Dropdown {
         self
     }
 
-    fn popup_request(&self, window: &Window) -> Option<DropdownPopupRequest> {
-        let layout = self.layout?;
-        Some(DropdownPopupRequest {
+    fn open_popup(&mut self, window: &Window) -> bool {
+        let Some(layout) = self.layout else {
+            return false;
+        };
+
+        let request = DropdownPopupRequest {
             style: self.style.clone(),
             items: self.handle.items(),
             hints: self.handle.item_hints(),
@@ -376,24 +376,16 @@ impl Dropdown {
                 window.surface_screen_position(),
                 window.scale_factor(),
             ),
-        })
-    }
-
-    fn open_popup(&self, window: &Window) -> bool {
-        let Some(request) = self.popup_request(window) else {
-            return false;
         };
 
-        match self
-            .popups
-            .request_dropdown_open(self.popup_source_id.clone(), window.id(), request)
-        {
-            Ok(()) => true,
-            Err(error) => {
-                diagnostics::report(format_args!("Failed to request dropdown: {error}"));
-                false
-            }
-        }
+        self.popup.open(layout.rect, |source, commands| {
+            commands
+                .request_dropdown_open(source, window.id(), request)
+                .inspect_err(|error| {
+                    diagnostics::report(format_args!("Failed to request dropdown: {error}"))
+                })
+                .is_ok()
+        })
     }
 
     fn move_selection(&self, direction: RowDirection) -> bool {
@@ -436,7 +428,7 @@ impl<Message> Widget<Message> for Dropdown {
         }
         match event {
             Event::PopupResult(result) => {
-                let changed = match result.for_source(&self.popup_source_id) {
+                let changed = match result.for_source(&self.popup.source) {
                     Some(PopupValue::Dropdown(index)) => self.handle.set_selected(Some(index)),
                     _ => false,
                 };
@@ -631,9 +623,7 @@ impl<Message> Widget<Message> for Dropdown {
 
                 self.pending_open = None;
 
-                if let Err(error) = self.popups.request_popup_close(&self.popup_source_id) {
-                    diagnostics::report(format_args!("Failed to request dropdown close: {error}"));
-                }
+                self.popup.request_close();
 
                 Update::redraw_if(changed)
             }
@@ -710,6 +700,7 @@ impl<Message> Widget<Message> for Dropdown {
     }
 
     fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> crate::GuiResult<()> {
+        self.popup.layout(rect);
         self.layout = Some(DropdownLayout::new(rect, &self.style));
         Ok(())
     }

@@ -34,7 +34,7 @@ impl<T: TextInputChrome> TextInput<T> {
             Keys {
                 inline,
                 choices,
-                list_open: self.suggestion_popup_visible,
+                list_open: self.suggestion_popup.requested(),
                 grid: field.data.vertical_navigation(),
             },
         );
@@ -43,7 +43,7 @@ impl<T: TextInputChrome> TextInput<T> {
     pub(crate) fn collect_native_text(&self, frame: &Frame) {
         let field = self.model.0.field.borrow();
         self.native
-            .collect(&field.input, self.suggestion_popup_visible, frame);
+            .collect(&field.input, self.suggestion_popup.requested(), frame);
     }
 
     pub(crate) fn project_native_value(&mut self, edit: &Edit) -> bool {

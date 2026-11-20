@@ -10,6 +10,7 @@ use crate::{
     PopupQueueClosed, PopupSourceId, Window, diagnostics,
     graphics::{Canvas, Rect},
     input::CursorIcon,
+    popup_runtime::AnchoredPopup,
     widgets::{
         Button, ButtonData, ButtonEnabledHandle, ButtonStyle, ButtonVisualState,
         ContextMenuTrigger, Event, IconDefinition, IconParseError, IconStyle, Measure,
@@ -33,10 +34,8 @@ enum PopupTarget {
         width: f64,
     },
     Panel {
-        source: PopupSourceId,
+        anchor: AnchoredPopup,
         open: Box<OpenPanel>,
-        producer: PopupCommandProducer,
-        opened: bool,
     },
 }
 
@@ -193,10 +192,8 @@ impl<T: ButtonData + Clone> ActionButton<T> {
         self.popup = Some(PopupBinding {
             return_to,
             target: PopupTarget::Panel {
-                source,
+                anchor: AnchoredPopup::new(source, &self.popups),
                 open: Box::new(open),
-                producer: self.popups.clone(),
-                opened: false,
             },
             pending: None,
         });
@@ -256,43 +253,21 @@ impl<T: ButtonData + Clone> ActionButton<T> {
         self.tooltip.close_tooltip();
 
         match &mut menu.target {
-            PopupTarget::Panel {
-                source,
-                open,
-                opened,
-                ..
-            } => match open(source.clone(), window, self.tooltip.rect, &self.popups) {
-                Ok(()) => {
-                    *opened = true;
-                    true
-                }
-                Err(error) => {
-                    diagnostics::report(format_args!("Cannot open popup panel: {error}"));
-                    false
-                }
-            },
+            PopupTarget::Panel { anchor, open } => {
+                let rect = self.tooltip.rect;
+                anchor.open(rect, |source, commands| {
+                    open(source, window, rect, commands)
+                        .inspect_err(|error| {
+                            diagnostics::report(format_args!("Cannot open popup panel: {error}"))
+                        })
+                        .is_ok()
+                })
+            }
             PopupTarget::Menu {
                 handle,
                 source,
                 width,
             } => handle.open_context_menu(window, source.clone(), trigger, *width, &self.popups),
-        }
-    }
-}
-
-impl Drop for PopupTarget {
-    fn drop(&mut self) {
-        // A row can disappear during a settings rebuild. Release its panel and
-        // children before they can edit a model the owner no longer observes.
-        if let Self::Panel {
-            source,
-            producer,
-            opened: true,
-            ..
-        } = self
-        {
-            // A closed consumer has already released the whole hierarchy.
-            let _ = producer.request_popup_close(source);
         }
     }
 }
@@ -445,6 +420,13 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
 
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.sync_style();
+        if let Some(PopupBinding {
+            target: PopupTarget::Panel { anchor, .. },
+            ..
+        }) = &mut self.popup
+        {
+            anchor.layout(rect);
+        }
         self.tooltip.set_rect(rect);
         self.button.layout(fonts, rect)
     }

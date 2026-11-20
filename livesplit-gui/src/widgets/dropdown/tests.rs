@@ -170,7 +170,7 @@ fn popup_result_updates_only_its_opener_without_follow_up_input() {
 
     for (source, expected, redraw) in [
         (PopupSourceId::new(), Some(0), false),
-        (widget.popup_source_id.clone(), Some(1), true),
+        (widget.popup.source.clone(), Some(1), true),
     ] {
         let result = PopupResult::new(source, PopupValue::Dropdown(1));
         let update = Widget::<()>::handle_event(&mut widget, Event::PopupResult(&result));
@@ -179,7 +179,7 @@ fn popup_result_updates_only_its_opener_without_follow_up_input() {
     }
 
     let stale = PopupResult::new(
-        widget.popup_source_id.clone(),
+        widget.popup.source.clone(),
         PopupValue::Dropdown(usize::MAX),
     );
 

@@ -34,10 +34,7 @@ fn live_popup_value_is_applied_by_the_owner_event_without_focus_or_paint() {
     assert!(!Widget::<()>::handle_event(&mut widget, Event::PopupResult(&unrelated)).needs_redraw);
     assert_eq!(handle.get(), original);
 
-    let result = PopupResult::new(
-        widget.popup_source_id.clone(),
-        PopupValue::Color(replacement),
-    );
+    let result = PopupResult::new(widget.popup.source.clone(), PopupValue::Color(replacement));
 
     assert!(Widget::<()>::handle_event(&mut widget, Event::PopupResult(&result)).needs_redraw);
     assert_eq!(handle.get(), replacement);

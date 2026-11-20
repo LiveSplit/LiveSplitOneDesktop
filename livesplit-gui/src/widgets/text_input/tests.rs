@@ -322,13 +322,14 @@ fn retained_mount_reuses_editing_state_without_keeping_the_view_alive() {
     let weak = Rc::downgrade(&first.view);
     let replacement = TextInput::retained(model.clone(), &queue.producer());
     assert!(Rc::ptr_eq(&first.view, &replacement.view));
-    let source = first.view.borrow().suggestion_menu_source_id.clone();
+    let source = first.view.borrow().suggestion_popup.source.clone();
 
     assert!(
         replacement
             .view
             .borrow()
-            .suggestion_menu_source_id
+            .suggestion_popup
+            .source
             .matches(&source)
     );
 
@@ -430,19 +431,16 @@ fn suggestion_result_applies_in_the_owner_callback_without_a_frame() {
     let queue = PopupCommandQueue::new();
     let model = TextInputHandle::new(SuggestionChrome, "fi".into(), false);
     let mut widget = TextInput::new(model.clone(), &queue.producer());
-    widget.suggestion_popup_visible = true;
+    widget.suggestion_popup.open(widget.rect, |_, _| true);
     widget.suggestion_actions.insert("first".into());
     widget.suggestion_actions.insert("fifth".into());
 
-    let result = PopupResult::new(
-        widget.suggestion_menu_source_id.clone(),
-        PopupValue::Menu(1),
-    );
+    let result = PopupResult::new(widget.suggestion_popup.source.clone(), PopupValue::Menu(1));
 
     let update = Widget::<()>::handle_event(&mut widget, Event::PopupResult(&result));
     assert!(update.needs_redraw);
     assert_eq!(model.text(), "fifth");
-    assert!(!widget.suggestion_popup_visible);
+    assert!(!widget.suggestion_popup.requested());
     // Undo history belongs to the portable engine's model.
     #[cfg(not(native_text))]
     {
