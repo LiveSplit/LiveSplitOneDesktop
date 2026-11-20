@@ -950,13 +950,10 @@ pub(crate) fn menu_height_limit(monitor_height: u32, scale_factor: f64) -> f64 {
 /// the two read as connected.
 const SUBMENU_OVERLAP: f32 = 8.0;
 
-/// How long a pointer that stopped while heading for the open submenu, over
-/// another row, keeps the submenu before that row takes over. It only runs
-/// while the pointer rests inside the safe triangle (see
-/// `sync_hover_submenu_at`); moving anywhere else switches at once. 300 ms
-/// is the delay of jQuery-menu-aim, the widely copied safe-triangle menu,
-/// long enough to bridge a pause in a diagonal move.
-const SUBMENU_AIM_TIMEOUT: Duration = Duration::from_millis(300);
+/// How long another hovered row waits after the last movement inside the
+/// safe triangle. A little over one 30 Hz pointer update interval lets a
+/// diagonal move continue while keeping a deliberate row switch responsive.
+const SUBMENU_AIM_TIMEOUT: Duration = Duration::from_millis(40);
 
 /// Where a row's label starts, in logical pixels: after the left margin, and
 /// after the icon column when any row of the menu has an icon.

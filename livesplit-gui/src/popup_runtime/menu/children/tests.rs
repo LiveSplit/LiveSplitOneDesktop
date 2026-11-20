@@ -735,14 +735,28 @@ fn the_steepest_path_that_counts_is_the_one_to_a_tall_submenus_far_corner() {
 }
 
 #[test]
-fn a_pointer_stopping_on_its_way_lets_its_row_take_over_after_a_moment() {
+fn a_pointer_stopping_on_its_way_lets_its_row_take_over_after_40_ms_idle() {
     let queue = PopupCommandQueue::new();
     let (mut parent, rows) = aiming_menu(&queue);
 
-    parent.handle_cursor_moved(Point::new(rows[0].x + 50.0, rows[1].y));
-    let deadline = parent
-        .next_update_at()
-        .expect("the row waits for the pointer to move on");
+    let first = Point::new(rows[0].x + 50.0, rows[1].y);
+    parent.handle_cursor_moved(first);
+    let moved = parent
+        .submenu_aim
+        .expect("the diagonal arms pointer aim")
+        .moved;
+    let idle_timeout = Duration::from_millis(40);
+    assert_eq!(parent.next_update_at(), Some(moved + idle_timeout));
+
+    // A second sample on the same row, about one 30 Hz update later,
+    // renews the full grace period. Drive the clock without sleeping.
+    let next_move = moved + Duration::from_millis(34);
+    parent.sync_hover_submenu_at(next_move, Some((first, Point::new(first.x + 4.0, first.y))));
+    let deadline = next_move + idle_timeout;
+    assert_eq!(parent.next_update_at(), Some(deadline));
+    parent.handle_update(moved + idle_timeout);
+    assert!(queue.drain().is_empty());
+
     parent.handle_update(deadline - Duration::from_millis(1));
     assert!(queue.drain().is_empty());
 
