@@ -313,10 +313,10 @@ fn an_empty_document_has_no_words_to_move_or_select() {
         assert_eq!(index.step_word(start, backwards, policy), start);
     }
 
-    let clicked = index.word_selection_at(start, policy);
+    let clicked = index.clicked_word(start, policy);
     assert_eq!(clicked.unit, start..start);
     assert_eq!(clicked.click_end, start);
-    assert_eq!(index.word_unit_at(start), start..start);
+    assert_eq!(index.word(start), start..start);
 }
 
 #[test]

@@ -6,6 +6,7 @@
 use crate::{
     FontContext,
     graphics::{Rect, surfaces, text::FontMgr},
+    input::ModifiersState,
     platform::words::POLICY,
     text_input::{
         Deletion, Movement, SelectionAppearance, TextInputProps,
@@ -232,6 +233,15 @@ fn supplied_click_limits_control_word_and_line_selection_without_sleeping() {
             );
 
             assert_eq!(field.input.selection_range(), 0.."alpha beta".len());
+
+            controller.begin_mouse_selection(
+                slice::from_mut(&mut field),
+                &layouts,
+                point,
+                settings,
+                start + Duration::from_millis(elapsed_ms + 200),
+            );
+            assert_eq!(field.input.selection_range(), 0.."alpha beta".len());
         }
     }
 }
@@ -247,6 +257,28 @@ fn point_over(layout: &TextInputLayout, input: &TextInput, index: usize) -> Poin
             hit.text_index == index && hit.character == index
         })
         .expect("the character is laid out")
+}
+
+#[test]
+fn shift_click_extends_from_the_field_anchor_during_composition() {
+    let mut controller = controller_without_clipboard();
+    let mut field = TextInputField::new((), "alpha beta".into(), false);
+    controller.set_focused_field(slice::from_mut(&mut field), Some(0));
+    field.input.set_caret(0, false);
+    field.input.set_preedit("字".into(), None);
+    let layouts = [layout(&mut field.input)];
+    let point = point_over(&layouts[0], &field.input, 3);
+    controller.handle_modifiers_changed(ModifiersState::SHIFT);
+
+    controller.begin_mouse_selection(
+        slice::from_mut(&mut field),
+        &layouts,
+        point,
+        ClickSettings::SINGLE,
+        Instant::now(),
+    );
+    assert_eq!(field.input.selection_range(), 0..3);
+    assert!(field.input.has_active_preedit());
 }
 
 #[test]
@@ -319,36 +351,6 @@ next"
             (field.input.anchor(), field.input.display_caret().unwrap()),
             before_release
         );
-    }
-}
-
-#[test]
-fn another_field_or_a_reversed_timestamp_starts_a_new_click_sequence() {
-    let settings = ClickSettings::within_radius(Duration::from_millis(900), 6.0).unwrap();
-    let start = Instant::now();
-    let point = Point::new(30.0, 20.0);
-
-    for (previous_field, previous_time) in [(1, start), (0, start + Duration::from_millis(1))] {
-        let mut controller = controller_without_clipboard();
-        let mut field = TextInputField::new((), "alpha beta".into(), false);
-        let layouts = [layout(&mut field.input)];
-        controller.engine.last_click = Some(ClickState {
-            count: 1,
-            field_index: previous_field,
-            position: point,
-            instant: previous_time,
-        });
-
-        controller.begin_mouse_selection(
-            slice::from_mut(&mut field),
-            &layouts,
-            point,
-            settings,
-            start,
-        );
-
-        assert!(!field.input.has_selection());
-        assert_eq!(controller.engine.last_click.unwrap().count, 1);
     }
 }
 

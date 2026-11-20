@@ -19,20 +19,19 @@ use crate::{
     graphics::{Point, Rect},
     input::{ElementState, Ime, ImeSurrounding, Key, KeyEvent, MouseButton, NamedKey},
     platform,
+    pointer_selection::{Click, ClickCount, Gesture, Hit},
     text_input::{
         EditCommand, KillBuffer, TextInput, TextInputContextMenuAction, TextInputContextMenuState,
-        TextInputController, TextInputField, TextInputLayout, editing, layout::TextInputHit,
-        normalize_paste_text,
+        TextInputController, TextInputField, TextInputLayout, editing, normalize_paste_text,
     },
-    words::{ClickUnit, drag_by_units},
 };
-use std::{ops::Range, rc::Rc, time::Instant};
+use std::{rc::Rc, time::Instant};
 
 /// The engine's state between events.
 pub(crate) struct Engine {
     clipboard: Option<TextClipboard>,
     drag_state: Option<DragState>,
-    last_click: Option<ClickState>,
+    last_click: Option<Click>,
     // Allocated lazily for standalone controllers; application callers inject a
     // shared handle so kills can be yanked into another field or window.
     kill_buffer: Option<KillBuffer>,
@@ -85,7 +84,7 @@ impl Engine {
     pub(crate) fn focus_moved(&mut self, fields: usize) {
         self.last_click = self
             .last_click
-            .filter(|last_click| last_click.field_index < fields);
+            .filter(|last_click| last_click.target < fields);
         self.drag_state = None;
     }
 
@@ -196,12 +195,12 @@ impl TextInputController {
 
         let selection = fields[hit.field_index].input.selection_range();
         let clicked_in_selection = !selection.is_empty()
-            && hit.hit.text_index >= selection.start
-            && hit.hit.text_index <= selection.end;
+            && hit.hit.caret >= selection.start
+            && hit.hit.caret <= selection.end;
 
         if !clicked_in_selection {
             let input = &mut fields[hit.field_index].input;
-            input.set_caret(hit.hit.text_index, false);
+            input.set_caret(hit.hit.caret, false);
             input.set_caret_affinity(hit.hit.affinity);
         }
 
@@ -442,20 +441,8 @@ impl TextInputController {
         point: Point,
     ) -> Option<HitTest> {
         let field_index = layouts.iter().position(|layout| layout.contains(point))?;
-        let hit = layouts[field_index].hit_test(&fields[field_index].input, point);
+        let hit = layouts[field_index].selection_hit(&fields[field_index].input, point, false);
         Some(HitTest { field_index, hit })
-    }
-
-    /// The range a double- or triple-click at `hit` selects first.
-    fn unit_selection_at(
-        input: &mut TextInput,
-        granularity: Granularity,
-        hit: TextInputHit,
-    ) -> ClickUnit<usize> {
-        match granularity {
-            Granularity::Word => input.word_selection_at(hit.character),
-            Granularity::Paragraph => ClickUnit::new(input.paragraph_at(hit.text_index)),
-        }
     }
 
     fn begin_mouse_selection<T>(
@@ -474,57 +461,33 @@ impl TextInputController {
 
         let extend_existing =
             self.modifiers.shift_key() && self.focused_field == Some(hit.field_index);
-        let repeated_click = self.engine.last_click.as_ref().is_some_and(|last_click| {
-            last_click.field_index == hit.field_index
-                && now
-                    .checked_duration_since(last_click.instant)
-                    .is_some_and(|elapsed| {
-                        click_settings.is_repeat(elapsed, last_click.position, point)
-                    })
-        });
-        let click_count = if repeated_click {
-            self.engine
-                .last_click
-                .map_or(1, |last_click| last_click.count.saturating_add(1))
-        } else {
-            1
-        };
-
         self.focus_field(fields, Some(hit.field_index));
+        let count = Click::record(
+            &mut self.engine.last_click,
+            hit.field_index,
+            point,
+            now,
+            click_settings,
+            ClickCount::Triple,
+        );
         let input = &mut fields[hit.field_index].input;
+        let (gesture, selection) = count.begin(
+            hit.hit,
+            extend_existing.then(|| input.anchor()),
+            &mut *input,
+        );
 
-        // Every press starts a drag. After a double- or triple-click the drag
-        // extends by whole words or paragraphs, keeping the clicked one
-        // selected, as in Blink (`SelectionController`'s granularity).
-        let granularity = match click_count {
-            1 => None,
-            2 => Some(Granularity::Word),
-            _ => Some(Granularity::Paragraph),
-        };
-        let selection = if let Some(granularity) = granularity {
-            let initial = Self::unit_selection_at(input, granularity, hit.hit);
-            input.set_selection(initial.unit.start, initial.click_end);
-            Selection::Units {
-                granularity,
-                initial: initial.unit,
-            }
+        // A Shift-click keeps an active input-method composition. Applying a
+        // new range through set_selection would end it, even at the same caret.
+        if count == ClickCount::Single {
+            input.set_caret(selection.focus, extend_existing);
         } else {
-            input.set_caret(hit.hit.text_index, extend_existing);
-            input.set_caret_affinity(hit.hit.affinity);
-            Selection::Characters {
-                anchor: input.anchor(),
-            }
-        };
+            input.set_selection(selection.anchor, selection.focus);
+        }
+        input.set_caret_affinity(selection.affinity);
         self.engine.drag_state = Some(DragState {
             field_index: hit.field_index,
-            selection,
-        });
-
-        self.engine.last_click = Some(ClickState {
-            count: click_count,
-            field_index: hit.field_index,
-            position: point,
-            instant: now,
+            gesture,
         });
     }
 
@@ -534,7 +497,7 @@ impl TextInputController {
         layouts: &[TextInputLayout],
         point: Point,
     ) -> bool {
-        let Some(drag_state) = self.engine.drag_state.clone() else {
+        let Some(drag_state) = self.engine.drag_state else {
             return false;
         };
 
@@ -543,31 +506,10 @@ impl TextInputController {
         };
 
         let input = &mut fields[drag_state.field_index].input;
-        match drag_state.selection {
-            Selection::Characters { anchor } => {
-                let hit = layout.hit_test(input, point);
-                input.set_selection(anchor, hit.text_index);
-                input.set_caret_affinity(hit.affinity);
-            }
-            Selection::Units {
-                granularity,
-                initial,
-            } => {
-                let (caret, target) = match granularity {
-                    Granularity::Word => {
-                        let (caret, offset) = layout.word_drag_hit(input, point);
-                        (caret, input.word_unit_at(offset))
-                    }
-                    Granularity::Paragraph => {
-                        let caret = layout.hit_test(input, point).text_index;
-                        (caret, input.paragraph_at(caret))
-                    }
-                };
-
-                let (anchor, focus) = drag_by_units(initial, input.anchor(), caret, target);
-                input.set_selection(anchor, focus);
-            }
-        }
+        let hit = layout.selection_hit(input, point, drag_state.gesture.extends_words());
+        let selection = drag_state.gesture.extend(input.anchor(), hit, &mut *input);
+        input.set_selection(selection.anchor, selection.focus);
+        input.set_caret_affinity(selection.affinity);
 
         true
     }
@@ -630,41 +572,14 @@ impl TextInputController {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 struct DragState {
     field_index: usize,
-    selection: Selection,
-}
-
-/// How a drag extends the selection that its press made.
-#[derive(Clone)]
-enum Selection {
-    /// From a fixed anchor to the pointer, after a single click.
-    Characters { anchor: usize },
-    /// By whole units, keeping the initially selected one.
-    Units {
-        granularity: Granularity,
-        initial: Range<usize>,
-    },
-}
-
-#[derive(Clone, Copy)]
-enum Granularity {
-    Word,
-    /// A hard line of the value; soft wraps do not end it.
-    Paragraph,
-}
-
-#[derive(Clone, Copy)]
-struct ClickState {
-    count: u8,
-    field_index: usize,
-    position: Point,
-    instant: Instant,
+    gesture: Gesture<usize>,
 }
 
 #[derive(Clone, Copy)]
 struct HitTest {
     field_index: usize,
-    hit: TextInputHit,
+    hit: Hit<usize>,
 }

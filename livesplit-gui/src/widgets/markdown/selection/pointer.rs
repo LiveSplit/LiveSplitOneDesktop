@@ -5,13 +5,11 @@
 use crate::{
     ClickSettings,
     graphics::Point,
-    markdown::selection::Selection,
-    platform::words::POLICY,
+    pointer_selection::{Click, ClickCount, Gesture},
     widgets::{
         Column, Event, ScrollRequest, Update, Widget,
-        markdown::selection::{Drag, Granularity, Hit, Press, State},
+        markdown::selection::{Drag, State},
     },
-    words::drag_by_units,
 };
 use std::time::Instant;
 
@@ -26,71 +24,35 @@ impl State {
         settings: ClickSettings,
         now: Instant,
     ) -> bool {
-        let Some(Hit {
-            caret: position,
-            affinity,
-            word,
-        }) = self.hit(point, false)
-        else {
+        let Some(hit) = self.hit(point, false) else {
             return false;
         };
-        let count = self
-            .press
-            .as_ref()
-            .filter(|last| {
-                last.block == position.block
-                    && now >= last.when
-                    && settings.is_repeat(now.duration_since(last.when), last.point, point)
-            })
-            .map_or(1, |last| last.count % 3 + 1);
-        self.press = Some(Press {
+        let count = Click::record(
+            &mut self.press,
+            hit.caret.block,
             point,
-            when: now,
-            count,
-            block: position.block,
-        });
+            now,
+            settings,
+            ClickCount::Single,
+        );
         self.pointer = Some(point);
         content.clear_focus();
         self.focus();
         self.preferred_x = None;
         let extend = self.modifiers.shift_key();
 
-        let (anchor, focus, click_end) = match count {
-            2 => {
-                let word = self.index.word_selection_at(word, POLICY);
-                (word.unit.start, word.unit.end, word.click_end)
-            }
-            3 => {
-                let paragraph = self.index.paragraph_at(position);
-                (paragraph.start, paragraph.end, paragraph.end)
-            }
-            _ => (
-                if extend {
-                    self.view.selection.get().anchor
-                } else {
-                    position
-                },
-                position,
-                position,
-            ),
-        };
+        let (gesture, selection) = count.begin(
+            hit,
+            extend.then(|| self.view.selection.get().anchor),
+            self.index.as_ref(),
+        );
+        self.select(selection.anchor, selection.focus);
+        self.affinity = selection.affinity;
 
-        self.select(anchor, click_end);
-
-        // A click right of a wrapped line's end stays on that line.
-        if count == 1 {
-            self.affinity = affinity;
-        }
-
-        self.drag = Some(if extend || count > 1 {
+        self.drag = Some(if extend || count != ClickCount::Single {
             Drag::Selection {
-                initial: Selection { anchor, focus },
+                gesture,
                 pointer: point,
-                granularity: match count {
-                    2 => Granularity::Word,
-                    3 => Granularity::Paragraph,
-                    _ => Granularity::Character,
-                },
             }
         } else {
             Drag::Click { origin: point }
@@ -100,45 +62,15 @@ impl State {
     }
 
     fn extend_to(&mut self, point: Point) -> bool {
-        let Some(Drag::Selection {
-            initial,
-            granularity,
-            ..
-        }) = &self.drag
-        else {
+        let Some(Drag::Selection { gesture, .. }) = self.drag else {
             return false;
         };
-        let initial = *initial;
-        let granularity = *granularity;
-        let Some(Hit {
-            caret: position,
-            affinity,
-            word,
-        }) = self.hit(point, granularity == Granularity::Word)
-        else {
+        let Some(hit) = self.hit(point, gesture.extends_words()) else {
             return false;
         };
-        let (start, end) = initial.ordered();
-        let anchor = self.view.selection.get().anchor;
-
-        let (anchor, focus) = match granularity {
-            Granularity::Character => (initial.anchor, position),
-            Granularity::Word => {
-                drag_by_units(start..end, anchor, position, self.index.word_unit_at(word))
-            }
-            Granularity::Paragraph => drag_by_units(
-                start..end,
-                anchor,
-                position,
-                self.index.paragraph_at(position),
-            ),
-        };
-        let changed = self.select(anchor, focus);
-
-        if granularity == Granularity::Character {
-            self.affinity = affinity;
-        }
-
+        let selection = gesture.extend(self.view.selection.get().anchor, hit, self.index.as_ref());
+        let changed = self.select(selection.anchor, selection.focus);
+        self.affinity = selection.affinity;
         changed
     }
 
@@ -153,9 +85,10 @@ impl State {
                 return None;
             }
             *drag = Drag::Selection {
-                initial: self.view.selection.get(),
+                gesture: Gesture::Characters {
+                    anchor: self.view.selection.get().anchor,
+                },
                 pointer: point,
-                granularity: Granularity::Character,
             };
         }
 

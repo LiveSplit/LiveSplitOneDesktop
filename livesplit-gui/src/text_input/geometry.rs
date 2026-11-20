@@ -6,17 +6,18 @@
 
 use crate::{
     graphics::{
-        Rect,
+        Point, Rect,
         text::{
             Affinity, Paragraph, PositionWithAffinity, RectHeightStyle, RectWidthStyle, TextBox,
             TextDirection,
         },
     },
+    pointer_selection::Hit,
     text_input::{
         TextInputSingleLineAlign,
         text::{
-            HitOffsets, next_grapheme_boundary, previous_grapheme_boundary, utf8_range_to_utf16,
-            utf8_to_utf16, utf16_to_utf8,
+            HitOffsets, hit_offsets, next_grapheme_boundary, previous_grapheme_boundary,
+            utf8_range_to_utf16, utf8_to_utf16, utf16_to_utf8,
         },
     },
 };
@@ -228,11 +229,37 @@ fn starts_at_soft_wrap(paragraph: &Paragraph, line: usize, utf16: usize) -> bool
             .is_some_and(|metrics| !metrics.hard_break)
 }
 
+impl<P> Hit<P> {
+    /// Hit-test once in paragraph-local coordinates. The caller maps UTF-8
+    /// offsets into its field value or document block. Only word drags need
+    /// the extra line lookup at a soft wrap.
+    pub fn in_paragraph(
+        paragraph: &Paragraph,
+        text: &str,
+        point: Point,
+        dragging_word: bool,
+        position: impl Fn(usize) -> P,
+    ) -> Self {
+        let hit = paragraph.get_glyph_position_at_coordinate(point);
+        let offsets = hit_offsets(text, hit);
+        let word = if dragging_word {
+            word_drag_offset(paragraph, hit, offsets)
+        } else {
+            offsets.character
+        };
+        Self {
+            caret: position(offsets.caret),
+            affinity: offsets.affinity,
+            word: position(word),
+        }
+    }
+}
+
 /// Word drags snap the hit caret to a unit. At a word boundary this is the
 /// following unit, even over the trailing half of a glyph. At a soft wrap an
 /// upstream hit belongs to the preceding visual line instead (Blink's
 /// `SelectionAdjuster::ChooseWordSide`). Hard line ends are handled by `Words`.
-pub(crate) fn word_drag_offset(
+fn word_drag_offset(
     paragraph: &Paragraph,
     hit: PositionWithAffinity,
     offsets: HitOffsets,

@@ -18,8 +18,9 @@ use crate::{
     input::ModifiersState,
     markdown::{
         Document,
-        selection::{Index, Selection},
+        selection::{Index, Position, Selection},
     },
+    pointer_selection::{Click, Gesture},
     text_input::editing::Focus,
     widgets::Column,
 };
@@ -27,10 +28,9 @@ use std::{
     cell::{Cell, RefCell},
     rc::Rc,
     sync::Arc,
-    time::Instant,
 };
 
-pub(crate) use geometry::{BlockLayout, Hit};
+pub(crate) use geometry::BlockLayout;
 pub(crate) use paint::Paint;
 
 /// Localized names supplied by the document's owner, never chosen by the widget.
@@ -63,28 +63,13 @@ pub(crate) struct BlockSelection {
     pub layout: Rc<RefCell<BlockLayout>>,
 }
 
-struct Press {
-    point: Point,
-    when: Instant,
-    count: u8,
-    block: usize,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Granularity {
-    Character,
-    Word,
-    Paragraph,
-}
-
 enum Drag {
     Click {
         origin: Point,
     },
     Selection {
-        initial: Selection,
+        gesture: Gesture<Position>,
         pointer: Point,
-        granularity: Granularity,
     },
 }
 
@@ -115,7 +100,7 @@ pub(crate) struct State {
     modifiers: ModifiersState,
     pointer: Option<Point>,
     drag: Option<Drag>,
-    press: Option<Press>,
+    press: Option<Click>,
     pub rect: Rect,
     reveal: bool,
     preferred_x: Option<f32>,

@@ -5,9 +5,9 @@
 use crate::{
     graphics::{Point, Rect, text::Affinity},
     markdown::selection::Position,
+    pointer_selection::Hit,
     text_input::{
         CaretPosition, WrapSpace, caret_rect_for_display, hit_offsets, line_at, line_edge,
-        word_drag_offset,
     },
     widgets::markdown::{selection::State, shape::Shape},
 };
@@ -23,23 +23,10 @@ pub(crate) struct BlockLayout {
     pub caret: Cell<Option<(usize, Rect)>>,
 }
 
-/// What a pointer at a point means in the document.
-#[derive(Clone, Copy)]
-pub(crate) struct Hit {
-    /// Where a caret placed there goes.
-    pub caret: Position,
-    /// Which line that caret belongs to at a soft wrap (upstream right of a
-    /// wrapped line's end).
-    pub affinity: Affinity,
-    /// Word lookup uses the clicked character on a press and the caret's
-    /// side of a word boundary during a word drag.
-    pub word: Position,
-}
-
 impl State {
     /// Resolve the caret and word against the same shaped hit. Only a word
     /// drag needs the additional boundary lookup at soft wraps.
-    pub fn hit(&self, point: Point, dragging_word: bool) -> Option<Hit> {
+    pub fn hit(&self, point: Point, dragging_word: bool) -> Option<Hit<Position>> {
         // Final block bottoms are ordered, including equal-height cells in a
         // table row. Locate the nearest row in logarithmic time, then inspect
         // only that row's columns while dragging long documents.
@@ -71,25 +58,13 @@ impl State {
         let layout = self.layouts[block].borrow();
         let shape = layout.shape.as_ref()?;
         let local = point - layout.origin;
-        let hit = shape
-            .paragraph
-            .get_glyph_position_at_coordinate(Point::new(local.x, local.y));
-        let offsets = hit_offsets(self.index.body(block), hit);
-        Some(Hit {
-            caret: Position {
-                block,
-                offset: offsets.caret,
-            },
-            affinity: offsets.affinity,
-            word: Position {
-                block,
-                offset: if dragging_word {
-                    word_drag_offset(&shape.paragraph, hit, offsets)
-                } else {
-                    offsets.character
-                },
-            },
-        })
+        Some(Hit::in_paragraph(
+            &shape.paragraph,
+            self.index.body(block),
+            Point::new(local.x, local.y),
+            dragging_word,
+            |offset| Position { block, offset },
+        ))
     }
 
     /// The shaped block of the row starting at block `row` (blocks sharing a

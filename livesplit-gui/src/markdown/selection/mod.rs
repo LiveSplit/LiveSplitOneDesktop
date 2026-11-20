@@ -10,6 +10,7 @@ mod tests;
 
 use crate::{
     markdown::{Content, Document},
+    pointer_selection::TextUnits,
     text_input::{next_grapheme_boundary, previous_grapheme_boundary},
     words::{ClickUnit, Policy, Words},
 };
@@ -139,41 +140,6 @@ impl Index {
         Some(words.get_or_init(|| Words::new(self.body(block))))
     }
 
-    /// What a double-click selects when the character under the pointer
-    /// starts at `position` (see `Words::selection_at`).
-    pub fn word_selection_at(&self, position: Position, policy: Policy) -> ClickUnit<Position> {
-        let position = self.clamp(position);
-        let Some(words) = self.words(position.block) else {
-            return ClickUnit::new(position..position);
-        };
-        let clicked = words.selection_at(position.offset, policy);
-        ClickUnit {
-            unit: within(position.block, clicked.unit),
-            click_end: Position {
-                offset: clicked.click_end,
-                ..position
-            },
-        }
-    }
-
-    /// The unit a word-granular drag adds at its resolved caret position
-    /// (see `Words::unit_at`).
-    pub fn word_unit_at(&self, position: Position) -> Range<Position> {
-        let position = self.clamp(position);
-        let range = self
-            .words(position.block)
-            .map_or(position.offset..position.offset, |words| {
-                words.unit_at(position.offset)
-            });
-        within(position.block, range)
-    }
-
-    /// A whole block, which a triple-click selects.
-    pub fn paragraph_at(&self, position: Position) -> Range<Position> {
-        let block = self.clamp(position).block;
-        within(block, 0..self.body(block).len())
-    }
-
     /// Move by one grapheme, crossing to the adjacent block at an edge.
     pub fn step(&self, position: Position, backwards: bool) -> Position {
         self.step_with(position, backwards, |text, offset| {
@@ -254,6 +220,43 @@ impl Index {
                 focus: self.clamp(selection.focus),
             },
         )
+    }
+}
+
+impl TextUnits<Position> for &Index {
+    /// What a double-click selects when the character under the pointer
+    /// starts at `position` (see `Words::selection_at`).
+    fn clicked_word(self, position: Position, policy: Policy) -> ClickUnit<Position> {
+        let position = self.clamp(position);
+        let Some(words) = self.words(position.block) else {
+            return ClickUnit::new(position..position);
+        };
+        let clicked = words.selection_at(position.offset, policy);
+        ClickUnit {
+            unit: within(position.block, clicked.unit),
+            click_end: Position {
+                offset: clicked.click_end,
+                ..position
+            },
+        }
+    }
+
+    /// The unit a word-granular drag adds at its resolved caret position
+    /// (see `Words::unit_at`).
+    fn word(self, position: Position) -> Range<Position> {
+        let position = self.clamp(position);
+        let range = self
+            .words(position.block)
+            .map_or(position.offset..position.offset, |words| {
+                words.unit_at(position.offset)
+            });
+        within(position.block, range)
+    }
+
+    /// A whole block, which a triple-click selects.
+    fn paragraph(self, position: Position) -> Range<Position> {
+        let block = self.clamp(position).block;
+        within(block, 0..self.body(block).len())
     }
 }
 

@@ -10,15 +10,15 @@
 use crate::{
     graphics::{
         Point, Rect,
-        text::{Affinity, LineMetrics, PositionWithAffinity},
+        text::{Affinity, LineMetrics},
     },
     platform::input,
+    pointer_selection::Hit,
     text_input::{
         TextInput, TextInputLayout,
         geometry::{CaretPosition, WrapSpace, caret_rect_for_display, line_at, line_edge},
         layout::FALLBACK_CARET_LINE_FRACTION,
-        text::{HitOffsets, hit_offsets, utf8_range_to_utf16},
-        word_drag_offset,
+        text::{hit_offsets, utf8_range_to_utf16},
     },
 };
 
@@ -55,25 +55,22 @@ impl TextInputLayout {
     }
 
     pub fn hit_test(&self, input: &TextInput, point: Point) -> TextInputHit {
-        let (_, offsets) = self.pointer_hit(input, point);
+        let hit = self.selection_hit(input, point, false);
         TextInputHit {
-            text_index: input.display_to_text_index(offsets.caret),
-            affinity: offsets.affinity,
-            character: input.display_to_text_index(offsets.character),
+            text_index: hit.caret,
+            affinity: hit.affinity,
+            character: hit.word,
         }
     }
 
-    /// Return the drag caret and the offset used to look up its word.
+    /// Return committed-text positions from one hit on the displayed text.
     /// Only word drags need to resolve which side of a soft wrap was hit.
-    pub(crate) fn word_drag_hit(&self, input: &TextInput, point: Point) -> (usize, usize) {
-        let (hit, offsets) = self.pointer_hit(input, point);
-        (
-            input.display_to_text_index(offsets.caret),
-            input.display_to_text_index(word_drag_offset(&self.paragraph, hit, offsets)),
-        )
-    }
-
-    fn pointer_hit(&self, input: &TextInput, point: Point) -> (PositionWithAffinity, HitOffsets) {
+    pub(crate) fn selection_hit(
+        &self,
+        input: &TextInput,
+        point: Point,
+        dragging_word: bool,
+    ) -> Hit<usize> {
         let display_text = input.display_text();
 
         let local = Point::new(
@@ -83,8 +80,13 @@ impl TextInputLayout {
             (point.y - self.text_origin.y).clamp(0.0, self.text_bounds.height()),
         );
 
-        let hit = self.paragraph.get_glyph_position_at_coordinate(local);
-        (hit, hit_offsets(&display_text, hit))
+        Hit::in_paragraph(
+            &self.paragraph,
+            &display_text,
+            local,
+            dragging_word,
+            |offset| input.display_to_text_index(offset),
+        )
     }
 
     /// Move the caret to the line above (`direction` -1) or below (1), at the

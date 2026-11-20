@@ -32,6 +32,7 @@ mod list_navigation;
 pub mod markdown;
 pub mod menu_bar;
 mod platform;
+mod pointer_selection;
 mod popup_result;
 mod popup_runtime;
 pub use popup_result::{PopupResult, PopupValue};

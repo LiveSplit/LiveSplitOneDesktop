@@ -178,6 +178,15 @@ fn double_and_triple_click_select_words_and_paragraphs_with_platform_timing() {
             .plain,
         "first bold word"
     );
+
+    state.press_at(
+        &mut content,
+        point,
+        settings,
+        now + Duration::from_millis(300),
+    );
+    assert!(state.view.selection.get().is_empty());
+    assert!(matches!(state.drag, Some(super::Drag::Click { .. })));
 }
 
 #[test]
