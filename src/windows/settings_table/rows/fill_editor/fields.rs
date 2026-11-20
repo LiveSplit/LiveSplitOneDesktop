@@ -55,11 +55,26 @@ impl Fields {
         }
     }
 
-    pub fn swap(&mut self) {
+    fn exchange_stops(&mut self) {
         self.saved.swap(0, 1);
         for (handle, draft) in self.handles.iter().zip(self.saved) {
             handle.set(draft.color());
         }
+    }
+
+    pub fn swap(&mut self) {
+        self.exchange_stops();
         self.editor.select(self.saved[self.selected.index()]);
+    }
+
+    /// Rotation moves the selected color with its marker. Its editor already
+    /// contains the correct draft, including any text undo history.
+    pub fn reverse_for_rotation(&mut self) -> Stop {
+        self.exchange_stops();
+        self.selected = match self.selected {
+            Stop::Start => Stop::End,
+            Stop::End => Stop::Start,
+        };
+        self.selected
     }
 }

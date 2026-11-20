@@ -2,7 +2,6 @@
 //! colors and image drafts across openings. Commands edit those handles and
 //! notify their owner; the native image chooser opens only after dismissal.
 
-mod axis;
 mod fields;
 mod pages;
 mod preview;
@@ -16,13 +15,12 @@ use crate::{
         settings_table::{
             Appearance, AppearanceHandle, Column, Label, Lang, Row, SettingsImage, TextBlock,
             VerticalAlign,
-            gradient::{GradientControls, Mode},
+            gradient::{Axis, Fill, GradientControls, Mode, QuarterTurn},
             layout_background::LayoutBackgroundBinding,
             rows::{
                 SettingRow,
                 editor_popup::{self, EditorButton},
                 fill_editor::{
-                    axis::AxisIcon,
                     fields::{Fields, Stop},
                     pages::Pages,
                     preview::Sample,
@@ -36,10 +34,11 @@ use crate::{
 };
 use livesplit_gui::{
     ColorEditor, ColorEditorHandle, PopupPanel, PopupStyles, PopupUpdate, PopupValue,
-    icons::ARROW_LEFT_RIGHT_ICON,
+    icons::{ARROW_UP_DOWN_ICON, ROTATE_CCW_ICON, ROTATE_CW_ICON},
     widgets::{
-        ActionButton, Button, ButtonData, ButtonStyle, Flexible, Insets, Padding, PanelReturn,
-        PercentageHandle, PercentageSlider, SegmentedControl, SegmentedControlHandle, Widget,
+        ActionButton, Button, ButtonData, ButtonStyle, Flexible, IconDefinition, Insets, Padding,
+        PanelReturn, PercentageHandle, PercentageSlider, SegmentedControl, SegmentedControlHandle,
+        Widget,
     },
 };
 use std::{cell::Cell, rc::Rc};
@@ -146,7 +145,7 @@ pub fn button<M: 'static>(
 
 #[derive(Clone, Copy)]
 enum Action {
-    Direction,
+    Rotate(QuarterTurn),
     Swap,
     Browse,
 }
@@ -155,27 +154,11 @@ enum Action {
 pub struct Command {
     action: Action,
     label: &'static str,
-    colors: GradientControls,
-    lang: Lang,
-}
-
-impl Command {
-    fn help(&self) -> &str {
-        match self.action {
-            Action::Direction => tr(self.colors.kind().label(), self.lang),
-            _ => self.label,
-        }
-    }
 }
 
 impl ButtonData for Command {
     fn label(&self) -> &str {
         self.label
-    }
-
-    fn accessibility_value(&self) -> Option<String> {
-        matches!(self.action, Action::Direction)
-            .then(|| tr(self.colors.kind().label(), self.lang).to_owned())
     }
 }
 
@@ -192,61 +175,60 @@ impl Form<'_> {
         Command {
             action,
             label: tr(label, self.lang),
-            colors: self.editor.colors.clone(),
-            lang: self.lang,
         }
     }
 
-    fn icon_button(&self, button: Button<Command>) -> ActionButton<Command> {
-        // These tools share the height of the ramp. Their accessible names also
-        // appear on hover, leaving the gradient itself as the visual reference.
-        ActionButton::new(
-            button,
-            Command::help,
-            self.appearance.tooltip_style().for_icon(),
-            &self.controls.popups,
-        )
-    }
-
-    fn direction(&self) -> ActionButton<Command> {
-        let button = Button::with_style(
-            self.command(Action::Direction, Label::Direction),
-            compact_action_style(self.appearance, TOOL_SIZE),
-        )
-        .with_content(AxisIcon::new(
-            &self.editor.colors,
-            compact_action_icon_style(15.0, self.appearance.text_color()),
-        ));
-        self.icon_button(button)
-    }
-
-    fn swap(&self) -> ActionButton<Command> {
+    fn tool(
+        &self,
+        action: Action,
+        label: Label,
+        icon: &'static IconDefinition,
+    ) -> ActionButton<Command> {
         let appearance = self.appearance;
         let button = Button::with_style(
-            self.command(Action::Swap, Label::SwapColors),
+            self.command(action, label),
             compact_action_style(appearance, TOOL_SIZE),
         );
-        self.icon_button(button)
-            .with_icon(&ARROW_LEFT_RIGHT_ICON, move |state, enabled| {
-                compact_action_icon_style(
-                    15.0,
-                    state.text_color(&appearance.button_style().colors, enabled),
-                )
-            })
-            .expect("the swap action uses the bundled Lucide arrow-left-right")
+        ActionButton::new(
+            button,
+            ButtonData::label,
+            appearance.tooltip_style().for_icon(),
+            &self.controls.popups,
+        )
+        .with_icon(icon, move |state, enabled| {
+            compact_action_icon_style(
+                15.0,
+                state.text_color(&appearance.button_style().colors, enabled),
+            )
+        })
+        .expect("the gradient tools use valid bundled Lucide icons")
     }
 
     fn ramp(&self, mode: Mode, selected: &Rc<Cell<Stop>>) -> Column<Command> {
         let header = Row::new()
             .spacing(CONTROL_GAP)
             .vertical_align(VerticalAlign::Center);
-        let mut tools = Column::new();
         let header = match mode {
             Mode::Gradient | Mode::Alternating => {
-                if mode == Mode::Gradient {
-                    tools = tools.push(self.direction());
-                }
-                tools = tools.push(self.swap());
+                let tools = if mode == Mode::Gradient {
+                    Column::new()
+                        .push(self.tool(
+                            Action::Rotate(QuarterTurn::Clockwise),
+                            Label::RotateClockwise,
+                            &ROTATE_CW_ICON,
+                        ))
+                        .push(self.tool(
+                            Action::Rotate(QuarterTurn::Counterclockwise),
+                            Label::RotateCounterclockwise,
+                            &ROTATE_CCW_ICON,
+                        ))
+                } else {
+                    Column::new().push(self.tool(
+                        Action::Swap,
+                        Label::SwapColors,
+                        &ARROW_UP_DOWN_ICON,
+                    ))
+                };
                 header
                     .push(
                         Flexible::new(Ramp::new(
@@ -260,12 +242,6 @@ impl Form<'_> {
                     )
                     .push(tools)
             }
-            Mode::Delta => header
-                .push(
-                    Flexible::new(Sample::new(self.editor, self.appearance, PREVIEW_HEIGHT))
-                        .grow(1.0),
-                )
-                .push(self.direction()),
             _ => header.push(
                 Flexible::new(Sample::new(self.editor, self.appearance, PREVIEW_HEIGHT)).grow(1.0),
             ),
@@ -354,6 +330,23 @@ pub fn form(
     let picks = tabs.clone();
     let selected = Rc::new(Cell::new(Stop::Start));
     let markers = selected.clone();
+    // Core derives both delta colors from the timer. Only these three styles
+    // can be saved, so present them directly on that page.
+    const DELTA_STYLES: [(Option<Axis>, Label); 3] = [
+        (None, Label::DeltaPlain),
+        (Some(Axis::Vertical), Label::DeltaVertical),
+        (Some(Axis::Horizontal), Label::DeltaHorizontal),
+    ];
+    let delta_styles = modes.contains(&Mode::Delta).then(|| {
+        SegmentedControlHandle::new(
+            DELTA_STYLES.iter().map(|(_, label)| tr(*label, lang)),
+            DELTA_STYLES
+                .iter()
+                .position(|(axis, _)| *axis == colors.delta_axis())
+                .expect("all delta axes have a style"),
+        )
+    });
+    let delta_handle = delta_styles.clone();
     let color_editor = ColorEditorHandle::new(
         colors.primary.get(),
         appearance.color_picker_style(),
@@ -399,8 +392,16 @@ pub fn form(
             if modes.contains(&Mode::Image) {
                 pages.push((&[Mode::Image], form.image_page()));
             }
-            if modes.contains(&Mode::Delta) {
-                pages.push((&[Mode::Delta], form.ramp(Mode::Delta, &markers)));
+            if let Some(handle) = &delta_handle {
+                pages.push((
+                    &[Mode::Delta],
+                    form.ramp(Mode::Delta, &markers).spacing(CONTROL_GAP).push(
+                        SegmentedControl::new_with_style(
+                            handle.clone(),
+                            styles.segments(appearance.segmented_control_style()),
+                        ),
+                    ),
+                ));
             }
             Padding::new(
                 Insets::all(PANEL_INSET),
@@ -419,12 +420,25 @@ pub fn form(
             fields.apply();
             let mode = modes[picks.selected()];
             colors.select_mode(mode);
+            if mode == Mode::Delta
+                && let Some(styles) = &delta_styles
+            {
+                colors.select(Fill::Delta(DELTA_STYLES[styles.selected()].0));
+            }
             if mode == Mode::Plain {
                 selected.set(Stop::Start);
             }
             fields.select(selected.get());
             match command.map(|c| c.action) {
-                Some(Action::Direction) => colors.select(colors.kind().next_direction()),
+                Some(Action::Rotate(turn)) => {
+                    if let Fill::Gradient(axis) = colors.kind() {
+                        let (axis, reversed) = turn.apply(axis);
+                        if reversed {
+                            selected.set(fields.reverse_for_rotation());
+                        }
+                        colors.select(Fill::Gradient(axis));
+                    }
+                }
                 Some(Action::Swap) => fields.swap(),
                 Some(Action::Browse) => {
                     return PopupUpdate::close_with_owner_redraw()

@@ -67,7 +67,7 @@ fn activate<M>(
 }
 
 #[test]
-fn fill_palette_rotates_swaps_and_retains_stops_and_image_adjustments() {
+fn fill_palette_rotates_in_quarter_turns_and_retains_stops_and_image_adjustments() {
     let fonts = FontContext::new(FontMgr::new());
     let first = SettingsColor::rgba(0.18, 0.33, 0.91, 1.0);
     let last = SettingsColor::rgba(0.88, 0.20, 0.56, 0.72);
@@ -116,7 +116,10 @@ fn fill_palette_rotates_swaps_and_retains_stops_and_image_adjustments() {
             activate(
                 panel,
                 &fonts,
-                if matches!(label, Label::Direction | Label::SwapColors) {
+                if matches!(
+                    label,
+                    Label::RotateClockwise | Label::RotateCounterclockwise
+                ) {
                     Role::Button
                 } else {
                     Role::Tab
@@ -128,13 +131,53 @@ fn fill_palette_rotates_swaps_and_retains_stops_and_image_adjustments() {
         };
         let edited = Some(PopupValue::Custom(EDITED));
         assert_eq!(click(&mut panel, Label::GradientFill), None);
-        assert_eq!(click(&mut panel, Label::Direction), edited);
-        assert_eq!(model.colors.kind(), Fill::Gradient(Axis::Horizontal));
-        assert_eq!(click(&mut panel, Label::SwapColors), edited);
-        assert_eq!(
-            model.colors.gradient(),
-            Some(SettingsGradient::Horizontal(last, first))
-        );
+        for (turn, expected, selected) in [
+            (
+                Label::RotateClockwise,
+                SettingsGradient::Horizontal(last, first),
+                Label::EndColor,
+            ),
+            (
+                Label::RotateClockwise,
+                SettingsGradient::Vertical(last, first),
+                Label::EndColor,
+            ),
+            (
+                Label::RotateClockwise,
+                SettingsGradient::Horizontal(first, last),
+                Label::StartColor,
+            ),
+            (
+                Label::RotateClockwise,
+                SettingsGradient::Vertical(first, last),
+                Label::StartColor,
+            ),
+            (
+                Label::RotateCounterclockwise,
+                SettingsGradient::Horizontal(first, last),
+                Label::StartColor,
+            ),
+            (
+                Label::RotateCounterclockwise,
+                SettingsGradient::Vertical(last, first),
+                Label::EndColor,
+            ),
+            (
+                Label::RotateCounterclockwise,
+                SettingsGradient::Horizontal(last, first),
+                Label::EndColor,
+            ),
+        ] {
+            assert_eq!(click(&mut panel, turn), edited);
+            assert_eq!(model.colors.gradient(), Some(expected));
+            let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
+            assert_eq!(
+                find(&tree, Role::RadioButton, tr(selected, lang))
+                    .1
+                    .toggled(),
+                Some(true.into())
+            );
+        }
         for label in [Label::Transparent, Label::Plain, Label::Image] {
             assert_eq!(click(&mut panel, label), edited);
             let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
@@ -189,7 +232,7 @@ fn fill_palette_rotates_swaps_and_retains_stops_and_image_adjustments() {
 }
 
 #[test]
-fn specialized_palettes_offer_only_supported_fills_and_delta_rotates_through_three_directions() {
+fn specialized_palettes_offer_alternating_rows_and_three_delta_styles() {
     let fonts = FontContext::new(FontMgr::new());
     let lang = Lang::Japanese;
     let start = SettingsGradient::Transparent;
@@ -200,7 +243,7 @@ fn specialized_palettes_offer_only_supported_fills_and_delta_rotates_through_thr
             Some(Label::Alternating),
         ),
         (
-            GradientBinding::delta(SettingsDeltaGradient::DeltaHorizontal),
+            GradientBinding::delta(SettingsDeltaGradient::Gradient(start)),
             Some(Label::Delta),
         ),
     ] {
@@ -229,20 +272,28 @@ fn specialized_palettes_offer_only_supported_fills_and_delta_rotates_through_thr
                 assert_eq!(model.controls.kind(), Fill::Alternating);
                 let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
                 find(&tree, Role::RadioButton, tr(Label::EndColor, lang));
+                let (_, first, second) = model.controls.key();
+                let swapped = activate(
+                    &mut panel,
+                    &fonts,
+                    Role::Button,
+                    tr(Label::SwapColors, lang),
+                    None,
+                );
+                assert_eq!(swapped.result, Some(PopupValue::Custom(EDITED)));
+                assert_eq!(model.controls.key(), (Fill::Alternating, second, first));
                 assert!(
                     tree.nodes
                         .iter()
-                        .all(|(_, n)| n.label() != Some(tr(Label::Direction, lang)))
+                        .all(|(_, n)| n.label() != Some(tr(Label::RotateClockwise, lang)))
                 );
             } else {
-                for expected in [None, Some(Axis::Vertical), Some(Axis::Horizontal)] {
-                    let update = activate(
-                        &mut panel,
-                        &fonts,
-                        Role::Button,
-                        tr(Label::Direction, lang),
-                        None,
-                    );
+                for (style, expected) in [
+                    (Label::DeltaVertical, Some(Axis::Vertical)),
+                    (Label::DeltaHorizontal, Some(Axis::Horizontal)),
+                    (Label::DeltaPlain, None),
+                ] {
+                    let update = activate(&mut panel, &fonts, Role::Tab, tr(style, lang), None);
                     assert_eq!(update.result, Some(PopupValue::Custom(EDITED)));
                     assert_eq!(model.controls.kind(), Fill::Delta(expected));
                 }

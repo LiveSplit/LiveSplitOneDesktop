@@ -69,10 +69,24 @@ pub const ARROW_LEFT_RIGHT_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("M20 17H4"),
 ]);
 
+/// Lucide: `arrow-up-down`.
+pub const ARROW_UP_DOWN_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path("m21 16-4 4-4-4"),
+    IconElement::path("M17 20V4"),
+    IconElement::path("m3 8 4-4 4 4"),
+    IconElement::path("M7 4v16"),
+]);
+
 /// Lucide: `rotate-cw`.
 pub const ROTATE_CW_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"),
     IconElement::path("M21 3v5h-5"),
+]);
+
+/// Lucide: `rotate-ccw`.
+pub const ROTATE_CCW_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path("M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"),
+    IconElement::path("M3 3v5h5"),
 ]);
 
 /// Lucide: `chevron-right`.

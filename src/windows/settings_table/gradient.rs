@@ -15,6 +15,23 @@ pub enum Axis {
     Horizontal,
 }
 
+#[derive(Clone, Copy)]
+pub enum QuarterTurn {
+    Clockwise,
+    Counterclockwise,
+}
+
+impl QuarterTurn {
+    /// Core stores horizontal fills left to right and vertical fills top to
+    /// bottom. A leftward or upward result therefore reverses the stop order.
+    pub fn apply(self, axis: Axis) -> (Axis, bool) {
+        match axis {
+            Axis::Horizontal => (Axis::Vertical, matches!(self, Self::Counterclockwise)),
+            Axis::Vertical => (Axis::Horizontal, matches!(self, Self::Clockwise)),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fill {
     Transparent,
@@ -59,17 +76,6 @@ impl Fill {
             Self::Delta(Some(Axis::Vertical)) => Label::DeltaVertical,
             Self::Delta(Some(Axis::Horizontal)) => Label::DeltaHorizontal,
             Self::Image => Label::Image,
-        }
-    }
-
-    pub fn next_direction(self) -> Self {
-        match self {
-            Self::Gradient(Axis::Vertical) => Self::Gradient(Axis::Horizontal),
-            Self::Gradient(Axis::Horizontal) => Self::Gradient(Axis::Vertical),
-            Self::Delta(None) => Self::Delta(Some(Axis::Vertical)),
-            Self::Delta(Some(Axis::Vertical)) => Self::Delta(Some(Axis::Horizontal)),
-            Self::Delta(Some(Axis::Horizontal)) => Self::Delta(None),
-            other => other,
         }
     }
 
@@ -210,6 +216,11 @@ impl GradientControls {
 
     pub fn kind(&self) -> Fill {
         self.selection.get().fill()
+    }
+
+    /// The delta page keeps its choice even while a different fill is active.
+    pub fn delta_axis(&self) -> Option<Axis> {
+        self.selection.get().delta
     }
 
     pub fn select_mode(&self, mode: Mode) {
