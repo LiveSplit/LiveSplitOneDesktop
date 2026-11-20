@@ -15,7 +15,28 @@ use livesplit_gui::{
     },
 };
 
-pub const SPLITS_EDITOR_TAB_VERTICAL_PADDING: f32 = 12.0;
+/// Logical thickness used by both axes of the segment table and the tab panels.
+const PANEL_SCROLLBAR_WIDTH: f32 = 10.0;
+/// Logical clearance around each scrollbar inside a framed editor panel.
+const PANEL_SCROLLBAR_MARGIN: f32 = 6.0;
+/// Space used by the scrollbar in the Variables cells and the other form tabs,
+/// including four logical pixels of clearance on each side of its track.
+pub const TAB_SCROLLBAR_INSET: f32 = PANEL_SCROLLBAR_WIDTH + 2.0 * 4.0;
+/// Space outside the final column for the bar and the gaps to the field and border.
+pub const PANEL_SCROLLBAR_LANE_WIDTH: f32 = PANEL_SCROLLBAR_WIDTH + 2.0 * PANEL_SCROLLBAR_MARGIN;
+
+/// Track dimensions shared by scrollable Splits Editor panels. Each host
+/// decides where its controls end relative to the track.
+pub fn editor_panel_scroll_style(appearance: Appearance) -> PanelStyle {
+    PanelStyle {
+        viewport_padding: 0.0,
+        shadow: Color::TRANSPARENT,
+        border_radius: 0.0,
+        scrollbar_width: PANEL_SCROLLBAR_WIDTH,
+        scrollbar_margin: PANEL_SCROLLBAR_MARGIN,
+        ..appearance.panel_style()
+    }
+}
 
 /// Capture the shell's palette without changing the metadata/body layout metrics.
 /// Inner feature content chooses its own reconstruction and style observations.
@@ -52,20 +73,9 @@ pub fn auto_splitter_tab_panel_style(appearance: Appearance) -> CardStyle {
     style.border_radius = 0.0;
     style.border_width = 1.0;
 
-    // The tab-local scroller now reserves and centers the scrollbar in its own
-    // lane. Keeping an additional fixed right padding on the outer card makes
-    // the scrollbar look offset toward the content because the whole lane then
-    // has extra dead space on the border side. We therefore keep the usual
-    // horizontal breathing room on the left, but let the vertical breathing
-    // room live inside the scroller so content clips against the actual border
-    // instead of against an outer padding band.
-    style.padding = Insets {
-        left: 12.0,
-        top: 0.0,
-        bottom: 0.0,
-        right: 0.0,
-    };
-
+    // The card paints the frame. Its scroller owns all four inner margins so
+    // centering the scrollbar in one of them cannot make the others unequal.
+    style.padding = Insets::all(style.border_width);
     style.shadow_offset = Point::new(0.0, 0.0);
     style
 }
@@ -111,39 +121,15 @@ pub fn auto_splitter_setting_section_style(appearance: Appearance) -> Collapsibl
 }
 
 pub fn splits_editor_tab_scroll_style(appearance: Appearance) -> PanelStyle {
-    let mut style = appearance.panel_style();
-    // Match the surrounding editor body so adding scrollability does not create
-    // a second nested "panel" look. This wrapper should only contribute
-    // viewport clipping and scrollbar behavior. The actual visual panel is the
-    // child content itself (for example the Auto Splitter card), so adding
-    // wrapper padding here creates a double-inset effect that makes the tab
-    // look like it has mysterious empty space above and to the right.
+    let mut style = editor_panel_scroll_style(appearance);
     style.background = appearance.panel_background_color();
     style.fill = appearance.panel_background_color();
-    style.shadow = Color::TRANSPARENT;
-    style.viewport_padding = 0.0;
 
-    // Keep the top / bottom breathing room as part of the scrollable content
-    // itself. That way tall content can scroll all the way to the panel border
-    // like the segment table does, rather than getting clipped against outer
-    // card padding before it reaches the border.
-    style.content_padding = Insets {
-        top: SPLITS_EDITOR_TAB_VERTICAL_PADDING,
-        bottom: SPLITS_EDITOR_TAB_VERTICAL_PADDING,
-        right: 12.0,
-        ..Insets::default()
-    };
+    // The same space surrounds the content at rest, whether or not it
+    // overflows. Vertical margins scroll with the first and last rows.
+    style.content_padding = Insets::all(TAB_SCROLLBAR_INSET);
 
-    style.border_radius = 0.0;
     style.shadow_offset = Point::new(0.0, 0.0);
-    style.scrollbar_margin = 6.0;
-    // The generic scroll viewport already centers the track inside the full
-    // right-side inset, which includes the normal content padding. Adding an
-    // extra gutter on top of that makes the scrollbar feel a little too far
-    // away from the content in this editor, so we keep the margin for the
-    // track's vertical insets but let the centered lane be driven by the
-    // regular right padding alone.
-    style.scrollbar_gutter = 0.0;
     style
 }
 
@@ -254,7 +240,33 @@ pub fn no_game_icon_text_style(appearance: Appearance) -> TextBlockStyle {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use livesplit_gui::text_input::{NumberSpacing, TextInputSingleLineAlign};
+    use livesplit_gui::{
+        text_input::{NumberSpacing, TextInputSingleLineAlign},
+        widgets::compute_scrollable_panel_layout,
+    };
+
+    #[test]
+    fn tab_insets_are_stable_across_the_overflow_threshold() {
+        let size = (320.0, 180.0);
+        for appearance in [Appearance::Dark, Appearance::Light] {
+            let style = splits_editor_tab_scroll_style(appearance);
+            for height in [size.1 / 2.0, size.1 * 2.0] {
+                let layout = compute_scrollable_panel_layout(size, 0.0, height, &style);
+                let bounds = layout.content_rect();
+                assert_eq!(
+                    [
+                        bounds.left,
+                        bounds.top,
+                        size.0 - bounds.right,
+                        size.1 - bounds.bottom
+                    ],
+                    [18.0; 4]
+                );
+                let center = Point::new((size.0 + bounds.right) * 0.5, size.1 * 0.5);
+                assert_eq!(layout.scrollbar_track_contains(center), height > size.1);
+            }
+        }
+    }
 
     #[test]
     fn numeric_cells_and_fields_sit_at_the_end_with_tabular_digits() {

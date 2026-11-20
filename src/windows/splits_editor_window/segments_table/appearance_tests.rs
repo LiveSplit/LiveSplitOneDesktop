@@ -17,6 +17,7 @@ const HEIGHT: i32 = 200;
 const PIXEL_BYTES: usize = 4;
 const ROW_BYTES: usize = WIDTH as usize * PIXEL_BYTES;
 
+#[track_caller]
 pub fn rasterize(draw: impl FnOnce(&Canvas)) -> Vec<u8> {
     let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT))
         .expect("the bounded table CPU surface allocates");
@@ -32,6 +33,7 @@ pub fn rasterize(draw: impl FnOnce(&Canvas)) -> Vec<u8> {
     pixels
 }
 
+#[track_caller]
 pub fn draw(widget: &mut impl Widget<SplitsEditorAction>, fonts: &FontContext) -> Vec<u8> {
     rasterize(|canvas| {
         widget
@@ -40,11 +42,13 @@ pub fn draw(widget: &mut impl Widget<SplitsEditorAction>, fonts: &FontContext) -
     })
 }
 
+#[track_caller]
 pub fn pixel(pixels: &[u8], x: usize, y: usize) -> &[u8] {
     let offset = (y * WIDTH as usize + x) * PIXEL_BYTES;
     &pixels[offset..offset + PIXEL_BYTES]
 }
 
+#[track_caller]
 pub fn assert_color(pixels: &[u8], point: (usize, usize), color: Color) {
     assert_eq!(
         pixel(pixels, point.0, point.1),
@@ -52,6 +56,7 @@ pub fn assert_color(pixels: &[u8], point: (usize, usize), color: Color) {
     );
 }
 
+#[track_caller]
 pub fn layout(widget: &mut impl Widget<SplitsEditorAction>, fonts: &FontContext, bounds: Rect) {
     widget
         .layout(fonts, bounds)

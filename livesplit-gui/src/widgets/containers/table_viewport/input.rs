@@ -8,6 +8,7 @@ use crate::{
     graphics::Point,
     input::{ElementState, MouseScrollDelta, ScrollSource, TouchPhase},
     platform::input::wheel,
+    scroll::scrollbar::{Direction, Press},
     text_input::{EditCommand, Movement},
     widgets::{
         Event, SCROLL_LINE_DISTANCE, Update, containers::table_viewport::TableViewport,
@@ -29,6 +30,7 @@ impl<Message, P> TableViewport<Message, P> {
     /// A native button carries its own position, even if no move preceded it.
     /// Refresh the hit regions without synthesizing a move during a drag.
     pub(crate) fn update_cursor_regions(&mut self, position: Point) -> bool {
+        let old_bar = self.highlighted_bar();
         self.cursor_position = position;
         let cursor_in_bounds = self.contains_cursor(position);
         let cursor_in_header = self.contains_header_cursor(position);
@@ -39,7 +41,7 @@ impl<Message, P> TableViewport<Message, P> {
         self.cursor_in_bounds = cursor_in_bounds;
         self.cursor_in_header = cursor_in_header;
         self.cursor_in_viewport = cursor_in_viewport;
-        bounds_changed
+        bounds_changed || old_bar != self.highlighted_bar()
     }
 
     pub(crate) fn handle_pointer_position(
@@ -49,38 +51,19 @@ impl<Message, P> TableViewport<Message, P> {
     ) -> Update<Message> {
         let bounds_changed = self.update_cursor_regions(position);
 
-        if matches!(event, Event::CursorMoved { .. })
-            && let Some(thumb_offset_x) = self.thumb_drag_offset_x
-        {
-            let Some(next_scroll_offset) =
-                self.horizontal_scroll_offset_for_thumb_drag(position.x, thumb_offset_x)
-            else {
-                return Update::redraw_if(bounds_changed);
-            };
-
-            let next_scroll_offset = next_scroll_offset.clamp(0.0, self.max_scroll_offset_x);
-            let changed = (next_scroll_offset - self.scroll_offset_x).abs() > f32::EPSILON;
-            // The pointer owns the offset while it drags, also over a glide
-            // that wheel input started during the drag.
-            self.cancel_glides();
-            self.scroll_offset_x = next_scroll_offset;
-            return Update::redraw_if(changed || bounds_changed);
-        }
-
-        if matches!(event, Event::CursorMoved { .. })
-            && let Some(thumb_offset_y) = self.thumb_drag_offset_y
-        {
-            let Some(next_scroll_offset) =
-                self.vertical_scroll_offset_for_thumb_drag(position.y, thumb_offset_y)
-            else {
-                return Update::redraw_if(bounds_changed);
-            };
-
-            let next_scroll_offset = next_scroll_offset.clamp(0.0, self.max_scroll_offset_y);
-            let changed = (next_scroll_offset - self.scroll_offset_y).abs() > f32::EPSILON;
-            self.cancel_glides();
-            self.scroll_offset_y = next_scroll_offset;
-            return Update::redraw_if(changed || bounds_changed);
+        if let Some((direction, grab)) = self.thumb_drag {
+            let mut changed = bounds_changed;
+            // Passive pointer refreshes may repaint hover, but only physical
+            // movement takes the offset away from a wheel glide.
+            if matches!(event, Event::CursorMoved { .. })
+                && let Some(bar) = self.scrollbar(direction)
+            {
+                changed |= self.set_thumb_offset(
+                    direction,
+                    bar.offset_for_drag(direction.coordinate(position), grab),
+                );
+            }
+            return Update::redraw_if(changed);
         }
 
         let physical_move = matches!(event, Event::CursorMoved { .. });
@@ -121,6 +104,17 @@ impl<Message, P> TableViewport<Message, P> {
         }
     }
 
+    fn set_thumb_offset(&mut self, direction: Direction, next: f32) -> bool {
+        self.cancel_glides();
+        let offset = match direction {
+            Direction::Horizontal => &mut self.scroll_offset_x,
+            Direction::Vertical => &mut self.scroll_offset_y,
+        };
+        let changed = (next - *offset).abs() > f32::EPSILON;
+        *offset = next;
+        changed
+    }
+
     pub(crate) fn handle_primary_button(
         &mut self,
         event: Event<'_>,
@@ -128,39 +122,22 @@ impl<Message, P> TableViewport<Message, P> {
     ) -> Update<Message> {
         match state {
             ElementState::Pressed => {
-                if let Some(thumb_offset_y) = self.vertical_scrollbar_thumb_drag_offset() {
-                    self.cancel_glides();
-                    self.thumb_drag_offset_y = Some(thumb_offset_y);
-                    return Update::redraw();
-                }
-
-                if let Some(thumb_offset_x) = self.horizontal_scrollbar_thumb_drag_offset() {
-                    self.cancel_glides();
-                    self.thumb_drag_offset_x = Some(thumb_offset_x);
-                    return Update::redraw();
-                }
-
-                if self.vertical_scrollbar_track_contains() {
-                    let next_scroll_offset =
-                        self.vertical_scroll_offset_for_track_click().unwrap_or(0.0);
-                    let next_scroll_offset =
-                        next_scroll_offset.clamp(0.0, self.max_scroll_offset_y);
-                    let changed = (next_scroll_offset - self.scroll_offset_y).abs() > f32::EPSILON;
-                    self.cancel_glides();
-                    self.scroll_offset_y = next_scroll_offset;
-                    return Update::redraw_if(changed);
-                }
-
-                if self.horizontal_scrollbar_track_contains() {
-                    let next_scroll_offset = self
-                        .horizontal_scroll_offset_for_track_click()
-                        .unwrap_or(0.0);
-                    let next_scroll_offset =
-                        next_scroll_offset.clamp(0.0, self.max_scroll_offset_x);
-                    let changed = (next_scroll_offset - self.scroll_offset_x).abs() > f32::EPSILON;
-                    self.cancel_glides();
-                    self.scroll_offset_x = next_scroll_offset;
-                    return Update::redraw_if(changed);
+                if let Some((direction, press)) =
+                    self.scrollbar_at(self.cursor_position)
+                        .and_then(|(direction, bar)| {
+                            Some((direction, bar.press(self.cursor_position)?))
+                        })
+                {
+                    return match press {
+                        Press::Grab(grab) => {
+                            self.cancel_glides();
+                            self.thumb_drag = Some((direction, grab));
+                            Update::redraw()
+                        }
+                        Press::Jump(offset) => {
+                            Update::redraw_if(self.set_thumb_offset(direction, offset))
+                        }
+                    };
                 }
 
                 if self.cursor_in_viewport {
@@ -172,8 +149,7 @@ impl<Message, P> TableViewport<Message, P> {
                 }
             }
             ElementState::Released => {
-                let was_dragging = self.thumb_drag_offset_x.take().is_some()
-                    || self.thumb_drag_offset_y.take().is_some();
+                let was_dragging = self.thumb_drag.take().is_some();
 
                 if was_dragging {
                     Update::redraw()
@@ -209,7 +185,8 @@ impl<Message, P> TableViewport<Message, P> {
         let (target, sibling, clip) = if self.contains_header_cursor(position) {
             (&mut self.header, &mut self.body, self.header_rect)
         } else if self.contains_viewport_cursor(position) {
-            (&mut self.body, &mut self.header, self.content_rect)
+            let clip = self.visible_cells_rect();
+            (&mut self.body, &mut self.header, clip)
         } else {
             return Update::none();
         };

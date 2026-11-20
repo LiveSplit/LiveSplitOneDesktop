@@ -5,6 +5,7 @@
 use crate::{
     graphics::text::FontMgr,
     input::{MouseScrollDelta, ScrollSource, TouchPhase},
+    scroll::scrollbar::Direction,
     theme::Appearance,
     widgets::{Button, ButtonData, containers::table_viewport::*},
 };
@@ -387,10 +388,13 @@ fn revealing_a_trailing_cell_keeps_it_clear_of_the_vertical_scrollbar() {
     panel.layout(&fonts, bounds).unwrap();
 
     let track = panel
-        .vertical_scrollbar_track_rect()
+        .scrollbar(Direction::Vertical)
+        .map(|bar| bar.track_rect)
         .expect("the rows overflow vertically");
     let cell = panel.body.focused_rect().expect("the cell keeps focus");
-    assert!(cell.right <= track.left, "{cell:?} under {track:?}");
+    assert_eq!(track.left - cell.right, panel.style.scrollbar_margin);
+    assert!(panel.contains_viewport_cursor(Point::new(cell.right - 1.0, cell.center_y())));
+    assert!(!panel.contains_viewport_cursor(Point::new(cell.right + 1.0, cell.center_y())));
     assert!(cell.left >= panel.content_rect.left);
 }
 

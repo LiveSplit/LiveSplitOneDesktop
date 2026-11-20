@@ -157,6 +157,7 @@ pub(crate) struct ThemePalette {
     button_disabled_fill: Color,
     button_disabled_text: Color,
     scrollbar_thumb: Color,
+    scrollbar_thumb_hover: Color,
     dropdown_hover_fill: Color,
     dropdown_pressed_fill: Color,
     dropdown_popup_fill: Color,
@@ -226,6 +227,7 @@ static DARK_PALETTE: ThemePalette = ThemePalette {
     button_disabled_fill: rgb(34, 34, 34),
     button_disabled_text: rgb(102, 102, 102),
     scrollbar_thumb: rgb(48, 48, 48),
+    scrollbar_thumb_hover: rgb(88, 88, 88),
     dropdown_hover_fill: rgb(17, 17, 19),
     dropdown_pressed_fill: rgb(8, 8, 9),
     dropdown_popup_fill: rgb(16, 16, 18),
@@ -288,6 +290,7 @@ static LIGHT_PALETTE: ThemePalette = ThemePalette {
     button_disabled_fill: rgb(229, 232, 237),
     button_disabled_text: rgb(138, 144, 151),
     scrollbar_thumb: rgb(188, 196, 209),
+    scrollbar_thumb_hover: rgb(132, 144, 162),
     dropdown_hover_fill: rgb(255, 255, 255),
     dropdown_pressed_fill: rgb(219, 226, 236),
     dropdown_popup_fill: rgb(245, 247, 251),
@@ -594,11 +597,11 @@ impl Appearance {
             shadow_offset: Point::new(0.0, 6.0),
             scrollbar_track: self.panel_background_color(),
             scrollbar_thumb: palette.scrollbar_thumb,
+            scrollbar_thumb_hover: palette.scrollbar_thumb_hover,
             scrollbar_width: 10.0,
             scrollbar_margin: 8.0,
             scrollbar_radius: 999.0,
             scrollbar_min_thumb_height: 40.0,
-            scrollbar_gutter: 14.0,
             wheel_glide: self.wheel_glide(),
         }
     }
@@ -615,11 +618,15 @@ impl Appearance {
             fill: self.panel_background_color(),
             shadow: Color::TRANSPARENT,
             viewport_padding: 0.0,
-            content_padding: Insets::symmetric(20.0, 20.0),
+            // The footer supplies the gap above its buttons. At the end of
+            // the scroll range the last row should meet that footer directly.
+            content_padding: Insets {
+                bottom: 0.0,
+                ..Insets::all(20.0)
+            },
             border_radius: 0.0,
             shadow_offset: Point::new(0.0, 0.0),
             scrollbar_margin: 0.0,
-            scrollbar_gutter: 0.0,
             ..self.panel_style()
         }
     }

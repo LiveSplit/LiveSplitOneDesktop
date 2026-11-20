@@ -148,6 +148,7 @@ impl PopupContent for MenuPopup {
         &mut self,
         state: ElementState,
         button: MouseButton,
+        _position: Option<Point>,
         _click_settings: ClickSettings,
     ) -> PopupUpdate {
         Self::handle_mouse_input(self, state, button)

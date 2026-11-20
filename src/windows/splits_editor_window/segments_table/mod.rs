@@ -18,6 +18,7 @@ use crate::{
                 EditorRowTarget, SegmentCellChrome, SegmentRowInputHandles, SelectedSegmentHandle,
             },
             segments_table::header::segments_table_header,
+            style::{PANEL_SCROLLBAR_LANE_WIDTH, editor_panel_scroll_style},
             util::decode_cached_icon,
         },
     },
@@ -29,7 +30,7 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     PopupSourceId,
-    graphics::{Color, Image as RasterImage, Rect},
+    graphics::{Image as RasterImage, Rect},
     theme::{Appearance, AppearanceHandle},
     widgets::{
         Insets, PanelStyle, PopupMenuHandle, TableViewport, TableViewportColors, TextInputHandle,
@@ -188,17 +189,6 @@ pub fn build_segments_table(
 
 const SEGMENT_TABLE_ROW_HEIGHT: f32 = 30.0;
 const SEGMENT_TABLE_ICON_CELL_WIDTH: f32 = 52.0;
-/// Logical width of the table's vertical scrollbar.
-const SEGMENT_TABLE_SCROLLBAR_WIDTH: f32 = 10.0;
-/// Logical gap between the scrollbar and the table's trailing border.
-const SEGMENT_TABLE_SCROLLBAR_MARGIN: f32 = 6.0;
-/// Logical width the header and rows keep free of columns at their trailing
-/// edge: the vertical scrollbar's lane. The viewport's scrollbar floats over
-/// the rows, whose backgrounds run to the border, so the columns end where
-/// the scrollbar begins and the trailing cells' own text padding keeps their
-/// text clear of it.
-const SEGMENT_TABLE_TRAILING_INSET: f32 =
-    SEGMENT_TABLE_SCROLLBAR_MARGIN + SEGMENT_TABLE_SCROLLBAR_WIDTH;
 /// Logical width of each comparison's column, the trailing columns.
 const SEGMENT_TABLE_COMPARISON_CELL_WIDTH: f32 = 120.0;
 
@@ -218,7 +208,7 @@ fn segments_table_content_width(comparison_count: usize) -> f32 {
         + 110.0
         + 110.0
         + SEGMENT_TABLE_COMPARISON_CELL_WIDTH * comparison_count as f32
-        + SEGMENT_TABLE_TRAILING_INSET
+        + PANEL_SCROLLBAR_LANE_WIDTH
 }
 
 /// The part of a header or row at `rect` that holds its columns, leaving the
@@ -227,19 +217,14 @@ fn segments_table_columns_rect(rect: Rect) -> Rect {
     Rect::new(
         rect.left,
         rect.top,
-        (rect.right - SEGMENT_TABLE_TRAILING_INSET).max(rect.left),
+        (rect.right - PANEL_SCROLLBAR_LANE_WIDTH).max(rect.left),
         rect.bottom,
     )
 }
 
 fn segments_table_scroll_style(appearance: Appearance) -> PanelStyle {
-    let mut style = appearance.panel_style();
-    style.viewport_padding = 0.0;
-    style.content_padding = Insets::default();
-    style.scrollbar_gutter = 0.0;
-    style.scrollbar_width = SEGMENT_TABLE_SCROLLBAR_WIDTH;
-    style.scrollbar_margin = SEGMENT_TABLE_SCROLLBAR_MARGIN;
-    style.shadow = Color::TRANSPARENT;
-    style.border_radius = 0.0;
-    style
+    PanelStyle {
+        content_padding: Insets::default(),
+        ..editor_panel_scroll_style(appearance)
+    }
 }

@@ -10,10 +10,11 @@ use crate::{
         action::SplitsEditorAction,
         layout::FixedSize,
         segments_table::{
-            SEGMENT_TABLE_TRAILING_INSET, SegmentsTableData,
+            SegmentsTableData,
             appearance_tests::{assert_color, draw, layout, rasterize},
             header::segments_table_header,
         },
+        style::PANEL_SCROLLBAR_LANE_WIDTH,
     },
 };
 use livesplit_core::Lang;
@@ -33,7 +34,7 @@ use std::{cell::RefCell, rc::Rc};
 // Using that width keeps the comparison hit-test coordinates unambiguous.
 const COLUMNS_WIDTH: f32 = 52.0 + 180.0 + 110.0 * 3.0 + 120.0 * 2.0;
 // The header also spans the trailing inset under the vertical scrollbar.
-const HEADER_WIDTH: f32 = COLUMNS_WIDTH + SEGMENT_TABLE_TRAILING_INSET;
+const HEADER_WIDTH: f32 = COLUMNS_WIDTH + PANEL_SCROLLBAR_LANE_WIDTH;
 const HEADER_HEIGHT: f32 = 32.0;
 const COMPARISONS: [&str; 2] = ["  authored.比較 <tag>  ", "second.comparison"];
 

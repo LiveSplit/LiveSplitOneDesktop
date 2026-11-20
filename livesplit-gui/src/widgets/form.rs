@@ -9,7 +9,7 @@ use crate::{
     graphics::{Point, Rect},
     input::{ElementState, MouseButton, MouseScrollDelta, ScrollSource},
     platform::input::wheel,
-    scroll::{Axis, Binding, Glide, visible_offset},
+    scroll::{Axis, Binding, Glide, scrollbar::Press, visible_offset},
     widgets::{ScrollRequest, ScrollablePanelLayout},
 };
 use std::time::Instant;
@@ -22,89 +22,13 @@ pub(crate) use crate::scroll::request_offset as scroll_request_offset;
 /// steps, keeping scrolling independent of device DPI and event frequency.
 pub const SCROLL_LINE_DISTANCE: f32 = wheel::LINE_DISTANCE;
 
-pub trait ScrollLayout {
-    fn scrollbar_thumb_contains(&self, point: Point) -> bool;
-
-    fn scrollbar_thumb_drag_offset(&self, point: Point) -> Option<f32>;
-
-    fn scrollbar_track_contains(&self, point: Point) -> bool;
-
-    fn scroll_offset_for_track_click(&self, pointer_y: f32, max_scroll_offset: f32) -> Option<f32>;
-
-    fn scroll_offset_for_thumb_drag(
-        &self,
-        pointer_y: f32,
-        thumb_offset_y: f32,
-        max_scroll_offset: f32,
-    ) -> Option<f32>;
-}
-
-impl ScrollLayout for ScrollablePanelLayout {
-    fn scrollbar_thumb_contains(&self, point: Point) -> bool {
-        Self::scrollbar_thumb_contains(self, point)
-    }
-
-    fn scrollbar_thumb_drag_offset(&self, point: Point) -> Option<f32> {
-        Self::scrollbar_thumb_drag_offset(self, point)
-    }
-
-    fn scrollbar_track_contains(&self, point: Point) -> bool {
-        Self::scrollbar_track_contains(self, point)
-    }
-
-    fn scroll_offset_for_track_click(&self, pointer_y: f32, max_scroll_offset: f32) -> Option<f32> {
-        Self::scroll_offset_for_track_click(self, pointer_y, max_scroll_offset)
-    }
-
-    fn scroll_offset_for_thumb_drag(
-        &self,
-        pointer_y: f32,
-        thumb_offset_y: f32,
-        max_scroll_offset: f32,
-    ) -> Option<f32> {
-        Self::scroll_offset_for_thumb_drag(self, pointer_y, thumb_offset_y, max_scroll_offset)
-    }
-}
-
-// impl ScrollLayout for FormScreenLayout {
-//     fn scrollbar_thumb_contains(&self, point: Point) -> bool {
-//         Self::scrollbar_thumb_contains(self, point)
-//     }
-
-//     fn scrollbar_thumb_drag_offset(&self, point: Point) -> Option<f32> {
-//         Self::scrollbar_thumb_drag_offset(self, point)
-//     }
-
-//     fn scrollbar_track_contains(&self, point: Point) -> bool {
-//         Self::scrollbar_track_contains(self, point)
-//     }
-
-//     fn scroll_offset_for_track_click(&self, pointer_y: f32, max_scroll_offset: f32) -> Option<f32> {
-//         Self::scroll_offset_for_track_click(self, pointer_y, max_scroll_offset)
-//     }
-
-//     fn scroll_offset_for_thumb_drag(
-//         &self,
-//         pointer_y: f32,
-//         thumb_offset_y: f32,
-//         max_scroll_offset: f32,
-//     ) -> Option<f32> {
-//         Self::scroll_offset_for_thumb_drag(self, pointer_y, thumb_offset_y, max_scroll_offset)
-//     }
-// }
-
 pub struct ScrollState {
     cursor_position: Point,
     position: Axis,
     native: Binding,
-    scrollbar_drag: Option<ScrollbarDragState>,
+    scrollbar_drag: Option<f32>,
     // Wheel notches gliding toward their target (see `scroll::Glide`).
     glide: Glide,
-}
-
-#[derive(Clone, Copy)]
-struct ScrollbarDragState {
-    thumb_offset_y: f32,
 }
 
 impl Default for ScrollState {
@@ -240,76 +164,57 @@ impl ScrollState {
 
     pub fn handle_cursor_moved(
         &mut self,
-        layout: Option<&impl ScrollLayout>,
+        layout: Option<&ScrollablePanelLayout>,
         position: Point,
     ) -> bool {
         self.cursor_position = position;
 
-        let Some(drag) = self.scrollbar_drag else {
+        let Some((bar, grab)) = layout
+            .and_then(|layout| layout.scrollbar)
+            .zip(self.scrollbar_drag)
+        else {
             return false;
         };
+        self.drag_to(bar.offset_for_drag(position.y, grab))
+    }
 
-        let Some(layout) = layout else {
-            return false;
-        };
-
-        let Some(next_scroll_offset) = layout.scroll_offset_for_thumb_drag(
-            position.y,
-            drag.thumb_offset_y,
-            self.position.max_offset(),
-        ) else {
-            return false;
-        };
-
-        // The pointer owns the offset while it drags, also over a glide that
-        // wheel input started during the drag.
+    fn drag_to(&mut self, offset: f32) -> bool {
+        // The pointer owns the offset even if wheel input started a glide
+        // after the drag began.
         self.glide.cancel();
-        self.position.set_offset(next_scroll_offset)
+        self.position.set_offset(offset)
+    }
+
+    fn press(&mut self, press: Press) -> bool {
+        self.glide.cancel();
+        match press {
+            Press::Grab(grab) => {
+                self.scrollbar_drag = Some(grab);
+                true
+            }
+            Press::Jump(offset) => self.position.sync_offset(offset),
+        }
+    }
+
+    pub(crate) fn end_drag(&mut self) -> bool {
+        self.scrollbar_drag.take().is_some()
     }
 
     pub fn handle_mouse_input(
         &mut self,
-        layout: Option<&impl ScrollLayout>,
+        layout: Option<&ScrollablePanelLayout>,
         state: ElementState,
         button: MouseButton,
     ) -> bool {
         if button != MouseButton::Left {
             return false;
         }
-
         match state {
-            ElementState::Pressed => {
-                let Some(layout) = layout else {
-                    return false;
-                };
-
-                if let Some(thumb_offset_y) =
-                    layout.scrollbar_thumb_drag_offset(self.cursor_position)
-                {
-                    // The pointer takes over from any wheel glide.
-                    self.glide.cancel();
-                    self.scrollbar_drag = Some(ScrollbarDragState { thumb_offset_y });
-                    return true;
-                }
-
-                let Some(next_scroll_offset) = layout
-                    .scrollbar_track_contains(self.cursor_position)
-                    .then(|| {
-                        layout
-                            .scroll_offset_for_track_click(
-                                self.cursor_position.y,
-                                self.position.max_offset(),
-                            )
-                            .unwrap_or(0.0)
-                    })
-                else {
-                    return false;
-                };
-
-                self.glide.cancel();
-                self.position.sync_offset(next_scroll_offset)
-            }
-            ElementState::Released => self.scrollbar_drag.take().is_some(),
+            ElementState::Pressed => layout
+                .and_then(|layout| layout.scrollbar)
+                .and_then(|bar| bar.press(self.cursor_position))
+                .is_some_and(|press| self.press(press)),
+            ElementState::Released => self.end_drag(),
         }
     }
 
@@ -356,9 +261,9 @@ mod tests {
     //! Pure axis tests alone cannot detect a caller choosing the wrong operation.
 
     use crate::{
-        graphics::Point,
-        input::{ElementState, MouseButton, MouseScrollDelta, ScrollSource},
-        widgets::form::{ScrollLayout, ScrollState},
+        input::{MouseScrollDelta, ScrollSource},
+        scroll::scrollbar::Press,
+        widgets::form::ScrollState,
     };
     use dpi::PhysicalPosition;
     use std::time::{Duration, Instant};
@@ -367,47 +272,6 @@ mod tests {
     // existing logical-pixel threshold used by interaction redraw decisions.
     const INITIAL_OFFSET: f32 = 1.0;
     const SUBTHRESHOLD_CHANGE: f32 = f32::EPSILON * 0.5;
-
-    enum Hit {
-        Thumb,
-        Track,
-    }
-
-    struct Layout {
-        hit: Hit,
-        destination: f32,
-    }
-
-    impl ScrollLayout for Layout {
-        fn scrollbar_thumb_contains(&self, _point: Point) -> bool {
-            matches!(self.hit, Hit::Thumb)
-        }
-
-        fn scrollbar_thumb_drag_offset(&self, point: Point) -> Option<f32> {
-            self.scrollbar_thumb_contains(point).then_some(0.0)
-        }
-
-        fn scrollbar_track_contains(&self, _point: Point) -> bool {
-            matches!(self.hit, Hit::Track)
-        }
-
-        fn scroll_offset_for_track_click(
-            &self,
-            _pointer_y: f32,
-            _max_scroll_offset: f32,
-        ) -> Option<f32> {
-            Some(self.destination)
-        }
-
-        fn scroll_offset_for_thumb_drag(
-            &self,
-            _pointer_y: f32,
-            _thumb_offset_y: f32,
-            _max_scroll_offset: f32,
-        ) -> Option<f32> {
-            Some(self.destination)
-        }
-    }
 
     #[track_caller]
     fn state_at_initial_offset() -> ScrollState {
@@ -420,27 +284,16 @@ mod tests {
     #[test]
     fn track_click_retains_a_subthreshold_position_without_redraw() {
         let mut state = state_at_initial_offset();
-        let layout = Layout {
-            hit: Hit::Track,
-            destination: INITIAL_OFFSET - SUBTHRESHOLD_CHANGE,
-        };
-
-        assert!(
-            !state.handle_mouse_input(Some(&layout), ElementState::Pressed, MouseButton::Left,)
-        );
-        assert_eq!(state.scroll_offset(), layout.destination);
+        let destination = INITIAL_OFFSET - SUBTHRESHOLD_CHANGE;
+        assert!(!state.press(Press::Jump(destination)));
+        assert_eq!(state.scroll_offset(), destination);
     }
 
     #[test]
     fn thumb_drag_ignores_a_subthreshold_position() {
         let mut state = state_at_initial_offset();
-        let layout = Layout {
-            hit: Hit::Thumb,
-            destination: INITIAL_OFFSET - SUBTHRESHOLD_CHANGE,
-        };
-
-        assert!(state.handle_mouse_input(Some(&layout), ElementState::Pressed, MouseButton::Left,));
-        assert!(!state.handle_cursor_moved(Some(&layout), Point::new(0.0, 0.0)));
+        assert!(state.press(Press::Grab(0.0)));
+        assert!(!state.drag_to(INITIAL_OFFSET - SUBTHRESHOLD_CHANGE));
         assert_eq!(state.scroll_offset(), INITIAL_OFFSET);
     }
 
@@ -506,13 +359,9 @@ mod tests {
         assert_eq!(state.scroll_offset(), 0.0);
 
         // Dragging the thumb after wheel input started a glide.
-        let layout = Layout {
-            hit: Hit::Thumb,
-            destination: 300.0,
-        };
-        assert!(state.handle_mouse_input(Some(&layout), ElementState::Pressed, MouseButton::Left));
+        assert!(state.press(Press::Grab(0.0)));
         assert!(state.scroll_by_wheel(-100.0, true));
-        assert!(state.handle_cursor_moved(Some(&layout), Point::new(0.0, 50.0)));
+        assert!(state.drag_to(300.0));
         assert!(!state.frame_request().animation);
         assert_eq!(state.scroll_offset(), 300.0);
     }

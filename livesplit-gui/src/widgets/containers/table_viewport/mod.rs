@@ -11,8 +11,8 @@
 //! backgrounds never reached, also when no vertical scrollbar was shown, and
 //! making that lane depend on the vertical scrollbar would let it change the
 //! width and with it the horizontal overflow. Callers keep content that must
-//! stay readable out of the vertical scrollbar's lane, `scrollbar_margin +
-//! scrollbar_width` wide at the trailing edge, while row backgrounds run under it.
+//! stay readable out of the vertical scrollbar's lane (the thumb width plus
+//! its margin on both sides), while row backgrounds run under it.
 //!
 //! The horizontal scrollbar does get a lane of its own below the body: the
 //! last row cannot extend under it, and the bar would otherwise cover that
@@ -26,7 +26,7 @@ use crate::{
     drawing::draw_rect_stroke,
     graphics::{Canvas, Color, Paint, Point, Rect, paint},
     input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
-    scroll::{Binding, Glide},
+    scroll::{Binding, Glide, scrollbar::Direction},
     widgets::{
         Event, Measure, PanelStyle, Update, Widget,
         containers::{geometry, table_viewport::input::WheelTarget, wheel_gesture::WheelGesture},
@@ -80,8 +80,7 @@ pub struct TableViewport<Message, P> {
     layout_scroll_offset_y: f32,
     max_scroll_offset_x: f32,
     max_scroll_offset_y: f32,
-    thumb_drag_offset_x: Option<f32>,
-    thumb_drag_offset_y: Option<f32>,
+    thumb_drag: Option<(Direction, f32)>,
     rect: Rect,
     inner_rect: Rect,
     header_rect: Rect,
@@ -125,8 +124,7 @@ impl<Message, P> TableViewport<Message, P> {
             layout_scroll_offset_y: 0.0,
             max_scroll_offset_x: 0.0,
             max_scroll_offset_y: 0.0,
-            thumb_drag_offset_x: None,
-            thumb_drag_offset_y: None,
+            thumb_drag: None,
             rect: Rect::new_empty(),
             inner_rect: Rect::new_empty(),
             header_rect: Rect::new_empty(),
@@ -140,17 +138,15 @@ impl<Message, P> TableViewport<Message, P> {
         }
     }
 
-    /// The part of the body a focused cell or caret is scrolled into: the
-    /// content area without the vertical scrollbar's lane, which floats over
-    /// the trailing edge of the rows (see the module documentation).
-    /// Revealing into the whole content area would scroll a right-aligned
-    /// cell's last characters under the scrollbar.
-    fn body_reveal_rect(&self) -> Rect {
-        if self.vertical_scrollbar_track_rect().is_none() {
+    /// The row backgrounds and native scroll region fill the body. Cell paint,
+    /// native text fields, input and focus reveal share the unobscured portion,
+    /// including while horizontally panning a column past the vertical bar.
+    fn visible_cells_rect(&self) -> Rect {
+        if self.max_scroll_offset_y <= f32::EPSILON {
             return self.content_rect;
         }
 
-        let lane = self.style.scrollbar_margin + self.style.scrollbar_width;
+        let lane = self.style.scrollbar_lane_width();
         let mut rect = self.content_rect;
         rect.right = (rect.right - lane).max(rect.left);
         rect
@@ -158,13 +154,13 @@ impl<Message, P> TableViewport<Message, P> {
 
     fn sync_scroll_to_focused_area(&mut self) -> bool {
         let (focused_rect, viewport) = if let Some(focused_rect) = self.body.focused_rect() {
-            (focused_rect, self.body_reveal_rect())
+            (focused_rect, self.visible_cells_rect())
         } else if let Some(focused_rect) = self.header.focused_rect() {
             (focused_rect, self.header_rect)
         } else if let Some(area) = self.body.ime_cursor_area() {
             (
                 Rect::from_xywh(area.position.x, area.position.y, area.size.0, area.size.1),
-                self.body_reveal_rect(),
+                self.visible_cells_rect(),
             )
         } else if let Some(area) = self.header.ime_cursor_area() {
             (
@@ -299,9 +295,8 @@ impl<Message, P> TableViewport<Message, P> {
         event: Event<'_>,
         request_scroll_to_focus: bool,
     ) -> Update<Message> {
-        let update = self
-            .body
-            .handle_event(event.with_edit_viewport(self.content_rect));
+        let clip = self.visible_cells_rect();
+        let update = self.body.handle_event(event.with_edit_viewport(clip));
         self.finish_child_update(update, request_scroll_to_focus)
     }
 
@@ -328,7 +323,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         // Introduce the table to the window's native scroll host; its body
         // registers nested viewports one level deeper. Wheel glides advance
         // on the same frame, before layout places the content.
-        let mut glided = false;
+        let mut needs_redraw = false;
         let event = if let Event::Frame {
             now,
             window,
@@ -336,7 +331,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         } = event
         {
             self.native.bind(scroll);
-            glided = self.advance_glides(now);
+            needs_redraw = self.advance_glides(now);
             Event::Frame {
                 now,
                 window,
@@ -350,11 +345,13 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 self.handle_pointer_position(event, position)
             }
             Event::CursorLeft => {
+                let old_bar = self.highlighted_bar();
                 self.cursor_in_bounds = false;
                 self.cursor_in_header = false;
                 self.cursor_in_viewport = false;
                 let mut update = self.handle_header_event(event.clone(), false);
                 update.needs_redraw |= self.handle_body_event(event, false).needs_redraw;
+                update.needs_redraw |= old_bar != self.highlighted_bar();
                 update
             }
 
@@ -401,6 +398,9 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
 
             Event::Edit { .. } | Event::ContextMenu { .. } => self.handle_focused_event(event),
             _ => {
+                if matches!(event, Event::WindowFocused(false)) {
+                    needs_redraw |= self.thumb_drag.take().is_some();
+                }
                 if matches!(event, Event::Focused(false) | Event::WindowFocused(false)) {
                     self.wheel_gesture.clear();
                 }
@@ -416,7 +416,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 update
             }
         };
-        update.needs_redraw |= glided;
+        update.needs_redraw |= needs_redraw;
         update
     }
 
@@ -488,14 +488,12 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             .set_viewport(geometry::clipped_rect(self.header_rect, viewport));
         let clip = geometry::clipped_rect(self.content_rect, viewport);
         self.native.set_clip(clip);
-        self.body.set_viewport(clip);
+        self.body
+            .set_viewport(geometry::clipped_rect(self.visible_cells_rect(), viewport));
     }
 
     fn captures_pointer(&self) -> bool {
-        self.thumb_drag_offset_x.is_some()
-            || self.thumb_drag_offset_y.is_some()
-            || self.header.captures_pointer()
-            || self.body.captures_pointer()
+        self.thumb_drag.is_some() || self.header.captures_pointer() || self.body.captures_pointer()
     }
 
     fn has_focus(&self) -> bool {
@@ -592,7 +590,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         let body_available_height = (self.inner_rect.height() - self.header_height).max(0.0);
         let content_height = (body_available_height
             - if has_horizontal {
-                self.style.scrollbar_margin * 2.0 + self.style.scrollbar_width
+                self.style.scrollbar_lane_width()
             } else {
                 0.0
             })
@@ -614,6 +612,12 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
 
         self.max_scroll_offset_x = (self.child_width - self.content_rect.width()).max(0.0);
         self.max_scroll_offset_y = (self.child_height - self.content_rect.height()).max(0.0);
+        if self
+            .thumb_drag
+            .is_some_and(|(axis, _)| self.scrollbar(axis).is_none())
+        {
+            self.thumb_drag = None;
+        }
         self.sync_scroll_layout();
 
         self.header.layout(
@@ -710,55 +714,10 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             &header_divider,
         );
 
-        if let Some(track_rect) = self.horizontal_scrollbar_track_rect() {
-            let mut track = Paint::default();
-            track.set_anti_alias(true);
-            track.set_color(self.style.scrollbar_track);
-
-            canvas.draw_round_rect(
-                track_rect,
-                self.style.scrollbar_radius,
-                self.style.scrollbar_radius,
-                &track,
-            );
-
-            if let Some(thumb_rect) = self.horizontal_scrollbar_painted_thumb_rect() {
-                let mut thumb = Paint::default();
-                thumb.set_anti_alias(true);
-                thumb.set_color(self.style.scrollbar_thumb);
-
-                canvas.draw_round_rect(
-                    thumb_rect,
-                    self.style.scrollbar_radius,
-                    self.style.scrollbar_radius,
-                    &thumb,
-                );
-            }
-        }
-
-        if let Some(track_rect) = self.vertical_scrollbar_track_rect() {
-            let mut track = Paint::default();
-            track.set_anti_alias(true);
-            track.set_color(self.style.scrollbar_track);
-
-            canvas.draw_round_rect(
-                track_rect,
-                self.style.scrollbar_radius,
-                self.style.scrollbar_radius,
-                &track,
-            );
-
-            if let Some(thumb_rect) = self.vertical_scrollbar_painted_thumb_rect() {
-                let mut thumb = Paint::default();
-                thumb.set_anti_alias(true);
-                thumb.set_color(self.style.scrollbar_thumb);
-
-                canvas.draw_round_rect(
-                    thumb_rect,
-                    self.style.scrollbar_radius,
-                    self.style.scrollbar_radius,
-                    &thumb,
-                );
+        let highlighted = self.highlighted_bar();
+        for direction in [Direction::Horizontal, Direction::Vertical] {
+            if let Some(bar) = self.scrollbar(direction) {
+                bar.draw(canvas, &self.style, highlighted == Some(direction));
             }
         }
 

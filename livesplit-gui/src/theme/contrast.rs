@@ -91,6 +91,7 @@ impl ContrastColors {
             button_disabled_fill: self.button,
             button_disabled_text: self.disabled_text,
             scrollbar_thumb: self.text,
+            scrollbar_thumb_hover: self.highlight,
             dropdown_hover_fill: self.canvas,
             dropdown_pressed_fill: self.canvas,
             dropdown_popup_fill: self.canvas,

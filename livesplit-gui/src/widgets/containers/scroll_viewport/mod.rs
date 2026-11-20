@@ -1,32 +1,25 @@
-//! A scrollable viewport ([`ScrollViewport`]) with conditional scrollbar chrome.
-//! Default measurement conservatively includes its inset; layout first measures
-//! without it and remeasures when testing scrollbar visibility.
+//! A single-child vertical viewport, with optional dialog panel chrome.
 //!
-//! Unlike [`super::scroll_panel::ScrollPanel`], the viewport owns its own layout type
-//! ([`ScrollViewportLayout`]) and normally remeasures the child when scrollbar
-//! visibility changes the width available to it.
-//! Fixed-width viewports can instead use a caller-reserved trailing gap: their
-//! content never reflows when scrolling becomes necessary. Callers must keep that
-//! gap free and allow chrome to paint there; it is outside the child's clip.
+//! Content width stays fixed across overflow. The track fits in the viewport
+//! padding or overlays padding supplied by the child itself.
+//! Fixed-width sidebars may place overflow chrome in a caller-reserved gap.
+//! Wheel ownership and native scrolling are independent of that choice.
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
-    graphics::{Canvas, Paint, Point, Rect},
+    graphics::{Canvas, Point, Rect},
     input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     text_input::EditCommand,
     widgets::{
         Event, FlexProperties, Measure, PanelStyle, ScrollState, Update, Widget,
-        containers::{
-            geometry::{self, rect_contains},
-            scrollbar::{ThumbAxis, ThumbSpan},
-            wheel_gesture::WheelGesture,
-        },
-        form::ScrollLayout,
+        containers::{geometry, wheel_gesture::WheelGesture},
+        panel::{self, Lane, ScrollablePanelLayout},
     },
 };
 use accesskit::{Action, ActionRequest, NodeId};
 
-const SCROLL_VIEWPORT_CLIP_BLEED: f32 = 0.0;
+// Dialog controls can paint focus rings two logical pixels past the panel.
+const PANEL_FOCUS_BLEED: f32 = 2.0;
 
 #[cfg(test)]
 mod tests;
@@ -34,97 +27,23 @@ mod tests;
 #[derive(Clone, Copy)]
 enum ViewportSizing {
     Fill,
+    Overlay { width: f32 },
     ExternalScrollbar { width: f32, gap: f32 },
 }
 
-#[derive(Clone)]
-struct ScrollViewportLayout {
-    panel_rect: Rect,
-    content_rect: Rect,
-    total_content_height: f32,
-    scrollbar_track_rect: Option<Rect>,
-    // The resting thumb, for hit testing, dragging and track clicks.
-    scrollbar_thumb_rect: Option<Rect>,
-    // The thumb as painted, compressed while AppKit rubber-bands the content
-    // (see `ThumbAxis::painted`); otherwise the resting thumb.
-    scrollbar_painted_thumb_rect: Option<Rect>,
-    scrollbar_hit_clip: Option<Rect>,
-}
+/// A viewport without panel decoration, including fixed-width button rails.
+pub type ScrollViewport<Message> = VerticalViewport<Message, false>;
+/// A dialog viewport that paints its background and leaves room for focus rings.
+pub type ScrollPanel<Message> = VerticalViewport<Message, true>;
 
-impl ScrollViewportLayout {
-    fn panel_rect(&self) -> Rect {
-        self.panel_rect
-    }
-
-    fn content_rect(&self) -> Rect {
-        self.content_rect
-    }
-
-    fn max_scroll_offset(&self) -> f32 {
-        (self.total_content_height - self.content_rect.height()).max(0.0)
-    }
-
-    fn scrollbar_contains(&self, rect: Rect, point: Point) -> bool {
-        // External chrome must not steal the last pixel of a button or the
-        // first pixel of its neighboring panel through the usual hit slop.
-        self.scrollbar_hit_clip.is_none_or(|clip| {
-            point.x >= clip.left
-                && point.x < clip.right
-                && point.y >= clip.top
-                && point.y <= clip.bottom
-        }) && rect_contains(rect, point, 4.0)
-    }
-}
-
-impl ScrollLayout for ScrollViewportLayout {
-    fn scrollbar_thumb_contains(&self, point: Point) -> bool {
-        self.scrollbar_thumb_rect
-            .is_some_and(|thumb_rect| self.scrollbar_contains(thumb_rect, point))
-    }
-
-    fn scrollbar_thumb_drag_offset(&self, point: Point) -> Option<f32> {
-        let thumb_rect = self.scrollbar_thumb_rect?;
-        self.scrollbar_contains(thumb_rect, point)
-            .then_some(point.y - thumb_rect.top)
-    }
-
-    fn scrollbar_track_contains(&self, point: Point) -> bool {
-        self.scrollbar_track_rect
-            .is_some_and(|track_rect| self.scrollbar_contains(track_rect, point))
-    }
-
-    fn scroll_offset_for_track_click(&self, pointer_y: f32, max_scroll_offset: f32) -> Option<f32> {
-        let thumb_rect = self.scrollbar_thumb_rect?;
-        self.scroll_offset_for_thumb_drag(pointer_y, thumb_rect.height() * 0.5, max_scroll_offset)
-    }
-
-    fn scroll_offset_for_thumb_drag(
-        &self,
-        pointer_y: f32,
-        thumb_offset_y: f32,
-        max_scroll_offset: f32,
-    ) -> Option<f32> {
-        let track_rect = self.scrollbar_track_rect?;
-        let thumb_rect = self.scrollbar_thumb_rect?;
-        let thumb_travel = (track_rect.height() - thumb_rect.height()).max(0.0);
-
-        if thumb_travel <= f32::EPSILON || max_scroll_offset <= f32::EPSILON {
-            return Some(0.0);
-        }
-
-        let thumb_top = (pointer_y - thumb_offset_y)
-            .clamp(track_rect.top, track_rect.bottom - thumb_rect.height());
-        let progress = (thumb_top - track_rect.top) / thumb_travel;
-        Some(progress * max_scroll_offset)
-    }
-}
-
-pub struct ScrollViewport<Message> {
+/// Both surfaces have identical scrolling, event routing and layout. Only the
+/// backdrop and focus-ring clip depend on the decoration.
+pub struct VerticalViewport<Message, const PANEL: bool> {
     style: PanelStyle,
     child: Box<dyn Widget<Message>>,
     scroll: ScrollState,
     wheel_gesture: WheelGesture<bool>,
-    layout: Option<ScrollViewportLayout>,
+    layout: Option<ScrollablePanelLayout>,
     rect: Rect,
     cursor_in_bounds: bool,
     pending_scroll_to_focus: bool,
@@ -132,21 +51,14 @@ pub struct ScrollViewport<Message> {
 }
 
 impl<Message> ScrollViewport<Message> {
-    pub fn new<W>(style: PanelStyle, child: W) -> Self
-    where
-        W: Widget<Message> + 'static,
-    {
-        Self {
-            style,
-            child: Box::new(child),
-            scroll: ScrollState::new(),
-            wheel_gesture: WheelGesture::default(),
-            layout: None,
-            rect: Rect::new_empty(),
-            cursor_in_bounds: false,
-            pending_scroll_to_focus: false,
-            sizing: ViewportSizing::Fill,
-        }
+    /// Overlay the scrollbar on the trailing `width` logical pixels of the
+    /// child. Callers keep controls out of this space using their own padding,
+    /// so row backgrounds can reach the frame even while the thumb is visible.
+    pub fn with_scrollbar_over_child_padding(mut self, width: f32) -> Self {
+        self.sizing = ViewportSizing::Overlay {
+            width: width.max(0.0),
+        };
+        self
     }
 
     /// Keep exactly `width` logical pixels, drawing overflow chrome in the next
@@ -165,6 +77,25 @@ impl<Message> ScrollViewport<Message> {
 
         self
     }
+}
+
+impl<Message, const PANEL: bool> VerticalViewport<Message, PANEL> {
+    pub fn new<W>(style: PanelStyle, child: W) -> Self
+    where
+        W: Widget<Message> + 'static,
+    {
+        Self {
+            style,
+            child: Box::new(child),
+            scroll: ScrollState::new(),
+            wheel_gesture: WheelGesture::default(),
+            layout: None,
+            rect: Rect::new_empty(),
+            cursor_in_bounds: false,
+            pending_scroll_to_focus: false,
+            sizing: ViewportSizing::Fill,
+        }
+    }
 
     fn contains_cursor_position(&self, position: Point) -> bool {
         position.x >= self.rect.left
@@ -175,7 +106,7 @@ impl<Message> ScrollViewport<Message> {
                             if self
                                 .layout
                                 .as_ref()
-                                .is_some_and(|layout| layout.scrollbar_track_rect.is_some()) =>
+                                .is_some_and(|layout| layout.scrollbar.is_some()) =>
                         {
                             gap
                         }
@@ -186,116 +117,40 @@ impl<Message> ScrollViewport<Message> {
             && position.y <= self.rect.bottom
     }
 
-    fn right_inset(&self, scrollbar_visible: bool) -> f32 {
-        if scrollbar_visible && matches!(self.sizing, ViewportSizing::Fill) {
-            self.style.content_padding.right
-                + self.style.scrollbar_width
-                + self.style.scrollbar_gutter
-        } else {
-            self.style.content_padding.right
+    fn lane(&self, panel: Rect) -> Lane {
+        match self.sizing {
+            ViewportSizing::Fill => Lane::Padding,
+            ViewportSizing::Overlay { width } => Lane::Explicit(Rect::new(
+                (panel.right - self.style.content_padding.right - width).max(panel.left),
+                panel.top,
+                (panel.right - self.style.content_padding.right).max(panel.left),
+                panel.bottom,
+            )),
+            ViewportSizing::ExternalScrollbar { gap, .. } => Lane::Explicit(Rect::from_xywh(
+                self.rect.right,
+                panel.top,
+                gap,
+                panel.height(),
+            )),
         }
     }
 
-    fn panel_rect_for(&self, rect: Rect) -> Rect {
-        Rect::from_xywh(
-            rect.left + self.style.viewport_padding,
-            rect.top + self.style.viewport_padding,
-            (rect.width() - self.style.viewport_padding * 2.0).max(0.0),
-            (rect.height() - self.style.viewport_padding * 2.0).max(0.0),
-        )
+    fn pointer_over_track(&self) -> bool {
+        self.cursor_in_bounds
+            && self.layout.is_some_and(|layout| {
+                layout.scrollbar_track_contains(self.scroll.cursor_position())
+            })
     }
 
-    fn visible_content_height(&self, panel_rect: Rect) -> f32 {
-        (panel_rect.height() - self.style.content_padding.top - self.style.content_padding.bottom)
-            .max(0.0)
-    }
-
-    fn child_measure_for_width(
-        &mut self,
-        fonts: &FontContext,
-        panel_rect: Rect,
-        right_inset: f32,
-    ) -> GuiResult<Measure> {
-        self.child.measure(
-            fonts,
-            (panel_rect.width() - self.style.content_padding.left - right_inset).max(0.0),
-        )
-    }
-
-    fn build_layout(
-        &self,
-        panel_rect: Rect,
-        child_height: f32,
-        scrollbar_visible: bool,
-    ) -> ScrollViewportLayout {
-        let right_inset = self.right_inset(scrollbar_visible);
-
-        let content_rect = Rect::from_xywh(
-            panel_rect.left + self.style.content_padding.left,
-            panel_rect.top + self.style.content_padding.top,
-            (panel_rect.width() - self.style.content_padding.left - right_inset).max(0.0),
-            self.visible_content_height(panel_rect),
-        );
-
-        let scrollbar_track_rect = scrollbar_visible.then(|| {
-            let (lane_left, lane_width) = match self.sizing {
-                ViewportSizing::Fill => {
-                    let width = right_inset.max(self.style.scrollbar_width);
-                    (panel_rect.right - width, width)
-                }
-                ViewportSizing::ExternalScrollbar { gap, .. } => (self.rect.right, gap),
-            };
-
-            let track_width = self.style.scrollbar_width.min(lane_width);
-            let track_left = lane_left + (lane_width - track_width) * 0.5;
-            Rect::from_xywh(
-                track_left,
-                panel_rect.top + self.style.scrollbar_margin,
-                track_width,
-                (panel_rect.height() - self.style.scrollbar_margin * 2.0).max(1.0),
-            )
-        });
-        let offset = self.scroll.scroll_offset();
-        let thumbs = scrollbar_track_rect.map(|track_rect| {
-            let axis = ThumbAxis {
-                track_start: track_rect.top,
-                track_length: track_rect.height(),
-                visible: content_rect.height(),
-                content: child_height,
-                min_thumb: self.style.scrollbar_min_thumb_height,
-                thickness: track_rect.width(),
-            };
-            let thumb_rect = |thumb: ThumbSpan| {
-                Rect::from_xywh(
-                    track_rect.left,
-                    thumb.start,
-                    track_rect.width(),
-                    thumb.length,
+    fn scrollbar_highlighted(&self) -> bool {
+        self.layout
+            .and_then(|layout| layout.scrollbar)
+            .is_some_and(|bar| {
+                bar.highlighted(
+                    self.cursor_in_bounds.then(|| self.scroll.cursor_position()),
+                    self.scroll.is_dragging(),
                 )
-            };
-            (
-                thumb_rect(axis.thumb(offset)),
-                thumb_rect(axis.painted(offset)),
-            )
-        });
-
-        ScrollViewportLayout {
-            panel_rect,
-            content_rect,
-            total_content_height: child_height,
-            scrollbar_track_rect,
-            scrollbar_thumb_rect: thumbs.map(|(resting, _)| resting),
-            scrollbar_painted_thumb_rect: thumbs.map(|(_, painted)| painted),
-            scrollbar_hit_clip: match self.sizing {
-                ViewportSizing::Fill => None,
-                ViewportSizing::ExternalScrollbar { gap, .. } => Some(Rect::from_xywh(
-                    self.rect.right,
-                    self.rect.top,
-                    gap,
-                    self.rect.height(),
-                )),
-            },
-        }
+            })
     }
 
     fn sync_scroll_to_focused_area(&mut self) -> bool {
@@ -376,10 +231,10 @@ impl<Message> ScrollViewport<Message> {
     }
 }
 
-impl<Message> Widget<Message> for ScrollViewport<Message> {
+impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, PANEL> {
     fn flex_properties(&self) -> FlexProperties {
         match self.sizing {
-            ViewportSizing::Fill => FlexProperties::default(),
+            ViewportSizing::Fill | ViewportSizing::Overlay { .. } => FlexProperties::default(),
             ViewportSizing::ExternalScrollbar { width, .. } => FlexProperties {
                 grow: Some(0.0),
                 shrink: Some(0.0),
@@ -412,6 +267,8 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                 update
             }
             Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
+                let was_highlighted = self.scrollbar_highlighted();
+                let was_on_track = self.pointer_over_track();
                 let cursor_in_bounds = self.contains_cursor_position(position);
                 let scroll_changed = if matches!(event, Event::CursorMoved { .. }) {
                     self.scroll
@@ -421,12 +278,15 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                     false
                 };
 
-                let bounds_changed = self.cursor_in_bounds != cursor_in_bounds;
+                let crossed_bounds = self.cursor_in_bounds != cursor_in_bounds;
                 self.cursor_in_bounds = cursor_in_bounds;
+                let on_track = self.pointer_over_track();
+                let bounds_changed =
+                    crossed_bounds || was_highlighted != self.scrollbar_highlighted();
 
                 if self.scroll.is_dragging() {
                     Update::redraw_if(scroll_changed)
-                } else if cursor_in_bounds
+                } else if (cursor_in_bounds && !on_track)
                     || (matches!(event, Event::CursorMoved { .. }) && self.child.captures_pointer())
                 {
                     let mut update = self.handle_child_event(event, false);
@@ -435,7 +295,10 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                 } else {
                     let mut update = Update::redraw_if(bounds_changed);
 
-                    if bounds_changed || matches!(event, Event::PointerPosition { .. }) {
+                    if bounds_changed
+                        || was_on_track != on_track
+                        || matches!(event, Event::PointerPosition { .. })
+                    {
                         update.needs_redraw |=
                             self.child.handle_event(Event::CursorLeft).needs_redraw;
                     }
@@ -445,36 +308,48 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
             }
             Event::Focused(false) | Event::WindowFocused(false) => {
                 self.wheel_gesture.clear();
-                self.handle_child_event(event, false)
+                let released =
+                    matches!(event, Event::WindowFocused(false)) && self.scroll.end_drag();
+                let mut update = self.handle_child_event(event, false);
+                update.needs_redraw |= released;
+                update
             }
             Event::CursorLeft => {
+                let was_highlighted = self.scrollbar_highlighted();
                 self.cursor_in_bounds = false;
-                self.handle_child_event(event, false)
+                let mut update = self.handle_child_event(event, false);
+                update.needs_redraw |= was_highlighted != self.scrollbar_highlighted();
+                update
             }
-            Event::MouseInput { state, button, .. } => {
-                if state == ElementState::Released {
-                    if self
-                        .scroll
-                        .handle_mouse_input(self.layout.as_ref(), state, button)
-                    {
-                        return Update::redraw();
-                    }
-
-                    return self.handle_child_event(event, button == MouseButton::Left);
+            Event::MouseInput {
+                state,
+                button,
+                position,
+                ..
+            } => {
+                let was_highlighted = self.scrollbar_highlighted();
+                if let Some(point) = position {
+                    // A native button event can be the first event at this
+                    // position. Update the hit without advancing a captured drag.
+                    self.scroll.set_pointer_position(point);
+                    self.cursor_in_bounds = self.contains_cursor_position(point);
                 }
-
-                if !self.cursor_in_bounds && !self.scroll.is_dragging() {
-                    return Update::none();
-                }
-
-                if self
-                    .scroll
-                    .handle_mouse_input(self.layout.as_ref(), state, button)
+                let on_bar = self.pointer_over_track();
+                let mut update = if button == MouseButton::Left
+                    && (self.scroll.is_dragging() || (state == ElementState::Pressed && on_bar))
                 {
-                    Update::redraw()
-                } else {
+                    Update::redraw_if(self.scroll.handle_mouse_input(
+                        self.layout.as_ref(),
+                        state,
+                        button,
+                    ))
+                } else if state == ElementState::Released || self.cursor_in_bounds {
                     self.handle_child_event(event, button == MouseButton::Left)
-                }
+                } else {
+                    Update::none()
+                };
+                update.needs_redraw |= was_highlighted != self.scrollbar_highlighted();
+                update
             }
             Event::MouseWheel {
                 delta,
@@ -566,7 +441,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
     }
 
     fn captures_pointer(&self) -> bool {
-        self.child.captures_pointer()
+        self.scroll.is_dragging() || self.child.captures_pointer()
     }
 
     fn has_focus(&self) -> bool {
@@ -619,12 +494,15 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         let width = match self.sizing {
-            ViewportSizing::Fill => available_width,
+            ViewportSizing::Fill | ViewportSizing::Overlay { .. } => available_width,
             ViewportSizing::ExternalScrollbar { width, .. } => width,
         };
 
-        let panel_rect = self.panel_rect_for(Rect::from_xywh(0.0, 0.0, width, 0.0));
-        let child = self.child_measure_for_width(fonts, panel_rect, self.right_inset(true))?;
+        let panel_rect = panel::panel_rect(Rect::from_xywh(0.0, 0.0, width, 0.0), &self.style);
+        let child = self.child.measure(
+            fonts,
+            panel::content_rect(panel_rect, &self.style, self.lane(panel_rect)).width(),
+        )?;
         Ok(Measure {
             width,
             height: child.height
@@ -636,35 +514,28 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
 
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect = rect;
-        let panel_rect = self.panel_rect_for(rect);
-        let visible_content_height = self.visible_content_height(panel_rect);
+        let panel_rect = panel::panel_rect(rect, &self.style);
+        let lane = self.lane(panel_rect);
+        let content = panel::content_rect(panel_rect, &self.style, lane);
+        let child_measure = self.child.measure(fonts, content.width())?;
+        let mut layout = ScrollablePanelLayout::new(
+            panel_rect,
+            &self.style,
+            self.scroll.scroll_offset(),
+            child_measure.height,
+            lane,
+        );
 
-        let mut child_measure =
-            self.child_measure_for_width(fonts, panel_rect, self.right_inset(false))?;
-        let mut scrollbar_visible = child_measure.height > visible_content_height;
-
-        if scrollbar_visible && matches!(self.sizing, ViewportSizing::Fill) {
-            child_measure =
-                self.child_measure_for_width(fonts, panel_rect, self.right_inset(true))?;
-            scrollbar_visible = child_measure.height > visible_content_height;
-
-            if !scrollbar_visible {
-                child_measure =
-                    self.child_measure_for_width(fonts, panel_rect, self.right_inset(false))?;
-            }
-        }
-
-        let mut layout = self.build_layout(panel_rect, child_measure.height, scrollbar_visible);
-
-        if self.scroll.sync_layout(
+        self.scroll.sync_layout(
             layout.content_rect(),
             child_measure.height,
             layout.max_scroll_offset(),
-        ) {
-            layout = self.build_layout(panel_rect, child_measure.height, scrollbar_visible);
-        }
+        );
 
-        self.layout = Some(layout.clone());
+        if layout.scrollbar.is_none() {
+            self.scroll.end_drag();
+        }
+        self.layout = Some(layout);
 
         if self.flush_pending_scroll_to_focus() {
             self.scroll.sync_layout(
@@ -672,8 +543,9 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                 child_measure.height,
                 layout.max_scroll_offset(),
             );
-            layout = self.build_layout(panel_rect, child_measure.height, scrollbar_visible);
-            self.layout = Some(layout.clone());
+        }
+        if let Some(bar) = &mut layout.scrollbar {
+            bar.set_offset(self.scroll.scroll_offset());
         }
 
         let child_rect = Rect::from_xywh(
@@ -691,21 +563,23 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
 
     fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
         if let Some(layout) = self.layout.as_ref() {
-            let save_count = canvas.save();
             let panel_rect = layout.panel_rect();
+            if PANEL {
+                panel::draw_background(canvas, &self.style, panel_rect);
+            }
+            let save_count = canvas.save();
 
-            // As in the scroll panel: scrolled content stays visible up to the
-            // panel's edges, but elastic overscroll must not show it through
-            // the focus-ring bleed outside the panel.
-            let clip_rect = if self.scroll.is_native() {
-                panel_rect
-            } else {
+            // The padding scrolls with the content. An AppKit bounce must not
+            // expose the child in the focus-ring bleed outside a decorated panel.
+            let clip_rect = if PANEL && !self.scroll.is_native() {
                 Rect::from_xywh(
-                    panel_rect.left - SCROLL_VIEWPORT_CLIP_BLEED,
-                    panel_rect.top - SCROLL_VIEWPORT_CLIP_BLEED,
-                    panel_rect.width() + SCROLL_VIEWPORT_CLIP_BLEED * 2.0,
-                    panel_rect.height() + SCROLL_VIEWPORT_CLIP_BLEED * 2.0,
+                    panel_rect.left - PANEL_FOCUS_BLEED,
+                    panel_rect.top - PANEL_FOCUS_BLEED,
+                    panel_rect.width() + PANEL_FOCUS_BLEED * 2.0,
+                    panel_rect.height() + PANEL_FOCUS_BLEED * 2.0,
                 )
+            } else {
+                panel_rect
             };
 
             canvas.clip_rect(clip_rect, false);
@@ -713,30 +587,8 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
             canvas.restore_to_count(save_count);
             result?;
 
-            if let Some(track_rect) = layout.scrollbar_track_rect {
-                let mut track = Paint::default();
-                track.set_anti_alias(true);
-                track.set_color(self.style.scrollbar_track);
-
-                canvas.draw_round_rect(
-                    track_rect,
-                    self.style.scrollbar_radius,
-                    self.style.scrollbar_radius,
-                    &track,
-                );
-
-                if let Some(thumb_rect) = layout.scrollbar_painted_thumb_rect {
-                    let mut thumb = Paint::default();
-                    thumb.set_anti_alias(true);
-                    thumb.set_color(self.style.scrollbar_thumb);
-
-                    canvas.draw_round_rect(
-                        thumb_rect,
-                        self.style.scrollbar_radius,
-                        self.style.scrollbar_radius,
-                        &thumb,
-                    );
-                }
+            if let Some(bar) = layout.scrollbar {
+                bar.draw(canvas, &self.style, self.scrollbar_highlighted());
             }
 
             Ok(())
@@ -768,7 +620,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
     }
 
     fn cursor_icon(&self) -> CursorIcon {
-        if self.cursor_in_bounds || self.scroll.is_dragging() {
+        if self.cursor_in_bounds && !self.scroll.is_dragging() && !self.pointer_over_track() {
             self.child.cursor_icon()
         } else {
             CursorIcon::Default

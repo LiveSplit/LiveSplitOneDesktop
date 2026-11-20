@@ -1,7 +1,7 @@
 //! Dropdown measurement reuse and bounded visible paragraph retention.
 //!
 //! The opener's labels and row style stay immutable for a popup's lifetime.
-//! Callers key geometry by width, scrollbar inset, row count and font resources;
+//! Callers key geometry by label width, row count and font resources;
 //! measurement callbacks must not reenter this UI-thread-owned cache. No borrow
 //! is held during measurement. Input state, scrolling and native windows belong
 //! to the popup; only paragraphs intersecting its viewport remain retained.
@@ -21,12 +21,10 @@ use std::{
 };
 
 /// Geometry inputs not fixed by the popup's immutable opening request, in logical
-/// pixels. Paint measurements already receive content width, so their inset is zero.
+/// pixels. Both input and paint use the width available to the label.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) struct Key {
-    pub width: f32,
-    pub scrollbar_margin: f32,
-    pub scrollbar_width: f32,
+    pub label_width: f32,
     pub item_count: usize,
 }
 

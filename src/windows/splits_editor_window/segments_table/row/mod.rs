@@ -45,6 +45,9 @@ pub struct SegmentsTableRowWidget {
     selected_segment: SelectedSegmentHandle,
     content: Row<SplitsEditorAction>,
     rect: Rect,
+    // The viewport clips the row background to the table border. Its narrower
+    // cell clip also applies to Skia text and native AppKit fields during a pan.
+    cell_viewport: Option<Rect>,
     hovered: bool,
     cursor_position: Point,
     modifiers: ModifiersState,
@@ -129,6 +132,7 @@ impl SegmentsTableRowWidget {
                 selected_segment,
                 content,
                 rect: Rect::new_empty(),
+                cell_viewport: None,
                 hovered: false,
                 cursor_position: Point::new(0.0, 0.0),
                 modifiers: ModifiersState::default(),
@@ -324,6 +328,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
     // this viewport, not to the table's canvas clip, so without it the field
     // text would show outside the table while its rows scroll.
     fn set_viewport(&mut self, viewport: Rect) {
+        self.cell_viewport = Some(viewport);
         self.content.set_viewport(viewport);
     }
 
@@ -423,7 +428,20 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
             );
         }
 
-        self.content.draw(canvas, fonts, caret_visible)
+        // Normally the columns end before the lane. Only a horizontally
+        // overflowing row needs an additional clip to keep its cells clear
+        // of the scrollbar while its selection still paints to the border.
+        if let Some(clip) = self.cell_viewport
+            && segments_table_columns_rect(self.rect).right > clip.right
+        {
+            let save = canvas.save();
+            canvas.clip_rect(clip, false);
+            let result = self.content.draw(canvas, fonts, caret_visible);
+            canvas.restore_to_count(save);
+            result
+        } else {
+            self.content.draw(canvas, fonts, caret_visible)
+        }
     }
 
     fn ime_allowed(&self) -> bool {

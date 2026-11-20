@@ -20,8 +20,8 @@ use crate::{
 use accesskit::{ActionRequest, NodeId};
 
 /// How many measurement widths a row remembers. Parents ask for a row's size at
-/// a few widths per frame (a flex parent's min-content, max-content and final
-/// width, and a scroll viewport with and without its scrollbar lane), so one
+/// a few widths per frame (such as a flex parent's min-content, max-content
+/// and final width), so one
 /// entry would be replaced before it was ever asked for again.
 const MEASURE_CACHE_WIDTHS: usize = 4;
 

@@ -39,6 +39,7 @@ impl PopupContent for TextInputContextMenuPopup {
         &mut self,
         _state: ElementState,
         _button: MouseButton,
+        _position: Option<Point>,
         _click_settings: ClickSettings,
     ) -> PopupUpdate {
         match *self {}

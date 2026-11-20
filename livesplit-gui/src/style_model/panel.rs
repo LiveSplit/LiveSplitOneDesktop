@@ -20,14 +20,22 @@ pub struct PanelStyle {
     pub shadow_offset: Point,
     pub scrollbar_track: Color,
     pub scrollbar_thumb: Color,
+    pub scrollbar_thumb_hover: Color,
     pub scrollbar_width: f32,
     pub scrollbar_margin: f32,
     pub scrollbar_radius: f32,
     pub scrollbar_min_thumb_height: f32,
-    pub scrollbar_gutter: f32,
     /// Whether whole wheel notches glide to their target (see `scroll::Glide`),
     /// already resolved through the user's motion preference and the
     /// platform's wheel policy (`platform::input::wheel`). When false, wheel
     /// input scrolls at once.
     pub wheel_glide: bool,
+}
+
+impl PanelStyle {
+    /// Thickness of a scrollbar lane with the configured margin on both sides,
+    /// in logical pixels. Hosts can reserve this space before content overflows.
+    pub fn scrollbar_lane_width(&self) -> f32 {
+        self.scrollbar_width + 2.0 * self.scrollbar_margin
+    }
 }

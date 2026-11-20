@@ -391,7 +391,6 @@ fn explicit_style_snapshots_keep_geometry_and_supplied_font_sizes() {
         let scroll = appearance.dialog_scroll_style();
         assert_eq!(scroll.viewport_padding, 0.0);
         assert_eq!(scroll.scrollbar_width, 10.0);
-        assert_eq!(scroll.scrollbar_gutter, 0.0);
         assert_eq!(appearance.segmented_control_style().min_height, 30.0);
         assert_eq!(appearance.color_picker_style().popup_width, 272.0);
 

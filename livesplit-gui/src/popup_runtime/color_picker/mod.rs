@@ -113,6 +113,7 @@ impl PopupContent for ColorPickerPopup {
         &mut self,
         state: ElementState,
         button: MouseButton,
+        _position: Option<Point>,
         click_settings: ClickSettings,
     ) -> PopupUpdate {
         Self::handle_mouse_input(self, state, button, click_settings)

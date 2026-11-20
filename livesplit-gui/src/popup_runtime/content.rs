@@ -109,8 +109,9 @@ pub(crate) trait PopupContent {
                 state,
                 button,
                 click_settings,
+                position,
                 ..
-            } => self.handle_mouse_input(state, button, click_settings),
+            } => self.handle_mouse_input(state, button, position, click_settings),
             Event::MouseWheel {
                 delta,
                 phase,
@@ -208,6 +209,7 @@ pub(crate) trait PopupContent {
         &mut self,
         _state: ElementState,
         _button: MouseButton,
+        _position: Option<Point>,
         _click_settings: ClickSettings,
     ) -> PopupUpdate {
         PopupUpdate::none()

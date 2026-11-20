@@ -297,11 +297,7 @@ pub fn build_scrollable_splits_editor_tab(
     content: impl Widget<SplitsEditorAction> + 'static,
     appearance: Appearance,
 ) -> Card<SplitsEditorAction> {
-    // The shared GUI layer now owns the nested-safe scroll viewport and the
-    // adaptive scrollbar lane behavior. The splits editor only needs to choose
-    // its local visual styles and provide the tab content, which keeps the
-    // editor code focused on editing behavior rather than low-level scrolling
-    // geometry.
+    // The tab's existing right padding also holds its overflow scrollbar.
     Card::with_style(
         ScrollViewport::new(splits_editor_tab_scroll_style(appearance), content),
         auto_splitter_tab_panel_style(appearance),

@@ -26,10 +26,12 @@ use crate::{
             draw_popup_shadow,
         },
         dropdown::cache::RowMetrics,
-        geometry::rect_contains,
         material::Backdrop,
     },
-    scroll::Glide,
+    scroll::{
+        Glide,
+        scrollbar::{HitArea, Press, Scrollbar},
+    },
     text_input::{EditCommand, KillBuffer},
     theme::{Appearance, AppearanceHandle},
     widgets::DropdownPopupRequest,
@@ -102,6 +104,14 @@ impl Purpose {
     }
 }
 
+/// Measure labels with the same padding whether the list fits or scrolls,
+/// so adding an option cannot change how the other labels wrap.
+struct RowLayout {
+    label_left: f32,
+    label_width: f32,
+    scrollbar_left: f32,
+}
+
 pub(crate) struct DropdownPopup {
     purpose: Purpose,
     pointer: popup::Pointer,
@@ -117,7 +127,7 @@ pub(crate) struct DropdownPopup {
     cache: Box<cache::State>,
     hovered_index: Option<usize>,
     active_index: Option<usize>,
-    cursor_position: Point,
+    cursor_position: Option<Point>,
     scroll_offset: f32,
     // Wheel notches gliding toward their target (see `scroll::Glide`).
     // Explicit moves (keyboard selection, scrollbar drags and clicks) cancel it.
@@ -151,13 +161,29 @@ impl PopupContent for DropdownPopup {
         Self::handle_cursor_moved(self, position)
     }
 
+    fn handle_cursor_left(&mut self) -> PopupUpdate {
+        let highlighted = self.scrollbar_highlighted();
+        self.cursor_position = None;
+        let row_changed = self.hovered_index.take().is_some();
+        PopupUpdate::from(row_changed || highlighted != self.scrollbar_highlighted())
+    }
+
     fn handle_mouse_input(
         &mut self,
         state: ElementState,
         button: MouseButton,
+        position: Option<Point>,
         _click_settings: ClickSettings,
     ) -> PopupUpdate {
-        Self::handle_mouse_input(self, state, button)
+        // A press may arrive before any motion (or immediately after a
+        // surface leave on Wayland). Use its own coordinates for the hit and
+        // land a captured drag at the position of the final release.
+        let moved = position
+            .filter(|point| Some(*point) != self.cursor_position)
+            .is_some_and(|point| self.handle_cursor_moved(point).redraw_popup);
+        let mut update = Self::handle_mouse_input(self, state, button);
+        update.redraw_popup |= moved;
+        update
     }
 
     fn handle_mouse_wheel(
@@ -198,7 +224,9 @@ impl PopupContent for DropdownPopup {
             // The rows move under a pointer that may hold still, so the row
             // beneath it changes without a cursor event.
             let width = self.request.anchor.rect.width();
-            let hovered = self.row_under_pointer(width, self.cursor_position);
+            let hovered = self
+                .cursor_position
+                .and_then(|position| self.row_under_pointer(width, position));
             self.apply_hover(hovered);
         }
     }
@@ -249,11 +277,6 @@ impl PopupContent for DropdownPopup {
     }
 }
 
-struct DropdownScrollbarLayout {
-    track_rect: Rect,
-    thumb_rect: Rect,
-}
-
 impl DropdownPopup {
     // Bound popup height by nominal rows; wrapped rows consume the same viewport
     // and scroll rather than expanding a font catalog into a screen-sized window.
@@ -279,7 +302,7 @@ impl DropdownPopup {
             request,
             hovered_index: None,
             active_index,
-            cursor_position: Point::new(0.0, 0.0),
+            cursor_position: None,
             scroll_offset: 0.0,
             glide: Glide::default(),
             scrollbar_drag_thumb_offset_y: None,
@@ -396,22 +419,24 @@ impl DropdownPopup {
     }
 
     pub(crate) fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
-        self.cursor_position = position;
         let width = self.request.anchor.rect.width();
+        let bar = self.scrollbar_layout(width);
+        let was_highlighted = bar.is_some_and(|bar| self.bar_highlighted(bar));
+        self.cursor_position = Some(position);
         let previous_hovered = self.hovered_index;
         let previous_scroll_offset = self.scroll_offset;
 
         if let Some(thumb_offset_y) = self.scrollbar_drag_thumb_offset_y
-            && let Some(next_scroll_offset) =
-                self.scroll_offset_for_thumb_drag(width, position.y, thumb_offset_y)
+            && let Some(bar) = bar
         {
             // The pointer owns the offset while it drags.
             self.glide.cancel();
-            self.scroll_offset = next_scroll_offset;
+            self.scroll_offset = bar.offset_for_drag(position.y, thumb_offset_y);
         }
 
         let hovered = self.row_under_pointer(width, position);
-        let changed = hovered != previous_hovered
+        let changed = was_highlighted != bar.is_some_and(|bar| self.bar_highlighted(bar))
+            || hovered != previous_hovered
             || (self.scroll_offset - previous_scroll_offset).abs() > f32::EPSILON;
         self.apply_hover(hovered);
 
@@ -421,8 +446,7 @@ impl DropdownPopup {
     /// The row under the pointer at `position`, unless the pointer is on the
     /// scrollbar or dragging it.
     fn row_under_pointer(&self, width: f32, position: Point) -> Option<usize> {
-        if self.scrollbar_drag_thumb_offset_y.is_some() || self.scrollbar_contains(width, position)
-        {
+        if self.scrollbar_drag_thumb_offset_y.is_some() {
             None
         } else {
             self.hit_test(width, position)
@@ -451,26 +475,30 @@ impl DropdownPopup {
             popup::PointerAction::Track => {
                 let width = self.request.anchor.rect.width();
 
-                if let Some(thumb_offset_y) = self.scrollbar_thumb_drag_offset(width) {
-                    self.pointer.cancel();
-                    self.glide.cancel();
-                    self.scrollbar_drag_thumb_offset_y = Some(thumb_offset_y);
-                    self.hovered_index = None;
-                    return PopupUpdate::redraw_popup();
-                }
-
-                if let Some(next_scroll_offset) =
-                    self.scroll_offset_for_track_click(width, self.cursor_position.y)
+                let Some(position) = self.cursor_position else {
+                    return PopupUpdate::none();
+                };
+                if let Some(press) = self
+                    .scrollbar_layout(width)
+                    .and_then(|bar| bar.press(position))
                 {
                     self.pointer.cancel();
                     self.glide.cancel();
-                    let changed = (next_scroll_offset - self.scroll_offset).abs() > f32::EPSILON;
-                    self.scroll_offset = next_scroll_offset;
                     self.hovered_index = None;
-                    return PopupUpdate::from(changed);
+                    return match press {
+                        Press::Grab(grab) => {
+                            self.scrollbar_drag_thumb_offset_y = Some(grab);
+                            PopupUpdate::redraw_popup()
+                        }
+                        Press::Jump(offset) => {
+                            let changed = (offset - self.scroll_offset).abs() > f32::EPSILON;
+                            self.scroll_offset = offset;
+                            PopupUpdate::from(changed)
+                        }
+                    };
                 }
 
-                if let Some(index) = self.hit_test(width, self.cursor_position) {
+                if let Some(index) = self.hit_test(width, position) {
                     let changed = self.active_index != Some(index);
                     self.active_index = Some(index);
                     PopupUpdate::from(changed)
@@ -485,7 +513,8 @@ impl DropdownPopup {
                     return PopupUpdate::redraw_popup();
                 }
 
-                self.hit_test(self.request.anchor.rect.width(), self.cursor_position)
+                self.cursor_position
+                    .and_then(|position| self.hit_test(self.request.anchor.rect.width(), position))
                     .map_or_else(PopupUpdate::none, |index| {
                         PopupUpdate::close_with_owner_redraw()
                             .with_result(self.purpose.result(index))
@@ -617,28 +646,24 @@ impl DropdownPopup {
 
         let save_count = canvas.save();
         canvas.clip_rect(panel_rect, true);
-        let content_width = self.content_width(width);
-
+        let row = self.row_layout(width);
         let metrics = self.cache.paint_measurements.get(
             Some(fonts),
             cache::Key {
-                width: content_width,
-                scrollbar_margin: 0.0,
-                scrollbar_width: 0.0,
+                label_width: row.label_width,
                 item_count: self.request.items.len(),
             },
-            || self.metrics_with_width_and_fonts(content_width, fonts),
+            || self.metrics_with_width_and_fonts(row.label_width, fonts),
         );
 
         let visible = metrics.visible_rows(self.scroll_offset, height);
-        let text_width = (content_width - style.popup_item_padding_x * 2.0).max(1.0);
         self.cache
             .visible_paragraphs
-            .prepare(fonts, text_width, visible.clone());
+            .prepare(fonts, row.label_width, visible.clone());
 
         for index in visible {
             let item = &self.request.items[index];
-            let item_rect = self.item_rect_with_metrics(index, content_width, &metrics);
+            let item_rect = self.item_rect_with_metrics(index, width, &metrics);
 
             if item_rect.bottom <= panel_rect.top || item_rect.top >= panel_rect.bottom {
                 continue;
@@ -676,26 +701,11 @@ impl DropdownPopup {
                     style.font_size,
                     style.font_families,
                     text_color,
-                    text_width,
+                    row.label_width,
                 )
             });
             let text_y = item_rect.top + ((item_rect.height() - paragraph.height()) * 0.5).max(0.0);
-            paragraph.paint(canvas, Point::new(style.popup_item_padding_x, text_y));
-
-            if self.active_index == Some(index) {
-                let mut accent = Paint::default();
-                accent.set_anti_alias(true);
-                accent.set_color(style.colors.indicator);
-
-                canvas.draw_circle(
-                    Point::new(
-                        content_width - style.popup_item_padding_x,
-                        item_rect.center_y(),
-                    ),
-                    4.0,
-                    &accent,
-                );
-            }
+            paragraph.paint(canvas, Point::new(row.label_left, text_y));
         }
 
         canvas.restore_to_count(save_count);
@@ -706,7 +716,9 @@ impl DropdownPopup {
 
     pub(crate) fn cursor_icon(&self) -> CursorIcon {
         if self.scrollbar_drag_thumb_offset_y.is_some()
-            || self.scrollbar_contains(self.request.anchor.rect.width(), self.cursor_position)
+            || self.cursor_position.is_some_and(|point| {
+                self.scrollbar_contains(self.request.anchor.rect.width(), point)
+            })
         {
             CursorIcon::Default
         } else {
@@ -769,167 +781,75 @@ impl DropdownPopup {
             .filter(|index| *index < self.request.items.len())
     }
 
-    fn content_width(&self, width: f32) -> f32 {
-        self.scrollbar_layout(width)
-            .map_or(width, |scrollbar| scrollbar.track_rect.left.max(1.0))
+    fn row_layout(&self, width: f32) -> RowLayout {
+        let padding = self.request.style.popup_item_padding_x.max(0.0);
+        let trailing = padding.max(self.appearance.get().panel_style().scrollbar_width);
+        let scrollbar_left = (width - trailing).max(0.0);
+        RowLayout {
+            label_left: padding,
+            label_width: (scrollbar_left - padding).max(1.0),
+            scrollbar_left,
+        }
     }
 
     fn draw_scrollbar(&self, canvas: &Canvas, width: f32) {
-        let Some(scrollbar) = self.scrollbar_layout(width) else {
-            return;
-        };
-
-        let panel_style = self.appearance.get().panel_style();
-
-        let mut track = Paint::default();
-        track.set_anti_alias(true);
-        track.set_color(panel_style.scrollbar_track);
-
-        canvas.draw_round_rect(
-            scrollbar.track_rect,
-            panel_style.scrollbar_radius,
-            panel_style.scrollbar_radius,
-            &track,
-        );
-
-        let mut thumb = Paint::default();
-        thumb.set_anti_alias(true);
-        thumb.set_color(panel_style.scrollbar_thumb);
-
-        canvas.draw_round_rect(
-            scrollbar.thumb_rect,
-            panel_style.scrollbar_radius,
-            panel_style.scrollbar_radius,
-            &thumb,
-        );
+        if let Some(bar) = self.scrollbar_layout(width) {
+            bar.draw(
+                canvas,
+                &self.appearance.get().panel_style(),
+                self.bar_highlighted(bar),
+            );
+        }
     }
 
-    fn scrollbar_layout(&self, width: f32) -> Option<DropdownScrollbarLayout> {
-        if self.max_scroll_offset() <= f32::EPSILON {
+    fn bar_highlighted(&self, bar: Scrollbar) -> bool {
+        bar.highlighted(
+            self.cursor_position,
+            self.scrollbar_drag_thumb_offset_y.is_some(),
+        )
+    }
+
+    fn scrollbar_highlighted(&self) -> bool {
+        self.scrollbar_layout(self.request.anchor.rect.width())
+            .is_some_and(|bar| self.bar_highlighted(bar))
+    }
+
+    fn scrollbar_layout(&self, width: f32) -> Option<Scrollbar> {
+        let metrics = self.metrics();
+        if metrics.total_height - metrics.viewport_height <= f32::EPSILON {
             return None;
         }
-
-        let metrics = self.metrics();
         let panel_style = self.appearance.get().panel_style();
-        let panel_rect = Rect::from_xywh(0.0, 0.0, width, metrics.viewport_height);
-        let track_height = (panel_rect.height() - panel_style.scrollbar_margin * 2.0).max(1.0);
-
-        let track_rect = Rect::from_xywh(
-            panel_rect.right - panel_style.scrollbar_margin - panel_style.scrollbar_width,
-            panel_rect.top + panel_style.scrollbar_margin,
-            panel_style.scrollbar_width,
-            track_height,
-        );
-
-        let visible_fraction = (metrics.viewport_height / metrics.total_height).clamp(0.0, 1.0);
-        let thumb_height = (track_height * visible_fraction)
-            .max(panel_style.scrollbar_min_thumb_height)
-            .min(track_height);
-        let thumb_travel = (track_height - thumb_height).max(0.0);
-        let thumb_top = if self.max_scroll_offset() <= f32::EPSILON {
-            track_rect.top
-        } else {
-            track_rect.top
-                + (self.scroll_offset / self.max_scroll_offset()).clamp(0.0, 1.0) * thumb_travel
-        };
-
-        let thumb_rect =
-            Rect::from_xywh(track_rect.left, thumb_top, track_rect.width(), thumb_height);
-
-        Some(DropdownScrollbarLayout {
-            track_rect,
-            thumb_rect,
-        })
+        let left = self.row_layout(width).scrollbar_left;
+        let right = (width - self.request.style.popup_border_width).max(left);
+        Some(Scrollbar::vertical_in_lane(
+            Rect::new(left, 0.0, right, metrics.viewport_height),
+            metrics.viewport_height,
+            metrics.total_height,
+            self.scroll_offset,
+            &panel_style,
+            HitArea::Exact,
+        ))
     }
 
     fn scrollbar_contains(&self, width: f32, point: Point) -> bool {
         self.scrollbar_layout(width)
-            .is_some_and(|scrollbar| rect_contains(scrollbar.track_rect, point))
-    }
-
-    fn scrollbar_thumb_drag_offset(&self, width: f32) -> Option<f32> {
-        let scrollbar = self.scrollbar_layout(width)?;
-        rect_contains(scrollbar.thumb_rect, self.cursor_position)
-            .then_some(self.cursor_position.y - scrollbar.thumb_rect.top)
-    }
-
-    fn scroll_offset_for_track_click(&self, width: f32, pointer_y: f32) -> Option<f32> {
-        let scrollbar = self.scrollbar_layout(width)?;
-
-        if !rect_contains(scrollbar.track_rect, self.cursor_position)
-            || rect_contains(scrollbar.thumb_rect, self.cursor_position)
-        {
-            return None;
-        }
-
-        let thumb_top = (pointer_y - scrollbar.thumb_rect.height() * 0.5).clamp(
-            scrollbar.track_rect.top,
-            scrollbar.track_rect.bottom - scrollbar.thumb_rect.height(),
-        );
-
-        let thumb_travel = (scrollbar.track_rect.height() - scrollbar.thumb_rect.height()).max(0.0);
-
-        if thumb_travel <= f32::EPSILON {
-            return Some(0.0);
-        }
-
-        let progress = (thumb_top - scrollbar.track_rect.top) / thumb_travel;
-        Some(progress * self.max_scroll_offset())
-    }
-
-    fn scroll_offset_for_thumb_drag(
-        &self,
-        width: f32,
-        pointer_y: f32,
-        thumb_offset_y: f32,
-    ) -> Option<f32> {
-        let scrollbar = self.scrollbar_layout(width)?;
-        let thumb_travel = (scrollbar.track_rect.height() - scrollbar.thumb_rect.height()).max(0.0);
-
-        if thumb_travel <= f32::EPSILON {
-            return Some(0.0);
-        }
-
-        let thumb_top = (pointer_y - thumb_offset_y).clamp(
-            scrollbar.track_rect.top,
-            scrollbar.track_rect.bottom - scrollbar.thumb_rect.height(),
-        );
-
-        let progress = (thumb_top - scrollbar.track_rect.top) / thumb_travel;
-        Some(progress * self.max_scroll_offset())
+            .is_some_and(|bar| bar.track_contains(point))
     }
 
     fn metrics(&self) -> Ref<'_, RowMetrics> {
-        let panel_style = self.appearance.get().panel_style();
-
+        let row = self.row_layout(self.request.anchor.rect.width());
         self.cache.measurements.get(
             self.fonts.as_ref(),
             cache::Key {
-                width: self.request.anchor.rect.width(),
-                scrollbar_margin: panel_style.scrollbar_margin,
-                scrollbar_width: panel_style.scrollbar_width,
+                label_width: row.label_width,
                 item_count: self.request.items.len(),
             },
-            || self.compute_metrics(panel_style.scrollbar_margin, panel_style.scrollbar_width),
+            || match &self.fonts {
+                Some(fonts) => self.metrics_with_width_and_fonts(row.label_width, fonts),
+                None => self.metrics_without_fonts(),
+            },
         )
-    }
-
-    fn compute_metrics(&self, scrollbar_margin: f32, scrollbar_width: f32) -> RowMetrics {
-        if let Some(fonts) = &self.fonts {
-            let popup_width = self.request.anchor.rect.width();
-            let full_width_metrics = self.metrics_with_width_and_fonts(popup_width, fonts);
-            let max_viewport_height =
-                self.request.style.popup_item_height * Self::MAX_VISIBLE_ITEMS as f32;
-
-            if full_width_metrics.total_height <= max_viewport_height {
-                full_width_metrics
-            } else {
-                let content_width = (popup_width - scrollbar_margin - scrollbar_width).max(1.0);
-                self.metrics_with_width_and_fonts(content_width, fonts)
-            }
-        } else {
-            self.metrics_without_fonts()
-        }
     }
 
     fn metrics_without_fonts(&self) -> RowMetrics {
@@ -951,11 +871,10 @@ impl DropdownPopup {
         }
     }
 
-    fn metrics_with_width_and_fonts(&self, content_width: f32, fonts: &FontContext) -> RowMetrics {
+    fn metrics_with_width_and_fonts(&self, text_width: f32, fonts: &FontContext) -> RowMetrics {
         #[cfg(test)]
         self.measured_rows
             .set(self.measured_rows.get() + self.request.items.len());
-        let text_width = (content_width - self.request.style.popup_item_padding_x * 2.0).max(1.0);
         let mut item_tops = Vec::with_capacity(self.request.items.len());
         let mut item_heights = Vec::with_capacity(self.request.items.len());
         let mut cursor_y = 0.0;

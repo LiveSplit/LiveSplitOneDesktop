@@ -335,7 +335,7 @@ fn row_navigation_wraps_scrolls_and_commits_without_changing_the_model_early() {
         assert_eq!(popup.active_index, Some(expected));
         assert!(popup.hovered_index.is_none());
         let metrics = popup.metrics();
-        let rect = popup.item_rect_with_metrics(expected, popup.content_width(WIDTH), &metrics);
+        let rect = popup.item_rect_with_metrics(expected, WIDTH, &metrics);
         assert!(rect.top >= 0.0 && rect.bottom <= metrics.viewport_height);
         assert_eq!(popup.request.selected, original);
     }
@@ -425,9 +425,12 @@ fn supplied_fonts_align_wrapped_rows_initial_scroll_hit_testing_and_paint() -> G
         metrics.total_height - metrics.viewport_height
     );
 
-    let width = popup.content_width(WIDTH);
-    assert!(width < WIDTH);
-    let last_row = popup.item_rect_with_metrics(ITEM_COUNT - 1, width, &metrics);
+    let last_row = popup.item_rect_with_metrics(ITEM_COUNT - 1, WIDTH, &metrics);
+    let label = popup.row_layout(WIDTH);
+    let track = popup.scrollbar_layout(WIDTH).unwrap().track_rect;
+    assert_eq!(last_row.width(), WIDTH);
+    assert!(label.label_left + label.label_width <= track.left);
+    assert_eq!(popup.hit_test(WIDTH, track.center()), None);
     assert!(last_row.top >= 0.0 && last_row.bottom <= metrics.viewport_height);
 
     assert_eq!(
@@ -488,7 +491,7 @@ fn live_scrollbar_appearance_preserves_captured_rows_selection_and_dragging() ->
     let layout = popup
         .scrollbar_layout(WIDTH)
         .expect("the twelve-row fixture overflows its ten-row viewport");
-    let geometry = (layout.track_rect, layout.thumb_rect);
+    let geometry = (layout.track_rect, layout.painted_thumb());
 
     owner.set(Appearance::Light);
     let preview = pixels(&mut popup, &fonts)?;
@@ -496,7 +499,7 @@ fn live_scrollbar_appearance_preserves_captured_rows_selection_and_dragging() ->
     let current = popup
         .scrollbar_layout(WIDTH)
         .expect("appearance preserves the fixture's overflowing rows");
-    assert_eq!((current.track_rect, current.thumb_rect), geometry);
+    assert_eq!((current.track_rect, current.painted_thumb()), geometry);
     assert_eq!(popup.scroll_offset, scroll_offset);
     assert_eq!(popup.request.style.colors.fill, captured_colors.fill);
 
@@ -521,7 +524,7 @@ fn live_scrollbar_appearance_preserves_captured_rows_selection_and_dragging() ->
 
     // A preference preview must not end an in-progress scrollbar drag or turn it
     // into a row selection. Drive the normal pointer path across that change.
-    let thumb_center = Point::new(layout.thumb_rect.center_x(), layout.thumb_rect.center_y());
+    let thumb_center = layout.painted_thumb().center();
     popup.handle_cursor_moved(thumb_center);
     popup.handle_mouse_input(ElementState::Pressed, MouseButton::Left);
     let drag_offset = popup.scrollbar_drag_thumb_offset_y;
@@ -609,7 +612,7 @@ fn scrolling_only_retains_visible_paragraphs_and_keeps_navigation_and_commit() -
         assert!(popup.cache.visible_paragraphs.retained_rows() <= limit);
         assert!(popup.painted_rows.get() - before <= limit);
         let metrics = popup.metrics();
-        let row = popup.item_rect_with_metrics(index, popup.content_width(WIDTH), &metrics);
+        let row = popup.item_rect_with_metrics(index, WIDTH, &metrics);
         assert!(row.top >= 0.0 && row.bottom <= metrics.viewport_height);
 
         assert_eq!(
@@ -658,7 +661,7 @@ fn suggestion_lists_reuse_scrolling_and_return_the_captured_action_index() -> Gu
     popup.active_index = Some(last);
     popup.scroll_to_item(last);
     pixels(&mut popup, &fonts)?;
-    let row = popup.item_rect_with_metrics(last, popup.content_width(WIDTH), &popup.metrics());
+    let row = popup.item_rect_with_metrics(last, WIDTH, &popup.metrics());
     assert!(row.top >= 0.0 && row.bottom <= popup.metrics().viewport_height);
     popup.handle_cursor_moved(Point::new(1.0, row.center_y()));
     let press = popup.handle_mouse_input(ElementState::Pressed, MouseButton::Left);
@@ -808,7 +811,7 @@ fn a_glide_moves_hover_to_the_row_under_a_still_pointer() {
 
     // The pointer rests over the first row while the list glides past it.
     let width = popup.request.anchor.rect.width();
-    let row = popup.item_rect_with_metrics(0, popup.content_width(width), &popup.metrics());
+    let row = popup.item_rect_with_metrics(0, width, &popup.metrics());
     let pointer = Point::new(1.0, row.center_y());
     popup.handle_cursor_moved(pointer);
     assert_eq!(popup.hovered_index, Some(0));
@@ -913,4 +916,125 @@ fn rows_are_options_whose_active_one_is_selected_focused_and_chosen_by_click() {
     let update = popup.handle_accessibility_request(&[0], &request(Action::Click, 0));
     assert!(update.should_close());
     assert_eq!(update.result, Some(PopupValue::Dropdown(0)));
+}
+
+#[test]
+fn dropdown_and_suggestion_thumbs_highlight_on_entry_and_clear_on_exit() -> GuiResult<()> {
+    let fonts = FontContext::new(FontMgr::new());
+    for appearance in [Appearance::Light, Appearance::Dark] {
+        let reader = LiveAppearance::new(appearance).reader();
+        for mut popup in [
+            DropdownPopup::new(request("row"), Some(fonts.clone()), reader.clone()),
+            DropdownPopup::suggestions(request("row"), Some(fonts.clone()), reader.clone()),
+        ] {
+            let resting = pixels(&mut popup, &fonts)?;
+            let bar = popup.scrollbar_layout(WIDTH).unwrap();
+            let thumb = bar.painted_thumb().center();
+            let empty_track = Point::new(thumb.x, bar.track_rect.top + 1.0);
+            assert!(!bar.painted_thumb().contains(empty_track));
+            assert!(!popup.handle_cursor_moved(empty_track).redraw_popup);
+            assert_eq!(popup.cursor_icon(), CursorIcon::Default);
+            assert_eq!(pixels(&mut popup, &fonts)?, resting);
+            assert!(popup.handle_cursor_moved(thumb).redraw_popup);
+            assert!(!popup.handle_cursor_moved(thumb).redraw_popup);
+            let highlighted = pixels(&mut popup, &fonts)?;
+            let pixel = (thumb.y as usize * WIDTH as usize + thumb.x as usize) * 4;
+            assert_ne!(resting[pixel..pixel + 4], highlighted[pixel..pixel + 4]);
+            assert!(popup.handle_cursor_left().redraw_popup);
+            assert_eq!(pixels(&mut popup, &fonts)?, resting);
+            assert!(!popup.handle_cursor_left().redraw_popup);
+
+            popup.handle_cursor_moved(thumb);
+            popup.handle_mouse_input(ElementState::Pressed, MouseButton::Left);
+            popup.handle_cursor_left();
+            assert_eq!(pixels(&mut popup, &fonts)?, highlighted);
+            let release = popup.handle_mouse_input(ElementState::Released, MouseButton::Left);
+            assert!(release.redraw_popup && release.result.is_none());
+            assert_eq!(pixels(&mut popup, &fonts)?, resting);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_dropdown_thumb_can_be_grabbed_without_a_preceding_motion_event() {
+    let mut popup = DropdownPopup::new(
+        request("row"),
+        None,
+        LiveAppearance::new(Appearance::Dark).reader(),
+    );
+    let bar = popup.scrollbar_layout(WIDTH).unwrap();
+    assert!(popup.cursor_position.is_none());
+    let update = PopupContent::handle_mouse_input(
+        &mut popup,
+        ElementState::Pressed,
+        MouseButton::Left,
+        Some(bar.painted_thumb().center()),
+        ClickSettings::SINGLE,
+    );
+    assert!(popup.scrollbar_drag_thumb_offset_y.is_some() && update.redraw_popup);
+    let update = PopupContent::handle_mouse_input(
+        &mut popup,
+        ElementState::Released,
+        MouseButton::Left,
+        Some(Point::new(bar.track_rect.center_x(), bar.track_rect.top)),
+        ClickSettings::SINGLE,
+    );
+    assert_eq!(popup.scroll_offset, 0.0);
+    assert!(popup.scrollbar_drag_thumb_offset_y.is_none() && update.result.is_none());
+}
+
+#[test]
+fn popup_rows_keep_their_configured_padding_and_text_width_across_overflow() {
+    let fonts = FontContext::new(FontMgr::new());
+    let owner = LiveAppearance::new(Appearance::Dark);
+    let mut request = request("some words that wrap at the edge");
+    let padding = 2.0;
+    request.style.popup_item_padding_x = padding;
+    request.items.truncate(1);
+    request.selected = Some(0);
+    let short = DropdownPopup::new(request.clone(), Some(fonts.clone()), owner.reader());
+    assert!(short.scrollbar_layout(WIDTH).is_none());
+    request
+        .items
+        .resize(DropdownPopup::MAX_VISIBLE_ITEMS + 1, String::from("row"));
+    let long = DropdownPopup::new(request, Some(fonts), owner.reader());
+    let track = long.scrollbar_layout(WIDTH).unwrap().track_rect;
+    let row = long.row_layout(WIDTH);
+    assert_eq!(short.row_layout(WIDTH).label_left, row.label_left);
+    assert_eq!(short.row_layout(WIDTH).label_width, row.label_width);
+    assert_eq!(
+        short.metrics().item_heights[0],
+        long.metrics().item_heights[0]
+    );
+    assert!(row.label_left + row.label_width <= track.left);
+    assert_eq!(row.label_left, padding);
+    assert_eq!(long.measured_rows.get(), long.request.items.len());
+}
+
+#[test]
+fn the_active_row_uses_a_plain_highlight_in_dropdowns_and_suggestions() -> GuiResult<()> {
+    let fonts = FontContext::new(FontMgr::new());
+    let owner = LiveAppearance::new(Appearance::Dark);
+    // An empty label isolates the selection paint. Use a middle row to keep
+    // the popup's rounded corners and any scrollbar outside the sample.
+    let mut request = request("");
+    request.items.truncate(3);
+    request.selected = Some(1);
+    request.style.colors.popup_selected_fill = Color::BLUE;
+    request.style.colors.indicator = Color::MAGENTA;
+
+    for mut popup in [
+        DropdownPopup::new(request.clone(), Some(fonts.clone()), owner.reader()),
+        DropdownPopup::suggestions(request, Some(fonts.clone()), owner.reader()),
+    ] {
+        let row = popup.item_rect_with_metrics(1, WIDTH, &popup.metrics());
+        let pixels = pixels(&mut popup, &fonts)?;
+        let y = row.center_y() as usize;
+        for x in 1..WIDTH as usize - 1 {
+            let offset = (y * WIDTH as usize + x) * 4;
+            assert_eq!(&pixels[offset..offset + 4], &[0, 0, 255, 255], "at x={x}");
+        }
+    }
+    Ok(())
 }

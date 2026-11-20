@@ -16,7 +16,7 @@ use crate::{
             },
             segments_table::{
                 SegmentRowControls, SegmentsTableRowData, TableRowInputs,
-                appearance_tests::{draw, layout, rasterize},
+                appearance_tests::{assert_color, draw, layout, rasterize},
                 row::SegmentsTableRowWidget,
             },
             util::RunEditorStateExt,
@@ -32,7 +32,9 @@ use livesplit_gui::{
     graphics::{Color, Paint, Point, Rect, text::FontMgr},
     input::{ElementState, ModifiersState},
     theme::{Appearance, AppearanceHandle, LiveAppearance},
-    widgets::{Event, PopupMenuHandle, TextInputHandle, Widget},
+    widgets::{
+        Card, Event, Flexible, Insets, PopupMenuHandle, Row, Spacer, TextInputHandle, Widget,
+    },
 };
 use std::{cell::RefCell, rc::Rc};
 
@@ -157,6 +159,29 @@ fn row_background_priority_gradients_and_dividers_follow_the_live_owner() {
             }
         }
     }
+}
+
+#[test]
+fn horizontally_panned_cells_leave_the_scrollbar_lane_to_the_row_background() {
+    let fonts = FontContext::new(FontMgr::new());
+    let appearance = Appearance::Dark;
+    let (mut row, _) = row(LiveAppearance::new(appearance).reader());
+    // Solid ink stands in for a wide field. A glyph-based probe would depend
+    // on font metrics and whether the text backend uses a native field.
+    let mut cell = appearance.dialog_footer_style();
+    cell.fill = Color::MAGENTA;
+    cell.padding = Insets::default();
+    row.content = Row::new()
+        .push(Flexible::new(Card::with_style(Spacer::new(BOUNDS.height()), cell)).grow(1.0));
+    layout(&mut row, &fonts, BOUNDS);
+    let visible = Rect::from_wh(BOUNDS.width() / 2.0, BOUNDS.height());
+    row.set_viewport(visible);
+    let pixels = draw(&mut row, &fonts);
+    let x = visible.right as usize;
+    let y = visible.center_y() as usize;
+    assert_color(&pixels, (x - 1, y), Color::MAGENTA);
+    assert_color(&pixels, (x, y), appearance.dark_row_color());
+    assert_color(&pixels, (x + 16, y), appearance.dark_row_color());
 }
 
 #[test]

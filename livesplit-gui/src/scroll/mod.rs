@@ -9,6 +9,7 @@
 mod binding;
 mod geometry;
 mod glide;
+pub(crate) mod scrollbar;
 
 use crate::graphics::Rect;
 pub(crate) use binding::Binding;

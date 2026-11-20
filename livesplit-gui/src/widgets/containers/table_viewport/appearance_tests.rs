@@ -7,6 +7,7 @@
 use crate::{
     graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
     input::{MouseScrollDelta, ScrollSource, TouchPhase},
+    scroll::scrollbar::Direction,
     theme::{Appearance, AppearanceHandle, LiveAppearance},
     widgets::{Insets, SCROLL_LINE_DISTANCE, containers::table_viewport::*},
 };
@@ -70,6 +71,7 @@ fn assert_style<P>(panel: &TableViewport<(), P>, captured: Appearance) {
                 style.shadow,
                 style.scrollbar_track,
                 style.scrollbar_thumb,
+                style.scrollbar_thumb_hover,
             ],
             [
                 style.viewport_padding,
@@ -82,7 +84,6 @@ fn assert_style<P>(panel: &TableViewport<(), P>, captured: Appearance) {
                 style.scrollbar_margin,
                 style.scrollbar_radius,
                 style.scrollbar_min_thumb_height,
-                style.scrollbar_gutter,
             ],
             style.shadow_offset,
         )
@@ -137,8 +138,8 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
             Rect::from_xywh(1.0, 1.0, WIDTH - 2.0, HEIGHT - 2.0)
         );
 
-        assert_eq!(panel.horizontal_scrollbar_track_rect().is_some(), overflow);
-        assert_eq!(panel.vertical_scrollbar_track_rect().is_some(), overflow);
+        assert_eq!(panel.scrollbar(Direction::Horizontal).is_some(), overflow);
+        assert_eq!(panel.scrollbar(Direction::Vertical).is_some(), overflow);
 
         if overflow {
             panel.handle_event(Event::PointerPosition {
@@ -167,15 +168,13 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
             layout(&mut panel, &fonts, bounds);
             // Retain an in-flight thumb gesture; draw must not consume it or
             // manufacture focus-scroll work when appearance changes.
-            panel.thumb_drag_offset_x = Some(3.0);
-            panel.thumb_drag_offset_y = Some(4.0);
+            panel.thumb_drag = Some((Direction::Vertical, 4.0));
         }
 
         let state = (
             panel.scroll_offset_x,
             panel.scroll_offset_y,
-            panel.thumb_drag_offset_x,
-            panel.thumb_drag_offset_y,
+            panel.thumb_drag,
             panel.pending_scroll_to_focus,
             panel.header_rect,
             panel.content_rect,
@@ -214,8 +213,7 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
                 (
                     panel.scroll_offset_x,
                     panel.scroll_offset_y,
-                    panel.thumb_drag_offset_x,
-                    panel.thumb_drag_offset_y,
+                    panel.thumb_drag,
                     panel.pending_scroll_to_focus,
                     panel.header_rect,
                     panel.content_rect,
@@ -286,7 +284,10 @@ fn long_body_stops_painting_at_the_bottom_of_its_viewport() {
 
         // The horizontal scrollbar has its own lane below the body, its
         // margin clear of the last row instead of covering its bottom.
-        if let Some(track) = panel.horizontal_scrollbar_track_rect() {
+        if let Some(track) = panel
+            .scrollbar(Direction::Horizontal)
+            .map(|bar| bar.track_rect)
+        {
             assert_eq!(
                 track.top,
                 panel.content_rect.bottom + panel.style.scrollbar_margin
@@ -342,7 +343,12 @@ fn rows_reach_the_border_under_a_floating_vertical_scrollbar() {
         assert_eq!(header_rect.get().right, panel.inner_rect.right);
         assert_eq!(body_rect.get().right, panel.inner_rect.right);
         assert_eq!(panel.content_rect.right, panel.inner_rect.right);
-        assert_eq!(panel.horizontal_scrollbar_track_rect(), None);
+        assert_eq!(
+            panel
+                .scrollbar(Direction::Horizontal)
+                .map(|bar| bar.track_rect),
+            None
+        );
 
         // The row paints right up to the border, beside the scrollbar's lane.
         let pixels = draw(&mut panel, &fonts);
@@ -352,13 +358,16 @@ fn rows_reach_the_border_under_a_floating_vertical_scrollbar() {
 
         // A vertical scrollbar floats over the rows, its margin inside the
         // border, as before.
-        let track = panel.vertical_scrollbar_track_rect();
+        let track = panel
+            .scrollbar(Direction::Vertical)
+            .map(|bar| bar.track_rect);
         assert_eq!(track.is_some(), body_height > HEIGHT);
 
         if let Some(track) = track {
             assert_eq!(track.right, panel.inner_rect.right - style.scrollbar_margin);
             let thumb = panel
-                .vertical_scrollbar_painted_thumb_rect()
+                .scrollbar(Direction::Vertical)
+                .map(|bar| bar.painted_thumb())
                 .expect("an overflowing body has a thumb");
             let center = thumb.center();
             assert_color(
@@ -468,7 +477,6 @@ fn fixture_style(appearance: Appearance) -> PanelStyle {
     let mut style = appearance.panel_style();
     style.viewport_padding = 0.0;
     style.content_padding = Insets::default();
-    style.scrollbar_gutter = 0.0;
     style.scrollbar_margin = 6.0;
     style.shadow = Color::TRANSPARENT;
     style.border_radius = 0.0;
@@ -513,4 +521,70 @@ fn assert_color(pixels: &[u8], point: (usize, usize), color: Color) {
         &pixels[offset..offset + PIXEL_BYTES],
         &[color.r(), color.g(), color.b(), color.a()]
     );
+}
+
+#[test]
+fn only_the_hovered_table_axis_highlights() {
+    let fonts = FontContext::new(FontMgr::new());
+    let style = fixture_style(Appearance::Light);
+    let child = |height| Content {
+        height,
+        rect: Rc::new(Cell::new(Rect::new_empty())),
+        focused: false,
+        fill: Color::TRANSPARENT,
+    };
+    let mut table = TableViewport::new(
+        style.clone(),
+        WIDTH * 2.0,
+        child(HEADER_HEIGHT),
+        child(HEIGHT * 2.0),
+        || TableViewportColors {
+            fill: Color::WHITE,
+            border: Color::BLACK,
+        },
+    );
+    layout(&mut table, &fonts, Rect::from_wh(WIDTH, HEIGHT));
+    let axes = [Direction::Horizontal, Direction::Vertical];
+    for axis in axes {
+        let bar = table.scrollbar(axis).unwrap();
+        let track = bar.track_rect;
+        let empty_track = match axis {
+            Direction::Vertical => Point::new(track.center_x(), track.bottom - 1.0),
+            Direction::Horizontal => Point::new(track.right - 1.0, track.center_y()),
+        };
+        table.handle_event(Event::PointerPosition {
+            position: empty_track,
+        });
+        assert!(table.highlighted_bar().is_none());
+        let position = bar.painted_thumb().center();
+        assert!(
+            table
+                .handle_event(Event::PointerPosition { position })
+                .needs_redraw
+        );
+        assert!(
+            !table
+                .handle_event(Event::PointerPosition { position })
+                .needs_redraw
+        );
+        let pixels = draw(&mut table, &fonts);
+        for painted_axis in axes {
+            let center = table
+                .scrollbar(painted_axis)
+                .unwrap()
+                .painted_thumb()
+                .center();
+            assert_color(
+                &pixels,
+                (center.x as usize, center.y as usize),
+                if painted_axis == axis {
+                    style.scrollbar_thumb_hover
+                } else {
+                    style.scrollbar_thumb
+                },
+            );
+        }
+    }
+    assert!(table.handle_event(Event::CursorLeft).needs_redraw);
+    assert!(table.highlighted_bar().is_none());
 }

@@ -7,28 +7,23 @@ pub use crate::style_model::{Insets, PanelStyle};
 
 use crate::{
     graphics::{Canvas, Paint, Point, Rect},
-    widgets::containers::{
-        geometry::rect_contains,
-        scrollbar::{ThumbAxis, ThumbSpan},
-    },
+    scroll::scrollbar::{HitArea, Scrollbar},
 };
 
+/// Ordinary viewports use their trailing padding. An explicit lane is already
+/// accounted for by the child (overlay) or the parent (external scrollbar).
 #[derive(Clone, Copy)]
-struct ScrollbarLayout {
-    track_rect: Rect,
-    // The resting thumb, for hit testing, dragging and track clicks.
-    thumb_rect: Rect,
-    // The thumb as painted, compressed while AppKit rubber-bands the content
-    // (see `ThumbAxis::painted`); otherwise the resting thumb.
-    painted_thumb_rect: Rect,
+pub(crate) enum Lane {
+    Padding,
+    Explicit(Rect),
 }
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct ScrollablePanelLayout {
     panel_rect: Rect,
     content_rect: Rect,
     total_content_height: f32,
-    scrollbar: Option<ScrollbarLayout>,
+    pub(crate) scrollbar: Option<Scrollbar>,
 }
 
 impl ScrollablePanelLayout {
@@ -45,19 +40,15 @@ impl ScrollablePanelLayout {
     }
 
     pub fn scrollbar_thumb_contains(&self, point: Point) -> bool {
-        self.scrollbar
-            .is_some_and(|scrollbar| rect_contains(scrollbar.thumb_rect, point, 4.0))
+        self.scrollbar_thumb_drag_offset(point).is_some()
     }
 
     pub fn scrollbar_thumb_drag_offset(&self, point: Point) -> Option<f32> {
-        let scrollbar = self.scrollbar?;
-        rect_contains(scrollbar.thumb_rect, point, 4.0)
-            .then_some(point.y - scrollbar.thumb_rect.top)
+        self.scrollbar?.grab_offset(point)
     }
 
     pub fn scrollbar_track_contains(&self, point: Point) -> bool {
-        self.scrollbar
-            .is_some_and(|scrollbar| rect_contains(scrollbar.track_rect, point, 4.0))
+        self.scrollbar.is_some_and(|bar| bar.track_contains(point))
     }
 
     pub fn scroll_offset_for_track_click(
@@ -65,12 +56,12 @@ impl ScrollablePanelLayout {
         pointer_y: f32,
         max_scroll_offset: f32,
     ) -> Option<f32> {
-        let scrollbar = self.scrollbar?;
-        self.scroll_offset_for_thumb_drag(
-            pointer_y,
-            scrollbar.thumb_rect.height() * 0.5,
-            max_scroll_offset,
-        )
+        let bar = self.scrollbar?;
+        Some(if max_scroll_offset <= f32::EPSILON {
+            0.0
+        } else {
+            bar.click_progress(pointer_y) * max_scroll_offset
+        })
     }
 
     pub fn scroll_offset_for_thumb_drag(
@@ -79,20 +70,12 @@ impl ScrollablePanelLayout {
         thumb_offset_y: f32,
         max_scroll_offset: f32,
     ) -> Option<f32> {
-        let scrollbar = self.scrollbar?;
-        let thumb_travel = (scrollbar.track_rect.height() - scrollbar.thumb_rect.height()).max(0.0);
-
-        if thumb_travel <= f32::EPSILON || max_scroll_offset <= f32::EPSILON {
-            return Some(0.0);
-        }
-
-        let thumb_top = (pointer_y - thumb_offset_y).clamp(
-            scrollbar.track_rect.top,
-            scrollbar.track_rect.bottom - scrollbar.thumb_rect.height(),
-        );
-
-        let progress = (thumb_top - scrollbar.track_rect.top) / thumb_travel;
-        Some(progress * max_scroll_offset)
+        let bar = self.scrollbar?;
+        Some(if max_scroll_offset <= f32::EPSILON {
+            0.0
+        } else {
+            bar.progress_for_drag(pointer_y, thumb_offset_y) * max_scroll_offset
+        })
     }
 }
 
@@ -116,42 +99,82 @@ pub fn compute_scrollable_panel_layout_in_rect(
     content_height: f32,
     style: &PanelStyle,
 ) -> ScrollablePanelLayout {
-    let panel_rect = Rect::from_xywh(
+    let panel = panel_rect(rect, style);
+    ScrollablePanelLayout::new(panel, style, scroll_y, content_height, Lane::Padding)
+}
+
+pub(crate) fn panel_rect(rect: Rect, style: &PanelStyle) -> Rect {
+    Rect::from_xywh(
         rect.left + style.viewport_padding,
         rect.top + style.viewport_padding,
         (rect.width() - style.viewport_padding * 2.0).max(0.0),
         (rect.height() - style.viewport_padding * 2.0).max(0.0),
-    );
+    )
+}
 
-    let content_rect = Rect::from_xywh(
-        panel_rect.left + style.content_padding.left,
-        panel_rect.top + style.content_padding.top,
-        (panel_rect.width()
-            - style.content_padding.left
-            - style.content_padding.right
-            - style.scrollbar_width
-            - style.scrollbar_gutter)
-            .max(0.0),
-        (panel_rect.height() - style.content_padding.top - style.content_padding.bottom).max(0.0),
-    );
+pub(crate) fn content_rect(panel: Rect, style: &PanelStyle, lane: Lane) -> Rect {
+    let padding = style.content_padding;
+    // Keep the width independent of overflow. Only a genuinely unpadded
+    // host needs additional clearance to keep the track off its controls.
+    let trailing = match lane {
+        Lane::Padding => padding.right.max(style.scrollbar_width),
+        Lane::Explicit(_) => padding.right,
+    };
+    Rect::from_xywh(
+        panel.left + padding.left,
+        panel.top + padding.top,
+        (panel.width() - padding.left - trailing).max(0.0),
+        (panel.height() - padding.top - padding.bottom).max(0.0),
+    )
+}
 
-    let scrollbar = compute_scrollbar_layout(
-        style,
-        panel_rect,
-        content_rect.height(),
-        content_height,
-        scroll_y,
-    );
-
-    ScrollablePanelLayout {
-        panel_rect,
-        content_rect,
-        total_content_height: content_height,
-        scrollbar,
+impl ScrollablePanelLayout {
+    pub(crate) fn new(
+        panel: Rect,
+        style: &PanelStyle,
+        offset: f32,
+        height: f32,
+        lane: Lane,
+    ) -> Self {
+        let content = content_rect(panel, style, lane);
+        let scrollbar = (height > content.height()).then(|| {
+            let bounds = match lane {
+                Lane::Padding => Rect::new(
+                    content.right.min(panel.right),
+                    panel.top,
+                    panel.right,
+                    panel.bottom,
+                ),
+                Lane::Explicit(gap) => gap,
+            };
+            // The grab margin belongs to the same strip as the paint. Controls
+            // abutting a narrow gutter must still receive their edge pixels.
+            Scrollbar::vertical_in_lane(
+                bounds,
+                content.height(),
+                height,
+                offset,
+                style,
+                HitArea::Clipped(bounds),
+            )
+        });
+        Self {
+            panel_rect: panel,
+            content_rect: content,
+            total_content_height: height,
+            scrollbar,
+        }
     }
 }
 
 pub fn draw_panel(canvas: &Canvas, style: &PanelStyle, layout: &ScrollablePanelLayout) {
+    draw_background(canvas, style, layout.panel_rect);
+    if let Some(bar) = layout.scrollbar {
+        bar.draw(canvas, style, false);
+    }
+}
+
+pub(crate) fn draw_background(canvas: &Canvas, style: &PanelStyle, panel: Rect) {
     canvas.clear(style.background);
 
     let mut shadow = Paint::default();
@@ -160,10 +183,10 @@ pub fn draw_panel(canvas: &Canvas, style: &PanelStyle, layout: &ScrollablePanelL
 
     canvas.draw_round_rect(
         Rect::from_xywh(
-            layout.panel_rect.left + style.shadow_offset.x,
-            layout.panel_rect.top + style.shadow_offset.y,
-            layout.panel_rect.width(),
-            layout.panel_rect.height(),
+            panel.left + style.shadow_offset.x,
+            panel.top + style.shadow_offset.y,
+            panel.width(),
+            panel.height(),
         ),
         style.border_radius,
         style.border_radius,
@@ -174,78 +197,5 @@ pub fn draw_panel(canvas: &Canvas, style: &PanelStyle, layout: &ScrollablePanelL
     fill.set_anti_alias(true);
     fill.set_color(style.fill);
 
-    canvas.draw_round_rect(
-        layout.panel_rect,
-        style.border_radius,
-        style.border_radius,
-        &fill,
-    );
-
-    if let Some(scrollbar) = layout.scrollbar {
-        let mut track = Paint::default();
-        track.set_anti_alias(true);
-        track.set_color(style.scrollbar_track);
-
-        canvas.draw_round_rect(
-            scrollbar.track_rect,
-            style.scrollbar_radius,
-            style.scrollbar_radius,
-            &track,
-        );
-
-        let mut thumb = Paint::default();
-        thumb.set_anti_alias(true);
-        thumb.set_color(style.scrollbar_thumb);
-
-        canvas.draw_round_rect(
-            scrollbar.painted_thumb_rect,
-            style.scrollbar_radius,
-            style.scrollbar_radius,
-            &thumb,
-        );
-    }
-}
-
-fn compute_scrollbar_layout(
-    style: &PanelStyle,
-    panel_rect: Rect,
-    viewport_height: f32,
-    total_content_height: f32,
-    scroll_y: f32,
-) -> Option<ScrollbarLayout> {
-    if total_content_height <= viewport_height {
-        return None;
-    }
-
-    let track_height = (panel_rect.height() - style.scrollbar_margin * 2.0).max(1.0);
-
-    let track_rect = Rect::from_xywh(
-        panel_rect.right - style.scrollbar_margin - style.scrollbar_width,
-        panel_rect.top + style.scrollbar_margin,
-        style.scrollbar_width,
-        track_height,
-    );
-
-    let axis = ThumbAxis {
-        track_start: track_rect.top,
-        track_length: track_height,
-        visible: viewport_height,
-        content: total_content_height,
-        min_thumb: style.scrollbar_min_thumb_height,
-        thickness: track_rect.width(),
-    };
-    let thumb_rect = |thumb: ThumbSpan| {
-        Rect::from_xywh(
-            track_rect.left,
-            thumb.start,
-            track_rect.width(),
-            thumb.length,
-        )
-    };
-
-    Some(ScrollbarLayout {
-        track_rect,
-        thumb_rect: thumb_rect(axis.thumb(scroll_y)),
-        painted_thumb_rect: thumb_rect(axis.painted(scroll_y)),
-    })
+    canvas.draw_round_rect(panel, style.border_radius, style.border_radius, &fill);
 }
