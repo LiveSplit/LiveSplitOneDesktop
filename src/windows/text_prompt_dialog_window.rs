@@ -1,4 +1,4 @@
-//! Text-prompt body, retained editing state and submit/cancel responses.
+//! Single-field prompts with retained text input or a comparison selector.
 //!
 //! The shared dialog shell owns window definition, presentation, focus and input
 //! routing. Callers supply localized text and live language/appearance readers;
@@ -6,9 +6,9 @@
 
 use crate::{
     localization::{Label, LanguageHandle, resolve},
-    window_commands::TextPromptCommand,
+    window_commands::{PromptDialogConfig, TextPromptCommand},
     windows::{
-        EditorControls, TextPromptDialogConfig, TextPromptSubmit,
+        EditorControls, TextPromptSubmit,
         dialog_buttons::confirmation_row,
         dialog_shell::{
             ActivationPolicy, DialogContent, DialogGeometry, DialogInteraction, DialogWindow,
@@ -25,8 +25,8 @@ use livesplit_gui::{
         FONT_SIZE_CONTROL,
     },
     widgets::{
-        Align, Button, ButtonData, Column, DialogScaffold, HorizontalAlign, TextBlock,
-        TextInputChrome, TextInputHandle, Update, VerticalAlign,
+        Align, Button, ButtonData, Column, DialogScaffold, Dropdown, DropdownHandle,
+        HorizontalAlign, TextBlock, TextInputChrome, TextInputHandle, Update, VerticalAlign,
     },
 };
 use std::borrow::Cow;
@@ -35,12 +35,21 @@ pub type TextPromptDialogWindow = DialogWindow<TextPromptContent>;
 
 pub struct TextPromptContent {
     title: String,
-    submit: TextPromptSubmit,
-    input: TextInputHandle<TextPromptFieldChrome>,
+    input: PromptField,
     description: String,
     confirm_label: String,
     language: LanguageHandle,
     controls: EditorControls,
+}
+
+// The same field owns both the mounted control's model and its submission.
+// A comparison can therefore only come from the list the user saw.
+enum PromptField {
+    Text {
+        handle: TextInputHandle<TextPromptFieldChrome>,
+        submit: TextPromptSubmit,
+    },
+    CopyComparison(DropdownHandle),
 }
 
 // Logical client bounds give the prompt's input and footer their intended size.
@@ -54,20 +63,42 @@ impl TextPromptDialogWindow {
     pub fn new(
         key: WindowKey,
         owner: WindowKey,
-        config: TextPromptDialogConfig,
+        config: PromptDialogConfig,
         language: LanguageHandle,
         appearance: AppearanceHandle,
         controls: &EditorControls,
     ) -> Self {
-        let input = TextInputHandle::new(
-            TextPromptFieldChrome {
-                accessible_name: config.label,
-                content: content(&config.submit),
-                appearance: appearance.clone(),
-            },
-            config.default_value,
-            false,
-        );
+        let (title, description, confirm_label, input) = match config {
+            PromptDialogConfig::Text(config) => {
+                let handle = TextInputHandle::new(
+                    TextPromptFieldChrome {
+                        accessible_name: config.label,
+                        content: content(&config.submit),
+                        appearance: appearance.clone(),
+                    },
+                    config.default_value,
+                    false,
+                );
+                (
+                    config.title,
+                    config.description,
+                    config.confirm_label,
+                    PromptField::Text {
+                        handle,
+                        submit: config.submit,
+                    },
+                )
+            }
+            PromptDialogConfig::CopyComparison { comparisons } => {
+                let lang = language.get();
+                (
+                    resolve(Label::CopyComparison, lang).into(),
+                    resolve(Label::CopyComparisonPrompt, lang).into(),
+                    resolve(Label::CopyAction, lang).into(),
+                    PromptField::CopyComparison(DropdownHandle::new(comparisons, Some(0))),
+                )
+            }
+        };
 
         Self::with_content(
             key,
@@ -78,11 +109,10 @@ impl TextPromptDialogWindow {
                 activation: ActivationPolicy::Guarded,
             },
             TextPromptContent {
-                title: config.title,
-                submit: config.submit,
+                title,
                 input,
-                description: config.description,
-                confirm_label: config.confirm_label,
+                description,
+                confirm_label,
                 language,
                 controls: controls.clone(),
             },
@@ -92,12 +122,18 @@ impl TextPromptDialogWindow {
 }
 
 impl TextPromptContent {
-    fn submit_command(&self, key: WindowKey) -> TextPromptCommand {
-        TextPromptCommand::Submit {
-            dialog: key,
-            submit: self.submit.clone(),
-            text: self.input.text(),
-        }
+    fn submit_command(&self, dialog: WindowKey) -> Option<TextPromptCommand> {
+        Some(match &self.input {
+            PromptField::Text { handle, submit } => TextPromptCommand::Submit {
+                dialog,
+                submit: submit.clone(),
+                text: handle.text(),
+            },
+            PromptField::CopyComparison(choices) => TextPromptCommand::CopyComparison {
+                dialog,
+                comparison: choices.selected_text()?,
+            },
+        })
     }
 }
 
@@ -106,13 +142,44 @@ impl DialogContent for TextPromptContent {
     type Command = TextPromptCommand;
 
     fn build_root(&self, appearance: Appearance) -> DialogScaffold<TextPromptDialogAction> {
-        text_prompt_dialog_root(
-            self.description.clone(),
-            self.confirm_label.clone(),
-            self.input.clone(),
-            self.language.clone(),
-            appearance,
-            &self.controls,
+        let body = Column::new().spacing(12.0).push(TextBlock::new(
+            &self.description,
+            appearance.muted_text_style(),
+        ));
+        let (body, can_confirm) = match &self.input {
+            PromptField::Text { handle, .. } => (
+                body.push(self.controls.retained_input(handle.clone())),
+                true,
+            ),
+            PromptField::CopyComparison(choices) => {
+                let dropdown = Dropdown::new_with_style(
+                    choices.clone(),
+                    resolve(Label::SelectOption, self.language.get()),
+                    appearance.dropdown_style(),
+                    &self.controls.popups,
+                )
+                .with_accessibility_label(resolve(Label::ComparisonName, self.language.get()));
+                (body.push(dropdown), choices.selected_index().is_some())
+            }
+        };
+
+        DialogScaffold::new(
+            body,
+            Align::new(confirmation_row(
+                Button::with_style(
+                    TextPromptDialogAction::Confirm(self.confirm_label.clone()),
+                    appearance.dialog_button_style(),
+                )
+                .with_enabled(can_confirm),
+                Button::with_style(
+                    TextPromptDialogAction::Cancel(self.language.clone()),
+                    appearance.dialog_button_style(),
+                ),
+            ))
+            .horizontal(HorizontalAlign::End)
+            .vertical(VerticalAlign::Center),
+            appearance.dialog_scroll_style(),
+            appearance.dialog_footer_style(),
         )
     }
 
@@ -121,7 +188,7 @@ impl DialogContent for TextPromptContent {
     }
 
     fn default_command(&self, key: WindowKey) -> Option<TextPromptCommand> {
-        Some(self.submit_command(key))
+        self.submit_command(key)
     }
 
     fn cancel_command(&self, key: WindowKey) -> Option<TextPromptCommand> {
@@ -133,10 +200,12 @@ impl DialogContent for TextPromptContent {
         key: WindowKey,
         action: TextPromptDialogAction,
     ) -> Update<TextPromptCommand> {
-        Update::redraw_with(match action {
-            TextPromptDialogAction::Confirm(_) => self.submit_command(key),
-            TextPromptDialogAction::Cancel(_) => TextPromptCommand::Close(key),
-        })
+        match action {
+            TextPromptDialogAction::Confirm(_) => self
+                .submit_command(key)
+                .map_or_else(Update::none, Update::redraw_with),
+            TextPromptDialogAction::Cancel(_) => Update::redraw_with(TextPromptCommand::Close(key)),
+        }
     }
 }
 
@@ -150,7 +219,6 @@ fn content(submit: &TextPromptSubmit) -> TextInputContent {
         TextPromptSubmit::Add
         | TextPromptSubmit::AddVariable
         | TextPromptSubmit::Import { .. }
-        | TextPromptSubmit::Copy
         | TextPromptSubmit::RenameComparison { .. } => TextInputContent::Text,
     }
 }
@@ -195,36 +263,6 @@ impl ButtonData for TextPromptDialogAction {
     }
 }
 
-fn text_prompt_dialog_root(
-    description: String,
-    confirm_label: String,
-    input: TextInputHandle<TextPromptFieldChrome>,
-    language: LanguageHandle,
-    appearance: Appearance,
-    controls: &EditorControls,
-) -> DialogScaffold<TextPromptDialogAction> {
-    DialogScaffold::new(
-        Column::new()
-            .spacing(12.0)
-            .push(TextBlock::new(description, appearance.muted_text_style()))
-            .push(controls.retained_input(input)),
-        Align::new(confirmation_row(
-            Button::with_style(
-                TextPromptDialogAction::Confirm(confirm_label),
-                appearance.dialog_button_style(),
-            ),
-            Button::with_style(
-                TextPromptDialogAction::Cancel(language),
-                appearance.dialog_button_style(),
-            ),
-        ))
-        .horizontal(HorizontalAlign::End)
-        .vertical(VerticalAlign::Center),
-        appearance.dialog_scroll_style(),
-        appearance.dialog_footer_style(),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     //! Input-state coverage without native windows, clipboard or global preferences.
@@ -233,7 +271,10 @@ mod tests {
 
     use crate::{
         localization::{LiveLanguage, SUPPORTED_LANGUAGES},
-        windows::{FIRST_DIALOG_WINDOW_KEY_RAW, MAIN_WINDOW_KEY, text_prompt_dialog_window::*},
+        windows::{
+            FIRST_DIALOG_WINDOW_KEY_RAW, MAIN_WINDOW_KEY, TextPromptDialogConfig,
+            text_prompt_dialog_window::*,
+        },
     };
 
     use livesplit_core::Lang;
@@ -245,6 +286,14 @@ mod tests {
         theme::{CaretWidth, LiveAppearance},
         widgets::Widget,
     };
+
+    #[track_caller]
+    fn text_input(prompt: &TextPromptDialogWindow) -> &TextInputHandle<TextPromptFieldChrome> {
+        let PromptField::Text { handle, .. } = &prompt.content().input else {
+            panic!("expected a text prompt");
+        };
+        handle
+    }
 
     #[test]
     fn only_the_goal_time_prompt_holds_a_number() {
@@ -261,20 +310,20 @@ mod tests {
             let prompt = TextPromptDialogWindow::new(
                 WindowKey::new(FIRST_DIALOG_WINDOW_KEY_RAW),
                 MAIN_WINDOW_KEY,
-                TextPromptDialogConfig {
+                PromptDialogConfig::Text(TextPromptDialogConfig {
                     title: String::new(),
                     description: String::new(),
                     label: "fixture.input".into(),
                     default_value: String::new(),
                     confirm_label: "fixture.confirm".into(),
                     submit,
-                },
+                }),
                 LiveLanguage::new(Lang::English).reader(),
                 LiveAppearance::new(Appearance::Dark).reader(),
                 &EditorControls::for_tests(),
             );
 
-            prompt.content().input.with_field_mut(|field| {
+            text_input(&prompt).with_field_mut(|field| {
                 assert_eq!(field.data.style(&field.input).content, expected);
                 assert_eq!(field.input.text(), "");
                 assert_eq!(field.data.caption(), TextInputCaption::None);
@@ -298,23 +347,28 @@ mod tests {
                 (Label::GenerateGoalComparisonPrompt, Label::Generate),
                 (Label::AddVariablePrompt, Label::Add),
             ] {
-                let input = TextInputHandle::new(
-                    TextPromptFieldChrome {
-                        accessible_name: resolve(Label::ComparisonName, lang).into(),
-                        content: TextInputContent::Text,
-                        appearance: appearance.reader(),
+                let config = match description {
+                    Label::CopyComparisonPrompt => PromptDialogConfig::CopyComparison {
+                        comparisons: vec!["fixture".into()],
                     },
-                    String::new(),
-                    false,
-                );
-                let mut root = text_prompt_dialog_root(
-                    resolve(description, lang).into(),
-                    resolve(confirm, lang).into(),
-                    input,
+                    _ => PromptDialogConfig::Text(TextPromptDialogConfig {
+                        title: String::new(),
+                        description: resolve(description, lang).into(),
+                        label: resolve(Label::ComparisonName, lang).into(),
+                        default_value: String::new(),
+                        confirm_label: resolve(confirm, lang).into(),
+                        submit: TextPromptSubmit::Add,
+                    }),
+                };
+                let prompt = TextPromptDialogWindow::new(
+                    WindowKey::new(FIRST_DIALOG_WINDOW_KEY_RAW),
+                    MAIN_WINDOW_KEY,
+                    config,
                     language.reader(),
-                    appearance.get(),
+                    appearance.reader(),
                     &controls,
                 );
+                let mut root = prompt.content().build_root(appearance.get());
 
                 // The measured scaffold includes the wrapped instruction, field,
                 // scroll padding and footer. Excess height here creates a scrollbar.
@@ -339,20 +393,20 @@ mod tests {
         let prompt = TextPromptDialogWindow::new(
             WindowKey::new(FIRST_DIALOG_WINDOW_KEY_RAW),
             MAIN_WINDOW_KEY,
-            TextPromptDialogConfig {
+            PromptDialogConfig::Text(TextPromptDialogConfig {
                 title: String::new(),
                 description: String::new(),
                 label: String::new(),
                 default_value: "original".into(),
                 confirm_label: "fixture.confirm".into(),
                 submit: TextPromptSubmit::AddVariable,
-            },
+            }),
             language.reader(),
             appearance.reader(),
             &EditorControls::for_tests(),
         );
 
-        prompt.content().input.with_field_mut(|field| {
+        text_input(&prompt).with_field_mut(|field| {
             field.input.select_all();
             field.input.insert_text("edited");
             field.input.set_selection(1, 4);
@@ -366,7 +420,7 @@ mod tests {
                 CaretWidth::DEFAULT
             };
             appearance.set(Appearance::Dark.with_caret_width(width));
-            prompt.content().input.with_field_mut(|field| {
+            text_input(&prompt).with_field_mut(|field| {
                 // Compositions reach the model only with the portable editing engine;
                 // macOS composes in the native view (`livesplit_gui::text_input::NATIVE_EDITING`).
                 #[cfg(not(target_os = "macos"))]

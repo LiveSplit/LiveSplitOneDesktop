@@ -491,7 +491,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::GenerateGoalComparisonError => {
             "목표 비교 생성에 실패했습니다. 유효한 시간을 입력하세요."
         }
-        Label::CopyComparisonPrompt => "복사할 비교의 이름을 입력하세요:",
+        Label::CopyComparisonPrompt => "복사할 비교를 선택하세요:",
         Label::CopyComparisonError => "비교 복사에 실패했습니다. 비교가 없을 수 있습니다.",
         Label::NothingToCleanUp => "정리할 항목이 없습니다.",
         Label::CleanPrompt => "정리할까요?",

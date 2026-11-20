@@ -527,7 +527,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::GenerateGoalComparisonError => {
             "Não foi possível gerar a comparação de objetivo. Indique um tempo válido."
         }
-        Label::CopyComparisonPrompt => "Especifique o nome da comparação que pretende copiar:",
+        Label::CopyComparisonPrompt => "Selecione a comparação que pretende copiar:",
         Label::CopyComparisonError => {
             "Não foi possível copiar a comparação. A comparação pode não existir."
         }

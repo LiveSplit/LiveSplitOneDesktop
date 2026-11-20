@@ -527,7 +527,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::GenerateGoalComparisonError => {
             "Nie udało się wygenerować porównania celu. Upewnij się, że podano prawidłowy czas."
         }
-        Label::CopyComparisonPrompt => "Podaj nazwę porównania, które chcesz skopiować:",
+        Label::CopyComparisonPrompt => "Wybierz porównanie, które chcesz skopiować:",
         Label::CopyComparisonError => {
             "Nie udało się skopiować porównania. Porównanie może nie istnieć."
         }

@@ -475,7 +475,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ImportComparisonPrompt => "請輸入要匯入的比較名稱：",
         Label::GenerateGoalComparisonPrompt => "請輸入要達到的時間：",
         Label::GenerateGoalComparisonError => "無法產生目標比較，請確認時間有效。",
-        Label::CopyComparisonPrompt => "請輸入要複製的比較名稱：",
+        Label::CopyComparisonPrompt => "請選擇要複製的比較：",
         Label::CopyComparisonError => "無法複製比較，比較可能不存在。",
         Label::NothingToCleanUp => "沒有需要清理的內容。",
         Label::CleanPrompt => "清理？",

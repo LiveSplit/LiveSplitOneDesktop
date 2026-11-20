@@ -5,9 +5,10 @@
 
 use crate::{
     app::LiveSplitOne,
+    window_commands::PromptDialogConfig,
     windows::{
         MAIN_WINDOW_KEY, MessageDialogKind, MessageDialogWindow, QuestionDialogConfig,
-        TextPromptDialogConfig, TextPromptDialogWindow,
+        TextPromptDialogWindow,
     },
 };
 use livesplit_gui::WindowKey;
@@ -68,7 +69,7 @@ impl LiveSplitOne {
         );
     }
 
-    pub fn open_text_prompt_dialog(&mut self, owner: WindowKey, config: TextPromptDialogConfig) {
+    pub fn open_prompt_dialog(&mut self, owner: WindowKey, config: PromptDialogConfig) {
         let owner = if self.has_window(owner) {
             owner
         } else if self.main_window.is_some() {

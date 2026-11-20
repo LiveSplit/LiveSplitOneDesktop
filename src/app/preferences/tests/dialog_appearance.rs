@@ -6,7 +6,7 @@
 
 use crate::{
     app::{preferences::tests::*, window_dispatch::RoutedWindow},
-    window_commands::{AuxiliaryWindow, MainWindowCommand},
+    window_commands::{AuxiliaryWindow, MainWindowCommand, PromptDialogConfig},
     windows::{
         ABOUT_WINDOW_KEY, DialogButtonConfig, DialogButtonLabel, QuestionDialogConfig,
         TextPromptDialogConfig, TextPromptSubmit, WindowContent,
@@ -55,16 +55,16 @@ fn open(app: &mut LiveSplitOne, dialog: Dialog) -> WindowKey {
                 cancel_button: Some(0),
             },
         ),
-        Dialog::Prompt => app.open_text_prompt_dialog(
+        Dialog::Prompt => app.open_prompt_dialog(
             owner,
-            TextPromptDialogConfig {
+            PromptDialogConfig::Text(TextPromptDialogConfig {
                 title: String::new(),
                 description: "fixture.prompt".into(),
                 label: "fixture.input".into(),
                 default_value: "fixture.value".into(),
                 confirm_label: "fixture.confirm".into(),
                 submit: TextPromptSubmit::AddVariable,
-            },
+            }),
         ),
         Dialog::About => {
             app.apply_update(Update::with_message(MainWindowCommand::OpenWindow(

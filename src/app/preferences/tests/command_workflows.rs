@@ -11,12 +11,12 @@ use crate::{
     timer_command_sink::ResetRequestCompletion,
     window_commands::{
         DialogButtonConfig, DialogButtonLabel, DialogContinuation, MainWindowWorkflow,
-        MainWindowWorkflowResponse, QuestionDialogConfig, SplitsEditorWindowCommand,
-        TextPromptDialogConfig, TextPromptSubmit, WorkflowCompletion,
+        MainWindowWorkflowResponse, PromptDialogConfig, QuestionDialogConfig,
+        SplitsEditorWindowCommand, TextPromptDialogConfig, TextPromptSubmit, WorkflowCompletion,
     },
     windows::SPLITS_EDITOR_WINDOW_KEY,
 };
-use livesplit_core::{Run, Segment, event};
+use livesplit_core::{Run, Segment, TimeSpan, event};
 use livesplit_gui::{
     FontContext,
     accesskit::{Action, ActionData, ActionRequest, Role, TreeId},
@@ -173,18 +173,25 @@ fn queued_reset_without_confirmation_completes_without_spurious_redraw() {
     assert!(!app.global_redraw_requested);
 }
 
-fn set_prompt_value(app: &mut LiveSplitOne, fonts: &FontContext, key: WindowKey, value: &str) {
+#[track_caller]
+fn set_prompt_value(
+    app: &mut LiveSplitOne,
+    fonts: &FontContext,
+    key: WindowKey,
+    role: Role,
+    value: &str,
+) {
     let (tree, paths) = app
         .window_mut(key)
-        .expect("the prompt remains open after a validation failure")
+        .expect("the prompt is open")
         .accessibility_tree("fixture", fonts, PROMPT_WIDTH, PROMPT_HEIGHT)
-        .expect("the real text input lays out without a native surface")
+        .expect("the prompt lays out without a native surface")
         .into_parts();
     let input = tree
         .nodes
         .iter()
-        .find(|(_, node)| node.role() == Role::TextInput)
-        .expect("the prompt has one text input")
+        .find(|(_, node)| node.role() == role)
+        .expect("the prompt exposes the expected field")
         .0;
 
     livesplit_gui::dispatch_accessibility_action(
@@ -217,8 +224,8 @@ fn prompt_validation_retains_its_owner_and_success_commits_the_edited_value() {
         .expect("a run always exposes its built-in comparison")
         .to_owned();
     app.apply_update(Update::with_message(
-        SplitsEditorWindowCommand::OpenTextPromptDialog {
-            config: TextPromptDialogConfig {
+        SplitsEditorWindowCommand::OpenPromptDialog(PromptDialogConfig::Text(
+            TextPromptDialogConfig {
                 title: "fixture.prompt".into(),
                 description: "fixture.description".into(),
                 label: "fixture.input".into(),
@@ -227,7 +234,7 @@ fn prompt_validation_retains_its_owner_and_success_commits_the_edited_value() {
                     .into(),
                 submit: TextPromptSubmit::Add,
             },
-        },
+        )),
     ));
     let prompt = WindowKey::new(app.next_dialog_key - 1);
 
@@ -246,7 +253,7 @@ fn prompt_validation_retains_its_owner_and_success_commits_the_edited_value() {
     assert!(app.has_window(prompt));
 
     const NEW_COMPARISON: &str = "fixture.new-comparison";
-    set_prompt_value(&mut app, &fonts, prompt, NEW_COMPARISON);
+    set_prompt_value(&mut app, &fonts, prompt, Role::TextInput, NEW_COMPARISON);
     activate(&mut app, &fonts, prompt, Label::Add);
     assert!(!app.has_window(prompt));
     assert!(app.dialogs.is_empty());
@@ -261,4 +268,46 @@ fn prompt_validation_retains_its_owner_and_success_commits_the_edited_value() {
             .comparisons()
             .any(|name| name == NEW_COMPARISON)
     );
+}
+
+#[test]
+fn copy_comparison_uses_only_the_confirmed_dropdown_selection() {
+    const SOURCE: &str = "  Route β  ";
+    let fonts = FontContext::new(FontMgr::new());
+    let mut app = application(Config::default());
+    let mut run = Run::new();
+    run.push_segment(Segment::new("fixture.segment"));
+    run.add_custom_comparison(SOURCE).unwrap();
+    let time = Some(TimeSpan::from_seconds(17.0));
+    run.segment_mut(0).comparison_mut(SOURCE).real_time = time;
+    let comparisons: Vec<_> = run.comparisons().map(str::to_owned).collect();
+    open_editor(&mut app, run);
+    let copy = format!("{SOURCE}{}", app.ui_state.resolve(Label::CopySuffix));
+
+    for confirm in [false, true] {
+        app.handle_splits_editor_command(SplitsEditorWindowCommand::OpenPromptDialog(
+            PromptDialogConfig::CopyComparison {
+                comparisons: comparisons.clone(),
+            },
+        ));
+        let prompt = WindowKey::new(app.next_dialog_key - 1);
+        set_prompt_value(&mut app, &fonts, prompt, Role::ComboBox, SOURCE);
+        activate(
+            &mut app,
+            &fonts,
+            prompt,
+            if confirm {
+                Label::CopyAction
+            } else {
+                Label::Cancel
+            },
+        );
+
+        assert!(!app.has_window(prompt));
+        let run = app.splits_editor.as_ref().unwrap().run();
+        assert_eq!(run.custom_comparisons().contains(&copy), confirm);
+        if confirm {
+            assert_eq!(run.segment(0).comparison(&copy).real_time, time);
+        }
+    }
 }

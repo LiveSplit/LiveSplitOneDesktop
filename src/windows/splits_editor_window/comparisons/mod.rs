@@ -8,7 +8,7 @@ mod command;
 use crate::{
     document::{self, Kind},
     localization::{Label, resolve},
-    window_commands::SplitsEditorWindowCommand,
+    window_commands::{PromptDialogConfig, SplitsEditorWindowCommand},
     windows::{MessageDialogKind, TextPromptDialogConfig, TextPromptSubmit},
 };
 pub use command::ComparisonsCommand;
@@ -284,16 +284,16 @@ impl ComparisonsEditor {
         // with another menu action through a window-owned handoff slot.
         match result {
             Ok((run, default_name)) => {
-                Update::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
-                    config: comparison_name_prompt_config(
+                Update::redraw_with(SplitsEditorWindowCommand::OpenPromptDialog(
+                    PromptDialogConfig::Text(comparison_name_prompt_config(
                         Label::ImportComparison,
                         Label::ImportComparisonPrompt,
                         Label::Import,
                         TextPromptSubmit::Import { run: Rc::new(run) },
                         default_name,
                         lang,
-                    ),
-                })
+                    )),
+                ))
             }
             Err(description) => Update::redraw_with(SplitsEditorWindowCommand::OpenMessageDialog {
                 title: resolve(Label::OpenSplitsFailedTitle, lang).to_owned(),

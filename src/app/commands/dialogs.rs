@@ -52,47 +52,47 @@ impl LiveSplitOne {
     }
 
     pub fn handle_text_prompt_command(&mut self, command: TextPromptCommand) {
-        match command {
+        let (dialog, error_label, result) = match command {
             TextPromptCommand::Submit {
                 dialog,
                 submit,
                 text,
             } => {
-                let error_title = match &submit {
-                    TextPromptSubmit::AddVariable => self
-                        .ui_state
-                        .resolve(localization::Label::AddVariable)
-                        .to_owned(),
-                    TextPromptSubmit::RenameComparison { .. } => self
-                        .ui_state
-                        .resolve(localization::Label::RenameComparison)
-                        .to_owned(),
-                    _ => self
-                        .ui_state
-                        .resolve(localization::Label::ComparisonsMenu)
-                        .to_owned(),
+                let error_label = match &submit {
+                    TextPromptSubmit::AddVariable => localization::Label::AddVariable,
+                    TextPromptSubmit::RenameComparison { .. } => {
+                        localization::Label::RenameComparison
+                    }
+                    _ => localization::Label::ComparisonsMenu,
                 };
-
                 let result = self
                     .splits_editor
                     .as_mut()
                     .map(|window| window.submit_text_prompt(submit, text));
-
-                match result {
-                    Some(Ok(())) => {
-                        self.close_window(dialog);
-                        self.global_redraw_requested = true;
-                    }
-                    Some(Err(error)) => self.open_message_dialog(
-                        dialog,
-                        error_title,
-                        error,
-                        MessageDialogKind::Error,
-                    ),
-                    None => self.close_window(dialog),
-                }
+                (dialog, error_label, result)
             }
-            TextPromptCommand::Close(dialog) => self.close_window(dialog),
+            TextPromptCommand::CopyComparison { dialog, comparison } => (
+                dialog,
+                localization::Label::CopyComparison,
+                self.splits_editor
+                    .as_mut()
+                    .map(|window| window.copy_comparison_name(&comparison)),
+            ),
+            TextPromptCommand::Close(dialog) => return self.close_window(dialog),
+        };
+
+        match result {
+            Some(Ok(())) => {
+                self.close_window(dialog);
+                self.global_redraw_requested = true;
+            }
+            Some(Err(error)) => self.open_message_dialog(
+                dialog,
+                self.ui_state.resolve(error_label).to_owned(),
+                error,
+                MessageDialogKind::Error,
+            ),
+            None => self.close_window(dialog),
         }
     }
 }

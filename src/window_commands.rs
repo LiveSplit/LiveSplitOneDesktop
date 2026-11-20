@@ -172,7 +172,6 @@ pub enum TextPromptSubmit {
         run: Rc<Run>,
     },
     GenerateGoal,
-    Copy,
     RenameComparison {
         old_name: String,
     },
@@ -188,6 +187,16 @@ pub struct TextPromptDialogConfig {
     pub default_value: String,
     pub confirm_label: String,
     pub submit: TextPromptSubmit,
+}
+
+#[derive(Clone)]
+pub enum PromptDialogConfig {
+    Text(TextPromptDialogConfig),
+    /// The source names come from the editor draft when the dialog opens.
+    /// Keep that order and those exact strings through selection and submission.
+    CopyComparison {
+        comparisons: Vec<String>,
+    },
 }
 
 /// Auxiliary content that the main-window menu may open.
@@ -228,9 +237,7 @@ pub enum SplitsEditorWindowCommand {
         description: String,
         kind: MessageDialogKind,
     },
-    OpenTextPromptDialog {
-        config: TextPromptDialogConfig,
-    },
+    OpenPromptDialog(PromptDialogConfig),
     BeginSumOfBestCleaning,
     Apply {
         run: Box<Run>,
@@ -265,6 +272,10 @@ pub enum TextPromptCommand {
         dialog: WindowKey,
         submit: TextPromptSubmit,
         text: String,
+    },
+    CopyComparison {
+        dialog: WindowKey,
+        comparison: String,
     },
     Close(WindowKey),
 }

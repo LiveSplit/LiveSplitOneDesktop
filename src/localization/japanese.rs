@@ -519,7 +519,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::GenerateGoalComparisonError => {
             "目標比較対象の生成に失敗しました。タイムが正しいか確認してください。"
         }
-        Label::CopyComparisonPrompt => "コピーする比較対象の名前を入力してください：",
+        Label::CopyComparisonPrompt => "コピーする比較対象を選択してください：",
         Label::CopyComparisonError => {
             "比較対象のコピーに失敗しました。比較対象が存在しない可能性があります。"
         }

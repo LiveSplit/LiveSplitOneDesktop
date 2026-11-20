@@ -281,12 +281,6 @@ fn prompts_use_supplied_language_and_preserve_defaults_and_owned_submissions() {
                     run: Rc::new(Run::new()),
                 },
             ),
-            (
-                Label::CopyComparison,
-                Label::CopyComparisonPrompt,
-                Label::CopyAction,
-                TextPromptSubmit::Copy,
-            ),
         ] {
             let submission_kind = mem::discriminant(&submit);
 

@@ -459,7 +459,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ImportComparisonPrompt => "请输入要导入的比较名称：",
         Label::GenerateGoalComparisonPrompt => "请输入要达到的时间：",
         Label::GenerateGoalComparisonError => "生成目标比较失败，请确保时间有效。",
-        Label::CopyComparisonPrompt => "请输入要复制的比较名称：",
+        Label::CopyComparisonPrompt => "请选择要复制的比较：",
         Label::CopyComparisonError => "复制比较失败，比较可能不存在。",
         Label::NothingToCleanUp => "没有需要清理的内容。",
         Label::CleanPrompt => "清理？",

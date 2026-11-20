@@ -8,7 +8,8 @@ use crate::{
     localization::{Label, LiveLanguage, resolve},
     platform::dialog::BUTTON_ORDER,
     window_commands::{
-        AboutWindowCommand, DialogContinuation, MessageDialogCommand, TextPromptCommand,
+        AboutWindowCommand, DialogContinuation, MessageDialogCommand, PromptDialogConfig,
+        TextPromptCommand,
     },
     windows::{
         AboutWindow, DialogButtonConfig, DialogButtonLabel, EditorControls,
@@ -361,14 +362,14 @@ fn prompt_focus_exposes_ime_and_preserves_owned_text_on_default_and_cancel() {
     let mut dialog = TextPromptDialogWindow::new(
         KEY,
         MAIN_WINDOW_KEY,
-        TextPromptDialogConfig {
+        PromptDialogConfig::Text(TextPromptDialogConfig {
             title: "fixture.prompt".into(),
             description: "fixture.body".into(),
             label: "fixture.input".into(),
             default_value: "  fixture.value  ".into(),
             confirm_label: "fixture.confirm".into(),
             submit: TextPromptSubmit::AddVariable,
-        },
+        }),
         LiveLanguage::new(Lang::German).reader(),
         LiveAppearance::new(Appearance::Dark).reader(),
         &EditorControls::for_tests(),

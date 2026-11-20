@@ -12,8 +12,8 @@ use crate::{
     localization::{AutomaticLanguage, Label, SUPPORTED_LANGUAGES, locale, resolve},
     platform::dialog::BUTTON_ORDER,
     window_commands::{
-        AboutWindowCommand, DialogContinuation, MessageDialogCommand, SumOfBestCleaningDecision,
-        TextPromptCommand,
+        AboutWindowCommand, DialogContinuation, MessageDialogCommand, PromptDialogConfig,
+        SumOfBestCleaningDecision, TextPromptCommand,
     },
     windows::{
         AboutWindow, DialogButtonConfig, DialogButtonLabel, QuestionDialogConfig,
@@ -229,16 +229,16 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
     let mut app = application(Config::default());
     let owner = add_dialog(&mut app);
 
-    app.open_text_prompt_dialog(
+    app.open_prompt_dialog(
         owner,
-        TextPromptDialogConfig {
+        PromptDialogConfig::Text(TextPromptDialogConfig {
             title: "fixture.prompt".into(),
             description: "fixture.description".into(),
             label: "fixture.input".into(),
             default_value: "fixture.original".into(),
             confirm_label: "fixture.confirm".into(),
             submit: TextPromptSubmit::AddVariable,
-        },
+        }),
     );
 
     let prompt = WindowKey::new(app.next_dialog_key - 1);

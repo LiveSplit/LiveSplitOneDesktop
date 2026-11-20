@@ -10,7 +10,7 @@ use crate::{
     config::Config,
     file_dialog,
     localization::Label,
-    window_commands::{MessageDialogKind, SplitsEditorWindowCommand},
+    window_commands::{MessageDialogKind, PromptDialogConfig, SplitsEditorWindowCommand},
     windows::{
         SPLITS_EDITOR_WINDOW_KEY, TextPromptDialogConfig, TextPromptSubmit, WindowContent,
         WindowWidget, main_window_icon,
@@ -126,16 +126,16 @@ impl SplitsEditorWindow {
             },
             MenuAction::Comparisons(action) => match action {
                 ComparisonsMenuAction::Add => {
-                    Update::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
-                        config: comparison_name_prompt_config(
+                    Update::redraw_with(SplitsEditorWindowCommand::OpenPromptDialog(
+                        PromptDialogConfig::Text(comparison_name_prompt_config(
                             Label::AddComparison,
                             Label::AddComparisonPrompt,
                             Label::Add,
                             TextPromptSubmit::Add,
                             String::new(),
                             self.language.get(),
-                        ),
-                    })
+                        )),
+                    ))
                 }
                 ComparisonsMenuAction::Import => {
                     Update::with_message(SplitsEditorWindowCommand::ChooseFile(
@@ -147,8 +147,8 @@ impl SplitsEditorWindow {
                     ))
                 }
                 ComparisonsMenuAction::GenerateGoal => {
-                    Update::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
-                        config: TextPromptDialogConfig {
+                    Update::redraw_with(SplitsEditorWindowCommand::OpenPromptDialog(
+                        PromptDialogConfig::Text(TextPromptDialogConfig {
                             title: self.resolve(Label::GenerateGoalComparison).to_owned(),
                             description: self
                                 .resolve(Label::GenerateGoalComparisonPrompt)
@@ -157,20 +157,20 @@ impl SplitsEditorWindow {
                             default_value: String::new(),
                             confirm_label: self.resolve(Label::Generate).to_owned(),
                             submit: TextPromptSubmit::GenerateGoal,
-                        },
-                    })
+                        }),
+                    ))
                 }
                 ComparisonsMenuAction::Copy => {
-                    Update::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
-                        config: comparison_name_prompt_config(
-                            Label::CopyComparison,
-                            Label::CopyComparisonPrompt,
-                            Label::CopyAction,
-                            TextPromptSubmit::Copy,
-                            String::new(),
-                            self.language.get(),
-                        ),
-                    })
+                    Update::redraw_with(SplitsEditorWindowCommand::OpenPromptDialog(
+                        PromptDialogConfig::CopyComparison {
+                            comparisons: self
+                                .editor
+                                .run()
+                                .comparisons()
+                                .map(str::to_owned)
+                                .collect(),
+                        },
+                    ))
                 }
             },
             MenuAction::Cleaning(action) => match action {
@@ -188,8 +188,8 @@ impl SplitsEditorWindow {
             },
             MenuAction::Header(action, comparison_name) => match action {
                 ComparisonHeaderMenuAction::Rename => {
-                    Update::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
-                        config: TextPromptDialogConfig {
+                    Update::redraw_with(SplitsEditorWindowCommand::OpenPromptDialog(
+                        PromptDialogConfig::Text(TextPromptDialogConfig {
                             title: self.resolve(Label::RenameComparison).to_owned(),
                             description: format!(
                                 "{} {comparison_name}",
@@ -201,8 +201,8 @@ impl SplitsEditorWindow {
                             submit: TextPromptSubmit::RenameComparison {
                                 old_name: comparison_name,
                             },
-                        },
-                    })
+                        }),
+                    ))
                 }
                 ComparisonHeaderMenuAction::Copy => {
                     match self.copy_comparison_name(&comparison_name) {
@@ -348,7 +348,7 @@ impl SplitsEditorWindow {
         self.rebuild_root();
     }
 
-    fn copy_comparison_name(&mut self, comparison_name: &str) -> Result<(), String> {
+    pub fn copy_comparison_name(&mut self, comparison_name: &str) -> Result<(), String> {
         self.comparisons.copy_comparison_name(
             &mut self.editor,
             comparison_name,
@@ -400,7 +400,6 @@ impl SplitsEditorWindow {
                 .editor
                 .parse_and_generate_goal_comparison(&text, self.language.get())
                 .map_err(|_| self.resolve(Label::GenerateGoalComparisonError).to_owned()),
-            TextPromptSubmit::Copy => return self.copy_comparison_name(&text),
             TextPromptSubmit::RenameComparison { old_name } => self
                 .editor
                 .rename_comparison(&old_name, &text)
@@ -625,9 +624,9 @@ impl SplitsEditorWindow {
     ) -> Update<SplitsEditorWindowCommand> {
         match action {
             VariablesCommand::OpenAddVariablePrompt => {
-                Update::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
-                    config: custom_variable_prompt_config(self.language.get()),
-                })
+                Update::redraw_with(SplitsEditorWindowCommand::OpenPromptDialog(
+                    PromptDialogConfig::Text(custom_variable_prompt_config(self.language.get())),
+                ))
             }
             VariablesCommand::RemoveCustomVariable(name) => {
                 self.editor.remove_custom_variable(&name);

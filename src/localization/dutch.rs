@@ -535,7 +535,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::GenerateGoalComparisonError => {
             "Doelvergelijking genereren mislukt. Controleer of de tijd geldig is."
         }
-        Label::CopyComparisonPrompt => "Geef de naam van de vergelijking op die je wilt kopiëren:",
+        Label::CopyComparisonPrompt => "Selecteer de vergelijking die je wilt kopiëren:",
         Label::CopyComparisonError => {
             "Kopiëren van de vergelijking mislukt. Mogelijk bestaat de vergelijking niet."
         }

@@ -6,7 +6,7 @@
 
 use crate::{
     localization::{Label, LiveLanguage, resolve},
-    window_commands::SplitsEditorWindowCommand,
+    window_commands::{PromptDialogConfig, SplitsEditorWindowCommand},
     windows::{
         WindowContent, WindowWidget,
         splits_editor_window::{
@@ -345,8 +345,9 @@ fn comparison_header_actions_preserve_drafts_under_the_original_column_names() {
         let update = editor.popup_result(&result);
         let name = match action {
             ComparisonHeaderMenuAction::Rename => {
-                let Some(SplitsEditorWindowCommand::OpenTextPromptDialog { config }) =
-                    update.message
+                let Some(SplitsEditorWindowCommand::OpenPromptDialog(PromptDialogConfig::Text(
+                    config,
+                ))) = update.message
                 else {
                     panic!("Rename must open the naming prompt");
                 };

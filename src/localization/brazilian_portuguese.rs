@@ -529,7 +529,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::GenerateGoalComparisonError => {
             "Falha ao gerar a comparação de meta. Verifique se o tempo é válido."
         }
-        Label::CopyComparisonPrompt => "Especifique o nome da comparação que deseja copiar:",
+        Label::CopyComparisonPrompt => "Selecione a comparação que deseja copiar:",
         Label::CopyComparisonError => {
             "Falha ao copiar a comparação. A comparação pode não existir."
         }

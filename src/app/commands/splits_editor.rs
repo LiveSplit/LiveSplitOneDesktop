@@ -15,8 +15,8 @@ impl LiveSplitOne {
             SplitsEditorWindowCommand::BeginSumOfBestCleaning => {
                 self.advance_sum_of_best_cleaning(None)
             }
-            SplitsEditorWindowCommand::OpenTextPromptDialog { config } => {
-                self.open_text_prompt_dialog(SPLITS_EDITOR_WINDOW_KEY, config)
+            SplitsEditorWindowCommand::OpenPromptDialog(config) => {
+                self.open_prompt_dialog(SPLITS_EDITOR_WINDOW_KEY, config)
             }
 
             SplitsEditorWindowCommand::OpenMessageDialog {

@@ -8,7 +8,7 @@ use crate::{
     auto_splitter_catalog::PreparationGate,
     config::SharedConfig,
     localization::{self, Label, LiveLanguage, resolve},
-    window_commands::SplitsEditorWindowCommand,
+    window_commands::{PromptDialogConfig, SplitsEditorWindowCommand},
     windows::{
         EditorControls, MessageDialogKind, TextPromptSubmit, WindowContent, WindowWidget,
         splits_editor_window::{
@@ -204,7 +204,8 @@ fn add_comparison_result_returns_its_prompt_without_another_owner_event() {
         );
 
         let update = WindowWidget::popup_result(&mut editor, &result);
-        let Some(SplitsEditorWindowCommand::OpenTextPromptDialog { config }) = update.message
+        let Some(SplitsEditorWindowCommand::OpenPromptDialog(PromptDialogConfig::Text(config))) =
+            update.message
         else {
             panic!("the popup result must return its prompt in this call");
         };
@@ -232,7 +233,8 @@ fn comparison_import_returns_error_or_prompt_without_a_handoff_slot() {
             .comparisons
             .comparison_import_update(Ok((imported, "fixture.name".into())), editor.language.get());
 
-        let Some(SplitsEditorWindowCommand::OpenTextPromptDialog { config }) = update.message
+        let Some(SplitsEditorWindowCommand::OpenPromptDialog(PromptDialogConfig::Text(config))) =
+            update.message
         else {
             panic!("a successful import returns its naming prompt in the same call");
         };
@@ -270,7 +272,9 @@ fn comparison_import_retries_use_the_personal_best_from_the_selected_file() {
     fs::write(&path, "Title=Practice\nFinish,0,15,10\n").unwrap();
     let mut editor = window();
     let update = editor.finish_file_choice(SplitsEditorFile::ImportComparison, path.clone());
-    let Some(SplitsEditorWindowCommand::OpenTextPromptDialog { config }) = update.message else {
+    let Some(SplitsEditorWindowCommand::OpenPromptDialog(PromptDialogConfig::Text(config))) =
+        update.message
+    else {
         panic!("valid WSplit data opens the naming prompt");
     };
     assert_eq!(config.default_value, "Practice");
@@ -293,6 +297,39 @@ fn comparison_import_retries_use_the_personal_best_from_the_selected_file() {
 }
 
 #[test]
+fn copy_menu_lists_the_current_draft_comparisons_in_run_order() {
+    let mut editor = window();
+    let source = "  Route β  ";
+    let menu = PopupResult::new(
+        editor.comparisons.comparisons_menu_source.clone(),
+        PopupValue::Menu(ComparisonsMenuAction::Copy.id()),
+    );
+
+    for custom in [None, Some(source)] {
+        if let Some(name) = custom {
+            editor.editor.add_comparison(name).unwrap();
+        }
+        let update = editor.popup_result(&menu);
+        let Some(SplitsEditorWindowCommand::OpenPromptDialog(PromptDialogConfig::CopyComparison {
+            comparisons,
+        })) = update.message
+        else {
+            panic!("Copy must open the comparison selector");
+        };
+        assert!(
+            comparisons
+                .iter()
+                .map(String::as_str)
+                .eq(editor.run().comparisons())
+        );
+        assert_eq!(
+            comparisons.iter().any(|name| name == source),
+            custom.is_some()
+        );
+    }
+}
+
+#[test]
 fn repeated_comparison_copies_preserve_existing_times_and_report_a_missing_source() {
     let source = "Route";
     for &lang in localization::SUPPORTED_LANGUAGES {
@@ -304,9 +341,7 @@ fn repeated_comparison_copies_preserve_existing_times_and_report_a_missing_sourc
             .editor
             .active_segment()
             .set_comparison_time(source, first_time);
-        editor
-            .submit_text_prompt(TextPromptSubmit::Copy, source.into())
-            .unwrap();
+        editor.copy_comparison_name(source).unwrap();
 
         let first = format!("{source}{}", resolve(Label::CopySuffix, lang));
         let second = format!("{first} 2");
@@ -335,9 +370,7 @@ fn repeated_comparison_copies_preserve_existing_times_and_report_a_missing_sourc
 
         // Copying the first copy must skip the occupied second name while
         // still taking its times from the comparison the user selected.
-        editor
-            .submit_text_prompt(TextPromptSubmit::Copy, first.clone())
-            .unwrap();
+        editor.copy_comparison_name(&first).unwrap();
         assert_eq!(
             editor
                 .run()
@@ -348,7 +381,7 @@ fn repeated_comparison_copies_preserve_existing_times_and_report_a_missing_sourc
         );
 
         // A header menu captures its target when opened. A stale target
-        // should receive the same error as an unknown typed source.
+        // should receive the same error as a source removed since the dialog opened.
         editor
             .comparisons
             .comparison_header_menu_name
@@ -1166,7 +1199,9 @@ fn chosen_files_continue_their_purpose() {
     saver::livesplit::save_run(editor.run(), &mut bytes).unwrap();
     fs::write(&splits, bytes).unwrap();
     let update = editor.finish_file_choice(SplitsEditorFile::ImportComparison, splits);
-    let Some(SplitsEditorWindowCommand::OpenTextPromptDialog { config }) = update.message else {
+    let Some(SplitsEditorWindowCommand::OpenPromptDialog(PromptDialogConfig::Text(config))) =
+        update.message
+    else {
         panic!("readable splits ask for the imported comparison's name");
     };
     assert_eq!(config.default_value, "imported");
