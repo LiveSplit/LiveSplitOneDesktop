@@ -139,9 +139,15 @@ fn keyboard_menu_requests_one_immediate_frame_and_cancels_on_blur_or_disable() {
 
         assert!(button.focus_first());
         assert_eq!(button.frame_request(), FrameRequest::default());
-        let before = Instant::now();
         let event = key(key_value);
+        let repeat = KeyEvent {
+            repeat: true,
+            ..event.clone()
+        };
+        button.handle_event(Event::KeyboardInput(&repeat));
+        assert_eq!(button.frame_request(), FrameRequest::default());
 
+        let before = Instant::now();
         assert!(
             button
                 .handle_event(Event::KeyboardInput(&event))
@@ -232,9 +238,9 @@ fn accessibility_menu_activation_keeps_focus_and_names_the_control() {
 #[ignore = "uses a hidden native owner to dispatch pointer and keyboard events"]
 fn action_menu_uses_the_click_or_the_focused_button_bounds() {
     use crate::{
-        ClickSettings,
+        ClickSettings, ScrollFrame,
         input::MouseButton,
-        platform::windowing::PopupAnchor,
+        platform::{scroll, windowing::PopupAnchor},
         popup_runtime::PopupCommand,
         run_with_hidden_window,
         theme::{AppearanceHandle, LiveAppearance},
@@ -276,11 +282,14 @@ fn action_menu_uses_the_click_or_the_focused_button_bounds() {
 
         // Distinct points catch both a cached pointer and a collapsed button
         // edge. Inspect the real queued request before any native popup opens.
-        for point in [Point::new(18.0, 27.0), Point::new(153.0, 49.0)] {
+        for (mouse_button, point) in [
+            (MouseButton::Left, Point::new(18.0, 27.0)),
+            (MouseButton::Right, Point::new(153.0, 49.0)),
+        ] {
             for state in [ElementState::Pressed, ElementState::Released] {
                 button.handle_event(Event::MouseInput {
                     state,
-                    button: MouseButton::Left,
+                    button: mouse_button,
                     position: Some(point),
                     window,
                     click_settings: ClickSettings::SINGLE,
@@ -297,6 +306,20 @@ fn action_menu_uses_the_click_or_the_focused_button_bounds() {
             queued_anchor(&queue, &fonts, &reader),
             PopupAnchor::BelowStart(bounds)
         );
+
+        let scroll_host = scroll::Host::new(&scroll::Input::new(), window.native());
+        for key_value in [Key::Named(NamedKey::Enter), Key::Character(" ".into())] {
+            button.handle_event(Event::KeyboardInput(&key(key_value)));
+            button.handle_event(Event::Frame {
+                now: Instant::now(),
+                window,
+                scroll: ScrollFrame::new(&scroll_host),
+            });
+            assert_eq!(
+                queued_anchor(&queue, &fonts, &reader),
+                PopupAnchor::BelowStart(bounds)
+            );
+        }
     })
     .unwrap();
 }

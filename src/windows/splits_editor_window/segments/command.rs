@@ -12,7 +12,6 @@ pub enum SegmentCommand {
     SelectSegmentAdditionally(usize),
     SelectSegmentRange(usize),
     UnselectSegment(usize),
-    ChooseSegmentIcon(EditorRowTarget),
     SelectGroup(usize),
     ToggleGroup(usize),
     SelectGroupRange(usize),
@@ -39,10 +38,7 @@ impl SegmentCommand {
             Self::SelectSegmentAdditionally(_) => "",
             Self::SelectSegmentRange(_) => "",
             Self::UnselectSegment(_) => "",
-            Self::ChooseSegmentIcon(_)
-            | Self::SelectGroup(_)
-            | Self::ToggleGroup(_)
-            | Self::SelectGroupRange(_) => "",
+            Self::SelectGroup(_) | Self::ToggleGroup(_) | Self::SelectGroupRange(_) => "",
             Self::CreateGroup => resolve(Label::CreateGroup, lang),
             Self::RemoveGroup => resolve(Label::RemoveGroup, lang),
             Self::InsertSegmentAbove => resolve(Label::InsertAbove, lang),

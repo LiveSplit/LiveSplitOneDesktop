@@ -79,7 +79,6 @@ fn icon_cells_keep_empty_explicit_and_inherited_geometry_alpha_and_targets_acros
                 layout(&mut rebuilt, &fonts, bounds);
                 assert_eq!(draw(&mut rebuilt, &fonts), captured);
                 assert!(cell.index == EditorRowTarget::Group(1));
-                assert_eq!(cell.has_icon, has_icon);
                 assert_eq!(cell.has_explicit_icon, explicit);
                 assert!(Rc::ptr_eq(&cell.popup_row, &target));
                 assert!(*target.borrow() == Some(EditorRowTarget::Segment(3)));

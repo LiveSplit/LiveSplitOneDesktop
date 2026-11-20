@@ -519,7 +519,6 @@ impl SplitsEditorWindow {
                     .sync_selection_state_from_editor(&state);
                 Update::redraw()
             }
-            SegmentCommand::ChooseSegmentIcon(index) => self.choose_segment_icon(index),
             SegmentCommand::InsertSegmentAbove => {
                 self.editor.insert_segment_above();
                 self.rebuild_root();

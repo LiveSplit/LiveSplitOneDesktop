@@ -6,7 +6,8 @@ use crate::{
     windows::{
         EditorControls, WindowContent, WindowWidget,
         splits_editor_window::{
-            SplitsEditorWindow, controller::tests::window_with_controls, util::active_segment_index,
+            SplitsEditorWindow, controller::tests::window_with_controls, segments::EditorRowTarget,
+            util::active_segment_index,
         },
     },
 };
@@ -109,6 +110,47 @@ fn replace_focused_text(editor: &mut SplitsEditorWindow, text: &str) {
         viewport: None,
     });
     editor.handle_event(Event::Ime(Ime::Commit(text.into())));
+}
+
+#[test]
+#[ignore = "uses a hidden native owner to dispatch clicks to an empty segment icon"]
+fn both_buttons_open_the_empty_segment_icon_menu_for_its_row() {
+    run_with_hidden_window(|owner| {
+        let popups = PopupCommandQueue::new();
+        let mut editor = editor_for_segments(&["First", "Second"], &popups);
+        let tree = painted_tree(&mut editor);
+        let icon = tree
+            .nodes
+            .iter()
+            .filter(|(_, node)| {
+                node.role() == Role::Button
+                    && node.label() == Some(editor.resolve(Label::SetSegmentIcon))
+            })
+            .nth(1)
+            .unwrap()
+            .1
+            .bounds()
+            .unwrap();
+
+        for button in [MouseButton::Left, MouseButton::Right] {
+            for state in [ElementState::Pressed, ElementState::Released] {
+                let update = editor.handle_event(Event::MouseInput {
+                    state,
+                    button,
+                    position: Some(center(icon)),
+                    window: owner,
+                    click_settings: ClickSettings::SINGLE,
+                });
+                // The file chooser belongs to the menu's Set Icon command.
+                assert!(update.message.is_none());
+            }
+            assert!(matches!(
+                editor.segments.segment_icon_menu_row.borrow_mut().take(),
+                Some(EditorRowTarget::Segment(1))
+            ));
+        }
+    })
+    .unwrap();
 }
 
 #[test]

@@ -13,7 +13,7 @@ use crate::{
     drawing::draw_control_outline,
     graphics::{Canvas, Point, Rect},
     input::{ElementState, MouseButton},
-    platform::input::{self, popup},
+    platform::input::popup,
     widgets::{ButtonStyle, Event, MenuAnchor, PopupMenuHandle, containers::geometry},
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
@@ -186,11 +186,7 @@ impl MenuTarget {
             self.pending_open = None;
         }
 
-        let opens = hit
-            && (input::context_menu_mouse_requested(state, button)
-                || (self.primary_opens
-                    && button == MouseButton::Left
-                    && state == ElementState::Pressed));
+        let opens = hit && popup::opens_context_menu(state, button, self.primary_opens);
 
         if opens {
             // A pointer invocation supersedes any queued keyboard request.

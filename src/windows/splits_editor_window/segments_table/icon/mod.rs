@@ -9,9 +9,9 @@
 use crate::{
     localization::{Label, LanguageHandle, resolve},
     windows::splits_editor_window::{
-        action::{SplitsEditorAction, SplitsEditorCommand},
+        action::SplitsEditorAction,
         layout::FixedSize,
-        segments::{EditorRowTarget, SegmentCommand, build_segment_icon_menu_entries},
+        segments::{EditorRowTarget, build_segment_icon_menu_entries},
         segments_table::{
             SEGMENT_TABLE_ICON_CELL_WIDTH, SEGMENT_TABLE_ROW_HEIGHT, SegmentRowControls,
         },
@@ -21,7 +21,7 @@ use livesplit_gui::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, PopupSourceId,
     accesskit::{ActionRequest, NodeId},
     graphics::{Canvas, Image as RasterImage, Point, Rect},
-    input::{CursorIcon, ElementState, MouseButton},
+    input::CursorIcon,
     theme::{Appearance, FONT_SIZE_CONTROL},
     widgets::{
         Align, Event, HorizontalAlign, Image, ImageStyle, Measure, MenuTarget, PopupMenuHandle,
@@ -54,7 +54,6 @@ struct SegmentIconCellWidget {
     index: EditorRowTarget,
     language: LanguageHandle,
     has_explicit_icon: bool,
-    has_icon: bool,
     content: Box<dyn Widget<SplitsEditorAction>>,
     popup_menu: PopupMenuHandle,
     popup_source_id: PopupSourceId,
@@ -78,7 +77,6 @@ impl SegmentIconCellWidget {
             source: popup_source_id,
             row: popup_row,
         } = menu;
-        let has_icon = icon.is_some();
         let content: Box<dyn Widget<SplitsEditorAction>> = if let Some(icon) = icon {
             Box::new(
                 Align::new(Image::new(icon).with_style(ImageStyle {
@@ -106,22 +104,14 @@ impl SegmentIconCellWidget {
         };
 
         Self {
-            target: {
-                let target = MenuTarget::new(
-                    resolve(Label::SetSegmentIcon, language.get()),
-                    appearance.button_style(),
-                );
-
-                if has_icon {
-                    target.open_on_primary_click()
-                } else {
-                    target
-                }
-            },
+            target: MenuTarget::new(
+                resolve(Label::SetSegmentIcon, language.get()),
+                appearance.button_style(),
+            )
+            .open_on_primary_click(),
             popups: controls.popups,
             index,
             language,
-            has_icon,
             has_explicit_icon,
             content,
             popup_menu,
@@ -175,17 +165,6 @@ impl Widget<SplitsEditorAction> for SegmentIconCellWidget {
                 update.needs_redraw = true;
             }
             Event::CursorLeft => {}
-            Event::MouseInput {
-                state: ElementState::Pressed,
-                button,
-                position: Some(position),
-                ..
-            } if self.hit_test(position) && !self.has_icon && button == MouseButton::Left => {
-                return Update::redraw_with(
-                    SplitsEditorCommand::Segments(SegmentCommand::ChooseSegmentIcon(self.index))
-                        .with_language(&self.language),
-                );
-            }
             _ => {}
         }
 

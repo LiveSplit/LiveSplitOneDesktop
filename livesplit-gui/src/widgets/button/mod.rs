@@ -10,6 +10,7 @@ use crate::{
     drawing::{draw_control_outline, draw_vertical_gradient_rect},
     graphics::{Canvas, Color, Point, RRect, Rect, text::TextAlign},
     input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+    platform::input::popup,
     style_model::SurfaceStyle,
     widgets::{
         Event, IconDefinition, IconParseError, IconStyle, Measure, Update, Widget,
@@ -214,8 +215,8 @@ impl<T> Button<T> {
         self
     }
 
-    /// A focused menu button treats the platform context-menu request as its
-    /// ordinary activation. Opt-in keeps destructive/plain buttons unaffected.
+    /// Use native context-menu gestures as well as primary press or keyboard
+    /// activation. Only buttons that expose a menu opt into this behavior.
     pub fn opens_menu(mut self) -> Self {
         self.popup = Some(HasPopup::Menu);
         self
@@ -315,6 +316,17 @@ impl<T> Button<T> {
         state: ElementState,
         button: MouseButton,
     ) -> ButtonResponse {
+        if self.popup == Some(HasPopup::Menu) {
+            // The opening press can transfer input to the menu immediately.
+            // Holding a pressed state until release would leave the owner
+            // looking pressed when the popup receives that release.
+            let changed = self.sync_hover(layout, point);
+            return ButtonResponse {
+                changed,
+                clicked: self.hovered && popup::opens_context_menu(state, button, true),
+            };
+        }
+
         if button != MouseButton::Left {
             return ButtonResponse::default();
         }
@@ -432,6 +444,7 @@ where
                 if enabled
                     && self.focused
                     && event.state == ElementState::Pressed
+                    && (self.popup != Some(HasPopup::Menu) || !event.repeat)
                     && is_activation_key(event.logical_key.as_ref()) =>
             {
                 self.pressed = false;
@@ -851,6 +864,7 @@ mod tests {
     use crate::{
         graphics::{surfaces, text::FontMgr},
         input::CursorIcon,
+        platform::input,
         theme::Appearance,
         widgets::{RenderState, button::*},
     };
@@ -860,6 +874,35 @@ mod tests {
     impl ButtonData for Action {
         fn label(&self) -> &str {
             "Test"
+        }
+    }
+
+    #[test]
+    fn menu_buttons_open_once_per_gesture_while_other_buttons_keep_primary_activation() {
+        let layout = ButtonLayout {
+            rect: Rect::from_wh(100.0, 30.0),
+        };
+        let button = || Button::with_style(Action, Appearance::Dark.button_style());
+        for (mut button, is_menu) in [
+            (button(), false),
+            (button().opens_dialog(), false),
+            (button().opens_menu(), true),
+        ] {
+            for mouse in [MouseButton::Left, MouseButton::Right, MouseButton::Middle] {
+                for point in [layout.rect.center(), Point::new(-1.0, -1.0)] {
+                    for state in [ElementState::Pressed, ElementState::Released] {
+                        let response =
+                            button.handle_mouse_input(Some(&layout), point, state, mouse);
+                        let activates = if is_menu {
+                            (mouse == MouseButton::Left && state == ElementState::Pressed)
+                                || input::context_menu_mouse_requested(state, mouse)
+                        } else {
+                            mouse == MouseButton::Left && state == ElementState::Released
+                        };
+                        assert_eq!(response.clicked, layout.contains(point) && activates);
+                    }
+                }
+            }
         }
     }
 

@@ -161,6 +161,18 @@ pub(crate) fn opens_from_button(event: &KeyEvent) -> bool {
         )
 }
 
+/// Dedicated menu buttons also open on primary press. A target whose primary
+/// gesture has another purpose (such as dragging a header) opts out of that
+/// shortcut. Secondary clicks always follow the native press/release policy.
+pub(crate) fn opens_context_menu(
+    state: ElementState,
+    button: MouseButton,
+    primary_opens: bool,
+) -> bool {
+    super::context_menu_mouse_requested(state, button)
+        || (primary_opens && button == MouseButton::Left && state == ElementState::Pressed)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PointerAction {
     None,
