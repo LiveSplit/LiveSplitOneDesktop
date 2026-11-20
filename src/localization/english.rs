@@ -195,6 +195,8 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::OpenBrowserFailedTitle => "Open Browser Failed",
         Label::AboutViewSource => "View Source Code on GitHub",
+        Label::AboutRecentChanges => "Recent Changes",
+        Label::AboutContributors => "Contributors",
         Label::SettingsWindowTitle => "Settings",
         Label::LayoutEditorTitle => "Layout Editor",
         Label::SplitsEditorTitle => "Splits Editor",
@@ -529,4 +531,23 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::IconDisplayModeFirstRow => "First Row",
         Label::CopySuffix => " Copy",
     }
+}
+
+/// Format a UTC changelog date with the month in its full date context.
+pub fn long_date(year: i32, month: u8, day: u8) -> String {
+    let month = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ][usize::from(month - 1)];
+    format!("{month} {day}, {year}")
 }

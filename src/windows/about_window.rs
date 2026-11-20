@@ -1,14 +1,11 @@
-//! About body, source-link actions and cached logo drawing.
-//!
-//! The shared dialog shell owns native definition, presentation and initial-focus
-//! routing. Native link launching and icon decoding belong to platform services.
-//! Callers supply live language and appearance. The current body owns
-//! its image and requests the repository link. The application delivers launch
-//! errors while the originating About window is still open.
+//! About window presentation and the lifetime of its document images. The build
+//! supplies credits and release notes. Browser actions go back to the owning
+//! application, while closing this window drops its pending image work.
 
 use crate::{
-    app_icon,
-    localization::{Label, LanguageHandle, resolve},
+    about, app_icon,
+    document_images::{self, DOCUMENT_LIMIT, PageImages, Progress},
+    localization::{Label, LanguageHandle, locale, resolve},
     window_commands::AboutWindowCommand,
     windows::{
         ABOUT_WINDOW_KEY, MAIN_WINDOW_KEY,
@@ -18,36 +15,101 @@ use crate::{
         },
     },
 };
-use livesplit_core::Lang;
+use livesplit_core::{Lang, networking::speedrun_com::Client};
 use livesplit_gui::{
-    FontContext, GuiResult, WindowKey,
+    BackgroundExecutor, FontContext, GuiResult, PopupCommandProducer, RichClipboard, WindowKey,
+    diagnostics,
     dpi::LogicalSize,
     graphics::{AlphaType, Canvas, ColorType, Image, ImageInfo, Paint, Rect, Sampling},
+    markdown::Document,
     theme::{Appearance, AppearanceHandle},
     widgets::{
-        Align, Button, ButtonData, Column, DialogScaffold, Event, HorizontalAlign, Link, Measure,
-        Row, TextBlock, TextBlockStyle, Update, VerticalAlign, Widget,
+        Align, Button, ButtonData, Column, DialogScaffold, Event, HorizontalAlign, Link, Markdown,
+        MarkdownLabels, Measure, Row, TextBlock, TextBlockStyle, Update, VerticalAlign, Widget,
+        Wrap, WrapLayoutStyle,
     },
 };
-use std::{borrow::Cow, num::NonZeroUsize, sync::OnceLock};
+use std::{borrow::Cow, num::NonZeroUsize, rc::Rc, sync::Arc};
 
 pub type AboutWindow = DialogWindow<AboutContent>;
 
-pub struct AboutContent {
-    language: LanguageHandle,
-}
-
-// Logical client dimensions retain the logo, informational body and footer layout.
+// Match the web profile grid in logical pixels. Fetch avatars at double density
+// so typical Retina and scaled Windows displays retain detail.
+const PORTRAIT_SIZE: u16 = 42;
+const PORTRAIT_GAP: f32 = 4.0;
+const PROFILE_GAP: f32 = 14.0;
 const GEOMETRY: DialogGeometry = DialogGeometry {
-    initial: LogicalSize::new(520.0, 320.0),
+    initial: LogicalSize::new(600.0, 540.0),
     minimum: LogicalSize::new(420.0, 260.0),
 };
 
+struct Profile {
+    login: &'static str,
+    avatar: Rc<str>,
+}
+
+pub struct AboutContent {
+    language: LanguageHandle,
+    document_language: Lang,
+    document: Arc<Document>,
+    profiles: Vec<Profile>,
+    popups: PopupCommandProducer,
+    clipboard: RichClipboard,
+    images: PageImages,
+    network: Option<(Client, BackgroundExecutor)>,
+}
+
 impl AboutWindow {
-    pub fn new(language: LanguageHandle, appearance: AppearanceHandle) -> Self {
-        // The About body starts with informational links. Focusing the
-        // footer first makes the default action the non-destructive OK
-        // button while still keeping the links reachable via Tab.
+    pub fn new(
+        language: LanguageHandle,
+        appearance: AppearanceHandle,
+        popups: PopupCommandProducer,
+        clipboard: RichClipboard,
+        background: Option<&BackgroundExecutor>,
+    ) -> Self {
+        let profiles: Vec<_> = about::CONTRIBUTORS
+            .iter()
+            .map(|&(id, login)| Profile {
+                login,
+                avatar: format!(
+                    "https://avatars.githubusercontent.com/u/{id}?s={}&v=4",
+                    PORTRAIT_SIZE * 2
+                )
+                .into(),
+            })
+            .collect();
+        let document_language = language.get();
+        let document = Arc::new(about::document(
+            document_language,
+            about::CHANGES,
+            !profiles.is_empty(),
+        ));
+        let mut content = AboutContent {
+            language,
+            document_language,
+            document,
+            profiles,
+            popups,
+            clipboard,
+            images: PageImages::default(),
+            network: None,
+        };
+        if let Some(executor) = background
+            && (!content.profiles.is_empty() || !about::CHANGES.is_empty())
+        {
+            match Client::new(concat!(
+                env!("CARGO_PKG_NAME"),
+                "/",
+                env!("CARGO_PKG_VERSION")
+            )) {
+                Ok(client) => {
+                    content.images.enable_background(executor.clone());
+                    content.network = Some((client, executor.clone()));
+                    content.sync_images();
+                }
+                Err(error) => diagnostics::report(format_args!("About image client: {error}")),
+            }
+        }
         Self::with_content(
             ABOUT_WINDOW_KEY,
             MAIN_WINDOW_KEY,
@@ -56,9 +118,92 @@ impl AboutWindow {
                 focus: InitialFocus::Last,
                 activation: ActivationPolicy::Immediate,
             },
-            AboutContent { language },
+            content,
             appearance,
         )
+    }
+
+    pub fn take_image_results(&mut self) -> bool {
+        let content = self.content_mut();
+        let progress = content.images.take_results();
+        if progress != Progress::Idle {
+            content.sync_images();
+        }
+        progress == Progress::ImageReady
+    }
+}
+
+impl AboutContent {
+    fn sync_images(&mut self) {
+        if let Some((client, executor)) = &self.network {
+            self.images.sync(
+                self.profiles.len() + DOCUMENT_LIMIT,
+                self.profiles
+                    .iter()
+                    .map(|p| p.avatar.as_ref())
+                    .chain(self.document.images()),
+                |url| Some(document_images::download(client, executor, url)),
+            );
+        }
+    }
+
+    fn body(&self, appearance: Appearance) -> impl Widget<AboutAction> + use<> {
+        let lang = self.document_language;
+        let heading = Row::new()
+            .spacing(8.0)
+            .vertical_align(VerticalAlign::Center)
+            .push(LiveSplitLogoWidget::new(40.0))
+            .push(
+                TextBlock::new(
+                    resolve(Label::MainWindowTitle, lang),
+                    TextBlockStyle {
+                        bold_hint: true,
+                        ..appearance.heading_text_style(40.0)
+                    },
+                )
+                .with_heading_level(NonZeroUsize::MIN),
+            );
+        let document = Markdown::new(
+            self.document.clone(),
+            self.images.image_handle.clone(),
+            appearance.markdown_style(),
+            &self.popups,
+            MarkdownLabels {
+                document: resolve(Label::About, lang),
+                copy: resolve(Label::Copy, lang),
+                select_all: resolve(Label::SelectAll, lang),
+            },
+            self.clipboard.clone(),
+            |url, label| AboutAction::Link {
+                url: url.into(),
+                label: label.into(),
+            },
+        );
+        let mut body = Column::new().spacing(12.0).push(heading).push(document);
+        if !self.profiles.is_empty() {
+            let mut grid = Wrap::new(WrapLayoutStyle {
+                space_evenly: true,
+                column_gap: PROFILE_GAP,
+                row_gap: PROFILE_GAP,
+            });
+            for profile in &self.profiles {
+                let images = self.images.image_handle.clone();
+                let avatar = profile.avatar.clone();
+                let action = AboutAction::Link {
+                    url: format!("https://github.com/{}", profile.login).into(),
+                    label: profile.login.into(),
+                };
+                grid = grid.push(
+                    Link::with_style(action, appearance.link_style()).with_portrait(
+                        f32::from(PORTRAIT_SIZE),
+                        PORTRAIT_GAP,
+                        move || images.get(&avatar),
+                    ),
+                );
+            }
+            body = body.push(grid);
+        }
+        body
     }
 }
 
@@ -66,8 +211,33 @@ impl DialogContent for AboutContent {
     type Action = AboutAction;
     type Command = AboutWindowCommand;
 
+    fn refresh_content(&mut self) -> bool {
+        let lang = self.language.get();
+        if locale(lang) == locale(self.document_language) {
+            return false;
+        }
+        self.document_language = lang;
+        self.document = Arc::new(about::document(
+            lang,
+            about::CHANGES,
+            !self.profiles.is_empty(),
+        ));
+        self.sync_images();
+        true
+    }
+
     fn build_root(&self, appearance: Appearance) -> DialogScaffold<AboutAction> {
-        about_root(self.language.clone(), appearance)
+        DialogScaffold::new(
+            self.body(appearance),
+            Align::new(Row::new().push(Button::with_style(
+                AboutAction::Close(resolve(Label::Ok, self.language.get())),
+                appearance.dialog_button_style(),
+            )))
+            .horizontal(HorizontalAlign::End)
+            .vertical(VerticalAlign::Center),
+            appearance.dialog_scroll_style(),
+            appearance.dialog_footer_style(),
+        )
     }
 
     fn title(&self) -> Cow<'_, str> {
@@ -87,150 +257,25 @@ impl DialogContent for AboutContent {
     }
 
     fn activate(&self, _key: WindowKey, action: AboutAction) -> Update<AboutWindowCommand> {
-        match action {
-            AboutAction::Close(_) => Update::redraw_with(AboutWindowCommand::Close),
-            AboutAction::OpenRepositoryVersion(_) | AboutAction::OpenRepositorySource(_) => {
-                Update::redraw_with(AboutWindowCommand::OpenRepository)
-            }
-        }
+        Update::redraw_with(match action {
+            AboutAction::Close(_) => AboutWindowCommand::Close,
+            AboutAction::Link { url, .. } => AboutWindowCommand::OpenLink(url.to_string()),
+        })
     }
 }
 
 #[derive(Clone)]
 pub enum AboutAction {
-    OpenRepositoryVersion(LanguageHandle),
-    OpenRepositorySource(LanguageHandle),
-    Close(LanguageHandle),
+    Link { url: Rc<str>, label: Rc<str> },
+    Close(&'static str),
 }
 
 impl ButtonData for AboutAction {
     fn label(&self) -> &str {
         match self {
-            Self::OpenRepositoryVersion(language) => &VERSION_BUTTON_LABELS
-                .get_or_init(build_version_button_labels)[lang_index(language.get())],
-            Self::OpenRepositorySource(language) => resolve(Label::AboutViewSource, language.get()),
-            Self::Close(language) => resolve(Label::Ok, language.get()),
+            Self::Link { label, .. } => label,
+            Self::Close(label) => label,
         }
-    }
-}
-
-fn about_root(language: LanguageHandle, appearance: Appearance) -> DialogScaffold<AboutAction> {
-    DialogScaffold::new(
-        about_body(&language, appearance),
-        Align::new(Row::new().push(Button::with_style(
-            AboutAction::Close(language),
-            appearance.dialog_button_style(),
-        )))
-        .horizontal(HorizontalAlign::End)
-        .vertical(VerticalAlign::Center),
-        appearance.dialog_scroll_style(),
-        appearance.dialog_footer_style(),
-    )
-}
-
-fn about_body(
-    language: &LanguageHandle,
-    appearance: Appearance,
-) -> impl Widget<AboutAction> + use<> {
-    // Informational text is a construction-time snapshot, while actionable
-    // labels remain live. Retaining the tree also retains focus and decoded art.
-    let lang = language.get();
-    Column::new()
-        .spacing(12.0)
-        .push(
-            Row::new()
-                .spacing(8.0)
-                .vertical_align(VerticalAlign::Center)
-                .push(LiveSplitLogoWidget::new(45.0))
-                .push(
-                    TextBlock::new(
-                        resolve(Label::MainWindowTitle, lang),
-                        TextBlockStyle {
-                            bold_hint: true,
-                            ..appearance.heading_text_style(24.0)
-                        },
-                    )
-                    .with_heading_level(NonZeroUsize::MIN),
-                ),
-        )
-        .push(
-            Align::new(Link::with_style(
-                AboutAction::OpenRepositoryVersion(language.clone()),
-                {
-                    let mut style = appearance.link_style();
-                    style.font_size = 12.0;
-                    style
-                },
-            ))
-            .horizontal(HorizontalAlign::Start),
-        )
-        .push(TextBlock::new(
-            resolve(Label::AboutDescription, lang),
-            TextBlockStyle {
-                wrap: true,
-                ..appearance.body_text_style()
-            },
-        ))
-        .push(
-            Align::new(Link::with_style(
-                AboutAction::OpenRepositorySource(language.clone()),
-                {
-                    let mut style = appearance.link_style();
-                    style.font_size = 12.0;
-                    style
-                },
-            ))
-            .horizontal(HorizontalAlign::Start),
-        )
-}
-
-// Keep stable references for ButtonData::label while still supporting
-// runtime language switching by indexing a per-language label table.
-static VERSION_BUTTON_LABELS: OnceLock<[String; 14]> = OnceLock::new();
-
-fn build_version_button_labels() -> [String; 14] {
-    [
-        version_button_label_for(Lang::English),
-        version_button_label_for(Lang::Dutch),
-        version_button_label_for(Lang::French),
-        version_button_label_for(Lang::German),
-        version_button_label_for(Lang::Italian),
-        version_button_label_for(Lang::Portuguese),
-        version_button_label_for(Lang::Polish),
-        version_button_label_for(Lang::Russian),
-        version_button_label_for(Lang::Spanish),
-        version_button_label_for(Lang::BrazilianPortuguese),
-        version_button_label_for(Lang::ChineseSimplified),
-        version_button_label_for(Lang::ChineseTraditional),
-        version_button_label_for(Lang::Japanese),
-        version_button_label_for(Lang::Korean),
-    ]
-}
-
-fn version_button_label_for(lang: livesplit_core::Lang) -> String {
-    format!(
-        "{} {}",
-        resolve(Label::AboutVersionPrefix, lang),
-        env!("CARGO_PKG_VERSION")
-    )
-}
-
-fn lang_index(lang: livesplit_core::Lang) -> usize {
-    match lang {
-        Lang::English => 0,
-        Lang::Dutch => 1,
-        Lang::French => 2,
-        Lang::German => 3,
-        Lang::Italian => 4,
-        Lang::Portuguese => 5,
-        Lang::Polish => 6,
-        Lang::Russian => 7,
-        Lang::Spanish => 8,
-        Lang::BrazilianPortuguese => 9,
-        Lang::ChineseSimplified => 10,
-        Lang::ChineseTraditional => 11,
-        Lang::Japanese => 12,
-        Lang::Korean => 13,
     }
 }
 
@@ -333,5 +378,100 @@ impl Widget<AboutAction> for LiveSplitLogoWidget {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        localization::LiveLanguage,
+        windows::{EditorControls, WindowContent, WindowWidget},
+    };
+    use livesplit_gui::{
+        WindowPresentation,
+        accesskit::{Action, ActionRequest, Role, TreeId},
+        graphics::{surfaces, text::FontMgr},
+        theme::LiveAppearance,
+        widgets::RenderState,
+    };
+    use std::{
+        env, fs,
+        time::{Duration, Instant},
+    };
+    use tokio::runtime::Builder;
+
+    #[test]
+    #[ignore = "downloads public avatars and requires a build with contributor credits"]
+    fn public_profiles_load_and_render_in_the_about_window() {
+        let runtime = Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        let executor = BackgroundExecutor::for_test_runtime(runtime.handle());
+        let mut about = AboutWindow::new(
+            LiveLanguage::new(Lang::English).reader(),
+            LiveAppearance::new(Appearance::Dark).reader(),
+            EditorControls::for_tests().popups,
+            RichClipboard::default(),
+            Some(&executor),
+        );
+        assert!(!about.content().profiles.is_empty());
+        let deadline = Instant::now() + Duration::from_secs(90);
+        while about.content().images.loading_images() {
+            assert!(Instant::now() < deadline, "image queue failed to drain");
+            about.take_image_results();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let profile = &about.content().profiles[0];
+        assert!(
+            about
+                .content()
+                .images
+                .image_handle
+                .get(&profile.avatar)
+                .is_some()
+        );
+        let login = profile.login;
+        let fonts = FontContext::new(FontMgr::new());
+        let (width, height) = (
+            GEOMETRY.initial.width as i32,
+            GEOMETRY.initial.height as i32,
+        );
+        let mut surface = surfaces::raster_n32_premul((width, height)).unwrap();
+        about
+            .render(
+                surface.canvas(),
+                &fonts,
+                width as f32,
+                height as f32,
+                RenderState::default(),
+            )
+            .unwrap();
+        if let Some(path) = env::var_os("LSO_TEST_RENDER_PATH") {
+            fs::write(path, surface.image_snapshot().encode_png().unwrap()).unwrap();
+        }
+        let (tree, paths) = about
+            .accessibility_tree("About", &fonts, width as f32, height as f32)
+            .unwrap()
+            .into_parts();
+        let (id, _) = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == Role::Link && n.label() == Some(login))
+            .unwrap();
+        let update = about.handle_accessibility_action(
+            &paths[id],
+            &ActionRequest {
+                action: Action::Click,
+                target_tree: TreeId::ROOT,
+                target_node: *id,
+                data: None,
+            },
+        );
+        assert!(
+            matches!(update.message, Some(AboutWindowCommand::OpenLink(url)) if url == format!("https://github.com/{login}"))
+        );
     }
 }

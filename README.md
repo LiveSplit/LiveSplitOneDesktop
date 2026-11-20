@@ -70,6 +70,19 @@ cargo run --release
 To build the executable without launching it, use `cargo build --release`.
 Cargo writes `LiveSplitOne` (`LiveSplitOne.exe` on Windows) to `target/release/`.
 
+Cargo fetches contributor credits for the About window from the public
+LiveSplitOne and livesplit-core GitHub repositories. To build offline with
+cached dependencies, set `LIVESPLIT_SKIP_CONTRIBUTORS=1` and run
+`cargo build --locked --offline`. This omits the contributor section.
+Avatar images are fetched when the About window opens.
+
+The About window also includes the ten most recent desktop commits marked
+with a line beginning with `Changelog:` in their message. The rest of the
+line and subsequent paragraphs are Markdown. Start a translation with
+`Changelog (de):`, for example. Builds from a Git checkout link to the
+corresponding commits. Source archives omit Git history. To fix the UTC build
+time for reproducible builds, set `SOURCE_DATE_EPOCH` to a Unix timestamp.
+
 On macOS, run `python3 tools/macos/bundle.py` with Python 3.9 or newer to
 build an app you can open in Finder at `target/bundle/release/LiveSplit One.app`.
 

@@ -167,6 +167,7 @@ fn kinds() -> [FlexKind; 3] {
         },
         FlexKind::Wrap {
             style: WrapLayoutStyle {
+                space_evenly: false,
                 column_gap: SPACING,
                 row_gap: HEIGHT_STEP,
             },
@@ -431,6 +432,7 @@ fn containers_deliver_cached_geometry_and_table_draws_current_rows() -> GuiResul
         Box::new(Column::new().spacing(SPACING)) as Box<dyn Widget>,
         Box::new(Row::new().spacing(SPACING)),
         Box::new(Wrap::new(WrapLayoutStyle {
+            space_evenly: false,
             column_gap: SPACING,
             row_gap: HEIGHT_STEP,
         })),

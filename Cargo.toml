@@ -10,6 +10,7 @@ resolver = "3"
 rust-version = "1.100"
 
 [workspace.dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
 tokio = "1"
 windows-sys = "0.61.2"
 arboard = "3.7.0"
@@ -27,8 +28,9 @@ livesplit-core = { git = "https://github.com/LiveSplit/livesplit-core", rev = "4
 image = { version = "0.25.10", default-features = false }
 
 [package]
-build = "build/main.rs"
 name = "LiveSplitOne"
+repository = "https://github.com/LiveSplit/LiveSplitOneDesktop"
+build = "build/main.rs"
 version = "0.1.0"
 edition = "2024"
 rust-version.workspace = true
@@ -41,7 +43,7 @@ livesplit-core = { workspace = true, features = ["auto-splitting", "networking",
 livesplit-gui = { path = "livesplit-gui" }
 directories = "6.0.0"
 mime_guess = "2.0.5"
-serde = { version = "1.0.229", features = ["derive"] }
+serde.workspace = true
 # The preferences file. serde_yaml is unmaintained; serde-saphyr is maintained
 # and pure Rust. This fork adds opt-in typed scalar text compatibility for
 # serde_yaml's null-like strings and explicit numeric/boolean tags. Pin its
@@ -78,6 +80,11 @@ skia-windows = ["livesplit-gui/skia-windows"]
 livesplit-gui = { path = "livesplit-gui", features = ["test-support"] }
 
 [build-dependencies]
+# GitHub's public contributor lists and UTC build metadata for About. These
+# crates already supply transport, JSON and dates elsewhere in the workspace.
+reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "json", "rustls"] }
+serde.workspace = true
+time = "0.3.55"
 image = { workspace = true, features = ["png", "ico"] }
 winres = "0.1.12"
 # Render the canonical vector icon during the build. The artwork uses paths,

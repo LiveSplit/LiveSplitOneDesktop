@@ -176,6 +176,8 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::OpenBrowserFailedTitle => "无法打开浏览器",
         Label::AboutViewSource => "在 GitHub 上查看源代码",
+        Label::AboutRecentChanges => "近期更改",
+        Label::AboutContributors => "贡献者",
         Label::SettingsWindowTitle => "设置",
         Label::LayoutEditorTitle => "布局编辑器",
         Label::SplitsEditorTitle => "分段编辑器",
@@ -469,4 +471,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Generate => "生成",
         Label::CopyAction => "复制",
     }
+}
+
+/// Format a UTC changelog date with the month in its full date context.
+pub fn long_date(year: i32, month: u8, day: u8) -> String {
+    format!("{year}年{month}月{day}日")
 }

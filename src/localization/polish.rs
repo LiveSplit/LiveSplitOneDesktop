@@ -198,6 +198,8 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::OpenBrowserFailedTitle => "Nie udało się otworzyć przeglądarki",
         Label::AboutViewSource => "Zobacz kod źródłowy na GitHubie",
+        Label::AboutRecentChanges => "Ostatnie zmiany",
+        Label::AboutContributors => "Współtwórcy",
         Label::SettingsWindowTitle => "Ustawienia",
         Label::LayoutEditorTitle => "Edytor układu",
         Label::SplitsEditorTitle => "Edytor splitów",
@@ -539,4 +541,23 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Generate => "Generuj",
         Label::CopyAction => "Kopiuj",
     }
+}
+
+/// Format a UTC changelog date with the month in its full date context.
+pub fn long_date(year: i32, month: u8, day: u8) -> String {
+    let month = [
+        "stycznia",
+        "lutego",
+        "marca",
+        "kwietnia",
+        "maja",
+        "czerwca",
+        "lipca",
+        "sierpnia",
+        "września",
+        "października",
+        "listopada",
+        "grudnia",
+    ][usize::from(month - 1)];
+    format!("{day} {month} {year}")
 }

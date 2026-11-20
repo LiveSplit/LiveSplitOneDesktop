@@ -41,6 +41,12 @@ pub trait DialogContent {
     /// content's editing handles so changing colors preserves pending input.
     fn build_root(&self, appearance: Appearance) -> DialogScaffold<Self::Action>;
 
+    /// Refresh language-dependent document content before deciding whether the
+    /// mounted tree needs rebuilding. Most dialogs have live action labels.
+    fn refresh_content(&mut self) -> bool {
+        false
+    }
+
     fn title(&self) -> Cow<'_, str>;
 
     fn default_command(&self, key: WindowKey) -> Option<Self::Command>;
@@ -132,6 +138,10 @@ impl<C: DialogContent> DialogWindow<C> {
             },
             modifiers: ModifiersState::empty(),
         }
+    }
+
+    pub fn content_mut(&mut self) -> &mut C {
+        &mut self.content
     }
 
     #[cfg(test)]
@@ -281,7 +291,7 @@ impl<C: DialogContent> WindowContent for DialogWindow<C> {
 impl<C: DialogContent> livesplit_gui::WindowPresentation for DialogWindow<C> {
     fn theme_changed(&mut self) {
         let appearance = self.appearance.get();
-        if appearance != self.painted_appearance {
+        if self.content.refresh_content() || appearance != self.painted_appearance {
             // Build before replacing so a mounted prompt field keeps its
             // editing controller. Guard timing and pending responses live here.
             self.root

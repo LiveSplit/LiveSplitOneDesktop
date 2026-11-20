@@ -82,12 +82,12 @@ pub enum AutoSplitterWindowCommand {
     ChooseFile(FileChooser, String),
 }
 
-/// About delegates its fixed repository URL to the application. Its window
+/// About delegates project, changelog and profile links to the application. Its window
 /// stays open so a launcher failure can be delivered to the original owner.
 #[derive(Clone)]
 pub enum AboutWindowCommand {
     Close,
-    OpenRepository,
+    OpenLink(String),
 }
 
 #[derive(Clone, PartialEq, Eq)]

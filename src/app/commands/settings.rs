@@ -15,7 +15,7 @@ impl LiveSplitOne {
     pub fn handle_settings_command(&mut self, command: SettingsWindowCommand) {
         match command {
             SettingsWindowCommand::OpenTheRunSetup => {
-                self.open_dialog_link(DialogLink::TheRunSetup)
+                self.open_dialog_link(DialogLink::TheRunSetup, "https://therun.gg/livesplit")
             }
             SettingsWindowCommand::RequestHotkeyAccess => {
                 // A delayed command from a closed window cannot prompt. Do not

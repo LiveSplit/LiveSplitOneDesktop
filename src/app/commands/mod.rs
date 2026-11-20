@@ -53,8 +53,8 @@ impl LiveSplitOne {
                 }
             },
             WindowCommand::About(AboutWindowCommand::Close) => self.close_window(ABOUT_WINDOW_KEY),
-            WindowCommand::About(AboutWindowCommand::OpenRepository) => {
-                self.open_dialog_link(DialogLink::Repository);
+            WindowCommand::About(AboutWindowCommand::OpenLink(url)) => {
+                self.open_dialog_link(DialogLink::About, &url);
             }
         }
     }

@@ -22,8 +22,8 @@ use crate::{
     },
 };
 use taffy::prelude::{
-    AlignItems, AvailableSpace, Display, FlexDirection, FlexWrap, Style, TaffyTree, auto, length,
-    percent, zero,
+    AlignItems, AvailableSpace, Display, FlexDirection, FlexWrap, JustifyContent, Style, TaffyTree,
+    auto, length, percent, zero,
 };
 
 #[derive(Clone, Copy)]
@@ -50,6 +50,7 @@ enum FlexLayoutKindKey {
         vertical_align: u8,
     },
     Wrap {
+        space_evenly: bool,
         column_gap_bits: u32,
         row_gap_bits: u32,
     },
@@ -237,6 +238,7 @@ fn flex_layout_kind_key(kind: FlexKind) -> FlexLayoutKindKey {
             vertical_align: vertical_align_key(vertical_align),
         },
         FlexKind::Wrap { style } => FlexLayoutKindKey::Wrap {
+            space_evenly: style.space_evenly,
             column_gap_bits: style.column_gap.to_bits(),
             row_gap_bits: style.row_gap.to_bits(),
         },
@@ -299,6 +301,11 @@ fn root_style(kind: FlexKind, rect: Rect) -> Style {
             display: Display::Flex,
             flex_direction: FlexDirection::Row,
             flex_wrap: FlexWrap::Wrap,
+            justify_content: if style.space_evenly {
+                JustifyContent::SPACE_EVENLY
+            } else {
+                JustifyContent::START
+            },
             align_items: AlignItems::START,
             size: taffy::geometry::Size {
                 width: length(rect.width().max(0.0)),

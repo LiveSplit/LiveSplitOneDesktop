@@ -33,6 +33,15 @@ const MAX_DECODED_BYTES: u64 = 64 * 1024 * 1024;
 
 type DecodedImage = Result<(Image, u64), String>;
 
+/// A rules view displays request status. A profile grid only repaints when
+/// decoded pixels arrive. Both must refill the request queue after progress.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Progress {
+    Idle,
+    StatusChanged,
+    ImageReady,
+}
+
 #[derive(Default)]
 pub struct PageImages {
     images: Arc<MarkdownImages>,
@@ -98,8 +107,13 @@ impl PageImages {
         self.downloads.reject(url);
     }
 
-    pub fn take_results(&mut self) -> bool {
-        let (mut changed, ready) = self.downloads.take_results();
+    pub fn take_results(&mut self) -> Progress {
+        let (changed, ready) = self.downloads.take_results();
+        let mut progress = if changed {
+            Progress::StatusChanged
+        } else {
+            Progress::Idle
+        };
         self.waiting.extend(ready);
 
         if let Some((url, result)) = self
@@ -108,7 +122,6 @@ impl PageImages {
             .and_then(|(url, task)| task.take_result().map(|result| (url.clone(), result)))
         {
             self.decoding = None;
-            changed = true;
 
             match result
                 .map_err(|error| error.to_string())
@@ -121,17 +134,19 @@ impl PageImages {
                     // reference-counted image handles, never their pixel buffers.
                     Arc::make_mut(&mut self.images).insert(url, image);
                     self.image_handle.replace(self.images.clone());
+                    progress = Progress::ImageReady;
                 }
                 Err(error) => {
                     diagnostics::report(format_args!("Document image: {error}"));
                     self.downloads.reject(&url);
+                    progress = Progress::StatusChanged;
                 }
             }
         }
 
         self.start_decoder();
 
-        changed
+        progress
     }
 
     fn start_decoder(&mut self) {
@@ -229,5 +244,40 @@ mod tests {
 
         let (image, bytes) = decode(png(4, 4), MAX_DECODED_BYTES).unwrap();
         assert_eq!((image.width(), image.height(), bytes), (4, 4, 64));
+    }
+
+    #[test]
+    fn downloads_wake_the_queue_but_only_decoded_pixels_change_the_picture() {
+        use std::time::Duration;
+        use tokio::{runtime::Builder, time};
+
+        let runtime = Builder::new_current_thread().enable_time().build().unwrap();
+        let executor = BackgroundExecutor::for_test_runtime(runtime.handle());
+        let mut images = PageImages::default();
+        images.enable_background(executor.clone());
+        let encoded = png(2, 2);
+        images.sync(1, std::iter::once("fixture"), |_| {
+            Some(executor.spawn(std::future::ready(Ok(encoded.clone()))))
+        });
+        assert_eq!(images.take_results(), Progress::Idle);
+
+        runtime.block_on(async {
+            time::timeout(Duration::from_secs(5), async {
+                for expected in [Progress::StatusChanged, Progress::ImageReady] {
+                    loop {
+                        task::yield_now().await;
+                        let actual = images.take_results();
+                        if actual != Progress::Idle {
+                            assert_eq!(actual, expected);
+                            break;
+                        }
+                    }
+                }
+            })
+            .await
+            .unwrap();
+        });
+        assert!(images.image_handle.get("fixture").is_some());
+        assert_eq!(images.take_results(), Progress::Idle);
     }
 }

@@ -189,6 +189,9 @@ impl LiveSplitOne {
             self.about_window = Some(AboutWindow::new(
                 self.ui_state.language.reader(),
                 self.ui_state.appearance.reader(),
+                self.controls.popups.clone(),
+                self.ui_state.rich_clipboard.clone(),
+                self.background.as_ref(),
             ));
             self.sync_main_window_dialog_state();
         }

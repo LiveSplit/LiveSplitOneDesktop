@@ -192,6 +192,8 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::OpenBrowserFailedTitle => "브라우저 열기 실패",
         Label::AboutViewSource => "GitHub에서 소스 코드 보기",
+        Label::AboutRecentChanges => "최근 변경 사항",
+        Label::AboutContributors => "기여자",
         Label::SettingsWindowTitle => "설정",
         Label::LayoutEditorTitle => "레이아웃 편집기",
         Label::SplitsEditorTitle => "스플릿 편집기",
@@ -501,4 +503,12 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Generate => "생성",
         Label::CopyAction => "복사",
     }
+}
+
+/// Format a UTC changelog date with the month in its full date context.
+pub fn long_date(year: i32, month: u8, day: u8) -> String {
+    let month = [
+        "1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월",
+    ][usize::from(month - 1)];
+    format!("{year}년 {month} {day}일")
 }

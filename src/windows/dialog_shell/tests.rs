@@ -437,6 +437,9 @@ fn about_focuses_ok_only_once_and_keeps_immediate_escape() {
     let mut dialog = AboutWindow::new(
         language.reader(),
         LiveAppearance::new(Appearance::Dark).reader(),
+        EditorControls::for_tests().popups,
+        Default::default(),
+        None,
     );
     let now = Instant::now();
     dialog.handle_event_with_clock(Event::Focused(true), || now);

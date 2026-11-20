@@ -1,4 +1,4 @@
-//! Fixed links from About and Settings. The application delivers failures to
+//! Browser links from About and Settings. The application delivers failures to
 //! the original window using its current language. Closing the window discards
 //! its pending results. The platform backend owns each launched process.
 
@@ -14,21 +14,14 @@ use std::io;
 
 #[derive(Clone, Copy)]
 pub enum DialogLink {
-    Repository,
+    About,
     TheRunSetup,
 }
 
 impl DialogLink {
-    fn url(self) -> &'static str {
-        match self {
-            Self::Repository => "https://github.com/LiveSplit/LiveSplitOne",
-            Self::TheRunSetup => "https://therun.gg/livesplit",
-        }
-    }
-
     fn owner(self) -> WindowKey {
         match self {
-            Self::Repository => ABOUT_WINDOW_KEY,
+            Self::About => ABOUT_WINDOW_KEY,
             Self::TheRunSetup => SETTINGS_WINDOW_KEY,
         }
     }
@@ -46,12 +39,12 @@ impl Pending {
 }
 
 impl LiveSplitOne {
-    pub fn open_dialog_link(&mut self, link: DialogLink) {
+    pub fn open_dialog_link(&mut self, link: DialogLink, url: &str) {
         if !self.has_window(link.owner()) {
             return;
         }
 
-        let result = browser::open_from_dialog(link.url(), self.background.as_ref());
+        let result = browser::open_from_dialog(url, self.background.as_ref());
         self.accept_dialog_launch(link, result);
     }
 
@@ -87,7 +80,7 @@ impl LiveSplitOne {
 
     fn dialog_link_failed(&mut self, link: DialogLink, error: io::Error) {
         let (title, description) = match link {
-            DialogLink::Repository => (Label::OpenBrowserFailedTitle, error.to_string()),
+            DialogLink::About => (Label::OpenBrowserFailedTitle, error.to_string()),
             DialogLink::TheRunSetup => (
                 Label::TheRunGgIntegration,
                 self.ui_state.resolve(Label::TheRunGgSetupFailed).to_owned(),
@@ -120,7 +113,7 @@ mod tests {
             let mut app = test_support::application(lang);
             for (link, window, title, description) in [
                 (
-                    DialogLink::Repository,
+                    DialogLink::About,
                     AuxiliaryWindow::About,
                     Label::OpenBrowserFailedTitle,
                     "fixture.launcher",
@@ -163,7 +156,7 @@ mod tests {
         let (executor, _runtime) = BackgroundExecutor::idle_for_tests().unwrap();
         for (link, window) in [
             (DialogLink::TheRunSetup, AuxiliaryWindow::Settings),
-            (DialogLink::Repository, AuxiliaryWindow::About),
+            (DialogLink::About, AuxiliaryWindow::About),
         ] {
             app.handle_main_window_command(MainWindowCommand::OpenWindow(window));
             app.accept_dialog_launch(link, Ok(Some(executor.spawn(future::pending()))));

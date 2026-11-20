@@ -87,6 +87,26 @@ pub fn from_locale_opt(locale: Option<&str>) -> Option<Lang> {
     locale.map(Lang::parse_locale)
 }
 
+/// Format a valid Gregorian date supplied by the build metadata.
+pub fn long_date(lang: Lang, (year, month, day): (i32, u8, u8)) -> String {
+    match lang {
+        Lang::ChineseSimplified => chinese_simplified::long_date(year, month, day),
+        Lang::ChineseTraditional => chinese_traditional::long_date(year, month, day),
+        Lang::BrazilianPortuguese => brazilian_portuguese::long_date(year, month, day),
+        Lang::English => english::long_date(year, month, day),
+        Lang::Dutch => dutch::long_date(year, month, day),
+        Lang::French => french::long_date(year, month, day),
+        Lang::German => german::long_date(year, month, day),
+        Lang::Italian => italian::long_date(year, month, day),
+        Lang::Japanese => japanese::long_date(year, month, day),
+        Lang::Korean => korean::long_date(year, month, day),
+        Lang::Polish => polish::long_date(year, month, day),
+        Lang::Portuguese => portuguese::long_date(year, month, day),
+        Lang::Russian => russian::long_date(year, month, day),
+        Lang::Spanish => spanish::long_date(year, month, day),
+    }
+}
+
 pub const fn locale(lang: Lang) -> &'static str {
     match lang {
         Lang::ChineseSimplified => "zh-Hans",
@@ -259,6 +279,8 @@ pub enum Label {
     AboutVersionPrefix,
     AboutDescription,
     AboutViewSource,
+    AboutRecentChanges,
+    AboutContributors,
     OpenBrowserFailedTitle,
     SettingsWindowTitle,
     LayoutEditorTitle,

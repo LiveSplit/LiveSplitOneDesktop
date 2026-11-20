@@ -5,7 +5,7 @@
 
 use crate::{
     browser,
-    document_images::{DOCUMENT_LIMIT, PageImages},
+    document_images::{DOCUMENT_LIMIT, PageImages, Progress},
     speedrun_com::{GameInfo, Integration, rules},
 };
 use livesplit_core::{Lang, run::RunMetadata};
@@ -95,7 +95,7 @@ impl View {
     }
 
     pub fn take_results(&mut self) -> Completion {
-        let mut changed = self.resources.take_results();
+        let mut changed = self.resources.take_results() != Progress::Idle;
         let mut link_failed = false;
 
         if let Some(result) = self.link.as_mut().and_then(browser::take_result) {

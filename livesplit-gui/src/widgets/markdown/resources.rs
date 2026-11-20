@@ -3,7 +3,7 @@
 //! request layout/redraw after an actual change; readers never retain a borrow
 //! across shaping, widget callbacks or image decoding.
 
-use crate::widgets::MarkdownImages;
+use crate::{graphics::Image, widgets::MarkdownImages};
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 struct Snapshot {
@@ -45,6 +45,12 @@ impl MarkdownImageHandle {
         snapshot.revision = snapshot.revision.wrapping_add(1);
 
         true
+    }
+
+    /// Look up a shared raster for another widget displaying the same resource.
+    /// Missing and failed images both leave the caller's text fallback intact.
+    pub fn get(&self, url: &str) -> Option<Image> {
+        self.0.borrow().images.get(url).cloned()
     }
 
     pub(crate) fn revision(&self) -> u64 {

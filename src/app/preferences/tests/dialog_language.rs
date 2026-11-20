@@ -21,7 +21,7 @@ use crate::{
     },
 };
 use livesplit_gui::{
-    AccessibilityTreeState, FontContext,
+    AccessibilityTreeState, FontContext, WindowPresentation,
     accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Role, TreeId, TreeUpdate},
     graphics::text::FontMgr,
     widgets::Event,
@@ -246,6 +246,9 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
     let mut about = AboutWindow::new(
         app.ui_state.language.reader(),
         app.ui_state.appearance.reader(),
+        app.controls.popups.clone(),
+        app.ui_state.rich_clipboard.clone(),
+        None,
     );
 
     about.handle_event(Event::Focused(true));
@@ -316,29 +319,31 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
             Some(WindowCommand::TextPrompt(TextPromptCommand::Close(key))) if key == prompt)
         );
 
+        about.theme_changed();
         let about_tree = tree(&mut about, &fonts);
         assert_eq!(about_tree.0.focus, initial_about.0.focus);
         assert_eq!(about_tree.1, initial_about.1);
         assert_eq!(buttons(&about_tree.0), [resolve(Label::Ok, lang)]);
 
-        assert!(
-            about_tree
-                .0
-                .nodes
-                .iter()
-                .any(|(_, node)| node.label()
-                    == Some(resolve(Label::AboutDescription, Lang::English)))
+        let description = resolve(Label::AboutDescription, lang);
+        assert!(about_tree.0.nodes.iter().any(
+            |(_, node)| node.label() == Some(description) || node.value() == Some(description)
+        ));
+        node(
+            &about_tree.0,
+            Role::Link,
+            resolve(Label::AboutViewSource, lang),
         );
-
-        for text in [
-            resolve(Label::AboutViewSource, lang).to_owned(),
-            format!(
-                "{} {}",
-                resolve(Label::AboutVersionPrefix, lang),
-                env!("CARGO_PKG_VERSION")
-            ),
-        ] {
-            node(&about_tree.0, Role::Link, &text);
+        if crate::about::HEAD.is_some() {
+            node(
+                &about_tree.0,
+                Role::Link,
+                &format!(
+                    "{} {}",
+                    resolve(Label::AboutVersionPrefix, lang),
+                    crate::about::BUILD_DATE
+                ),
+            );
         }
 
         assert_eq!(

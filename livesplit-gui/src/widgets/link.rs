@@ -8,7 +8,7 @@ use crate::{
     AccessibilityBuilder, FontContext,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::draw_control_outline,
-    graphics::{Canvas, Paint, Point, Rect, paint},
+    graphics::{Canvas, Image, Paint, Point, RRect, Rect, Sampling, paint},
     input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     widgets::{
         ButtonData, Event, Icon, Measure, Update, Widget,
@@ -35,10 +35,20 @@ impl LinkLayout {
     }
 }
 
+enum Visual {
+    Text,
+    Icon(Box<Icon>),
+    Portrait {
+        diameter: f32,
+        gap: f32,
+        image: Box<dyn Fn() -> Option<Image>>,
+    },
+}
+
 pub struct Link<T> {
     data: T,
     style: LinkStyle,
-    icon: Option<Box<Icon>>,
+    visual: Visual,
     layout: Option<LinkLayout>,
     cursor_position: Point,
     enabled: bool,
@@ -77,7 +87,7 @@ impl<T> Link<T> {
         Self {
             data,
             style,
-            icon: None,
+            visual: Visual::Text,
             layout: None,
             cursor_position: Point::new(0.0, 0.0),
             enabled: true,
@@ -104,7 +114,24 @@ impl<T> Link<T> {
     /// Replace visible text with an icon while retaining the caller's localized
     /// action label for accessibility. Link colors also apply to the icon.
     pub fn with_icon(mut self, icon: Icon) -> Self {
-        self.icon = Some(Box::new(icon));
+        self.visual = Visual::Icon(Box::new(icon));
+        self
+    }
+
+    /// Center a circular portrait above the label. The lookup returns a shared
+    /// raster handle and must never start IO. Reserving its slot while loading
+    /// keeps links under the pointer stable, including when a download fails.
+    pub fn with_portrait(
+        mut self,
+        diameter: f32,
+        gap: f32,
+        image: impl Fn() -> Option<Image> + 'static,
+    ) -> Self {
+        self.visual = Visual::Portrait {
+            diameter,
+            gap,
+            image: Box::new(image),
+        };
         self
     }
 
@@ -314,7 +341,7 @@ where
         // Measurement consumes synchronized state; its change flag needs no redraw here.
         let _ = self.sync_disabled_state();
 
-        if let Some(icon) = self.icon.as_mut() {
+        if let Visual::Icon(icon) = &mut self.visual {
             let measure = <Icon as Widget<T>>::measure(
                 icon,
                 fonts,
@@ -336,9 +363,15 @@ where
             false,
         );
 
+        let (width, height) = match self.visual {
+            Visual::Portrait { diameter, gap, .. } => {
+                (text.width.max(diameter), text.height + diameter + gap)
+            }
+            _ => (text.width, text.height),
+        };
         Ok(Measure {
-            width: (text.width + self.style.padding_x * 2.0).max(self.style.min_width),
-            height: (text.height + self.style.padding_y * 2.0).max(self.style.min_height),
+            width: (width + self.style.padding_x * 2.0).max(self.style.min_width),
+            height: (height + self.style.padding_y * 2.0).max(self.style.min_height),
         })
     }
 
@@ -347,7 +380,7 @@ where
         let _ = self.sync_disabled_state();
         self.layout = Some(LinkLayout { rect });
 
-        if let Some(icon) = self.icon.as_mut() {
+        if let Visual::Icon(icon) = &mut self.visual {
             let width = (rect.width() - self.style.padding_x * 2.0).max(0.0);
             let height = (rect.height() - self.style.padding_y * 2.0).max(0.0);
             let measure = <Icon as Widget<T>>::measure(icon, fonts, width)?;
@@ -384,13 +417,13 @@ where
 
         let text_color = if !self.enabled {
             self.style.colors.disabled_text
-        } else if self.hovered || (self.icon.is_some() && self.focus_visible) {
+        } else if self.hovered || (matches!(self.visual, Visual::Icon(_)) && self.focus_visible) {
             self.style.colors.hover_text
         } else {
             self.style.colors.text
         };
 
-        if let Some(icon) = self.icon.as_mut() {
+        if let Visual::Icon(icon) = &mut self.visual {
             // Recolor the cached paths rather than rebuilding the icon on hover.
             icon.set_color(text_color);
             return <Icon as Widget<T>>::draw(icon, canvas, fonts, false);
@@ -407,9 +440,38 @@ where
             false,
         );
 
-        let text_x = layout.rect().left + self.style.padding_x;
-        let text_y =
-            layout.rect().top + ((layout.rect().height() - paragraph.height()) * 0.5).max(0.0);
+        let rect = layout.rect();
+        let (text_x, text_y) = if let Visual::Portrait {
+            diameter,
+            gap,
+            image,
+        } = &self.visual
+        {
+            let top = rect.top + self.style.padding_y;
+            let radius = diameter * 0.5;
+            if let Some(image) = image() {
+                let dst = Rect::from_xywh(rect.center_x() - radius, top, *diameter, *diameter);
+                canvas.save();
+                canvas.clip_rrect(RRect::new_rect_xy(dst, radius, radius), true);
+                canvas.draw_image_rect(
+                    &image,
+                    None,
+                    dst,
+                    Sampling::LinearMipmapLinear,
+                    &Paint::default(),
+                );
+                canvas.restore();
+            }
+            (
+                (rect.center_x() - paragraph.longest_line() * 0.5).max(rect.left),
+                top + diameter + gap,
+            )
+        } else {
+            (
+                rect.left + self.style.padding_x,
+                rect.top + ((rect.height() - paragraph.height()) * 0.5).max(0.0),
+            )
+        };
         paragraph.paint(canvas, Point::new(text_x, text_y));
 
         if self.enabled && self.hovered {

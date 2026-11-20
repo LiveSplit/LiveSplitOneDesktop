@@ -85,6 +85,10 @@ impl Application for LiveSplitOne {
         self.take_file_choice_answer();
         self.take_dialog_link_results();
 
+        if let Some(about) = &mut self.about_window {
+            self.global_redraw_requested |= about.take_image_results();
+        }
+
         if let Some(editor) = &mut self.splits_editor {
             let update = editor.take_speedrun_com_result();
             self.global_redraw_requested |= self.apply_update(update);

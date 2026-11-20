@@ -24,6 +24,9 @@ impl StackItem {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct WrapLayoutStyle {
+    /// Distribute spare width equally around the items on each line. The gaps
+    /// below remain minimum distances, including on a partially filled line.
+    pub space_evenly: bool,
     pub column_gap: f32,
     pub row_gap: f32,
 }

@@ -202,6 +202,8 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::OpenBrowserFailedTitle => "ブラウザーを開けませんでした",
         Label::AboutViewSource => "GitHub でソースコードを見る",
+        Label::AboutRecentChanges => "最近の変更",
+        Label::AboutContributors => "貢献者",
         Label::SettingsWindowTitle => "設定",
         Label::LayoutEditorTitle => "レイアウト編集",
         Label::SplitsEditorTitle => "スプリット編集",
@@ -531,4 +533,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Generate => "生成",
         Label::CopyAction => "コピー",
     }
+}
+
+/// Format a UTC changelog date with the month in its full date context.
+pub fn long_date(year: i32, month: u8, day: u8) -> String {
+    format!("{year}年{month}月{day}日")
 }
