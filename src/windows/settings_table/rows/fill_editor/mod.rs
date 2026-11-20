@@ -3,7 +3,6 @@
 //! notify their owner; the native image chooser opens only after dismissal.
 
 mod fields;
-mod pages;
 mod preview;
 mod ramp;
 
@@ -22,11 +21,11 @@ use crate::{
                 editor_popup::{self, EditorButton},
                 fill_editor::{
                     fields::{Fields, Stop},
-                    pages::Pages,
                     preview::Sample,
                     ramp::Ramp,
                 },
                 image_preview::{ImageDraft, ImagePreview},
+                pages::Pages,
             },
             tr,
         },

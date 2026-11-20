@@ -13,6 +13,7 @@ mod font;
 mod font_button;
 mod font_preview;
 mod image_preview;
+mod pages;
 
 #[cfg(test)]
 mod popup_tests;
