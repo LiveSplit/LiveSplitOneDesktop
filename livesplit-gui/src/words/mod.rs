@@ -109,6 +109,22 @@ struct Run {
     kind: Kind,
 }
 
+/// A multiple-click selects through `click_end`. Only the underlying unit
+/// supplies anchors once the gesture becomes a word- or paragraph-wise drag.
+pub(crate) struct ClickUnit<T> {
+    pub unit: Range<T>,
+    pub click_end: T,
+}
+
+impl<T: Copy> ClickUnit<T> {
+    pub fn new(unit: Range<T>) -> Self {
+        Self {
+            click_end: unit.end,
+            unit,
+        }
+    }
+}
+
 /// The analysis of one text: its selection units, in order and covering it
 /// completely, and its word-break candidates for movement.
 #[derive(Debug, Default)]
@@ -250,47 +266,50 @@ impl Words {
         }
     }
 
-    /// The word, punctuation run or whitespace under a pointer, which a
-    /// word-granular drag extends a selection by. An empty line selects
-    /// nothing and returns the collapsed `character`.
-    pub fn unit_at(&self, character: usize) -> Range<usize> {
-        self.run_at(character)
-            .map_or(character..character, |index| self.runs[index].range.clone())
+    /// The word, punctuation or whitespace unit at the resolved byte offset.
+    /// The caller chooses the side of soft wraps from the shaped hit. An
+    /// empty line returns a collapsed range.
+    pub fn unit_at(&self, offset: usize) -> Range<usize> {
+        self.run_at(offset)
+            .map_or(offset..offset, |index| self.runs[index].range.clone())
     }
 
     /// What a double-click at a pointer selects: its unit, and on Windows the
     /// spaces after a word or punctuation run. Blink appends them only to the
     /// initial selection, not while dragging, and never crosses a line break.
-    pub fn selection_at(&self, character: usize, policy: Policy) -> Range<usize> {
+    pub fn selection_at(&self, character: usize, policy: Policy) -> ClickUnit<usize> {
         let Some(index) = self.run_at(character) else {
-            return character..character;
+            return ClickUnit::new(character..character);
         };
         let run = &self.runs[index];
-        let mut range = run.range.clone();
+        let mut selection = ClickUnit::new(run.range.clone());
 
         if policy.select_trailing_spaces
             && matches!(run.kind, Kind::Word | Kind::Punctuation)
             && let Some(next) = self.runs.get(index + 1)
             && next.kind == Kind::Space
         {
-            range.end = next.range.end;
+            selection.click_end = next.range.end;
         }
 
-        range
+        selection
     }
 }
 
-/// The selection while dragging from a word or paragraph selected by a
-/// double- or triple-click, as `(anchor, focus)`: the initial selection
-/// stays selected, and the unit under the pointer is added on its side.
-/// Dragging before the initial selection anchors at its end, as Blink's
-/// `ExtendSelectionAsDirectional` does. Positions are generic so that
-/// documents can use their own ordered positions.
-pub(crate) fn drag_by_units<T: Ord + Copy>(initial: Range<T>, unit: Range<T>) -> (T, T) {
-    if unit.start < initial.start {
-        (initial.end, unit.start)
+/// Blink's `ExtendSelectionAsDirectional` compares the pointer's caret to
+/// the current anchor. When the drag crosses it, the opposite edge of the
+/// pressed unit becomes the anchor. Returning inside that unit therefore
+/// preserves the drag's direction, including which end is the active caret.
+pub(crate) fn drag_by_units<T: Ord + Copy>(
+    pressed: Range<T>,
+    anchor: T,
+    caret: T,
+    target: Range<T>,
+) -> (T, T) {
+    if caret < anchor {
+        (pressed.end, target.start)
     } else {
-        (initial.start, unit.end.max(initial.end))
+        (pressed.start, target.end)
     }
 }
 

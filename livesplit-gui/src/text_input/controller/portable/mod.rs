@@ -24,7 +24,7 @@ use crate::{
         TextInputController, TextInputField, TextInputLayout, editing, layout::TextInputHit,
         normalize_paste_text,
     },
-    words::drag_by_units,
+    words::{ClickUnit, drag_by_units},
 };
 use std::{ops::Range, rc::Rc, time::Instant};
 
@@ -435,19 +435,6 @@ impl TextInputController {
         true
     }
 
-    fn hit_test_in_field<T>(
-        &self,
-        fields: &[TextInputField<T>],
-        layouts: &[TextInputLayout],
-        field_index: usize,
-        point: Point,
-    ) -> Option<HitTest> {
-        let layout = layouts.get(field_index)?;
-        let hit = layout.hit_test(&fields[field_index].input, point);
-
-        Some(HitTest { field_index, hit })
-    }
-
     fn hit_test_any_field<T>(
         &self,
         fields: &[TextInputField<T>],
@@ -455,7 +442,8 @@ impl TextInputController {
         point: Point,
     ) -> Option<HitTest> {
         let field_index = layouts.iter().position(|layout| layout.contains(point))?;
-        self.hit_test_in_field(fields, layouts, field_index, point)
+        let hit = layouts[field_index].hit_test(&fields[field_index].input, point);
+        Some(HitTest { field_index, hit })
     }
 
     /// The range a double- or triple-click at `hit` selects first.
@@ -463,28 +451,10 @@ impl TextInputController {
         input: &mut TextInput,
         granularity: Granularity,
         hit: TextInputHit,
-    ) -> Range<usize> {
+    ) -> ClickUnit<usize> {
         match granularity {
             Granularity::Word => input.word_selection_at(hit.character),
-            Granularity::Paragraph => Self::paragraph_at(input, hit),
-        }
-    }
-
-    /// The range a word- or paragraph-granular drag adds at `hit`.
-    fn unit_at(input: &mut TextInput, granularity: Granularity, hit: TextInputHit) -> Range<usize> {
-        match granularity {
-            Granularity::Word => input.word_unit_at(hit.character),
-            Granularity::Paragraph => Self::paragraph_at(input, hit),
-        }
-    }
-
-    fn paragraph_at(input: &TextInput, hit: TextInputHit) -> Range<usize> {
-        // Newlines are masked too. Triple-click must not recover their real
-        // positions from the original value, even in a multiline secret field.
-        if input.is_secret_masked() {
-            0..input.text().len()
-        } else {
-            input.line_range_at(hit.text_index)
+            Granularity::Paragraph => ClickUnit::new(input.paragraph_at(hit.text_index)),
         }
     }
 
@@ -533,10 +503,10 @@ impl TextInputController {
         };
         let selection = if let Some(granularity) = granularity {
             let initial = Self::unit_selection_at(input, granularity, hit.hit);
-            input.set_selection(initial.start, initial.end);
+            input.set_selection(initial.unit.start, initial.click_end);
             Selection::Units {
                 granularity,
-                initial,
+                initial: initial.unit,
             }
         } else {
             input.set_caret(hit.hit.text_index, extend_existing);
@@ -568,24 +538,35 @@ impl TextInputController {
             return false;
         };
 
-        let Some(hit) = self.hit_test_in_field(fields, layouts, drag_state.field_index, point)
-        else {
+        let Some(layout) = layouts.get(drag_state.field_index) else {
             return false;
         };
 
         let input = &mut fields[drag_state.field_index].input;
-        let by_characters = matches!(drag_state.selection, Selection::Characters { .. });
-        let (anchor, focus) = match drag_state.selection {
-            Selection::Characters { anchor } => (anchor, hit.hit.text_index),
+        match drag_state.selection {
+            Selection::Characters { anchor } => {
+                let hit = layout.hit_test(input, point);
+                input.set_selection(anchor, hit.text_index);
+                input.set_caret_affinity(hit.affinity);
+            }
             Selection::Units {
                 granularity,
                 initial,
-            } => drag_by_units(initial, Self::unit_at(input, granularity, hit.hit)),
-        };
-        input.set_selection(anchor, focus);
+            } => {
+                let (caret, target) = match granularity {
+                    Granularity::Word => {
+                        let (caret, offset) = layout.word_drag_hit(input, point);
+                        (caret, input.word_unit_at(offset))
+                    }
+                    Granularity::Paragraph => {
+                        let caret = layout.hit_test(input, point).text_index;
+                        (caret, input.paragraph_at(caret))
+                    }
+                };
 
-        if by_characters {
-            input.set_caret_affinity(hit.hit.affinity);
+                let (anchor, focus) = drag_by_units(initial, input.anchor(), caret, target);
+                input.set_selection(anchor, focus);
+            }
         }
 
         true

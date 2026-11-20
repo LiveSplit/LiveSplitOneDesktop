@@ -7,13 +7,16 @@
 use crate::{
     graphics::{
         Rect,
-        text::{Affinity, Paragraph, RectHeightStyle, RectWidthStyle, TextBox, TextDirection},
+        text::{
+            Affinity, Paragraph, PositionWithAffinity, RectHeightStyle, RectWidthStyle, TextBox,
+            TextDirection,
+        },
     },
     text_input::{
         TextInputSingleLineAlign,
         text::{
-            next_grapheme_boundary, previous_grapheme_boundary, utf8_range_to_utf16, utf8_to_utf16,
-            utf16_to_utf8,
+            HitOffsets, next_grapheme_boundary, previous_grapheme_boundary, utf8_range_to_utf16,
+            utf8_to_utf16, utf16_to_utf8,
         },
     },
 };
@@ -208,19 +211,42 @@ pub(crate) fn line_at(
     let utf16 = utf8_to_utf16(display_text, caret.offset);
     let line = line_containing(paragraph, utf16)?;
 
-    if caret.affinity == Affinity::Upstream
-        && let Some(previous) = line.checked_sub(1)
+    if caret.affinity == Affinity::Upstream && starts_at_soft_wrap(paragraph, line, utf16) {
+        return Some(line - 1);
+    }
+
+    Some(line)
+}
+
+fn starts_at_soft_wrap(paragraph: &Paragraph, line: usize, utf16: usize) -> bool {
+    line > 0
         && paragraph
             .get_line_metrics_at(line)
             .is_some_and(|metrics| metrics.start_index == utf16)
         && paragraph
-            .get_line_metrics_at(previous)
+            .get_line_metrics_at(line - 1)
             .is_some_and(|metrics| !metrics.hard_break)
-    {
-        return Some(previous);
-    }
+}
 
-    Some(line)
+/// Word drags snap the hit caret to a unit. At a word boundary this is the
+/// following unit, even over the trailing half of a glyph. At a soft wrap an
+/// upstream hit belongs to the preceding visual line instead (Blink's
+/// `SelectionAdjuster::ChooseWordSide`). Hard line ends are handled by `Words`.
+pub(crate) fn word_drag_offset(
+    paragraph: &Paragraph,
+    hit: PositionWithAffinity,
+    offsets: HitOffsets,
+) -> usize {
+    if offsets.affinity == Affinity::Upstream
+        && paragraph.line_number() > 1
+        && let Ok(utf16) = usize::try_from(hit.position)
+        && let Some(line) = line_containing(paragraph, utf16)
+        && starts_at_soft_wrap(paragraph, line, utf16)
+    {
+        offsets.character
+    } else {
+        offsets.caret
+    }
 }
 
 /// The line a caret at the UTF-16 offset `utf16` starts because a hard line
@@ -406,12 +432,12 @@ mod tests {
     use crate::{
         FontContext,
         graphics::text::{
-            Affinity, FontMgr, Paragraph, ParagraphBuilder, ParagraphStyle, RectHeightStyle,
-            RectWidthStyle, TextDirection, TextStyle,
+            Affinity, FontMgr, Paragraph, ParagraphBuilder, ParagraphStyle, PositionWithAffinity,
+            RectHeightStyle, RectWidthStyle, TextDirection, TextStyle,
         },
         text_input::{
-            geometry::{CaretPosition, caret_rect_for_display, line_at},
-            text::utf8_range_to_utf16,
+            geometry::{CaretPosition, caret_rect_for_display, line_at, word_drag_offset},
+            text::{hit_offsets, utf8_range_to_utf16},
         },
     };
 
@@ -613,6 +639,21 @@ mod tests {
         };
         assert_eq!(wrap(Affinity::Upstream), Some(0));
         assert_eq!(wrap(Affinity::Downstream), Some(1));
+
+        // A word drag uses the caret on both halves of an ordinary glyph.
+        // Only the upstream side of the soft wrap belongs to the prior unit.
+        for (position, affinity, expected) in [
+            (4, Affinity::Upstream, 4),
+            (5, Affinity::Upstream, 4),
+            (5, Affinity::Downstream, 5),
+            (10, Affinity::Upstream, 10),
+        ] {
+            let hit = PositionWithAffinity { position, affinity };
+            assert_eq!(
+                word_drag_offset(&paragraph, hit, hit_offsets(text, hit)),
+                expected
+            );
+        }
 
         // After the break, both start the last line.
         assert_starts_line(&paragraph, text, 10, 2);

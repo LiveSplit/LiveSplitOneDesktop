@@ -7,6 +7,7 @@ use crate::{
     markdown::selection::Position,
     text_input::{
         CaretPosition, WrapSpace, caret_rect_for_display, hit_offsets, line_at, line_edge,
+        word_drag_offset,
     },
     widgets::markdown::{selection::State, shape::Shape},
 };
@@ -30,15 +31,15 @@ pub(crate) struct Hit {
     /// Which line that caret belongs to at a soft wrap (upstream right of a
     /// wrapped line's end).
     pub affinity: Affinity,
-    /// Where the character under the point starts (see
-    /// `text_input::hit_offsets`).
-    pub character: Position,
+    /// Word lookup uses the clicked character on a press and the caret's
+    /// side of a word boundary during a word drag.
+    pub word: Position,
 }
 
 impl State {
-    /// The caret position under `point`, its affinity, and where the
-    /// character under it starts.
-    pub fn hit(&self, point: Point) -> Option<Hit> {
+    /// Resolve the caret and word against the same shaped hit. Only a word
+    /// drag needs the additional boundary lookup at soft wraps.
+    pub fn hit(&self, point: Point, dragging_word: bool) -> Option<Hit> {
         // Final block bottoms are ordered, including equal-height cells in a
         // table row. Locate the nearest row in logarithmic time, then inspect
         // only that row's columns while dragging long documents.
@@ -80,9 +81,13 @@ impl State {
                 offset: offsets.caret,
             },
             affinity: offsets.affinity,
-            character: Position {
+            word: Position {
                 block,
-                offset: offsets.character,
+                offset: if dragging_word {
+                    word_drag_offset(&shape.paragraph, hit, offsets)
+                } else {
+                    offsets.character
+                },
             },
         })
     }

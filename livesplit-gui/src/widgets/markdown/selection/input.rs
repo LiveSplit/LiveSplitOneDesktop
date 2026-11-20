@@ -249,16 +249,7 @@ impl State {
                 click_settings,
                 position,
             } => {
-                // Release can carry the final position even if the OS coalesced
-                // the last motion event. Finish hit testing before deciding
-                // whether this was a link click or a selecting gesture.
-                if let Some(point) = position
-                    && self.drag.is_some()
-                {
-                    self.drag_to(content, *point);
-                }
-
-                if let Some(drag) = self.drag.take() {
+                if let Some(drag) = self.release_at(content, *position) {
                     if let Drag::Click { origin } = drag {
                         content.handle_event(Event::MouseInput {
                             state: ElementState::Pressed,

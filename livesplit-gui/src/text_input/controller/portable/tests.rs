@@ -261,13 +261,15 @@ fn dragging_after_multiple_clicks_extends_by_whole_units() {
     };
 
     for (clicks, over, expected) in [
+        // A stationary release keeps the click extent. The first real move
+        // event, even at the press coordinates, switches to word granularity.
+        (2, None, (6, beta_end)),
+        (2, Some(7), (6, 10)),
         // A double-click on "beta", then a drag over "gamma" and over "alpha".
-        (2, 13, (6, 16)),
-        (2, 1, (beta_end, 0)),
-        // Within the clicked word, the initial selection remains.
-        (2, 7, (6, beta_end)),
+        (2, Some(13), (6, 16)),
+        (2, Some(1), (10, 0)),
         // A triple-click selects the first line, then a drag adds "next".
-        (3, 18, (0, 21)),
+        (3, Some(18), (0, 21)),
     ] {
         let mut controller = controller_without_clipboard();
         let text = if clicks == 3 {
@@ -290,13 +292,20 @@ next"
             );
         }
 
-        let target = point_over(&layouts[0], &field.input, over);
+        if clicks == 2 {
+            assert_eq!(field.input.selection_range(), 6..beta_end);
+        }
+
         assert!(controller.captures_pointer());
-        assert!(controller.update_mouse_selection(slice::from_mut(&mut field), &layouts, target));
+        if let Some(over) = over {
+            let target = point_over(&layouts[0], &field.input, over);
+            assert!(controller.handle_cursor_moved(slice::from_mut(&mut field), &layouts, target));
+        }
+
+        let before_release = (field.input.anchor(), field.input.display_caret().unwrap());
         assert_eq!(
-            (field.input.anchor(), field.input.display_caret().unwrap()),
-            expected,
-            "{clicks} clicks, then over {over}"
+            before_release, expected,
+            "{clicks} clicks, then move to {over:?}"
         );
         controller.handle_mouse_input(
             slice::from_mut(&mut field),
@@ -306,6 +315,10 @@ next"
             settings,
         );
         assert!(!controller.captures_pointer());
+        assert_eq!(
+            (field.input.anchor(), field.input.display_caret().unwrap()),
+            before_release
+        );
     }
 }
 

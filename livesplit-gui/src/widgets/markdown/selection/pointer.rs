@@ -29,8 +29,8 @@ impl State {
         let Some(Hit {
             caret: position,
             affinity,
-            character,
-        }) = self.hit(point)
+            word,
+        }) = self.hit(point, false)
         else {
             return false;
         };
@@ -55,14 +55,14 @@ impl State {
         self.preferred_x = None;
         let extend = self.modifiers.shift_key();
 
-        let (anchor, focus) = match count {
+        let (anchor, focus, click_end) = match count {
             2 => {
-                let word = self.index.word_selection_at(character, POLICY);
-                (word.start, word.end)
+                let word = self.index.word_selection_at(word, POLICY);
+                (word.unit.start, word.unit.end, word.click_end)
             }
             3 => {
                 let paragraph = self.index.paragraph_at(position);
-                (paragraph.start, paragraph.end)
+                (paragraph.start, paragraph.end, paragraph.end)
             }
             _ => (
                 if extend {
@@ -71,10 +71,11 @@ impl State {
                     position
                 },
                 position,
+                position,
             ),
         };
 
-        self.select(anchor, focus);
+        self.select(anchor, click_end);
 
         // A click right of a wrapped line's end stays on that line.
         if count == 1 {
@@ -112,17 +113,25 @@ impl State {
         let Some(Hit {
             caret: position,
             affinity,
-            character,
-        }) = self.hit(point)
+            word,
+        }) = self.hit(point, granularity == Granularity::Word)
         else {
             return false;
         };
         let (start, end) = initial.ordered();
+        let anchor = self.view.selection.get().anchor;
 
         let (anchor, focus) = match granularity {
             Granularity::Character => (initial.anchor, position),
-            Granularity::Word => drag_by_units(start..end, self.index.word_unit_at(character)),
-            Granularity::Paragraph => drag_by_units(start..end, self.index.paragraph_at(position)),
+            Granularity::Word => {
+                drag_by_units(start..end, anchor, position, self.index.word_unit_at(word))
+            }
+            Granularity::Paragraph => drag_by_units(
+                start..end,
+                anchor,
+                position,
+                self.index.paragraph_at(position),
+            ),
         };
         let changed = self.select(anchor, focus);
 

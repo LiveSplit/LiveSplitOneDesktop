@@ -10,14 +10,15 @@
 use crate::{
     graphics::{
         Point, Rect,
-        text::{Affinity, LineMetrics},
+        text::{Affinity, LineMetrics, PositionWithAffinity},
     },
     platform::input,
     text_input::{
         TextInput, TextInputLayout,
         geometry::{CaretPosition, WrapSpace, caret_rect_for_display, line_at, line_edge},
         layout::FALLBACK_CARET_LINE_FRACTION,
-        text::{hit_offsets, utf8_range_to_utf16},
+        text::{HitOffsets, hit_offsets, utf8_range_to_utf16},
+        word_drag_offset,
     },
 };
 
@@ -54,6 +55,25 @@ impl TextInputLayout {
     }
 
     pub fn hit_test(&self, input: &TextInput, point: Point) -> TextInputHit {
+        let (_, offsets) = self.pointer_hit(input, point);
+        TextInputHit {
+            text_index: input.display_to_text_index(offsets.caret),
+            affinity: offsets.affinity,
+            character: input.display_to_text_index(offsets.character),
+        }
+    }
+
+    /// Return the drag caret and the offset used to look up its word.
+    /// Only word drags need to resolve which side of a soft wrap was hit.
+    pub(crate) fn word_drag_hit(&self, input: &TextInput, point: Point) -> (usize, usize) {
+        let (hit, offsets) = self.pointer_hit(input, point);
+        (
+            input.display_to_text_index(offsets.caret),
+            input.display_to_text_index(word_drag_offset(&self.paragraph, hit, offsets)),
+        )
+    }
+
+    fn pointer_hit(&self, input: &TextInput, point: Point) -> (PositionWithAffinity, HitOffsets) {
         let display_text = input.display_text();
 
         let local = Point::new(
@@ -64,13 +84,7 @@ impl TextInputLayout {
         );
 
         let hit = self.paragraph.get_glyph_position_at_coordinate(local);
-        let offsets = hit_offsets(&display_text, hit);
-
-        TextInputHit {
-            text_index: input.display_to_text_index(offsets.caret),
-            affinity: offsets.affinity,
-            character: input.display_to_text_index(offsets.character),
-        }
+        (hit, hit_offsets(&display_text, hit))
     }
 
     /// Move the caret to the line above (`direction` -1) or below (1), at the

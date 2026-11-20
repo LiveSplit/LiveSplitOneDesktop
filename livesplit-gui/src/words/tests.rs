@@ -229,7 +229,10 @@ fn mac_extension_collapses_onto_the_anchor_before_crossing_it() {
 fn double_click_selects_the_unit_under_the_pointer() {
     let text = "alpha  beta... gamma\nnext";
     let words = Words::new(text);
-    let select = |character, policy| &text[words.selection_at(character, policy)];
+    let select = |character, policy| {
+        let clicked = words.selection_at(character, policy);
+        &text[clicked.unit.start..clicked.click_end]
+    };
 
     // Every character of a word selects it.
     for character in [0, 2, 4] {
@@ -253,19 +256,36 @@ fn double_click_selects_the_unit_under_the_pointer() {
 #[test]
 fn an_empty_line_selects_nothing() {
     let words = Words::new("a\n\nb");
-    assert_eq!(words.selection_at(2, WINDOWS), 2..2);
-    assert_eq!(Words::new("").selection_at(0, WINDOWS), 0..0);
+    for (words, at) in [(words, 2), (Words::new(""), 0)] {
+        let clicked = words.selection_at(at, WINDOWS);
+        assert_eq!(clicked.unit, at..at);
+        assert_eq!(clicked.click_end, at);
+    }
 }
 
 #[test]
-fn dragging_keeps_the_initial_unit_and_anchors_at_its_far_edge() {
+fn directional_word_drag_uses_the_pressed_unit_after_the_click() {
     use crate::words::drag_by_units;
 
-    // "alpha beta gamma" with "beta " double-clicked (Windows).
-    let initial = 6..11;
-    assert_eq!(drag_by_units(initial.clone(), 11..16), (6, 16));
-    assert_eq!(drag_by_units(initial.clone(), 6..10), (6, 11));
-    assert_eq!(drag_by_units(initial, 0..5), (11, 0));
+    // The sequence measured in Chromium for both a textarea and selectable
+    // text. In particular, returning from the left keeps a backward selection.
+    let words = Words::new("alpha beta   gamma");
+    let clicked = words.selection_at(8, WINDOWS);
+    assert_eq!(clicked.click_end, 13);
+    let mut anchor = clicked.unit.start;
+
+    for (caret, expected) in [
+        (8, (6, 10)),
+        (2, (10, 0)),
+        (8, (10, 6)),
+        (14, (6, 18)),
+        (8, (6, 10)),
+        (11, (6, 13)),
+    ] {
+        let selection = drag_by_units(clicked.unit.clone(), anchor, caret, words.unit_at(caret));
+        assert_eq!(selection, expected);
+        anchor = selection.0;
+    }
 }
 
 #[test]

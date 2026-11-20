@@ -147,6 +147,11 @@ fn double_and_triple_click_select_words_and_paragraphs_with_platform_timing() {
     };
     assert_eq!(selected(&state), format!("bold{trailing}"));
 
+    // The move event itself starts directional extension. It need not reach
+    // another character or pass the distance threshold used for link clicks.
+    state.drag_to(&mut content, point).unwrap();
+    assert_eq!(selected(&state), "bold");
+
     // Dragging extends by whole words and keeps the double-clicked one.
     let over = |state: &State, offset| state.caret(Position { block: 0, offset }).unwrap().center();
     let word = over(&state, 13);
@@ -154,7 +159,10 @@ fn double_and_triple_click_select_words_and_paragraphs_with_platform_timing() {
     assert_eq!(selected(&state), "bold word");
     let first = over(&state, 2);
     state.drag_to(&mut content, first).unwrap();
-    assert_eq!(selected(&state), format!("first bold{trailing}"));
+    assert_eq!(selected(&state), "first bold");
+    state.drag_to(&mut content, point).unwrap();
+    assert_eq!(selected(&state), "bold");
+    assert_eq!(state.view.selection.get().focus.offset, 6);
 
     state.press_at(
         &mut content,
@@ -170,6 +178,61 @@ fn double_and_triple_click_select_words_and_paragraphs_with_platform_timing() {
             .plain,
         "first bold word"
     );
+}
+
+#[test]
+fn double_click_release_only_extends_a_word_if_it_carries_a_final_move() {
+    use crate::ClickSettings;
+    use std::time::{Duration, Instant};
+
+    let mut state = laid_out("first **bold** word");
+    let point = state
+        .caret(Position {
+            block: 0,
+            offset: 8,
+        })
+        .unwrap()
+        .center();
+    let left = state
+        .caret(Position {
+            block: 0,
+            offset: 2,
+        })
+        .unwrap()
+        .center();
+    let settings = ClickSettings::within_radius(Duration::from_millis(500), 4.0).unwrap();
+    let mut content = Column::<()>::new();
+    let now = Instant::now();
+
+    for (i, release) in [point, left].into_iter().enumerate() {
+        let start = now + Duration::from_secs(i as u64);
+        state.press_at(&mut content, point, settings, start);
+        state.release_at(&mut content, Some(point));
+        state.press_at(
+            &mut content,
+            point,
+            settings,
+            start + Duration::from_millis(50),
+        );
+        let clicked = state.view.selection.get();
+        assert_eq!(
+            clicked.focus.offset,
+            if POLICY.select_trailing_spaces {
+                11
+            } else {
+                10
+            }
+        );
+        state.release_at(&mut content, Some(release));
+        let selection = state.view.selection.get();
+
+        if release == point {
+            assert_eq!(selection, clicked);
+        } else {
+            assert_eq!((selection.anchor.offset, selection.focus.offset), (10, 0));
+        }
+        assert!(!state.captures_pointer());
+    }
 }
 
 #[test]

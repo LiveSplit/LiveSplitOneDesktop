@@ -471,10 +471,10 @@ impl TextInput {
     }
 
     /// What a double-click at a pointer selects (see `Words::selection_at`).
-    pub(crate) fn word_selection_at(&mut self, character: usize) -> Range<usize> {
+    pub(crate) fn word_selection_at(&mut self, character: usize) -> words::ClickUnit<usize> {
         // A masked value is one word, as for movement (see `word_destination`).
         if self.is_secret_masked() {
-            return 0..self.text.len();
+            return words::ClickUnit::new(0..self.text.len());
         }
 
         self.editing

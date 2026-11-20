@@ -11,7 +11,7 @@ mod tests;
 use crate::{
     markdown::{Content, Document},
     text_input::{next_grapheme_boundary, previous_grapheme_boundary},
-    words::{Policy, Words},
+    words::{ClickUnit, Policy, Words},
 };
 use std::{ops::Range, sync::OnceLock};
 
@@ -141,18 +141,23 @@ impl Index {
 
     /// What a double-click selects when the character under the pointer
     /// starts at `position` (see `Words::selection_at`).
-    pub fn word_selection_at(&self, position: Position, policy: Policy) -> Range<Position> {
+    pub fn word_selection_at(&self, position: Position, policy: Policy) -> ClickUnit<Position> {
         let position = self.clamp(position);
-        let range = self
-            .words(position.block)
-            .map_or(position.offset..position.offset, |words| {
-                words.selection_at(position.offset, policy)
-            });
-        within(position.block, range)
+        let Some(words) = self.words(position.block) else {
+            return ClickUnit::new(position..position);
+        };
+        let clicked = words.selection_at(position.offset, policy);
+        ClickUnit {
+            unit: within(position.block, clicked.unit),
+            click_end: Position {
+                offset: clicked.click_end,
+                ..position
+            },
+        }
     }
 
-    /// The unit a word-granular drag adds when the character under the
-    /// pointer starts at `position` (see `Words::unit_at`).
+    /// The unit a word-granular drag adds at its resolved caret position
+    /// (see `Words::unit_at`).
     pub fn word_unit_at(&self, position: Position) -> Range<Position> {
         let position = self.clamp(position);
         let range = self

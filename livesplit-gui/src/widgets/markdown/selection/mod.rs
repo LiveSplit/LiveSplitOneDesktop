@@ -21,6 +21,7 @@ use crate::{
         selection::{Index, Selection},
     },
     text_input::editing::Focus,
+    widgets::Column,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -168,6 +169,21 @@ impl State {
             index: self.index.clone(),
             layout: self.layouts[block].clone(),
         }
+    }
+
+    fn release_at<T>(&mut self, content: &mut Column<T>, point: Option<Point>) -> Option<Drag> {
+        // A release can carry a final move coalesced by the OS. Only extend
+        // for that move: a stationary double-click keeps its click selection.
+        if let Some(point) = point
+            && self
+                .drag
+                .as_ref()
+                .is_some_and(|drag| drag.pointer() != point)
+        {
+            self.drag_to(content, point);
+        }
+
+        self.drag.take()
     }
 }
 
