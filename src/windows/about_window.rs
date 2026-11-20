@@ -33,6 +33,10 @@ use std::{borrow::Cow, num::NonZeroUsize, rc::Rc, sync::Arc};
 
 pub type AboutWindow = DialogWindow<AboutContent>;
 
+// Logical pixels. Give the name more emphasis than the section headings
+// while leaving the logo as the tallest part of the header.
+const TITLE_FONT_SIZE: f32 = 28.0;
+
 // Match the web profile grid in logical pixels. Fetch avatars at double density
 // so typical Retina and scaled Windows displays retain detail.
 const PORTRAIT_SIZE: u16 = 42;
@@ -159,7 +163,7 @@ impl AboutContent {
                     resolve(Label::MainWindowTitle, lang),
                     TextBlockStyle {
                         bold_hint: true,
-                        ..appearance.heading_text_style(40.0)
+                        ..appearance.heading_text_style(TITLE_FONT_SIZE)
                     },
                 )
                 .with_heading_level(NonZeroUsize::MIN),
