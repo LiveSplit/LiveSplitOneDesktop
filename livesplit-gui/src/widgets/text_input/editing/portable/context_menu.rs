@@ -13,7 +13,7 @@ use crate::{
     },
     text_input::TextInputContextMenuAction,
     widgets::{
-        MenuAnchor,
+        ContextMenuTrigger,
         text_input::{TextInput, TextInputChrome},
     },
 };
@@ -33,7 +33,7 @@ where
 
         let request = TextInputContextMenuPopupRequest::new(
             state,
-            MenuAnchor::Below(self.rect),
+            ContextMenuTrigger::Focus(self.rect.center()),
             window.surface_screen_position(),
             window.scale_factor(),
         );

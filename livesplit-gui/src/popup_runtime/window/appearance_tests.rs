@@ -83,7 +83,7 @@ fn text_menu() -> PopupWindow {
                 can_delete: false,
                 can_select_all: true,
             },
-            anchor: PopupAnchor::Point(Point::new(0.0, 0.0)),
+            position: Point::new(0.0, 0.0),
             screen_position: PhysicalPosition::new(0, 0),
             logical_width: POPUP_WIDTH,
         }),

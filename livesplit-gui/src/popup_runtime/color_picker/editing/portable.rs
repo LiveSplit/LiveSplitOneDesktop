@@ -9,7 +9,7 @@ use crate::{
         text_input_context_menu::{TextInputContextMenuPopup, TextInputContextMenuPopupRequest},
     },
     text_input::TextInputContextMenuAction,
-    widgets::MenuAnchor,
+    widgets::ContextMenuTrigger,
 };
 
 /// Popup state the portable engine needs.
@@ -50,7 +50,7 @@ impl ColorPickerPopup {
 
         let request = TextInputContextMenuPopupRequest::new(
             menu_state,
-            MenuAnchor::At(self.cursor_position),
+            ContextMenuTrigger::Pointer(self.cursor_position),
             self.window_screen_position,
             self.window_scale_factor,
         );
@@ -58,7 +58,7 @@ impl ColorPickerPopup {
     }
 
     /// The keyboard menu shortcut opens the focused field's context menu
-    /// below it. None for any other key.
+    /// at its center. None for any other key.
     pub(crate) fn open_keyboard_context_menu(&mut self, event: &KeyEvent) -> Option<PopupUpdate> {
         if !self.inputs.context_menu_requested(event) {
             return None;
@@ -84,7 +84,7 @@ impl ColorPickerPopup {
 
         let request = TextInputContextMenuPopupRequest::new(
             state,
-            MenuAnchor::Below(rect),
+            ContextMenuTrigger::Focus(rect.center()),
             self.window_screen_position,
             self.window_scale_factor,
         );

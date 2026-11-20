@@ -198,7 +198,7 @@ impl Fixture {
                 TextInputContextMenuPopup::new(TextInputContextMenuPopupRequest {
                     initial_selection: PopupMenuInitialSelection::None,
                     state: TextInputContextMenuState::default(),
-                    anchor: PopupAnchor::Point(logical_position),
+                    position: logical_position,
                     screen_position: SCREEN_POSITION,
                     logical_width: LOGICAL_WIDTH,
                 }),

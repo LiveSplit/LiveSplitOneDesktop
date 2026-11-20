@@ -135,7 +135,7 @@ fn escape_release_after_a_nested_menu_closes_keeps_the_picker_open() {
         let mut menu = TextInputContextMenuPopup::new(TextInputContextMenuPopupRequest {
             state: TextInputContextMenuState::default(),
             initial_selection: PopupMenuInitialSelection::FirstSelectable,
-            anchor: PopupAnchor::Point(Point::new(0.0, 0.0)),
+            position: Point::new(0.0, 0.0),
             screen_position: PhysicalPosition::new(0, 0),
             logical_width: TextInputContextMenuPopupRequest::WIDTH,
         });
@@ -371,6 +371,8 @@ fn the_menu_key_opens_a_focused_fields_menu_on_the_platforms_edge() {
         ColorPickerInputs::without_clipboard(ColorPickerMode::Hex, picker.current_color());
     // Stands in for the popup's opened window, which anchors the menu.
     picker.window_id = Some(WindowId::from_raw(1));
+    // A picker embedded in another editor can lay out well away from (0, 0).
+    picker.origin = Point::new(65.0, 140.0);
     picker.handle_keyboard_input(&key(NamedKey::Tab));
     assert!(picker.ime_allowed(), "Tab focuses the first color field");
     queue.drain();
@@ -380,19 +382,25 @@ fn the_menu_key_opens_a_focused_fields_menu_on_the_platforms_edge() {
     menu_key.state = ElementState::Released;
     picker.handle_keyboard_input(&menu_key);
 
-    let menus = queue
-        .drain()
-        .into_iter()
-        .filter(|command| {
-            matches!(
-                command,
-                PopupCommand::Open {
-                    popup: PopupOpen::Prepared(_)
-                }
-            )
-        })
-        .count();
-    assert_eq!(menus, 1, "one press and release opens exactly one menu");
+    let Ok(
+        [
+            PopupCommand::Open {
+                popup: PopupOpen::Prepared(menu),
+            },
+        ],
+    ) = <[_; 1]>::try_from(queue.drain())
+    else {
+        panic!("one press and release opens exactly one menu");
+    };
+    let field = picker.geometry().input_rect(
+        0,
+        picker.request.logical_width as f32,
+        picker.popup_height() as f32,
+    );
+    assert_eq!(
+        menu.spec(Default::default()).anchor,
+        PopupAnchor::Point(field.center())
+    );
 }
 
 #[test]
@@ -422,7 +430,7 @@ fn context_menu_publication_uses_the_picker_queue_and_preserves_selection_only_o
     let request = || TextInputContextMenuPopupRequest {
         initial_selection: PopupMenuInitialSelection::None,
         state: TextInputContextMenuState::default(),
-        anchor: PopupAnchor::Point(Point::new(4.0, 5.0)),
+        position: Point::new(4.0, 5.0),
         screen_position: PhysicalPosition::new(40, 50),
         logical_width: TextInputContextMenuPopupRequest::WIDTH,
     };

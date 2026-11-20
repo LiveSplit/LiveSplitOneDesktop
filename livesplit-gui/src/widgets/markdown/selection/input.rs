@@ -10,9 +10,9 @@ use crate::{
     platform::input,
     text_input::editing::Availability,
     widgets::{
-        Column, Event, MenuAnchor, PopupMenuEntry, PopupMenuHandle, ScrollRequest, Update, Widget,
+        Column, ContextMenuTrigger, Event, PopupMenuEntry, PopupMenuHandle, ScrollRequest, Update,
+        Widget,
         markdown::selection::{Drag, State},
-        open_popup_menu,
     },
 };
 use std::time::Instant;
@@ -153,7 +153,7 @@ impl State {
         }
     }
 
-    fn menu(&mut self, window: &Window, anchor: MenuAnchor) -> bool {
+    fn menu(&mut self, window: &Window, trigger: ContextMenuTrigger) -> bool {
         let entries = [
             if self.view.selection.get().is_empty() {
                 PopupMenuEntry::disabled_action(COPY, self.labels.copy)
@@ -167,11 +167,10 @@ impl State {
             },
         ];
 
-        let opened = open_popup_menu(
+        let opened = PopupMenuHandle::new(entries).open_context_menu(
             window,
             self.menu.clone(),
-            PopupMenuHandle::new(entries),
-            anchor,
+            trigger,
             MENU_WIDTH,
             &self.popups,
         );
@@ -292,13 +291,15 @@ impl State {
             {
                 content.clear_focus();
                 self.focus();
-                return Update::redraw_if(self.menu(window, MenuAnchor::At(*point)));
+                return Update::redraw_if(self.menu(window, ContextMenuTrigger::Pointer(*point)));
             }
             Event::ContextMenu { window } if self.view.focused.get() || content.has_focus() => {
                 let caret = self
                     .caret(self.view.selection.get().focus)
                     .unwrap_or(self.rect);
-                return Update::redraw_if(self.menu(window, MenuAnchor::Below(caret)));
+                return Update::redraw_if(
+                    self.menu(window, ContextMenuTrigger::Focus(caret.center())),
+                );
             }
             Event::KeyboardInput(key) if self.view.focused.get() || content.has_focus() => {
                 if let Some(command) = input::document_command_for_key(key, self.modifiers)

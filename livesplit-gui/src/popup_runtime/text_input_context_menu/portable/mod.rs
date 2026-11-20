@@ -28,7 +28,7 @@ use crate::{
         TextInputContextMenuAction, TextInputContextMenuLabels, TextInputContextMenuState,
     },
     theme::{self, RowHighlight},
-    widgets::{MenuAnchor, PopupMenuInitialSelection},
+    widgets::{ContextMenuTrigger, PopupMenuInitialSelection},
 };
 use dpi::{LogicalSize, PhysicalPosition};
 
@@ -37,7 +37,7 @@ use dpi::{LogicalSize, PhysicalPosition};
 pub(crate) struct TextInputContextMenuPopupRequest {
     pub state: TextInputContextMenuState,
     pub initial_selection: PopupMenuInitialSelection,
-    pub anchor: PopupAnchor,
+    pub position: Point,
     pub screen_position: PhysicalPosition<i32>,
     pub logical_width: f64,
 }
@@ -49,19 +49,16 @@ impl TextInputContextMenuPopupRequest {
 
     pub(crate) fn new(
         state: TextInputContextMenuState,
-        target: MenuAnchor,
+        trigger: ContextMenuTrigger,
         owner_origin: PhysicalPosition<i32>,
         scale: f64,
     ) -> Self {
-        // A keyboard invocation belongs to the focused field. A secondary
-        // click belongs to its pointer position and starts without a selection.
-        let initial_selection = target.context_menu_selection();
-        let anchor = PopupAnchor::from(target);
+        let (position, initial_selection) = trigger.placement();
         Self {
             state,
             initial_selection,
-            anchor,
-            screen_position: anchor.screen_position(owner_origin, scale),
+            position,
+            screen_position: PopupAnchor::Point(position).screen_position(owner_origin, scale),
             logical_width: Self::WIDTH,
         }
     }
@@ -267,7 +264,10 @@ impl TextInputContextMenuPopup {
     }
 
     pub(crate) fn placement(&self) -> (PopupAnchor, PhysicalPosition<i32>) {
-        (self.request.anchor, self.request.screen_position)
+        (
+            PopupAnchor::Point(self.request.position),
+            self.request.screen_position,
+        )
     }
 
     pub(crate) fn popup_height(&self) -> f64 {

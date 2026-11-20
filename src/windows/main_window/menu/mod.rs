@@ -22,7 +22,7 @@ use livesplit_gui::{
     PopupCommandProducer, PopupResult, PopupSourceId, PopupValue, Window,
     dpi::PhysicalSize,
     graphics::Point,
-    widgets::{MenuAnchor, PopupMenuActionMap, PopupMenuHandle, Update, open_popup_menu},
+    widgets::{ContextMenuTrigger, PopupMenuActionMap, PopupMenuHandle, Update},
 };
 use std::path::{Path, PathBuf};
 
@@ -304,11 +304,10 @@ impl MainWindow {
         };
 
         self.publish_context_menu(|source, handle, popups| {
-            open_popup_menu(
+            handle.open_context_menu(
                 window,
                 source,
-                handle,
-                MenuAnchor::At(cursor_position),
+                ContextMenuTrigger::Pointer(cursor_position),
                 MAIN_WINDOW_MENU_WIDTH,
                 popups,
             )
@@ -321,10 +320,10 @@ impl MainWindow {
         // actual surface here: a layout's requested size can precede OS resizing.
         // Popup placement still handles screen-edge constraints normally.
         self.publish_context_menu(|source, handle, popups| {
-            handle.open_from_keyboard(
+            handle.open_context_menu(
                 window,
                 source,
-                MenuAnchor::At(keyboard_context_menu_anchor(
+                ContextMenuTrigger::Focus(keyboard_context_menu_anchor(
                     window.surface_size(),
                     window.scale_factor(),
                 )),

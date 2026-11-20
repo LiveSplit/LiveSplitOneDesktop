@@ -306,7 +306,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
 ) {
     use crate::{
         popup_runtime::PopupSourceId,
-        widgets::{MenuAnchor, PopupMenuEntry, PopupMenuHandle, open_popup_menu},
+        widgets::{ContextMenuTrigger, PopupMenuEntry, PopupMenuHandle},
     };
 
     /// How long setup may take: opening and painting the popup, and the
@@ -457,14 +457,16 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                     );
                 }
             } else {
-                assert!(open_popup_menu(
-                    owner,
-                    PopupSourceId::new(),
-                    PopupMenuHandle::new([PopupMenuEntry::action(1, "Test action")]),
-                    MenuAnchor::At(anchor),
-                    180.0,
-                    &self.runner.popup_commands.producer(),
-                ));
+                assert!(
+                    PopupMenuHandle::new([PopupMenuEntry::action(1, "Test action")])
+                        .open_context_menu(
+                            owner,
+                            PopupSourceId::new(),
+                            ContextMenuTrigger::Pointer(anchor),
+                            180.0,
+                            &self.runner.popup_commands.producer(),
+                        )
+                );
             }
 
             self.runner.sync_popup(event_loop).unwrap();
@@ -1186,7 +1188,7 @@ fn submenu_keeps_its_native_window_while_hovering() {
 fn assert_idle_runtime(gpu: bool, submenu: bool) {
     use crate::{
         popup_runtime::PopupSourceId,
-        widgets::{MenuAnchor, PopupMenuEntry, PopupMenuHandle, open_popup_menu},
+        widgets::{ContextMenuTrigger, PopupMenuEntry, PopupMenuHandle},
     };
 
     struct Harness {
@@ -1219,9 +1221,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
                     .get(&WindowKey::new(1))
                     .expect("the desktop fixture opens its owner before interacting")
                     .window;
-                assert!(open_popup_menu(
-                    owner,
-                    PopupSourceId::new(),
+                assert!(
                     PopupMenuHandle::new([
                         PopupMenuEntry::submenu(
                             "Submenu",
@@ -1231,11 +1231,15 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
                             "Other submenu",
                             vec![PopupMenuEntry::action(2, "Other action")]
                         )
-                    ]),
-                    MenuAnchor::At(Point::new(5.0, 5.0)),
-                    180.0,
-                    &self.runner.popup_commands.producer(),
-                ));
+                    ])
+                    .open_context_menu(
+                        owner,
+                        PopupSourceId::new(),
+                        ContextMenuTrigger::Pointer(Point::new(5.0, 5.0)),
+                        180.0,
+                        &self.runner.popup_commands.producer(),
+                    )
+                );
                 self.runner.sync_popup(el).unwrap();
             }
         }

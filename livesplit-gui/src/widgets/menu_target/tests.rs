@@ -64,7 +64,7 @@ fn primary_and_secondary_icon_menus_open_once_at_the_event_position() {
                 input::context_menu_mouse_requested(state, button)
             };
 
-            assert_eq!(anchor, opens.then_some(MenuAnchor::At(point)));
+            assert_eq!(anchor, opens.then_some(ContextMenuTrigger::Pointer(point)));
             openings += usize::from(anchor.is_some());
             assert!(target.has_focus());
         }

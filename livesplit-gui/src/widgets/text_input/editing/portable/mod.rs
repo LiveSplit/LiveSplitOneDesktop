@@ -14,7 +14,7 @@ use crate::{
     popup_runtime::text_input_context_menu::TextInputContextMenuPopupRequest,
     text_input::{EditCommand, KillBuffer},
     widgets::{
-        MenuAnchor, Update,
+        ContextMenuTrigger, Update,
         text_input::{TextInput, TextInputChrome, pointer_geometry},
     },
 };
@@ -75,7 +75,7 @@ impl<T: TextInputChrome> TextInput<T> {
 
         let request = TextInputContextMenuPopupRequest::new(
             menu_state,
-            MenuAnchor::At(self.cursor_position),
+            ContextMenuTrigger::Pointer(self.cursor_position),
             window.surface_screen_position(),
             window.scale_factor(),
         );

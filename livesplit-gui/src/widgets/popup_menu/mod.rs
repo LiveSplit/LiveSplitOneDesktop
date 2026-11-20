@@ -580,22 +580,23 @@ impl PopupMenuHandle {
         true
     }
 
-    /// Open at the focused control's logical anchor, with its first enabled
-    /// target highlighted immediately. Pointer position is deliberately ignored.
-    pub fn open_from_keyboard(
+    /// Open at the invocation point in the owner's logical coordinates.
+    /// Keyboard and assistive invocations highlight the first enabled item.
+    pub fn open_context_menu(
         &self,
         window: &Window,
         source_id: PopupSourceId,
-        anchor: MenuAnchor,
+        trigger: ContextMenuTrigger,
         logical_width: f64,
         popups: &PopupCommandProducer,
     ) -> bool {
+        let (point, selection) = trigger.placement();
         self.open(
             window,
             source_id,
-            anchor,
+            PopupAnchor::Point(point),
             logical_width,
-            PopupMenuInitialSelection::FirstSelectable,
+            selection,
             popups,
         )
     }
@@ -618,29 +619,9 @@ impl PopupMenuHandle {
         self.open(
             window,
             source_id,
-            MenuAnchor::Below(bounds),
+            PopupAnchor::BelowStart(bounds),
             logical_width,
             selection,
-            popups,
-        )
-    }
-
-    /// A control's context menu opens at the click or at the keyboard focus.
-    /// Only the latter starts with a highlighted item.
-    pub(crate) fn open_context_menu(
-        &self,
-        window: &Window,
-        source_id: PopupSourceId,
-        anchor: MenuAnchor,
-        logical_width: f64,
-        popups: &PopupCommandProducer,
-    ) -> bool {
-        self.open(
-            window,
-            source_id,
-            anchor,
-            logical_width,
-            anchor.context_menu_selection(),
             popups,
         )
     }
@@ -649,13 +630,12 @@ impl PopupMenuHandle {
         &self,
         window: &Window,
         source_id: PopupSourceId,
-        anchor: MenuAnchor,
+        anchor: PopupAnchor,
         logical_width: f64,
         initial_selection: PopupMenuInitialSelection,
         popups: &PopupCommandProducer,
     ) -> bool {
         let scale = window.scale_factor();
-        let anchor = PopupAnchor::from(anchor);
         let request = PopupMenuPopupRequest {
             entries: self.entries(),
             anchor,
@@ -675,31 +655,23 @@ impl PopupMenuHandle {
     }
 }
 
-/// Geometry for opening a menu in its owner's logical coordinates. A context
-/// click has a position; a menu attached to a button, field or caret needs
-/// both vertical edges so a screen-edge flip clears its target.
+/// The logical point where a context menu was invoked. Both input methods use
+/// the same native point placement, including at screen edges. Retaining the
+/// input method lets keyboard users act on the first enabled item immediately.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum MenuAnchor {
-    At(Point),
-    Below(Rect),
+pub enum ContextMenuTrigger {
+    /// The position reported by the mouse event.
+    Pointer(Point),
+    /// The center of the focused control, or the caret in a selectable document.
+    /// Assistive actions use the same position and initial selection as keys.
+    Focus(Point),
 }
 
-impl MenuAnchor {
-    /// For a control's context menu these variants distinguish a pointer
-    /// invocation from one that belongs to the focused control.
-    pub(crate) fn context_menu_selection(self) -> PopupMenuInitialSelection {
+impl ContextMenuTrigger {
+    pub(crate) fn placement(self) -> (Point, PopupMenuInitialSelection) {
         match self {
-            Self::At(_) => PopupMenuInitialSelection::None,
-            Self::Below(_) => PopupMenuInitialSelection::FirstSelectable,
-        }
-    }
-}
-
-impl From<MenuAnchor> for PopupAnchor {
-    fn from(anchor: MenuAnchor) -> Self {
-        match anchor {
-            MenuAnchor::At(point) => Self::Point(point),
-            MenuAnchor::Below(rect) => Self::BelowStart(rect),
+            Self::Pointer(point) => (point, PopupMenuInitialSelection::None),
+            Self::Focus(point) => (point, PopupMenuInitialSelection::FirstSelectable),
         }
     }
 }
@@ -707,7 +679,7 @@ impl From<MenuAnchor> for PopupAnchor {
 /// Selection to establish before the menu's first paint. Pointer opening leaves
 /// rows unhighlighted; keyboard entry chooses the first enabled target without
 /// activating it or opening another descendant.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum PopupMenuInitialSelection {
     None,
     FirstSelectable,
@@ -736,23 +708,23 @@ impl PopupMenuPopupRequest {
     }
 }
 
-/// Capture the menu's current entries/owner geometry for this explicit producer.
-/// Returns whether the request was published, logging a closed consumer. This
-/// enqueues work only; the runtime keeps native focus/window policy.
-pub fn open_popup_menu(
-    window: &Window,
-    source_id: PopupSourceId,
-    handle: PopupMenuHandle,
-    anchor: MenuAnchor,
-    logical_width: f64,
-    popups: &PopupCommandProducer,
-) -> bool {
-    handle.open(
-        window,
-        source_id,
-        anchor,
-        logical_width,
-        PopupMenuInitialSelection::None,
-        popups,
-    )
+#[cfg(test)]
+mod tests {
+    use crate::{
+        graphics::Point,
+        widgets::{ContextMenuTrigger, PopupMenuInitialSelection},
+    };
+
+    #[test]
+    fn keyboard_and_pointer_at_the_same_point_differ_only_in_initial_selection() {
+        let point = Point::new(110.5, 94.25);
+        assert_eq!(
+            ContextMenuTrigger::Pointer(point).placement(),
+            (point, PopupMenuInitialSelection::None)
+        );
+        assert_eq!(
+            ContextMenuTrigger::Focus(point).placement(),
+            (point, PopupMenuInitialSelection::FirstSelectable)
+        );
+    }
 }

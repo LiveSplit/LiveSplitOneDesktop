@@ -236,7 +236,7 @@ fn accessibility_menu_activation_keeps_focus_and_names_the_control() {
 #[cfg(win32_backend)]
 #[test]
 #[ignore = "uses a hidden native owner to dispatch pointer and keyboard events"]
-fn action_menu_uses_the_click_or_the_focused_button_bounds() {
+fn action_menu_uses_the_click_or_the_center_of_the_focused_button() {
     use crate::{
         ClickSettings, ScrollFrame,
         input::MouseButton,
@@ -304,7 +304,7 @@ fn action_menu_uses_the_click_or_the_focused_button_bounds() {
         button.handle_event(Event::ContextMenu { window });
         assert_eq!(
             queued_anchor(&queue, &fonts, &reader),
-            PopupAnchor::BelowStart(bounds)
+            PopupAnchor::Point(bounds.center())
         );
 
         let scroll_host = scroll::Host::new(&scroll::Input::new(), window.native());
@@ -317,7 +317,7 @@ fn action_menu_uses_the_click_or_the_focused_button_bounds() {
             });
             assert_eq!(
                 queued_anchor(&queue, &fonts, &reader),
-                PopupAnchor::BelowStart(bounds)
+                PopupAnchor::Point(bounds.center())
             );
         }
     })

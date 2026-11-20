@@ -78,8 +78,7 @@ pub use panel::{
     compute_scrollable_panel_layout_in_rect, draw_panel,
 };
 pub use popup_menu::{
-    MenuAnchor, PopupMenuActionMap, PopupMenuButton, PopupMenuEntry, PopupMenuHandle,
-    open_popup_menu,
+    ContextMenuTrigger, PopupMenuActionMap, PopupMenuButton, PopupMenuEntry, PopupMenuHandle,
 };
 
 pub(crate) use popup_menu::{PopupMenuInitialSelection, PopupMenuPopupRequest};
