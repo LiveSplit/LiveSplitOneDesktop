@@ -14,6 +14,48 @@ const LABELS: MarkdownLabels = MarkdownLabels {
 };
 
 #[test]
+fn section_margins_inset_paragraphs_and_whole_table_rows() {
+    let mut document = Document::parse("Section\n\nDate\n\n|Left|Right|\n|---|---|\n\nNext");
+    document.blocks[1].section_depth = 1;
+    for cell in &mut document.blocks[2..4] {
+        cell.section_depth = 2;
+    }
+
+    let style = Appearance::Light.markdown_style();
+    let indent = f64::from(style.indent);
+    let mut widget = Markdown::new(
+        Arc::new(document),
+        MarkdownImageHandle::default(),
+        style,
+        &crate::PopupCommandQueue::new().producer(),
+        LABELS,
+        RichClipboard::default(),
+        |_, _| (),
+    );
+    let bounds = Rect::from_wh(400.0, 260.0);
+    widget
+        .layout(&FontContext::new(FontMgr::new()), bounds)
+        .unwrap();
+    let mut builder = AccessibilityBuilder::new("fixture", bounds);
+    let mut nodes = Vec::new();
+    widget.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
+    let (tree, _) = builder.finish(nodes).into_parts();
+    let rect = |label: &str| {
+        tree.nodes
+            .iter()
+            .find(|(_, node)| node.role() == Role::Paragraph && node.label() == Some(label))
+            .and_then(|(_, node)| node.bounds())
+            .unwrap()
+    };
+    let section = rect("Section");
+    assert_eq!(rect("Date").x0, section.x0 + indent);
+    assert_eq!(rect("Left").x0, section.x0 + 2.0 * indent);
+    assert_eq!(rect("Left").x1, rect("Right").x0);
+    assert_eq!(rect("Right").x1, section.x1);
+    assert_eq!(rect("Next").x0, section.x0);
+}
+
+#[test]
 fn accessible_link_focus_releases_document_selection_and_keeps_link_order() {
     let fonts = FontContext::new(FontMgr::new());
 

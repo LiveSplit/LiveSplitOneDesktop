@@ -74,15 +74,20 @@ pub fn document(lang: Lang, changes: &[Change], has_contributors: bool) -> Docum
             None,
         ));
         for change in changes {
-            doc.blocks.push(paragraph(
-                Kind::Paragraph,
-                long_date(lang, change.date),
-                Some(format!("{REPOSITORY}/commit/{}", change.commit)),
-            ));
+            // Match the web About layout: the date belongs to Recent Changes
+            // and the authored Markdown sits one level further under its date.
+            doc.blocks.push(Block {
+                section_depth: 1,
+                ..paragraph(
+                    Kind::Paragraph,
+                    long_date(lang, change.date),
+                    Some(format!("{REPOSITORY}/commit/{}", change.commit)),
+                )
+            });
             let mut message = Document::parse(change.message(locale(lang)));
             message.resolve_urls(&format!("{REPOSITORY}/blob/{}/", change.commit));
             for mut block in message.blocks {
-                block.indent += 1;
+                block.section_depth = 2;
                 doc.blocks.push(block);
             }
         }
@@ -121,7 +126,10 @@ mod tests {
             date.format.link.as_deref(),
             Some(concat!(env!("CARGO_PKG_REPOSITORY"), "/commit/deadbeef"))
         );
-        assert_eq!(doc.blocks[5].indent, 1);
+        assert_eq!(doc.blocks[3].section_depth, 0);
+        assert_eq!(doc.blocks[4].section_depth, 1);
+        assert_eq!(doc.blocks[5].section_depth, 2);
+        assert_eq!(doc.blocks[5].indent, 0, "the note is an ordinary paragraph");
         assert_eq!(
             doc.blocks[5].spans[0].format.link.as_deref(),
             Some(concat!(

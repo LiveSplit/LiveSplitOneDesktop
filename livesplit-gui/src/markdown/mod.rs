@@ -64,6 +64,11 @@ pub enum Kind {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Block {
     pub kind: Kind,
+    /// Inset the whole block within the surrounding document. All cells in a
+    /// row share its section depth. This layout grouping adds no list items
+    /// to copied text or HTML.
+    pub section_depth: usize,
+    /// List nesting within the authored Markdown.
     pub indent: usize,
     pub quote_depth: usize,
     /// A list marker belongs outside the body, including for image-only items.

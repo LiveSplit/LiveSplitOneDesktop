@@ -21,7 +21,7 @@ use crate::{
     input::CursorIcon,
     markdown::{Document, Kind},
     widgets::{
-        Column, Event, Flexible, Measure, Row, Update, VerticalAlign, Widget,
+        Column, Event, Flexible, Insets, Measure, Padding, Row, Update, VerticalAlign, Widget,
         markdown::paragraph::ParagraphView,
     },
 };
@@ -63,6 +63,7 @@ impl<T: Clone + 'static> Markdown<T> {
         let mut index = 0;
 
         while index < document.blocks.len() {
+            let left = document.blocks[index].section_depth as f32 * style.indent;
             if let Kind::TableCell { row, .. } = document.blocks[index].kind {
                 let mut cells = Row::new().vertical_align(VerticalAlign::Stretch);
 
@@ -89,9 +90,11 @@ impl<T: Clone + 'static> Markdown<T> {
                     index += 1;
                 }
 
-                content = content.push(cells);
+                content = push_section_block(content, left, cells);
             } else {
-                content = content.push(
+                content = push_section_block(
+                    content,
+                    left,
                     ParagraphView::new(
                         document.clone(),
                         index,
@@ -108,6 +111,26 @@ impl<T: Clone + 'static> Markdown<T> {
         }
 
         Self { content, selection }
+    }
+}
+
+fn push_section_block<T: 'static>(
+    column: Column<T>,
+    left: f32,
+    block: impl Widget<T> + 'static,
+) -> Column<T> {
+    // Inset an entire table row before dividing the remaining width into
+    // cells. Ordinary Markdown has no section margin and needs no wrapper.
+    if left > 0.0 {
+        column.push(Padding::new(
+            Insets {
+                left,
+                ..Insets::default()
+            },
+            block,
+        ))
+    } else {
+        column.push(block)
     }
 }
 
