@@ -1,7 +1,7 @@
 //! CommonMark event projection into the renderer-independent document model.
 //! This owns structure and formatting, never URL policy, assets or site emotes.
 
-use crate::markdown::{Block, Content, Document, Format, Kind, Span};
+use crate::markdown::{Block, Content, Document, Format, Kind, SoftBreaks, Span};
 use linkify::{LinkFinder, LinkKind};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
@@ -226,7 +226,7 @@ impl Builder {
     }
 }
 
-pub fn document(source: &str) -> Document {
+pub fn document(source: &str, soft_breaks: SoftBreaks) -> Document {
     let mut builder = Builder::default();
     let options =
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
@@ -242,7 +242,11 @@ pub fn document(source: &str) -> Document {
                 builder.text(&text);
                 builder.format.code = previous;
             }
-            Event::SoftBreak | Event::HardBreak => builder.text("\n"),
+            Event::SoftBreak => builder.text(match soft_breaks {
+                SoftBreaks::Newline => "\n",
+                SoftBreaks::Space => " ",
+            }),
+            Event::HardBreak => builder.text("\n"),
             Event::Rule => {
                 builder.flush();
                 builder.begin_content();

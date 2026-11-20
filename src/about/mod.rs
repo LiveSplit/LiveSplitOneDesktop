@@ -3,7 +3,7 @@
 
 use crate::localization::{Label, locale, long_date, resolve};
 use livesplit_core::Lang;
-use livesplit_gui::markdown::{Block, Content, Document, Format, Kind, Span};
+use livesplit_gui::markdown::{Block, Content, Document, Format, Kind, SoftBreaks, Span};
 
 pub const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 
@@ -84,7 +84,10 @@ pub fn document(lang: Lang, changes: &[Change], has_contributors: bool) -> Docum
                     Some(format!("{REPOSITORY}/commit/{}", change.commit)),
                 )
             });
-            let mut message = Document::parse(change.message(locale(lang)));
+            // Commit authors wrap prose for Git. The About window supplies its
+            // own line width, so only explicit Markdown breaks start a new line.
+            let mut message =
+                Document::parse_with_soft_breaks(change.message(locale(lang)), SoftBreaks::Space);
             message.resolve_urls(&format!("{REPOSITORY}/blob/{}/", change.commit));
             for mut block in message.blocks {
                 block.section_depth = 2;
@@ -138,5 +141,30 @@ mod tests {
             ))
         );
         assert_eq!(document(Lang::English, &[], false).blocks.len(), 3);
+    }
+
+    #[test]
+    fn changelog_reflows_commit_wrapping_and_preserves_authored_breaks() {
+        let change = Change {
+            commit: "deadbeef",
+            date: (2026, 3, 9),
+            messages: &[(
+                "en",
+                "**LiveSplit One**\ncontinues here.  \nNext line.\\\nLast line.\n\n```\none\ntwo\n```",
+            )],
+        };
+        let doc = document(Lang::English, &[change], false);
+        let mut entry = doc.blocks.iter().filter(|block| block.section_depth == 2);
+        let prose = entry.next().unwrap();
+        assert!(prose.spans[0].format.bold);
+        assert_eq!(
+            prose.spans[1].content,
+            Content::Text(" continues here.\nNext line.\nLast line.".into())
+        );
+
+        let code = entry.next().unwrap();
+        assert_eq!(code.kind, Kind::Code);
+        assert_eq!(code.spans[0].content, Content::Text("one\ntwo\n".into()));
+        assert!(entry.next().is_none());
     }
 }

@@ -83,11 +83,26 @@ pub struct Document {
     pub blocks: Vec<Block>,
 }
 
+/// How to display a single source newline within a Markdown paragraph.
+/// Explicit hard breaks and literal code blocks keep their newlines in both modes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SoftBreaks {
+    /// Preserve author-entered line breaks, as in speedrun.com rules.
+    Newline,
+    /// Let the viewer wrap prose to its available width.
+    Space,
+}
+
 impl Document {
     /// Parse CommonMark with tables, task lists and strikethrough. Soft line
     /// breaks remain visible, matching the web editor's safe Markdown renderer.
     pub fn parse(source: &str) -> Self {
-        parse::document(source)
+        Self::parse_with_soft_breaks(source, SoftBreaks::Newline)
+    }
+
+    /// Parse the same Markdown extensions with the caller's soft-break policy.
+    pub fn parse_with_soft_breaks(source: &str, soft_breaks: SoftBreaks) -> Self {
+        parse::document(source, soft_breaks)
     }
 
     /// Resolve document-relative references without accepting executable or local
