@@ -72,14 +72,25 @@ pub(crate) fn popup_definition_attributes(
         let position = logical_position();
         let zero = LogicalPosition::new(0.0, 0.0);
         let pixel = LogicalSize::new(1.0, 1.0);
-        let (corner, anchor_rect, offset, constraints) = {
+        let (corner, anchor_rect, gravity, constraints) = {
             // AppKit applies the positioner against the monitor's work area,
             // using its native content origin and keeping panels clear of the
             // menu bar and Dock, including when the owner moves. Wayland
             // likewise needs compositor flip/slide: a height-capped submenu
             // anchored low on the screen otherwise still hides its last rows.
-            let (corner, anchor_rect) = match anchor {
-                PopupAnchor::Point => (WindowAnchor::TopLeft, (position, pixel)),
+            let (corner, anchor_rect, gravity, flip) = match anchor {
+                PopupAnchor::Point => (
+                    WindowAnchor::TopLeft,
+                    (position, pixel),
+                    WindowGravity::BottomRight,
+                    WindowConstraintAdjustment::FLIP_X | WindowConstraintAdjustment::FLIP_Y,
+                ),
+                PopupAnchor::Below { size } => (
+                    WindowAnchor::Bottom,
+                    (position, size),
+                    WindowGravity::Bottom,
+                    WindowConstraintAdjustment::FLIP_Y,
+                ),
                 // The span ends at the position: opening at its right edge
                 // keeps the popup there, and a flip ends it where the span
                 // starts, beside rather than over the parent menu.
@@ -91,6 +102,8 @@ pub(crate) fn popup_definition_attributes(
                             LogicalPosition::new(position.x - span, position.y),
                             LogicalSize::new(span, pixel.height),
                         ),
+                        WindowGravity::BottomRight,
+                        WindowConstraintAdjustment::FLIP_X | WindowConstraintAdjustment::FLIP_Y,
                     )
                 }
             };
@@ -98,11 +111,8 @@ pub(crate) fn popup_definition_attributes(
             (
                 corner,
                 anchor_rect,
-                zero,
-                WindowConstraintAdjustment::FLIP_X
-                    | WindowConstraintAdjustment::FLIP_Y
-                    | WindowConstraintAdjustment::SLIDE_X
-                    | WindowConstraintAdjustment::SLIDE_Y,
+                gravity,
+                flip | WindowConstraintAdjustment::SLIDE_X | WindowConstraintAdjustment::SLIDE_Y,
             )
         };
 
@@ -111,8 +121,8 @@ pub(crate) fn popup_definition_attributes(
             .with_positioner(WindowPositioner::new(
                 corner,
                 (anchor_rect.0.into(), anchor_rect.1.into()),
-                offset.into(),
-                WindowGravity::BottomRight,
+                zero.into(),
+                gravity,
                 constraints,
             ))
     } else {

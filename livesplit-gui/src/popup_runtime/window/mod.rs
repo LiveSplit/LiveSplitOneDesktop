@@ -137,7 +137,7 @@ impl PopupWindow {
     pub(crate) fn custom(
         source_id: PopupSourceId,
         owner_window_id: WindowId,
-        logical_position: Point,
+        anchor: Rect,
         screen_position: PhysicalPosition<i32>,
         border_radius: f32,
         content: impl PopupContent + 'static,
@@ -147,7 +147,7 @@ impl PopupWindow {
             owner_window_id,
             kind: PopupKind::Custom {
                 content: Box::new(content),
-                logical_position,
+                anchor,
                 screen_position,
                 border_radius,
             },
@@ -592,7 +592,7 @@ impl PopupWindow {
 enum PopupKind {
     Custom {
         content: Box<dyn PopupContent>,
-        logical_position: Point,
+        anchor: Rect,
         screen_position: PhysicalPosition<i32>,
         border_radius: f32,
     },
@@ -661,18 +661,18 @@ impl PopupKind {
     fn anchor(&self) -> PopupAnchor {
         match self {
             Self::Menu(popup) => popup.request.anchor,
-            Self::Custom { .. }
-            | Self::Dropdown(_)
-            | Self::TextInputContextMenu(_)
-            | Self::Tooltip(_) => PopupAnchor::Point,
+            Self::Custom { anchor, .. } => PopupAnchor::Below {
+                size: dpi::LogicalSize::new(f64::from(anchor.width()), f64::from(anchor.height())),
+            },
+            Self::Dropdown(_) | Self::TextInputContextMenu(_) | Self::Tooltip(_) => {
+                PopupAnchor::Point
+            }
         }
     }
 
     fn logical_position(&self) -> Point {
         match self {
-            Self::Custom {
-                logical_position, ..
-            } => *logical_position,
+            Self::Custom { anchor, .. } => Point::new(anchor.left, anchor.top),
             Self::Dropdown(popup) => popup.request().logical_position,
             Self::Menu(popup) => popup.request.logical_position,
             Self::TextInputContextMenu(popup) => popup.logical_position(),

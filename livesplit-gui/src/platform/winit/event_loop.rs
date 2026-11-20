@@ -15,7 +15,7 @@ use crate::{
         winit::{NativeWindow, definition, handler::Adapter},
     },
 };
-use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle};
+use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle};
 use std::time::Instant;
 use winit::event_loop::{
     ActiveEventLoop, ControlFlow, EventLoop as WinitEventLoop, EventLoopBuilder, EventLoopProxy,
@@ -49,10 +49,9 @@ impl EventLoopOps for EventLoop {
     }
 
     fn create_popup(&self, spec: &PopupSpec, parent: &NativeWindow) -> GuiResult<NativeWindow> {
-        let parent = parent.window_handle()?.as_raw();
         let window = self
             .0
-            .create_window(definition::popup_attributes(spec, Some(parent)))?;
+            .create_window(definition::popup_attributes(spec, parent)?)?;
         Ok(NativeWindow::new(window.into()))
     }
 

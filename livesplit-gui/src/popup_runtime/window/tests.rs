@@ -32,7 +32,8 @@ use crate::{
 // can inspect it here; the Win32 backend places popups itself.
 #[cfg(winit_backend)]
 use crate::platform::{
-    windowing::SurfaceRequirements, winit::definition::popup_placement_attributes,
+    windowing::{MonitorBounds, SurfaceRequirements},
+    winit::definition::popup_placement_attributes,
 };
 #[cfg(winit_backend)]
 use dpi::{LogicalPosition, LogicalSize, Position};
@@ -57,6 +58,9 @@ const LOGICAL_X: f64 = 17.25;
 const LOGICAL_Y: f64 = 29.5;
 const SCREEN_POSITION: PhysicalPosition<i32> = PhysicalPosition::new(-200, 350);
 const LOGICAL_WIDTH: f64 = 160.0;
+// A button narrower than its popup catches accidental left-edge alignment.
+const ANCHOR_WIDTH: f64 = 100.0;
+const ANCHOR_HEIGHT: f64 = 36.0;
 const TOOLTIP_HEIGHT: f64 = 24.0;
 
 type Effects = (bool, bool, bool, bool);
@@ -91,7 +95,9 @@ const FIXTURES: &[Fixture] = &[
 /// without passing them to native attachment or window creation.
 #[cfg(winit_backend)]
 fn placement(popup: &PopupWindow, parent: Option<RawWindowHandle>) -> WindowAttributes {
-    popup_placement_attributes(&popup.spec(SurfaceRequirements::default()), parent)
+    popup_placement_attributes(&popup.spec(SurfaceRequirements::default()), parent, || {
+        (1.0, MonitorBounds::Unknown)
+    })
 }
 
 #[test]
@@ -180,7 +186,12 @@ impl Fixture {
             Self::ColorPicker => PopupWindow::custom(
                 source,
                 owner,
-                logical_position,
+                Rect::from_xywh(
+                    logical_position.x,
+                    logical_position.y,
+                    ANCHOR_WIDTH as f32,
+                    ANCHOR_HEIGHT as f32,
+                ),
                 SCREEN_POSITION,
                 Appearance::Dark.color_picker_style().popup_border_radius,
                 ColorPickerPopup::new(
@@ -487,6 +498,35 @@ fn retained_or_failed_handle_policy_does_not_rearm_consumed_owner_blur_suppressi
 }
 
 #[cfg(winit_backend)]
+fn expected_positioner(fixture: Fixture) -> WindowPositioner {
+    let (anchor, size, gravity, flip) = if matches!(fixture, Fixture::ColorPicker) {
+        (
+            WindowAnchor::Bottom,
+            LogicalSize::new(ANCHOR_WIDTH, ANCHOR_HEIGHT),
+            WindowGravity::Bottom,
+            WindowConstraintAdjustment::FLIP_Y,
+        )
+    } else {
+        (
+            WindowAnchor::TopLeft,
+            LogicalSize::new(1.0, 1.0),
+            WindowGravity::BottomRight,
+            WindowConstraintAdjustment::FLIP_X | WindowConstraintAdjustment::FLIP_Y,
+        )
+    };
+    WindowPositioner::new(
+        anchor,
+        (
+            LogicalPosition::new(LOGICAL_X, LOGICAL_Y).into(),
+            size.into(),
+        ),
+        LogicalPosition::new(0.0, 0.0).into(),
+        gravity,
+        flip | WindowConstraintAdjustment::SLIDE_X | WindowConstraintAdjustment::SLIDE_Y,
+    )
+}
+
+#[cfg(winit_backend)]
 #[test]
 fn wayland_placement_fits_anchored_popups_without_activation() {
     for &fixture in FIXTURES {
@@ -498,19 +538,7 @@ fn wayland_placement_fits_anchored_popups_without_activation() {
 
         assert_eq!(
             attributes.positioner,
-            Some(WindowPositioner::new(
-                WindowAnchor::TopLeft,
-                (
-                    LogicalPosition::new(LOGICAL_X, LOGICAL_Y).into(),
-                    LogicalSize::new(1.0, 1.0).into(),
-                ),
-                LogicalPosition::new(0.0, 0.0).into(),
-                WindowGravity::BottomRight,
-                WindowConstraintAdjustment::FLIP_X
-                    | WindowConstraintAdjustment::FLIP_Y
-                    | WindowConstraintAdjustment::SLIDE_X
-                    | WindowConstraintAdjustment::SLIDE_Y,
-            )),
+            Some(expected_positioner(fixture)),
             "{fixture:?}"
         );
     }
@@ -529,7 +557,16 @@ fn desktop_fallback_preserves_physical_placement_and_common_window_flags() {
 
             assert_eq!(
                 attributes.position,
-                Some(Position::Physical(SCREEN_POSITION)),
+                Some(Position::Physical(
+                    if matches!(fixture, Fixture::ColorPicker) {
+                        PhysicalPosition::new(
+                            SCREEN_POSITION.x + ((ANCHOR_WIDTH - LOGICAL_WIDTH) / 2.0) as i32,
+                            SCREEN_POSITION.y + ANCHOR_HEIGHT as i32,
+                        )
+                    } else {
+                        SCREEN_POSITION
+                    }
+                )),
                 "{fixture:?}"
             );
 
@@ -552,19 +589,7 @@ fn appkit_popups_use_parent_relative_positions_and_defer_activation_until_show()
 
         assert_eq!(
             attributes.positioner,
-            Some(WindowPositioner::new(
-                WindowAnchor::TopLeft,
-                (
-                    LogicalPosition::new(LOGICAL_X, LOGICAL_Y).into(),
-                    LogicalSize::new(1.0, 1.0).into(),
-                ),
-                LogicalPosition::new(0.0, 0.0).into(),
-                WindowGravity::BottomRight,
-                WindowConstraintAdjustment::FLIP_X
-                    | WindowConstraintAdjustment::FLIP_Y
-                    | WindowConstraintAdjustment::SLIDE_X
-                    | WindowConstraintAdjustment::SLIDE_Y,
-            )),
+            Some(expected_positioner(fixture)),
             "{fixture:?}",
         );
     }

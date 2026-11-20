@@ -244,10 +244,7 @@ pub(crate) struct WindowSpec<'a> {
     pub(crate) surface: SurfaceRequirements,
 }
 
-/// Everything a backend needs to create a popup window for `parent`. The
-/// popup is created hidden; the popup runtime shows it after setting it up.
-/// What a popup opens beside, horizontally. Vertically every popup opens at
-/// its position and, near the bottom of the screen, flips to end there.
+/// Owner-relative geometry used to choose the preferred and flipped popup edges.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum PopupAnchor {
     /// A point, such as the pointer for a context menu. The popup opens with
@@ -258,6 +255,9 @@ pub(crate) enum PopupAnchor {
     /// or flipped, left of it: mirrored around the point alone, a popup
     /// wider than its parent menu would cover that menu.
     After { span: f64 },
+    /// A button rectangle starting at the supplied position, expanded vertically
+    /// by the editor gutter. Center the popup below or above the rectangle.
+    Below { size: LogicalSize<f64> },
 }
 
 pub(crate) struct PopupSpec {
@@ -272,8 +272,7 @@ pub(crate) struct PopupSpec {
     /// Position relative to the parent's drawable area, for backends that
     /// anchor popups to their parent.
     pub(crate) logical_position: LogicalPosition<f64>,
-    /// What the popup opens beside, and so where it goes when it does not
-    /// fit to the right of `logical_position`.
+    /// What the popup must clear when it flips around its anchor.
     pub(crate) anchor: PopupAnchor,
     /// Screen position, for backends that place popups in screen space.
     #[cfg_attr(

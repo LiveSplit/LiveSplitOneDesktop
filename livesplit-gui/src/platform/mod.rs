@@ -18,6 +18,7 @@ pub(crate) mod macos;
 pub(crate) mod pacing;
 pub(crate) mod popup;
 mod popup_definition;
+mod popup_placement;
 mod popup_role;
 #[cfg(not(target_os = "windows"))]
 mod portable;

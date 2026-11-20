@@ -17,9 +17,9 @@
 
 use crate::{
     FontContext, Window, WindowId,
-    graphics::Point,
+    graphics::Rect,
     platform::preferences::DEFAULT_TOOLTIP_DELAY,
-    popup_runtime::{PopupContent, PopupSourceId, PopupWindow, SuggestionRequest},
+    popup_runtime::{PopupContent, PopupSourceId, PopupWindow, SuggestionRequest, geometry},
     theme::AppearanceHandle,
     widgets::{DropdownPopupRequest, PopupMenuPopupRequest},
 };
@@ -191,31 +191,32 @@ impl PopupCommandProducer {
         })
     }
 
-    /// Open focusable content at a logical position relative to its owner.
+    /// Open an editor around its trigger rectangle in owner-local coordinates.
     /// Native placement, dismissal, child lifetimes and result delivery use
     /// the same hierarchy as built-in controls. The radius is in logical pixels.
     pub(crate) fn open_custom(
         &self,
         source: PopupSourceId,
         owner: &Window,
-        position: Point,
+        button: Rect,
         border_radius: f32,
         content: impl PopupContent + 'static,
     ) -> Result<(), PopupQueueClosed> {
+        let anchor = geometry::editor_anchor(button);
         let origin = owner.surface_screen_position();
         let scale = owner.scale_factor();
         let screen = dpi::PhysicalPosition::new(
             origin
                 .x
-                .saturating_add((f64::from(position.x) * scale).round() as i32),
+                .saturating_add((f64::from(anchor.left) * scale).round() as i32),
             origin
                 .y
-                .saturating_add((f64::from(position.y) * scale).round() as i32),
+                .saturating_add((f64::from(anchor.top) * scale).round() as i32),
         );
         self.request_popup_open(PopupWindow::custom(
             source,
             owner.id(),
-            position,
+            anchor,
             screen,
             border_radius,
             content,

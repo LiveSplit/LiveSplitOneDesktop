@@ -647,7 +647,7 @@ pub(crate) fn complete_menu_and_open_color(
             .get(&OWNER_KEY)
             .ok_or_else(|| io::Error::other("fixture owner is missing"))?
             .window,
-        POPUP_ORIGIN,
+        Rect::from_xywh(POPUP_ORIGIN.x, POPUP_ORIGIN.y, POPUP_WIDTH as f32, 24.0),
         Appearance::Dark.color_picker_style().popup_border_radius,
         crate::popup_runtime::ColorPickerPopup::new(
             ColorPickerPopupRequest {

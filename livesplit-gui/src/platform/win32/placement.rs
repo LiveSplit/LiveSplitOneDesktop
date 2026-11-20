@@ -20,6 +20,7 @@
 use crate::{
     diagnostics,
     platform::{
+        popup_placement::{self, Area},
         win32::{
             procedure,
             window::{WindowData, scale_factor, surface_size},
@@ -59,16 +60,6 @@ pub(crate) struct Placement {
     pub(crate) size: PhysicalSize<u32>,
     /// The scale of the monitor the popup is placed on.
     pub(crate) scale_factor: f64,
-}
-
-/// A rectangle on screen in physical pixels: the monitor's work area, which
-/// leaves out the taskbar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Area {
-    left: i32,
-    top: i32,
-    right: i32,
-    bottom: i32,
 }
 
 /// What placing a popup could not learn about its monitor, so it used a
@@ -122,86 +113,34 @@ pub(crate) fn place(
 
     let anchor_scale = anchor_scale(anchor.window);
     let offset = anchor.position.to_physical::<i32>(anchor_scale);
-    let point = PhysicalPosition::new(origin.x + offset.x, origin.y + offset.y);
-    let flipped_end = flipped_end(point, anchor.beside, anchor_scale);
+    let point = PhysicalPosition::new(
+        origin.x.saturating_add(offset.x),
+        origin.y.saturating_add(offset.y),
+    );
+    // Pick the monitor containing the middle of a button, even if the owner
+    // straddles displays with different scales.
+    let monitor_point = match anchor.beside {
+        PopupAnchor::Below { size } => {
+            let extent = size.to_physical::<i32>(anchor_scale);
+            PhysicalPosition::new(
+                point.x.saturating_add(extent.width / 2),
+                point.y.saturating_add(extent.height / 2),
+            )
+        }
+        _ => point,
+    };
 
-    let (work_area, dpi, fallbacks) = resolve_monitor(query_monitor(point));
+    let (work_area, dpi, fallbacks) = resolve_monitor(query_monitor(monitor_point));
     let scale_factor = scale_factor(dpi);
     let size = logical_size.to_physical::<u32>(scale_factor);
 
     let placement = Placement {
-        position: constrain(point, flipped_end, size, work_area),
+        position: popup_placement::position(point, anchor.beside, anchor_scale, size, work_area),
         size,
         scale_factor,
     };
 
     (placement, fallbacks)
-}
-
-/// Where a popup opening at `point` ends when it flips, on each axis. A point
-/// anchor is one logical pixel, so a flipped popup ends at the far side of
-/// that pixel, as winit's positioner placed it. A span ends at the point, so
-/// a flipped popup ends where the span starts.
-fn flipped_end(
-    point: PhysicalPosition<i32>,
-    beside: PopupAnchor,
-    scale: f64,
-) -> PhysicalPosition<i32> {
-    let pixel = (scale.round() as i32).max(1);
-
-    PhysicalPosition::new(
-        match beside {
-            PopupAnchor::Point => point.x + pixel,
-            PopupAnchor::After { span } => point.x - (span * scale).round() as i32,
-        },
-        point.y + pixel,
-    )
-}
-
-/// The popup position for `size` opening at `point`: there, or flipped to
-/// end at `flipped_end`, the other side of its anchor, or slid along the
-/// edge, so the popup stays inside `work_area` on each axis independently.
-fn constrain(
-    point: PhysicalPosition<i32>,
-    flipped_end: PhysicalPosition<i32>,
-    size: PhysicalSize<u32>,
-    work_area: Area,
-) -> PhysicalPosition<i32> {
-    PhysicalPosition::new(
-        constrain_axis(
-            point.x,
-            flipped_end.x,
-            size.width as i32,
-            work_area.left,
-            work_area.right,
-        ),
-        constrain_axis(
-            point.y,
-            flipped_end.y,
-            size.height as i32,
-            work_area.top,
-            work_area.bottom,
-        ),
-    )
-}
-
-/// One axis of [`constrain`]: flip first, then slide, as in Wayland's
-/// `xdg_positioner` (which winit's positioner implemented).
-fn constrain_axis(point: i32, flipped_end: i32, extent: i32, min: i32, max: i32) -> i32 {
-    let fits = |origin: i32| origin >= min && origin + extent <= max;
-
-    if fits(point) {
-        return point;
-    }
-
-    let flipped = flipped_end - extent;
-
-    if fits(flipped) {
-        return flipped;
-    }
-
-    // Larger than the work area: keep the leading edge visible.
-    point.clamp(min, (max - extent).max(min))
 }
 
 /// What Windows says about the monitor showing a point: its work area (which
@@ -265,7 +204,7 @@ fn query_monitor(point: PhysicalPosition<i32>) -> MonitorQuery {
 /// still opens: at 100 % without a DPI, and without a work area constrained
 /// to nothing rather than to an empty area, since an unconstrained popup at
 /// its anchor is better than one slid to the screen's origin.
-fn resolve_monitor(query: MonitorQuery) -> (Area, u32, MonitorFallbacks) {
+fn resolve_monitor(query: MonitorQuery) -> (Option<Area>, u32, MonitorFallbacks) {
     let mut fallbacks = MonitorFallbacks::default();
 
     let dpi = query.dpi.unwrap_or_else(|error| {
@@ -273,15 +212,13 @@ fn resolve_monitor(query: MonitorQuery) -> (Area, u32, MonitorFallbacks) {
         USER_DEFAULT_SCREEN_DPI
     });
 
-    let area = query.work_area.unwrap_or_else(|error| {
-        fallbacks.work_area = Some(error);
-        Area {
-            left: i32::MIN / 2,
-            top: i32::MIN / 2,
-            right: i32::MAX / 2,
-            bottom: i32::MAX / 2,
+    let area = match query.work_area {
+        Ok(area) => Some(area),
+        Err(error) => {
+            fallbacks.work_area = Some(error);
+            None
         }
-    });
+    };
 
     (area, dpi, fallbacks)
 }
@@ -447,11 +384,12 @@ mod tests {
     };
 
     fn at(x: i32, y: i32, width: u32, height: u32) -> PhysicalPosition<i32> {
-        constrain(
+        popup_placement::position(
             PhysicalPosition::new(x, y),
-            PhysicalPosition::new(x + 1, y + 1),
+            PopupAnchor::Point,
+            1.0,
             PhysicalSize::new(width, height),
-            WORK_AREA,
+            Some(WORK_AREA),
         )
     }
 
@@ -508,9 +446,10 @@ mod tests {
         assert_eq!(dpi, USER_DEFAULT_SCREEN_DPI);
         // Unconstrained: any popup fits where it is anchored.
         assert_eq!(
-            constrain(
+            popup_placement::position(
                 PhysicalPosition::new(5000, -3000),
-                PhysicalPosition::new(5001, -2999),
+                PopupAnchor::Point,
+                1.0,
                 PhysicalSize::new(300, 200),
                 area
             ),
@@ -541,12 +480,12 @@ mod tests {
 
         assert_eq!(
             area,
-            Area {
+            Some(Area {
                 left: -1920,
                 top: 0,
                 right: 0,
                 bottom: 1040
-            }
+            })
         );
         assert_eq!(dpi, 144);
         assert!(fallbacks.is_empty());
@@ -593,17 +532,25 @@ mod tests {
         // A 300 px submenu opening at x = 1800, the right edge of a parent
         // menu spanning 1500..1800 at scale 2 (150 logical pixels).
         let point = PhysicalPosition::new(1800, 100);
-        let end = flipped_end(point, PopupAnchor::After { span: 150.0 }, 2.0);
-        assert_eq!(end, PhysicalPosition::new(1500, 102));
         assert_eq!(
-            constrain(point, end, PhysicalSize::new(300, 200), WORK_AREA),
+            popup_placement::position(
+                point,
+                PopupAnchor::After { span: 150.0 },
+                2.0,
+                PhysicalSize::new(300, 200),
+                Some(WORK_AREA)
+            ),
             PhysicalPosition::new(1500 - 300, 100)
         );
-
-        // A point anchor flips around the point's pixel instead.
         assert_eq!(
-            flipped_end(point, PopupAnchor::Point, 2.0),
-            PhysicalPosition::new(1802, 102)
+            popup_placement::position(
+                point,
+                PopupAnchor::Point,
+                2.0,
+                PhysicalSize::new(300, 200),
+                Some(WORK_AREA)
+            ),
+            PhysicalPosition::new(1802 - 300, 100)
         );
     }
 
@@ -627,11 +574,12 @@ mod tests {
             right: 0,
             bottom: 1080,
         };
-        let position = constrain(
+        let position = popup_placement::position(
             PhysicalPosition::new(-100, 10),
-            PhysicalPosition::new(-99, 11),
+            PopupAnchor::Point,
+            1.0,
             PhysicalSize::new(300, 200),
-            left_monitor,
+            Some(left_monitor),
         );
         assert_eq!(position, PhysicalPosition::new(-100 + 1 - 300, 10));
     }

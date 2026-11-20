@@ -11,13 +11,17 @@ use crate::{
     ResizeDirection, WindowButtons, WindowDefinition, WindowIcon, WindowLevel, WindowTheme,
     diagnostics,
     platform::{
+        backend::NativeWindow,
         popup::{apply_platform_popup_attributes, popup_definition_attributes},
+        popup_placement::{self, Area},
         window::{apply_platform_window_attributes, native_owner_window},
-        windowing::{PopupSpec, SurfaceRequirements, WindowSpec},
+        windowing::{
+            MonitorBounds, NativeWindowOps, PopupAnchor, PopupSpec, SurfaceRequirements, WindowSpec,
+        },
     },
     window::IconSource,
 };
-use raw_window_handle::RawWindowHandle;
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::{
     icon::{Icon, RgbaIcon},
     window::{self as native, WindowAttributes},
@@ -47,15 +51,16 @@ pub(crate) fn window_attributes(spec: &WindowSpec<'_>) -> WindowAttributes {
 /// with the `parent` handle.
 pub(crate) fn popup_attributes(
     spec: &PopupSpec,
-    parent: Option<RawWindowHandle>,
-) -> WindowAttributes {
+    owner: &NativeWindow,
+) -> crate::GuiResult<WindowAttributes> {
+    let parent = Some(owner.window_handle()?.as_raw());
     let attributes = apply_platform_popup_attributes(
-        popup_placement_attributes(spec, parent),
+        popup_placement_attributes(spec, parent, || (owner.scale_factor(), owner.popup_area())),
         spec.native_owner,
         parent,
     );
 
-    with_surface_requirements(attributes, spec.surface)
+    Ok(with_surface_requirements(attributes, spec.surface))
 }
 
 /// A popup's placement, before attaching its native parent. Keeping that
@@ -64,6 +69,7 @@ pub(crate) fn popup_attributes(
 pub(crate) fn popup_placement_attributes(
     spec: &PopupSpec,
     parent: Option<RawWindowHandle>,
+    desktop: impl FnOnce() -> (f64, MonitorBounds),
 ) -> WindowAttributes {
     popup_definition_attributes(
         parent,
@@ -71,7 +77,28 @@ pub(crate) fn popup_placement_attributes(
         || spec.logical_size,
         || spec.logical_position,
         spec.anchor,
-        || spec.screen_position,
+        || {
+            // X11 uses absolute window positions. Only editor popups need the
+            // owner's monitor here; point menus retain their WM placement.
+            if let PopupAnchor::Below { .. } = spec.anchor {
+                let (scale, monitor) = desktop();
+                let area = monitor.known().map(|(origin, size)| Area {
+                    left: origin.x,
+                    top: origin.y,
+                    right: origin.x.saturating_add_unsigned(size.width),
+                    bottom: origin.y.saturating_add_unsigned(size.height),
+                });
+                popup_placement::position(
+                    spec.screen_position,
+                    spec.anchor,
+                    scale,
+                    spec.logical_size.to_physical(scale),
+                    area,
+                )
+            } else {
+                spec.screen_position
+            }
+        },
         || spec.role,
     )
 }

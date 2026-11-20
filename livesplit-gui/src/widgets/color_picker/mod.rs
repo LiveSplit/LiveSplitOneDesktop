@@ -15,7 +15,7 @@ use crate::{
     graphics::{Canvas, Paint, Point, RRect, Rect, paint},
     input::{CursorIcon, ElementState, MouseButton},
     platform::input::popup,
-    popup_runtime::{ColorPickerPopup, PopupSourceId, editor_origin},
+    popup_runtime::{ColorPickerPopup, PopupSourceId},
     widgets::{Event, Measure, Update, Widget},
 };
 pub use crate::{
@@ -194,7 +194,6 @@ impl ColorPicker {
         let Some(layout) = &self.layout else {
             return false;
         };
-        let position = editor_origin(layout.rect, self.style.popup_width);
         let request = ColorPickerPopupRequest {
             clipboard: self.clipboard.get_or_insert_default().clone(),
             color: self.handle.get(),
@@ -206,7 +205,7 @@ impl ColorPicker {
             .open_custom(
                 self.popup_source_id.clone(),
                 window,
-                position,
+                layout.rect,
                 self.style.popup_border_radius,
                 ColorPickerPopup::new(request, self.popups.clone()),
             )

@@ -13,7 +13,6 @@ use crate::{
     popup_runtime::{
         PopupAccessibilityInputs, PopupContent, PopupPaintInputs, PopupStyles, PopupUpdate,
         drawing::{clip_to_popup_panel, draw_popup_border, draw_popup_panel_fill},
-        editor_origin,
         material::PopupSurface,
     },
     text_input::EditCommand,
@@ -81,14 +80,7 @@ impl<M> PopupPanel<M> {
     where
         M: 'static,
     {
-        let position = editor_origin(anchor, self.size.width as f32);
-        producer.open_custom(
-            source,
-            owner,
-            position,
-            self.style.popup_border_radius,
-            self,
-        )
+        producer.open_custom(source, owner, anchor, self.style.popup_border_radius, self)
     }
 
     // Native activation is independent of widget focus. Only navigation
