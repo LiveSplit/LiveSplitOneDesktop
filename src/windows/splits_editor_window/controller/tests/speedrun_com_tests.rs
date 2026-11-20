@@ -10,8 +10,15 @@ use crate::{
         },
     },
     windows::splits_editor_window::{
-        action::SplitsEditorAction, controller::tests::*, layout::SPLITS_EDITOR_MIN_WIDTH,
-        metadata::GameIconMenuAction, speedrun_com::Command,
+        action::SplitsEditorAction,
+        controller::tests::{
+            shell_appearance_tests::{PIXEL_BYTES, WIDTH, paint, tree},
+            *,
+        },
+        layout::SPLITS_EDITOR_MIN_WIDTH,
+        metadata::GameIconMenuAction,
+        speedrun_com::Command,
+        style::variables_table_style,
     },
 };
 use livesplit_core::run::RunMetadata;
@@ -20,7 +27,7 @@ use livesplit_gui::{
     accesskit::{
         Action, ActionRequest, Live, Node, NodeId, Rect as AccessibilityRect, Role, TreeId,
     },
-    widgets::{ButtonData, PopupMenuEntry, Slot, SuggestionOrder},
+    widgets::{ButtonData, PopupMenuEntry, Slot, SuggestionOrder, Table},
 };
 use std::collections::BTreeMap;
 
@@ -111,43 +118,170 @@ fn suggestion_refresh_keeps_every_active_tab_and_unchanged_rules_mounted() {
         window.shell.active_tab = *tab;
         window.rebuild_root();
         window.shell.editor_panel.set_child(Mounted);
-        window.speedrun_presentation.variables.set_child(Mounted);
         window.refresh_speedrun_com();
         window.refresh_speedrun_content();
 
         // Pointer ownership represents state held by the mounted widget, such
         // as a scroll position or a Markdown selection. A replacement loses it.
         assert!(window.shell.editor_panel.captures_pointer());
-        assert!(window.speedrun_presentation.variables.captures_pointer());
     }
 }
 
 #[test]
-fn games_without_site_fields_never_reserve_a_variables_section_gap() {
-    let mut info = info();
-    info.regions.clear();
-    info.platforms.clear();
-    info.game.variables.data.clear();
-    info.game.ruleset.emulators_allowed = false;
-    let mut window = window().with_speedrun_com_service(cached_service(info));
-    window.editor.set_game_name("Game");
+fn custom_and_site_fields_share_uninterrupted_rows_as_metadata_changes() {
+    const CUSTOM: &str = "route.note";
+    let fonts = FontContext::new(FontMgr::new());
+    let mut window = window().with_speedrun_com_service(cached_service(info()));
+    window.editor.set_category_name("Any%");
+    window.editor.add_custom_variable(CUSTOM);
+    window.shell.active_tab = SplitsEditorTab::Variables;
     window.rebuild_root();
     window.configure_speedrun_com(true);
+
+    let mut panel = Slot::new(window.shell.editor_panel.clone());
+    let style = variables_table_style(window.appearance.get());
+    let mut first_custom_top = None;
+
+    // Four dropdowns and an emulator switch flip the first custom stripe.
+    // Their measured height is the only space they should insert above it.
+    for (game, site_rows) in [("", 0), ("Game", 5), ("", 0)] {
+        window.editor.set_game_name(game);
+        window.refresh_speedrun_com();
+        let pixels = paint(&mut panel, &fonts);
+        let (tree, _) = tree(&panel).into_parts();
+        let bounds = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == Role::TextInput && node.label() == Some(CUSTOM))
+            .unwrap()
+            .1
+            .bounds()
+            .unwrap();
+        let top = *first_custom_top.get_or_insert(bounds.y0);
+        let site_height = window
+            .speedrun_fields
+            .append_rows(
+                Table::with_style(style.clone()),
+                window.language.get(),
+                window.appearance.get(),
+                &window.controls.popups,
+            )
+            .measure(&fonts, WIDTH as f32)
+            .unwrap()
+            .height;
+        assert_eq!(bounds.y0 - top, f64::from(site_height));
+        let expected = if site_rows == 0 {
+            style.odd_fill
+        } else {
+            style.even_fill
+        };
+        let y = (0.5 * (bounds.y0 + bounds.y1)) as usize;
+        // The row stripe continues through the space reserved inside the
+        // cells for the scrollbar, on both sides of the common column grid.
+        for x in [2, WIDTH as usize - 2, WIDTH as usize - 10] {
+            let offset = (y * WIDTH as usize + x) * PIXEL_BYTES;
+            assert_eq!(
+                &pixels[offset..offset + PIXEL_BYTES],
+                &[expected.r(), expected.g(), expected.b(), expected.a()]
+            );
+        }
+
+        if site_rows != 0 {
+            let dropdown = tree
+                .nodes
+                .iter()
+                .find(|(_, n)| n.role() == Role::ComboBox)
+                .unwrap();
+            assert_eq!(bounds.x0, dropdown.1.bounds().unwrap().x0);
+        }
+    }
+}
+
+#[test]
+fn site_row_changes_preserve_the_active_custom_control_and_its_draft() {
+    let mut window = window().with_speedrun_com_service(cached_service(info()));
+    window.editor.add_custom_variable("route.note");
+    window.shell.active_tab = SplitsEditorTab::Variables;
+    window.rebuild_root();
+    window.configure_speedrun_com(true);
+
+    let mut panel = Slot::new(window.shell.editor_panel.clone());
+    let fonts = FontContext::new(FontMgr::new());
+    panel.layout(&fonts, Rect::from_wh(700.0, 500.0)).unwrap();
+    assert!(panel.focus_last()); // The custom variable's remove button.
+
+    for role in [Role::Button, Role::TextInput] {
+        if role == Role::TextInput {
+            assert!(panel.advance_focus_within(true));
+            window.variables.variable_rows[0]
+                .value
+                .with_field_mut(|field| {
+                    field.input.insert_text("edited draft");
+                    field.input.set_selection(7, 12);
+                });
+        }
+        let (before, paths) = tree(&panel).into_parts();
+        let target = before.focus;
+        let path = &paths[&target];
+        for game in ["Game", ""] {
+            window.editor.set_game_name(game);
+            window.refresh_speedrun_com();
+            panel.layout(&fonts, Rect::from_wh(700.0, 500.0)).unwrap();
+            assert_eq!(tree(&panel).into_parts().0.focus, target);
+            if role == Role::Button {
+                assert!(panel.clear_focus());
+                panel.handle_accessibility_action(
+                    path,
+                    &ActionRequest {
+                        action: Action::Focus,
+                        target_tree: TreeId::ROOT,
+                        target_node: target,
+                        data: None,
+                    },
+                );
+            }
+            let (tree, _) = tree(&panel).into_parts();
+            assert_eq!(tree.focus, target);
+            let focused = tree.nodes.iter().find(|(id, _)| *id == tree.focus).unwrap();
+            assert_eq!(focused.1.role(), role);
+
+            if role == Role::TextInput {
+                window.variables.variable_rows[0]
+                    .value
+                    .with_field_mut(|field| {
+                        assert_eq!(field.input.text(), "edited draft");
+                        assert_eq!(field.input.selected_text().as_deref(), Some("draft"));
+                    });
+            }
+        }
+    }
+}
+
+#[test]
+fn the_empty_hint_tracks_the_whole_variables_table() {
+    let mut window = window().with_speedrun_com_service(cached_service(info()));
+    window.shell.active_tab = SplitsEditorTab::Variables;
+    window.rebuild_root();
+    window.configure_speedrun_com(true);
+    let mut panel = Slot::new(window.shell.editor_panel.clone());
     let fonts = FontContext::new(FontMgr::new());
 
-    for game in ["Game", "Unknown", "Game"] {
-        window.metadata.game_name.with_field_mut(|field| {
-            field.input.set_text_and_reset_history(game.into());
-        });
-        window.apply_non_action_update(Update::none());
-        let mut section = Slot::new(window.speedrun_presentation.variables.clone());
-
+    for (game, empty) in [("", true), ("Game", false), ("", true)] {
+        window.editor.set_game_name(game);
+        window.refresh_speedrun_com();
+        panel.layout(&fonts, Rect::from_wh(700.0, 500.0)).unwrap();
+        let (tree, _) = tree(&panel).into_parts();
         assert_eq!(
-            section
-                .measure(&fonts, SPLITS_EDITOR_MIN_WIDTH)
-                .unwrap()
-                .height,
-            0.0
+            tree.nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some(window.resolve(Label::NoVariables))),
+            empty
+        );
+        assert_eq!(
+            tree.nodes
+                .iter()
+                .any(|(_, node)| node.role() == Role::ComboBox),
+            !empty
         );
     }
 }

@@ -1,8 +1,9 @@
 //! Windowless metadata-dropdown choices, imported values and accessibility.
 
 use crate::{
-    localization::SUPPORTED_LANGUAGES, speedrun_com::tests::info,
-    windows::splits_editor_window::speedrun_com::*,
+    localization::SUPPORTED_LANGUAGES,
+    speedrun_com::tests::info,
+    windows::splits_editor_window::{speedrun_com::*, style::variables_table_style},
 };
 use livesplit_core::{Run, Segment};
 use livesplit_gui::{
@@ -188,7 +189,12 @@ fn site_fields_are_named_select_only_controls_without_internal_textbox_labels() 
         fields.sync(Some(&info), "Any%", editor.run().metadata(), lang);
 
         let commands = PopupCommandQueue::new();
-        let mut content = fields.content(lang, Appearance::Dark, &commands.producer());
+        let mut content = fields.append_rows(
+            Table::with_style(variables_table_style(Appearance::Dark)),
+            lang,
+            Appearance::Dark,
+            &commands.producer(),
+        );
         let bounds = Rect::from_wh(700.0, 700.0);
         content.layout(&fonts, bounds).unwrap();
         let mut builder = AccessibilityBuilder::new("fixture", bounds);
@@ -235,7 +241,12 @@ fn emulator_switch_is_centered_in_the_value_column_and_on_its_label() {
         fields.sync(Some(&info), "Any%", editor.run().metadata(), lang);
 
         let commands = PopupCommandQueue::new();
-        let mut content = fields.content(lang, Appearance::Dark, &commands.producer());
+        let mut content = fields.append_rows(
+            Table::with_style(variables_table_style(Appearance::Dark)),
+            lang,
+            Appearance::Dark,
+            &commands.producer(),
+        );
         content.layout(&fonts, bounds).unwrap();
 
         let mut builder = AccessibilityBuilder::new("fixture", bounds);

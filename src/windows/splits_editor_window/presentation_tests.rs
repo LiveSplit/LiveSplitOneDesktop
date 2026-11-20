@@ -15,7 +15,8 @@ use crate::{
                 MetadataInputHandles, build_splits_editor_metadata_section,
                 metadata_text_input_handle,
             },
-            variables::{build_variables_editor_content, variable_row_input_handles_from_values},
+            speedrun_com::Fields,
+            variables::{VariablesTable, variable_row_input_handles_from_values},
         },
     },
 };
@@ -178,10 +179,10 @@ fn variable_content_uses_supplied_language_and_retains_authored_models() {
     });
 
     for &lang in SUPPORTED_LANGUAGES {
-        let mut empty = build_variables_editor_content(
+        let (_, mut empty) = VariablesTable::mount(
             &[],
-            None,
-            LiveLanguage::new(lang).reader(),
+            &Fields::default(),
+            &LiveLanguage::new(lang).reader(),
             &LiveAppearance::new(Appearance::Dark).reader(),
             &EditorControls::for_tests(),
         );
@@ -195,10 +196,10 @@ fn variable_content_uses_supplied_language_and_retains_authored_models() {
                 .any(|(_, node)| node.label() == Some(resolve(Label::NoVariables, lang)))
         );
 
-        let mut content = build_variables_editor_content(
+        let (_, mut content) = VariablesTable::mount(
             &rows,
-            None,
-            LiveLanguage::new(lang).reader(),
+            &Fields::default(),
+            &LiveLanguage::new(lang).reader(),
             &LiveAppearance::new(Appearance::Dark).reader(),
             &EditorControls::for_tests(),
         );

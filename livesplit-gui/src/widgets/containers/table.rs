@@ -22,10 +22,12 @@ use crate::{
     },
 };
 use accesskit::{ActionRequest, NodeId};
+use std::ops::Range;
 
 pub struct Table<Message> {
     style: TableStyle,
     children: Vec<Box<dyn Widget<Message>>>,
+    group_ends: Vec<usize>,
     rect: Rect,
     layout_cache: TableLayoutCache,
     event_router: ChildEventRouter,
@@ -36,10 +38,27 @@ impl<Message> Table<Message> {
         Self {
             style,
             children: Vec::new(),
+            group_ends: Vec::new(),
             rect: Rect::new_empty(),
             layout_cache: TableLayoutCache::default(),
             event_router: ChildEventRouter::default(),
         }
+    }
+
+    /// Start a separately indexed group of rows in the same grid. This keeps
+    /// later groups' accessibility identities stable if an earlier group grows
+    /// or disappears. Call at each boundary even when a group has no rows.
+    /// All groups share the same column widths, row striping and focus order.
+    pub fn start_row_group(mut self) -> Self {
+        self.group_ends.push(self.children.len());
+        self
+    }
+
+    fn group_ranges(&self) -> impl Iterator<Item = Range<usize>> + '_ {
+        let boundaries = self.group_ends.iter().copied();
+        let starts = [0].into_iter().chain(boundaries.clone());
+        let ends = boundaries.chain([self.children.len()]);
+        starts.zip(ends).map(|(start, end)| start..end)
     }
 
     pub fn push_row<L, R>(mut self, label: L, value: R) -> Self
@@ -73,7 +92,21 @@ impl<Message> Widget<Message> for Table<Message> {
         path: &mut Vec<usize>,
         nodes: &mut Vec<NodeId>,
     ) {
-        child_dispatch::append_accessibility_children(&self.children, builder, path, nodes);
+        if self.group_ends.is_empty() {
+            child_dispatch::append_accessibility_children(&self.children, builder, path, nodes);
+            return;
+        }
+
+        for (group, range) in self.group_ranges().enumerate() {
+            path.push(group);
+            child_dispatch::append_accessibility_children(
+                &self.children[range],
+                builder,
+                path,
+                nodes,
+            );
+            path.pop();
+        }
     }
 
     fn handle_accessibility_action(
@@ -81,7 +114,28 @@ impl<Message> Widget<Message> for Table<Message> {
         path: &[usize],
         request: &ActionRequest,
     ) -> Update<Message> {
-        child_dispatch::route_accessibility_action(&mut self.children, path, request)
+        if self.group_ends.is_empty() {
+            return child_dispatch::route_accessibility_action(&mut self.children, path, request);
+        }
+
+        let [group, index, rest @ ..] = path else {
+            return Update::none();
+        };
+        let Some(range) = self.group_ranges().nth(*group) else {
+            return Update::none();
+        };
+        if *index >= range.len() {
+            return Update::none();
+        }
+
+        // Dispatch against the complete table so focus also leaves controls
+        // in other groups. A stale index must never spill into the next group.
+        child_dispatch::route_accessibility_to_child(
+            &mut self.children,
+            range.start + index,
+            rest,
+            request,
+        )
     }
 
     fn set_viewport(&mut self, viewport: Rect) {

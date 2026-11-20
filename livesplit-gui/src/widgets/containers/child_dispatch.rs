@@ -259,6 +259,16 @@ pub(crate) fn route_accessibility_action<Message>(
         return Update::none();
     };
 
+    route_accessibility_to_child(children, index, rest, request)
+}
+
+/// Dispatch to an already resolved child and reconcile focus across its siblings.
+pub(crate) fn route_accessibility_to_child<Message>(
+    children: &mut [Box<dyn Widget<Message>>],
+    index: usize,
+    rest: &[usize],
+    request: &ActionRequest,
+) -> Update<Message> {
     // An action can outlive the accessibility tree that supplied its path.
     // Reject a removed child before clearing live siblings, otherwise a stale
     // focus request silently blurs the current control without a redraw.

@@ -658,6 +658,41 @@ fn accessibility_activation_without_focus_preserves_the_current_editor() {
 }
 
 #[test]
+fn table_groups_reject_stale_cell_indices_and_share_keyboard_focus() {
+    let controls: [Control; 4] = array::from_fn(Control::new);
+    let mut table = Table::with_style(Appearance::Dark.table_style())
+        .push_row(controls[0].clone(), controls[1].clone())
+        .start_row_group()
+        .start_row_group()
+        .push_row(controls[2].clone(), controls[3].clone());
+    let request = ActionRequest {
+        action: Action::Focus,
+        target_tree: TreeId::ROOT,
+        target_node: NodeId(0),
+        data: None,
+    };
+
+    assert!(table.focus_first());
+    // An index past an earlier group, even an empty one, must not address a
+    // subsequent row at the same flat offset.
+    for path in [[0, 2], [1, 0], [3, 0], [usize::MAX, usize::MAX]] {
+        assert!(
+            !table
+                .handle_accessibility_action(&path, &request)
+                .needs_redraw
+        );
+        assert_eq!(focused(&controls), [0]);
+    }
+
+    assert!(
+        table
+            .handle_accessibility_action(&[2, 1], &request)
+            .needs_redraw
+    );
+    assert_eq!(focused(&controls), [3]);
+}
+
+#[test]
 fn stale_accessibility_focus_routes_preserve_focus_and_keyboard_input() {
     let request = ActionRequest {
         action: Action::Focus,

@@ -1,7 +1,7 @@
-//! Custom-variable row handles, input chrome and table/placeholder construction.
+//! The Variables tab, its shared table, and editable custom-variable models.
 //!
 //! The variables component synchronizes and applies values through a scoped domain
-//! editor borrow; segment and auto-splitter workflows remain separate. Callers supply language and the owner's appearance reader and
+//! editor borrow. Callers supply the language and appearance readers and
 //! keep shared input handles and fonts on the UI thread; authored text stays exact.
 //! Models and table chrome capture colors at construction; remove icons observe
 //! the same owner during drawing without replacing controls or requesting frames.
@@ -17,8 +17,11 @@ use crate::{
         editor_common::compact_remove_button,
         splits_editor_window::{
             action::{SplitsEditorAction, SplitsEditorCommand},
-            layout::build_scrollable_splits_editor_tab,
-            style::{variable_value_input_style, variables_table_style},
+            speedrun_com::Fields,
+            style::{
+                TAB_SCROLLBAR_INSET, auto_splitter_tab_panel_style, variable_value_input_style,
+                variables_scroll_style, variables_table_style,
+            },
             util::{permanent_custom_variables, sync_text_input},
         },
     },
@@ -29,8 +32,9 @@ use livesplit_gui::{
     text_input::{TextInput as TextInputModel, TextInputStyle},
     theme::{Appearance, AppearanceHandle},
     widgets::{
-        ActionButton, Align, Card, Column, Flexible, Insets, Padding, Row, Slot, Table, TextBlock,
-        TextBlockStyle, TextInputChrome, TextInputHandle, Tooltip, VerticalAlign,
+        ActionButton, Align, Card, Column, Flexible, Insets, Padding, Row, ScrollViewport, Slot,
+        SlotHandle, Table, TextBlock, TextBlockStyle, TextInputChrome, TextInputHandle, Tooltip,
+        VerticalAlign,
     },
 };
 use std::rc::Rc;
@@ -92,51 +96,111 @@ fn variable_remove_button(
     )
 }
 
-pub fn build_variables_editor_content(
-    variable_rows: &[VariableRowInputHandles],
-    metadata_content: Option<Slot<SplitsEditorAction>>,
-    language: LanguageHandle,
-    appearance: &AppearanceHandle,
-    controls: &EditorControls,
-) -> Card<SplitsEditorAction> {
-    let lang = language.get();
-    // The view is a snapshot; only its remove controls keep the live reader.
-    // The editor updates shared input styles at the same preference boundary.
-    let captured = appearance.get();
-    // The retained site slot supplies its own trailing gap only while populated.
-    // An empty slot must not reserve spacing above the custom-variable controls.
-    let mut content = Column::new();
+/// The mounted Variables table. Site metadata can arrive during a custom edit,
+/// so retain the custom cells and the viewport across changes to the site rows.
+pub struct VariablesTable {
+    body: SlotHandle<SplitsEditorAction>,
+    custom_cells: Vec<[SlotHandle<SplitsEditorAction>; 2]>,
+    lang: Lang,
+    appearance: Appearance,
+    popups: PopupCommandProducer,
+}
 
-    if let Some(metadata) = metadata_content {
-        content = content.push(metadata);
+impl VariablesTable {
+    /// Build one edge-to-edge table in the tab's scroll viewport. The returned
+    /// handle updates its rows until the window replaces the tab or its chrome.
+    pub fn mount(
+        variable_rows: &[VariableRowInputHandles],
+        fields: &Fields,
+        language: &LanguageHandle,
+        appearance: &AppearanceHandle,
+        controls: &EditorControls,
+    ) -> (Self, Card<SplitsEditorAction>) {
+        let captured = appearance.get();
+        let custom_cells = variable_rows
+            .iter()
+            .map(|row| {
+                let label = build_variable_name_cell(
+                    row.name.to_string(),
+                    language.get(),
+                    captured,
+                    &controls.popups,
+                );
+                let value = Row::new()
+                    .spacing(8.0)
+                    .vertical_align(VerticalAlign::Center)
+                    .push(
+                        Flexible::new(controls.retained_input(row.value.clone()))
+                            .grow(1.0)
+                            .shrink(1.0),
+                    )
+                    .push(variable_remove_button(
+                        row.name.to_string(),
+                        language,
+                        appearance.clone(),
+                        &controls.popups,
+                    ));
+                [SlotHandle::new(label), SlotHandle::new(value)]
+            })
+            .collect();
+
+        let mounted = Self {
+            body: SlotHandle::new(Column::new()),
+            custom_cells,
+            lang: language.get(),
+            appearance: captured,
+            popups: controls.popups.clone(),
+        };
+        mounted.update_site_fields(fields);
+
+        let frame = auto_splitter_tab_panel_style(captured);
+        let panel = Card::with_style(
+            ScrollViewport::new(
+                variables_scroll_style(captured),
+                Slot::new(mounted.body.clone()),
+            )
+            .with_scrollbar_over_child_padding(TAB_SCROLLBAR_INSET),
+            frame,
+        );
+        (mounted, panel)
     }
 
-    if variable_rows.is_empty() {
-        content = content.push(build_no_variables_placeholder(lang, captured));
-    } else {
-        content = content.push(build_variables_table(
-            variable_rows,
-            &language,
-            captured,
-            appearance,
-            controls,
-        ));
-    }
+    /// Recompose only when site row membership or labels change. Reusing both
+    /// cells preserves text selection, remove-button focus and tooltip state
+    /// even when the first custom row moves to a different stripe.
+    pub fn update_site_fields(&self, fields: &Fields) {
+        if fields.is_empty() && self.custom_cells.is_empty() {
+            self.body
+                .set_child(build_no_variables_placeholder(self.lang, self.appearance));
+            return;
+        }
 
-    build_scrollable_splits_editor_tab(content, captured)
+        let mut table = fields.append_rows(
+            Table::with_style(variables_table_style(self.appearance)),
+            self.lang,
+            self.appearance,
+            &self.popups,
+        );
+
+        // Accessibility addresses a custom cell relative to this boundary:
+        // loading site fields must not redirect a pending edit or removal.
+        table = table.start_row_group();
+        for [label, value] in &self.custom_cells {
+            table = table.push_row(Slot::new(label.clone()), Slot::new(value.clone()));
+        }
+        self.body.set_child(table);
+    }
 }
 
 fn build_no_variables_placeholder(
     lang: Lang,
     appearance: Appearance,
 ) -> Padding<SplitsEditorAction> {
+    // Align the empty message with the row labels. Its compact vertical inset
+    // is independent of the horizontal room needed for the scrollbar.
+    const MESSAGE_VERTICAL_INSET: f32 = 8.0;
     Padding::new(
-        Insets {
-            left: 4.0,
-            right: 4.0,
-            top: 2.0,
-            bottom: 2.0,
-        },
+        Insets::symmetric(TAB_SCROLLBAR_INSET, MESSAGE_VERTICAL_INSET),
         TextBlock::new(
             resolve(Label::NoVariables, lang),
             TextBlockStyle {
@@ -147,48 +211,11 @@ fn build_no_variables_placeholder(
     )
 }
 
-fn build_variables_table(
-    variable_rows: &[VariableRowInputHandles],
-    language: &LanguageHandle,
-    captured: Appearance,
-    appearance: &AppearanceHandle,
-    controls: &EditorControls,
-) -> Table<SplitsEditorAction> {
-    let mut table = Table::with_style(variables_table_style(captured));
-
-    for row in variable_rows {
-        table = table.push_row(
-            build_variable_name_cell(
-                row.name.to_string(),
-                language.get(),
-                captured,
-                &controls.popups,
-            ),
-            Row::new()
-                .spacing(8.0)
-                .vertical_align(VerticalAlign::Center)
-                .push(
-                    Flexible::new(controls.retained_input(row.value.clone()))
-                        .grow(1.0)
-                        .shrink(1.0),
-                )
-                .push(variable_remove_button(
-                    row.name.to_string(),
-                    language,
-                    appearance.clone(),
-                    &controls.popups,
-                )),
-        );
-    }
-
-    table
-}
-
 fn build_variable_name_cell(
     name: String,
     lang: Lang,
     appearance: Appearance,
-    popups: &livesplit_gui::PopupCommandProducer,
+    popups: &PopupCommandProducer,
 ) -> Tooltip<SplitsEditorAction> {
     // Match the web editor: hovering or focusing the custom variable key explains
     // that this is a permanent custom variable rather than a generic metadata field.

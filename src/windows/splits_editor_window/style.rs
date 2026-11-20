@@ -58,10 +58,24 @@ pub fn splits_editor_body_style(appearance: Appearance) -> CardStyle {
 }
 
 pub fn variables_table_style(appearance: Appearance) -> TableStyle {
+    let base = appearance.table_style();
     TableStyle {
+        // The viewport owns the frame, so the table paints only its row fills.
+        border: Color::TRANSPARENT,
+        border_width: 0.0,
         min_row_height: 36.0,
         constrained_column: TableColumn::Right(360.0),
-        ..appearance.table_style()
+        // Match the outer edges even when there is nothing to scroll. The
+        // right inset also leaves room for the thumb over the row fill.
+        left_cell_padding: Insets {
+            left: TAB_SCROLLBAR_INSET,
+            ..base.left_cell_padding
+        },
+        right_cell_padding: Insets {
+            right: TAB_SCROLLBAR_INSET,
+            ..base.right_cell_padding
+        },
+        ..base
     }
 }
 
@@ -131,6 +145,16 @@ pub fn splits_editor_tab_scroll_style(appearance: Appearance) -> PanelStyle {
 
     style.shadow_offset = Point::new(0.0, 0.0);
     style
+}
+
+/// The table owns the padding for its controls. Only the thumb needs to paint
+/// over the full-width stripes; track clicks still use the shared geometry.
+pub fn variables_scroll_style(appearance: Appearance) -> PanelStyle {
+    PanelStyle {
+        content_padding: Insets::default(),
+        scrollbar_track: Color::TRANSPARENT,
+        ..editor_panel_scroll_style(appearance)
+    }
 }
 
 pub fn splits_editor_action_scroll_style(appearance: Appearance) -> PanelStyle {

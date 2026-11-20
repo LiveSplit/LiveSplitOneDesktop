@@ -16,8 +16,9 @@ use crate::{
                 shell_appearance_tests::{PIXEL_BYTES, WIDTH, paint, tree},
                 window_with_appearance_reader, window_with_run_and_appearance_reader,
             },
+            speedrun_com::Fields,
             style::variable_value_input_style,
-            variables::build_variables_editor_content,
+            variables::VariablesTable,
         },
     },
 };
@@ -144,14 +145,49 @@ fn variable_models_capture_on_creation_and_replacement_while_refresh_retains_dra
 }
 
 #[track_caller]
-fn assert_frame(pixels: &[u8], appearance: Appearance) {
-    // Left card padding and the scroller's empty top band, away from borders,
-    // text and scrollbar antialiasing. ScrollViewport paints only children and
-    // its scrollbar, so the card fill remains visible through that empty band.
-    for (x, y, color) in [
-        (6, 6, appearance.dark_row_color()),
-        (24, 6, appearance.dark_row_color()),
-    ] {
+fn assert_variables_outer_insets(tree: &TreeUpdate, populated: bool) {
+    let bounds = |role| {
+        tree.nodes
+            .iter()
+            .find(|(_, node)| node.role() == role)
+            .and_then(|(_, node)| node.bounds())
+            .unwrap()
+    };
+    let label = bounds(Role::Paragraph);
+    // In a populated custom row the remove button is the outermost control.
+    // In an empty panel the message itself spans the available width.
+    let right = if populated {
+        bounds(Role::Button).x1
+    } else {
+        label.x1
+    };
+    let inset = 1.0 + 18.0; // The panel frame plus the cell's outer padding.
+    assert_eq!([label.x0, f64::from(WIDTH) - right], [inset; 2]);
+}
+
+#[track_caller]
+fn assert_frame(pixels: &[u8], appearance: Appearance, tab: SplitsEditorTab, populated: bool) {
+    // A populated Variables tab paints right up to the frame. The other
+    // panels and the empty-state message leave the frame background visible.
+    let samples = if tab == SplitsEditorTab::Variables {
+        let fill = if populated {
+            appearance.light_row_color()
+        } else {
+            appearance.dark_row_color()
+        };
+        // Sample the last pixel inside the frame and the old divider location.
+        // Both are clear of the thumb even on a long list.
+        [
+            (WIDTH as usize - 2, 4, fill),
+            (WIDTH as usize - 17, 4, fill),
+        ]
+    } else {
+        [
+            (6, 6, appearance.dark_row_color()),
+            (24, 6, appearance.dark_row_color()),
+        ]
+    };
+    for (x, y, color) in samples {
         let offset = (y * WIDTH as usize + x) * PIXEL_BYTES;
 
         assert_eq!(
@@ -192,8 +228,11 @@ fn both_editor_tab_frames_capture_owner_on_rebuild_without_changing_content_geom
         editor.theme_changed();
         let mut view = Slot::new(editor.shell.editor_panel.clone());
         let dark = paint(&mut view, &fonts);
-        assert_frame(&dark, Appearance::Dark);
+        assert_frame(&dark, Appearance::Dark, tab, row_count > 0);
         let initial = tree(&view).into_parts();
+        if tab == SplitsEditorTab::Variables {
+            assert_variables_outer_insets(&initial.0, row_count > 0);
+        }
 
         let geometry = |tree: &TreeUpdate| {
             tree.nodes
@@ -209,21 +248,26 @@ fn both_editor_tab_frames_capture_owner_on_rebuild_without_changing_content_geom
                 .collect::<Vec<_>>()
         };
 
-        let mut independent = build_variables_editor_content(
+        let (_, mut independent) = VariablesTable::mount(
             &[],
-            None,
-            language.reader(),
+            &Fields::default(),
+            &language.reader(),
             &other.reader(),
             &EditorControls::for_tests(),
         );
 
         let independent_pixels = paint(&mut independent, &fonts);
-        assert_frame(&independent_pixels, Appearance::Light);
+        assert_frame(
+            &independent_pixels,
+            Appearance::Light,
+            SplitsEditorTab::Variables,
+            false,
+        );
         owner.set(Appearance::Light);
         // Only populated variables have live remove-icon paint. Their captured
         // frame is checked independently of that deliberately live content.
         let published = paint(&mut view, &fonts);
-        assert_frame(&published, Appearance::Dark);
+        assert_frame(&published, Appearance::Dark, tab, row_count > 0);
 
         if row_count == 0 {
             assert!(published == dark);
@@ -265,7 +309,7 @@ fn both_editor_tab_frames_capture_owner_on_rebuild_without_changing_content_geom
         assert!(paint(&mut independent, &fonts) == independent_pixels);
         editor.theme_changed();
         let light = paint(&mut view, &fonts);
-        assert_frame(&light, Appearance::Light);
+        assert_frame(&light, Appearance::Light, tab, row_count > 0);
         assert!(light != dark);
         assert_eq!(geometry(&tree(&view).into_parts().0), geometry(&initial.0));
         assert_models(&editor, Appearance::Light);

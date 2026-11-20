@@ -17,7 +17,6 @@ use crate::{
     windows::splits_editor_window::{
         SplitsEditorWindow,
         action::SplitsEditorAction,
-        style::variables_table_style,
         util::{default_category_suggestions, set_metadata_input_suggestions},
     },
 };
@@ -25,8 +24,8 @@ use livesplit_core::{Lang, RunEditor, run::RunMetadata};
 use livesplit_gui::{
     theme::Appearance,
     widgets::{
-        Align, Column, Dropdown, DropdownHandle, Table, TextBlock, Toggle, ToggleHandle, Tooltip,
-        Update, VerticalAlign,
+        Align, Dropdown, DropdownHandle, Table, TextBlock, Toggle, ToggleHandle, Tooltip, Update,
+        VerticalAlign,
     },
 };
 
@@ -240,14 +239,14 @@ impl Fields {
         changed
     }
 
-    pub fn content(
+    /// Append site controls in their display order to the Variables tab's table.
+    pub fn append_rows(
         &self,
+        mut table: Table<SplitsEditorAction>,
         lang: Lang,
         appearance: Appearance,
         popups: &livesplit_gui::PopupCommandProducer,
-    ) -> Column<SplitsEditorAction> {
-        let mut table = Table::with_style(variables_table_style(appearance));
-
+    ) -> Table<SplitsEditorAction> {
         for field in &self.rows {
             table = table.push_row(
                 Tooltip::new_with_style(
@@ -291,7 +290,7 @@ impl Fields {
             );
         }
 
-        Column::new().push(table)
+        table
     }
 }
 
@@ -352,8 +351,9 @@ impl SplitsEditorWindow {
             self.editor.run().category_name(),
             self.editor.run().metadata(),
             self.language.get(),
-        ) {
-            self.sync_speedrun_variables();
+        ) && let Some(table) = &self.variables_table
+        {
+            table.update_site_fields(&self.speedrun_fields);
         }
     }
 

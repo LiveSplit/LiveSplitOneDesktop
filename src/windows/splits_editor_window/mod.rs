@@ -39,10 +39,7 @@ use crate::{
                 RunEditorStateExt, decode_cached_icon, default_category_suggestions,
                 permanent_custom_variables, set_metadata_input_suggestions,
             },
-            variables::{
-                VariablesEditor, build_variables_editor_content,
-                variable_row_input_handles_from_values,
-            },
+            variables::{VariablesEditor, VariablesTable, variable_row_input_handles_from_values},
         },
     },
 };
@@ -54,7 +51,7 @@ use livesplit_gui::{
     text_input::TextInputContent,
     theme::AppearanceHandle,
     widgets::{
-        Column, PopupMenuEntry, PopupMenuHandle, SegmentedControlHandle, Slot, SlotHandle,
+        Column, PopupMenuEntry, PopupMenuHandle, SegmentedControlHandle, SlotHandle,
         SuggestionOrder, Update,
     },
 };
@@ -103,6 +100,7 @@ pub struct SplitsEditorWindow {
     image_cache: ImageCache,
     segments: SegmentsEditor,
     variables: VariablesEditor,
+    variables_table: Option<VariablesTable>,
     metadata: MetadataEditor,
     speedrun_com: crate::speedrun_com::Integration,
     site_metadata_drafts: crate::speedrun_com::metadata::Drafts,
@@ -279,6 +277,7 @@ impl SplitsEditorWindow {
                 attempts,
             },
             variables: VariablesEditor { variable_rows },
+            variables_table: None,
             segments: SegmentsEditor {
                 action_buttons,
                 selected_segment,
@@ -396,7 +395,7 @@ impl SplitsEditorWindow {
     // text before the user commits it.
     fn rebuild_content(&mut self, state: &RunEditorState) {
         self.sync_speedrun_presentation();
-        self.sync_speedrun_variables();
+        self.variables_table = None;
         let game_icon = decode_cached_icon(&self.image_cache, &state.icon);
         // The caller rebuilds the root, so this selection flag adds no invalidation.
         let _ = self
@@ -433,16 +432,15 @@ impl SplitsEditorWindow {
                 ));
             }
             SplitsEditorTab::Variables => {
-                let network_content = Some(Slot::new(self.speedrun_presentation.variables.clone()));
-                self.shell
-                    .editor_panel
-                    .set_child(build_variables_editor_content(
-                        &self.variables.variable_rows,
-                        network_content,
-                        self.language.clone(),
-                        &self.appearance,
-                        &self.controls,
-                    ));
+                let (table, panel) = VariablesTable::mount(
+                    &self.variables.variable_rows,
+                    &self.speedrun_fields,
+                    &self.language,
+                    &self.appearance,
+                    &self.controls,
+                );
+                self.shell.editor_panel.set_child(panel);
+                self.variables_table = Some(table);
             }
             SplitsEditorTab::AutoSplitter => {
                 self.shell

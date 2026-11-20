@@ -26,8 +26,6 @@ use livesplit_gui::{
 };
 use std::sync::Arc;
 
-// Logical pixels separating site fields from the custom-variable controls.
-const VARIABLE_SECTION_GAP: f32 = 12.0;
 // Logical pixels separating the rule images' status from the rules.
 const RULES_STATUS_GAP: f32 = 12.0;
 
@@ -36,10 +34,9 @@ enum RulesContent {
     Empty(Status),
 }
 
-/// Retain the variables' insertion point and the identity of the mounted rules.
+/// Retain the identity of the mounted rules and their image-loading status.
 /// Search completions change suggestions/status independently of these views.
 pub struct Presentation {
-    pub variables: SlotHandle<SplitsEditorAction>,
     rules: Option<RulesContent>,
     /// Above the mounted rules: whether their images are loading or failed.
     /// Retained so images finishing update it without remounting the rules.
@@ -49,7 +46,6 @@ pub struct Presentation {
 impl Default for Presentation {
     fn default() -> Self {
         Self {
-            variables: SlotHandle::new(Column::new()),
             rules: None,
             rules_status: SlotHandle::new(Column::new()),
         }
@@ -106,28 +102,6 @@ impl SplitsEditorWindow {
             let content = self.rules_content();
             self.shell.editor_panel.set_child(content);
         }
-    }
-
-    /// Replace only the site section after its row structure or chrome changes.
-    /// The outer Variables viewport and custom-variable controls stay mounted.
-    pub fn sync_speedrun_variables(&mut self) {
-        let mut variables = Column::new();
-
-        if !self.speedrun_fields.is_empty() {
-            variables = variables.push(Padding::new(
-                Insets {
-                    bottom: VARIABLE_SECTION_GAP,
-                    ..Insets::default()
-                },
-                self.speedrun_fields.content(
-                    self.language.get(),
-                    self.appearance.get(),
-                    &self.controls.popups,
-                ),
-            ));
-        }
-
-        self.speedrun_presentation.variables.set_child(variables);
     }
 
     pub fn sync_speedrun_tabs(&mut self) {
