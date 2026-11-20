@@ -197,6 +197,7 @@ fn all_row_kinds_capture_owner_styles_and_rebuild_without_changing_values_or_geo
             field.value,
             Value::Hotkey(_)
                 | Value::Font(_)
+                | Value::OptionalColor(_)
                 | Value::Gradient(_)
                 | Value::ListGradient(_)
                 | Value::DeltaGradient(_)

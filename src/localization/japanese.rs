@@ -324,6 +324,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Weight => "太さ",
         Label::Stretch => "幅",
         Label::PercentSuffix => "%",
+        Label::NotSpecified => "指定なし",
+        Label::CustomColor => "カスタムカラー",
         Label::DefaultFont => "既定のフォント",
         Label::CustomFont => "カスタムフォント",
         Label::FontPreview => "フォントのプレビュー",

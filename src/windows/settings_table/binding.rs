@@ -13,7 +13,7 @@ use crate::{
         TextInputHandle, TextSettingKind, ToggleHandle, Value,
         background::settings_color_from_color_value, font::FontBinding, gradient::GradientBinding,
         hotkey_from_key_event, layout_background::LayoutBackgroundBinding,
-        optional_text::OptionalTextBinding,
+        optional_color::OptionalColorBinding, optional_text::OptionalTextBinding,
     },
 };
 use livesplit_gui::input::KeyEvent;
@@ -68,8 +68,7 @@ pub enum SettingBinding {
     },
     OptionalColor {
         index: usize,
-        enabled: ToggleHandle,
-        handle: ColorPickerHandle,
+        control: OptionalColorBinding,
     },
     Hotkey {
         index: usize,
@@ -191,20 +190,7 @@ impl SettingBinding {
                 }
                 _ => None,
             },
-            Self::OptionalColor {
-                enabled, handle, ..
-            } => match &field.value {
-                Value::OptionalColor(current) => {
-                    if !enabled.get() {
-                        current.is_some().then_some(Value::OptionalColor(None))
-                    } else {
-                        let next = settings_color_from_color_value(handle.get());
-                        (current.as_ref() != Some(&next))
-                            .then_some(Value::OptionalColor(Some(next)))
-                    }
-                }
-                _ => None,
-            },
+            Self::OptionalColor { control, .. } => control.current_value(&field.value),
             Self::Hotkey { handle, .. } => match &field.value {
                 Value::Hotkey(current) => {
                     let next = handle.value();

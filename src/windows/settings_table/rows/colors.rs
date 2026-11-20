@@ -2,9 +2,8 @@
 //! editor and embedding windows own application and file chooser messages.
 
 use crate::windows::settings_table::{
-    AppearanceHandle, ColorPickerHandle, Flexible, ImageCache, ImageId, Row, SettingBinding,
-    SettingsColor, SettingsLayoutBackground, SettingsPanelMessages, Toggle, ToggleHandle,
-    ToggleVisibility, VerticalAlign,
+    AppearanceHandle, ColorPickerHandle, ImageCache, ImageId, SettingBinding, SettingsColor,
+    SettingsLayoutBackground, SettingsPanelMessages,
     background::color_value_from_settings_color,
     gradient::GradientBinding,
     layout_background::LayoutBackgroundBinding,
@@ -67,50 +66,18 @@ pub fn build_layout_background_row<M: Clone + 'static>(
     )
 }
 
-pub fn build_color_row<Message: Clone + 'static>(
+pub fn build_color_row<M: 'static>(
     row: SettingRow<'_>,
-    value: Option<SettingsColor>,
-    optional: bool,
-    apply_message: Message,
-) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
-    let color = color_value_from_settings_color(value.unwrap_or_else(SettingsColor::white));
-    let handle = ColorPickerHandle::new(color);
-
-    if optional {
-        let enabled = ToggleHandle::new(value.is_some());
-        let mut control = Row::new()
-            .spacing(10.0)
-            .vertical_align(VerticalAlign::Center)
-            .push(
-                Toggle::<Message>::new_with_style(
-                    "",
-                    enabled.clone(),
-                    row.appearance.toggle_style(),
-                )
-                .with_message(apply_message),
-            );
-
-        control = control.push(ToggleVisibility::new(
-            Flexible::new(row.color_picker(handle.clone(), row.label)).grow(1.0),
-            enabled.clone(),
-        ));
-        (
-            row.widgets(setting_value_cell(control)),
-            Some(SettingBinding::OptionalColor {
-                index: row.index,
-                enabled,
-                handle,
-            }),
-        )
-    } else {
-        (
-            row.widgets(setting_value_cell(
-                row.color_picker(handle.clone(), row.label),
-            )),
-            Some(SettingBinding::Color {
-                index: row.index,
-                handle,
-            }),
-        )
-    }
+    value: SettingsColor,
+) -> (SettingRowWidgets<M>, Option<SettingBinding>) {
+    let handle = ColorPickerHandle::new(color_value_from_settings_color(value));
+    (
+        row.widgets(setting_value_cell(
+            row.color_picker(handle.clone(), row.label),
+        )),
+        Some(SettingBinding::Color {
+            index: row.index,
+            handle,
+        }),
+    )
 }

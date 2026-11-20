@@ -118,7 +118,7 @@ const ELLIPSIS: &str = "\u{2026}";
 /// Text that fits keeps its full width. A width too narrow for even the
 /// ellipsis leaves the line empty or lets the ellipsis overhang, depending on
 /// the backend, so callers that cannot spare the overhang clip to their box.
-pub(crate) fn build_ellipsized_line(
+pub fn build_ellipsized_line(
     fonts: &FontContext,
     text: &str,
     font_size: f32,

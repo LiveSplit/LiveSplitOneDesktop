@@ -288,6 +288,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Weight => "字重",
         Label::Stretch => "拉伸",
         Label::PercentSuffix => "%",
+        Label::NotSpecified => "未指定",
+        Label::CustomColor => "自定义颜色",
         Label::DefaultFont => "默认字体",
         Label::CustomFont => "自定义字体",
         Label::FontPreview => "字体预览",

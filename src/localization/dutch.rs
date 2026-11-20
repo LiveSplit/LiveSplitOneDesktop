@@ -332,6 +332,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Weight => "Gewicht",
         Label::Stretch => "Rek",
         Label::PercentSuffix => "%",
+        Label::NotSpecified => "Niet ingesteld",
+        Label::CustomColor => "Aangepaste kleur",
         Label::DefaultFont => "Standaardlettertype",
         Label::CustomFont => "Aangepast lettertype",
         Label::FontPreview => "Lettertypevoorbeeld",

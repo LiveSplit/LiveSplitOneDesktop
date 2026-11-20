@@ -11,8 +11,8 @@ use livesplit_gui::{
     input::CursorIcon,
     theme::{Appearance, AppearanceHandle},
     widgets::{
-        ActionButton, ButtonData, Column, Event, Insets, Measure, Padding, PanelReturn, Table,
-        TableColumn, TableStyle, TextBlock, Update, Widget,
+        ActionButton, ButtonData, ButtonStyle, Column, Event, Insets, Measure, Padding,
+        PanelReturn, Table, TableColumn, TableStyle, TextBlock, Update, Widget,
     },
 };
 
@@ -125,6 +125,20 @@ impl<M, D: ButtonData + Clone + 'static> Widget<M> for EditorButton<M, D> {
 
     fn cursor_icon(&self) -> CursorIcon {
         self.button.cursor_icon()
+    }
+}
+
+/// Keep a fill preview as wide as the setting cell, with just the button
+/// border separating a selected color from its surroundings.
+pub fn swatch_style(appearance: Appearance) -> ButtonStyle {
+    let chrome = appearance.color_picker_style();
+    ButtonStyle {
+        padding_x: chrome.button_border_width,
+        padding_y: chrome.button_border_width,
+        min_width: 0.0,
+        min_height: chrome.button_height,
+        border_radius: chrome.button_border_radius,
+        ..appearance.button_style()
     }
 }
 

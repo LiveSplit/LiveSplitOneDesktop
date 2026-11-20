@@ -322,6 +322,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Weight => "Grubość",
         Label::Stretch => "Rozciągnięcie",
         Label::PercentSuffix => "%",
+        Label::NotSpecified => "Nie określono",
+        Label::CustomColor => "Własny kolor",
         Label::DefaultFont => "Czcionka domyślna",
         Label::CustomFont => "Czcionka niestandardowa",
         Label::FontPreview => "Podgląd czcionki",

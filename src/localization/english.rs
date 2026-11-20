@@ -377,6 +377,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Weight => "Weight",
         Label::Stretch => "Stretch",
         Label::PercentSuffix => "%",
+        Label::NotSpecified => "Not specified",
+        Label::CustomColor => "Custom color",
         Label::DefaultFont => "Default font",
         Label::CustomFont => "Custom font",
         Label::FontPreview => "Font preview",

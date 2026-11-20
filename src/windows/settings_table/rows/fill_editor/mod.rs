@@ -35,9 +35,8 @@ use livesplit_gui::{
     ColorEditor, ColorEditorHandle, PopupPanel, PopupStyles, PopupUpdate, PopupValue,
     icons::{ARROW_UP_DOWN_ICON, ROTATE_CCW_ICON, ROTATE_CW_ICON},
     widgets::{
-        ActionButton, Button, ButtonData, ButtonStyle, Flexible, IconDefinition, Insets, Padding,
-        PanelReturn, PercentageHandle, PercentageSlider, SegmentedControl, SegmentedControlHandle,
-        Widget,
+        ActionButton, Button, ButtonData, Flexible, IconDefinition, Insets, Padding, PanelReturn,
+        PercentageHandle, PercentageSlider, SegmentedControl, SegmentedControlHandle, Widget,
     },
 };
 use std::{cell::Cell, rc::Rc};
@@ -57,6 +56,11 @@ pub struct FillEditor {
 }
 
 impl FillEditor {
+    fn pages(&self) -> Pages<Mode, Command> {
+        let colors = self.colors.clone();
+        Pages::new(move || Mode::from_fill(colors.kind()))
+    }
+
     pub fn colors(colors: &GradientControls) -> Self {
         Self {
             colors: colors.clone(),
@@ -108,18 +112,7 @@ pub fn button<M: 'static>(
         lang: row.lang,
     };
     let inset = chrome.button_border_width;
-    let button_style = |appearance: Appearance| {
-        let chrome = appearance.color_picker_style();
-        ButtonStyle {
-            padding_x: chrome.button_border_width,
-            padding_y: chrome.button_border_width,
-            min_width: 0.0,
-            min_height: chrome.button_height,
-            border_radius: chrome.button_border_radius,
-            ..appearance.button_style()
-        }
-    };
-    let button = Button::with_style(value, button_style(live.get())).with_content(
+    let button = Button::with_style(value, editor_popup::swatch_style(live.get())).with_content(
         Sample::new(&editor, live.get(), chrome.button_height - 2.0 * inset).with_appearance(live),
     );
     let controls = row.controls.clone();
@@ -131,7 +124,7 @@ pub fn button<M: 'static>(
         appearance.tooltip_style(),
         &controls.popups,
     )
-    .with_style_reader(move || button_style(style.get()));
+    .with_style_reader(move || editor_popup::swatch_style(style.get()));
     EditorButton::from_action(
         action,
         live,
@@ -254,7 +247,9 @@ impl Form<'_> {
         inset: f32,
     ) -> Column<Command> {
         let colors = &self.editor.colors;
-        let mut headers = Pages::new(colors.clone())
+        let mut headers = self
+            .editor
+            .pages()
             .push(&[Mode::Plain], self.ramp(Mode::Plain, selected))
             .push(&[Mode::Gradient], self.ramp(Mode::Gradient, selected));
         if colors.family.modes().contains(&Mode::Alternating) {
@@ -389,7 +384,8 @@ pub fn form(
                 top: 0.0,
                 ..Insets::all(inset)
             };
-            let mut pages = Pages::new(editor.colors.clone())
+            let mut pages = editor
+                .pages()
                 .push(
                     &[Mode::Transparent],
                     Padding::new(

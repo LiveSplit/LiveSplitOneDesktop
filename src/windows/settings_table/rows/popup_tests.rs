@@ -8,16 +8,18 @@ use crate::{
     windows::settings_table::{
         Appearance, Label, SettingsBackgroundImage, SettingsColor, SettingsDeltaGradient,
         SettingsFont, SettingsGradient, SettingsImage, SettingsLayoutBackground,
-        SettingsListGradient,
+        SettingsListGradient, Value,
         appearance_tests::paint,
         font::FontBinding,
         gradient::{Axis, Fill, GradientBinding},
         layout_background::LayoutBackgroundBinding,
+        optional_color::OptionalColorBinding,
         rows::{
             editor_popup::{BROWSE, EDITED},
             fill_editor::{self, Command, FillEditor},
             font::font_form,
             font_preview::FontPreview,
+            optional_color,
         },
         tr,
     },
@@ -64,6 +66,105 @@ fn activate<M>(
             target_tree: TreeId::ROOT,
         },
     )
+}
+
+#[test]
+fn optional_color_tabs_retain_the_draft_and_route_only_visible_edits() {
+    let fonts = FontContext::new(FontMgr::new());
+    let lang = Lang::German;
+    let authored = SettingsColor::rgba(0.12345, 0.67891, 0.33333, 0.81234);
+    let controls = crate::windows::EditorControls::for_tests();
+    let model = OptionalColorBinding::new(Some(authored), lang);
+    let open = || optional_color::form(&model, Appearance::Light, lang, &controls);
+    let mut panel = open();
+    let click =
+        |panel: &mut PopupPanel<()>, mode| activate(panel, &fonts, Role::Tab, tr(mode, lang), None);
+    let current = Value::OptionalColor(Some(authored));
+    assert!(model.current_value(&current).is_none());
+
+    let (tree, paths) = panel.tree_for_tests(&fonts).unwrap().into_parts();
+    let initial_bounds = panel_bounds(&tree);
+    let plane = find(&tree, Role::Slider, tr(Label::ColorSaturation, lang))
+        .1
+        .bounds()
+        .unwrap();
+    let sample = (plane.x1 as i32 - 6, plane.y1 as i32 - 6);
+    let mut active = paint_panel(
+        &mut panel,
+        &fonts,
+        initial_bounds,
+        Appearance::Light,
+        false,
+        lang,
+    );
+    let active_color = pixel_at(&mut active, sample.0, sample.1);
+    let id = find(&tree, Role::Slider, tr(Label::Opacity, lang)).0;
+    let opacity_path = &paths[&id];
+    assert_eq!(
+        click(&mut panel, Label::NotSpecified).result,
+        Some(PopupValue::Custom(EDITED))
+    );
+    assert!(model.current_value(&current) == Some(Value::OptionalColor(None)));
+    let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
+    assert_eq!(initial_bounds, panel_bounds(&tree));
+    assert!(
+        tree.nodes
+            .iter()
+            .all(|(_, n)| !matches!(n.role(), Role::Slider | Role::TextInput))
+    );
+    let mut inactive = paint_panel(
+        &mut panel,
+        &fonts,
+        initial_bounds,
+        Appearance::Light,
+        false,
+        lang,
+    );
+    let preview = pixel_at(&mut inactive, sample.0, sample.1);
+    assert_ne!(
+        preview, active_color,
+        "the inactive preview reflects its disabled state"
+    );
+    assert_ne!(
+        preview,
+        pixel_at(&mut inactive, 2, sample.1),
+        "the inactive preview still shows the color plane"
+    );
+    let stale = panel.action_for_tests(
+        opacity_path,
+        &ActionRequest {
+            action: Action::SetValue,
+            target_node: id,
+            target_tree: TreeId::ROOT,
+            data: Some(ActionData::NumericValue(0.0)),
+        },
+    );
+    assert!(stale.result.is_none());
+    assert!(model.current_value(&Value::OptionalColor(None)).is_none());
+
+    // Reopening while unset keeps all four authored channels. Editing opacity
+    // down to zero still specifies a custom color with its original RGB.
+    let mut panel = open();
+    assert_eq!(
+        click(&mut panel, Label::CustomColor).result,
+        Some(PopupValue::Custom(EDITED))
+    );
+    assert!(model.current_value(&current).is_none());
+    let result = activate(
+        &mut panel,
+        &fonts,
+        Role::Slider,
+        tr(Label::Opacity, lang),
+        Some(ActionData::NumericValue(0.0)),
+    );
+    assert_eq!(result.result, Some(PopupValue::Custom(EDITED)));
+    let transparent = Value::OptionalColor(Some(SettingsColor {
+        alpha: 0.0,
+        ..authored
+    }));
+    assert!(model.current_value(&Value::OptionalColor(None)) == Some(transparent.clone()));
+    assert!(model.current_value(&transparent).is_none());
+    assert!(click(&mut panel, Label::CustomColor).result.is_none());
 }
 
 #[test]

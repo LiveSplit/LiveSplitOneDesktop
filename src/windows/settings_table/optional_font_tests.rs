@@ -9,7 +9,7 @@ use crate::{
     windows::{EditorControls, settings_table::*},
 };
 use livesplit_gui::{
-    accesskit::{Role, TreeUpdate},
+    accesskit::{HasPopup, Role, TreeUpdate},
     graphics::text::FontMgr,
     theme::LiveAppearance,
 };
@@ -319,6 +319,52 @@ fn font_row_is_one_named_dialog_button_as_wide_as_the_color_swatch() {
                 assert_eq!(snapshot.focus, *id);
                 let bounds = button.bounds().unwrap();
                 assert_eq!((bounds.x0, bounds.x1), (swatch.x0, swatch.x1));
+            }
+        }
+    }
+}
+
+#[test]
+fn optional_color_row_exposes_one_full_width_chooser_in_both_modes() {
+    let fonts = FontContext::new(FontMgr::new());
+    for &lang in SUPPORTED_LANGUAGES {
+        let mut row = build(Value::OptionalColor(None), lang, Appearance::Light);
+        let mut required = build(
+            Value::Color(SettingsColor::white()),
+            lang,
+            Appearance::Light,
+        );
+        let SettingBinding::OptionalColor { control, .. } = &row.bindings[0] else {
+            panic!("the optional color row retains its draft");
+        };
+        for width in [360.0, 800.0] {
+            let normal = tree(&mut required.panel, &fonts, width);
+            let bounds = normal
+                .nodes
+                .iter()
+                .find(|(_, n)| n.role() == Role::Button)
+                .unwrap()
+                .1
+                .bounds()
+                .unwrap();
+            for (mode, expected) in [(0, tr(Label::NotSpecified, lang)), (1, "#FFFFFF")] {
+                control.mode.set_selected(mode);
+                row.panel.clear_focus();
+                assert!(row.panel.focus_first());
+                let snapshot = tree(&mut row.panel, &fonts, width);
+                let mut controls = snapshot
+                    .nodes
+                    .iter()
+                    .filter(|(_, n)| matches!(n.role(), Role::Button | Role::Switch));
+                let (id, button) = controls.next().unwrap();
+                assert!(controls.next().is_none());
+                assert_eq!(button.role(), Role::Button);
+                assert_eq!(button.has_popup(), Some(HasPopup::Dialog));
+                assert_eq!(button.label(), Some("fixture"));
+                assert_eq!(button.value(), Some(expected));
+                assert_eq!(snapshot.focus, *id);
+                let rect = button.bounds().unwrap();
+                assert_eq!((rect.x0, rect.x1), (bounds.x0, bounds.x1));
             }
         }
     }

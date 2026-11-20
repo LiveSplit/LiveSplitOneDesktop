@@ -13,6 +13,7 @@ mod font;
 mod font_button;
 mod font_preview;
 mod image_preview;
+mod optional_color;
 mod pages;
 
 #[cfg(test)]
@@ -207,8 +208,10 @@ pub fn build_setting_row<Message: Clone + 'static>(
             DropdownSettingKind::ColumnUpdateTrigger,
             lang,
         ),
-        Value::Color(current) => build_color_row(row, Some(*current), false, apply_message),
-        Value::OptionalColor(current) => build_color_row(row, *current, true, apply_message),
+        Value::Color(current) => build_color_row(row, *current),
+        Value::OptionalColor(current) => {
+            optional_color::row(row, *current, appearance.live, apply_message)
+        }
     }
 }
 

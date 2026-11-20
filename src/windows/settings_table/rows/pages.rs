@@ -1,12 +1,8 @@
-//! Lay out the fill editor's alternative control groups at one stable size.
+//! Lay out a chooser's alternative control groups at one stable size.
 //! Only the chosen page takes input or exposes accessibility nodes. Retaining
 //! the palette and reserving the largest page keeps the next click in place,
 //! including when switching between a gradient and the taller image editor.
 
-use crate::windows::settings_table::{
-    gradient::{GradientControls, Mode},
-    rows::fill_editor::Command,
-};
 use livesplit_gui::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     accesskit::{ActionRequest, NodeId},
@@ -15,27 +11,27 @@ use livesplit_gui::{
     widgets::{Event, Measure, Update, Widget},
 };
 
-struct Page {
-    modes: &'static [Mode],
-    content: Box<dyn Widget<Command>>,
+struct Page<K: 'static, M> {
+    modes: &'static [K],
+    content: Box<dyn Widget<M>>,
 }
 
-pub struct Pages {
-    colors: GradientControls,
-    pages: Vec<Page>,
+pub struct Pages<K: 'static, M> {
+    selection: Box<dyn Fn() -> K>,
+    pages: Vec<Page<K, M>>,
 }
 
-impl Pages {
-    pub fn new(colors: GradientControls) -> Self {
+impl<K: PartialEq + 'static, M: 'static> Pages<K, M> {
+    pub fn new(selection: impl Fn() -> K + 'static) -> Self {
         Self {
-            colors,
+            selection: Box::new(selection),
             pages: Vec::new(),
         }
     }
 
     /// Register one subtree for the listed modes. Sharing the color page
     /// keeps its text fields and editing state alive when the fill changes.
-    pub fn push(mut self, modes: &'static [Mode], page: impl Widget<Command> + 'static) -> Self {
+    pub fn push(mut self, modes: &'static [K], page: impl Widget<M> + 'static) -> Self {
         self.pages.push(Page {
             modes,
             content: Box::new(page),
@@ -44,22 +40,22 @@ impl Pages {
     }
 
     fn selected(&self) -> Option<usize> {
-        let mode = Mode::from_fill(self.colors.kind());
+        let mode = (self.selection)();
         self.pages
             .iter()
             .position(|page| page.modes.contains(&mode))
     }
 
-    fn active(&self) -> Option<&dyn Widget<Command>> {
+    fn active(&self) -> Option<&dyn Widget<M>> {
         self.selected().map(|i| self.pages[i].content.as_ref())
     }
 
-    fn active_mut(&mut self) -> Option<&mut (dyn Widget<Command> + 'static)> {
+    fn active_mut(&mut self) -> Option<&mut (dyn Widget<M> + 'static)> {
         self.selected().map(|i| self.pages[i].content.as_mut())
     }
 }
 
-impl Widget<Command> for Pages {
+impl<K: PartialEq + 'static, M: 'static> Widget<M> for Pages<K, M> {
     fn measure(&mut self, fonts: &FontContext, width: f32) -> GuiResult<Measure> {
         let mut height = 0.0_f32;
         for page in &mut self.pages {
@@ -83,7 +79,7 @@ impl Widget<Command> for Pages {
         }
     }
 
-    fn handle_event(&mut self, event: Event<'_>) -> Update<Command> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<M> {
         self.active_mut()
             .map_or_else(Update::none, |page| page.handle_event(event))
     }
@@ -107,7 +103,7 @@ impl Widget<Command> for Pages {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> Update<Command> {
+    ) -> Update<M> {
         if let Some((&index, child)) = path.split_first()
             && Some(index) == self.selected()
         {

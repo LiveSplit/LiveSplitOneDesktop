@@ -47,7 +47,8 @@ pub use collapsible::{CollapsibleHandle, CollapsibleSection, CollapsibleSectionS
 pub(crate) use color_picker::ColorPickerPopupRequest;
 pub use color_picker::{
     ColorPicker, ColorPickerColors, ColorPickerHandle, ColorPickerLabels, ColorPickerStyle,
-    ColorValue, PREDEFINED_COLORS, PickedColor, format_hex, hsv_to_rgb, parse_hex, rgb_to_hsv,
+    ColorValue, PREDEFINED_COLORS, PickedColor, draw_color_swatch, format_hex, hsv_to_rgb,
+    parse_hex, rgb_to_hsv,
 };
 pub use containers::{
     Align, Card, CardStyle, Column, EditableTableBody, EditableTableRow, Flexible, HorizontalAlign,
@@ -94,7 +95,7 @@ pub use text_block::{
 pub use slider::{PercentageHandle, PercentageSlider, SliderStyle};
 pub use slot::{Slot, SlotHandle};
 // Popup menus outside this module lay out their row labels on one line too.
-pub(crate) use text::build_ellipsized_line;
+pub use text::build_ellipsized_line;
 pub use text_input::{
     RetainedTextInput, SuggestionOrder, TextInput, TextInputActionLabels, TextInputChrome,
     TextInputHandle,

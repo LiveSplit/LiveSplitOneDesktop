@@ -17,6 +17,7 @@ mod gradient;
 mod hotkey_button;
 mod image_select_button;
 mod layout_background;
+mod optional_color;
 mod optional_text;
 mod rows;
 mod signature;

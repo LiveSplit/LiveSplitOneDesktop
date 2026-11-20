@@ -417,6 +417,8 @@ pub enum Label {
     FontVariantUnavailable,
     ImagePreview,
     ImagePreviewUnavailable,
+    NotSpecified,
+    CustomColor,
     DefaultFont,
     CustomFont,
     Brightness,

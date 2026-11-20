@@ -482,29 +482,13 @@ impl<Message> Widget<Message> for ColorPicker {
 
         let inner_radius =
             (self.style.button_border_radius - self.style.button_border_width).max(0.0);
-        let color = self.handle.get();
-        let clip_save_count = canvas.save();
-
-        canvas.clip_rrect(
-            RRect::new_rect_xy(inner_rect, inner_radius, inner_radius),
-            true,
+        draw_color_swatch(
+            canvas,
+            inner_rect,
+            inner_radius,
+            self.handle.get(),
+            &self.style,
         );
-
-        if color.a < 1.0 {
-            draw_checkerboard(
-                canvas,
-                inner_rect,
-                self.style.checker_size,
-                self.style.colors.checker_light,
-                self.style.colors.checker_dark,
-            );
-        }
-
-        let mut fill = Paint::default();
-        fill.set_anti_alias(true);
-        fill.set_color(color.to_color());
-        canvas.draw_round_rect(inner_rect, inner_radius, inner_radius, &fill);
-        canvas.restore_to_count(clip_save_count);
         Ok(())
     }
 
@@ -526,6 +510,36 @@ impl<Message> Widget<Message> for ColorPicker {
             CursorIcon::Default
         }
     }
+}
+
+/// Paint the authored color over a checkerboard when it has transparency.
+/// The caller supplies the swatch interior and paints the button's own chrome.
+pub fn draw_color_swatch(
+    canvas: &Canvas,
+    rect: Rect,
+    radius: f32,
+    color: ColorValue,
+    style: &ColorPickerStyle,
+) {
+    let clip_save_count = canvas.save();
+
+    canvas.clip_rrect(RRect::new_rect_xy(rect, radius, radius), true);
+
+    if color.a < 1.0 {
+        draw_checkerboard(
+            canvas,
+            rect,
+            style.checker_size,
+            style.colors.checker_light,
+            style.colors.checker_dark,
+        );
+    }
+
+    let mut fill = Paint::default();
+    fill.set_anti_alias(true);
+    fill.set_color(color.to_color());
+    canvas.draw_round_rect(rect, radius, radius, &fill);
+    canvas.restore_to_count(clip_save_count);
 }
 
 fn snap_rect(rect: Rect) -> Rect {
