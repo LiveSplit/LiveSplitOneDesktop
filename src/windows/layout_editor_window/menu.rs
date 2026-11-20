@@ -16,7 +16,7 @@ use livesplit_gui::{
 // Logical pixels: retain the menu's existing width for localized component names.
 pub const ADD_COMPONENT_MENU_WIDTH: f64 = 244.0;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AddComponentMenuAction {
     Title,
     Graph,
@@ -48,118 +48,72 @@ pub fn build_add_component_menu_entries(
     Vec<PopupMenuEntry>,
     PopupMenuActionMap<AddComponentMenuAction>,
 ) {
-    let mut actions = PopupMenuActionMap::new();
-    let mut entries = vec![PopupMenuEntry::submenu(
-        resolve(Label::Primary, lang),
-        [
-            PopupMenuEntry::action(
-                actions.insert(AddComponentMenuAction::Title),
-                resolve(Label::Title, lang),
-            ),
-            PopupMenuEntry::action(
-                actions.insert(AddComponentMenuAction::Splits),
-                resolve(Label::Splits, lang),
-            ),
-            PopupMenuEntry::action(
-                actions.insert(AddComponentMenuAction::Graph),
-                resolve(Label::Graph, lang),
-            ),
-            PopupMenuEntry::action(
-                actions.insert(AddComponentMenuAction::CurrentComparison),
-                resolve(Label::CurrentComparison, lang),
-            ),
-            PopupMenuEntry::action(
-                actions.insert(AddComponentMenuAction::Text),
-                resolve(Label::Text, lang),
-            ),
-        ],
-    )];
+    use AddComponentMenuAction as Action;
 
-    entries.extend([
+    let mut actions = PopupMenuActionMap::new();
+    let mut section = |label, components: &[(Action, Label)]| {
         PopupMenuEntry::submenu(
-            resolve(Label::Timers, lang),
-            [
-                PopupMenuEntry::action(
-                    actions.insert(AddComponentMenuAction::Timer),
-                    resolve(Label::Timer, lang),
-                ),
-                PopupMenuEntry::action(
-                    actions.insert(AddComponentMenuAction::DetailedTimer),
-                    resolve(Label::DetailedTimer, lang),
-                ),
-                PopupMenuEntry::action(
-                    actions.insert(AddComponentMenuAction::SegmentTime),
-                    resolve(Label::SegmentTime, lang),
-                ),
-                PopupMenuEntry::action(
-                    actions.insert(AddComponentMenuAction::TotalPlaytime),
-                    resolve(Label::TotalPlaytime, lang),
-                ),
+            resolve(label, lang),
+            components.iter().map(|&(action, label)| {
+                PopupMenuEntry::action(actions.insert(action), resolve(label, lang))
+            }),
+        )
+    };
+
+    let group_label = match layout_direction {
+        LayoutDirection::Vertical => Label::Row,
+        LayoutDirection::Horizontal => Label::Column,
+    };
+
+    // Keep the two alternative clocks with the pieces of a basic timer layout.
+    // Graph plots the split deltas, so it belongs next to the numeric Delta.
+    let mut entries = vec![
+        section(
+            Label::MainComponents,
+            &[
+                (Action::Title, Label::Title),
+                (Action::Splits, Label::Splits),
+                (Action::Timer, Label::Timer),
+                (Action::DetailedTimer, Label::DetailedTimer),
             ],
         ),
-        PopupMenuEntry::submenu(
-            resolve(Label::TimeAnalysis, lang),
-            [
-                PopupMenuEntry::action(
-                    actions.insert(AddComponentMenuAction::CurrentPace),
-                    resolve(Label::CurrentPace, lang),
-                ),
-                PopupMenuEntry::action(
-                    actions.insert(AddComponentMenuAction::Delta),
-                    resolve(Label::Delta, lang),
-                ),
-                PopupMenuEntry::action(
-                    actions.insert(AddComponentMenuAction::PbChance),
-                    resolve(Label::PbChance, lang),
-                ),
-                PopupMenuEntry::action(
-                    actions.insert(AddComponentMenuAction::PossibleTimeSave),
-                    resolve(Label::PossibleTimeSave, lang),
-                ),
-                PopupMenuEntry::action(
-                    actions.insert(AddComponentMenuAction::PreviousSegment),
-                    resolve(Label::PreviousSegment, lang),
-                ),
-                PopupMenuEntry::action(
-                    actions.insert(AddComponentMenuAction::SumOfBest),
-                    resolve(Label::SumOfBest, lang),
-                ),
+        section(
+            Label::PaceAndComparisons,
+            &[
+                (Action::CurrentComparison, Label::CurrentComparison),
+                (Action::CurrentPace, Label::CurrentPace),
+                (Action::Delta, Label::Delta),
+                (Action::Graph, Label::Graph),
+                (Action::PbChance, Label::PbChance),
             ],
         ),
-        PopupMenuEntry::submenu(
-            resolve(Label::LayoutStructure, lang),
-            [
-                PopupMenuEntry::action(
-                    actions.insert(AddComponentMenuAction::Group),
-                    match layout_direction {
-                        LayoutDirection::Vertical => resolve(Label::Row, lang),
-                        LayoutDirection::Horizontal => resolve(Label::Column, lang),
-                    },
-                ),
-                PopupMenuEntry::action(
-                    actions.insert(AddComponentMenuAction::Carousel),
-                    resolve(Label::Carousel, lang),
-                ),
-                PopupMenuEntry::action(
-                    actions.insert(AddComponentMenuAction::BlankSpace),
-                    resolve(Label::BlankSpace, lang),
-                ),
-                PopupMenuEntry::action(
-                    actions.insert(AddComponentMenuAction::Separator),
-                    resolve(Label::Separator, lang),
-                ),
+        section(
+            Label::SegmentsAndStatistics,
+            &[
+                (Action::SegmentTime, Label::SegmentTime),
+                (Action::PreviousSegment, Label::PreviousSegment),
+                (Action::PossibleTimeSave, Label::PossibleTimeSave),
+                (Action::SumOfBest, Label::SumOfBest),
+                (Action::TotalPlaytime, Label::TotalPlaytime),
             ],
         ),
-    ]);
+        section(
+            Label::TextAndLayout,
+            &[
+                (Action::Text, Label::Text),
+                (Action::BlankSpace, Label::BlankSpace),
+                (Action::Group, group_label),
+                (Action::Carousel, Label::Carousel),
+                (Action::Separator, Label::Separator),
+            ],
+        ),
+    ];
 
     if !custom_variables.is_empty() {
         entries.push(PopupMenuEntry::submenu(
             resolve(Label::Variables, lang),
             custom_variables.iter().enumerate().map(|(index, name)| {
-                PopupMenuEntry::action(
-                    actions.insert(AddComponentMenuAction::CustomVariable(index)),
-                    name,
-                )
+                PopupMenuEntry::action(actions.insert(Action::CustomVariable(index)), name)
             }),
         ));
     }
@@ -276,78 +230,124 @@ mod tests {
     use livesplit_core::layout::ComponentSettings;
     use livesplit_gui::{FontContext, PopupResult, PopupValue, graphics::text::FontMgr};
 
-    #[test]
-    fn menu_language_preserves_action_ids_custom_names_and_new_splits_defaults() {
-        let fonts = FontContext::new(FontMgr::new());
-        let names = ["fixture.β".to_owned(), "fixture.中".to_owned()];
+    #[track_caller]
+    fn section_items(entry: &PopupMenuEntry, section: Label, lang: Lang) -> &[PopupMenuEntry] {
+        let PopupMenuEntry::Submenu { label, entries, .. } = entry else {
+            panic!("expected a component submenu")
+        };
+        assert_eq!(label, resolve(section, lang));
+        entries
+    }
 
+    #[track_caller]
+    fn action_item(entry: &PopupMenuEntry) -> (usize, &str) {
+        let PopupMenuEntry::Action { id, label, .. } = entry else {
+            panic!("expected a selectable component")
+        };
+        (*id, label)
+    }
+
+    #[test]
+    fn menu_groups_components_by_purpose_in_both_layout_directions() {
+        use AddComponentMenuAction as Action;
+
+        let names = ["fixture.β".to_owned(), "fixture.中".to_owned()];
         for &lang in SUPPORTED_LANGUAGES {
             for (direction, group_label) in [
                 (LayoutDirection::Vertical, Label::Row),
                 (LayoutDirection::Horizontal, Label::Column),
             ] {
-                let (entries, actions) = build_add_component_menu_entries(direction, &names, lang);
-                let PopupMenuEntry::Submenu {
-                    label,
-                    entries: primary,
-                    ..
-                } = &entries[0]
-                else {
-                    panic!("the first section contains primary components")
-                };
-
-                assert_eq!(label, resolve(Label::Primary, lang));
-                assert!(
-                    matches!(&primary[1], PopupMenuEntry::Action {id, label, ..} if actions.get(*id) == Some(&AddComponentMenuAction::Splits) && label == resolve(Label::Splits, lang))
-                );
-                let structure = entries
-                    .iter()
-                    .find_map(|entry| match entry {
-                        PopupMenuEntry::Submenu { label, entries, .. }
-                            if label == resolve(Label::LayoutStructure, lang) =>
-                        {
-                            Some(entries)
+                for variables in [&names[..], &[]] {
+                    let (entries, actions) =
+                        build_add_component_menu_entries(direction, variables, lang);
+                    let variable_actions = [Action::CustomVariable(0), Action::CustomVariable(1)];
+                    let expected: &[(Label, &[Action])] = &[
+                        (
+                            Label::MainComponents,
+                            &[
+                                Action::Title,
+                                Action::Splits,
+                                Action::Timer,
+                                Action::DetailedTimer,
+                            ],
+                        ),
+                        (
+                            Label::PaceAndComparisons,
+                            &[
+                                Action::CurrentComparison,
+                                Action::CurrentPace,
+                                Action::Delta,
+                                Action::Graph,
+                                Action::PbChance,
+                            ],
+                        ),
+                        (
+                            Label::SegmentsAndStatistics,
+                            &[
+                                Action::SegmentTime,
+                                Action::PreviousSegment,
+                                Action::PossibleTimeSave,
+                                Action::SumOfBest,
+                                Action::TotalPlaytime,
+                            ],
+                        ),
+                        (
+                            Label::TextAndLayout,
+                            &[
+                                Action::Text,
+                                Action::BlankSpace,
+                                Action::Group,
+                                Action::Carousel,
+                                Action::Separator,
+                            ],
+                        ),
+                        (Label::Variables, &variable_actions[..variables.len()]),
+                    ];
+                    let mut sections = entries.iter();
+                    for &(category, members) in expected {
+                        if members.is_empty() {
+                            continue;
                         }
 
-                        _ => None,
-                    })
-                    .expect("the structure section exists");
-                assert!(
-                    matches!(&structure[0], PopupMenuEntry::Action {id, label, ..} if actions.get(*id) == Some(&AddComponentMenuAction::Group) && label == resolve(group_label, lang))
-                );
-                let PopupMenuEntry::Submenu {
-                    label,
-                    entries: variables,
-                    ..
-                } = entries.last().expect("custom names append a section")
-                else {
-                    panic!("custom variables form a submenu")
-                };
+                        let items = section_items(
+                            sections.next().expect("the category exists"),
+                            category,
+                            lang,
+                        );
+                        assert_eq!(items.len(), members.len());
 
-                assert_eq!(label, resolve(Label::Variables, lang));
-
-                for (index, name) in names.iter().enumerate() {
-                    assert!(
-                        matches!(&variables[index], PopupMenuEntry::Action {id, label, ..} if actions.get(*id) == Some(&AddComponentMenuAction::CustomVariable(index)) && label == name)
-                    );
+                        for (item, expected_action) in items.iter().zip(members) {
+                            let (id, label) = action_item(item);
+                            assert_eq!(actions.get(id), Some(expected_action));
+                            match expected_action {
+                                Action::Group => assert_eq!(label, resolve(group_label, lang)),
+                                Action::CustomVariable(index) => {
+                                    assert_eq!(label, variables[*index])
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    assert!(sections.next().is_none());
                 }
             }
+        }
+    }
 
+    #[test]
+    fn selecting_splits_adds_the_localized_component_and_opens_its_settings() {
+        let fonts = FontContext::new(FontMgr::new());
+        for &lang in SUPPORTED_LANGUAGES {
             let language = LiveLanguage::new(lang);
             let mut editor = tests::window(&language, &fonts);
             let before = editor.editor_state();
             let entries = editor.add_component_menu.entries();
-            let PopupMenuEntry::Submenu {
-                entries: primary, ..
-            } = &entries[0]
-            else {
-                panic!("the primary component section exists");
-            };
-
-            let PopupMenuEntry::Action { id, .. } = primary[1] else {
-                panic!("the primary section includes Splits");
-            };
-
+            let main_components = section_items(&entries[0], Label::MainComponents, lang);
+            let (id, _) = main_components
+                .iter()
+                .map(action_item)
+                .find(|(_, label)| *label == resolve(Label::Splits, lang))
+                .expect("the main components include the localized Splits component");
             let result = PopupResult::new(
                 editor.add_component_menu_source.clone(),
                 PopupValue::Menu(id),
