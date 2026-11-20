@@ -1,5 +1,5 @@
 //! Native Windows raster presentation. Opaque and alpha windows share the same
-//! DIB owner; only the final GDI presentation operation differs.
+//! DIB owner. Surface options govern rasterization and how GDI presents the result.
 //!
 //! The facade chooses fallback; callers retain the UI-thread window and release
 //! borrowed pixel memory before presentation, resize or native resource teardown.
@@ -10,11 +10,13 @@ use crate::{
         backend::NativeWindow,
         windowing::NativeWindowOps,
         windows::present::{
+            self,
             bitmap::{WindowBitmap, present_layered_window},
             compositor_clock::CompositorClock,
             styles::SoftwareWindowStyle,
         },
     },
+    presentation::SurfaceOptions,
 };
 use std::{io, rc::Rc};
 
@@ -22,7 +24,7 @@ pub(crate) struct Presenter {
     _style: SoftwareWindowStyle,
     bitmap: Option<WindowBitmap>,
     window: NativeWindow,
-    transparent: bool,
+    options: SurfaceOptions,
     size: (u32, u32),
     clock: Option<Rc<CompositorClock>>,
     ticket: Option<u64>,
@@ -31,15 +33,15 @@ pub(crate) struct Presenter {
 impl Presenter {
     pub(crate) fn new(
         window: NativeWindow,
-        transparent: bool,
+        options: SurfaceOptions,
         clock: Option<Rc<CompositorClock>>,
     ) -> GuiResult<Self> {
-        let style = SoftwareWindowStyle::new(window.clone(), transparent)?;
+        let style = SoftwareWindowStyle::new(window.clone(), options.transparent)?;
         Ok(Self {
             _style: style,
             bitmap: None,
             window,
-            transparent,
+            options,
             size: (0, 0),
             clock,
             ticket: None,
@@ -77,15 +79,15 @@ impl Presenter {
             .bitmap
             .as_mut()
             .ok_or_else(|| io::Error::other("missing software bitmap"))?;
-        let result = graphics::draw_pixels(bitmap.pixels_mut(), self.size, draw)?;
+        let result = draw_window_pixels(self.options, bitmap.pixels_mut(), self.size, draw)?;
 
-        if self.transparent {
+        if self.options.transparent {
             preserve_hit_targets(bitmap.pixels_mut(), self.window.popup_theme());
         }
 
         self.window.pre_present_notify();
 
-        if self.transparent {
+        if self.options.transparent {
             present_layered_window(
                 &self.window,
                 bitmap,
@@ -98,6 +100,21 @@ impl Presenter {
 
         self.ticket = None;
         Ok(result)
+    }
+}
+
+/// Rasterize one window frame without acquiring a window or DC. Opaque
+/// editors may use BGRX; the compositor needs all four channels of a popup.
+pub(crate) fn draw_window_pixels<T>(
+    options: SurfaceOptions,
+    pixels: &mut [u32],
+    size: (u32, u32),
+    draw: impl FnOnce(&Canvas) -> GuiResult<T>,
+) -> GuiResult<T> {
+    if present::uses_subpixel_text(options) {
+        graphics::draw_opaque_pixels(pixels, size, draw)
+    } else {
+        graphics::draw_pixels(pixels, size, draw)
     }
 }
 

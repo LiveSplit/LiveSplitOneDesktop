@@ -81,9 +81,11 @@ pub const BACKEND: Backend = Backend::Skia;
 
 pub(crate) use backend::draw_pixels;
 #[cfg(direct2d_backend)]
-pub(crate) use direct2d::factories;
+pub(crate) use direct2d::{draw_opaque_pixels, factories};
 #[cfg(all(target_os = "windows", skia_backend))]
-pub(crate) use skia::from_skia_canvas;
+// Skia's raster text is grayscale. Its premultiplied pixels can also go
+// straight to an opaque GDI bitmap, which ignores their alpha byte.
+pub(crate) use skia::{draw_pixels as draw_opaque_pixels, from_skia_canvas};
 
 #[cfg(test)]
 mod tests {

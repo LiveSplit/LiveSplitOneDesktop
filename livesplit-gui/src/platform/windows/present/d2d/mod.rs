@@ -12,13 +12,13 @@
 
 use crate::{
     GuiResult, diagnostics,
-    graphics::{Canvas, factories, text::TextAntialiasing},
+    graphics::{Canvas, factories},
     platform::{
         backend::NativeWindow,
         windowing::NativeWindowOps,
         windows::{
             self,
-            present::{frame_admission, frame_wait::FrameWaiter, styles},
+            present::{self, frame_admission, frame_wait::FrameWaiter, styles},
         },
     },
     presentation::SurfaceOptions,
@@ -132,7 +132,7 @@ impl Device {
         let composition = unsafe { DCompositionCreateDevice(&dxgi)? };
 
         Ok(Self {
-            canvas: Canvas::new(context, None),
+            canvas: Canvas::new(context, None, false),
             _d2d: d2d,
             d3d,
             factory,
@@ -184,9 +184,7 @@ impl Presenter {
         wake: WakeHandle,
     ) -> GuiResult<Self> {
         let transparent = options.transparent;
-        // ClearType blends against the pixels behind each glyph, so only an
-        // opaque window that asks for it gets subpixel text.
-        let subpixel_text = !transparent && options.text_antialiasing == TextAntialiasing::Subpixel;
+        let subpixel_text = present::uses_subpixel_text(options);
         let shared = device.borrow();
         shared.check()?;
 
@@ -465,15 +463,33 @@ impl Drop for Presenter {
 mod tests {
     use crate::{
         graphics::{
-            AlphaType, Color, ColorType, ImageInfo, RRect, Rect,
-            text::{FontContext, FontMgr, ParagraphBuilder, ParagraphStyle, TextStyle},
+            AlphaType, Canvas, Color, ColorType, ImageInfo, RRect, Rect, factories,
+            text::{
+                FontContext, FontMgr, ParagraphBuilder, ParagraphStyle, TextAntialiasing, TextStyle,
+            },
         },
-        platform::windows::present::d2d::{
-            D2D1_ALPHA_MODE_IGNORE, D2D1_BITMAP_PROPERTIES1, D2D1_PIXEL_FORMAT,
-            DXGI_FORMAT_B8G8R8A8_UNORM, Device,
+        platform::windows::present::{
+            d2d::{
+                D2D1_ALPHA_MODE_IGNORE, D2D1_BITMAP_PROPERTIES1, D2D1_PIXEL_FORMAT,
+                DXGI_FORMAT_B8G8R8A8_UNORM, Device,
+            },
+            software,
         },
+        presentation::SurfaceOptions,
     };
-    use ::windows::Win32::Graphics::Direct2D::{Common::D2D_SIZE_U, D2D1_BITMAP_OPTIONS_TARGET};
+    use ::windows::{
+        Win32::Graphics::{
+            Direct2D::{
+                Common::D2D_SIZE_U, D2D1_BITMAP_OPTIONS_TARGET, D2D1_TEXT_ANTIALIAS_MODE_CLEARTYPE,
+                D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
+            },
+            DirectWrite::{
+                DWRITE_GRID_FIT_MODE_ENABLED, DWRITE_PIXEL_GEOMETRY_RGB,
+                DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC,
+            },
+        },
+        core::Interface,
+    };
 
     /// Target size in pixels: room for one line of 14-pixel text.
     const SIZE: (u32, u32) = (160, 24);
@@ -481,6 +497,35 @@ mod tests {
     /// How many pixels must show distinct color channels to count as
     /// subpixel text; grayscale text has none.
     const MIN_TINTED_PIXELS: usize = 10;
+
+    #[track_caller]
+    fn paint_sample(canvas: &Canvas, clipped: bool) {
+        let fonts = FontContext::new(FontMgr::new());
+        let mut text_style = TextStyle::new();
+        text_style
+            .set_font_families(&["Fira Sans"])
+            .set_font_size(14.0)
+            .set_color(Color::BLACK);
+        let mut paragraph_style = ParagraphStyle::new();
+        paragraph_style.set_text_style(&text_style);
+        let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+        builder.add_text("Subpixel text");
+        let mut paragraph = builder.build();
+        paragraph.layout(SIZE.0 as f32);
+
+        canvas.clear(Color::WHITE);
+        let save_count = canvas.save();
+        if clipped {
+            // Rounded clips are Direct2D layers, which drop ClearType unless
+            // they start from their background.
+            canvas.clip_rrect(
+                RRect::new_rect_xy(Rect::from_wh(SIZE.0 as f32, SIZE.1 as f32), 6.0, 6.0),
+                true,
+            );
+        }
+        paragraph.paint(canvas, (2.0, 2.0));
+        canvas.restore_to_count(save_count);
+    }
 
     /// Pixels whose red and blue channels differ, as only ClearType's
     /// per-channel coverage produces for black text on white.
@@ -518,31 +563,7 @@ mod tests {
         canvas.reset();
         canvas.set_subpixel_text(subpixel);
 
-        let fonts = FontContext::new(FontMgr::new());
-        let mut text_style = TextStyle::new();
-        text_style
-            .set_font_families(&["Fira Sans"])
-            .set_font_size(14.0)
-            .set_color(Color::BLACK);
-        let mut paragraph_style = ParagraphStyle::new();
-        paragraph_style.set_text_style(&text_style);
-        let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
-        builder.add_text("Subpixel text");
-        let mut paragraph = builder.build();
-        paragraph.layout(SIZE.0 as f32);
-
-        canvas.clear(Color::WHITE);
-        let save_count = canvas.save();
-        if clipped {
-            // Rounded clips are Direct2D layers, which drop ClearType unless
-            // they start from their background.
-            canvas.clip_rrect(
-                RRect::new_rect_xy(Rect::from_wh(SIZE.0 as f32, SIZE.1 as f32), 6.0, 6.0),
-                true,
-            );
-        }
-        paragraph.paint(canvas, (2.0, 2.0));
-        canvas.restore_to_count(save_count);
+        paint_sample(canvas, clipped);
         let info = ImageInfo::new(
             (SIZE.0 as i32, SIZE.1 as i32),
             ColorType::RGBA8888,
@@ -553,12 +574,95 @@ mod tests {
         // SAFETY: The read ended the session; release the target.
         unsafe { canvas.context().SetTarget(None) };
 
+        count_tinted(&pixels)
+    }
+
+    /// Black on white must produce ink in both modes. Only ClearType
+    /// produces edges with different red and blue coverage.
+    #[track_caller]
+    fn count_tinted(pixels: &[u8]) -> usize {
+        assert!(pixels.as_chunks::<4>().0.iter().any(|pixel| pixel[1] < 128));
         pixels
             .as_chunks::<4>()
             .0
             .iter()
             .filter(|[r, _, b, _]| r.abs_diff(*b) > 8)
             .count()
+    }
+
+    #[test]
+    fn software_window_text_honors_opacity_and_antialiasing() {
+        let fonts = factories();
+        // A test machine can have flat pixel geometry or zero ClearType
+        // intensity. Use a known RGB LCD for pixel checks after verifying
+        // that the presenter selected the user's rendering parameters.
+        // SAFETY: These are valid DirectWrite tuning values.
+        let rgb = unsafe {
+            fonts
+                .dwrite
+                .CreateCustomRenderingParams(
+                    2.2,
+                    1.0,
+                    1.0,
+                    1.0,
+                    DWRITE_PIXEL_GEOMETRY_RGB,
+                    DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC,
+                    DWRITE_GRID_FIT_MODE_ENABLED,
+                )
+                .unwrap()
+        };
+
+        for (transparent, preference, subpixel) in [
+            (false, TextAntialiasing::Subpixel, true),
+            (false, TextAntialiasing::Grayscale, false),
+            (true, TextAntialiasing::Subpixel, false),
+            (true, TextAntialiasing::Grayscale, false),
+        ] {
+            let options = SurfaceOptions {
+                transparent,
+                preserve_alpha: transparent,
+                text_antialiasing: preference,
+            };
+            for clipped in [false, true] {
+                let mut pixels = vec![0; (SIZE.0 * SIZE.1) as usize];
+                software::draw_window_pixels(options, &mut pixels, SIZE, |canvas| {
+                    // SAFETY: Only drawing state on this test's WIC target is accessed.
+                    unsafe {
+                        let context = canvas.context();
+                        if subpixel {
+                            assert_eq!(
+                                context.GetTextAntialiasMode(),
+                                D2D1_TEXT_ANTIALIAS_MODE_CLEARTYPE
+                            );
+                            assert_eq!(
+                                context.GetTextRenderingParams()?,
+                                fonts.cleartype_rendering.cast()?
+                            );
+                            context.SetTextRenderingParams(&rgb);
+                        } else {
+                            assert_eq!(
+                                context.GetTextAntialiasMode(),
+                                D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE
+                            );
+                        }
+                    }
+
+                    paint_sample(canvas, clipped);
+                    Ok(())
+                })
+                .unwrap();
+
+                let tinted = count_tinted(bytemuck::cast_slice(&pixels));
+                if subpixel {
+                    assert!(
+                        tinted >= MIN_TINTED_PIXELS,
+                        "clipped={clipped}, tinted={tinted}"
+                    );
+                } else {
+                    assert_eq!(tinted, 0);
+                }
+            }
+        }
     }
 
     #[test]

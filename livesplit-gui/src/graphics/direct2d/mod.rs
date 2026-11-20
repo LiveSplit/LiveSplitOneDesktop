@@ -65,8 +65,8 @@ use windows_numerics::{Matrix3x2, Vector2};
 pub use canvas::Canvas;
 pub use image::Image;
 pub use path::{Path, PathBuilder};
-pub(crate) use surface::draw_pixels;
 pub use surface::{Pixmap, Surface, surfaces};
+pub(crate) use surface::{draw_opaque_pixels, draw_pixels};
 
 /// Skia's miter limit default, so sharp joins bevel at the same angle.
 const MITER_LIMIT: f32 = 4.0;

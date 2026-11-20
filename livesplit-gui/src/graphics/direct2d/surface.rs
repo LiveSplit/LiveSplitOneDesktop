@@ -16,21 +16,25 @@ use crate::{
 use windows::{
     Win32::Graphics::{
         Direct2D::{
-            Common::{D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_PIXEL_FORMAT},
+            Common::{
+                D2D1_ALPHA_MODE, D2D1_ALPHA_MODE_IGNORE, D2D1_ALPHA_MODE_PREMULTIPLIED,
+                D2D1_PIXEL_FORMAT,
+            },
             D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ, D2D1_BITMAP_PROPERTIES1,
             D2D1_FEATURE_LEVEL_DEFAULT, D2D1_MAP_OPTIONS_READ, D2D1_RENDER_TARGET_PROPERTIES,
-            D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_RENDER_TARGET_USAGE_NONE,
-            D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, ID2D1Bitmap1, ID2D1DeviceContext,
+            D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_RENDER_TARGET_USAGE_NONE, ID2D1Bitmap1,
+            ID2D1DeviceContext,
         },
         Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM,
         Imaging::{
-            GUID_WICPixelFormat32bppPBGRA, IWICBitmap, IWICBitmapLock, WICBitmapLockRead, WICRect,
+            GUID_WICPixelFormat32bppBGR, GUID_WICPixelFormat32bppPBGRA, IWICBitmap, IWICBitmapLock,
+            WICBitmapLockRead, WICRect,
         },
     },
-    core::{Interface, Result},
+    core::{GUID, Interface, Result},
 };
 
-/// Bytes per premultiplied BGRA pixel.
+/// Bytes per native BGRX or premultiplied BGRA pixel.
 const BYTES_PER_PIXEL: usize = 4;
 
 /// A CPU surface that owns its pixels, in the native 32-bit order with
@@ -50,7 +54,7 @@ pub mod surfaces {
         Color,
         direct2d::{
             self, factories,
-            surface::{Surface, WIC_FORMAT, raster_canvas},
+            surface::{RasterFormat, Surface, raster_canvas},
         },
     };
     use windows::Win32::Graphics::Imaging::WICBitmapCacheOnDemand;
@@ -66,13 +70,19 @@ pub mod surfaces {
         // SAFETY: Creating a bitmap from plain dimensions has no preconditions.
         let bitmap = direct2d::reported(
             unsafe {
-                factories()
-                    .wic
-                    .CreateBitmap(columns, rows, &WIC_FORMAT, WICBitmapCacheOnDemand)
+                factories().wic.CreateBitmap(
+                    columns,
+                    rows,
+                    &RasterFormat::PREMULTIPLIED.wic,
+                    WICBitmapCacheOnDemand,
+                )
             },
             "create a raster surface",
         )?;
-        let canvas = direct2d::reported(raster_canvas(&bitmap), "draw on a raster surface")?;
+        let canvas = direct2d::reported(
+            raster_canvas(&bitmap, RasterFormat::PREMULTIPLIED),
+            "draw on a raster surface",
+        )?;
         // WIC does not promise zeroed memory; Skia's raster surfaces start
         // transparent.
         canvas.clear(Color::TRANSPARENT);
@@ -85,15 +95,33 @@ pub mod surfaces {
     }
 }
 
-const WIC_FORMAT: windows::core::GUID = GUID_WICPixelFormat32bppPBGRA;
+/// WIC's storage and Direct2D's interpretation must agree. BGRX has the
+/// same stride as premultiplied BGRA, but its fourth byte is unused by GDI.
+#[derive(Clone, Copy)]
+struct RasterFormat {
+    wic: GUID,
+    alpha: D2D1_ALPHA_MODE,
+}
+
+impl RasterFormat {
+    const PREMULTIPLIED: Self = Self {
+        wic: GUID_WICPixelFormat32bppPBGRA,
+        alpha: D2D1_ALPHA_MODE_PREMULTIPLIED,
+    };
+
+    const OPAQUE: Self = Self {
+        wic: GUID_WICPixelFormat32bppBGR,
+        alpha: D2D1_ALPHA_MODE_IGNORE,
+    };
+}
 
 /// A canvas whose software render target draws into `bitmap`.
-fn raster_canvas(bitmap: &IWICBitmap) -> Result<Canvas> {
+fn raster_canvas(bitmap: &IWICBitmap, format: RasterFormat) -> Result<Canvas> {
     let properties = D2D1_RENDER_TARGET_PROPERTIES {
         r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE,
         pixelFormat: D2D1_PIXEL_FORMAT {
             format: DXGI_FORMAT_B8G8R8A8_UNORM,
-            alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+            alphaMode: format.alpha,
         },
         // One unit per pixel, like Skia's raster surfaces.
         dpiX: 96.0,
@@ -108,11 +136,11 @@ fn raster_canvas(bitmap: &IWICBitmap) -> Result<Canvas> {
             .CreateWicBitmapRenderTarget(bitmap, &properties)?
     };
     let context: ID2D1DeviceContext = target.cast()?;
-    // Premultiplied targets cannot use ClearType, and Skia's text here is
-    // grayscale antialiased too.
-    // SAFETY: The context is live; this only sets drawing state.
-    unsafe { context.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE) };
-    Ok(Canvas::new(context, Some(bitmap.clone())))
+    Ok(Canvas::new(
+        context,
+        Some(bitmap.clone()),
+        format.alpha == D2D1_ALPHA_MODE_IGNORE,
+    ))
 }
 
 impl Surface {
@@ -410,18 +438,32 @@ impl Pixmap<'_> {
     }
 }
 
-/// Draw straight into a presenter's borrowed BGRA, premultiplied pixel buffer.
-///
-/// The presenter owns memory and presentation; this helper only borrows pixels.
-/// Callers supply validated dimensions and exclusively borrow enough storage for
-/// the complete surface, keeping it mapped until the drawing callback returns.
-///
-/// WIC cannot render into memory it does not own, so the pixels are copied
-/// into a bitmap before drawing and back afterwards: two copies of the frame,
-/// which only the GDI software fallback pays.
+/// Render a frame with grayscale text into a presenter's premultiplied BGRA pixels.
 pub(crate) fn draw_pixels<T>(
     pixels: &mut [u32],
     size: (u32, u32),
+    draw: impl FnOnce(&Canvas) -> GuiResult<T>,
+) -> GuiResult<T> {
+    draw_raster_pixels(pixels, size, RasterFormat::PREMULTIPLIED, draw)
+}
+
+/// Draw with system-tuned ClearType into an opaque GDI buffer. Callers
+/// present the BGR channels only; the fourth byte has no alpha meaning.
+pub(crate) fn draw_opaque_pixels<T>(
+    pixels: &mut [u32],
+    size: (u32, u32),
+    draw: impl FnOnce(&Canvas) -> GuiResult<T>,
+) -> GuiResult<T> {
+    draw_raster_pixels(pixels, size, RasterFormat::OPAQUE, draw)
+}
+
+/// WIC cannot render into memory it does not own, so the pixels are copied
+/// into a bitmap before drawing and back afterwards: two copies of the frame,
+/// which only the GDI software fallback pays.
+fn draw_raster_pixels<T>(
+    pixels: &mut [u32],
+    size: (u32, u32),
+    format: RasterFormat,
     draw: impl FnOnce(&Canvas) -> GuiResult<T>,
 ) -> GuiResult<T> {
     let stride = size.0 * BYTES_PER_PIXEL as u32;
@@ -431,14 +473,14 @@ pub(crate) fn draw_pixels<T>(
         factories().wic.CreateBitmapFromMemory(
             size.0,
             size.1,
-            &WIC_FORMAT,
+            &format.wic,
             stride,
             &bytes[..(stride * size.1) as usize],
         )?
     };
 
     let result = {
-        let canvas = raster_canvas(&bitmap)?;
+        let canvas = raster_canvas(&bitmap, format)?;
         let result = draw(&canvas)?;
         canvas.end_draw()?;
         result
@@ -451,7 +493,24 @@ pub(crate) fn draw_pixels<T>(
 
 #[cfg(test)]
 mod tests {
-    use crate::graphics::{Color, draw_pixels};
+    use crate::graphics::{
+        AlphaType, Color, ColorType, ImageInfo, draw_opaque_pixels, draw_pixels,
+    };
+
+    #[test]
+    fn opaque_raster_readback_ignores_the_unused_dib_byte() {
+        let mut pixels = [u32::from_ne_bytes([51, 34, 17, 0])];
+        draw_opaque_pixels(&mut pixels, (1, 1), |canvas| {
+            for alpha in [AlphaType::Premul, AlphaType::Unpremul, AlphaType::Opaque] {
+                let info = ImageInfo::new((1, 1), ColorType::RGBA8888, alpha);
+                let mut rgba = [0; 4];
+                assert!(canvas.read_pixels(&info, &mut rgba, info.min_row_bytes(), (0, 0)));
+                assert_eq!(rgba, [17, 34, 51, 255]);
+            }
+            Ok(())
+        })
+        .unwrap();
+    }
 
     #[test]
     fn raster_writes_bgra_directly_and_retains_premultiplied_alpha() {

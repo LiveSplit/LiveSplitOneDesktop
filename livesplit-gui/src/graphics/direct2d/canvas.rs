@@ -29,8 +29,8 @@
 use crate::{
     diagnostics,
     graphics::{
-        BlendMode, Color4f, Image, ImageInfo, LinearGradient, Matrix, Paint, PaintStyle, Path,
-        Point, RRect, Rect, Sampling, Shader,
+        AlphaType, BlendMode, Color4f, Image, ImageInfo, LinearGradient, Matrix, Paint, PaintStyle,
+        Path, Point, RRect, Rect, Sampling, Shader,
         direct2d::{self, factories},
     },
 };
@@ -39,7 +39,10 @@ use windows::{
     Win32::Graphics::{
         Direct2D::{
             CLSID_D2D1Flood,
-            Common::{D2D_RECT_F, D2D1_COMPOSITE_MODE_SOURCE_ATOP, D2D1_GRADIENT_STOP},
+            Common::{
+                D2D_RECT_F, D2D1_ALPHA_MODE_IGNORE, D2D1_COMPOSITE_MODE_SOURCE_ATOP,
+                D2D1_GRADIENT_STOP,
+            },
             D2D1_ANTIALIAS_MODE, D2D1_ANTIALIAS_MODE_ALIASED, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
             D2D1_BUFFER_PRECISION_8BPC_UNORM, D2D1_COLOR_INTERPOLATION_MODE_STRAIGHT,
             D2D1_COLOR_SPACE_SRGB, D2D1_ELLIPSE, D2D1_EXTEND_MODE_CLAMP, D2D1_FLOOD_PROP_COLOR,
@@ -142,17 +145,42 @@ impl Brush {
     }
 }
 
+/// Select the native glyph coverage and DirectWrite tuning together when
+/// creating a canvas or retargeting the shared GPU canvas to another window.
+fn configure_text_antialiasing(context: &ID2D1DeviceContext, subpixel: bool) {
+    let fonts = factories();
+    let (params, mode) = if subpixel {
+        (
+            &fonts.cleartype_rendering,
+            D2D1_TEXT_ANTIALIAS_MODE_CLEARTYPE,
+        )
+    } else {
+        (&fonts.text_rendering, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE)
+    };
+    // SAFETY: The context is live; this only sets drawing state.
+    unsafe {
+        context.SetTextRenderingParams(params);
+        context.SetTextAntialiasMode(mode);
+    }
+}
+
 impl Canvas {
     /// A canvas over a device context; `raster` is the WIC bitmap behind a
     /// raster target, which makes the canvas readable. The context's units
-    /// must be device pixels (96 DPI).
-    pub(crate) fn new(context: ID2D1DeviceContext, raster: Option<IWICBitmap>) -> Self {
-        // SAFETY: The context is live; this only sets drawing state.
-        unsafe { context.SetTextRenderingParams(&factories().text_rendering) };
+    /// must be device pixels (96 DPI). Subpixel text requires an opaque target.
+    pub(crate) fn new(
+        context: ID2D1DeviceContext,
+        raster: Option<IWICBitmap>,
+        subpixel_text: bool,
+    ) -> Self {
+        configure_text_antialiasing(&context, subpixel_text);
         Self {
             context,
             raster,
-            state: RefCell::default(),
+            state: RefCell::new(State {
+                subpixel_text,
+                ..State::default()
+            }),
         }
     }
 
@@ -162,7 +190,7 @@ impl Canvas {
 
     /// Antialias text with ClearType or grayscale. ClearType needs an opaque
     /// target whose alpha Direct2D may ignore; only presenters of opaque
-    /// windows enable it. Raster canvases always draw grayscale.
+    /// windows enable it. Standalone premultiplied surfaces use grayscale.
     pub(crate) fn set_subpixel_text(&self, subpixel: bool) {
         let mut state = self.state.borrow_mut();
         if state.subpixel_text == subpixel {
@@ -170,20 +198,7 @@ impl Canvas {
         }
 
         state.subpixel_text = subpixel;
-        let fonts = factories();
-        let (params, mode) = if subpixel {
-            (
-                &fonts.cleartype_rendering,
-                D2D1_TEXT_ANTIALIAS_MODE_CLEARTYPE,
-            )
-        } else {
-            (&fonts.text_rendering, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE)
-        };
-        // SAFETY: The context is live; this only sets drawing state.
-        unsafe {
-            self.context.SetTextRenderingParams(params);
-            self.context.SetTextAntialiasMode(mode);
-        }
+        configure_text_antialiasing(&self.context, subpixel);
     }
 
     /// The local point whose device position is `point`'s, rounded to whole
@@ -889,6 +904,15 @@ impl Canvas {
         if direct2d::reported(self.end_draw(), "finish drawing before a readback").is_none() {
             return false;
         }
+
+        // The fourth byte in a BGRX target is padding. For any requested
+        // representation the RGB values are already straight and alpha is 255.
+        // SAFETY: The live context reports the format of its current target.
+        let info = if unsafe { self.context.GetPixelFormat() }.alphaMode == D2D1_ALPHA_MODE_IGNORE {
+            &ImageInfo::new(info.dimensions(), info.color_type(), AlphaType::Opaque)
+        } else {
+            info
+        };
 
         match &self.raster {
             Some(raster) => {

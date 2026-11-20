@@ -206,7 +206,7 @@ fn windows_presentation_lifecycle() {
                 // again: a next-frame repair would pass a render-only test
                 // while still flashing/losing the DIB.
                 presenter.window.set_window_level(WindowLevel::AlwaysOnTop);
-                assert_software_styles(&presenter.window, presenter.transparent, true);
+                assert_software_styles(&presenter.window, presenter.options.transparent, true);
                 presenter.render_ready(draw_and_verify).unwrap();
                 presenter.resize(80, 52).unwrap();
                 presenter.render_ready(draw_and_verify).unwrap();

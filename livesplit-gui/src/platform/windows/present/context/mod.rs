@@ -94,7 +94,7 @@ impl ContextBackend for RenderContext {
             window,
             compositor_clock: self.compositor_clock.clone(),
             gpu_tick: None,
-            transparent,
+            options,
             size: (0, 0),
             wake: self.wake.clone(),
         };
@@ -162,7 +162,7 @@ pub(crate) struct Presenter {
     /// The compositor tick the next GPU frame waits for, once one was asked
     /// for; cleared when that frame renders.
     gpu_tick: Option<u64>,
-    transparent: bool,
+    options: SurfaceOptions,
     size: (u32, u32),
     // New fallback workers must retain this target even after the context drops.
     wake: WakeHandle,
@@ -209,7 +209,7 @@ impl Presenter {
         let clock = self.compositor_clock();
         backend_replacement::replace(
             &mut self.backend,
-            || software::Presenter::new(self.window.clone(), self.transparent, clock),
+            || software::Presenter::new(self.window.clone(), self.options, clock),
             |software| software.resize(self.size.0, self.size.1),
             Backend::Software,
         )?;
@@ -218,7 +218,7 @@ impl Presenter {
         diagnostics::report(format_args!(
             "[rendering] {:?}: native Windows software rendering (alpha={})",
             self.window.id(),
-            self.transparent
+            self.options.transparent
         ));
         Ok(())
     }
@@ -229,7 +229,7 @@ impl PresenterBackend for Presenter {
     /// presenter's premultiplied layered bitmap over the HWND's acrylic.
     /// Reporting an opaque surface here makes the popup paint over the accent.
     fn reveals_material(&self) -> bool {
-        self.transparent
+        self.options.transparent
     }
 
     /// Native clocks may pace either rendering backend. A temporary software

@@ -21,6 +21,7 @@ mod styles;
 mod worker_tests;
 
 pub(crate) use crate::platform::windows::handle::window_hwnd;
+use crate::{graphics::text::TextAntialiasing, presentation::SurfaceOptions};
 #[cfg(test)]
 pub(crate) use bitmap::WindowBitmap;
 pub(crate) use context::{Presenter as WindowPresenter, RenderContext};
@@ -28,3 +29,9 @@ pub(crate) use context::{Presenter as WindowPresenter, RenderContext};
 pub(crate) use d2d as gpu;
 #[cfg(skia_backend)]
 pub(crate) use d3d as gpu;
+
+/// ClearType needs the final background behind each glyph. The window owns
+/// this choice so switching between GPU and software preserves its text.
+fn uses_subpixel_text(options: SurfaceOptions) -> bool {
+    !options.transparent && options.text_antialiasing == TextAntialiasing::Subpixel
+}
