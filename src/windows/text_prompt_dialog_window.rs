@@ -19,7 +19,7 @@ use crate::{
 use livesplit_gui::{
     WindowKey,
     dpi::LogicalSize,
-    text_input::{TextInput as TextInputModel, TextInputContent, TextInputStyle},
+    text_input::{TextInput as TextInputModel, TextInputCaption, TextInputContent, TextInputStyle},
     theme::{Appearance, AppearanceHandle, FONT_SIZE_TEXT_BOX},
     widgets::{
         Align, Button, ButtonData, Column, DialogScaffold, Flexible, HorizontalAlign, Spacer,
@@ -58,7 +58,6 @@ impl TextPromptDialogWindow {
         let input = TextInputHandle::new(
             TextPromptFieldChrome {
                 label: config.label,
-                placeholder: config.placeholder,
                 content: content(&config.submit),
                 appearance: appearance.clone(),
             },
@@ -155,7 +154,6 @@ fn content(submit: &TextPromptSubmit) -> TextInputContent {
 #[derive(Clone)]
 struct TextPromptFieldChrome {
     label: String,
-    placeholder: String,
     content: TextInputContent,
     // The model retains the kind of input while its colors and system caret
     // width follow the owning dialog on each style query.
@@ -163,12 +161,8 @@ struct TextPromptFieldChrome {
 }
 
 impl TextInputChrome for TextPromptFieldChrome {
-    fn label(&self) -> &str {
-        &self.label
-    }
-
-    fn placeholder(&self) -> &str {
-        &self.placeholder
+    fn caption(&self) -> TextInputCaption<'_> {
+        TextInputCaption::Label(&self.label)
     }
 
     fn style(&self, _input: &TextInputModel) -> TextInputStyle {
@@ -260,7 +254,6 @@ mod tests {
                     title: String::new(),
                     description: String::new(),
                     label: String::new(),
-                    placeholder: String::new(),
                     default_value: "1:23:45.67".into(),
                     confirm_label: "fixture.confirm".into(),
                     submit,
@@ -288,7 +281,6 @@ mod tests {
                 title: String::new(),
                 description: String::new(),
                 label: String::new(),
-                placeholder: String::new(),
                 default_value: "original".into(),
                 confirm_label: "fixture.confirm".into(),
                 submit: TextPromptSubmit::AddVariable,

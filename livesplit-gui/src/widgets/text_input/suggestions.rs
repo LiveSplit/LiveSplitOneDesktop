@@ -351,7 +351,7 @@ mod tests {
         graphics::{Rect, text::FontMgr},
         platform::words::POLICY,
         text_input::{
-            KillBuffer, SuggestionOrder, TextInput as Model, TextInputStyle,
+            KillBuffer, SuggestionOrder, TextInput as Model, TextInputCaption, TextInputStyle,
             controller_without_clipboard, test_layout,
         },
         theme::{Appearance, FONT_SIZE_TEXT_BOX},
@@ -364,16 +364,12 @@ mod tests {
     }
 
     impl TextInputChrome for Chrome {
+        fn caption(&self) -> TextInputCaption<'_> {
+            TextInputCaption::Label("fixture.suggestion")
+        }
+
         fn suggestion_order(&self) -> SuggestionOrder {
             self.order
-        }
-
-        fn label(&self) -> &str {
-            "fixture.suggestion"
-        }
-
-        fn placeholder(&self) -> &str {
-            ""
         }
 
         fn style(&self, _: &Model) -> TextInputStyle {

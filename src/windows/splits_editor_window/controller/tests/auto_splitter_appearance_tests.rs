@@ -31,6 +31,7 @@ use livesplit_gui::{
     FontContext, PopupCommandQueue, WindowPresentation,
     accesskit::{Action, ActionRequest, Role, TreeId},
     graphics::{Rect, text::FontMgr},
+    text_input::TextInputCaption,
     theme::{Appearance, LiveAppearance},
     widgets::{
         Button, ButtonData, Card, CollapsibleHandle, DropdownHandle, Row, Slot, TextInput,
@@ -444,8 +445,10 @@ fn auto_splitter_text_models_capture_owner_styles_with_original_compact_paint() 
         for (model, placeholder, original) in &models {
             assert_compact_style(model, captured);
             model.with_field_mut(|field| {
-                assert_eq!(field.data.label(), "");
-                assert_eq!(field.data.placeholder(), *placeholder);
+                assert_eq!(
+                    field.data.caption(),
+                    TextInputCaption::Placeholder(placeholder)
+                );
                 assert_eq!(field.input.text(), *original);
             });
 

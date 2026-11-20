@@ -7,8 +7,8 @@
 use crate::{
     graphics::{surfaces, text::FontMgr},
     text_input::{
-        SelectionAppearance, TextInputContent, TextInputSpinButtons, TextInputSpinDirection,
-        TextInputStatusMark, render::*,
+        SelectionAppearance, TextInputCaption, TextInputContent, TextInputSpinButtons,
+        TextInputSpinDirection, TextInputStatusMark, render::*,
     },
     theme::Appearance,
 };
@@ -28,8 +28,7 @@ fn style() -> TextInputStyle {
 
 fn props() -> TextInputProps<'static> {
     TextInputProps {
-        label: "",
-        placeholder: "",
+        caption: TextInputCaption::None,
         inline_preview: None,
         trailing_text: "",
         spin_buttons: None,
@@ -273,7 +272,7 @@ fn the_pointer_area_is_the_field_without_its_controls() {
         ),
         (
             TextInputProps {
-                label: "fixture.label",
+                caption: TextInputCaption::Label("fixture.label"),
                 trailing_text: "fixture.unit",
                 ..props()
             },
@@ -310,6 +309,30 @@ fn reserved_and_overlay_units_keep_the_same_end_aligned_caret_clearance() {
     assert_eq!(reserved_caret.position, overlay_caret.position);
     assert_eq!(reserved_caret.size, overlay_caret.size);
     assert!(overlay_caret.position.x + overlay_caret.size.0 <= reserved.text_bounds().right + 1.0);
+}
+
+#[test]
+fn labels_stay_visible_and_only_placeholder_fields_paint_a_hint_when_empty() {
+    use TextInputCaption::{Label, None, Placeholder};
+
+    let fonts = FontContext::new(FontMgr::new());
+    let style = style();
+    for caption in [None, Label("field"), Placeholder("hint")] {
+        let props = TextInputProps { caption, ..props() };
+        for value in ["", "edited"] {
+            let mut input = TextInput::new(value.into(), false);
+            let frame = prepare::prepare(&fonts, &mut input, &style, props);
+            assert_eq!(
+                frame.adornments.label.is_some(),
+                matches!(caption, Label(_))
+            );
+            assert!(match (value, caption) {
+                ("", Placeholder(_)) => matches!(frame.paint, TextPaint::Placeholder(_)),
+                ("", _) => matches!(frame.paint, TextPaint::Empty),
+                _ => matches!(frame.paint, TextPaint::Text { .. }),
+            });
+        }
+    }
 }
 
 // Hit mapping belongs to the portable editing engine.
@@ -409,13 +432,16 @@ fn labels_place_the_text_row_while_placeholder_and_preview_leave_hit_geometry_un
     let style = style();
 
     for width in [40.0, 200.0] {
-        for label in ["", "fixture.項目"] {
+        for caption in [
+            TextInputCaption::None,
+            TextInputCaption::Label("fixture.項目"),
+            TextInputCaption::Placeholder("fixture.β"),
+        ] {
             for text in ["", "value"] {
                 let mut input = TextInput::new(text.to_owned(), false);
 
                 let props = TextInputProps {
-                    label,
-                    placeholder: "fixture.β",
+                    caption,
                     selection: SelectionAppearance::new(true, true),
                     focused: true,
                     suggestion_button: true,
@@ -443,17 +469,17 @@ fn labels_place_the_text_row_while_placeholder_and_preview_leave_hit_geometry_un
                 assert_eq!(before.size, after.size);
                 assert_eq!(input.text(), text);
 
-                if label.is_empty() {
+                if matches!(caption, TextInputCaption::Label(_)) {
+                    assert!(without.text_bounds().top > props.outer_rect.top + style.padding_y);
+                } else {
                     assert_eq!(
                         without.text_bounds().top,
                         props.outer_rect.top + style.padding_y
                     );
-                } else {
-                    assert!(without.text_bounds().top > props.outer_rect.top + style.padding_y);
                 }
 
                 if text.is_empty() {
-                    // An empty value paints its placeholder rather than a completion.
+                    // Completions require an entered prefix.
                     assert_eq!(preview_pixels, without_pixels);
                 } else if width == 200.0 {
                     assert_ne!(preview_pixels, without_pixels);

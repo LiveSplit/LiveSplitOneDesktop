@@ -486,8 +486,8 @@ mod tests {
         FontContext,
         graphics::{Rect, surfaces, text::FontMgr},
         text_input::{
-            EditCommand, Movement, SelectionAppearance, TextInputField, TextInputLayout,
-            TextInputProps, controller_without_clipboard, draw_text_input,
+            EditCommand, Movement, SelectionAppearance, TextInputCaption, TextInputField,
+            TextInputLayout, TextInputProps, controller_without_clipboard, draw_text_input,
         },
         theme::{Appearance, FONT_SIZE_TEXT_BOX},
     };
@@ -513,8 +513,7 @@ mod tests {
             &mut field.input,
             &Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX),
             TextInputProps {
-                label: "",
-                placeholder: "",
+                caption: TextInputCaption::None,
                 inline_preview: None,
                 trailing_text: "",
                 spin_buttons: None,

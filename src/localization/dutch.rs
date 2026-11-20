@@ -316,9 +316,7 @@ pub const fn resolve(label: Label) -> &'static str {
             "De naam van de vergelijking is ongeldig of bestaat al."
         }
         Label::Game => "Spel",
-        Label::GameName => "Spelnaam",
         Label::Category => "Categorie",
-        Label::CategoryName => "Categorienaam",
         Label::StartTimerAt => "Timer starten op",
         Label::Attempts => "Pogingen",
         Label::NewName => "Nieuwe naam",

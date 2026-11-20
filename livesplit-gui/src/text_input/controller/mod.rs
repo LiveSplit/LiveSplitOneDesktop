@@ -319,7 +319,7 @@ pub(crate) mod fixtures {
         FontContext,
         graphics::{Rect, text::FontMgr},
         text_input::{
-            SelectionAppearance, TextInput, TextInputLayout, TextInputProps,
+            SelectionAppearance, TextInput, TextInputCaption, TextInputLayout, TextInputProps,
             controller::{Engine, TextInputController},
             render::prepare,
         },
@@ -336,8 +336,7 @@ pub(crate) mod fixtures {
     pub(crate) fn layout(input: &mut TextInput) -> TextInputLayout {
         let style = Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX);
         let props = TextInputProps {
-            label: "",
-            placeholder: "",
+            caption: TextInputCaption::None,
             inline_preview: None,
             trailing_text: "",
             spin_buttons: None,

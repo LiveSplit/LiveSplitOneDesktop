@@ -18,8 +18,8 @@ use crate::{
         input_model::{ColorInputFields, ColorPickerMode},
     },
     text_input::{
-        SelectionAppearance, TextInputColors, TextInputContent, TextInputController,
-        TextInputLayout, TextInputProps, TextInputStyle,
+        SelectionAppearance, TextInputCaption, TextInputColors, TextInputContent,
+        TextInputController, TextInputLayout, TextInputProps, TextInputStyle,
         body::{self, NativeBody},
         native::{Edit as NativeTextEdit, Frame as NativeTextFrame, Keys},
     },
@@ -258,8 +258,7 @@ impl ColorPickerInputs {
                 &mut field.input,
                 &style,
                 TextInputProps {
-                    label: "",
-                    placeholder: "",
+                    caption: TextInputCaption::None,
                     inline_preview: None,
                     trailing_text: field.data.unit(),
                     spin_buttons: None,

@@ -14,8 +14,8 @@ use crate::{
     input::CursorIcon,
     platform::text_editor,
     text_input::{
-        SelectionAppearance, TextInputField, TextInputProps, TextInputStatus, TextInputStatusMark,
-        draw_text_input, measure_text_input_height,
+        SelectionAppearance, TextInputCaption, TextInputField, TextInputProps, TextInputStatus,
+        TextInputStatusMark, draw_text_input, measure_text_input_height,
     },
     widgets::{
         Event, Measure, Update, Widget,
@@ -84,8 +84,8 @@ where
             node.set_label(field.data.accessibility_label());
         }
 
-        if !field.data.placeholder().is_empty() {
-            node.set_placeholder(field.data.placeholder());
+        if let Some(hint) = field.data.caption().placeholder() {
+            node.set_placeholder(hint);
         }
 
         // Hidden passwords are also masked for assistive technology. Revealing
@@ -332,8 +332,7 @@ where
                 fonts,
                 &field.input,
                 &style,
-                field.data.label(),
-                field.data.placeholder(),
+                field.data.caption(),
                 available_width,
             ),
         })
@@ -472,11 +471,9 @@ where
                 }
             };
             let props = TextInputProps {
-                label: field.data.label(),
-                placeholder: if composing {
-                    ""
-                } else {
-                    field.data.placeholder()
+                caption: match field.data.caption() {
+                    TextInputCaption::Placeholder(_) if composing => TextInputCaption::None,
+                    caption => caption,
                 },
                 inline_preview: inline_preview.as_deref(),
                 trailing_text: "",

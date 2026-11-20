@@ -61,7 +61,6 @@ fn open(app: &mut LiveSplitOne, dialog: Dialog) -> WindowKey {
                 title: String::new(),
                 description: "fixture.prompt".into(),
                 label: "fixture.input".into(),
-                placeholder: String::new(),
                 default_value: "fixture.value".into(),
                 confirm_label: "fixture.confirm".into(),
                 submit: TextPromptSubmit::AddVariable,

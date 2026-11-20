@@ -6,7 +6,7 @@
 
 use crate::{
     graphics::{surfaces, text::FontMgr},
-    text_input::{SelectionAppearance, render::*},
+    text_input::{SelectionAppearance, TextInputCaption, render::*},
     theme::{Appearance, FONT_SIZE_CONTROL, FONT_SIZE_TEXT_BOX},
 };
 
@@ -35,8 +35,7 @@ fn assert_selection_stays_in_the_field(text: &str, selection: std::ops::Range<us
     let mut style = Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX);
     style.colors.selection = Color::from_rgb(255, 0, 0);
     let props = TextInputProps {
-        label: "",
-        placeholder: "",
+        caption: TextInputCaption::None,
         inline_preview: None,
         trailing_text: "",
         spin_buttons: None,
@@ -110,8 +109,7 @@ fn selection_distinguishes_owned_menus_inactive_windows_and_logical_blur() {
         style.colors.selected_text = Some(Color::WHITE);
 
         let props = TextInputProps {
-            label: "",
-            placeholder: "",
+            caption: TextInputCaption::None,
             inline_preview: None,
             trailing_text: "",
             spin_buttons: None,
@@ -199,8 +197,7 @@ fn selected_glyphs_use_the_matching_foreground_in_plain_and_secret_fields() {
             style.colors.selection = Color::WHITE;
 
             let props = TextInputProps {
-                label: "",
-                placeholder: "",
+                caption: TextInputCaption::None,
                 inline_preview: None,
                 trailing_text: "",
                 spin_buttons: None,
@@ -279,8 +276,7 @@ fn secret_selection_and_caret_are_centered_like_the_circles() {
             &mut input,
             &style,
             TextInputProps {
-                label: "",
-                placeholder: "",
+                caption: TextInputCaption::None,
                 inline_preview: None,
                 trailing_text: "",
                 spin_buttons: None,
@@ -350,8 +346,7 @@ fn secret_circles_are_vertically_centered_in_the_textbox() {
             &mut input,
             &style,
             TextInputProps {
-                label: "",
-                placeholder: "",
+                caption: TextInputCaption::None,
                 inline_preview: None,
                 trailing_text: "",
                 spin_buttons: None,
@@ -403,8 +398,7 @@ fn secret_inputs_render_identically_without_breaking_unicode_hit_testing_or_undo
             &mut input,
             &Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX),
             TextInputProps {
-                label: "",
-                placeholder: "",
+                caption: TextInputCaption::None,
                 inline_preview: Some("must stay hidden"),
                 trailing_text: "",
                 spin_buttons: None,
@@ -471,8 +465,7 @@ fn every_run_of_a_masked_value_keeps_the_mask_locale() {
     // High contrast draws the selection as a run of its own.
     style.colors.selected_text = Some(Color::WHITE);
     let props = TextInputProps {
-        label: "",
-        placeholder: "",
+        caption: TextInputCaption::None,
         inline_preview: None,
         trailing_text: "",
         spin_buttons: None,
@@ -536,8 +529,7 @@ fn a_masked_multiline_value_wraps_into_lines_in_the_field() {
     // out over several lines at the field's width, a single-line one on one.
     let style = Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX);
     let props = TextInputProps {
-        label: "",
-        placeholder: "",
+        caption: TextInputCaption::None,
         inline_preview: None,
         trailing_text: "",
         spin_buttons: None,

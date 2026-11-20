@@ -183,7 +183,6 @@ pub struct TextPromptDialogConfig {
     pub title: String,
     pub description: String,
     pub label: String,
-    pub placeholder: String,
     pub default_value: String,
     pub confirm_label: String,
     pub submit: TextPromptSubmit,

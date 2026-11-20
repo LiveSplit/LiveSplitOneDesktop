@@ -69,6 +69,7 @@ fn draw_body_content(
     glyphs::draw_text(canvas, input, style, prepared, props.selection);
 
     match &prepared.paint {
+        TextPaint::Empty => {}
         TextPaint::Text { inline_preview } => {
             if let Some(preview) = inline_preview {
                 preview.paragraph.paint(canvas, preview.origin);

@@ -175,7 +175,6 @@ pub fn comparison_name_prompt_config(
         title: resolve(title, lang).to_owned(),
         description: resolve(description, lang).to_owned(),
         label: resolve(Label::ComparisonName, lang).to_owned(),
-        placeholder: resolve(Label::ComparisonName, lang).to_owned(),
         default_value,
         confirm_label: resolve(confirm_label, lang).to_owned(),
         submit,

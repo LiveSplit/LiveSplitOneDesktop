@@ -69,6 +69,7 @@ pub(crate) struct Adornments {
 }
 
 pub(crate) enum TextPaint {
+    Empty,
     Text {
         inline_preview: Option<PositionedParagraph>,
     },
@@ -176,17 +177,15 @@ fn prepare_adornments(
     style: &TextInputStyle,
     props: TextInputProps<'_>,
 ) -> AdornmentLayout {
-    let has_label = !props.label.trim().is_empty();
-
     let label_origin = Point::new(
         props.outer_rect.left + style.padding_x,
         props.outer_rect.top + style.padding_y,
     );
 
-    let label = has_label.then(|| PositionedParagraph {
+    let label = props.caption.label().map(|label| PositionedParagraph {
         paragraph: build_paragraph(
             fonts,
-            props.label,
+            label,
             style.label_font_size,
             style.colors.label,
             props.outer_rect.width() - style.padding_x * 2.0,
@@ -195,8 +194,10 @@ fn prepare_adornments(
         ),
         origin: label_origin,
     });
-    let label_height = label.as_ref().map_or(0.0, |label| label.paragraph.height());
-    let text_top = label_origin.y + label_height + if has_label { LABEL_TO_TEXT_GAP } else { 0.0 };
+    let text_top = label_origin.y
+        + label
+            .as_ref()
+            .map_or(0.0, |label| label.paragraph.height() + LABEL_TO_TEXT_GAP);
     let trailing_paragraph = (!props.trailing_text.trim().is_empty()).then(|| {
         build_paragraph(
             fonts,
@@ -547,9 +548,14 @@ fn prepare_text_paint(
     inline_preview: Option<Paragraph>,
 ) -> TextPaint {
     if text.display_text.is_empty() {
+        // The shaped body still provides caret and hit-test geometry. A blank
+        // field needs no additional paragraph to paint.
+        let Some(hint) = props.caption.placeholder() else {
+            return TextPaint::Empty;
+        };
         let placeholder = build_paragraph(
             fonts,
-            props.placeholder,
+            hint,
             style.text_font_size,
             style.colors.placeholder,
             if input.is_multiline() {

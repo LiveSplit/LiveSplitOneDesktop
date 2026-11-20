@@ -24,6 +24,7 @@ use livesplit_gui::{
     AccessibilityBuilder, FontContext,
     accesskit::{Action, Role},
     graphics::{Rect, text::FontMgr},
+    text_input::TextInputCaption,
     theme::Appearance,
     widgets::{CollapsibleHandle, DropdownHandle, TextInputChrome, ToggleHandle, Widget},
 };
@@ -127,8 +128,8 @@ fn file_input_construction_preserves_text_and_uses_the_supplied_placeholder_lang
 
         input.with_field_mut(|field| {
             assert_eq!(
-                field.data.placeholder(),
-                resolve(Label::AutoSplitterDefaultPlaceholder, lang)
+                field.data.caption(),
+                TextInputCaption::Placeholder(resolve(Label::AutoSplitterDefaultPlaceholder, lang))
             );
 
             assert_eq!(field.input.text(), "  fixture.dat  ");

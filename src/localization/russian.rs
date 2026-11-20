@@ -304,9 +304,7 @@ pub const fn resolve(label: Label) -> &'static str {
             "Название сравнения недопустимо или уже существует."
         }
         Label::Game => "Игра",
-        Label::GameName => "Название игры",
         Label::Category => "Категория",
-        Label::CategoryName => "Название категории",
         Label::StartTimerAt => "Старт таймера с",
         Label::Attempts => "Попытки",
         Label::NewName => "Новое имя",

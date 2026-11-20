@@ -168,6 +168,24 @@ fn live_editor_language_preserves_footer_focus_commands_and_instance_independenc
         assert_eq!(tree.focus, cancel);
         assert_eq!(paths[&cancel], initial.1[&cancel]);
 
+        // Metadata fields identify themselves even when their value is empty.
+        // A language change must refresh the label without adding a second hint.
+        for label in [
+            Label::Game,
+            Label::Category,
+            Label::StartTimerAt,
+            Label::Attempts,
+        ] {
+            let (_, input) = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.role() == Role::TextInput && node.label() == Some(resolve(label, lang))
+                })
+                .expect("each metadata field exposes its visible label");
+            assert_eq!(input.placeholder(), None);
+        }
+
         assert_eq!(
             tree.nodes
                 .iter()

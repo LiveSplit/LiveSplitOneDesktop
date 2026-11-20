@@ -30,8 +30,8 @@ use livesplit_gui::{
     graphics::{Canvas, Image as RasterImage, Point, Rect},
     input::CursorIcon,
     text_input::{
-        TextInput as TextInputModel, TextInputContent, TextInputStatus, TextInputStyle,
-        TextInputSuggestion,
+        TextInput as TextInputModel, TextInputCaption, TextInputContent, TextInputStatus,
+        TextInputStyle, TextInputSuggestion,
     },
     theme::Appearance,
     widgets::{
@@ -45,7 +45,6 @@ use std::{cell::RefCell, mem, rc::Rc};
 #[derive(Clone)]
 pub struct MetadataFieldChrome {
     pub label: &'static str,
-    pub placeholder: &'static str,
     pub style: TextInputStyle,
     pub invalid: bool,
     pub stored_value: Rc<RefCell<String>>,
@@ -67,16 +66,12 @@ pub enum MetadataFieldStatus {
 }
 
 impl TextInputChrome for MetadataFieldChrome {
+    fn caption(&self) -> TextInputCaption<'_> {
+        TextInputCaption::Label(self.label)
+    }
+
     fn suggestion_order(&self) -> SuggestionOrder {
         self.suggestion_order
-    }
-
-    fn label(&self) -> &str {
-        self.label
-    }
-
-    fn placeholder(&self) -> &str {
-        self.placeholder
     }
 
     fn style(&self, _input: &TextInputModel) -> TextInputStyle {
@@ -411,30 +406,14 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
 
 pub fn metadata_text_input_handle(
     label: &'static str,
-    placeholder: &'static str,
     text: String,
     content: TextInputContent,
     appearance: Appearance,
 ) -> TextInputHandle<MetadataFieldChrome> {
-    metadata_text_input_handle_with_style(
-        label,
-        placeholder,
-        text,
-        metadata_text_input_style(content, appearance),
-    )
-}
-
-pub fn metadata_text_input_handle_with_style(
-    label: &'static str,
-    placeholder: &'static str,
-    text: String,
-    style: TextInputStyle,
-) -> TextInputHandle<MetadataFieldChrome> {
     TextInputHandle::new(
         MetadataFieldChrome {
             label,
-            placeholder,
-            style,
+            style: metadata_text_input_style(content, appearance),
             invalid: false,
             stored_value: Rc::new(RefCell::new(text.clone())),
             suggestions: Rc::new(RefCell::new(Vec::new())),

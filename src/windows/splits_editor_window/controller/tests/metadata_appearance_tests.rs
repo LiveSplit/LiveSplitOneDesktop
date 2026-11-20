@@ -38,13 +38,7 @@ use livesplit_gui::{
 
 fn inputs() -> MetadataInputHandles {
     let field = |label, content| {
-        metadata_text_input_handle(
-            label,
-            "fixture.placeholder",
-            "fixture.value".into(),
-            content,
-            Appearance::Dark,
-        )
+        metadata_text_input_handle(label, "fixture.value".into(), content, Appearance::Dark)
     };
 
     MetadataInputHandles {

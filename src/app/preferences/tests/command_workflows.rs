@@ -222,7 +222,6 @@ fn prompt_validation_retains_its_owner_and_success_commits_the_edited_value() {
                 title: "fixture.prompt".into(),
                 description: "fixture.description".into(),
                 label: "fixture.input".into(),
-                placeholder: String::new(),
                 default_value: existing,
                 confirm_label: localization::resolve(Label::Add, app.ui_state.effective_language())
                     .into(),

@@ -182,7 +182,6 @@ impl SplitsEditorWindow {
 
         let game_name = metadata_text_input_handle(
             resolve(Label::Game, language.get()),
-            resolve(Label::GameName, language.get()),
             initial_state.game.clone(),
             TextInputContent::Text,
             appearance.get(),
@@ -190,7 +189,6 @@ impl SplitsEditorWindow {
 
         let category_name = metadata_text_input_handle(
             resolve(Label::Category, language.get()),
-            resolve(Label::CategoryName, language.get()),
             initial_state.category.clone(),
             TextInputContent::Text,
             appearance.get(),
@@ -205,7 +203,6 @@ impl SplitsEditorWindow {
 
         let offset = metadata_text_input_handle(
             resolve(Label::StartTimerAt, language.get()),
-            "0:00",
             initial_state.offset.clone(),
             TextInputContent::Number,
             appearance.get(),
@@ -213,7 +210,6 @@ impl SplitsEditorWindow {
 
         let attempts = metadata_text_input_handle(
             resolve(Label::Attempts, language.get()),
-            "0",
             initial_state.attempts.to_string(),
             TextInputContent::Number,
             appearance.get(),

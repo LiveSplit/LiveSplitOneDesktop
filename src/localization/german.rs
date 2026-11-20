@@ -389,9 +389,7 @@ pub fn resolve(label: Label) -> &'static str {
             "Der Vergleichsname ist ungültig oder existiert bereits."
         }
         Label::Game => "Spiel",
-        Label::GameName => "Spielname",
         Label::Category => "Kategorie",
-        Label::CategoryName => "Kategoriename",
         Label::StartTimerAt => "Timer starten bei",
         Label::Attempts => "Versuche",
         Label::NewName => "Neuer Name",

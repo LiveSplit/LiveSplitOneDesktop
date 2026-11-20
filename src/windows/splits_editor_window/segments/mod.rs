@@ -23,7 +23,7 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     PopupSourceId, PopupValue,
-    text_input::{TextInput, TextInputCaret, TextInputContent, TextInputStyle},
+    text_input::{TextInput, TextInputCaption, TextInputCaret, TextInputContent, TextInputStyle},
     theme::AppearanceHandle,
     widgets::{
         ButtonEnabledHandle, PopupMenuEntry, PopupMenuHandle, TextInputChrome, TextInputHandle,
@@ -201,6 +201,10 @@ pub struct SegmentCellChrome {
 }
 
 impl TextInputChrome for SegmentCellChrome {
+    fn caption(&self) -> TextInputCaption<'_> {
+        TextInputCaption::Placeholder(&self.placeholder)
+    }
+
     fn accessibility_label(&self) -> &str {
         self.column_heading.as_deref().unwrap_or_default()
     }
@@ -215,14 +219,6 @@ impl TextInputChrome for SegmentCellChrome {
     // move its caret within the one-line cell.
     fn vertical_navigation(&self) -> bool {
         true
-    }
-
-    fn label(&self) -> &str {
-        ""
-    }
-
-    fn placeholder(&self) -> &str {
-        &self.placeholder
     }
 
     fn style(&self, _input: &TextInput) -> TextInputStyle {

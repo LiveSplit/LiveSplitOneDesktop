@@ -48,28 +48,24 @@ fn metadata_icon_text_uses_supplied_language_without_changing_field_drafts_or_hi
     let inputs = MetadataInputHandles {
         game_name: metadata_text_input_handle(
             "field.game",
-            "game.placeholder",
             "original.game".into(),
             TextInputContent::Text,
             Appearance::Dark,
         ),
         category_name: metadata_text_input_handle(
             "field.category",
-            "category.placeholder",
             "  authored.カテゴリー  ".into(),
             TextInputContent::Text,
             Appearance::Dark,
         ),
         offset: metadata_text_input_handle(
             "field.offset",
-            "offset.placeholder",
             "0:00".into(),
             TextInputContent::Number,
             Appearance::Dark,
         ),
         attempts: metadata_text_input_handle(
             "field.attempts",
-            "attempts.placeholder",
             "17".into(),
             TextInputContent::Number,
             Appearance::Dark,

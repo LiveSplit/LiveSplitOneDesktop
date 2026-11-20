@@ -205,16 +205,8 @@ pub struct KeyChrome {
 }
 
 impl TextInputChrome for KeyChrome {
-    fn label(&self) -> &str {
-        ""
-    }
-
     fn accessibility_label(&self) -> &str {
         &self.label
-    }
-
-    fn placeholder(&self) -> &str {
-        ""
     }
 
     fn secret_visibility_label(&self, visible: bool) -> Option<&str> {

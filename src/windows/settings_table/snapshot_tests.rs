@@ -315,7 +315,7 @@ fn empty_and_unavailable_variable_rows_capture_supplied_muted_text() {
 
 #[test]
 fn numeric_chrome_keeps_captured_colors_alignment_and_spin_bounds() {
-    use livesplit_gui::text_input::TextInputContent;
+    use livesplit_gui::text_input::{TextInputCaption, TextInputContent};
     let unsigned_max = u64::MAX.to_string();
 
     for appearance in [Appearance::Dark, Appearance::Light] {
@@ -352,7 +352,10 @@ fn numeric_chrome_keeps_captured_colors_alignment_and_spin_bounds() {
                     }
                 );
 
-                assert_eq!(field.data.placeholder(), "fixture.placeholder");
+                assert_eq!(
+                    field.data.caption(),
+                    TextInputCaption::Placeholder("fixture.placeholder")
+                );
 
                 assert_eq!(
                     field

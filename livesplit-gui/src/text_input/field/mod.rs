@@ -93,10 +93,37 @@ pub enum TextInputStatusMark {
     Failed,
 }
 
+/// A field can identify itself above the editable line or show a hint on
+/// the empty line. A separate accessible name can identify either kind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TextInputCaption<'a> {
+    #[default]
+    None,
+    /// A persistent label inside the field, including while editing.
+    Label(&'a str),
+    /// A hint displayed only while the field is empty.
+    Placeholder(&'a str),
+}
+
+impl<'a> TextInputCaption<'a> {
+    pub(crate) fn label(self) -> Option<&'a str> {
+        match self {
+            Self::Label(label) if !label.trim().is_empty() => Some(label),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn placeholder(self) -> Option<&'a str> {
+        match self {
+            Self::Placeholder(hint) if !hint.is_empty() => Some(hint),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct TextInputProps<'a> {
-    pub label: &'a str,
-    pub placeholder: &'a str,
+    pub caption: TextInputCaption<'a>,
     pub inline_preview: Option<&'a str>,
     pub trailing_text: &'a str,
     pub spin_buttons: Option<TextInputSpinButtons>,

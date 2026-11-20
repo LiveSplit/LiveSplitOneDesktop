@@ -316,7 +316,8 @@ mod tests {
         PopupCommandQueue,
         graphics::{surfaces, text::FontMgr},
         text_input::{
-            TextInput as Model, TextInputSpinButtons, TextInputStyle, TextInputSuggestion,
+            TextInput as Model, TextInputCaption, TextInputSpinButtons, TextInputStyle,
+            TextInputSuggestion,
         },
         theme::{Appearance, FONT_SIZE_CONTROL},
         widgets::{RenderState, TextInputHandle, Widget, text_input::actions::*},
@@ -329,12 +330,8 @@ mod tests {
     }
 
     impl TextInputChrome for Chrome {
-        fn label(&self) -> &str {
-            "fixture.field"
-        }
-
-        fn placeholder(&self) -> &str {
-            ""
+        fn caption(&self) -> TextInputCaption<'_> {
+            TextInputCaption::Label("fixture.field")
         }
 
         fn style(&self, _: &Model) -> TextInputStyle {

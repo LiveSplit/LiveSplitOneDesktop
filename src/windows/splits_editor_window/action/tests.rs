@@ -307,7 +307,6 @@ fn prompts_use_supplied_language_and_preserve_defaults_and_owned_submissions() {
             assert_eq!(config.title, resolve(title, lang));
             assert_eq!(config.description, resolve(description, lang));
             assert_eq!(config.label, resolve(Label::ComparisonName, lang));
-            assert_eq!(config.placeholder, resolve(Label::ComparisonName, lang));
             assert_eq!(config.confirm_label, resolve(confirm, lang));
             assert_eq!(config.default_value, DEFAULT_NAME);
             assert_eq!(mem::discriminant(&config.submit), submission_kind);
@@ -325,7 +324,6 @@ fn prompts_use_supplied_language_and_preserve_defaults_and_owned_submissions() {
         assert_eq!(config.title, resolve(Label::AddVariable, lang));
         assert_eq!(config.description, resolve(Label::AddVariablePrompt, lang));
         assert_eq!(config.label, resolve(Label::Variable, lang));
-        assert_eq!(config.placeholder, resolve(Label::Variable, lang));
         assert_eq!(config.confirm_label, resolve(Label::Add, lang));
         assert!(config.default_value.is_empty());
         assert!(matches!(config.submit, TextPromptSubmit::AddVariable));

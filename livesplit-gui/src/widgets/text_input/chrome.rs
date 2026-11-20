@@ -6,15 +6,19 @@
 //! semantics when overriding hooks. No ambient defaults or services are introduced.
 
 use crate::text_input::{
-    SuggestionOrder, TextInput, TextInputSpinButtons, TextInputSpinDirection, TextInputStatus,
-    TextInputStyle, TextInputSuggestion,
+    SuggestionOrder, TextInput, TextInputCaption, TextInputSpinButtons, TextInputSpinDirection,
+    TextInputStatus, TextInputStyle, TextInputSuggestion,
 };
 
 pub trait TextInputChrome {
-    fn label(&self) -> &str;
+    /// Text drawn inside the field. An external label can name it separately
+    /// through `accessibility_label` without taking up an extra line.
+    fn caption(&self) -> TextInputCaption<'_> {
+        TextInputCaption::None
+    }
 
     fn accessibility_label(&self) -> &str {
-        self.label()
+        self.caption().label().unwrap_or_default()
     }
 
     /// Some editors bind selection and deferred commits to the focused field.
@@ -23,8 +27,6 @@ pub trait TextInputChrome {
     fn focus_on_accessible_edit(&self) -> bool {
         false
     }
-
-    fn placeholder(&self) -> &str;
 
     /// Opt in with a localized action name. The GUI never supplies an English
     /// fallback, and callers can update this when previewing another language.

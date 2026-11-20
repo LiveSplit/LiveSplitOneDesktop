@@ -235,7 +235,6 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
             title: "fixture.prompt".into(),
             description: "fixture.description".into(),
             label: "fixture.input".into(),
-            placeholder: "fixture.placeholder".into(),
             default_value: "fixture.original".into(),
             confirm_label: "fixture.confirm".into(),
             submit: TextPromptSubmit::AddVariable,

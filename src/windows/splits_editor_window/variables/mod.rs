@@ -59,18 +59,10 @@ pub struct VariableValueChrome {
 }
 
 impl TextInputChrome for VariableValueChrome {
-    fn label(&self) -> &str {
-        ""
-    }
-
     fn accessibility_label(&self) -> &str {
         // The visible label occupies a sibling table cell. Assistive clients
         // need the same authored name on the editable node itself.
         &self.name
-    }
-
-    fn placeholder(&self) -> &str {
-        ""
     }
 
     fn style(&self, _input: &TextInputModel) -> TextInputStyle {
@@ -258,7 +250,6 @@ pub fn custom_variable_prompt_config(lang: Lang) -> TextPromptDialogConfig {
         title: resolve(Label::AddVariable, lang).to_owned(),
         description: resolve(Label::AddVariablePrompt, lang).to_owned(),
         label: resolve(Label::Variable, lang).to_owned(),
-        placeholder: resolve(Label::Variable, lang).to_owned(),
         default_value: String::new(),
         confirm_label: resolve(Label::Add, lang).to_owned(),
         submit: TextPromptSubmit::AddVariable,

@@ -9,7 +9,7 @@ use crate::{
     input::ModifiersState,
     platform::words::POLICY,
     text_input::{
-        Deletion, Movement, SelectionAppearance, TextInputProps,
+        Deletion, Movement, SelectionAppearance, TextInputCaption, TextInputProps,
         controller::{
             fixtures::{controller_without_clipboard, layout},
             portable::*,
@@ -641,8 +641,7 @@ fn context_menu_tracks_visibility_while_preserving_delete_and_select_all() {
             &mut field.input,
             &Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX),
             TextInputProps {
-                label: "",
-                placeholder: "",
+                caption: TextInputCaption::None,
                 inline_preview: None,
                 trailing_text: "",
                 spin_buttons: None,

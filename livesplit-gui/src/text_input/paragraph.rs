@@ -10,7 +10,7 @@ use crate::{
         Color,
         text::{FontStyle, Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
     },
-    text_input::{TextInput, TextInputStyle, geometry::LABEL_TO_TEXT_GAP},
+    text_input::{TextInput, TextInputCaption, TextInputStyle, geometry::LABEL_TO_TEXT_GAP},
 };
 
 /// Measure label and displayed-text/placeholder height, including vertical padding.
@@ -20,13 +20,11 @@ pub fn measure_text_input_height(
     fonts: &FontContext,
     input: &TextInput,
     style: &TextInputStyle,
-    label: &str,
-    placeholder: &str,
+    caption: TextInputCaption<'_>,
     outer_width: f32,
 ) -> f32 {
     let text_width = (outer_width - style.padding_x * 2.0).max(1.0);
-    let has_label = !label.trim().is_empty();
-    let label_height = if has_label {
+    let label_space = if let Some(label) = caption.label() {
         build_paragraph(
             fonts,
             label,
@@ -37,15 +35,14 @@ pub fn measure_text_input_height(
             style,
         )
         .height()
+            + LABEL_TO_TEXT_GAP
     } else {
         0.0
     };
 
     let display_text = input.display_text();
     let text_height = if display_text.is_empty() {
-        if placeholder.is_empty() {
-            style.line_height()
-        } else {
+        if let Some(placeholder) = caption.placeholder() {
             build_paragraph(
                 fonts,
                 placeholder,
@@ -61,6 +58,8 @@ pub fn measure_text_input_height(
             )
             .height()
             .max(style.line_height())
+        } else {
+            style.line_height()
         }
     } else {
         build_paragraph(
@@ -80,11 +79,7 @@ pub fn measure_text_input_height(
         .max(style.line_height())
     };
 
-    style.padding_y
-        + label_height
-        + if has_label { LABEL_TO_TEXT_GAP } else { 0.0 }
-        + text_height
-        + style.padding_y
+    style.padding_y + label_space + text_height + style.padding_y
 }
 
 pub(crate) fn build_paragraph(

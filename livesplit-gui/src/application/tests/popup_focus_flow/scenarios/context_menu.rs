@@ -7,7 +7,7 @@ use crate::{
     application::tests::popup_focus_flow::scenarios::*,
     graphics::{Rect, surfaces},
     platform::backend::EventLoop,
-    text_input::{TextInput as TextInputModel, TextInputStyle},
+    text_input::{TextInput as TextInputModel, TextInputCaption, TextInputStyle},
     theme::{Appearance, FONT_SIZE_TEXT_BOX},
     widgets::{
         Button, ButtonData, Event, MenuTarget, Row, TextInput, TextInputChrome, TextInputHandle,
@@ -17,12 +17,8 @@ use crate::{
 
 struct Chrome;
 impl TextInputChrome for Chrome {
-    fn label(&self) -> &str {
-        "fixture.text"
-    }
-
-    fn placeholder(&self) -> &str {
-        ""
+    fn caption(&self) -> TextInputCaption<'_> {
+        TextInputCaption::Label("fixture.text")
     }
 
     fn style(&self, _: &TextInputModel) -> TextInputStyle {

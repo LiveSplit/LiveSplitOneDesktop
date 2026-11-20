@@ -11,7 +11,7 @@ use crate::{
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
-    text_input::{TextInput, TextInputStyle},
+    text_input::{TextInput, TextInputCaption, TextInputStyle},
     theme::Appearance,
     widgets::{TextInputChrome, TextInputHandle},
 };
@@ -23,12 +23,8 @@ pub struct AutoSplitterSettingTextChrome {
 }
 
 impl TextInputChrome for AutoSplitterSettingTextChrome {
-    fn label(&self) -> &str {
-        ""
-    }
-
-    fn placeholder(&self) -> &str {
-        &self.placeholder
+    fn caption(&self) -> TextInputCaption<'_> {
+        TextInputCaption::Placeholder(&self.placeholder)
     }
 
     fn style(&self, _input: &TextInput) -> TextInputStyle {

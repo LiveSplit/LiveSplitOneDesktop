@@ -11,7 +11,7 @@ use crate::{
     graphics::{surfaces, text::FontMgr},
     input::{CursorIcon, NamedKey},
     text_input::{
-        EditCommand, ScrollTarget, TextInput as TextInputModel, TextInputStyle,
+        EditCommand, ScrollTarget, TextInput as TextInputModel, TextInputCaption, TextInputStyle,
         TextInputSuggestion, controller_without_clipboard, native,
     },
     theme::{self, FONT_SIZE_CONTROL, FONT_SIZE_TEXT_BOX},
@@ -404,12 +404,8 @@ fn refreshing_a_retained_value_preserves_only_the_focused_selection() {
 }
 
 impl TextInputChrome for SuggestionChrome {
-    fn label(&self) -> &str {
-        "fixture.suggestion"
-    }
-
-    fn placeholder(&self) -> &str {
-        ""
+    fn caption(&self) -> TextInputCaption<'_> {
+        TextInputCaption::Label("fixture.suggestion")
     }
 
     fn style(&self, input: &TextInputModel) -> TextInputStyle {
@@ -497,14 +493,6 @@ fn context_result_edits_retained_unicode_selection_before_any_paint() {
 }
 
 impl TextInputChrome for Chrome {
-    fn label(&self) -> &str {
-        ""
-    }
-
-    fn placeholder(&self) -> &str {
-        ""
-    }
-
     fn secret_visibility_label(&self, visible: bool) -> Option<&str> {
         Some(if visible { "Hide text" } else { "Show text" })
     }
@@ -743,12 +731,8 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
         calls: Rc<Cell<usize>>,
     }
     impl TextInputChrome for ExplicitChrome {
-        fn label(&self) -> &str {
-            "module.key"
-        }
-
-        fn placeholder(&self) -> &str {
-            ""
+        fn caption(&self) -> TextInputCaption<'_> {
+            TextInputCaption::Label("module.key")
         }
 
         fn secret_visibility_label(&self, visible: bool) -> Option<&str> {

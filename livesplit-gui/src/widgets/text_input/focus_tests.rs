@@ -9,7 +9,8 @@ use crate::{
     input::{ElementState, Key, KeyCode, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     popup_runtime::PopupCommand,
     text_input::{
-        TextInput as Model, TextInputStyle, TextInputSuggestion, controller_without_clipboard,
+        TextInput as Model, TextInputCaption, TextInputStyle, TextInputSuggestion,
+        controller_without_clipboard,
     },
     theme::{Appearance, FONT_SIZE_TEXT_BOX},
     widgets::{
@@ -28,14 +29,6 @@ use std::{cell::Cell, rc::Rc};
 struct Chrome;
 
 impl TextInputChrome for Chrome {
-    fn label(&self) -> &str {
-        ""
-    }
-
-    fn placeholder(&self) -> &str {
-        ""
-    }
-
     fn secret_visibility_label(&self, _visible: bool) -> Option<&str> {
         Some("fixture")
     }
@@ -312,12 +305,8 @@ fn accessible_suggestion_action_transfers_keyboard_and_ime_focus_through_contain
     struct Suggestions;
 
     impl TextInputChrome for Suggestions {
-        fn label(&self) -> &str {
-            "fixture.target"
-        }
-
-        fn placeholder(&self) -> &str {
-            ""
+        fn caption(&self) -> TextInputCaption<'_> {
+            TextInputCaption::Label("fixture.target")
         }
 
         fn style(&self, input: &Model) -> TextInputStyle {
@@ -561,12 +550,8 @@ fn actions_on_a_focused_editor_do_not_blur_unfocused_siblings() {
     struct BlurChrome(Rc<Cell<usize>>);
 
     impl TextInputChrome for BlurChrome {
-        fn label(&self) -> &str {
-            "fixture.other"
-        }
-
-        fn placeholder(&self) -> &str {
-            ""
+        fn caption(&self) -> TextInputCaption<'_> {
+            TextInputCaption::Label("fixture.other")
         }
 
         fn style(&self, input: &Model) -> TextInputStyle {

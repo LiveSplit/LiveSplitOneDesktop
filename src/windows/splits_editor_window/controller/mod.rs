@@ -154,7 +154,6 @@ impl SplitsEditorWindow {
                                 .resolve(Label::GenerateGoalComparisonPrompt)
                                 .to_owned(),
                             label: self.resolve(Label::Time).to_owned(),
-                            placeholder: "0:00".to_owned(),
                             default_value: String::new(),
                             confirm_label: self.resolve(Label::Generate).to_owned(),
                             submit: TextPromptSubmit::GenerateGoal,
@@ -197,7 +196,6 @@ impl SplitsEditorWindow {
                                 self.resolve(Label::Current)
                             ),
                             label: self.resolve(Label::NewName).to_owned(),
-                            placeholder: self.resolve(Label::ComparisonName).to_owned(),
                             default_value: comparison_name.clone(),
                             confirm_label: self.resolve(Label::Rename).to_owned(),
                             submit: TextPromptSubmit::RenameComparison {
@@ -762,23 +760,13 @@ impl livesplit_gui::WindowPresentation for SplitsEditorWindow {
         // language. Refresh only their chrome, preserving edits and selection.
         self.sync_speedrun_tabs();
 
-        for (handle, label, placeholder) in [
-            (&self.metadata.game_name, Label::Game, Some(Label::GameName)),
-            (
-                &self.metadata.category_name,
-                Label::Category,
-                Some(Label::CategoryName),
-            ),
-            (&self.metadata.offset, Label::StartTimerAt, None),
-            (&self.metadata.attempts, Label::Attempts, None),
+        for (handle, label) in [
+            (&self.metadata.game_name, Label::Game),
+            (&self.metadata.category_name, Label::Category),
+            (&self.metadata.offset, Label::StartTimerAt),
+            (&self.metadata.attempts, Label::Attempts),
         ] {
-            handle.with_field_mut(|field| {
-                field.data.label = self.resolve(label);
-
-                if let Some(placeholder) = placeholder {
-                    field.data.placeholder = self.resolve(placeholder);
-                }
-            });
+            handle.with_field_mut(|field| field.data.label = self.resolve(label));
         }
 
         self.auto_splitter

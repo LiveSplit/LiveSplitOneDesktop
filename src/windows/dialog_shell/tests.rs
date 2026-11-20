@@ -365,7 +365,6 @@ fn prompt_focus_exposes_ime_and_preserves_owned_text_on_default_and_cancel() {
             title: "fixture.prompt".into(),
             description: "fixture.body".into(),
             label: "fixture.input".into(),
-            placeholder: String::new(),
             default_value: "  fixture.value  ".into(),
             confirm_label: "fixture.confirm".into(),
             submit: TextPromptSubmit::AddVariable,

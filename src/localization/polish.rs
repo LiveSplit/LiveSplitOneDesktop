@@ -306,9 +306,7 @@ pub const fn resolve(label: Label) -> &'static str {
             "Nazwa porównania jest nieprawidłowa lub już istnieje."
         }
         Label::Game => "Gra",
-        Label::GameName => "Nazwa gry",
         Label::Category => "Kategoria",
-        Label::CategoryName => "Nazwa kategorii",
         Label::StartTimerAt => "Uruchom timer od",
         Label::Attempts => "Próby",
         Label::NewName => "Nowa nazwa",

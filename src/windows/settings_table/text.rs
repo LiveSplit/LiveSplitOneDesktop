@@ -10,7 +10,7 @@ use crate::windows::settings_table::{
     Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, TextInputChrome, TextInputHandle,
     TextInputSpinButtons, TextInputSpinDirection, TextInputStyle, Value,
 };
-use livesplit_gui::text_input::{TextInput, TextInputContent};
+use livesplit_gui::text_input::{TextInput, TextInputCaption, TextInputContent};
 
 #[derive(Clone)]
 pub struct SettingTextChrome {
@@ -20,12 +20,8 @@ pub struct SettingTextChrome {
 }
 
 impl TextInputChrome for SettingTextChrome {
-    fn label(&self) -> &str {
-        ""
-    }
-
-    fn placeholder(&self) -> &str {
-        &self.placeholder
+    fn caption(&self) -> TextInputCaption<'_> {
+        TextInputCaption::Placeholder(&self.placeholder)
     }
 
     fn style(&self, _input: &TextInput) -> TextInputStyle {

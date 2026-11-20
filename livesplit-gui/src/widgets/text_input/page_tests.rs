@@ -31,14 +31,6 @@ const ROWS: usize = 40;
 struct Chrome;
 
 impl TextInputChrome for Chrome {
-    fn label(&self) -> &str {
-        ""
-    }
-
-    fn placeholder(&self) -> &str {
-        ""
-    }
-
     fn style(&self, _: &Model) -> TextInputStyle {
         Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX)
     }

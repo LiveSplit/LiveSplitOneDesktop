@@ -308,14 +308,6 @@ fn assert_bases(editor: &SplitsEditorWindow, captured: Appearance) {
 struct ReferenceChrome(TextInputStyle);
 
 impl TextInputChrome for ReferenceChrome {
-    fn label(&self) -> &str {
-        ""
-    }
-
-    fn placeholder(&self) -> &str {
-        ""
-    }
-
     fn style(&self, _input: &TextInputModel) -> TextInputStyle {
         self.0.clone()
     }

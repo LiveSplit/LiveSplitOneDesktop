@@ -316,9 +316,7 @@ pub const fn resolve(label: Label) -> &'static str {
             "Le nom de la comparaison est invalide ou existe déjà."
         }
         Label::Game => "Jeu",
-        Label::GameName => "Nom du jeu",
         Label::Category => "Catégorie",
-        Label::CategoryName => "Nom de la catégorie",
         Label::StartTimerAt => "Démarrer le timer à",
         Label::Attempts => "Tentatives",
         Label::NewName => "Nouveau nom",
