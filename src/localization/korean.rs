@@ -79,9 +79,6 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DeactivateAutoSplitter => "비활성화",
         Label::AutoSplitterWebsite => "웹사이트",
         Label::UseLocalAutoSplitter => "로컬 자동 스플리터 사용",
-        Label::LocalAutoSplitterDescription => {
-            "직접 준비한 WebAssembly 파일을 선택하세요. 로컬 파일은 자동으로 업데이트되지 않습니다."
-        }
         Label::AutoSplitterUsingCached => {
             "업데이트에 실패했습니다. 이전에 설치된 자동 스플리터를 사용합니다."
         }

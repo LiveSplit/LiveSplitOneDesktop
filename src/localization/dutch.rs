@@ -79,9 +79,6 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DeactivateAutoSplitter => "Deactiveren",
         Label::AutoSplitterWebsite => "Website",
         Label::UseLocalAutoSplitter => "Een lokale auto splitter gebruiken",
-        Label::LocalAutoSplitterDescription => {
-            "Kies je eigen WebAssembly-bestand. Lokale bestanden worden nooit automatisch bijgewerkt."
-        }
         Label::AutoSplitterUsingCached => {
             "Bijwerken mislukt. De eerder geïnstalleerde auto splitter wordt gebruikt."
         }

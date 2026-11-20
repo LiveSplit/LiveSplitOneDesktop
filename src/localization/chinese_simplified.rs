@@ -73,9 +73,6 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DeactivateAutoSplitter => "停用",
         Label::AutoSplitterWebsite => "网站",
         Label::UseLocalAutoSplitter => "使用本地自动分段器",
-        Label::LocalAutoSplitterDescription => {
-            "选择自己的 WebAssembly 文件。本地文件不会自动更新。"
-        }
         Label::AutoSplitterUsingCached => "更新失败。正在使用之前安装的自动分段器。",
         Label::AutoSplitterWebsiteFailed => "无法打开自动分段器网站。",
         Label::NoCompatibleAutoSplitters => "此游戏没有兼容的自动分段器。",

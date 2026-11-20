@@ -83,9 +83,6 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DeactivateAutoSplitter => "Desativar",
         Label::AutoSplitterWebsite => "Página web",
         Label::UseLocalAutoSplitter => "Utilizar um auto splitter local",
-        Label::LocalAutoSplitterDescription => {
-            "Escolha o seu próprio ficheiro WebAssembly. Os ficheiros locais nunca são atualizados automaticamente."
-        }
         Label::AutoSplitterUsingCached => {
             "A atualização falhou. Será utilizado o auto splitter já instalado."
         }

@@ -22,6 +22,9 @@ const PANEL_SCROLLBAR_MARGIN: f32 = 6.0;
 /// Space used by the scrollbar in the Variables cells and the other form tabs,
 /// including four logical pixels of clearance on each side of its track.
 pub const TAB_SCROLLBAR_INSET: f32 = PANEL_SCROLLBAR_WIDTH + 2.0 * 4.0;
+/// Surrounds tab content, including an empty table's message. Populated
+/// tables apply the horizontal inset inside their cells so row fills reach the frame.
+pub const TAB_CONTENT_PADDING: Insets = Insets::all(TAB_SCROLLBAR_INSET);
 /// Space outside the final column for the bar and the gaps to the field and border.
 pub const PANEL_SCROLLBAR_LANE_WIDTH: f32 = PANEL_SCROLLBAR_WIDTH + 2.0 * PANEL_SCROLLBAR_MARGIN;
 
@@ -141,7 +144,7 @@ pub fn splits_editor_tab_scroll_style(appearance: Appearance) -> PanelStyle {
 
     // The same space surrounds the content at rest, whether or not it
     // overflows. Vertical margins scroll with the first and last rows.
-    style.content_padding = Insets::all(TAB_SCROLLBAR_INSET);
+    style.content_padding = TAB_CONTENT_PADDING;
 
     style.shadow_offset = Point::new(0.0, 0.0);
     style

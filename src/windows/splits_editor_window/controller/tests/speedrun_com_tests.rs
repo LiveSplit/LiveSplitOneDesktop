@@ -452,6 +452,36 @@ fn field_bounds(nodes: &[(NodeId, Node)], field: Label, lang: Lang) -> Accessibi
 }
 
 #[test]
+fn empty_variables_and_loading_rules_align_when_switching_tabs() {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut editor = window();
+    editor.configure_speedrun_com(true);
+
+    let [variables, rules] = [
+        (SplitsEditorTab::Variables, Label::NoVariables),
+        (SplitsEditorTab::Rules, Label::LoadingSpeedrunCatalogue),
+    ]
+    .map(|(tab, label)| {
+        editor.shell.active_tab = tab;
+        editor.rebuild_root();
+        let mut panel = Slot::new(editor.shell.editor_panel.clone());
+        panel.layout(&fonts, Rect::from_wh(700.0, 500.0)).unwrap();
+        let (tree, _) = tree(&panel).into_parts();
+        let bounds = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| {
+                node.role() == Role::Paragraph && node.label() == Some(editor.resolve(label))
+            })
+            .and_then(|(_, node)| node.bounds())
+            .expect("the tab exposes its status message");
+        (bounds.x0, bounds.y0)
+    });
+
+    assert_eq!(variables, rules);
+}
+
+#[test]
 fn loading_status_spins_on_the_game_name_and_rules_stay_beside_variables() {
     let fonts = FontContext::new(FontMgr::new());
 

@@ -19,8 +19,8 @@ use crate::{
             action::{SplitsEditorAction, SplitsEditorCommand},
             speedrun_com::Fields,
             style::{
-                TAB_SCROLLBAR_INSET, auto_splitter_tab_panel_style, variable_value_input_style,
-                variables_scroll_style, variables_table_style,
+                TAB_CONTENT_PADDING, TAB_SCROLLBAR_INSET, auto_splitter_tab_panel_style,
+                variable_value_input_style, variables_scroll_style, variables_table_style,
             },
             util::{permanent_custom_variables, sync_text_input},
         },
@@ -32,7 +32,7 @@ use livesplit_gui::{
     text_input::{TextInput as TextInputModel, TextInputStyle},
     theme::{Appearance, AppearanceHandle},
     widgets::{
-        ActionButton, Align, Card, Column, Flexible, Insets, Padding, Row, ScrollViewport, Slot,
+        ActionButton, Align, Card, Column, Flexible, Padding, Row, ScrollViewport, Slot,
         SlotHandle, Table, TextBlock, TextBlockStyle, TextInputChrome, TextInputHandle, Tooltip,
         VerticalAlign,
     },
@@ -188,17 +188,11 @@ fn build_no_variables_placeholder(
     lang: Lang,
     appearance: Appearance,
 ) -> Padding<SplitsEditorAction> {
-    // Align the empty message with the row labels. Its compact vertical inset
-    // is independent of the horizontal room needed for the scrollbar.
-    const MESSAGE_VERTICAL_INSET: f32 = 8.0;
     Padding::new(
-        Insets::symmetric(TAB_SCROLLBAR_INSET, MESSAGE_VERTICAL_INSET),
+        TAB_CONTENT_PADDING,
         TextBlock::new(
             resolve(Label::NoVariables, lang),
-            TextBlockStyle {
-                wrap: true,
-                ..appearance.muted_text_style()
-            },
+            appearance.body_text_style(),
         ),
     )
 }

@@ -31,7 +31,7 @@ use livesplit_gui::{
     BackgroundExecutor, BackgroundTask,
     widgets::{
         Button, ButtonEnabledHandle, Column, Flexible, Row, Slot, SlotHandle, Spacer, TextBlock,
-        TextBlockStyle, Toggle, ToggleHandle, VerticalAlign,
+        Toggle, ToggleHandle, VerticalAlign,
     },
 };
 use std::path::{Path, PathBuf};
@@ -488,10 +488,7 @@ impl AutoSplitterEdit<'_> {
             .is_some();
         let content_appearance = self.state.appearance.get();
 
-        let style = TextBlockStyle {
-            wrap: true,
-            ..content_appearance.muted_text_style()
-        };
+        let style = content_appearance.body_text_style();
 
         // Keep the source selector anchored above source-specific content, so
         // toggling local mode or completing a lookup never moves the control.
@@ -601,10 +598,7 @@ impl AutoSplitterEdit<'_> {
             }
 
             if let Some(error) = &self.state.catalog.error {
-                content = content.push(TextBlock::new(
-                    catalog_error_text(error, lang),
-                    style.clone(),
-                ));
+                content = content.push(TextBlock::new(catalog_error_text(error, lang), style));
 
                 if !local
                     && self.state.catalog.lookup.is_none()
@@ -622,11 +616,6 @@ impl AutoSplitterEdit<'_> {
         }
 
         if local {
-            content = content.push(TextBlock::new(
-                resolve(Label::LocalAutoSplitterDescription, lang),
-                style,
-            ));
-
             if !self.state.catalog.local_controls_initialized {
                 self.state.catalog.local_controls.set_child(
                     Row::new()
@@ -877,7 +866,7 @@ mod tests {
         assert!(
             !automatic
                 .iter()
-                .any(|text| text == window.resolve(Label::LocalAutoSplitterDescription))
+                .any(|text| text == window.resolve(Label::Open))
         );
 
         let render = |window: &mut SplitsEditorWindow, suffix: &str| {
@@ -902,11 +891,7 @@ mod tests {
 
         let local = labels(&mut window);
 
-        assert!(
-            local
-                .iter()
-                .any(|text| text == window.resolve(Label::LocalAutoSplitterDescription))
-        );
+        assert!(local.iter().any(|text| text == window.resolve(Label::Open)));
 
         assert_eq!(
             window.auto_splitter.auto_splitter_path.text(),

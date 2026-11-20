@@ -27,8 +27,8 @@ use livesplit_gui::{
     graphics::{AlphaType, Color, ColorType, ImageInfo, Rect, surfaces, text::FontMgr},
     theme::{Appearance, FONT_SIZE_CONTROL, LiveAppearance},
     widgets::{
-        Button, ButtonData, Column, Flexible, Row, Slot, TextBlock, TextBlockStyle, TextInput,
-        TextInputHandle, Toggle, ToggleHandle, VerticalAlign, Widget,
+        Button, ButtonData, Column, Flexible, Row, Slot, TextBlock, TextInput, TextInputHandle,
+        Toggle, ToggleHandle, VerticalAlign, Widget,
     },
 };
 
@@ -312,13 +312,8 @@ fn catalog_content_captures_owner_text_toggle_and_retry_styles_at_refresh() {
                 );
 
                 for label in &labels {
-                    reference = reference.push(TextBlock::new(
-                        *label,
-                        TextBlockStyle {
-                            wrap: true,
-                            ..appearance.muted_text_style()
-                        },
-                    ));
+                    reference =
+                        reference.push(TextBlock::new(*label, appearance.body_text_style()));
                 }
 
                 if retry {
@@ -434,6 +429,16 @@ fn catalog_local_open_keeps_focus_and_draft_across_preference_replacement() {
         let lang = editor.language.get();
         editor.auto_splitter_edit().refresh_catalog(lang)
     };
+
+    let mut panel = editor.auto_splitter.catalog.build();
+    layout_content(&mut panel, &fonts);
+    let (tree, _) = content_tree(&panel).into_parts();
+    assert!(
+        !tree
+            .nodes
+            .iter()
+            .any(|(_, node)| node.role() == Role::Paragraph)
+    );
 
     // Unicode fallback can enlarge the input's intrinsic height. Seed the same
     // draft before either row is measured so both layouts see equivalent text.

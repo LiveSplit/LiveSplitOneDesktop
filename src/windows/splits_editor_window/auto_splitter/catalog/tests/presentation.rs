@@ -149,11 +149,6 @@ fn local_catalog_refresh_preserves_control_focus_drafts_and_error_visibility() {
             editor.auto_splitter_edit().refresh_catalog(lang);
             let text = labels(&editor, &fonts);
 
-            assert!(
-                text.iter()
-                    .any(|label| label == resolve(Label::LocalAutoSplitterDescription, lang))
-            );
-
             assert_eq!(
                 text.iter().any(|label| label == resolve(status, lang)),
                 !hidden

@@ -182,7 +182,6 @@ pub enum Label {
     DeactivateAutoSplitter,
     AutoSplitterWebsite,
     UseLocalAutoSplitter,
-    LocalAutoSplitterDescription,
     AutoSplitterUsingCached,
     AutoSplitterWebsiteFailed,
     LoadAutoSplitterCatalog,
