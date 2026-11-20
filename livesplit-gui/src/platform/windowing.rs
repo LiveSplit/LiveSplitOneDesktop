@@ -292,7 +292,11 @@ pub(crate) struct PopupSpec {
         expect(dead_code, reason = "only X11 window managers distinguish popup roles")
     )]
     pub(crate) role: PopupRole,
-    /// Whether the popup takes keyboard focus when shown.
+    /// Whether to request native focus on backends that transfer it.
+    #[cfg_attr(
+        win32_backend,
+        expect(dead_code, reason = "Win32 always hosts popup input in the owner")
+    )]
     pub(crate) wants_focus: bool,
     pub(crate) logical_size: LogicalSize<f64>,
     /// What the popup must clear when it flips around its anchor.
@@ -373,6 +377,13 @@ pub(crate) enum WindowEvent {
     /// The pointer moved, in physical pixels relative to the drawable area.
     PointerMoved(PhysicalPosition<f64>),
     PointerLeft,
+    /// The user pressed the native window frame. This dismisses an owned popup
+    /// without delivering a fictitious click inside the owner's content.
+    #[cfg_attr(
+        all(winit_backend, not(test)),
+        expect(dead_code, reason = "winit does not report native frame presses")
+    )]
+    FramePressed,
     MouseInput {
         state: ElementState,
         button: MouseButton,

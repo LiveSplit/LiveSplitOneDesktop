@@ -11,7 +11,7 @@ use crate::{
         Application, GuiResult, Runner, WindowState,
         accessibility_bridge::{AccessibilityTarget, AccessibilityWindowState},
         content_dispatch,
-        runner::window_removal,
+        runner::{hosted_input, window_removal},
         window_state::{WindowStateOptions, sanitize_ime_cursor_area},
     },
     input::ImeHint,
@@ -308,6 +308,18 @@ impl<A: Application> Runner<A> {
     }
 
     pub(crate) fn sync_ime_allowed_for(&mut self, key: WindowKey) {
+        if let Some(popup) = self.hosted_popup(key) {
+            let allowed = popup.popup.ime_allowed();
+            let hint = popup
+                .popup
+                .ime_cursor_area()
+                .map_or(ImeHint::NONE, |area| area.hint);
+            if let Some(window) = self.windows.get_mut(&key) {
+                window.sync_ime_allowed(allowed, hint);
+            }
+            return;
+        }
+
         let ime_allowed = content_dispatch::ime_allowed(&self.app, key);
         let hint = content_dispatch::ime_cursor_area(&self.app, key)
             .map_or(ImeHint::NONE, |area| area.hint);
@@ -329,11 +341,17 @@ impl<A: Application> Runner<A> {
     }
 
     pub(crate) fn sync_ime_cursor_area_for(&mut self, key: WindowKey) {
+        let content = match self.hosted_popup(key) {
+            Some(popup) => popup.popup.ime_cursor_area().and_then(|area| {
+                let host = self.windows.get(&key)?;
+                Some(hosted_input::caret_in_host(area, &popup.window_state, host))
+            }),
+            None => content_dispatch::ime_cursor_area(&self.app, key),
+        };
         let Some(window) = self.windows.get_mut(&key) else {
             return;
         };
 
-        let content = content_dispatch::ime_cursor_area(&self.app, key);
         let surrounding = content.as_ref().and_then(|area| area.surrounding.clone());
         window.sync_ime_cursor_area(content.and_then(sanitize_ime_cursor_area), surrounding);
     }
@@ -613,6 +631,7 @@ pub(crate) fn withheld_during_native_modal(event: &WindowEvent) -> bool {
     matches!(
         event,
         WindowEvent::CloseRequested
+            | WindowEvent::FramePressed
             | WindowEvent::PointerMoved(_)
             | WindowEvent::MouseInput { .. }
             | WindowEvent::OtherPointerButton { .. }
@@ -627,6 +646,7 @@ fn should_block_for_modal_dialog(event: &WindowEvent) -> bool {
         event,
         WindowEvent::Focused(true)
             | WindowEvent::ModifiersChanged(_)
+            | WindowEvent::FramePressed
             | WindowEvent::PointerMoved(_)
             | WindowEvent::PointerLeft
             | WindowEvent::MouseInput { .. }

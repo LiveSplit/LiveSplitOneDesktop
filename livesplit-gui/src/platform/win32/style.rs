@@ -98,16 +98,11 @@ pub(crate) fn window_frame(definition: &WindowDefinition) -> Frame {
     }
 }
 
-/// The styles of a popup window. Popups stay above ordinary windows, stay out
-/// of the taskbar and Alt+Tab (tool windows), and only take activation when
-/// they want keyboard focus, so opening a menu does not deactivate its owner.
-pub(crate) fn popup_styles(wants_focus: bool, surface: SurfaceRequirements) -> Styles {
+/// The owner remains the active top-level window. Menus and editor panels
+/// receive keyboard input through the runner while tooltips stay passive.
+pub(crate) fn popup_styles(surface: SurfaceRequirements) -> Styles {
     let style = WS_POPUP | WS_CLIPSIBLINGS;
-    let mut ex_style = WS_EX_TOOLWINDOW | WS_EX_TOPMOST;
-
-    if !wants_focus {
-        ex_style |= WS_EX_NOACTIVATE;
-    }
+    let mut ex_style = WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE;
 
     if surface.no_redirection_bitmap {
         ex_style |= WS_EX_NOREDIRECTIONBITMAP;
@@ -186,20 +181,11 @@ mod tests {
     }
 
     #[test]
-    fn popups_activate_only_when_they_want_focus() {
-        let passive = popup_styles(false, SurfaceRequirements::default());
-        let focusable = popup_styles(true, SurfaceRequirements::default());
-
-        for styles in [passive, focusable] {
-            assert_eq!(styles.style & WS_POPUP, WS_POPUP);
-            assert_eq!(styles.style & WS_CAPTION, 0);
-            assert_eq!(
-                styles.ex_style & (WS_EX_TOOLWINDOW | WS_EX_TOPMOST),
-                WS_EX_TOOLWINDOW | WS_EX_TOPMOST
-            );
-        }
-
-        assert_eq!(passive.ex_style & WS_EX_NOACTIVATE, WS_EX_NOACTIVATE);
-        assert_eq!(focusable.ex_style & WS_EX_NOACTIVATE, 0);
+    fn popups_stay_above_the_owner_without_activating() {
+        let styles = popup_styles(SurfaceRequirements::default());
+        assert_eq!(styles.style & WS_POPUP, WS_POPUP);
+        assert_eq!(styles.style & WS_CAPTION, 0);
+        let required = WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE;
+        assert_eq!(styles.ex_style & required, required);
     }
 }

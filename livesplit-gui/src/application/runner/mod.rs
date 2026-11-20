@@ -31,6 +31,7 @@ use accesskit_xplat::WindowEvent as AccessKitWindowEvent;
 use std::{error::Error, io, sync::Arc, time::Instant};
 
 mod frames;
+mod hosted_input;
 pub mod native_lifecycle;
 mod pointer;
 mod popup_accessibility;
@@ -322,9 +323,8 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
                 .unwrap_or_else(PopupUpdate::none);
 
             if matches!(event, WindowEvent::Focused(false)) && update.should_close() {
-                // On Windows, owner blur can happen as part of popup hierarchy focus
-                // transfers, so treat it like popup blur and only close after focus
-                // has settled across the whole hierarchy.
+                // Backends may transfer native focus within the hierarchy.
+                // Wait until its native focus observations have settled.
                 self.defer_popup_focus_update(popup_window_id, update);
             } else {
                 self.apply_popup_update(popup_window_id, update);
@@ -338,7 +338,20 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
         if let Some(window) = self.windows.get_mut(&key)
             && let Some(accessibility) = window.accessibility.as_mut()
         {
-            accessibility.process_window_event(window.window.native(), &event);
+            if let (Some(target), WindowEvent::Focused(focused)) = (window.hosted_popup, &event) {
+                // A real application switch changes logical accessibility focus
+                // even though the popup itself never gets native focus messages.
+                if let Some(adapter) = self
+                    .popups
+                    .iter_mut()
+                    .find(|p| p.id() == target.id)
+                    .and_then(|p| p.window_state.accessibility.as_mut())
+                {
+                    adapter.adapter.set_focus(*focused);
+                }
+            } else {
+                accessibility.process_window_event(window.window.native(), &event);
+            }
         }
 
         if let Err(error) = self.handle_window_event(event_loop, key, event) {

@@ -8,17 +8,15 @@
 use crate::{
     WakeHandle, WindowId, WindowKey,
     platform::{
+        accessibility::{self, Adapter},
         backend::NativeWindow,
         window::window_known_surface_screen_position,
         windowing::{NativeWindowOps, WindowEvent},
     },
 };
 use accesskit::{NodeId, Rect as AccessKitRect};
-use accesskit_xplat::{
-    Adapter as AccessKitAdapter, EventHandler as AccessKitEventHandler,
-    WindowEvent as AccessKitWindowEvent,
-};
-use raw_window_handle::{HandleError, HasWindowHandle};
+use accesskit_xplat::{EventHandler as AccessKitEventHandler, WindowEvent as AccessKitWindowEvent};
+use raw_window_handle::HandleError;
 use std::{
     collections::HashMap,
     mem,
@@ -26,7 +24,7 @@ use std::{
 };
 
 pub(crate) struct AccessibilityWindowState {
-    pub(crate) adapter: AccessKitAdapter,
+    pub(crate) adapter: Adapter,
     pub(crate) node_paths: HashMap<NodeId, Vec<usize>>,
     pub(crate) active: bool,
     /// Native window IDs can be reused; this adapter's target also identifies
@@ -118,15 +116,15 @@ impl AccessibilityWindowState {
         events: Arc<AccessibilityEventQueue>,
     ) -> Result<Self, HandleError> {
         Ok(Self {
-            adapter: AccessKitAdapter::with_combined_handler(
-                window.window_handle()?.as_raw(),
+            adapter: accessibility::attach(
+                window,
                 Arc::new(AccessibilityHandler {
                     target: target.clone(),
                     window_id: window.id(),
                     wake,
                     events,
                 }),
-            ),
+            )?,
             node_paths: HashMap::new(),
             active: false,
             target,

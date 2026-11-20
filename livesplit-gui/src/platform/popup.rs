@@ -5,6 +5,10 @@
 //! handles and preserve creation/show/hide order. Native parent lifetime safety
 //! during bulk teardown remains unresolved.
 
+/// Win32 leaves keyboard focus on the ordinary HWND even for editable popups.
+/// Its input context and accessibility focus follow the logical keyboard target.
+pub(crate) const OWNER_HOSTS_POPUP_INPUT: bool = cfg!(win32_backend);
+
 #[cfg(test)]
 pub(crate) use crate::platform::popup_role::x11_popup_role;
 pub(crate) use crate::platform::{

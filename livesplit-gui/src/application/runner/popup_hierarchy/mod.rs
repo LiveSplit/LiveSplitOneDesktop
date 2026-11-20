@@ -31,6 +31,7 @@ mod native_observations;
 /// normal close hooks; each native entry must retain its parents through teardown.
 pub(crate) struct PopupHierarchy<P: ClosingPopup, U> {
     entries: Vec<P>,
+    membership_changed: bool,
     // Focus can legitimately bounce around within a popup hierarchy while it stays
     // open, especially when moving between parent menus and submenus. We therefore
     // defer popup close requests that come from blur/focus-loss style signals and
@@ -42,6 +43,7 @@ impl<P: ClosingPopup, U> PopupHierarchy<P, U> {
     pub(crate) const fn new() -> Self {
         Self {
             entries: Vec::new(),
+            membership_changed: false,
             pending_focus: DeferredPopupFocus::new(),
         }
     }
@@ -63,10 +65,18 @@ impl<P: ClosingPopup, U> PopupHierarchy<P, U> {
     pub(crate) fn insert(&mut self, entry: P) -> &mut P {
         let index = self.entries.len();
         self.entries.push(entry);
+        self.membership_changed = true;
         &mut self.entries[index]
     }
 
+    /// Consume membership changes together after a command batch. A repaint or
+    /// a selection change within the same popup never changes the input host.
+    pub(crate) fn take_membership_change(&mut self) -> bool {
+        std::mem::take(&mut self.membership_changed)
+    }
+
     pub(crate) fn close(&mut self, id: P::Id, scope: PopupClose) {
+        let before = self.entries.len();
         let cancel = &mut |id| self.pending_focus.cancel(id);
 
         match scope {
@@ -76,14 +86,18 @@ impl<P: ClosingPopup, U> PopupHierarchy<P, U> {
                 popup_lifecycle::remove_hierarchy(&mut self.entries, cancel, id)
             }
         }
+
+        self.membership_changed |= before != self.entries.len();
     }
 
     pub(crate) fn close_owned(&mut self, owner: P::Id) {
+        let before = self.entries.len();
         popup_lifecycle::close_if_owner(
             &mut self.entries,
             &mut |id| self.pending_focus.cancel(id),
             owner,
         );
+        self.membership_changed |= before != self.entries.len();
     }
 
     /// Admit a replacement before closing any owned subtree. Passive help must

@@ -278,7 +278,7 @@ fn gpu_popup_shows_immediately_and_renders_on_redraw() {
 
 #[test]
 #[ignore = "requires a Windows desktop; run this test separately"]
-fn dropdown_survives_internal_focus_transfer_and_closes_on_external_focus() {
+fn dropdown_keeps_its_owner_active_and_closes_on_external_focus() {
     assert_popup_shows_immediately_and_renders_on_redraw(false, PopupFixture::Dropdown);
 }
 

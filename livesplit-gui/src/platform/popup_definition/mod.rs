@@ -142,13 +142,12 @@ pub(crate) fn popup_definition_attributes(
 
 /// Decide from the existing observation; errors/other protocols preserve state.
 pub(crate) fn clears_owner_blur_suppression(handle: Result<RawWindowHandle, HandleError>) -> bool {
-    // X11 does not support `with_active` or native WindowType::Popup,
-    // so mapping a menu can leave keyboard focus on its owner. The
-    // first owner blur can therefore be a real application switch,
-    // not a focus handoff to the menu. Let Runner defer and resolve it
-    // against the hierarchy's native focus, rather than discarding it.
-    // Keep the existing suppression on Wayland and Windows unchanged.
-    // AppKit explicitly focuses interactive panels after setup and likewise
-    // retains its existing owner-to-popup opening handoff suppression.
-    handle.is_ok_and(|handle| matches!(handle, RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_)))
+    // Win32 deliberately leaves the owner active. X11 may do the same when
+    // mapping a menu. Their very first owner blur can be an application switch.
+    handle.is_ok_and(|handle| {
+        matches!(
+            handle,
+            RawWindowHandle::Win32(_) | RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_)
+        )
+    })
 }

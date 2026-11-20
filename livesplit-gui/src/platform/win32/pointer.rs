@@ -45,8 +45,8 @@ use windows_sys::Win32::{
             HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, PostMessageW, WHEEL_DELTA,
             WM_CAPTURECHANGED, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP,
             WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL,
-            WM_NCLBUTTONDOWN, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP, XBUTTON1,
-            XBUTTON2,
+            WM_NCLBUTTONDOWN, WM_NCMBUTTONDOWN, WM_NCRBUTTONDOWN, WM_NCXBUTTONDOWN, WM_RBUTTONDOWN,
+            WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP, XBUTTON1, XBUTTON2,
         },
     },
 };
@@ -238,7 +238,14 @@ pub(crate) fn handle(
             });
             Some(0)
         }
+        WM_NCRBUTTONDOWN | WM_NCMBUTTONDOWN | WM_NCXBUTTONDOWN => {
+            deliver(WindowEvent::FramePressed);
+            None
+        }
         WM_NCLBUTTONDOWN => {
+            // Nonactivating popups keep the owner focused. Its frame press
+            // dismisses them before DefWindowProc enters a modal resize or move.
+            deliver(WindowEvent::FramePressed);
             state.move_loop_entered.set(false);
 
             // A press on the caption (a decorated window's title bar, or a

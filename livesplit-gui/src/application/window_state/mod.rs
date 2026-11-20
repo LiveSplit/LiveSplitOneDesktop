@@ -38,6 +38,14 @@ mod frame_admission;
 mod ime;
 mod render_completion;
 
+#[derive(Clone, Copy)]
+pub(crate) struct HostedPopup {
+    pub(crate) id: WindowId,
+    /// The last modifier state the ordinary content saw before the popup took
+    /// keyboard input. Releases can occur while it is covered by nested menus.
+    pub(crate) owner_modifiers: ModifiersState,
+}
+
 /// Initial ownership and presentation settings for an already-created window.
 ///
 /// The runner resolves platform policy before construction. Named fields keep
@@ -98,6 +106,9 @@ pub(crate) struct WindowState {
     pub(crate) modifiers: ModifiersState,
     pointer_buttons: PointerButtons,
     pub(crate) key_interpretation: KeyInterpretation,
+    /// The popup whose keyboard input is hosted by this ordinary window, on
+    /// backends that keep its native focus while showing interactive popups.
+    pub(crate) hosted_popup: Option<HostedPopup>,
     ime: ime::State,
 }
 
@@ -166,6 +177,7 @@ impl WindowState {
             modifiers: ModifiersState::empty(),
             pointer_buttons: PointerButtons::default(),
             key_interpretation: KeyInterpretation::default(),
+            hosted_popup: None,
             ime: ime::State::default(),
         };
 

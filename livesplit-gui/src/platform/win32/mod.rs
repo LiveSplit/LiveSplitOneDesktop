@@ -36,6 +36,8 @@ mod handle;
 pub(crate) use handle::{WindowHandle, borrowed_window_handle};
 
 #[cfg(win32_backend)]
+pub(crate) mod accessibility;
+#[cfg(win32_backend)]
 mod class;
 #[cfg(win32_backend)]
 mod cursor;

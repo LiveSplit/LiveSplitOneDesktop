@@ -19,7 +19,9 @@ use crate::{
     input::{CursorIcon, ModifiersState},
     platform::{
         win32::{
-            EventLoop, class, cursor,
+            EventLoop,
+            accessibility::Provider,
+            class, cursor,
             failure_run::FailureRun,
             icon::Icon,
             ime::{self, ImeSession},
@@ -78,6 +80,9 @@ pub(crate) struct WindowData {
     /// The loop that delivers this window's events. Weak, because the loop
     /// owns the handler that owns the windows.
     pub(crate) event_loop: Weak<EventLoop>,
+    // The runner owns the UIA provider. WM_GETOBJECT can borrow it only while
+    // the runner still publishes this window's tree.
+    pub(crate) accessibility: OnceCell<Weak<Provider>>,
     pub(crate) frame: Frame,
     /// The smallest drawable area the user may resize the window to.
     pub(crate) min_surface_size: Option<Size>,
@@ -135,6 +140,7 @@ impl WindowData {
     ) -> Self {
         Self {
             event_loop,
+            accessibility: OnceCell::new(),
             frame,
             min_surface_size,
             scale_factor: Cell::new(1.0),
@@ -300,7 +306,7 @@ pub(crate) fn create_popup(
     let owner = spec
         .native_owner
         .map_or_else(|| parent.hwnd(), |owner| owner.as_raw() as HWND);
-    let styles = style::popup_styles(spec.wants_focus, spec.surface);
+    let styles = style::popup_styles(spec.surface);
     let anchor = Anchor {
         window: parent.hwnd(),
         beside: spec.anchor,
@@ -473,6 +479,13 @@ pub(crate) fn outer_size(
 impl NativeWindow {
     pub(crate) fn hwnd(&self) -> HWND {
         self.0.hwnd
+    }
+
+    pub(crate) fn attach_accessibility(&self, provider: Weak<Provider>) {
+        assert!(
+            self.data().accessibility.set(provider).is_ok(),
+            "each live window has a single accessibility adapter"
+        );
     }
 
     fn data(&self) -> &WindowData {

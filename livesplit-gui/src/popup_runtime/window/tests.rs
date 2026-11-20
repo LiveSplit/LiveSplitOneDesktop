@@ -303,12 +303,12 @@ fn appkit_handle() -> RawWindowHandle {
 }
 
 fn opened_handles() -> [(Result<RawWindowHandle, HandleError>, bool); 7] {
-    // The boolean is the independent contract: only X11 clears initial handoff
+    // The boolean is the independent contract: Win32 and X11 clear initial handoff
     // suppression. Both documented query errors leave the state as it was.
     [
         (Ok(xlib_handle()), true),
         (Ok(xcb_handle()), true),
-        (Ok(win32_handle()), false),
+        (Ok(win32_handle()), true),
         (Ok(wayland_handle()), false),
         (Ok(appkit_handle()), false),
         (Err(HandleError::NotSupported), false),
@@ -325,6 +325,21 @@ fn assert_common_attributes(attributes: &WindowAttributes) {
     assert_eq!(attributes.window_level, WindowLevel::AlwaysOnTop);
     assert!(attributes.visible);
     assert!(attributes.parent_window().is_none());
+}
+
+#[test]
+fn pressing_the_owners_native_frame_dismisses_its_interactive_popup() {
+    for fixture in [Fixture::Menu, Fixture::ColorPicker, Fixture::Dropdown] {
+        assert_eq!(
+            effects(
+                fixture
+                    .make()
+                    .handle_owner_event(&WindowEvent::FramePressed)
+            ),
+            CLOSE_HIERARCHY,
+            "{fixture:?}"
+        );
+    }
 }
 
 #[test]

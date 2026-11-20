@@ -525,7 +525,8 @@ impl PopupWindow {
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,
                 ..
-            } => OwnerInput::MousePress,
+            }
+            | WindowEvent::FramePressed => OwnerInput::MousePress,
             _ => return PopupUpdate::none(),
         };
 

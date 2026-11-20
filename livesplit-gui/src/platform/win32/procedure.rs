@@ -16,6 +16,7 @@ use crate::{
     WindowId, diagnostics,
     platform::{
         win32::{
+            accessibility::Provider,
             cursor, dpi_change,
             keyboard::{self, LayoutCache},
             modifiers, placement, pointer,
@@ -38,13 +39,14 @@ use windows_sys::{
             HiDpi::GetDpiForWindow,
             WindowsAndMessaging::{
                 CREATESTRUCTW, DM_POINTERHITTEST, DefWindowProcW, GCLP_WNDPROC, GWLP_USERDATA,
-                GetClassLongPtrW, GetWindowLongPtrW, HTCLIENT, IsZoomed, MINMAXINFO, MNC_CLOSE,
-                NCCALCSIZE_PARAMS, SC_MOVE, SC_SIZE, SIZE_MINIMIZED, SWP_NOACTIVATE, SWP_NOZORDER,
-                SetCursor, SetWindowLongPtrW, SetWindowPos, WM_ACTIVATEAPP, WM_CLOSE, WM_DESTROY,
-                WM_DPICHANGED, WM_ERASEBKGND, WM_GETMINMAXINFO, WM_INPUTLANGCHANGE, WM_KEYDOWN,
-                WM_KEYUP, WM_KILLFOCUS, WM_MENUCHAR, WM_MOVE, WM_NCCALCSIZE, WM_NCCREATE,
-                WM_NCDESTROY, WM_PAINT, WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE,
-                WM_SYSCOLORCHANGE, WM_SYSCOMMAND, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
+                GetClassLongPtrW, GetWindowLongPtrW, HTCLIENT, IsZoomed, MA_NOACTIVATE, MINMAXINFO,
+                MNC_CLOSE, NCCALCSIZE_PARAMS, SC_MOVE, SC_SIZE, SIZE_MINIMIZED, SWP_NOACTIVATE,
+                SWP_NOZORDER, SetCursor, SetWindowLongPtrW, SetWindowPos, WM_ACTIVATEAPP, WM_CLOSE,
+                WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_GETMINMAXINFO, WM_INPUTLANGCHANGE,
+                WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_MENUCHAR, WM_MOUSEACTIVATE, WM_MOVE,
+                WM_NCCALCSIZE, WM_NCCREATE, WM_NCDESTROY, WM_PAINT, WM_SETCURSOR, WM_SETFOCUS,
+                WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOLORCHANGE, WM_SYSCOMMAND, WM_SYSKEYDOWN,
+                WM_SYSKEYUP, WM_TIMER,
             },
         },
     },
@@ -178,12 +180,19 @@ unsafe fn handle(
         }
     };
 
+    if let Some(result) = Provider::window_message(&data.accessibility, message, wparam, lparam) {
+        return Some(result);
+    }
+
     if keyboard::is_keyboard_message(message) {
         let layouts = event_loop.as_deref()?.keyboard_layouts();
         return keyboard_message(data, layouts, hwnd, message, wparam, lparam, &deliver);
     }
 
     match message {
+        // Keep the owner's caption active even with Windows' activate-on-hover
+        // setting. MA_NOACTIVATE still delivers the triggering mouse press.
+        WM_MOUSEACTIVATE if data.frame == Frame::Popup => Some(MA_NOACTIVATE as LRESULT),
         // Both a caption/border press and the keyboard Move/Size commands
         // enter the system's nested message loop through DefWindowProc here.
         WM_SYSCOMMAND if matches!(wparam as u32 & SYSTEM_COMMAND_MASK, SC_MOVE | SC_SIZE) => {
@@ -233,8 +242,8 @@ unsafe fn handle(
             Some(0)
         }
         WM_ACTIVATEAPP => {
-            // A popup can keep keyboard focus right up to an application
-            // switch. Its timer owner need not receive another WM_KILLFOCUS.
+            // Global timer shortcuts follow application activation across
+            // all of its windows, including owned editor dialogs.
             event_loop.as_ref()?.activation_changed(wparam != 0);
             None
         }

@@ -10,6 +10,7 @@
 
 pub(crate) mod app;
 mod scenarios;
+mod uia;
 
 use crate::{
     PopupCommandQueue, WindowId,
@@ -142,32 +143,24 @@ impl Harness {
     fn advance(&mut self, event_loop: &RunnerEventLoop) -> GuiResult<()> {
         let next = match &self.phase {
             Phase::Child { session, deadline } => {
-                require(
-                    Instant::now() < *deadline,
-                    "timed out awaiting native submenu focus",
-                )?;
+                require(Instant::now() < *deadline, "timed out checking the submenu")?;
 
-                if scenarios::child_has_focus(&self.runner, session)? {
-                    let session = scenarios::complete_menu_and_open_color(
-                        &mut self.runner,
-                        event_loop,
-                        session,
-                    )?;
-                    Some(Phase::Color {
-                        session,
-                        deadline: Instant::now() + FOCUS_TIMEOUT,
-                    })
-                } else {
-                    None
-                }
+                scenarios::check_submenu(&self.runner, session)?;
+                let session =
+                    scenarios::complete_menu_and_open_color(&mut self.runner, event_loop, session)?;
+                Some(Phase::Color {
+                    session,
+                    deadline: Instant::now() + FOCUS_TIMEOUT,
+                })
             }
             Phase::Color { session, deadline } => {
                 require(
                     Instant::now() < *deadline,
-                    "timed out awaiting native color-popup focus",
+                    "timed out checking the color picker",
                 )?;
 
-                if scenarios::color_has_focus(&self.runner, session)? {
+                scenarios::check_color(&self.runner, session)?;
+                if session.field_has_uia_focus()? {
                     let session = scenarios::focus_external(&mut self.runner, event_loop, session)?;
                     Some(Phase::External {
                         session,

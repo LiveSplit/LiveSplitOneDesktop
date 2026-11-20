@@ -8,6 +8,11 @@
 //! `winit_backend` / `win32_backend` cfg (Win32 on Windows, winit elsewhere) and
 //! named `backend` here, so the rest of the crate never names it directly.
 
+#[cfg(winit_backend)]
+#[path = "portable/accessibility.rs"]
+pub(crate) mod accessibility;
+#[cfg(win32_backend)]
+pub(crate) use win32::accessibility;
 pub mod application;
 pub(crate) mod file_chooser;
 pub(crate) mod input;

@@ -17,11 +17,10 @@ use std::{mem, ptr};
 use windows_sys::Win32::{
     Graphics::Dwm::DwmSetWindowAttribute,
     UI::WindowsAndMessaging::{
-        GWL_EXSTYLE, GWL_STYLE, GetWindowLongW, SW_HIDE, SW_SHOW, SW_SHOWNOACTIVATE,
-        SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongW,
-        SetWindowPos, ShowWindow, WS_BORDER, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_CLIENTEDGE,
-        WS_EX_TOOLWINDOW, WS_EX_WINDOWEDGE, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SIZEBOX,
-        WS_SYSMENU,
+        GWL_EXSTYLE, GWL_STYLE, GetWindowLongW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_FRAMECHANGED,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongW, SetWindowPos,
+        ShowWindow, WS_BORDER, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_CLIENTEDGE, WS_EX_TOOLWINDOW,
+        WS_EX_WINDOWEDGE, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SIZEBOX, WS_SYSMENU,
     },
 };
 pub(crate) fn popup_panel_radius(_radius: f32) -> f32 {
@@ -106,7 +105,7 @@ pub(crate) fn popup_window_handle(window: &NativeWindow) -> Option<PopupHandle> 
 pub(crate) fn show_popup_window(
     _window: &NativeWindow,
     handle: Option<PopupHandle>,
-    focusable: bool,
+    _focusable: bool,
 ) {
     let Some(handle) = handle else {
         return;
@@ -114,14 +113,9 @@ pub(crate) fn show_popup_window(
 
     // SAFETY: The caller retains this live popup HWND on its owning UI thread.
     unsafe {
-        let command = if focusable {
-            SW_SHOW
-        } else {
-            SW_SHOWNOACTIVATE
-        };
-
+        // SW_SHOW would explicitly activate even a WS_EX_NOACTIVATE window.
         // ShowWindow returns previous visibility, not an operation success flag.
-        let _ = ShowWindow(handle.as_raw() as _, command);
+        let _ = ShowWindow(handle.as_raw() as _, SW_SHOWNOACTIVATE);
     }
 }
 

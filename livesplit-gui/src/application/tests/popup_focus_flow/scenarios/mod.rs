@@ -20,6 +20,7 @@ use crate::{
                 app::{Effect, OWNER_KEY, TraceApp},
                 *,
             },
+            window_hwnd,
         },
     },
     graphics::{Point, Rect},
@@ -41,6 +42,16 @@ use crate::{
 };
 use dpi::PhysicalPosition;
 use std::{assert_matches, mem, panic::Location, rc::Rc};
+use windows_sys::Win32::UI::{
+    Input::{
+        Ime::{ImmGetContext, ImmReleaseContext},
+        KeyboardAndMouse::{GetActiveWindow, GetFocus},
+    },
+    WindowsAndMessaging::{
+        GetSystemMetrics, HTCLIENT, MA_NOACTIVATE, SM_IMMENABLED, SendMessageW, WM_LBUTTONDOWN,
+        WM_MOUSEACTIVATE,
+    },
+};
 
 // Logical popup coordinates/width; physical desktop positions are only fallback
 // request data. Win32 anchored placement obtains the real owner origin itself.
@@ -67,6 +78,19 @@ pub(crate) struct ColorSession {
     source: PopupSourceId,
     window: WeakNativeWindow,
     handle: ColorPickerHandle,
+    automation: std::sync::mpsc::Receiver<Result<(), String>>,
+}
+
+impl ColorSession {
+    pub(crate) fn field_has_uia_focus(&self) -> GuiResult<bool> {
+        use std::sync::mpsc::TryRecvError;
+        match self.automation.try_recv() {
+            Ok(Ok(())) => Ok(true),
+            Ok(Err(error)) => Err(io::Error::other(error).into()),
+            Err(TryRecvError::Empty) => Ok(false),
+            Err(error) => Err(error.into()),
+        }
+    }
 }
 
 pub(crate) struct ExternalSession {
@@ -287,32 +311,19 @@ pub(crate) fn open_menu(
     let root_window = root.window_state.window.native().downgrade();
     runner.app.effects.clear();
 
-    // Winit buffers native callbacks during this surface-creation callback. These
-    // deliberate repeated inputs exercise suppression, deferral and refocus
-    // without claiming an OS focus-event order.
-    route(runner, event_loop, owner, WindowEvent::Focused(false))?;
-    callbacks(runner, &[Effect::Focus(false)])?;
-    pending(runner, &[])?;
-    route(runner, event_loop, owner, WindowEvent::Focused(false))?;
-    callbacks(runner, &[Effect::Focus(false)])?;
-    pending(runner, &[(root_id, (false, false, true, true))])?;
-    route(runner, event_loop, root_id, WindowEvent::Focused(true))?;
-    callbacks(runner, &[])?;
-    pending(runner, &[])?;
+    check_owner_active(runner, root_id)?;
     // A fresh menu enters at its first row with Down, without skipping it or
     // opening its child. The later replacement assertion distinguishes the rows.
-    key(runner, event_loop, root_id, NamedKey::ArrowDown)?;
+    key(runner, event_loop, owner, NamedKey::ArrowDown)?;
     callbacks(runner, &[])?;
     require(
         runner.popups.len() == 1,
         "row selection opened a submenu without activation",
     )?;
-    key(runner, event_loop, root_id, NamedKey::ArrowRight)?;
+    key(runner, event_loop, owner, NamedKey::ArrowRight)?;
     callbacks(runner, &[])?;
     let child = child(runner, root_id)?;
-    eprintln!(
-        "[popup-flow] visible opening, initial owner blur, deferred close, refocus and submenu creation verified"
-    );
+    eprintln!("[popup-flow] visible opening, owner activation and submenu creation verified");
     Ok(MenuSession {
         root: root_id,
         source,
@@ -322,44 +333,72 @@ pub(crate) fn open_menu(
     })
 }
 
-pub(crate) fn child_has_focus(runner: &Runner<TraceApp>, session: &MenuSession) -> GuiResult<bool> {
-    require(
-        source_popup(runner, &session.source)?.id() == session.root,
-        "root source changed while awaiting child focus",
-    )?;
-    Ok(popup(runner, session.child)?
-        .window_state
-        .window
-        .native()
-        .has_focus())
+/// Check both HWNDs that matter: the active window draws the caption and the
+/// focused window receives keyboard and input-method messages. Also ask Windows
+/// how it would handle the first click on the popup.
+fn check_owner_active(runner: &Runner<TraceApp>, popup_id: WindowId) -> GuiResult<()> {
+    let host = runner
+        .windows
+        .get(&OWNER_KEY)
+        .ok_or_else(|| io::Error::other("missing owner"))?;
+    let host_hwnd =
+        window_hwnd(host.window.native()).ok_or_else(|| io::Error::other("missing owner HWND"))?;
+    let popup_hwnd = window_hwnd(popup(runner, popup_id)?.window_state.window.native())
+        .ok_or_else(|| io::Error::other("missing popup HWND"))?;
+    // SAFETY: Both live HWNDs belong to the fixture thread. WM_MOUSEACTIVATE
+    // takes the top-level HWND and two integer codes, with no borrowed buffers.
+    unsafe {
+        require(
+            GetFocus() == host_hwnd && GetActiveWindow() == host_hwnd,
+            "popup took keyboard focus or deactivated the owner's caption",
+        )?;
+        require(
+            SendMessageW(
+                popup_hwnd,
+                WM_MOUSEACTIVATE,
+                host_hwnd as usize,
+                ((WM_LBUTTONDOWN << 16) | HTCLIENT) as isize,
+            ) == MA_NOACTIVATE as isize,
+            "clicking the popup would activate it or discard the click",
+        )
+    }
 }
 
-fn deferred_transfer(
-    runner: &mut Runner<TraceApp>,
-    event_loop: &EventLoop,
-    session: &MenuSession,
-) -> GuiResult<()> {
-    runner.app.effects.clear();
-    route(
-        runner,
-        event_loop,
-        session.root,
-        WindowEvent::Focused(false),
-    )?;
-    callbacks(runner, &[])?;
-    pending(runner, &[(session.root, (false, false, true, true))])?;
-    // Real current child focus keeps the hierarchy alive at the normal drain.
-    runner.about_to_wait(event_loop);
+#[track_caller]
+fn check_owner_input_context(runner: &Runner<TraceApp>, expected: bool) -> GuiResult<()> {
+    // SAFETY: Reads a system metric without pointers. On installations without
+    // IMM the fixture can still verify the caption, keyboard and UI Automation.
+    if unsafe { GetSystemMetrics(SM_IMMENABLED) } == 0 {
+        return Ok(());
+    }
+
+    let host = runner
+        .windows
+        .get(&OWNER_KEY)
+        .ok_or_else(|| io::Error::other("missing owner"))?;
+    let hwnd =
+        window_hwnd(host.window.native()).ok_or_else(|| io::Error::other("missing owner HWND"))?;
+    // SAFETY: Inspect the fixture's own client on its UI thread. Release the
+    // acquired input context before returning to the event pump.
+    unsafe {
+        let context = ImmGetContext(hwnd);
+        let associated = !context.is_null();
+        if associated {
+            ImmReleaseContext(hwnd, context);
+        }
+        require(
+            associated == expected,
+            "unexpected input context on the native keyboard owner",
+        )
+    }
+}
+
+pub(crate) fn check_submenu(runner: &Runner<TraceApp>, session: &MenuSession) -> GuiResult<()> {
     require(
-        !event_loop.exiting(),
-        "Runner exited resolving internal focus transfer",
+        source_popup(runner, &session.source)?.id() == session.root,
+        "menu source changed while pumping native messages",
     )?;
-    pending(runner, &[])?;
-    require(
-        runner.popups.len() == 2 && session.window.upgrade().is_some(),
-        "internal native focus transfer dismissed the hierarchy",
-    )?;
-    callbacks(runner, &[])
+    check_owner_active(runner, session.child)
 }
 
 fn replace_and_commit(
@@ -554,6 +593,13 @@ fn grid_commit_with_tooltip(
 fn edit_nested_dropdown(runner: &mut Runner<TraceApp>, event_loop: &EventLoop) -> GuiResult<()> {
     const CHANGED: usize = 7;
     let owner = owner(runner)?;
+    route(
+        runner,
+        event_loop,
+        owner,
+        modifiers_changed(ModifiersState::CONTROL),
+    )?;
+    runner.app.effects.clear();
     let source = PopupSourceId::new();
     let producer = runner.popup_commands.producer();
     let selection = DropdownHandle::new(["one", "two"], Some(0));
@@ -586,6 +632,16 @@ fn edit_nested_dropdown(runner: &mut Runner<TraceApp>, event_loop: &EventLoop) -
     )?;
     runner.sync_popup(event_loop)?;
     let parent = source_popup(runner, &source)?.id();
+    require(
+        popup(runner, parent)?.window_state.modifiers == ModifiersState::CONTROL,
+        "the new panel lost the modifier already held on its owner",
+    )?;
+    route(
+        runner,
+        event_loop,
+        owner,
+        modifiers_changed(ModifiersState::empty()),
+    )?;
     key(runner, event_loop, owner, NamedKey::Enter)?;
     runner.process_due_updates(event_loop)?;
     require(
@@ -595,9 +651,9 @@ fn edit_nested_dropdown(runner: &mut Runner<TraceApp>, event_loop: &EventLoop) -
     key(runner, event_loop, owner, NamedKey::Tab)?;
     key(runner, event_loop, owner, NamedKey::Enter)?;
     runner.process_due_updates(event_loop)?;
-    child(runner, parent)?;
-    key(runner, event_loop, parent, NamedKey::ArrowDown)?;
-    key(runner, event_loop, parent, NamedKey::Enter)?;
+    check_owner_active(runner, child(runner, parent)?.id())?;
+    key(runner, event_loop, owner, NamedKey::ArrowDown)?;
+    key(runner, event_loop, owner, NamedKey::Enter)?;
     require(
         selection.selected_index() == Some(1)
             && runner.popups.len() == 1
@@ -615,8 +671,7 @@ fn edit_nested_dropdown(runner: &mut Runner<TraceApp>, event_loop: &EventLoop) -
         runner.popups.is_empty(),
         "Escape must close the remaining panel",
     )?;
-    runner.app.effects.clear();
-    Ok(())
+    callbacks(runner, &[Effect::Modifiers(ModifiersState::empty())])
 }
 
 pub(crate) fn complete_menu_and_open_color(
@@ -624,14 +679,14 @@ pub(crate) fn complete_menu_and_open_color(
     event_loop: &EventLoop,
     session: &MenuSession,
 ) -> GuiResult<ColorSession> {
-    deferred_transfer(runner, event_loop, session)?;
+    runner.app.effects.clear();
     replace_and_commit(runner, event_loop, session)?;
     owner_fallback(runner, event_loop)?;
     context_menu::check(runner, event_loop)?;
     grid_commit_with_tooltip(runner, event_loop)?;
     edit_nested_dropdown(runner, event_loop)?;
     eprintln!(
-        "[popup-flow] native child focus, close/reopen/replacement, hierarchy commit and owner fallback verified"
+        "[popup-flow] retained owner focus, close/reopen/replacement, hierarchy commit and owner fallback verified"
     );
 
     let owner = owner(runner)?;
@@ -667,9 +722,12 @@ pub(crate) fn complete_menu_and_open_color(
         "new color popup unexpectedly focused a field",
     )?;
     let window = color.window_state.window.native().downgrade();
+    check_owner_active(runner, color.id())?;
     key(runner, event_loop, owner, NamedKey::Tab)?;
     callbacks(runner, &[])?;
+    check_owner_input_context(runner, true)?;
     key(runner, event_loop, owner, NamedKey::ContextMenu)?;
+    check_owner_input_context(runner, false)?;
     callbacks(runner, &[])?;
     require(
         runner.popups.len() == 2,
@@ -683,6 +741,7 @@ pub(crate) fn complete_menu_and_open_color(
         runner.popups.len() == 1,
         "text-menu activation dismissed its color-picker parent",
     )?;
+    check_owner_input_context(runner, true)?;
     route(
         runner,
         event_loop,
@@ -719,22 +778,19 @@ pub(crate) fn complete_menu_and_open_color(
     eprintln!(
         "[popup-flow] owner keyboard/modifier/IME routing and actual red color commit verified"
     );
+    let hwnd = window_hwnd(source_popup(runner, &source)?.window_state.window.native())
+        .ok_or_else(|| io::Error::other("missing color-picker HWND"))?;
     Ok(ColorSession {
+        automation: uia::observe_field(hwnd),
         source,
         window,
         handle,
     })
 }
 
-pub(crate) fn color_has_focus(
-    runner: &Runner<TraceApp>,
-    session: &ColorSession,
-) -> GuiResult<bool> {
-    Ok(source_popup(runner, &session.source)?
-        .window_state
-        .window
-        .native()
-        .has_focus())
+pub(crate) fn check_color(runner: &Runner<TraceApp>, session: &ColorSession) -> GuiResult<()> {
+    check_owner_active(runner, source_popup(runner, &session.source)?.id())?;
+    check_owner_input_context(runner, true)
 }
 
 pub(crate) fn focus_external(
@@ -747,23 +803,7 @@ pub(crate) fn focus_external(
         "native pumping changed the committed color",
     )?;
     runner.app.effects.clear();
-    let owner = owner(runner)?;
-    // Native owner blur may already have consumed suppression. The controlled
-    // blur therefore ensures consumption, rather than assuming a fresh flag.
-    route(runner, event_loop, owner, WindowEvent::Focused(false))?;
-    let effects = mem::take(&mut runner.app.effects);
-    require(
-        effects == [Effect::Focus(false)],
-        "unexpected owner-blur callback sequence before external focus",
-    )?;
-    runner.about_to_wait(event_loop);
-    require(
-        !event_loop.exiting(),
-        "Runner exited settling color popup focus",
-    )?;
-    source_popup(runner, &session.source)?;
-    pending(runner, &[])?;
-    callbacks(runner, &[])?;
+    // The very first genuine owner blur must dismiss the picker.
     let window = helper_window(
         event_loop,
         EXTERNAL_SIZE,

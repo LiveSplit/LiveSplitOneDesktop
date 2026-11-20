@@ -20,7 +20,9 @@ use crate::{
     platform::{
         application::Session as NativeApplication,
         backend::{EventLoop, NativeWindow},
-        popup::{PopupHandle, popup_material_needs_transparency, popup_owner},
+        popup::{
+            OWNER_HOSTS_POPUP_INPUT, PopupHandle, popup_material_needs_transparency, popup_owner,
+        },
         windowing::{EventLoopOps, NativeWindowOps, WindowEvent},
     },
     popup_runtime::{PopupClose, PopupCommand},
@@ -229,10 +231,12 @@ impl<A: Application> Runner<A> {
                     }
 
                     window_state.sync_cursor_icon(popup.cursor_icon());
-                    let hint = popup
-                        .ime_cursor_area()
-                        .map_or(ImeHint::NONE, |area| area.hint);
-                    window_state.sync_ime_allowed(popup.ime_allowed(), hint);
+                    if !OWNER_HOSTS_POPUP_INPUT {
+                        let hint = popup
+                            .ime_cursor_area()
+                            .map_or(ImeHint::NONE, |area| area.hint);
+                        window_state.sync_ime_allowed(popup.ime_allowed(), hint);
+                    }
                     // Native styles and presentation resources are now ready.
                     // Show immediately; the first frame follows the same redraw
                     // and frame-admission path as every subsequent frame.
@@ -261,6 +265,7 @@ impl<A: Application> Runner<A> {
             }
         }
 
+        self.sync_hosted_popup_input();
         Ok(())
     }
 
@@ -302,6 +307,7 @@ impl<A: Application> Runner<A> {
             Self::popup_hierarchy_has_interaction,
             Self::apply_popup_update,
         );
+        self.sync_hosted_popup_input();
     }
 
     // Queue the replacement before sampling the immediate wake deadline. Both
@@ -316,6 +322,13 @@ impl<A: Application> Runner<A> {
     }
 
     pub(crate) fn sync_popup_ime_allowed(&mut self, window_id: WindowId) {
+        if OWNER_HOSTS_POPUP_INPUT {
+            if let Some(key) = self.host_for_popup(window_id) {
+                self.sync_ime_allowed_for(key);
+            }
+            return;
+        }
+
         let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id) else {
             return;
         };
@@ -339,6 +352,13 @@ impl<A: Application> Runner<A> {
     }
 
     pub(crate) fn sync_popup_ime_cursor_area(&mut self, window_id: WindowId) {
+        if OWNER_HOSTS_POPUP_INPUT {
+            if let Some(key) = self.host_for_popup(window_id) {
+                self.sync_ime_cursor_area_for(key);
+            }
+            return;
+        }
+
         let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id) else {
             return;
         };
@@ -399,7 +419,7 @@ impl<A: Application> Runner<A> {
 
     /// Native and owner-forwarded modifiers must update the same snapshot used
     /// by pointer interpretation, before popup controls receive the change.
-    fn popup_modifiers_changed(
+    pub(crate) fn popup_modifiers_changed(
         &mut self,
         popup_window_id: WindowId,
         modifiers: ModifiersState,
