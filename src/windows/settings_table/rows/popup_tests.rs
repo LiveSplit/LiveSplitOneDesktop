@@ -25,11 +25,11 @@ use crate::{
 use livesplit_core::Lang;
 use livesplit_gui::{
     FontContext, PopupClose, PopupCommandQueue, PopupPanel, PopupUpdate, PopupValue,
-    accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Role, TreeId, TreeUpdate},
-    graphics::{AlphaType, ColorType, ImageInfo, Rect, surfaces, text::FontMgr},
+    accesskit::{self, Action, ActionData, ActionRequest, Node, NodeId, Role, TreeId, TreeUpdate},
+    graphics::{AlphaType, ColorType, ImageInfo, Rect, Surface, surfaces, text::FontMgr},
     text_input::TextInputContextMenuLabelsHandle,
     theme::Contrast,
-    widgets::measure_button,
+    widgets::{PREDEFINED_COLORS, format_hex, measure_button},
 };
 
 #[track_caller]
@@ -374,12 +374,8 @@ fn color_edits_target_the_selected_stop_in_place() {
                 .value(),
             Some("#294DD1")
         );
-        for preset in livesplit_gui::widgets::PREDEFINED_COLORS {
-            find(
-                &tree,
-                Role::Button,
-                &livesplit_gui::widgets::format_hex(preset),
-            );
+        for preset in PREDEFINED_COLORS {
+            find(&tree, Role::Button, &format_hex(preset));
         }
         let switch =
             |panel: &mut PopupPanel<Command>| edit(panel, Role::Button, Label::ColorFormat, None);
@@ -398,16 +394,9 @@ fn color_edits_target_the_selected_stop_in_place() {
         assert_eq!(switch(&mut panel).result, None);
         let (hsv, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
         find(&hsv, Role::TextInput, tr(Label::ColorSaturation, lang));
-        let preset = livesplit_gui::widgets::PREDEFINED_COLORS[4];
+        let preset = PREDEFINED_COLORS[4];
         assert_eq!(
-            activate(
-                &mut panel,
-                &fonts,
-                Role::Button,
-                &livesplit_gui::widgets::format_hex(preset),
-                None
-            )
-            .result,
+            activate(&mut panel, &fonts, Role::Button, &format_hex(preset), None).result,
             Some(PopupValue::Custom(EDITED))
         );
         assert_eq!(model.colors.secondary.get(), preset);
@@ -501,6 +490,98 @@ fn image_form_fits_both_captions_and_keeps_adjustments_when_browsing() {
     }
 }
 
+#[track_caller]
+fn panel_bounds(tree: &TreeUpdate) -> accesskit::Rect {
+    tree.nodes
+        .iter()
+        .find(|(_, n)| n.role() == Role::Document)
+        .unwrap()
+        .1
+        .bounds()
+        .unwrap()
+}
+
+#[track_caller]
+fn paint_panel<M>(
+    panel: &mut PopupPanel<M>,
+    fonts: &FontContext,
+    bounds: accesskit::Rect,
+    appearance: Appearance,
+    material: bool,
+    lang: Lang,
+) -> Surface {
+    let mut surface =
+        surfaces::raster_n32_premul((bounds.width().ceil() as i32, bounds.height().ceil() as i32))
+            .unwrap();
+    let labels = TextInputContextMenuLabelsHandle::new(text_input_context_menu_labels(lang));
+    panel
+        .paint_for_tests(surface.canvas(), fonts, appearance, material, &labels)
+        .unwrap();
+    surface
+}
+
+#[track_caller]
+fn pixel_at(surface: &mut Surface, x: i32, y: i32) -> [u8; 4] {
+    let mut pixel = [0; 4];
+    assert!(surface.canvas().read_pixels(
+        &ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Premul),
+        &mut pixel,
+        4,
+        (x, y)
+    ));
+    pixel
+}
+
+#[test]
+fn fill_color_controls_have_one_inset_and_both_dividers_reach_the_panel_edges() {
+    let lang = Lang::German;
+    let fonts = FontContext::new(FontMgr::new());
+    let model = GradientBinding::list(SettingsListGradient::Same(SettingsGradient::Transparent));
+    for appearance in [Appearance::Dark, Appearance::Light] {
+        let mut panel = fill_editor::form(
+            &FillEditor::colors(&model.controls),
+            appearance,
+            lang,
+            &crate::windows::EditorControls::for_tests(),
+        );
+        let style = appearance.color_picker_style();
+        let inset = f64::from(style.popup_padding);
+        for mode in [Label::Plain, Label::GradientFill, Label::Alternating] {
+            activate(&mut panel, &fonts, Role::Tab, tr(mode, lang), None);
+            let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
+            let bounds = panel_bounds(&tree);
+            let plane = find(&tree, Role::Slider, tr(Label::ColorSaturation, lang))
+                .1
+                .bounds()
+                .unwrap();
+            let opacity = find(&tree, Role::Slider, tr(Label::Opacity, lang))
+                .1
+                .bounds()
+                .unwrap();
+            assert_eq!((plane.x0, plane.x1), (inset, bounds.x1 - inset));
+            assert_eq!(opacity.x1, plane.x1);
+
+            // Read both separator rows relative to the controls on either
+            // side. Sampling just inside the panel border avoids its outline.
+            let first_preset = format_hex(PREDEFINED_COLORS[0]);
+            let swatch = find(&tree, Role::Button, &first_preset).1.bounds().unwrap();
+            let mut surface = paint_panel(&mut panel, &fonts, bounds, appearance, false, lang);
+            for y in [
+                plane.y1 + inset,
+                swatch.y0 - f64::from(style.section_gap) - 1.0,
+            ] {
+                let y = y as i32;
+                let middle = (bounds.width() / 2.0) as i32;
+                let divider = pixel_at(&mut surface, middle, y);
+                assert_ne!(divider, pixel_at(&mut surface, middle, y - 1));
+                for x in [1, bounds.width() as i32 - 2] {
+                    assert_eq!(pixel_at(&mut surface, x, y), divider);
+                }
+            }
+        }
+    }
+}
+
 /// Render the actual panel, then read a pixel relative to the image's
 /// accessible bounds. Sampling the middle scanline avoids antialiased edges.
 #[track_caller]
@@ -515,32 +596,19 @@ fn image_pixel(
         .1
         .bounds()
         .unwrap();
-    let size = tree
-        .nodes
-        .iter()
-        .find(|(_, n)| n.role() == Role::Document)
-        .unwrap()
-        .1
-        .bounds()
-        .unwrap();
-    let mut surface =
-        surfaces::raster_n32_premul((size.width().ceil() as i32, size.height().ceil() as i32))
-            .unwrap();
-    let labels = TextInputContextMenuLabelsHandle::new(text_input_context_menu_labels(lang));
-    panel
-        .paint_for_tests(surface.canvas(), fonts, Appearance::Dark, false, &labels)
-        .unwrap();
-    let mut pixel = [0; 4];
-    assert!(surface.canvas().read_pixels(
-        &ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Premul),
-        &mut pixel,
-        4,
-        (
-            (rect.x0 + rect.width() * x) as i32,
-            (rect.y0 + rect.height() * 0.5) as i32
-        )
-    ));
-    pixel
+    let mut surface = paint_panel(
+        panel,
+        fonts,
+        panel_bounds(&tree),
+        Appearance::Dark,
+        false,
+        lang,
+    );
+    pixel_at(
+        &mut surface,
+        (rect.x0 + rect.width() * x) as i32,
+        (rect.y0 + rect.height() * 0.5) as i32,
+    )
 }
 
 #[test]
@@ -901,35 +969,21 @@ fn fill_alpha<M>(
 ) -> u8 {
     let (tree, _) = panel.tree_for_tests(fonts).unwrap().into_parts();
     let bounds = find(&tree, control.0, control.1).1.bounds().unwrap();
-    let size = tree
-        .nodes
-        .iter()
-        .find(|(_, n)| n.role() == Role::Document)
-        .unwrap()
-        .1
-        .bounds()
-        .unwrap();
-    let mut surface =
-        surfaces::raster_n32_premul((size.width() as i32, size.height() as i32)).unwrap();
-    let labels =
-        TextInputContextMenuLabelsHandle::new(text_input_context_menu_labels(Lang::English));
-    panel
-        .paint_for_tests(surface.canvas(), fonts, appearance, material, &labels)
-        .unwrap();
+    let mut surface = paint_panel(
+        panel,
+        fonts,
+        panel_bounds(&tree),
+        appearance,
+        material,
+        Lang::English,
+    );
     // A few logical pixels inside the left edge, clear of text, outlines and
     // the nested dropdown indicator. The alpha here is the control's fill.
-    let sample = (
+    pixel_at(
+        &mut surface,
         (bounds.x0 + 4.0) as i32,
         ((bounds.y0 + bounds.y1) * 0.5) as i32,
-    );
-    let mut pixel = [0; 4];
-    assert!(surface.canvas().read_pixels(
-        &ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Premul),
-        &mut pixel,
-        4,
-        sample
-    ));
-    pixel[3]
+    )[3]
 }
 
 #[test]

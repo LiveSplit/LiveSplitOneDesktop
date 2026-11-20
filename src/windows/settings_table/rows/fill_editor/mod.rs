@@ -46,7 +46,6 @@ use std::{cell::Cell, rc::Rc};
 // Logical points. Four translated palette choices fit on one row at this
 // width, while a two-stop ramp remains legible in either direction.
 const PANEL_WIDTH: f32 = 384.0;
-const PANEL_INSET: f32 = 12.0;
 const PREVIEW_HEIGHT: f32 = 52.0;
 // The two stacked icon hit targets line up with the ramp edges.
 const TOOL_SIZE: f32 = 26.0;
@@ -249,17 +248,23 @@ impl Form<'_> {
         Column::new().push(header)
     }
 
-    fn color_page(&self, selected: &Rc<Cell<Stop>>, editor: ColorEditorHandle) -> Column<Command> {
+    fn color_page(
+        &self,
+        selected: &Rc<Cell<Stop>>,
+        editor: ColorEditorHandle,
+        inset: f32,
+    ) -> Column<Command> {
         let colors = &self.editor.colors;
-        let mut headers: Vec<(&'static [Mode], _)> = vec![
-            (&[Mode::Plain], self.ramp(Mode::Plain, selected)),
-            (&[Mode::Gradient], self.ramp(Mode::Gradient, selected)),
-        ];
+        let mut headers = Pages::new(colors.clone())
+            .push(&[Mode::Plain], self.ramp(Mode::Plain, selected))
+            .push(&[Mode::Gradient], self.ramp(Mode::Gradient, selected));
         if colors.family.modes().contains(&Mode::Alternating) {
-            headers.push((&[Mode::Alternating], self.ramp(Mode::Alternating, selected)));
+            headers = headers.push(&[Mode::Alternating], self.ramp(Mode::Alternating, selected));
         }
+        // The shared picker draws both edge-to-edge dividers and inset
+        // controls. Give it the full width and inset only the header above it.
         Column::new()
-            .push(Pages::new(colors.clone(), headers))
+            .push(Padding::new(Insets::symmetric(inset, 0.0), headers))
             .push(ColorEditor::new(editor, self.appearance, self.styles))
     }
 
@@ -347,9 +352,11 @@ pub fn form(
         )
     });
     let delta_handle = delta_styles.clone();
+    let picker_style = appearance.color_picker_style();
+    let inset = picker_style.popup_padding;
     let color_editor = ColorEditorHandle::new(
         colors.primary.get(),
-        appearance.color_picker_style(),
+        picker_style,
         Rc::new(color_picker_labels(lang)),
         controls.clipboard.clone(),
         &controls.popups,
@@ -377,42 +384,52 @@ pub fn form(
                 controls,
                 styles,
             };
-            let mut pages: Vec<(&'static [Mode], _)> = vec![
-                (
+            // These pages contain ordinary widgets. Give each one the same
+            // gutter as the picker, with the tab row providing the gap above.
+            let content_insets = Insets {
+                top: 0.0,
+                ..Insets::all(inset)
+            };
+            let mut pages = Pages::new(editor.colors.clone())
+                .push(
                     &[Mode::Transparent],
-                    Column::new().push(
-                        Flexible::new(Sample::new(editor, appearance, PREVIEW_HEIGHT)).grow(1.0),
+                    Padding::new(
+                        content_insets,
+                        Sample::new(editor, appearance, PREVIEW_HEIGHT),
                     ),
-                ),
-                (
+                )
+                .push(
                     &[Mode::Plain, Mode::Gradient, Mode::Alternating],
-                    form.color_page(&markers, color_editor),
-                ),
-            ];
+                    form.color_page(&markers, color_editor, inset),
+                );
             if modes.contains(&Mode::Image) {
-                pages.push((&[Mode::Image], form.image_page()));
+                pages = pages.push(
+                    &[Mode::Image],
+                    Padding::new(content_insets, form.image_page()),
+                );
             }
             if let Some(handle) = &delta_handle {
-                pages.push((
-                    &[Mode::Delta],
-                    form.ramp(Mode::Delta, &markers).spacing(CONTROL_GAP).push(
-                        SegmentedControl::new_with_style(
-                            handle.clone(),
-                            styles.segments(appearance.segmented_control_style()),
-                        ),
+                let controls = form.ramp(Mode::Delta, &markers).spacing(CONTROL_GAP).push(
+                    SegmentedControl::new_with_style(
+                        handle.clone(),
+                        styles.segments(appearance.segmented_control_style()),
                     ),
-                ));
+                );
+                pages = pages.push(&[Mode::Delta], Padding::new(content_insets, controls));
             }
-            Padding::new(
-                Insets::all(PANEL_INSET),
-                Column::new()
-                    .spacing(CONTROL_GAP)
-                    .push(SegmentedControl::new_with_style(
+            Column::new()
+                .spacing(CONTROL_GAP)
+                .push(Padding::new(
+                    Insets {
+                        bottom: 0.0,
+                        ..Insets::all(inset)
+                    },
+                    SegmentedControl::new_with_style(
                         tabs,
                         styles.segments(appearance.segmented_control_style()),
-                    ))
-                    .push(Pages::new(editor.colors.clone(), pages)),
-            )
+                    ),
+                ))
+                .push(pages)
         },
         move |command: Option<Command>| {
             // Finish any edit in its original stop before routing the selected
