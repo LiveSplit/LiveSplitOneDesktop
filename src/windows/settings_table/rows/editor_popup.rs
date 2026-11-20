@@ -4,15 +4,15 @@
 
 use crate::windows::settings_table::rows::setting_value_cell;
 use livesplit_gui::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupPanel, PopupSourceId,
-    PopupStyles, PopupUpdate, PopupValue,
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupCommandProducer, PopupPanel,
+    PopupSourceId, PopupStyles, PopupUpdate, PopupValue,
     accesskit::{ActionRequest, NodeId},
     graphics::{Canvas, Color, Rect},
     input::CursorIcon,
     theme::{Appearance, AppearanceHandle},
     widgets::{
-        ActionButton, ButtonData, ButtonStyle, Column, Event, Insets, Measure, Padding,
-        PanelReturn, Table, TableColumn, TableStyle, TextBlock, Update, Widget,
+        ActionButton, Button, ButtonData, ButtonProps, ButtonStyle, Column, Event, Insets, Measure,
+        Padding, PanelReturn, Table, TableColumn, TableStyle, TextBlock, Update, Widget,
     },
 };
 
@@ -28,13 +28,34 @@ pub struct EditorButton<M, D> {
 }
 
 impl<M, D: ButtonData + Clone + 'static> EditorButton<M, D> {
-    pub fn from_action<T: 'static>(
-        button: ActionButton<D>,
+    /// One interactive button owns focus, accessibility and the anchored
+    /// popup. Its painter reads the same live appearance for every kind of value.
+    pub fn new<T: 'static>(
+        value: D,
         appearance: &AppearanceHandle,
+        popups: &PopupCommandProducer,
         return_to: Option<PanelReturn>,
+        mut draw: impl FnMut(&D, &Canvas, &FontContext, Appearance, ButtonProps<'_>) -> GuiResult<()>
+        + 'static,
         build: impl Fn(Appearance) -> PopupPanel<T> + 'static,
         result: impl Fn(usize) -> Option<M> + 'static,
     ) -> Self {
+        let current = appearance.get();
+        // Painted faces use only the button's sizing and focus geometry. Each
+        // face paints with its actual dropdown or swatch style.
+        let style = ButtonStyle {
+            min_width: 0.0,
+            min_height: current.dropdown_style().min_height,
+            ..current.button_style()
+        };
+        let live = appearance.clone();
+        let button = Button::with_style(value, style).with_painted_face(
+            move |value, canvas, fonts, props| draw(value, canvas, fonts, live.get(), props),
+        );
+        // The label cell already shows the setting's description on hover.
+        // Keep the action's accessible name without echoing it in a tooltip.
+        let button = ActionButton::new(button, |_| "", current.tooltip_style(), popups);
+
         let source = PopupSourceId::new();
         let panel = appearance.clone();
         let button = button.with_panel_return(
@@ -125,20 +146,6 @@ impl<M, D: ButtonData + Clone + 'static> Widget<M> for EditorButton<M, D> {
 
     fn cursor_icon(&self) -> CursorIcon {
         self.button.cursor_icon()
-    }
-}
-
-/// Keep a fill preview as wide as the setting cell, with just the button
-/// border separating a selected color from its surroundings.
-pub fn swatch_style(appearance: Appearance) -> ButtonStyle {
-    let chrome = appearance.color_picker_style();
-    ButtonStyle {
-        padding_x: chrome.button_border_width,
-        padding_y: chrome.button_border_width,
-        min_width: 0.0,
-        min_height: chrome.button_height,
-        border_radius: chrome.button_border_radius,
-        ..appearance.button_style()
     }
 }
 

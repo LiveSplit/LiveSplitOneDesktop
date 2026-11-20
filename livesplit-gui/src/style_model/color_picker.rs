@@ -53,3 +53,10 @@ pub struct ColorPickerStyle {
     pub swatch_gap: f32,
     pub colors: ColorPickerColors,
 }
+
+impl ColorPickerStyle {
+    /// Keep the color and its checkerboard concentric with the button border.
+    pub fn button_inner_radius(&self) -> f32 {
+        (self.button_border_radius - self.button_border_width).max(0.0)
+    }
+}

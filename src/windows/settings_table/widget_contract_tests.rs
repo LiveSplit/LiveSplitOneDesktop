@@ -1,10 +1,17 @@
-//! Windowless clip and capture forwarding through settings visibility wrappers.
+//! Windowless contracts for settings cells: clip and capture forwarding and hover help.
 
-use crate::windows::settings_table::{ToggleVisibility, TooltipLabel};
+use crate::windows::{
+    EditorControls,
+    settings_table::{
+        Field, Lang, SettingsColor, SettingsGradient, SettingsLayoutBackground,
+        SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext, ToggleVisibility,
+        TooltipLabel, Value, build_setting_row,
+    },
+};
 use livesplit_gui::{
-    PopupCommandQueue,
-    graphics::Rect,
-    theme::Appearance,
+    FontContext, PopupCommandQueue,
+    graphics::{Rect, text::FontMgr},
+    theme::{Appearance, LiveAppearance},
     widgets::{Align, Event, ToggleHandle, Tooltip, Update, Widget},
 };
 use std::{cell::Cell, rc::Rc};
@@ -65,5 +72,48 @@ fn both_tooltip_label_variants_preserve_the_child_widget_contract() {
 
         assert_eq!(probe.0.get(), clip);
         assert!(wrapper.captures_pointer());
+    }
+}
+
+#[test]
+fn picker_rows_schedule_help_only_on_labels_with_a_description() {
+    let fonts = FontContext::new(FontMgr::new());
+    let queue = PopupCommandQueue::new();
+    let controls = EditorControls::new(queue.producer());
+    let owner = LiveAppearance::new(Appearance::Light);
+    let bounds = Rect::from_wh(180.0, 32.0);
+
+    for description in ["", "fixture.description"] {
+        for value in [
+            Value::Color(SettingsColor::white()),
+            Value::OptionalColor(Some(SettingsColor::white())),
+            Value::OptionalColor(None),
+            Value::Gradient(SettingsGradient::Transparent),
+            Value::LayoutBackground(SettingsLayoutBackground::Gradient(
+                SettingsGradient::Transparent,
+            )),
+            Value::Font(None),
+        ] {
+            let (mut row, _) = build_setting_row(
+                0,
+                &Field::new("fixture.label".into(), description.into(), value),
+                &SettingsPanelMessages::new((), |_| ()),
+                None,
+                Lang::English,
+                &SettingsUiContext::new(&controls),
+                &SettingsPanelAppearance::capture(&owner.reader()),
+            );
+            for (cell, shows_help) in [
+                (row.label.as_mut(), !description.is_empty()),
+                (row.value.as_mut(), false),
+            ] {
+                cell.measure(&fonts, bounds.width()).unwrap();
+                cell.layout(&fonts, bounds).unwrap();
+                cell.handle_event(Event::PointerPosition {
+                    position: bounds.center(),
+                });
+                assert_eq!(cell.frame_request().deadline.is_some(), shows_help);
+            }
+        }
     }
 }

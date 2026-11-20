@@ -182,6 +182,17 @@ impl<T> Button<T> {
         self
     }
 
+    /// Paint the entire allocated face, including the border and focus treatment.
+    /// The button still owns input, accessibility and popup activation. Painted
+    /// faces fill the available width and use the style's minimum height.
+    pub fn with_painted_face(
+        mut self,
+        paint: impl FnMut(&T, &Canvas, &FontContext, ButtonProps<'_>) -> crate::GuiResult<()> + 'static,
+    ) -> Self {
+        self.content = Some(Content::Painted(Box::new(paint)));
+        self
+    }
+
     pub(crate) fn with_icon(
         mut self,
         definition: &'static IconDefinition,
@@ -562,7 +573,12 @@ where
         let enabled = self.is_enabled();
 
         if let Some(content) = self.content.as_mut() {
-            let content = content.widget(state, enabled);
+            let Some(content) = content.widget(state, enabled) else {
+                return Ok(Measure {
+                    width: available_width.max(self.style.min_width),
+                    height: self.style.min_height,
+                });
+            };
             let content_width = (available_width - self.style.padding_x * 2.0).max(0.0);
             let measure = content.measure(fonts, content_width)?;
             Ok(Measure {
@@ -587,9 +603,7 @@ where
         let state = self.content_state();
         let enabled = self.is_enabled();
 
-        if let Some(content) = self.content.as_mut() {
-            let content = content.widget(state, enabled);
-
+        if let Some(content) = self.content.as_mut().and_then(|c| c.widget(state, enabled)) {
             let content_bounds = Rect::from_xywh(
                 rect.left + self.style.padding_x,
                 rect.top + self.style.padding_y,
@@ -634,8 +648,13 @@ where
                 focused: self.focus_visible,
             };
 
-            if let Some(content) = self.content.as_mut() {
-                let content = content.widget(content_state, props.enabled);
+            if let Some(Content::Painted(paint)) = &mut self.content {
+                paint(&self.data, canvas, fonts, props)?;
+            } else if let Some(content) = self
+                .content
+                .as_mut()
+                .and_then(|c| c.widget(content_state, props.enabled))
+            {
                 self.layout = Some(draw_button_background(canvas, &self.style, props));
                 content.draw(canvas, fonts, false)?;
             } else {

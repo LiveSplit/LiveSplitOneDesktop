@@ -9,7 +9,7 @@ use crate::{
         rows::{
             SettingRow, SettingRowWidgets,
             editor_popup::{self, EditorButton},
-            font_button::{self, Face, FontValue},
+            font_button::{Face, FontValue},
             font_preview::FontPreview,
             setting_value_cell,
         },
@@ -19,7 +19,7 @@ use crate::{
 use livesplit_gui::{
     FontContext, PopupCommandProducer, PopupPanel,
     graphics::Color,
-    widgets::{ActionButton, Button, ButtonData, Card, CardStyle, Insets, SegmentedControl},
+    widgets::{Card, CardStyle, Insets, SegmentedControl},
 };
 pub fn build_font_row<Message: Clone + 'static>(
     row: SettingRow<'_>,
@@ -39,19 +39,15 @@ pub fn build_font_row<Message: Clone + 'static>(
     let fonts = fonts.cloned();
     let popups = row.controls.popups.clone();
     let value = FontValue::new(row.label, control.clone(), lang);
-    let style = live.clone();
-    let action = ActionButton::new(
-        Button::with_style(value.clone(), font_button::style(live.get()))
-            .with_content(Face::new(value, live)),
-        ButtonData::label,
-        live.get().tooltip_style(),
-        &popups,
-    )
-    .with_style_reader(move || font_button::style(style.get()));
-    let button = EditorButton::from_action(
-        action,
+    let mut face = Face::default();
+    let button = EditorButton::new(
+        value,
         live,
+        &row.controls.popups,
         None,
+        move |value, canvas, fonts, appearance, props| {
+            face.draw(value, canvas, fonts, appearance, props)
+        },
         move |appearance| font_form(&model, appearance, lang, &popups, fonts.as_ref()),
         move |action| (action == editor_popup::EDITED).then(|| apply_message.clone()),
     );

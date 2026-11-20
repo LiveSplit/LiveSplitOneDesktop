@@ -47,8 +47,8 @@ pub use collapsible::{CollapsibleHandle, CollapsibleSection, CollapsibleSectionS
 pub(crate) use color_picker::ColorPickerPopupRequest;
 pub use color_picker::{
     ColorPicker, ColorPickerColors, ColorPickerHandle, ColorPickerLabels, ColorPickerStyle,
-    ColorValue, PREDEFINED_COLORS, PickedColor, draw_color_swatch, format_hex, hsv_to_rgb,
-    parse_hex, rgb_to_hsv,
+    ColorValue, PREDEFINED_COLORS, PickedColor, draw_color_button, draw_color_swatch,
+    draw_swatch_content, draw_swatch_frame, format_hex, hsv_to_rgb, parse_hex, rgb_to_hsv,
 };
 pub use containers::{
     Align, Card, CardStyle, Column, EditableTableBody, EditableTableRow, Flexible, HorizontalAlign,
@@ -58,7 +58,8 @@ pub use containers::{
 pub use dialog_scaffold::{DialogScaffold, dialog_footer};
 pub(crate) use dropdown::DropdownPopupRequest;
 pub use dropdown::{
-    Dropdown, DropdownColors, DropdownHandle, DropdownStyle, draw_dropdown_indicator,
+    Dropdown, DropdownColors, DropdownHandle, DropdownLayout, DropdownStyle,
+    draw_dropdown_indicator,
 };
 pub use form::{SCROLL_LINE_DISTANCE, ScrollState};
 pub use icon::{

@@ -25,8 +25,8 @@ use livesplit_gui::{
         text::{LayoutFonts, Paragraph},
     },
     widgets::{
-        ActionButton, Button, ButtonData, Event, Insets, Measure, Padding, SegmentedControl,
-        Update, Widget, build_ellipsized_line, draw_color_swatch, format_hex,
+        ButtonData, ButtonProps, DropdownLayout, Event, Insets, Measure, Padding, SegmentedControl,
+        Update, Widget, build_ellipsized_line, draw_color_button, format_hex,
     },
 };
 use std::{fmt::Write, rc::Rc};
@@ -59,9 +59,6 @@ impl ButtonData for Value {
 }
 
 struct Face {
-    value: Value,
-    live: AppearanceHandle,
-    rect: Rect,
     label: Option<LabelLayout>,
 }
 
@@ -72,68 +69,59 @@ struct LabelLayout {
     line: Paragraph,
 }
 
-impl Widget<Value> for Face {
-    fn measure(&mut self, _: &FontContext, width: f32) -> GuiResult<Measure> {
-        let style = self.live.get().color_picker_style();
-        Ok(Measure {
-            width,
-            height: style.button_height - 2.0 * style.button_border_width,
-        })
-    }
-
-    fn layout(&mut self, _: &FontContext, rect: Rect) -> GuiResult<()> {
-        self.rect = rect;
-        Ok(())
-    }
-
-    fn handle_event(&mut self, _: Event<'_>) -> Update<Value> {
-        Update::none()
-    }
-
-    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, _: bool) -> GuiResult<()> {
-        let rect = self.rect;
-        let appearance = self.live.get();
-        if let Some(color) = self.value.model.selected() {
-            let style = appearance.color_picker_style();
-            let radius = (style.button_border_radius - style.button_border_width).max(0.0);
-            draw_color_swatch(canvas, rect, radius, color, &style);
-        } else {
-            let style = appearance.button_style();
-            let width = (rect.width() - 2.0 * style.padding_x).max(0.0);
-            // A running layout can repaint the settings window without changing
-            // the swatch. Shape its fallback label only when the inputs change.
-            self.label.take_if(|layout| {
-                layout.width != width
-                    || layout.appearance != appearance
-                    || !layout.fonts.matches(fonts)
-            });
-            let line = &self
-                .label
-                .get_or_insert_with(|| LabelLayout {
-                    fonts: LayoutFonts::new(fonts),
-                    width,
-                    appearance,
-                    line: build_ellipsized_line(
-                        fonts,
-                        self.value.unset,
-                        style.font_size,
-                        style.font_families,
-                        style.colors.text,
-                        width,
-                    ),
-                })
-                .line;
-            let save = canvas.save();
-            canvas.clip_rect(rect, true);
-            line.paint(
+impl Face {
+    fn draw(
+        &mut self,
+        value: &Value,
+        canvas: &Canvas,
+        fonts: &FontContext,
+        appearance: Appearance,
+        props: ButtonProps<'_>,
+    ) -> GuiResult<()> {
+        if let Some(color) = value.model.selected() {
+            draw_color_button(
                 canvas,
-                (
-                    rect.center_x() - line.longest_line() * 0.5,
-                    rect.center_y() - line.height() * 0.5,
-                ),
+                props.rect,
+                color,
+                &appearance.color_picker_style(),
+                props.state,
+                props.focused,
             );
-            canvas.restore_to_count(save);
+            return Ok(());
         }
+
+        let field = appearance.dropdown_style();
+        let layout = DropdownLayout::new(props.rect, &field);
+        let width = layout.value_rect.width();
+        // A running layout can repaint the settings window without changing
+        // the swatch. Shape its fallback label only when the inputs change.
+        self.label.take_if(|layout| {
+            layout.width != width || layout.appearance != appearance || !layout.fonts.matches(fonts)
+        });
+        let line = &self
+            .label
+            .get_or_insert_with(|| LabelLayout {
+                fonts: LayoutFonts::new(fonts),
+                width,
+                appearance,
+                line: build_ellipsized_line(
+                    fonts,
+                    value.unset,
+                    field.font_size,
+                    field.font_families,
+                    field.colors.text,
+                    width,
+                ),
+            })
+            .line;
+        layout.draw(
+            canvas,
+            &field,
+            line,
+            props.state,
+            props.enabled,
+            props.focused,
+        );
         Ok(())
     }
 }
@@ -150,27 +138,18 @@ pub fn row<M: Clone + 'static>(
         unset: tr(Label::NotSpecified, row.lang),
         model: model.clone(),
     };
-    let face = Face {
-        value: value.clone(),
-        live: live.clone(),
-        rect: Rect::new_empty(),
-        label: None,
-    };
-    let style = live.clone();
+    let mut face = Face { label: None };
     let controls = row.controls.clone();
-    let action = ActionButton::new(
-        Button::with_style(value, editor_popup::swatch_style(live.get())).with_content(face),
-        ButtonData::label,
-        row.appearance.tooltip_style(),
-        &controls.popups,
-    )
-    .with_style_reader(move || editor_popup::swatch_style(style.get()));
     let selection = model.clone();
     let lang = row.lang;
-    let button = EditorButton::from_action(
-        action,
+    let button = EditorButton::new(
+        value,
         live,
+        &row.controls.popups,
         None,
+        move |value, canvas, fonts, appearance, props| {
+            face.draw(value, canvas, fonts, appearance, props)
+        },
         move |appearance| form(&selection, appearance, lang, &controls),
         move |result| (result == editor_popup::EDITED).then(|| apply.clone()),
     );

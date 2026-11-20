@@ -8,12 +8,15 @@ use crate::{
     FontContext, GuiResult,
     graphics::{Canvas, Rect},
     widgets::{
-        ButtonVisualState, Event, Icon, IconDefinition, IconParseError, IconStyle, Measure, Update,
-        Widget,
+        ButtonProps, ButtonVisualState, Event, Icon, IconDefinition, IconParseError, IconStyle,
+        Measure, Update, Widget,
     },
 };
 
+type FacePainter<T> = dyn FnMut(&T, &Canvas, &FontContext, ButtonProps<'_>) -> GuiResult<()>;
+
 pub(crate) enum Content<T> {
+    Painted(Box<FacePainter<T>>),
     Custom(Box<dyn Widget<T>>),
     Icon(Box<StyledIcon>),
 }
@@ -29,12 +32,17 @@ impl<T> Content<T> {
         })))
     }
 
-    pub(crate) fn widget(&mut self, state: ButtonVisualState, enabled: bool) -> &mut dyn Widget<T> {
+    pub(crate) fn widget(
+        &mut self,
+        state: ButtonVisualState,
+        enabled: bool,
+    ) -> Option<&mut dyn Widget<T>> {
         match self {
-            Self::Custom(child) => child.as_mut(),
+            Self::Painted(_) => None,
+            Self::Custom(child) => Some(child.as_mut()),
             Self::Icon(child) => {
                 child.icon.set_style((child.style)(state, enabled));
-                child.as_mut()
+                Some(child.as_mut())
             }
         }
     }

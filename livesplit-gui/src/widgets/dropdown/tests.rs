@@ -16,6 +16,26 @@ use crate::{
 use accesskit::TreeId;
 
 #[test]
+fn narrow_picker_fields_keep_the_value_and_chevron_inside_their_bounds() {
+    let style = Appearance::Light.dropdown_style();
+    for width in [0.0, 4.0, 15.0, 40.0, 180.0] {
+        let rect = Rect::from_xywh(7.0, 9.0, width, style.min_height);
+        let layout = DropdownLayout::new(rect, &style);
+        assert!(rect.left <= layout.value_rect.left && layout.value_rect.width() >= 0.0);
+        assert!(layout.value_rect.right <= layout.indicator_rect.left);
+        assert!(layout.indicator_rect.right <= rect.right);
+        if width >= 40.0 {
+            assert_eq!(layout.value_rect.left, rect.left + style.padding_x);
+            assert_eq!(layout.indicator_rect.right, rect.right - style.padding_x);
+            assert_eq!(
+                layout.indicator_rect.left - layout.value_rect.right,
+                style.indicator_gap
+            );
+        }
+    }
+}
+
+#[test]
 fn accessible_names_do_not_add_caption_space_and_unlisted_values_are_rejected() {
     let fonts = FontContext::new(FontMgr::new());
     let queue = popup_runtime::PopupCommandQueue::new();
@@ -533,7 +553,7 @@ fn fluent_replacement_preserves_existing_layout_focus_gesture_and_model() {
         .placeholder("module.replacement");
     let retained = widget.layout.expect("the fluent builders preserve layout");
     assert_eq!(retained.rect, layout.rect);
-    assert_eq!(retained.text_rect, layout.text_rect);
+    assert_eq!(retained.value_rect, layout.value_rect);
     assert_eq!(retained.indicator_rect, layout.indicator_rect);
     assert_eq!(widget.cursor_position, cursor);
     assert_eq!(Widget::<()>::focused_rect(&widget), Some(bounds));

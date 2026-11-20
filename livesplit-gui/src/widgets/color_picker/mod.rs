@@ -11,12 +11,12 @@ use crate::{
     TextClipboard, Window,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     diagnostics,
-    drawing::{draw_checkerboard, draw_round_rect_stroke},
-    graphics::{Canvas, Paint, Point, RRect, Rect, paint},
+    drawing::{draw_checkerboard, draw_control_outline},
+    graphics::{Canvas, Paint, Point, RRect, Rect},
     input::{CursorIcon, ElementState, MouseButton},
     platform::input::popup,
     popup_runtime::{ColorPickerPopup, PopupSourceId},
-    widgets::{Event, Measure, Update, Widget},
+    widgets::{ButtonVisualState, Event, Measure, Update, Widget},
 };
 pub use crate::{
     color_model::{
@@ -432,62 +432,16 @@ impl<Message> Widget<Message> for ColorPicker {
             return Ok(());
         };
 
-        let outer_rect = snap_rect(layout.rect);
-        let border_color = if self.pressed && self.hovered {
-            self.style.colors.button_pressed_border
-        } else if self.focus_visible {
-            self.style.colors.button_focus_border
-        } else if self.hovered {
-            self.style.colors.button_hover_border
-        } else {
-            self.style.colors.button_border
-        };
-
-        let mut outline = Paint::default();
-        outline.set_anti_alias(true);
-        outline.set_style(paint::Style::Stroke);
-        outline.set_stroke_width(1.0);
-        outline.set_color(self.style.colors.button_outline);
-
-        draw_round_rect_stroke(
+        draw_color_button(
             canvas,
-            Rect::from_xywh(
-                outer_rect.left - 1.0,
-                outer_rect.top - 1.0,
-                outer_rect.width() + 2.0,
-                outer_rect.height() + 2.0,
-            ),
-            self.style.button_border_radius + 1.0,
-            1.0,
-            &outline,
-        );
-
-        let mut border = Paint::default();
-        border.set_anti_alias(true);
-        border.set_color(border_color);
-
-        canvas.draw_round_rect(
-            outer_rect,
-            self.style.button_border_radius,
-            self.style.button_border_radius,
-            &border,
-        );
-
-        let inner_rect = Rect::from_xywh(
-            outer_rect.left + self.style.button_border_width,
-            outer_rect.top + self.style.button_border_width,
-            (outer_rect.width() - self.style.button_border_width * 2.0).max(0.0),
-            (outer_rect.height() - self.style.button_border_width * 2.0).max(0.0),
-        );
-
-        let inner_radius =
-            (self.style.button_border_radius - self.style.button_border_width).max(0.0);
-        draw_color_swatch(
-            canvas,
-            inner_rect,
-            inner_radius,
+            layout.rect,
             self.handle.get(),
             &self.style,
+            ButtonVisualState {
+                hovered: self.hovered,
+                pressed: self.pressed && self.hovered,
+            },
+            self.focus_visible,
         );
         Ok(())
     }
@@ -512,6 +466,71 @@ impl<Message> Widget<Message> for ColorPicker {
     }
 }
 
+/// Draw a single authored color as a full picker button, including transparency
+/// and the current pointer or keyboard focus treatment.
+pub fn draw_color_button(
+    canvas: &Canvas,
+    bounds: Rect,
+    color: ColorValue,
+    style: &ColorPickerStyle,
+    state: ButtonVisualState,
+    focused: bool,
+) {
+    let rect = draw_swatch_frame(canvas, bounds, style, state, focused);
+    draw_color_swatch(canvas, rect, style.button_inner_radius(), color, style);
+}
+
+/// Paint the color button's outer outline and state-dependent border. The
+/// returned interior is inset from the snapped outer bounds, so every fill
+/// meets the same rounded frame even when its layout is fractional.
+pub fn draw_swatch_frame(
+    canvas: &Canvas,
+    rect: Rect,
+    style: &ColorPickerStyle,
+    state: ButtonVisualState,
+    focused: bool,
+) -> Rect {
+    let outer_rect = snap_rect(rect);
+    let border_color = if state.pressed {
+        style.colors.button_pressed_border
+    } else if focused {
+        style.colors.button_focus_border
+    } else if state.hovered {
+        style.colors.button_hover_border
+    } else {
+        style.colors.button_border
+    };
+
+    // A one-point keyline outside the border separates light swatches from
+    // light surfaces and dark swatches from dark surfaces.
+    const OUTLINE: f32 = 1.0;
+    draw_control_outline(
+        canvas,
+        outer_rect.with_outset((OUTLINE, OUTLINE)),
+        style.button_border_radius + OUTLINE,
+        OUTLINE,
+        style.colors.button_outline,
+    );
+
+    let mut border = Paint::default();
+    border.set_anti_alias(true);
+    border.set_color(border_color);
+
+    canvas.draw_round_rect(
+        outer_rect,
+        style.button_border_radius,
+        style.button_border_radius,
+        &border,
+    );
+
+    Rect::from_xywh(
+        outer_rect.left + style.button_border_width,
+        outer_rect.top + style.button_border_width,
+        (outer_rect.width() - style.button_border_width * 2.0).max(0.0),
+        (outer_rect.height() - style.button_border_width * 2.0).max(0.0),
+    )
+}
+
 /// Paint the authored color over a checkerboard when it has transparency.
 /// The caller supplies the swatch interior and paints the button's own chrome.
 pub fn draw_color_swatch(
@@ -521,11 +540,27 @@ pub fn draw_color_swatch(
     color: ColorValue,
     style: &ColorPickerStyle,
 ) {
-    let clip_save_count = canvas.save();
+    draw_swatch_content(canvas, rect, radius, style, color.a < 1.0, || {
+        let mut fill = Paint::default();
+        fill.set_color(color.to_color());
+        canvas.draw_rect(rect, &fill);
+    });
+}
 
+/// Clip a preview and its transparency checkerboard together. Painters fill
+/// the supplied rect; applying the antialiased edge only once keeps translucent
+/// stops, flat colors and images flush with the same rounded frame.
+pub fn draw_swatch_content<T>(
+    canvas: &Canvas,
+    rect: Rect,
+    radius: f32,
+    style: &ColorPickerStyle,
+    show_checkerboard: bool,
+    draw: impl FnOnce() -> T,
+) -> T {
+    let save = canvas.save();
     canvas.clip_rrect(RRect::new_rect_xy(rect, radius, radius), true);
-
-    if color.a < 1.0 {
+    if show_checkerboard {
         draw_checkerboard(
             canvas,
             rect,
@@ -534,12 +569,9 @@ pub fn draw_color_swatch(
             style.colors.checker_dark,
         );
     }
-
-    let mut fill = Paint::default();
-    fill.set_anti_alias(true);
-    fill.set_color(color.to_color());
-    canvas.draw_round_rect(rect, radius, radius, &fill);
-    canvas.restore_to_count(clip_save_count);
+    let result = draw();
+    canvas.restore_to_count(save);
+    result
 }
 
 fn snap_rect(rect: Rect) -> Rect {

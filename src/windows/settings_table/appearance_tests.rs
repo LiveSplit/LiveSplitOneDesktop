@@ -8,8 +8,8 @@ use crate::windows::{EditorControls, editor_common::TRASH_ICON, settings_table::
 use livesplit_gui::{
     PopupCommandQueue,
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
-    theme::LiveAppearance,
-    widgets::{ButtonStyle, Icon, IconFit, IconStyle},
+    theme::{Contrast, LiveAppearance},
+    widgets::{ButtonStyle, DropdownLayout, Icon, IconFit, IconStyle},
 };
 
 // A logical viewport large enough for both table rows, including the compact image editor trigger.
@@ -43,7 +43,7 @@ fn rasterize(draw: impl FnOnce(&Canvas)) -> Vec<u8> {
 }
 
 #[track_caller]
-pub fn paint(widget: &mut impl Widget<()>, fonts: &FontContext, rect: Rect) -> Vec<u8> {
+pub fn paint(widget: &mut (impl Widget<()> + ?Sized), fonts: &FontContext, rect: Rect) -> Vec<u8> {
     widget.layout(fonts, rect).expect("CPU controls lay out");
     rasterize(|canvas| {
         widget
@@ -330,4 +330,214 @@ fn settings_panel_assembly_delivers_live_readers_and_keeps_other_rows_captured()
             )
         );
     }
+}
+
+#[track_caller]
+fn pixel(pixels: &[u8], x: usize, y: usize) -> [u8; 4] {
+    let index = y * ROW_BYTES + x * PIXEL_BYTES;
+    pixels[index..index + PIXEL_BYTES].try_into().unwrap()
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Interaction {
+    Idle,
+    Hover,
+    Focus,
+}
+
+impl Interaction {
+    const STATES: [Self; 3] = [Self::Idle, Self::Hover, Self::Focus];
+
+    #[track_caller]
+    fn render(self, field: &mut dyn Widget<()>, fonts: &FontContext, bounds: Rect) -> Vec<u8> {
+        match self {
+            Self::Idle => {}
+            Self::Hover => {
+                field.handle_event(Event::PointerPosition {
+                    position: bounds.center(),
+                });
+            }
+            Self::Focus => {
+                field.handle_event(Event::CursorLeft);
+                field.focus_first();
+            }
+        }
+        paint(field, fonts, bounds)
+    }
+}
+
+fn picker_row(
+    value: Value,
+    lang: Lang,
+    owner: &LiveAppearance,
+    controls: &EditorControls,
+) -> Box<dyn Widget<()>> {
+    build_setting_row(
+        0,
+        &Field::new("fixture".into(), "".into(), value),
+        &SettingsPanelMessages::new((), |_| ()),
+        None,
+        lang,
+        &SettingsUiContext::new(controls),
+        &SettingsPanelAppearance::capture(&owner.reader()),
+    )
+    .0
+    .value
+}
+
+#[test]
+fn unset_colors_and_fonts_paint_the_same_field_as_a_dropdown() {
+    let fonts = FontContext::new(FontMgr::new());
+    let lang = Lang::German;
+    let label = tr(Label::NotSpecified, lang);
+    let controls = EditorControls::for_tests();
+    for base in [Appearance::Light, Appearance::Dark] {
+        for appearance in [base, base.with_contrast(Contrast::Increased)] {
+            let owner = LiveAppearance::new(appearance);
+            let style = appearance.dropdown_style();
+            let bounds = Rect::from_xywh(10.0, 10.0, 200.0, style.min_height);
+            let value = DropdownLayout::new(bounds, &style).value_rect;
+            let mut reference = Dropdown::new_with_style(
+                DropdownHandle::new([label], Some(0)),
+                "",
+                style,
+                &controls.popups,
+            );
+            let mut unset = picker_row(Value::OptionalColor(None), lang, &owner, &controls);
+            let mut font = picker_row(Value::Font(None), lang, &owner, &controls);
+
+            for state in Interaction::STATES {
+                let expected = state.render(&mut reference, &fonts, bounds);
+                let actual = state.render(unset.as_mut(), &fonts, bounds);
+                assert!(actual == expected, "unset dropdown field in {state:?}");
+
+                // The font value has its own shaping. Compare the leading and
+                // trailing edges, including the corners, border and chevron.
+                let font = state.render(font.as_mut(), &fonts, bounds);
+                let left = value.left as usize * PIXEL_BYTES;
+                let right = value.right as usize * PIXEL_BYTES;
+                let (font_rows, _) = font.as_chunks::<ROW_BYTES>();
+                let (reference_rows, _) = expected.as_chunks::<ROW_BYTES>();
+                for (row, reference) in font_rows.iter().zip(reference_rows) {
+                    assert!(
+                        row[..left] == reference[..left] && row[right..] == reference[right..],
+                        "font dropdown field in {state:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn color_and_fill_rows_share_the_idle_hovered_and_focused_swatch() {
+    let fonts = FontContext::new(FontMgr::new());
+    let controls = EditorControls::for_tests();
+    // Fractional placement catches a second frame that is inset or rounded
+    // independently. Identical stops make differences at any edge observable.
+    let bounds = Rect::from_xywh(10.25, 11.5, 196.5, 36.0);
+    for base in [Appearance::Light, Appearance::Dark] {
+        for appearance in [base, base.with_contrast(Contrast::Increased)] {
+            let owner = LiveAppearance::new(appearance);
+            let row = |value| picker_row(value, Lang::English, &owner, &controls);
+            assert_eq!(
+                appearance.color_picker_style().button_border_radius,
+                appearance.dropdown_style().border_radius
+            );
+            for color in [
+                SettingsColor::rgba(1.0, 0.0, 0.0, 1.0),
+                SettingsColor::transparent(),
+            ] {
+                let mut reference = row(Value::Color(color));
+                let mut fields = [
+                    (Value::OptionalColor(Some(color)), false),
+                    (Value::Gradient(SettingsGradient::Plain(color)), false),
+                    (
+                        Value::Gradient(SettingsGradient::Horizontal(color, color)),
+                        true,
+                    ),
+                    (
+                        Value::Gradient(SettingsGradient::Vertical(color, color)),
+                        true,
+                    ),
+                    (
+                        Value::ListGradient(SettingsListGradient::Alternating(color, color)),
+                        false,
+                    ),
+                    (
+                        Value::DeltaGradient(SettingsDeltaGradient::Gradient(
+                            SettingsGradient::Plain(color),
+                        )),
+                        false,
+                    ),
+                    (
+                        Value::LayoutBackground(SettingsLayoutBackground::Gradient(
+                            SettingsGradient::Horizontal(color, color),
+                        )),
+                        true,
+                    ),
+                ]
+                .map(|(value, shader)| (row(value), shader));
+                for state in Interaction::STATES {
+                    let expected = state.render(reference.as_mut(), &fonts, bounds);
+                    for (index, (field, shader)) in fields.iter_mut().enumerate() {
+                        let pixels = state.render(field.as_mut(), &fonts, bounds);
+                        // Shader blending and edge coverage can each round a
+                        // premultiplied byte differently from the solid-color
+                        // raster path. Solid swatches use the same path and
+                        // should match byte for byte, including the outline.
+                        let tolerance = if *shader { 2 } else { 0 };
+                        let mismatch = pixels
+                            .iter()
+                            .zip(&expected)
+                            .position(|(a, b)| a.abs_diff(*b) > tolerance);
+                        if let Some(i) = mismatch {
+                            let x = i % ROW_BYTES / PIXEL_BYTES;
+                            let y = i / ROW_BYTES;
+                            panic!(
+                                "field {index}, {state:?} at ({x},{y}): {:?} vs {:?}",
+                                pixel(&pixels, x, y),
+                                pixel(&expected, x, y)
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn changing_the_optional_color_mode_repaints_the_same_field_without_relayout() {
+    let fonts = FontContext::new(FontMgr::new());
+    let appearance = LiveAppearance::new(Appearance::Dark);
+    let controls = EditorControls::for_tests();
+    let row = |value| {
+        build_setting_row(
+            0,
+            &Field::new("fixture".into(), "".into(), value),
+            &SettingsPanelMessages::new((), |_| ()),
+            None,
+            Lang::English,
+            &SettingsUiContext::new(&controls),
+            &SettingsPanelAppearance::capture(&appearance.reader()),
+        )
+    };
+    let color = SettingsColor::rgba(0.25, 0.5, 0.75, 0.5);
+    let (mut ordinary, _) = row(Value::Color(color));
+    let (mut optional, Some(SettingBinding::OptionalColor { control, .. })) =
+        row(Value::OptionalColor(Some(color)))
+    else {
+        panic!("an optional field retains its color and mode");
+    };
+    let expected = paint(ordinary.value.as_mut(), &fonts, BUTTON_RECT);
+    assert!(paint(optional.value.as_mut(), &fonts, BUTTON_RECT) == expected);
+    let mut redraw = || rasterize(|canvas| optional.value.draw(canvas, &fonts, false).unwrap());
+    control.mode.set_selected(0);
+    let unset = redraw();
+    assert!(unset != expected);
+    control.mode.set_selected(1);
+    assert!(redraw() == expected);
+    control.mode.set_selected(0);
+    assert!(redraw() == unset);
 }

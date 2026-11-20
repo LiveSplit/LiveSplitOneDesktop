@@ -10,14 +10,14 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     diagnostics,
     drawing::draw_control_outline,
-    graphics::{Canvas, Color, Paint, Point, Rect, paint},
+    graphics::{Canvas, Color, Paint, Point, Rect, paint, text::Paragraph},
     input::{CursorIcon, ElementState, MouseButton},
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     platform::input::popup,
     popup_runtime::PopupSourceId,
     style_model::SurfaceStyle,
     widgets::{
-        Event, Measure, Update, Widget,
+        ButtonVisualState, Event, Measure, Update, Widget,
         text::{build_paragraph, measure_text},
     },
 };
@@ -148,14 +148,113 @@ pub(crate) struct DropdownPopupRequest {
     pub logical_width: f64,
 }
 
+/// Logical bounds shared by list dropdowns and fields that open a chooser.
 #[derive(Clone, Copy)]
-struct DropdownLayout {
+pub struct DropdownLayout {
     rect: Rect,
-    text_rect: Rect,
+    /// Space for the selected value, excluding the disclosure and its gap.
+    pub value_rect: Rect,
     indicator_rect: Rect,
 }
 
 impl DropdownLayout {
+    /// Reserve the trailing chevron before allocating the value's width.
+    /// Reduce padding first in narrow rows so the chevron stays inside the field.
+    pub fn new(rect: Rect, style: &DropdownStyle) -> Self {
+        let size = style
+            .indicator_size
+            .min(rect.width())
+            .min(rect.height())
+            .max(0.0);
+        let padding = style.padding_x.min(((rect.width() - size) * 0.5).max(0.0));
+        let indicator_rect = Rect::from_xywh(
+            rect.right - padding - size,
+            rect.center_y() - size * 0.5,
+            size,
+            size,
+        );
+        let left = rect.left + padding;
+        let value_rect = Rect::new(
+            left,
+            rect.top,
+            (indicator_rect.left - style.indicator_gap).max(left),
+            rect.bottom,
+        );
+        Self {
+            rect,
+            value_rect,
+            indicator_rect,
+        }
+    }
+
+    /// Paint the complete field around a caller-shaped value. List dropdowns and
+    /// dialog launchers can differ in text shaping and popup behavior while
+    /// sharing the background, outline, label placement and trailing chevron.
+    pub fn draw(
+        &self,
+        canvas: &Canvas,
+        style: &DropdownStyle,
+        paragraph: &Paragraph,
+        state: ButtonVisualState,
+        enabled: bool,
+        focus_visible: bool,
+    ) {
+        let fill_color = if !enabled {
+            Color::TRANSPARENT
+        } else if state.pressed {
+            style.colors.pressed_fill
+        } else if state.hovered || focus_visible {
+            style.colors.hover_fill
+        } else {
+            style.colors.fill
+        };
+
+        let mut fill = Paint::default();
+        fill.set_anti_alias(true);
+        fill.set_color(fill_color);
+
+        canvas.draw_round_rect(self.rect, style.border_radius, style.border_radius, &fill);
+
+        draw_control_outline(
+            canvas,
+            self.rect,
+            style.border_radius,
+            if focus_visible {
+                style.focused_border_width
+            } else {
+                style.border_width
+            },
+            if focus_visible {
+                style.colors.focused_border
+            } else {
+                style.colors.border
+            },
+        );
+
+        let save_count = canvas.save();
+        canvas.clip_rect(self.value_rect, true);
+        let text_y =
+            self.value_rect.top + ((self.value_rect.height() - paragraph.height()) * 0.5).max(0.0);
+        paragraph.paint(canvas, Point::new(self.value_rect.left, text_y));
+        canvas.restore_to_count(save_count);
+
+        self.draw_indicator(canvas, style, enabled);
+    }
+
+    /// Paint the chevron over the field background, clear of any value preview.
+    pub fn draw_indicator(&self, canvas: &Canvas, style: &DropdownStyle, enabled: bool) {
+        draw_dropdown_indicator(
+            canvas,
+            self.indicator_rect,
+            style.indicator_stroke_width,
+            if enabled {
+                style.colors.indicator
+            } else {
+                style.colors.disabled_text
+            },
+        );
+    }
+
     fn contains(&self, point: Point) -> bool {
         point.x >= self.rect.left
             && point.x <= self.rect.right
@@ -592,31 +691,7 @@ impl<Message> Widget<Message> for Dropdown {
     }
 
     fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> crate::GuiResult<()> {
-        let indicator_left =
-            (rect.right - self.style.padding_x - self.style.indicator_size).max(rect.left);
-        let indicator_top = rect.top + ((rect.height() - self.style.indicator_size) * 0.5).max(0.0);
-
-        let indicator_rect = Rect::from_xywh(
-            indicator_left,
-            indicator_top,
-            self.style.indicator_size,
-            self.style.indicator_size,
-        );
-
-        let text_right = (indicator_rect.left - self.style.indicator_gap).max(rect.left);
-
-        let text_rect = Rect::from_xywh(
-            rect.left + self.style.padding_x,
-            rect.top,
-            (text_right - rect.left - self.style.padding_x).max(0.0),
-            rect.height(),
-        );
-
-        self.layout = Some(DropdownLayout {
-            rect,
-            text_rect,
-            indicator_rect,
-        });
+        self.layout = Some(DropdownLayout::new(rect, &self.style));
         Ok(())
     }
 
@@ -638,43 +713,6 @@ impl<Message> Widget<Message> for Dropdown {
 
         let enabled = self.is_enabled();
         let focus_visible = enabled && self.focus_visible && self.window_active;
-        let fill_color = if !enabled {
-            Color::TRANSPARENT
-        } else if self.pressed && self.hovered {
-            self.style.colors.pressed_fill
-        } else if self.hovered || focus_visible {
-            self.style.colors.hover_fill
-        } else {
-            self.style.colors.fill
-        };
-
-        let mut fill = Paint::default();
-        fill.set_anti_alias(true);
-        fill.set_color(fill_color);
-
-        canvas.draw_round_rect(
-            layout.rect,
-            self.style.border_radius,
-            self.style.border_radius,
-            &fill,
-        );
-
-        draw_control_outline(
-            canvas,
-            layout.rect,
-            self.style.border_radius,
-            if focus_visible {
-                self.style.focused_border_width
-            } else {
-                self.style.border_width
-            },
-            if focus_visible {
-                self.style.colors.focused_border
-            } else {
-                self.style.colors.border
-            },
-        );
-
         let (display_text, text_color) = if let Some(text) = self.handle.selected_text() {
             let state = self.handle.0.borrow();
             let muted = state.selected.and_then(|i| state.hints.get(i)).is_some();
@@ -689,9 +727,6 @@ impl<Message> Widget<Message> for Dropdown {
         } else {
             (self.placeholder.clone(), self.style.colors.placeholder)
         };
-
-        let save_count = canvas.save();
-        canvas.clip_rect(layout.text_rect, true);
 
         let paragraph = build_paragraph(
             fonts,
@@ -708,20 +743,16 @@ impl<Message> Widget<Message> for Dropdown {
             false,
         );
 
-        let text_y = layout.text_rect.top
-            + ((layout.text_rect.height() - paragraph.height()) * 0.5).max(0.0);
-        paragraph.paint(canvas, Point::new(layout.text_rect.left, text_y));
-        canvas.restore_to_count(save_count);
-
-        draw_dropdown_indicator(
+        layout.draw(
             canvas,
-            layout.indicator_rect,
-            self.style.indicator_stroke_width,
-            if enabled {
-                self.style.colors.indicator
-            } else {
-                self.style.colors.disabled_text
+            &self.style,
+            &paragraph,
+            ButtonVisualState {
+                hovered: self.hovered,
+                pressed: self.pressed && self.hovered,
             },
+            enabled,
+            focus_visible,
         );
 
         Ok(())

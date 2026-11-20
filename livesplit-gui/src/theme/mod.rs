@@ -1011,7 +1011,7 @@ impl Appearance {
         ColorPickerStyle {
             button_width: 42.0,
             button_height: COMPACT_DROPDOWN_MIN_HEIGHT,
-            button_border_radius: 2.0,
+            button_border_radius: COMPACT_CONTROL_RADIUS,
             button_border_width: 2.0,
             popup_width: 272.0,
             popup_padding: 10.0,

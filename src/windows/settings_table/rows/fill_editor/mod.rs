@@ -105,30 +105,26 @@ pub fn button<M: 'static>(
     result: impl Fn(usize) -> Option<M> + 'static,
 ) -> impl Widget<M> + 'static {
     let appearance = row.appearance;
-    let chrome = appearance.color_picker_style();
     let value = Swatch {
         name: row.label.into(),
         colors: editor.colors.clone(),
         lang: row.lang,
     };
-    let inset = chrome.button_border_width;
-    let button = Button::with_style(value, editor_popup::swatch_style(live.get())).with_content(
-        Sample::new(&editor, live.get(), chrome.button_height - 2.0 * inset).with_appearance(live),
+    let mut sample = Sample::new(
+        &editor,
+        appearance,
+        appearance.color_picker_style().button_height,
     );
     let controls = row.controls.clone();
     let lang = row.lang;
-    let style = live.clone();
-    let action = ActionButton::new(
-        button,
-        ButtonData::label,
-        appearance.tooltip_style(),
-        &controls.popups,
-    )
-    .with_style_reader(move || editor_popup::swatch_style(style.get()));
-    EditorButton::from_action(
-        action,
+    EditorButton::new(
+        value,
         live,
+        &row.controls.popups,
         return_to,
+        move |_, canvas, fonts, appearance, props| {
+            sample.draw_button(canvas, fonts, appearance, props)
+        },
         move |appearance| form(&editor, appearance, lang, &controls),
         result,
     )
