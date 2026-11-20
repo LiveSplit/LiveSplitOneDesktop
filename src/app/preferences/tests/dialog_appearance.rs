@@ -14,6 +14,7 @@ use crate::{
 };
 use livesplit_gui::{
     FontContext,
+    accesskit::Role,
     graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
     theme::Appearance,
     widgets::{Event, RenderState, Update},
@@ -30,6 +31,7 @@ enum Dialog {
     Message,
     Question,
     Prompt,
+    CopyComparison,
     About,
 }
 
@@ -65,6 +67,12 @@ fn open(app: &mut LiveSplitOne, dialog: Dialog) -> WindowKey {
                 confirm_label: "fixture.confirm".into(),
                 submit: TextPromptSubmit::AddVariable,
             }),
+        ),
+        Dialog::CopyComparison => app.open_prompt_dialog(
+            owner,
+            PromptDialogConfig::CopyComparison {
+                comparisons: vec!["fixture.comparison".into()],
+            },
         ),
         Dialog::About => {
             app.apply_update(Update::with_message(MainWindowCommand::OpenWindow(
@@ -132,6 +140,47 @@ pub fn paint(
     }
 
     pixels
+}
+
+#[test]
+fn prompt_instructions_use_the_body_text_color() {
+    let fonts = FontContext::new(FontMgr::new());
+
+    for (theme, appearance) in [
+        (ThemePreference::Dark, Appearance::Dark),
+        (ThemePreference::Light, Appearance::Light),
+    ] {
+        let mut app = application(Config::default());
+        app.ui_state.set_preferences(None, theme);
+
+        for dialog in [Dialog::Prompt, Dialog::CopyComparison] {
+            let key = open(&mut app, dialog);
+            let window = window(&mut app, key);
+            let pixels = paint(window, &fonts, appearance);
+            let (tree, _) = window
+                .accessibility_tree("fixture", &fonts, WIDTH as f32, HEIGHT as f32)
+                .unwrap()
+                .into_parts();
+            let bounds = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == Role::Paragraph)
+                .and_then(|(_, node)| node.bounds())
+                .expect("the prompt exposes its instruction paragraph");
+
+            // Sample only the instruction. The input and footer also use the
+            // foreground color and would otherwise hide a muted paragraph.
+            let color = appearance.text_color();
+            let foreground = [color.r(), color.g(), color.b(), color.a()];
+            let (rgba, _) = pixels.as_chunks::<4>();
+            let (rows, _) = rgba.as_chunks::<{ WIDTH as usize }>();
+            assert!(
+                rows[bounds.y0 as usize..bounds.y1 as usize]
+                    .iter()
+                    .any(|row| row[bounds.x0 as usize..bounds.x1 as usize].contains(&foreground))
+            );
+        }
+    }
 }
 
 #[test]

@@ -144,7 +144,7 @@ impl DialogContent for TextPromptContent {
     fn build_root(&self, appearance: Appearance) -> DialogScaffold<TextPromptDialogAction> {
         let body = Column::new().spacing(12.0).push(TextBlock::new(
             &self.description,
-            appearance.muted_text_style(),
+            appearance.body_text_style(),
         ));
         let (body, can_confirm) = match &self.input {
             PromptField::Text { handle, .. } => (
