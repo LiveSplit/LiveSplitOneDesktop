@@ -157,10 +157,10 @@ impl SplitsEditorWindow {
 
         // Rule images report above the rules they belong to.
         let (label, retry) = match status {
-            Status::Ready if self.speedrun_rules.failed_images() => {
+            Status::Ready if self.speedrun_rules.resources.failed_images() => {
                 (Some(Label::RuleImagesError), true)
             }
-            Status::Ready if self.speedrun_rules.loading_images() => {
+            Status::Ready if self.speedrun_rules.resources.loading_images() => {
                 (Some(Label::LoadingRuleImages), false)
             }
             _ => (None, false),
@@ -205,7 +205,7 @@ impl SplitsEditorWindow {
     /// Retry failed speedrun.com work: the metadata and the rules' images.
     pub fn retry_speedrun_com(&mut self) {
         self.speedrun_com.retry(self.editor.run().game_name());
-        self.speedrun_rules.retry_images();
+        self.speedrun_rules.resources.retry_images();
         self.refresh_speedrun_com();
         self.refresh_speedrun_content();
     }
@@ -221,7 +221,7 @@ impl SplitsEditorWindow {
             content = content.push(Slot::new(self.speedrun_presentation.rules_status.clone()));
             content = content.push(Markdown::new(
                 self.speedrun_rules.document.clone(),
-                self.speedrun_rules.image_handle.clone(),
+                self.speedrun_rules.resources.image_handle.clone(),
                 appearance.markdown_style(),
                 &self.controls.popups,
                 MarkdownLabels {

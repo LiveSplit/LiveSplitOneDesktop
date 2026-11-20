@@ -10,6 +10,7 @@ mod cleaning_workflow;
 mod config;
 mod constants;
 mod document;
+mod document_images;
 mod file_dialog;
 mod file_replacement;
 mod hotkey;

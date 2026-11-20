@@ -642,7 +642,7 @@ fn rule_image_failures_report_above_the_rules_with_a_retry() {
             .timing_tabs
             .set_selected(SplitsEditorTab::Rules.index(true));
         editor.apply_non_action_update(Update::none());
-        editor.speedrun_rules.reject_image(IMAGE);
+        editor.speedrun_rules.resources.reject_image(IMAGE);
         editor.sync_speedrun_presentation();
 
         let (tree, _) = editor

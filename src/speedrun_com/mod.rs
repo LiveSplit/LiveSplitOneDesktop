@@ -4,7 +4,6 @@
 //! Service clones share completed data only on the UI thread. Windows own their
 //! tasks, so closing one cancels unfinished requests without retaining a window.
 
-pub mod images;
 pub mod metadata;
 pub mod rules;
 
@@ -295,8 +294,7 @@ impl Integration {
         let (Some(client), Some(executor)) = (&self.client, &self.executor) else {
             return None;
         };
-        let client = client.clone();
-        Some(executor.spawn(async move { client.image(&url).await }))
+        Some(crate::document_images::download(client, executor, url))
     }
 
     /// Last completed candidates remain available while a replacement is ranked.
