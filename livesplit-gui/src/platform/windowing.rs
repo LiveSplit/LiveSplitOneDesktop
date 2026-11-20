@@ -388,6 +388,14 @@ pub(crate) trait EventHandler {
     /// The application started or resumed.
     fn resumed(&mut self, event_loop: &EventLoop);
 
+    /// The foreground application changed. The Win32 backend observes this
+    /// independently of keyboard focus transfers between its own windows.
+    #[cfg_attr(
+        not(win32_backend),
+        expect(dead_code, reason = "only Win32 publishes application activation")
+    )]
+    fn activation_changed(&mut self, _active: bool) {}
+
     /// Windows and their surfaces may now be created.
     fn surfaces_ready(&mut self, event_loop: &EventLoop);
 

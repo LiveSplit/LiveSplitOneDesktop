@@ -429,8 +429,8 @@ fn every_auxiliary_window_suspends_only_hotkeys_and_matches_topmost() {
             TimingMethod::GameTime
         );
 
-        for focused in [false, true, false] {
-            app.main_window.as_mut().unwrap().set_focus_state(focused);
+        for active in [false, true, false] {
+            app.on_activation_changed(active);
             assert_hotkeys_suspended(&app, &hotkeys);
         }
 

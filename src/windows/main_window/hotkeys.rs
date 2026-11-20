@@ -1,7 +1,7 @@
 //! Owns the existing main-window focus/hotkey switching and configuration methods.
 //! Timer workflow decisions and native event dispatch stay outside this module.
-//! Callers update focus and modifiers on the UI thread. Windows switches between
-//! global and focused shortcuts. Linux and macOS can use local bindings when
+//! Callers report application activation on the UI thread. Windows switches
+//! between global and local shortcuts when foreground ownership changes. Linux and macOS can use local bindings when
 //! global hooks are unavailable, without changing registrations on focus.
 //! Auxiliary windows suspend both registration and local dispatch independently
 //! of commands supplied by auto splitters or explicit controls.
@@ -27,12 +27,12 @@ use livesplit_gui::{diagnostics, input::KeyEvent, widgets::Update};
 use std::sync::{Arc, Mutex};
 
 impl MainWindow {
-    pub fn set_focus_state(&mut self, focused: bool) {
-        // Borrow fields separately: the backend commits focus before this
-        // callback performs the existing native registration operation.
+    pub fn set_application_active(&mut self, active: bool) {
+        // Keep tracking activation while the hook is suspended or unavailable.
+        // Closing an editor or retrying registration uses this same state.
         let system = &self.hotkey_system;
         let suspended = self.hotkey_blocker.is_blocked();
-        self.hotkey_focus.set_focus(focused, |mode| {
+        self.hotkey_focus.set_application_active(active, |mode| {
             if let Some(system) = system {
                 apply_global_hotkey_mode(system, mode.unless_suspended(suspended));
             }
@@ -212,13 +212,17 @@ impl MainWindow {
 #[cfg(test)]
 mod tests {
     use crate::{
+        application_menu::Command,
         auto_splitter_catalog::PreparationGate,
         config::{Config, SharedConfig},
         document::default_run,
         localization::{AutomaticLanguage, LiveLanguage},
         shared_layout::SharedLayout,
         timer_command_sink::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
-        windows::main_window::{MainWindow, MainWindowLanguageInputs},
+        windows::{
+            WindowWidget,
+            main_window::{MainWindow, MainWindowLanguageInputs},
+        },
     };
 
     use livesplit_core::{
@@ -226,7 +230,7 @@ mod tests {
         hotkey::{Error, Hotkey, KeyCode, Permission},
     };
 
-    use livesplit_gui::PopupCommandQueue;
+    use livesplit_gui::{PopupCommandQueue, widgets::Event};
 
     use std::cell::Cell;
 
@@ -249,6 +253,30 @@ mod tests {
 
         assert!(startup_error.is_some());
         main
+    }
+
+    #[test]
+    fn switching_to_the_game_restores_hotkeys_without_a_menu_result() {
+        let mut main = main_without_hooks(SharedConfig::default());
+        let active_in_app = !cfg!(target_os = "windows");
+
+        for escape_returns_to_owner in [true, false] {
+            main.set_application_active(true);
+            main.handle_event(Event::WindowFocused(true));
+            main.capture_context_menu_item(Command::Settings);
+            main.handle_event(Event::WindowFocused(false));
+            assert_eq!(main.hotkey_focus.global_mode().is_active(), active_in_app);
+
+            // Escape may restore focus to the timer. Switching directly from
+            // the menu has no further timer focus event at all.
+            if escape_returns_to_owner {
+                main.handle_event(Event::WindowFocused(true));
+                main.handle_event(Event::WindowFocused(false));
+            }
+
+            main.set_application_active(false);
+            assert!(main.hotkey_focus.global_mode().is_active());
+        }
     }
 
     #[test]

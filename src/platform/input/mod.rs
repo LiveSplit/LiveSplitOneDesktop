@@ -1,7 +1,7 @@
 //! Main-window hotkey focus policy and core registration/query adapters.
 //!
 //! Concrete windows retain timer commands and popup action dispatch. Backends own
-//! focus/suppression decisions and determine whether facility callbacks run; no
+//! activation decisions and determine whether facility callbacks run; no
 //! portable focus operation may acquire the hotkey lock. Callers borrow existing
 //! storage on the UI thread and never retain its mutex guard across callbacks.
 
@@ -25,16 +25,16 @@ mod tests;
 
 cfg_select! {
     target_os = "windows" => {
-        pub use windows::{HotkeyFocus, focused_hotkey, should_ignore_focus_event};
+        pub use windows::{HotkeyFocus, focused_hotkey};
     }
     target_os = "linux" => {
-        pub use linux::{HotkeyFocus, focused_hotkey, should_ignore_focus_event};
+        pub use linux::{HotkeyFocus, focused_hotkey};
     }
     target_os = "macos" => {
-        pub use macos::{HotkeyFocus, focused_hotkey, should_ignore_focus_event};
+        pub use macos::{HotkeyFocus, focused_hotkey};
     }
     _ => {
-        pub use portable::{HotkeyFocus, focused_hotkey, should_ignore_focus_event};
+        pub use portable::{HotkeyFocus, focused_hotkey};
     }
 }
 
@@ -47,6 +47,11 @@ pub struct GlobalHotkeyMode {
 }
 
 impl GlobalHotkeyMode {
+    #[cfg(test)]
+    pub fn is_active(&self) -> bool {
+        self.active
+    }
+
     /// Temporary application-window suspension overrides a backend's ordinary
     /// focus policy without losing the policy needed when the window closes.
     pub fn unless_suspended(self, suspended: bool) -> Self {
@@ -60,7 +65,7 @@ impl GlobalHotkeyMode {
 ///
 /// The backend invokes this only after committing focus state. Failure is
 /// diagnostic only: losing global shortcuts must not stop the timer. The guard
-/// ends before reporting, and a later focus event may retry registration.
+/// ends before reporting, and a later activation change may retry registration.
 pub fn apply_global_hotkey_mode<S>(system: &Mutex<HotkeySystem<S>>, mode: GlobalHotkeyMode)
 where
     S: CommandSink + Clone + Send + 'static,

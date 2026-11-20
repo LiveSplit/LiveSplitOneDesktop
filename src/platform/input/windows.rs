@@ -1,8 +1,8 @@
-//! Windows focus/global-local hotkey switching and context-menu blur policy.
+//! Windows global/local hotkey switching on application activation.
 //!
-//! This state owns only the existing focused bit. Callers supply registration and
-//! key-lookup callbacks and retain native resources; callbacks run synchronously,
-//! with focus committed before registration and no lock held during resolution.
+//! Callers supply the Win32 foreground transition and retain the hook. A menu
+//! can be the last focused window before switching to the game, so neither a
+//! timer-window blur nor a menu selection is sufficient to restore registration.
 
 use crate::platform::input::GlobalHotkeyMode;
 
@@ -10,36 +10,24 @@ pub use crate::platform::input::fallback::focused_hotkey;
 
 #[derive(Default)]
 pub struct HotkeyFocus {
-    focused: bool,
+    application_active: bool,
 }
 
 impl HotkeyFocus {
     pub fn new() -> Self {
-        Self { focused: false }
+        Self::default()
     }
 
-    /// Preserve one registration request per event, including repeated focus.
-    pub fn set_focus(&mut self, focused: bool, change: impl FnOnce(GlobalHotkeyMode)) {
-        self.focused = focused;
+    /// Record activation even while a dialog suspends the actual hooks. The
+    /// last dialog can then restore the right mode without another OS event.
+    pub fn set_application_active(&mut self, active: bool, change: impl FnOnce(GlobalHotkeyMode)) {
+        self.application_active = active;
         change(self.global_mode());
     }
 
-    /// Restore from recorded focus after a suspension or facility retry; neither
-    /// operation manufactures a focus event while Settings owns focus.
     pub fn global_mode(&self) -> GlobalHotkeyMode {
         GlobalHotkeyMode {
-            active: !self.focused,
+            active: !self.application_active,
         }
     }
-
-    /// Arm only for an opened menu while focused; never clear prior suppression.
-    pub fn context_menu_opened(&self, opened: bool, suppression: &mut bool) {
-        if opened && self.focused {
-            *suppression = true;
-        }
-    }
-}
-
-pub fn should_ignore_focus_event(focused: bool, suppression: bool) -> bool {
-    !focused && suppression
 }

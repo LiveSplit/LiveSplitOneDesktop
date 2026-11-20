@@ -62,6 +62,7 @@ use windows_sys::Win32::{
 /// An event waiting for the handler.
 enum Pending {
     Window(WindowId, WindowEvent),
+    Activation(bool),
     Wake,
 }
 
@@ -74,6 +75,9 @@ pub(crate) struct EventLoop {
     handler: RefCell<Option<Box<dyn EventHandler>>>,
     /// Events that arrived while the handler was running.
     pending: RefCell<VecDeque<Pending>>,
+    // WM_ACTIVATEAPP can reach multiple HWNDs in this loop for one switch.
+    // Keep one transition in message order, including during nested callbacks.
+    active: Cell<bool>,
     /// A handler panic, to resume once Windows has returned to the loop.
     panic: RefCell<Option<Box<dyn Any + Send>>>,
     exit: Cell<bool>,
@@ -151,6 +155,7 @@ impl EventLoop {
             this: weak.clone(),
             handler: RefCell::new(None),
             pending: RefCell::new(VecDeque::new()),
+            active: Cell::new(false),
             panic: RefCell::new(None),
             exit: Cell::new(false),
             deadline: Cell::new(None),
@@ -181,6 +186,12 @@ impl EventLoop {
     /// callback if the handler is busy.
     pub(crate) fn deliver(&self, window: WindowId, event: WindowEvent) {
         self.deliver_pending(Pending::Window(window, event));
+    }
+
+    pub(crate) fn activation_changed(&self, active: bool) {
+        if self.active.replace(active) != active {
+            self.deliver_pending(Pending::Activation(active));
+        }
     }
 
     fn deliver_pending(&self, event: Pending) {
@@ -231,6 +242,7 @@ impl EventLoop {
     fn call(&self, handler: &mut dyn EventHandler, event: Pending) {
         self.guard(|| match event {
             Pending::Window(window, event) => handler.window_event(self, window, event),
+            Pending::Activation(active) => handler.activation_changed(active),
             Pending::Wake => handler.wake(self),
         });
     }
@@ -473,6 +485,7 @@ mod tests {
     struct Recorder {
         event_loop: Weak<EventLoop>,
         seen: Rc<RefCell<Vec<WindowEvent>>>,
+        activations: Rc<RefCell<Vec<bool>>>,
     }
 
     impl EventHandler for Recorder {
@@ -484,12 +497,21 @@ mod tests {
 
         fn about_to_wait(&mut self, _: &EventLoop) {}
 
+        fn activation_changed(&mut self, active: bool) {
+            self.activations.borrow_mut().push(active);
+        }
+
         fn window_event(&mut self, _: &EventLoop, window: WindowId, event: WindowEvent) {
             if event == WindowEvent::Moved {
                 let event_loop = self.event_loop.upgrade().unwrap();
                 event_loop.deliver(window, WindowEvent::Focused(true));
+                // The owner and popup can both receive the activation message
+                // while the callback that shows them still holds the handler.
+                event_loop.activation_changed(true);
+                event_loop.activation_changed(true);
                 // The nested event must not have been handled yet.
                 assert_eq!(*self.seen.borrow(), []);
+                assert!(self.activations.borrow().is_empty());
             }
 
             self.seen.borrow_mut().push(event);
@@ -504,18 +526,32 @@ mod tests {
     fn events_sent_during_a_callback_are_delivered_after_it_in_order() {
         let event_loop = EventLoop::new().unwrap();
         let seen = Rc::new(RefCell::new(Vec::new()));
+        let activations = Rc::new(RefCell::new(Vec::new()));
         *event_loop.handler.borrow_mut() = Some(Box::new(Recorder {
             event_loop: Rc::downgrade(&event_loop),
             seen: seen.clone(),
+            activations: activations.clone(),
         }));
 
         let window = WindowId::from_raw(1);
         event_loop.deliver(window, WindowEvent::Moved);
+        // Escape can return focus to the owner without an intervening app
+        // transition. Switching to the game then deactivates the app once.
+        event_loop.deliver(window, WindowEvent::Focused(false));
+        event_loop.deliver(window, WindowEvent::Focused(true));
+        event_loop.activation_changed(false);
+        event_loop.activation_changed(false);
 
         assert_eq!(
             *seen.borrow(),
-            [WindowEvent::Moved, WindowEvent::Focused(true)]
+            [
+                WindowEvent::Moved,
+                WindowEvent::Focused(true),
+                WindowEvent::Focused(false),
+                WindowEvent::Focused(true),
+            ]
         );
+        assert_eq!(*activations.borrow(), [true, false]);
         assert!(event_loop.pending.borrow().is_empty());
     }
 

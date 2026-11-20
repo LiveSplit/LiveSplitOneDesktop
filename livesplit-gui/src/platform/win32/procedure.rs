@@ -40,11 +40,11 @@ use windows_sys::{
                 CREATESTRUCTW, DM_POINTERHITTEST, DefWindowProcW, GCLP_WNDPROC, GWLP_USERDATA,
                 GetClassLongPtrW, GetWindowLongPtrW, HTCLIENT, IsZoomed, MINMAXINFO, MNC_CLOSE,
                 NCCALCSIZE_PARAMS, SIZE_MINIMIZED, SWP_NOACTIVATE, SWP_NOZORDER, SetCursor,
-                SetWindowLongPtrW, SetWindowPos, WM_CLOSE, WM_DESTROY, WM_DPICHANGED,
-                WM_ERASEBKGND, WM_GETMINMAXINFO, WM_INPUTLANGCHANGE, WM_KEYDOWN, WM_KEYUP,
-                WM_KILLFOCUS, WM_MENUCHAR, WM_MOVE, WM_NCCALCSIZE, WM_NCCREATE, WM_NCDESTROY,
-                WM_PAINT, WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOLORCHANGE,
-                WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
+                SetWindowLongPtrW, SetWindowPos, WM_ACTIVATEAPP, WM_CLOSE, WM_DESTROY,
+                WM_DPICHANGED, WM_ERASEBKGND, WM_GETMINMAXINFO, WM_INPUTLANGCHANGE, WM_KEYDOWN,
+                WM_KEYUP, WM_KILLFOCUS, WM_MENUCHAR, WM_MOVE, WM_NCCALCSIZE, WM_NCCREATE,
+                WM_NCDESTROY, WM_PAINT, WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE,
+                WM_SYSCOLORCHANGE, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
             },
         },
     },
@@ -218,6 +218,12 @@ unsafe fn handle(
             // default processing (destroying it) must not run.
             deliver(WindowEvent::CloseRequested);
             Some(0)
+        }
+        WM_ACTIVATEAPP => {
+            // A popup can keep keyboard focus right up to an application
+            // switch. Its timer owner need not receive another WM_KILLFOCUS.
+            event_loop.as_ref()?.activation_changed(wparam != 0);
+            None
         }
         WM_SETFOCUS | WM_KILLFOCUS => {
             let focused = message == WM_SETFOCUS;

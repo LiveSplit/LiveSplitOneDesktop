@@ -1,13 +1,12 @@
 //! Owns MainWindow's event callbacks and command-independent presentation contract.
 //! Menu, file, timer, hotkey and geometry policies stay in sibling implementations.
 //! The UI thread invokes these callbacks, which also own demand-driven timer frames,
-//! layout/image-cache ordering, alpha-capable creation, focus suppression and
+//! layout/image-cache ordering, alpha-capable creation, scroll input and
 //! passive resize handling on every target.
 
 use crate::{
     config::Config,
     localization::Label,
-    platform::input::should_ignore_focus_event,
     window_commands::MainWindowCommand,
     windows::{
         MAIN_WINDOW_KEY, WindowContent, WindowWidget, main_window::MainWindow, main_window_icon,
@@ -159,24 +158,12 @@ impl WindowWidget for MainWindow {
     type Command = MainWindowCommand;
 
     fn handle_event(&mut self, event: Event<'_>) -> Update<MainWindowCommand> {
-        if let Event::PopupResult(result) = &event
-            && let Some(update) = self.apply_popup_result(result)
-        {
-            self.suppress_focus_loss_from_context_menu = false;
-            return update;
-        }
-
         match event {
-            Event::Focused(focused) | Event::WindowFocused(focused) => {
-                if !focused {
-                    self.split_scroll.clear();
-                }
-
-                if should_ignore_focus_event(focused, self.suppress_focus_loss_from_context_menu) {
-                    return Update::none();
-                }
-
-                self.set_focus_state(focused);
+            Event::PopupResult(result) => {
+                self.apply_popup_result(result).unwrap_or_else(Update::none)
+            }
+            Event::Focused(false) | Event::WindowFocused(false) => {
+                self.split_scroll.clear();
                 Update::none()
             }
             Event::ModifiersChanged(modifiers) => {

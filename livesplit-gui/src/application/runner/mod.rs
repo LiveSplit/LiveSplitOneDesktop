@@ -181,6 +181,10 @@ impl<A: Application> Runner<A> {
 }
 
 impl<A: Application + 'static> EventHandler for Runner<A> {
+    fn activation_changed(&mut self, active: bool) {
+        self.app.on_activation_changed(active);
+    }
+
     fn resumed(&mut self, event_loop: &EventLoop) {
         self.refresh_preferences(true);
         self.app.on_system_theme_changed(event_loop.system_theme());

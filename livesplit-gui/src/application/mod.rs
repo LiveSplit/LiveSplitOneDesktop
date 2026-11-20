@@ -104,6 +104,11 @@ pub trait Application {
     /// Drain completed tasks here and request redraws for changed UI state.
     fn on_background_work(&mut self) {}
 
+    /// Called by backends that report foreground application changes (Windows).
+    /// Focus transfers between this application's windows and popups leave
+    /// activation unchanged. A background launch may never receive a gain.
+    fn on_activation_changed(&mut self, _active: bool) {}
+
     /// Startup preference, sampled once before any renderer or HWND is created.
     /// Enabling acceleration permits software recovery if the GPU fails. A
     /// disabled preference skips GPU initialization entirely, avoiding its RAM

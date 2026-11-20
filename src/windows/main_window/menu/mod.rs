@@ -2,8 +2,7 @@
 //!
 //! Application-menu policy is shared outside this window; the presentation child
 //! owns popup composition. Workflows resolve prompts and file/timer methods apply
-//! operations. Callers use the UI thread; action precedence and backend focus
-//! policy retain their order.
+//! operations. Callers publish openings and deliver their selections on the UI thread.
 
 use crate::{
     application_menu::{Command, KnownSplits, State},
@@ -352,8 +351,6 @@ impl MainWindow {
             });
         }
 
-        self.hotkey_focus
-            .context_menu_opened(opened, &mut self.suppress_focus_loss_from_context_menu);
         opened
     }
 }

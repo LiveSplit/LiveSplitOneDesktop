@@ -19,19 +19,18 @@ impl HotkeyFocus {
         Self
     }
 
-    pub fn set_focus(&mut self, _focused: bool, _change: impl FnOnce(GlobalHotkeyMode)) {}
+    pub fn set_application_active(
+        &mut self,
+        _active: bool,
+        _change: impl FnOnce(GlobalHotkeyMode),
+    ) {
+    }
 
     /// Focus does not switch global/local handling on these backends. Explicit
     /// application-window suspension is applied separately to this normal mode.
     pub fn global_mode(&self) -> GlobalHotkeyMode {
         GlobalHotkeyMode { active: true }
     }
-
-    pub fn context_menu_opened(&self, _opened: bool, _suppression: &mut bool) {}
-}
-
-pub fn should_ignore_focus_event(_focused: bool, _suppression: bool) -> bool {
-    false
 }
 
 #[cfg(any(not(any(target_os = "macos", target_os = "linux")), test))]

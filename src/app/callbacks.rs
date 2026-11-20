@@ -66,6 +66,12 @@ impl Application for LiveSplitOne {
         self.pending_main_window_commands.bind_wake(wake);
     }
 
+    fn on_activation_changed(&mut self, active: bool) {
+        if let Some(main) = &mut self.main_window {
+            main.set_application_active(active);
+        }
+    }
+
     fn on_fonts_ready(&mut self, fonts: &FontContext) {
         if let Some(main) = &mut self.main_window {
             main.set_fonts(fonts.clone());

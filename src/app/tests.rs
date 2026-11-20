@@ -152,9 +152,9 @@ fn failed_hotkey_initialization_warns_without_preventing_timer_startup() {
         app.close_window(warning);
         assert!(app.has_window(MAIN_WINDOW_KEY));
         assert!(!app.hotkey_blocker.is_blocked());
-        let main = app.main_window.as_mut().unwrap();
-        main.set_focus_state(false);
-        main.set_focus_state(true);
+        app.on_activation_changed(false);
+        app.on_activation_changed(true);
+        let main = app.main_window.as_ref().unwrap();
 
         let hotkey = Hotkey {
             key_code: KeyCode::Numpad1,

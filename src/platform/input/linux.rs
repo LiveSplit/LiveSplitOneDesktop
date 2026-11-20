@@ -3,7 +3,7 @@
 //! The application suspends shortcuts while editing. Focus changes alone do
 //! not change native registrations on either X11 or Wayland.
 
-pub use crate::platform::input::portable::{HotkeyFocus, should_ignore_focus_event};
+pub use crate::platform::input::portable::HotkeyFocus;
 use livesplit_core::hotkey::Hotkey;
 
 /// Use saved bindings for events delivered to the timer if hook construction
