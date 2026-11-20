@@ -313,6 +313,13 @@ impl MenuPopup {
 
     pub(crate) fn on_window_opened(&mut self, window: &Window) {
         self.window_id = Some(window.id());
+        self.refresh_geometry(window);
+        // A keyboard-opened submenu already has a selection, but help can
+        // only open once the menu has its own native window to parent it.
+        self.sync_tooltip();
+    }
+
+    pub(crate) fn refresh_geometry(&mut self, window: &Window) {
         self.scale_factor = window.scale_factor();
         // Anchored windows report a parent-relative outer position on Windows.
         // Screen-space submenu fallback calculations still need the actual client origin.

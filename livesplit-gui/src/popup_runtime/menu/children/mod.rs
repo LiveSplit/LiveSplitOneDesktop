@@ -283,24 +283,22 @@ impl MenuPopup {
     }
 
     pub(crate) fn sync_tooltip_at(&mut self, now: Instant) -> bool {
-        let hovered = self.target_tooltip();
+        let selected = self
+            .tooltip_target()
+            .filter(|&target| self.tooltip_text(target).is_some());
 
-        if self.pending_tooltip.is_none()
-            && hovered.as_ref().map(|(target, _)| *target) == self.open_tooltip_target
-        {
+        if self.pending_tooltip.is_none() && selected == self.open_tooltip_target {
             return false;
         }
 
         // Retain the hover instant while moving within one row. Like ordinary
         // widgets, menus use the supplied style's delay; only icon actions opt
         // into immediate identification. Do not shape text until it is due.
-        let pending = self.pending_tooltip.filter(|pending| {
-            hovered
-                .as_ref()
-                .is_some_and(|(next, _)| pending.target == *next)
-        });
+        let pending = self
+            .pending_tooltip
+            .filter(|pending| Some(pending.target) == selected);
         let changed = self.close_tooltip();
-        let Some((target, tooltip)) = hovered else {
+        let Some(target) = selected else {
             return changed;
         };
 
@@ -329,11 +327,12 @@ impl MenuPopup {
             return changed;
         }
 
-        let Some(source_id_and_request) = self.tooltip_request(target, tooltip) else {
+        let Some((source_id, request)) = self
+            .tooltip_text(target)
+            .and_then(|text| self.tooltip_request(target, text))
+        else {
             return changed;
         };
-
-        let (source_id, request) = source_id_and_request;
 
         if let Err(error) = self.producer.request_popup_open(PopupWindow::tooltip(
             source_id.clone(),
@@ -349,49 +348,35 @@ impl MenuPopup {
         true
     }
 
-    fn target_tooltip(&self) -> Option<(MenuTooltipTarget, &'static str)> {
-        let entry_index = self.selected_entry()?;
-        let button_index = if self.hovered_index.is_some() {
-            self.action_grid_button_at(entry_index, self.cursor_position)
+    fn tooltip_target(&self) -> Option<MenuTooltipTarget> {
+        let index = self.selected_entry()?;
+        let button = if self.hovered_index.is_some() {
+            self.action_grid_button_at(index, self.cursor_position)
         } else {
-            self.keyboard_grid_button(entry_index)
+            self.keyboard_grid_button(index)
         };
+        Some(match button {
+            Some(button) => MenuTooltipTarget::GridButton(index, button),
+            None => MenuTooltipTarget::Entry(index),
+        })
+    }
 
-        if let Some(button_index) = button_index {
-            let PopupMenuEntry::ButtonGrid { buttons, .. } =
-                self.request.entries.get(entry_index)?
-            else {
-                return None;
-            };
-
-            let button = buttons.get(button_index)?;
-
-            if !button.enabled {
-                return None;
+    // Only the target survives across the hover delay. Borrow the actual
+    // description from the captured menu until a tooltip window needs a copy.
+    fn tooltip_text(&self, target: MenuTooltipTarget) -> Option<&str> {
+        match target {
+            MenuTooltipTarget::Entry(index) => self.request.entries.get(index)?.tooltip(),
+            MenuTooltipTarget::GridButton(index, button) => {
+                let PopupMenuEntry::ButtonGrid { buttons, .. } = self.request.entries.get(index)?
+                else {
+                    return None;
+                };
+                let button = buttons.get(button)?;
+                button
+                    .tooltip
+                    .filter(|text| button.enabled && !text.is_empty())
             }
-
-            let tooltip = button.tooltip.filter(|text| !text.is_empty())?;
-            return Some((
-                MenuTooltipTarget::GridButton(entry_index, button_index),
-                tooltip,
-            ));
         }
-
-        // Ordinary menu-row tooltips retain pointer-only behavior. Icon grids
-        // additionally label the focused button so keyboard users need not guess.
-        self.hovered_index?;
-
-        let tooltip = match self.request.entries.get(entry_index)? {
-            PopupMenuEntry::Action { tooltip, .. } | PopupMenuEntry::Submenu { tooltip, .. } => {
-                *tooltip
-            }
-
-            PopupMenuEntry::Header { .. }
-            | PopupMenuEntry::Toggle { .. }
-            | PopupMenuEntry::ButtonGrid { .. }
-            | PopupMenuEntry::Separator => None,
-        }?;
-        (!tooltip.is_empty()).then_some((MenuTooltipTarget::Entry(entry_index), tooltip))
     }
 
     fn tooltip_style(&self, target: MenuTooltipTarget) -> TooltipStyle {
@@ -406,7 +391,7 @@ impl MenuPopup {
     fn tooltip_request(
         &self,
         target: MenuTooltipTarget,
-        tooltip: &'static str,
+        tooltip: &str,
     ) -> Option<(PopupSourceId, TooltipPopupRequest)> {
         let target_rect = match target {
             MenuTooltipTarget::Entry(entry_index) => {

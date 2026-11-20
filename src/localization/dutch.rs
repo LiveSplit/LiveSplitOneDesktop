@@ -404,6 +404,63 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::PaceAndComparisons => "Pace en vergelijkingen",
         Label::SegmentsAndStatistics => "Segmenten en statistieken",
         Label::TextAndLayout => "Tekst en lay-out",
+        Label::ComponentTitleDescription => {
+            "Toont de naam van de spel en de categorie, plus eventueel icoon, pogingen en voltooide runs."
+        }
+        Label::ComponentSplitsDescription => {
+            "Hoofdcomponent voor split-tijden met icoon, naam, delta en tijd; bevat scrollen."
+        }
+        Label::ComponentTimerDescription => {
+            "Toont totale tijd als digitale klok, kleur gebaseerd op vergelijking."
+        }
+        Label::ComponentDetailedTimerDescription => {
+            "Toont totale tijd en segmenttijd, plus optioneel vergelijkingen, icoon en naam."
+        }
+        Label::ComponentCurrentComparisonDescription => {
+            "Toont de naam van de huidige vergelijking."
+        }
+        Label::ComponentCurrentPaceDescription => {
+            "Voorspelt de eindtijd op basis van de gekozen vergelijking."
+        }
+        Label::ComponentDeltaDescription => {
+            "Toont hoeveel je voor/achter ligt t.o.v. de vergelijking."
+        }
+        Label::ComponentGraphDescription => {
+            "Visualiseert hoe ver de run voor/achter ligt t.o.v. de vergelijking, met punten per delta."
+        }
+        Label::ComponentPbChanceDescription => {
+            "Toont de kans om PB te halen; verandert tijdens de run."
+        }
+        Label::ComponentSegmentTimeDescription => {
+            "Toont segmenttijd voor de gekozen vergelijking; anders huidige vergelijking."
+        }
+        Label::ComponentPreviousSegmentDescription => {
+            "Toont winst/verlies in vorig segment en potentiële besparing; kan Live Segment tonen."
+        }
+        Label::ComponentPossibleTimeSaveDescription => {
+            "Toont mogelijke besparing op het huidige segment en totaal."
+        }
+        Label::ComponentSumOfBestDescription => {
+            "Toont de snelst mogelijke eindtijd op basis van historische runs."
+        }
+        Label::ComponentTotalPlaytimeDescription => "Toont de totale speeltijd van de categorie.",
+        Label::ComponentTextDescription => {
+            "Toont tekst; gecentreerd of links/rechts, of een aangepaste variabele."
+        }
+        Label::ComponentBlankSpaceDescription => "Leeg component voor padding tussen onderdelen.",
+        Label::RowDescription => {
+            "Een rij componenten die horizontaal zijn ingedeeld, waardoor de lay-outrichting voor de componenten binnenin verandert."
+        }
+        Label::ColumnDescription => {
+            "Een kolom componenten die verticaal zijn ingedeeld, waardoor de lay-outrichting voor de componenten binnenin verandert."
+        }
+        Label::ComponentCarouselDescription => {
+            "Toont steeds één onderliggend component en wisselt daartussen. Geeft voorrang aan componenten waarvan de inhoud is veranderd en schakelt anders na een interval."
+        }
+        Label::ComponentSeparatorDescription => "Tekent een scheidingslijn tussen componenten.",
+        Label::ComponentVariableDescription => {
+            "Maakt een tekstcomponent die de waarde van variabele “{name}” toont."
+        }
         Label::RemoveComparison => "Vergelijking verwijderen",
         Label::IncreaseValue => "Waarde verhogen",
         Label::DecreaseValue => "Waarde verlagen",

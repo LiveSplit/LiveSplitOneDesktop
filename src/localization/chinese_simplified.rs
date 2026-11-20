@@ -360,6 +360,45 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::PaceAndComparisons => "配速与比较",
         Label::SegmentsAndStatistics => "分段与统计",
         Label::TextAndLayout => "文本与布局",
+        Label::ComponentTitleDescription => {
+            "显示游戏名称与类别，可显示游戏图标、尝试次数和完成次数。"
+        }
+        Label::ComponentSplitsDescription => {
+            "显示所有分段时间的主要组件，表格展示图标、名称、差值与时间，可滚动。"
+        }
+        Label::ComponentTimerDescription => "以数字时钟显示总时间，颜色随跑图表现变化。",
+        Label::ComponentDetailedTimerDescription => {
+            "显示总时间与当前分段时间，还可显示比较时间、分段图标和名称等。"
+        }
+        Label::ComponentCurrentComparisonDescription => "显示当前计时器比较对象名称。",
+        Label::ComponentCurrentPaceDescription => {
+            "预测本次跑图最终时间，可基于选定比较（如最佳分段）进行预测。"
+        }
+        Label::ComponentDeltaDescription => "显示相比较较的领先/落后。",
+        Label::ComponentGraphDescription => "可视化整段跑图相比较较的领先/落后，显示各分段差值点。",
+        Label::ComponentPbChanceDescription => "显示当前跑图击败个人最佳的概率，跑图中动态变化。",
+        Label::ComponentSegmentTimeDescription => {
+            "显示当前分段相对选定比较的时间，未指定时使用当前比较。"
+        }
+        Label::ComponentPreviousSegmentDescription => {
+            "显示上一分段得失时间，可显示潜在节省时间，并在当前分段落后时显示实时分段。"
+        }
+        Label::ComponentPossibleTimeSaveDescription => {
+            "显示当前分段可节省时间，并可显示剩余总可节省时间。"
+        }
+        Label::ComponentSumOfBestDescription => "基于历史跑图显示完成本类别的最快可能时间。",
+        Label::ComponentTotalPlaytimeDescription => "显示当前类别的总游玩时长。",
+        Label::ComponentTextDescription => {
+            "显示指定文本，可单行居中或左右文本，也可显示自定义变量。"
+        }
+        Label::ComponentBlankSpaceDescription => "仅显示背景的空组件，用作间距。",
+        Label::RowDescription => "一行水平排列的组件，改变内部组件的布局方向。",
+        Label::ColumnDescription => "一列垂直排列的组件，改变内部组件的布局方向。",
+        Label::ComponentCarouselDescription => {
+            "一次只显示一个子组件并在它们之间轮换。会优先显示内容发生变化的子组件，否则按设定时间间隔切换。"
+        }
+        Label::ComponentSeparatorDescription => "在组件之间渲染分隔线。",
+        Label::ComponentVariableDescription => "创建显示自定义变量“{name}”的文本组件。",
         Label::RemoveComparison => "移除比较",
         Label::IncreaseValue => "增大数值",
         Label::DecreaseValue => "减小数值",

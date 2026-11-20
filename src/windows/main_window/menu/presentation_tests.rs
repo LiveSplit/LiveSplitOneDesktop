@@ -326,7 +326,7 @@ fn assert_file_menu(
         assert_eq!(*enabled, index != 0 || edit_enabled);
 
         assert_eq!(
-            *tooltip,
+            tooltip.as_deref(),
             (!*enabled).then(|| resolve(Label::EditWhileRunningError, lang))
         );
 

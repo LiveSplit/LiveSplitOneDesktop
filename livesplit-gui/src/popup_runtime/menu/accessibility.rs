@@ -55,6 +55,9 @@ impl MenuPopup {
                         node.set_toggled(Toggled::True);
                     }
 
+                    if let Some(help) = entry.tooltip() {
+                        node.set_description(help);
+                    }
                     items.push(self.push_item(builder, &[index], node, label, row, *enabled));
                 }
                 PopupMenuEntry::Submenu { label, enabled, .. } => {
@@ -64,6 +67,9 @@ impl MenuPopup {
                     if *enabled {
                         node.add_action(Action::Expand);
                         node.add_action(Action::Collapse);
+                    }
+                    if let Some(help) = entry.tooltip() {
+                        node.set_description(help);
                     }
                     items.push(self.push_item(builder, &[index], node, label, row, *enabled));
                 }

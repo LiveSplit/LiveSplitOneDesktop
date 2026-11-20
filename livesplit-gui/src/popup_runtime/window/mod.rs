@@ -341,7 +341,7 @@ impl PopupWindow {
 
     pub(crate) fn refresh_menu_geometry(&mut self, window: &Window) {
         if let PopupKind::Menu(menu) = &mut self.kind {
-            menu.on_window_opened(window);
+            menu.refresh_geometry(window);
         }
     }
 
@@ -353,7 +353,7 @@ impl PopupWindow {
             if let Some(PopupKind::Menu(parent)) = parent.map(|popup| &popup.kind) {
                 menu.inherit_placement(parent);
             }
-            menu.on_window_opened(owner);
+            menu.refresh_geometry(owner);
         }
     }
 

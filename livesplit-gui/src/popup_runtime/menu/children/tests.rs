@@ -411,6 +411,39 @@ fn menu_tooltip_open_and_close_use_the_same_explicit_queue() {
 }
 
 #[test]
+fn keyboard_selected_row_opens_its_owned_description_after_the_delay() {
+    let queue = PopupCommandQueue::new();
+    let mut popup = menu(
+        Some(FontContext::new(FontMgr::new())),
+        LiveAppearance::new(Appearance::Dark).reader(),
+        queue.producer(),
+    );
+    popup.window_id = Some(WindowId::from_raw(47));
+    popup.request.entries = vec![
+        PopupMenuEntry::action(7, "fixture.action")
+            .with_tooltip(String::from("fixture.named.help")),
+        PopupMenuEntry::action(8, "fixture.next"),
+    ];
+
+    popup.handle_keyboard_input(&key(NamedKey::Home));
+    let deadline = popup
+        .next_update_at()
+        .expect("keyboard selection arms row help");
+    assert!(queue.drain().is_empty());
+    popup.handle_update(deadline);
+    assert_eq!(
+        popup.tooltip_text(MenuTooltipTarget::Entry(0)),
+        Some("fixture.named.help")
+    );
+    assert!(popup.open_tooltip_target == Some(MenuTooltipTarget::Entry(0)));
+    assert!(matches!(&queue.drain()[..], [PopupCommand::Open { .. }]));
+
+    popup.handle_keyboard_input(&key(NamedKey::ArrowDown));
+    assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
+    assert!(popup.next_update_at().is_none());
+}
+
+#[test]
 fn pending_menu_help_tracks_system_delay_without_restarting_hover() {
     let queue = PopupCommandQueue::new();
     queue.set_tooltip_delay(Duration::from_millis(650));

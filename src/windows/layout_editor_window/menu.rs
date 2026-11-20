@@ -51,18 +51,19 @@ pub fn build_add_component_menu_entries(
     use AddComponentMenuAction as Action;
 
     let mut actions = PopupMenuActionMap::new();
-    let mut section = |label, components: &[(Action, Label)]| {
+    let mut section = |label, components: &[(Action, Label, Label)]| {
         PopupMenuEntry::submenu(
             resolve(label, lang),
-            components.iter().map(|&(action, label)| {
+            components.iter().map(|&(action, label, description)| {
                 PopupMenuEntry::action(actions.insert(action), resolve(label, lang))
+                    .with_tooltip(resolve(description, lang))
             }),
         )
     };
 
-    let group_label = match layout_direction {
-        LayoutDirection::Vertical => Label::Row,
-        LayoutDirection::Horizontal => Label::Column,
+    let (group_label, group_description) = match layout_direction {
+        LayoutDirection::Vertical => (Label::Row, Label::RowDescription),
+        LayoutDirection::Horizontal => (Label::Column, Label::ColumnDescription),
     };
 
     // Keep the two alternative clocks with the pieces of a basic timer layout.
@@ -71,40 +72,108 @@ pub fn build_add_component_menu_entries(
         section(
             Label::MainComponents,
             &[
-                (Action::Title, Label::Title),
-                (Action::Splits, Label::Splits),
-                (Action::Timer, Label::Timer),
-                (Action::DetailedTimer, Label::DetailedTimer),
+                (
+                    Action::Title,
+                    Label::Title,
+                    Label::ComponentTitleDescription,
+                ),
+                (
+                    Action::Splits,
+                    Label::Splits,
+                    Label::ComponentSplitsDescription,
+                ),
+                (
+                    Action::Timer,
+                    Label::Timer,
+                    Label::ComponentTimerDescription,
+                ),
+                (
+                    Action::DetailedTimer,
+                    Label::DetailedTimer,
+                    Label::ComponentDetailedTimerDescription,
+                ),
             ],
         ),
         section(
             Label::PaceAndComparisons,
             &[
-                (Action::CurrentComparison, Label::CurrentComparison),
-                (Action::CurrentPace, Label::CurrentPace),
-                (Action::Delta, Label::Delta),
-                (Action::Graph, Label::Graph),
-                (Action::PbChance, Label::PbChance),
+                (
+                    Action::CurrentComparison,
+                    Label::CurrentComparison,
+                    Label::ComponentCurrentComparisonDescription,
+                ),
+                (
+                    Action::CurrentPace,
+                    Label::CurrentPace,
+                    Label::ComponentCurrentPaceDescription,
+                ),
+                (
+                    Action::Delta,
+                    Label::Delta,
+                    Label::ComponentDeltaDescription,
+                ),
+                (
+                    Action::Graph,
+                    Label::Graph,
+                    Label::ComponentGraphDescription,
+                ),
+                (
+                    Action::PbChance,
+                    Label::PbChance,
+                    Label::ComponentPbChanceDescription,
+                ),
             ],
         ),
         section(
             Label::SegmentsAndStatistics,
             &[
-                (Action::SegmentTime, Label::SegmentTime),
-                (Action::PreviousSegment, Label::PreviousSegment),
-                (Action::PossibleTimeSave, Label::PossibleTimeSave),
-                (Action::SumOfBest, Label::SumOfBest),
-                (Action::TotalPlaytime, Label::TotalPlaytime),
+                (
+                    Action::SegmentTime,
+                    Label::SegmentTime,
+                    Label::ComponentSegmentTimeDescription,
+                ),
+                (
+                    Action::PreviousSegment,
+                    Label::PreviousSegment,
+                    Label::ComponentPreviousSegmentDescription,
+                ),
+                (
+                    Action::PossibleTimeSave,
+                    Label::PossibleTimeSave,
+                    Label::ComponentPossibleTimeSaveDescription,
+                ),
+                (
+                    Action::SumOfBest,
+                    Label::SumOfBest,
+                    Label::ComponentSumOfBestDescription,
+                ),
+                (
+                    Action::TotalPlaytime,
+                    Label::TotalPlaytime,
+                    Label::ComponentTotalPlaytimeDescription,
+                ),
             ],
         ),
         section(
             Label::TextAndLayout,
             &[
-                (Action::Text, Label::Text),
-                (Action::BlankSpace, Label::BlankSpace),
-                (Action::Group, group_label),
-                (Action::Carousel, Label::Carousel),
-                (Action::Separator, Label::Separator),
+                (Action::Text, Label::Text, Label::ComponentTextDescription),
+                (
+                    Action::BlankSpace,
+                    Label::BlankSpace,
+                    Label::ComponentBlankSpaceDescription,
+                ),
+                (Action::Group, group_label, group_description),
+                (
+                    Action::Carousel,
+                    Label::Carousel,
+                    Label::ComponentCarouselDescription,
+                ),
+                (
+                    Action::Separator,
+                    Label::Separator,
+                    Label::ComponentSeparatorDescription,
+                ),
             ],
         ),
     ];
@@ -114,6 +183,9 @@ pub fn build_add_component_menu_entries(
             resolve(Label::Variables, lang),
             custom_variables.iter().enumerate().map(|(index, name)| {
                 PopupMenuEntry::action(actions.insert(Action::CustomVariable(index)), name)
+                    .with_tooltip(
+                        resolve(Label::ComponentVariableDescription, lang).replace("{name}", name),
+                    )
             }),
         ));
     }
@@ -251,11 +323,15 @@ mod tests {
     fn menu_groups_components_by_purpose_in_both_layout_directions() {
         use AddComponentMenuAction as Action;
 
-        let names = ["fixture.β".to_owned(), "fixture.中".to_owned()];
+        let names = ["fixture.{name}.β".to_owned(), "fixture.中".to_owned()];
         for &lang in SUPPORTED_LANGUAGES {
-            for (direction, group_label) in [
-                (LayoutDirection::Vertical, Label::Row),
-                (LayoutDirection::Horizontal, Label::Column),
+            for (direction, group_label, group_help) in [
+                (LayoutDirection::Vertical, Label::Row, Label::RowDescription),
+                (
+                    LayoutDirection::Horizontal,
+                    Label::Column,
+                    Label::ColumnDescription,
+                ),
             ] {
                 for variables in [&names[..], &[]] {
                     let (entries, actions) =
@@ -319,10 +395,27 @@ mod tests {
                         for (item, expected_action) in items.iter().zip(members) {
                             let (id, label) = action_item(item);
                             assert_eq!(actions.get(id), Some(expected_action));
+                            let help = item
+                                .tooltip()
+                                .expect("every component explains what it adds");
+                            assert_ne!(help, label);
                             match expected_action {
-                                Action::Group => assert_eq!(label, resolve(group_label, lang)),
+                                Action::Graph => assert_eq!(
+                                    help,
+                                    resolve(Label::ComponentGraphDescription, lang)
+                                ),
+                                Action::Group => {
+                                    assert_eq!(label, resolve(group_label, lang));
+                                    assert_eq!(help, resolve(group_help, lang));
+                                }
                                 Action::CustomVariable(index) => {
-                                    assert_eq!(label, variables[*index])
+                                    assert_eq!(label, variables[*index]);
+                                    assert!(help.contains(label));
+                                    assert_eq!(
+                                        help,
+                                        resolve(Label::ComponentVariableDescription, lang)
+                                            .replace("{name}", label)
+                                    );
                                 }
                                 _ => {}
                             }

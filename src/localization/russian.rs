@@ -394,6 +394,61 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::PaceAndComparisons => "Темп и сравнения",
         Label::SegmentsAndStatistics => "Сегменты и статистика",
         Label::TextAndLayout => "Текст и макет",
+        Label::ComponentTitleDescription => {
+            "Показывает название игры и категории, иконки, попытки и количество завершений."
+        }
+        Label::ComponentSplitsDescription => {
+            "Основной компонент времен сплитов. Таблица с прокруткой."
+        }
+        Label::ComponentTimerDescription => {
+            "Показывает общее время в цифровом виде; цвет зависит от сравнения."
+        }
+        Label::ComponentDetailedTimerDescription => {
+            "Показывает общее время и время текущего сегмента."
+        }
+        Label::ComponentCurrentComparisonDescription => "Показывает имя текущего сравнения.",
+        Label::ComponentCurrentPaceDescription => {
+            "Прогнозирует финальное время на основе выбранного сравнения."
+        }
+        Label::ComponentDeltaDescription => {
+            "Показывает опережение/отставание относительно сравнения."
+        }
+        Label::ComponentGraphDescription => {
+            "Показывает опережение/отставание относительно сравнения по всем сплитам."
+        }
+        Label::ComponentPbChanceDescription => "Показывает вероятность получения PB.",
+        Label::ComponentSegmentTimeDescription => {
+            "Показывает время сегмента для выбранного сравнения."
+        }
+        Label::ComponentPreviousSegmentDescription => {
+            "Показывает прирост/потерю и потенциальную экономию предыдущего сегмента."
+        }
+        Label::ComponentPossibleTimeSaveDescription => {
+            "Показывает возможную экономию времени в текущем сегменте."
+        }
+        Label::ComponentSumOfBestDescription => {
+            "Показывает самое быстрое возможное время на основе истории."
+        }
+        Label::ComponentTotalPlaytimeDescription => "Показывает общее время игры в категории.",
+        Label::ComponentTextDescription => {
+            "Показывает центральный/левый/правый текст и пользовательские переменные."
+        }
+        Label::ComponentBlankSpaceDescription => "Пустой компонент только с фоном.",
+        Label::RowDescription => {
+            "Строка компонентов, расположенных горизонтально, изменяющая направление разметки для компонентов внутри."
+        }
+        Label::ColumnDescription => {
+            "Столбец компонентов, расположенных вертикально, изменяющий направление разметки для компонентов внутри."
+        }
+        Label::ComponentCarouselDescription => {
+            "Показывает по одному дочернему компоненту и переключается между ними. Отдаёт приоритет тем, у которых изменилось содержимое, иначе меняет их по интервалу."
+        }
+        Label::ComponentSeparatorDescription => {
+            "Показывает разделительную линию между компонентами."
+        }
+        Label::ComponentVariableDescription => {
+            "Создает текст, показывающий значение пользовательской переменной «{name}»."
+        }
         Label::RemoveComparison => "Удалить сравнение",
         Label::IncreaseValue => "Увеличить значение",
         Label::DecreaseValue => "Уменьшить значение",

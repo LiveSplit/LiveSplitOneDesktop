@@ -410,6 +410,63 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::PaceAndComparisons => "Ritmo y comparaciones",
         Label::SegmentsAndStatistics => "Segmentos y estadísticas",
         Label::TextAndLayout => "Texto y layout",
+        Label::ComponentTitleDescription => {
+            "Muestra el nombre del juego y la categoría, iconos, intentos y número de finalizaciones."
+        }
+        Label::ComponentSplitsDescription => {
+            "El componente principal de los tiempos de split. Muestra una tabla desplazable."
+        }
+        Label::ComponentTimerDescription => {
+            "Muestra el tiempo total en formato digital; el color depende de la comparación."
+        }
+        Label::ComponentDetailedTimerDescription => {
+            "Muestra el tiempo total y el tiempo del segmento actual."
+        }
+        Label::ComponentCurrentComparisonDescription => {
+            "Muestra el nombre de la comparación actual."
+        }
+        Label::ComponentCurrentPaceDescription => {
+            "Predice el tiempo final según la comparación seleccionada."
+        }
+        Label::ComponentDeltaDescription => {
+            "Muestra el adelanto/retraso respecto a la comparación."
+        }
+        Label::ComponentGraphDescription => {
+            "Muestra el adelanto/retraso respecto a la comparación en todos los splits."
+        }
+        Label::ComponentPbChanceDescription => "Muestra la probabilidad de conseguir un PB.",
+        Label::ComponentSegmentTimeDescription => {
+            "Muestra el tiempo del segmento para la comparación seleccionada."
+        }
+        Label::ComponentPreviousSegmentDescription => {
+            "Muestra la ganancia/pérdida y el ahorro potencial del segmento anterior."
+        }
+        Label::ComponentPossibleTimeSaveDescription => {
+            "Muestra el tiempo que se puede ahorrar en el segmento actual."
+        }
+        Label::ComponentSumOfBestDescription => {
+            "Muestra el tiempo más rápido posible según el historial."
+        }
+        Label::ComponentTotalPlaytimeDescription => {
+            "Muestra el tiempo total jugado en la categoría."
+        }
+        Label::ComponentTextDescription => {
+            "Muestra texto central/izquierda/derecha y variables personalizadas."
+        }
+        Label::ComponentBlankSpaceDescription => "Componente vacío con solo el fondo.",
+        Label::RowDescription => {
+            "Una fila de componentes dispuestos horizontalmente, cambiando la dirección del layout para los componentes interiores."
+        }
+        Label::ColumnDescription => {
+            "Una columna de componentes dispuestos verticalmente, cambiando la dirección del layout para los componentes interiores."
+        }
+        Label::ComponentCarouselDescription => {
+            "Muestra un componente hijo a la vez y va rotando entre ellos. Prioriza los que cambiaron de contenido y, en caso contrario, cambia según un intervalo."
+        }
+        Label::ComponentSeparatorDescription => "Muestra una línea separadora entre componentes.",
+        Label::ComponentVariableDescription => {
+            "Crea texto que muestra el valor de la variable personalizada «{name}»."
+        }
         Label::RemoveComparison => "Eliminar comparación",
         Label::IncreaseValue => "Aumentar valor",
         Label::DecreaseValue => "Disminuir valor",

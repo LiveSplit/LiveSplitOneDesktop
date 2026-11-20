@@ -396,6 +396,69 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::PaceAndComparisons => "Tempo i porównania",
         Label::SegmentsAndStatistics => "Segmenty i statystyki",
         Label::TextAndLayout => "Tekst i układ",
+        Label::ComponentTitleDescription => {
+            "Pokazuje nazwę gry i kategorię, która jest rozgrywana. Dodatkowo można pokazać ikonę gry, liczbę prób oraz łączną liczbę pomyślnie ukończonych biegów."
+        }
+        Label::ComponentSplitsDescription => {
+            "Główny komponent do wizualizacji wszystkich czasów splitów. Każdy segment jest pokazany w tabeli z ikoną segmentu, nazwą segmentu, deltą względem wybranego porównania i czasem splitu. Lista zapewnia przewijanie, więc nie każdy segment musi być zawsze widoczny."
+        }
+        Label::ComponentTimerDescription => {
+            "Pokazuje łączny czas bieżącego biegu jako zegar cyfrowy. Kolor wyświetlanego czasu zależy od tego, jak dobrze idzie bieżący bieg względem wybranego porównania."
+        }
+        Label::ComponentDetailedTimerDescription => {
+            "Pokazuje dwa timery: jeden dla łącznego czasu bieżącego biegu oraz drugi pokazujący czas bieżącego segmentu. Można też wyświetlać inne informacje, takie jak czasy segmentów dla maksymalnie dwóch porównań, ikonę segmentu i nazwę segmentu."
+        }
+        Label::ComponentCurrentComparisonDescription => {
+            "Pokazuje nazwę porównania, z którym timer aktualnie porównuje."
+        }
+        Label::ComponentCurrentPaceDescription => {
+            "Pokazuje przewidywany końcowy czas bieżącego biegu. Pozostała część biegu jest przewidywana na podstawie wybranego porównania. Na przykład można wybrać porównanie „Najlepsze segmenty”, aby pokazać najlepszy możliwy czas końcowy bieżącego biegu na podstawie sumy najlepszych segmentów."
+        }
+        Label::ComponentDeltaDescription => {
+            "Pokazuje, o ile bieżący bieg jest przed lub za wybranym porównaniem."
+        }
+        Label::ComponentGraphDescription => {
+            "Wizualizuje, jak bardzo bieżący bieg był przed lub za wybranym porównaniem podczas całego biegu. Wszystkie pojedyncze delty są pokazane jako punkty na wykresie."
+        }
+        Label::ComponentPbChanceDescription => {
+            "Pokazuje, jak prawdopodobne jest, że aktywny bieg pobije rekord osobisty. Jeśli nie ma aktywnego biegu, pokazuje ogólną szansę pobicia rekordu osobistego. W trakcie biegu dynamicznie się zmienia w zależności od tego, jak dobrze idzie bieg."
+        }
+        Label::ComponentSegmentTimeDescription => {
+            "Pokazuje czas bieżącego segmentu dla wybranego porównania. Jeśli nie określono porównania, używa bieżącego porównania timera."
+        }
+        Label::ComponentPreviousSegmentDescription => {
+            "Pokazuje, ile czasu zostało zaoszczędzonego lub straconego podczas poprzedniego segmentu na podstawie wybranego porównania. Dodatkowo można wyświetlić możliwą oszczędność czasu dla poprzedniego segmentu. Ten komponent przełącza się na widok „Bieżący segment”, który pokazuje aktywną stratę czasu, gdy tracisz czas na bieżącym segmencie."
+        }
+        Label::ComponentPossibleTimeSaveDescription => {
+            "Pokazuje, ile czasu można zaoszczędzić na bieżącym segmencie w porównaniu z wybranym porównaniem, na podstawie najlepszego czasu segmentu. Ten komponent umożliwia także pokazanie „Łącznej możliwej oszczędności czasu” dla pozostałej części bieżącego biegu."
+        }
+        Label::ComponentSumOfBestDescription => {
+            "Pokazuje najszybszy możliwy czas ukończenia biegu w bieżącej kategorii, na podstawie informacji zebranych ze wszystkich poprzednich biegów. Często odpowiada to sumie najlepszych czasów segmentów, ale nie zawsze, ponieważ pominięte segmenty mogą wprowadzać połączone segmenty szybsze niż rzeczywista suma najlepszych czasów segmentów. Nazwa jest więc nieco myląca, ale pozostała z powodów historycznych."
+        }
+        Label::ComponentTotalPlaytimeDescription => {
+            "Pokazuje łączną ilość czasu, przez jaki grano w bieżącą kategorię."
+        }
+        Label::ComponentTextDescription => {
+            "Pokazuje tekst, który określisz. Może to być pojedynczy tekst wyśrodkowany lub podzielony na lewy i prawy tekst, co pasuje do sytuacji, w której masz etykietę i wartość. Istnieje także opcja wyświetlenia niestandardowej zmiennej, którą określisz w edytorze splitów."
+        }
+        Label::ComponentBlankSpaceDescription => {
+            "Pusty komponent, który nie pokazuje nic poza tłem. Służy głównie jako odstęp między innymi komponentami."
+        }
+        Label::RowDescription => {
+            "Wiersz komponentów ułożonych poziomo, zmieniający kierunek układu dla komponentów wewnątrz."
+        }
+        Label::ColumnDescription => {
+            "Kolumna komponentów ułożonych pionowo, zmieniająca kierunek układu dla komponentów wewnątrz."
+        }
+        Label::ComponentCarouselDescription => {
+            "Pokazuje naraz tylko jeden komponent podrzędny i przełącza się między nimi. Priorytetowo traktuje te, których zawartość się zmieniła, a w innym wypadku zmienia je co określony interwał."
+        }
+        Label::ComponentSeparatorDescription => {
+            "Prosty komponent, który renderuje separator między komponentami."
+        }
+        Label::ComponentVariableDescription => {
+            "Tworzy komponent tekstowy, który pokazuje wartość niestandardowej zmiennej „{name}”."
+        }
         Label::RemoveComparison => "Usuń porównanie",
         Label::IncreaseValue => "Zwiększ wartość",
         Label::DecreaseValue => "Zmniejsz wartość",

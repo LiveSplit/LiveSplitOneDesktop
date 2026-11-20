@@ -292,6 +292,59 @@ pub fn resolve(label: Label) -> &'static str {
         Label::PaceAndComparisons => "Tempo und Vergleiche",
         Label::SegmentsAndStatistics => "Segmente und Statistiken",
         Label::TextAndLayout => "Text und Layout",
+        Label::ComponentTitleDescription => {
+            "Zeigt Spielname und Kategorie sowie optional Icon, Versuche und abgeschlossene Runs."
+        }
+        Label::ComponentSplitsDescription => {
+            "Hauptkomponente für Splits mit Icon, Name, Delta und Zeit; scrollbar."
+        }
+        Label::ComponentTimerDescription => {
+            "Zeigt Gesamtzeit als digitale Uhr, Farbe je Vergleich."
+        }
+        Label::ComponentDetailedTimerDescription => {
+            "Zeigt Gesamt- und Segmentzeit sowie optionale Infos."
+        }
+        Label::ComponentCurrentComparisonDescription => "Zeigt den Namen des aktuellen Vergleichs.",
+        Label::ComponentCurrentPaceDescription => {
+            "Prognostiziert die Endzeit basierend auf dem Vergleich."
+        }
+        Label::ComponentDeltaDescription => "Zeigt Vorsprung/Rückstand zum Vergleich.",
+        Label::ComponentGraphDescription => {
+            "Visualisiert den Vorsprung/Rückstand über den ganzen Run."
+        }
+        Label::ComponentPbChanceDescription => {
+            "Zeigt die Wahrscheinlichkeit für ein PB, dynamisch während des Runs."
+        }
+        Label::ComponentSegmentTimeDescription => {
+            "Zeigt die Segmentzeit für den gewählten Vergleich."
+        }
+        Label::ComponentPreviousSegmentDescription => {
+            "Zeigt Gewinn/Verlust im vorherigen Segment und mögliche Ersparnis."
+        }
+        Label::ComponentPossibleTimeSaveDescription => {
+            "Zeigt die mögliche Ersparnis im Segment und insgesamt."
+        }
+        Label::ComponentSumOfBestDescription => {
+            "Zeigt die schnellstmögliche Zeit basierend auf der Verlauf."
+        }
+        Label::ComponentTotalPlaytimeDescription => "Zeigt die gesamte Spielzeit der Kategorie.",
+        Label::ComponentTextDescription => {
+            "Zeigt Text zentriert oder links/rechts, oder eine benutzerdefinierte Variable."
+        }
+        Label::ComponentBlankSpaceDescription => "Leere Komponente als Abstand zwischen anderen.",
+        Label::RowDescription => {
+            "Eine Zeile von Komponenten, die horizontal angeordnet sind und die Layoutrichtung für die enthaltenen Komponenten ändern."
+        }
+        Label::ColumnDescription => {
+            "Eine Spalte von Komponenten, die vertikal angeordnet sind und die Layoutrichtung für die enthaltenen Komponenten ändern."
+        }
+        Label::ComponentCarouselDescription => {
+            "Zeigt jeweils nur eine Kindkomponente und rotiert zwischen ihnen. Bevorzugt Komponenten mit inhaltlichen Änderungen, sonst wird nach Intervall gewechselt."
+        }
+        Label::ComponentSeparatorDescription => "Zeichnet einen Trenner zwischen Komponenten.",
+        Label::ComponentVariableDescription => {
+            "Erstellt eine Textkomponente, die den Wert der Variable „{name}“ zeigt."
+        }
         Label::Title => "Titel",
         Label::Graph => "Graph",
         Label::CurrentComparison => "Aktueller Vergleich",

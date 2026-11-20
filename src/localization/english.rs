@@ -264,6 +264,69 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::PaceAndComparisons => "Pace & Comparisons",
         Label::SegmentsAndStatistics => "Segments & Statistics",
         Label::TextAndLayout => "Text & Layout",
+        Label::ComponentTitleDescription => {
+            "Shows the name of the game and the category that is being run. Additionally, the game icon, the attempt count, and the total number of successfully finished runs can be shown."
+        }
+        Label::ComponentSplitsDescription => {
+            "The main component for visualizing all the split times. Each segment is shown in a tabular fashion showing the segment icon, segment name, the delta compared to the chosen comparison, and the split time. The list provides scrolling functionality, so not every segment needs to be shown all the time."
+        }
+        Label::ComponentTimerDescription => {
+            "Shows the total time of the current run as a digital clock. The color of the time shown is based on how well the current run is doing compared to the chosen comparison."
+        }
+        Label::ComponentDetailedTimerDescription => {
+            "Shows two timers, one for the total time of the current run and one showing the time of just the current segment. Other information, like segment times of up to two comparisons, the segment icon, and the segment name, can also be shown."
+        }
+        Label::ComponentCurrentComparisonDescription => {
+            "Shows the name of the comparison that the timer is currently comparing against."
+        }
+        Label::ComponentCurrentPaceDescription => {
+            "Shows a prediction for the current run's final time. The remainder of the run is predicted based on the chosen comparison for the component. For example, the “Best Segments” comparison can be chosen to show the best possible final time for the current run based on the Sum of Best Segments."
+        }
+        Label::ComponentDeltaDescription => {
+            "Shows how far ahead or behind the current run is compared to the chosen comparison."
+        }
+        Label::ComponentGraphDescription => {
+            "Visualizes how far the current run has been ahead or behind the chosen comparison throughout the whole run. All the individual deltas are shown as points on the graph."
+        }
+        Label::ComponentPbChanceDescription => {
+            "Shows how likely it is for the active run to beat the personal best. If there is no active run, it shows the general chance of beating the personal best. During a run, it actively changes based on how well the run is going."
+        }
+        Label::ComponentSegmentTimeDescription => {
+            "Shows the time for the current segment for the chosen comparison. If no comparison is specified it uses the timer's current comparison."
+        }
+        Label::ComponentPreviousSegmentDescription => {
+            "Shows how much time was saved or lost during the previous segment based on the chosen comparison. Additionally, the potential time save for the previous segment can be displayed. This component switches to a “Live Segment” view that shows the active time loss whenever you are losing time on the current segment."
+        }
+        Label::ComponentPossibleTimeSaveDescription => {
+            "Shows how much time you can save on the current segment compared to the chosen comparison, based on the best segment time of the segment. This component also allows showing the “Total Possible Time Save” for the remainder of the current run."
+        }
+        Label::ComponentSumOfBestDescription => {
+            "Shows the fastest possible time to complete a run of the current category, based on information collected from all the previous runs. This often matches up with the sum of the best segment times of all the segments, but that may not always be the case, as skipped segments may introduce combined segments that may be faster than the actual sum of their best segment times. The name is therefore a bit misleading, but sticks around for historical reasons."
+        }
+        Label::ComponentTotalPlaytimeDescription => {
+            "Shows the total amount of time that the current category has been played for."
+        }
+        Label::ComponentTextDescription => {
+            "Shows the text that you specify. This can either be a single centered text, or split up into a left and right text, which is suitable for a situation where you have a label and a value. There is also the option of showing a custom variable that you specify in the splits editor."
+        }
+        Label::ComponentBlankSpaceDescription => {
+            "An empty component that doesn't show anything other than a background. It mostly serves as padding between other components."
+        }
+        Label::RowDescription => {
+            "A row of components laid out horizontally, changing the layout direction for the components inside."
+        }
+        Label::ColumnDescription => {
+            "A column of components laid out vertically, changing the layout direction for the components inside."
+        }
+        Label::ComponentCarouselDescription => {
+            "Shows one child component at a time and rotates through them. It prioritizes children whose content changed and otherwise switches on a timed interval."
+        }
+        Label::ComponentSeparatorDescription => {
+            "A simple component that just renders a separator between components."
+        }
+        Label::ComponentVariableDescription => {
+            "Creates a text component that shows the value of the custom variable “{name}”."
+        }
         Label::Title => "Title",
         Label::Graph => "Graph",
         Label::CurrentComparison => "Current Comparison",

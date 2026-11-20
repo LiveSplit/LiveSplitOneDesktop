@@ -763,7 +763,7 @@ fn child_replacement_closes_only_the_matching_menu_source_slot() {
         active: false,
         dirty: false,
         icon: None,
-        tooltip: Some(""),
+        tooltip: Some("".into()),
     });
     menu.open_submenu_index = Some(ENTRY_INDEX);
     menu.child_source_id = Some(old_child.source_id.clone());

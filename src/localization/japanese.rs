@@ -398,6 +398,59 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::PaceAndComparisons => "ペースと比較対象",
         Label::SegmentsAndStatistics => "区間と統計",
         Label::TextAndLayout => "テキストとレイアウト",
+        Label::ComponentTitleDescription => {
+            "ゲーム名とカテゴリー、アイコン、試行回数、完走数を表示します。"
+        }
+        Label::ComponentSplitsDescription => {
+            "スプリットタイムを表示する主要コンポーネント。区間アイコン、区間名、タイム差やスプリットタイムを表形式で表示し、スクロールできます。"
+        }
+        Label::ComponentTimerDescription => {
+            "タイマースタートからのタイムを表示します。タイムの色は比較対象とのタイム差に基づきます。"
+        }
+        Label::ComponentDetailedTimerDescription => {
+            "タイマースタートからのタイムと、現在の区間タイムの2つを表示します。比較対象の区間タイム、区間アイコン、区間名などの情報も表示可能です。"
+        }
+        Label::ComponentCurrentComparisonDescription => "現在の比較対象名を表示します。",
+        Label::ComponentCurrentPaceDescription => {
+            "選択した比較対象に基づきゴールタイムを予測します。例えば「区間ベスト」を選択すると、残りの区間全てで区間ベストペースだった場合のゴールタイムが表示されます。"
+        }
+        Label::ComponentDeltaDescription => "比較対象に対するリード/遅れを表示します。",
+        Label::ComponentGraphDescription => {
+            "比較対象に対するリード/遅れを全体を通して可視化します。"
+        }
+        Label::ComponentPbChanceDescription => {
+            "自己ベストの更新確率を表示します。計測中はそのペースに応じてリアルタイムで変化します。"
+        }
+        Label::ComponentSegmentTimeDescription => "選択した比較対象の区間タイムを表示します。",
+        Label::ComponentPreviousSegmentDescription => {
+            "前の区間での比較対象に対するタイムの増減を表示します。前の区間での更新余地も表示できます。現在の区間でタイムをロスしている場合に、ロス分の実時間リアルタイム表示に切り替わります。"
+        }
+        Label::ComponentPossibleTimeSaveDescription => {
+            "その区間における更新余地を表示します。ゴールタイムの更新余地も表示できます。"
+        }
+        Label::ComponentSumOfBestDescription => {
+            "履歴に基づく最速のゴールタイムを表示します。通常はすべての区間ベストの合計タイムと一致しますが、スキップにより複数の区間が結合して記録された場合に一致しなくなる可能性があります。"
+        }
+        Label::ComponentTotalPlaytimeDescription => "カテゴリーの総プレイタイムを表示します。",
+        Label::ComponentTextDescription => {
+            "中央あるいは左右に指定したテキストを表示します。スプリット編集で指定したカスタム変数を表示するオプションもあります。"
+        }
+        Label::ComponentBlankSpaceDescription => {
+            "背景のみの空コンポーネントです。コンポーネント間の余白として使います。"
+        }
+        Label::RowDescription => {
+            "水平に配置されたコンポーネントの行で、内部のコンポーネントのレイアウト方向を変更します。"
+        }
+        Label::ColumnDescription => {
+            "垂直に配置されたコンポーネントの列で、内部のコンポーネントのレイアウト方向を変更します。"
+        }
+        Label::ComponentCarouselDescription => {
+            "子コンポーネントを一度に1つだけ表示し、順番に切り替えます。内容が変化した子を優先し、そうでなければ一定間隔で切り替えます。"
+        }
+        Label::ComponentSeparatorDescription => "コンポーネント間の区切り線を表示します。",
+        Label::ComponentVariableDescription => {
+            "カスタム変数「{name}」の値を表示するテキストを作成します。"
+        }
         Label::RemoveComparison => "比較対象を削除",
         Label::IncreaseValue => "値を増やす",
         Label::DecreaseValue => "値を減らす",

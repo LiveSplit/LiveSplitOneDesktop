@@ -159,7 +159,10 @@ fn assert_actions(
         assert!(!active);
         assert!(!dirty);
         assert!(icon.is_none());
-        assert_eq!(tooltip, expected_tooltip.map(|label| resolve(label, lang)));
+        assert_eq!(
+            tooltip.as_deref(),
+            expected_tooltip.map(|label| resolve(label, lang))
+        );
     }
 }
 

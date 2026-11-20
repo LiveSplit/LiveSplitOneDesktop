@@ -17,7 +17,7 @@ fn every_kind(queue: &PopupCommandQueue) -> MenuPopup {
         PopupMenuPopupRequest {
             entries: vec![
                 PopupMenuEntry::header("fixture.header"),
-                PopupMenuEntry::action(10, "fixture.action"),
+                PopupMenuEntry::action(10, "fixture.action").with_tooltip("fixture.row.help"),
                 PopupMenuEntry::action(11, "fixture.current").with_active(true),
                 PopupMenuEntry::disabled_action(12, "fixture.disabled"),
                 PopupMenuEntry::Separator,
@@ -110,6 +110,7 @@ fn every_row_a_user_can_act_on_is_a_menu_item() {
 
     let (_, action) = tree.node("fixture.action");
     assert_eq!(action.role(), Role::MenuItem);
+    assert_eq!(action.description(), Some("fixture.row.help"));
     assert!(action.supports_action(Action::Click) && !action.is_disabled());
 
     // The checked row, such as the open file, reads as checked.

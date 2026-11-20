@@ -366,6 +366,55 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::PaceAndComparisons => "配速與比較",
         Label::SegmentsAndStatistics => "分段與統計",
         Label::TextAndLayout => "文字與版面配置",
+        Label::ComponentTitleDescription => {
+            "顯示正在進行的遊戲名稱和類別。也可以顯示遊戲圖示、嘗試次數和成功完成的跑圖次數。"
+        }
+        Label::ComponentSplitsDescription => {
+            "顯示所有累計時間的主要元件。每個分段以表格列呈現，包含分段圖示、名稱、與所選比較的時間差以及累計時間。清單支援捲動，因此不必一直顯示所有分段。"
+        }
+        Label::ComponentTimerDescription => {
+            "以數位時鐘顯示目前跑圖的總時間。時間的顏色會根據目前跑圖相對於所選比較的表現變化。"
+        }
+        Label::ComponentDetailedTimerDescription => {
+            "顯示兩個計時器，分別呈現目前跑圖的總時間和目前分段的時間。也可以顯示最多兩個比較的分段時間、分段圖示和名稱等資訊。"
+        }
+        Label::ComponentCurrentComparisonDescription => "顯示計時器目前使用的比較名稱。",
+        Label::ComponentCurrentPaceDescription => {
+            "預測目前跑圖的最終時間。剩餘部分會根據此元件選擇的比較預測。例如，選擇「最佳分段」比較，可根據最佳分段總和顯示目前跑圖最快可能達成的最終時間。"
+        }
+        Label::ComponentDeltaDescription => "顯示目前跑圖相對於所選比較領先或落後多少時間。",
+        Label::ComponentGraphDescription => {
+            "以圖表呈現整次跑圖相對於所選比較的領先或落後情況。各個時間差都會顯示為圖表上的點。"
+        }
+        Label::ComponentPbChanceDescription => {
+            "顯示目前跑圖打破個人最佳的機率。沒有正在進行的跑圖時，顯示打破個人最佳的一般機率。跑圖進行中，機率會根據表現即時變化。"
+        }
+        Label::ComponentSegmentTimeDescription => {
+            "顯示所選比較中目前分段的時間。若未指定比較，則使用計時器目前的比較。"
+        }
+        Label::ComponentPreviousSegmentDescription => {
+            "根據所選比較顯示上一分段節省或損失的時間，也可以顯示上一分段的潛在可節省時間。當目前分段正在損失時間時，會切換到「即時分段」檢視，顯示正在損失的時間。"
+        }
+        Label::ComponentPossibleTimeSaveDescription => {
+            "根據目前分段的最佳分段時間，顯示相對於所選比較還能節省多少時間。也可以顯示目前跑圖剩餘部分的「總可節省時間」。"
+        }
+        Label::ComponentSumOfBestDescription => {
+            "根據過去所有跑圖收集的資訊，顯示完成目前類別最快可能達成的時間。這通常等於所有分段的最佳分段時間總和，但不一定如此：跳過分段可能產生合併分段，其時間可能比個別最佳分段時間的總和更快。因此這個名稱略有誤導，但基於歷史原因仍沿用。"
+        }
+        Label::ComponentTotalPlaytimeDescription => "顯示目前類別累計遊玩的總時間。",
+        Label::ComponentTextDescription => {
+            "顯示你指定的文字。可以是置中的單一文字，也可以分成左右兩部分，適合顯示標籤和數值。還可以顯示在分段編輯器中指定的自訂變數。"
+        }
+        Label::ComponentBlankSpaceDescription => {
+            "除了背景之外不顯示任何內容的空白元件，主要用於在其他元件之間保留間距。"
+        }
+        Label::RowDescription => "水平排列的一列元件，將內部元件的版面配置方向改為水平。",
+        Label::ColumnDescription => "垂直排列的一欄元件，將內部元件的版面配置方向改為垂直。",
+        Label::ComponentCarouselDescription => {
+            "一次顯示一個子元件並依序輪換。優先顯示內容有變更的子元件，否則依設定的時間間隔切換。"
+        }
+        Label::ComponentSeparatorDescription => "在元件之間繪製分隔線的簡單元件。",
+        Label::ComponentVariableDescription => "建立文字元件，顯示自訂變數「{name}」的值。",
         Label::RemoveComparison => "移除比較",
         Label::IncreaseValue => "增加數值",
         Label::DecreaseValue => "減少數值",

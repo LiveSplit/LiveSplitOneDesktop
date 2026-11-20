@@ -384,6 +384,45 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::PaceAndComparisons => "페이스 및 비교",
         Label::SegmentsAndStatistics => "세그먼트 및 통계",
         Label::TextAndLayout => "텍스트 및 레이아웃",
+        Label::ComponentTitleDescription => {
+            "게임/카테고리, 아이콘, 시도 횟수, 완주 횟수를 표시합니다."
+        }
+        Label::ComponentSplitsDescription => {
+            "스플릿 시간의 주요 컴포넌트입니다. 표 형식으로 스크롤할 수 있습니다."
+        }
+        Label::ComponentTimerDescription => {
+            "전체 시간을 디지털로 표시하며, 색상은 비교 결과에 따라 결정됩니다."
+        }
+        Label::ComponentDetailedTimerDescription => "전체 시간과 현재 세그먼트 시간을 표시합니다.",
+        Label::ComponentCurrentComparisonDescription => "현재 비교의 이름을 표시합니다.",
+        Label::ComponentCurrentPaceDescription => "선택된 비교를 기반으로 최종 시간을 예측합니다.",
+        Label::ComponentDeltaDescription => "비교 대비 앞섬/뒤처짐을 표시합니다.",
+        Label::ComponentGraphDescription => "전체 스플릿에 걸친 비교 대비 앞/뒤를 표시합니다.",
+        Label::ComponentPbChanceDescription => "PB를 갱신할 가능성을 표시합니다.",
+        Label::ComponentSegmentTimeDescription => "선택된 비교의 세그먼트 시간을 표시합니다.",
+        Label::ComponentPreviousSegmentDescription => {
+            "이전 세그먼트의 증가/감소와 잠재적 절약을 표시합니다."
+        }
+        Label::ComponentPossibleTimeSaveDescription => {
+            "현재 세그먼트에서 절약 가능한 시간을 표시합니다."
+        }
+        Label::ComponentSumOfBestDescription => "기록을 기반으로 가장 빠른 완주 시간을 표시합니다.",
+        Label::ComponentTotalPlaytimeDescription => "카테고리의 총 플레이 시간을 표시합니다.",
+        Label::ComponentTextDescription => "중앙/좌우 텍스트와 사용자 지정 변수를 표시합니다.",
+        Label::ComponentBlankSpaceDescription => "배경만 있는 빈 컴포넌트입니다.",
+        Label::RowDescription => {
+            "수평으로 배치된 컴포넌트의 행으로, 내부 컴포넌트의 레이아웃 방향을 변경합니다."
+        }
+        Label::ColumnDescription => {
+            "수직으로 배치된 컴포넌트의 열로, 내부 컴포넌트의 레이아웃 방향을 변경합니다."
+        }
+        Label::ComponentCarouselDescription => {
+            "하위 컴포넌트를 한 번에 하나씩만 표시하며 순환합니다. 내용이 바뀐 항목을 우선 보여 주고, 그렇지 않으면 일정 간격으로 전환합니다."
+        }
+        Label::ComponentSeparatorDescription => "컴포넌트 사이의 구분선을 표시합니다.",
+        Label::ComponentVariableDescription => {
+            "사용자 지정 변수 “{name}”의 값을 표시하는 텍스트를 만듭니다."
+        }
         Label::RemoveComparison => "비교 제거",
         Label::IncreaseValue => "값 증가",
         Label::DecreaseValue => "값 감소",

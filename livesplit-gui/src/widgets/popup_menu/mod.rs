@@ -12,7 +12,7 @@ use crate::{
     widgets::{ButtonData, IconDefinition},
 };
 use dpi::PhysicalPosition;
-use std::{cell::RefCell, ptr, rc::Rc};
+use std::{borrow::Cow, cell::RefCell, ptr, rc::Rc};
 
 mod action_map;
 pub use action_map::PopupMenuActionMap;
@@ -84,7 +84,7 @@ pub enum PopupMenuEntry {
         active: bool,
         dirty: bool,
         icon: Option<&'static IconDefinition>,
-        tooltip: Option<&'static str>,
+        tooltip: Option<Cow<'static, str>>,
     },
     Submenu {
         label: String,
@@ -93,7 +93,7 @@ pub enum PopupMenuEntry {
         active: bool,
         dirty: bool,
         icon: Option<&'static IconDefinition>,
-        tooltip: Option<&'static str>,
+        tooltip: Option<Cow<'static, str>>,
     },
     Header {
         label: String,
@@ -448,58 +448,23 @@ impl PopupMenuEntry {
         }
     }
 
-    pub fn with_tooltip(self, tooltip: &'static str) -> Self {
+    /// Explanatory help for a menu row. Translations can be borrowed for
+    /// the menu's lifetime; caller-formatted descriptions belong to the row.
+    pub fn with_tooltip(mut self, text: impl Into<Cow<'static, str>>) -> Self {
+        if let Self::Action { tooltip, .. } | Self::Submenu { tooltip, .. } = &mut self {
+            *tooltip = Some(text.into());
+        }
+        self
+    }
+
+    /// The help attached to this row. Composite rows supply their own
+    /// descriptions for individual controls.
+    pub fn tooltip(&self) -> Option<&str> {
         match self {
-            Self::Action {
-                id,
-                label,
-                enabled,
-                active,
-                dirty,
-                icon,
-                ..
-            } => Self::Action {
-                id,
-                label,
-                enabled,
-                active,
-                dirty,
-                icon,
-                tooltip: Some(tooltip),
-            },
-            Self::Submenu {
-                label,
-                entries,
-                enabled,
-                active,
-                dirty,
-                icon,
-                ..
-            } => Self::Submenu {
-                label,
-                entries,
-                enabled,
-                active,
-                dirty,
-                icon,
-                tooltip: Some(tooltip),
-            },
-            Self::Header { label } => Self::Header { label },
-            Self::Toggle {
-                left_id,
-                left_label,
-                right_id,
-                right_label,
-                selected_right,
-            } => Self::Toggle {
-                left_id,
-                left_label,
-                right_id,
-                right_label,
-                selected_right,
-            },
-            Self::ButtonGrid { columns, buttons } => Self::ButtonGrid { columns, buttons },
-            Self::Separator => Self::Separator,
+            Self::Action { tooltip, .. } | Self::Submenu { tooltip, .. } => {
+                tooltip.as_deref().filter(|text| !text.is_empty())
+            }
+            _ => None,
         }
     }
 
