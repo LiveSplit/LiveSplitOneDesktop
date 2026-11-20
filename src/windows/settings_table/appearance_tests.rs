@@ -5,6 +5,7 @@
 //! row styles are compared separately from controls that already paint live colors.
 
 use crate::windows::{EditorControls, editor_common::TRASH_ICON, settings_table::*};
+use livesplit_core::hotkey::display::Binding;
 use livesplit_gui::{
     PopupCommandQueue,
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
@@ -18,11 +19,12 @@ pub const HEIGHT: i32 = 300;
 // Packed RGBA readback excludes native N32 byte order and row padding.
 const PIXEL_BYTES: usize = 4;
 const ROW_BYTES: usize = WIDTH as usize * PIXEL_BYTES;
-// The fixed rectangle leaves transparent space around the compact chrome.
+// Leave room around the chrome to catch stray ink. Its width also forces a
+// multi-key binding to overflow a single line.
 const BUTTON_RECT: Rect = Rect {
     left: 4.0,
     top: 4.0,
-    right: 184.0,
+    right: 94.0,
     bottom: 32.0,
 };
 
@@ -86,7 +88,8 @@ fn reference_button(fonts: &FontContext, style: &ButtonStyle, label: &str) -> Ve
 #[test]
 fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_state() {
     let fonts = FontContext::new(FontMgr::new());
-    let hotkey = "F1".parse().expect("F1 is a valid fixture hotkey");
+    let hotkey = "Ctrl + Shift + Numpad1".parse().unwrap();
+    let caption = Binding::new(hotkey, Lang::English).to_string();
     let handle = HotkeyButtonHandle::new(Some(hotkey), None);
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let mut other = LiveAppearance::new(Appearance::Dark);
@@ -125,7 +128,7 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
                 style.colors.text = Color::RED;
             }
 
-            let expected = measure_button(&fonts, &style, &hotkey.to_string());
+            let expected = measure_button(&fonts, &style, &caption);
             let actual =
                 <HotkeyButtonWidget as Widget<()>>::measure(&mut button, &fonts, WIDTH as f32)
                     .expect("hotkey measurement uses only supplied fonts");
@@ -137,10 +140,7 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
 
             let pixels = paint(&mut button, &fonts, BUTTON_RECT);
 
-            assert_eq!(
-                pixels,
-                reference_button(&fonts, &style, &hotkey.to_string())
-            );
+            assert!(pixels == reference_button(&fonts, &style, &caption));
 
             if !recording {
                 if let Some(previous) = previous.replace(pixels.clone()) {
@@ -383,6 +383,44 @@ fn picker_row(
     )
     .0
     .value
+}
+
+#[test]
+fn a_narrow_dropdown_shows_the_same_slice_of_its_value_as_a_wide_one() {
+    let fonts = FontContext::new(FontMgr::new());
+    let owner = LiveAppearance::new(Appearance::Dark);
+    let controls = EditorControls::for_tests();
+    let lang = Lang::German;
+    let style = owner.get().dropdown_style();
+    let wide = Rect::from_xywh(10.0, 10.0, 200.0, style.min_height);
+    let narrow = Rect::from_xywh(wide.left, wide.top, 60.0, wide.height());
+    let value = DropdownLayout::new(narrow, &style).value_rect;
+    let dropdown = Dropdown::new_with_style(
+        DropdownHandle::new([tr(Label::NotSpecified, lang)], Some(0)),
+        "",
+        style,
+        &controls.popups,
+    );
+    let fields: [Box<dyn Widget<()>>; 3] = [
+        Box::new(dropdown),
+        picker_row(Value::OptionalColor(None), lang, &owner, &controls),
+        picker_row(Value::Font(None), lang, &owner, &controls),
+    ];
+    for mut field in fields {
+        let full = paint(field.as_mut(), &fonts, wide);
+        let clipped = paint(field.as_mut(), &fonts, narrow);
+        // Only compare the value area: the border and disclosure move when
+        // the field shrinks. An ellipsis or second line changes this crop.
+        for y in value.top as usize + 2..value.bottom as usize - 2 {
+            for x in value.left as usize..value.right as usize {
+                assert_eq!(
+                    pixel(&clipped, x, y),
+                    pixel(&full, x, y),
+                    "label at {x}, {y}"
+                );
+            }
+        }
+    }
 }
 
 #[test]

@@ -8,20 +8,20 @@ use crate::{
     AccessibilityBuilder, FontContext,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::{draw_control_outline, draw_vertical_gradient_rect},
-    graphics::{Canvas, Color, Point, RRect, Rect, text::TextAlign},
+    graphics::{Canvas, Color, Point, RRect, Rect},
     input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     platform::input::popup,
     style_model::SurfaceStyle,
     widgets::{
         Event, IconDefinition, IconParseError, IconStyle, Measure, Update, Widget,
-        button::content::Content,
-        text::{build_paragraph_aligned, measure_text},
+        button::{content::Content, label::LabelLayout},
     },
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
 use std::{cell::RefCell, rc::Rc};
 
 mod content;
+pub(crate) mod label;
 
 pub trait ButtonData {
     fn label(&self) -> &str;
@@ -132,7 +132,7 @@ pub struct Button<T> {
     pressed: bool,
     focused: bool,
     focus_visible: bool,
-    wrap_label: bool,
+    label_layout: LabelLayout,
     popup: Option<HasPopup>,
     activate_on_press: bool,
 }
@@ -151,7 +151,7 @@ impl<T> Button<T> {
             pressed: false,
             focused: false,
             focus_visible: false,
-            wrap_label: false,
+            label_layout: LabelLayout::SingleLine,
             popup: None,
             activate_on_press: false,
         }
@@ -211,7 +211,7 @@ impl<T> Button<T> {
     /// A fixed-width action column can instead accommodate longer translations
     /// without widening neighboring controls or clipping a second line.
     pub fn wrap_label(mut self) -> Self {
-        self.wrap_label = true;
+        self.label_layout = LabelLayout::WrapToFit;
         self
     }
 
@@ -599,12 +599,9 @@ where
                 height: (measure.height + self.style.padding_y * 2.0).max(self.style.min_height),
             })
         } else {
-            Ok(measure_button_with_width(
-                fonts,
-                &self.style,
-                self.data.label(),
-                self.wrap_label.then_some(available_width),
-            ))
+            Ok(self
+                .label_layout
+                .measure(fonts, &self.style, self.data.label(), available_width))
         }
     }
 
@@ -671,12 +668,12 @@ where
                 self.layout = Some(draw_button_background(canvas, &self.style, props));
                 content.draw(canvas, fonts, false)?;
             } else {
-                self.layout = Some(draw_button_with_wrapping(
+                self.layout = Some(draw_text_button(
                     canvas,
                     fonts,
                     &self.style,
                     props,
-                    self.wrap_label,
+                    self.label_layout,
                 ));
             }
         }
@@ -716,45 +713,18 @@ pub fn draw_button(
     style: &ButtonStyle,
     props: ButtonProps<'_>,
 ) -> ButtonLayout {
-    draw_button_with_wrapping(canvas, fonts, style, props, false)
+    draw_text_button(canvas, fonts, style, props, LabelLayout::SingleLine)
 }
 
-fn draw_button_with_wrapping(
+fn draw_text_button(
     canvas: &Canvas,
     fonts: &FontContext,
     style: &ButtonStyle,
     props: ButtonProps<'_>,
-    wrap_label: bool,
+    label_layout: LabelLayout,
 ) -> ButtonLayout {
     let layout = draw_button_background(canvas, style, props);
-
-    let paragraph = build_paragraph_aligned(
-        fonts,
-        props.label,
-        style.font_size,
-        style.font_families,
-        props.state.text_color(&style.colors, props.enabled),
-        (props.rect.width() - style.padding_x * 2.0).max(1.0),
-        false,
-        false,
-        if wrap_label {
-            TextAlign::Center
-        } else {
-            TextAlign::Left
-        },
-    );
-
-    let text_x = props.rect.left
-        + style.padding_x
-        + if wrap_label {
-            0.0
-        } else {
-            (((props.rect.width() - style.padding_x * 2.0) - paragraph.longest_line()) * 0.5)
-                .max(0.0)
-        };
-
-    let text_y = props.rect.top + ((props.rect.height() - paragraph.height()) * 0.5).max(0.0);
-    paragraph.paint(canvas, Point::new(text_x, text_y));
+    label_layout.draw(canvas, fonts, style, props);
 
     layout
 }
@@ -827,29 +797,7 @@ fn draw_vertical_gradient_rounded(
 }
 
 pub fn measure_button(fonts: &FontContext, style: &ButtonStyle, label: &str) -> Measure {
-    measure_button_with_width(fonts, style, label, None)
-}
-
-fn measure_button_with_width(
-    fonts: &FontContext,
-    style: &ButtonStyle,
-    label: &str,
-    width: Option<f32>,
-) -> Measure {
-    let text = measure_text(
-        fonts,
-        label,
-        style.font_size,
-        style.font_families,
-        width.map_or(100_000.0, |width| (width - style.padding_x * 2.0).max(1.0)),
-        false,
-        false,
-    );
-
-    Measure {
-        width: (text.width + style.padding_x * 2.0).max(style.min_width),
-        height: (text.height + style.padding_y * 2.0).max(style.min_height),
-    }
+    LabelLayout::SingleLine.measure(fonts, style, label, f32::INFINITY)
 }
 
 fn is_activation_key(key: Key<&str>) -> bool {

@@ -20,13 +20,10 @@ use crate::{
 };
 use livesplit_gui::{
     ColorEditor, ColorEditorHandle, FontContext, GuiResult, PopupPanel, PopupUpdate, PopupValue,
-    graphics::{
-        Canvas, Rect,
-        text::{LayoutFonts, Paragraph},
-    },
+    graphics::{Canvas, Rect},
     widgets::{
-        ButtonData, ButtonProps, DropdownLayout, Event, Insets, Measure, Padding, SegmentedControl,
-        Update, Widget, build_ellipsized_line, draw_color_button, format_hex,
+        ButtonData, ButtonProps, DropdownLabelCache, DropdownLayout, Event, Insets, Measure,
+        Padding, SegmentedControl, Update, Widget, draw_color_button, format_hex,
     },
 };
 use std::{fmt::Write, rc::Rc};
@@ -59,14 +56,7 @@ impl ButtonData for Value {
 }
 
 struct Face {
-    label: Option<LabelLayout>,
-}
-
-struct LabelLayout {
-    fonts: LayoutFonts,
-    width: f32,
-    appearance: Appearance,
-    line: Paragraph,
+    label: DropdownLabelCache,
 }
 
 impl Face {
@@ -92,28 +82,9 @@ impl Face {
 
         let field = appearance.dropdown_style();
         let layout = DropdownLayout::new(props.rect, &field);
-        let width = layout.value_rect.width();
-        // A running layout can repaint the settings window without changing
-        // the swatch. Shape its fallback label only when the inputs change.
-        self.label.take_if(|layout| {
-            layout.width != width || layout.appearance != appearance || !layout.fonts.matches(fonts)
-        });
-        let line = &self
+        let line = self
             .label
-            .get_or_insert_with(|| LabelLayout {
-                fonts: LayoutFonts::new(fonts),
-                width,
-                appearance,
-                line: build_ellipsized_line(
-                    fonts,
-                    value.unset,
-                    field.font_size,
-                    field.font_families,
-                    field.colors.text,
-                    width,
-                ),
-            })
-            .line;
+            .get(fonts, value.unset, &field, field.colors.text);
         layout.draw(
             canvas,
             &field,
@@ -138,7 +109,9 @@ pub fn row<M: Clone + 'static>(
         unset: tr(Label::NotSpecified, row.lang),
         model: model.clone(),
     };
-    let mut face = Face { label: None };
+    let mut face = Face {
+        label: DropdownLabelCache::default(),
+    };
     let controls = row.controls.clone();
     let selection = model.clone();
     let lang = row.lang;

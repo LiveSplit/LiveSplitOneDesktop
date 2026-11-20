@@ -4,30 +4,54 @@
 //! windows and focus. Callers keep model and borrowed owner windows on the UI thread.
 //! Construction captures caller-supplied styles and does not own preference policy.
 
+mod label;
+
 pub use crate::style_model::{DropdownColors, DropdownStyle};
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, PopupCommandProducer, PopupValue, Window,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     diagnostics,
     drawing::draw_control_outline,
-    graphics::{Canvas, Color, Paint, Point, Rect, paint, text::Paragraph},
+    graphics::{Canvas, Color, Paint, Point, Rect, paint},
     input::{CursorIcon, ElementState, MouseButton},
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     platform::input::popup,
     popup_runtime::{PopupSourceId, RectAnchor},
     style_model::SurfaceStyle,
-    widgets::{
-        ButtonVisualState, Event, Measure, Update, Widget,
-        text::{build_paragraph, measure_text},
-    },
+    widgets::{ButtonVisualState, Event, Measure, Update, Widget},
 };
 use accesskit::{Action, ActionData, ActionRequest, HasPopup, Node, NodeId, Role};
+pub use label::{DropdownLabel, DropdownLabelCache};
 use std::{cell::RefCell, rc::Rc, time::Instant};
 
 struct DropdownState {
     items: Vec<String>,
     selected: Option<usize>,
     hints: ItemHints,
+}
+
+impl DropdownState {
+    fn label<'a>(
+        &self,
+        cache: &'a mut DropdownLabelCache,
+        fonts: &FontContext,
+        style: &DropdownStyle,
+        placeholder: &str,
+        enabled: bool,
+    ) -> &'a DropdownLabel {
+        let text = self
+            .selected
+            .and_then(|i| self.items.get(i))
+            .map(String::as_str);
+        let color = if !enabled || self.selected.and_then(|i| self.hints.get(i)).is_some() {
+            style.colors.disabled_text
+        } else if text.is_some() {
+            style.colors.text
+        } else {
+            style.colors.placeholder
+        };
+        cache.get(fonts, text.unwrap_or(placeholder), style, color)
+    }
 }
 
 /// Immutable advisory descriptions shared by the control and an open list.
@@ -184,14 +208,12 @@ impl DropdownLayout {
         }
     }
 
-    /// Paint the complete field around a caller-shaped value. List dropdowns and
-    /// dialog launchers can differ in text shaping and popup behavior while
-    /// sharing the background, outline, label placement and trailing chevron.
+    /// Paint a closed field with its single-line value clipped before the chevron.
     pub fn draw(
         &self,
         canvas: &Canvas,
         style: &DropdownStyle,
-        paragraph: &Paragraph,
+        label: &DropdownLabel,
         state: ButtonVisualState,
         enabled: bool,
         focus_visible: bool,
@@ -228,18 +250,12 @@ impl DropdownLayout {
             },
         );
 
-        let save_count = canvas.save();
-        canvas.clip_rect(self.value_rect, true);
-        let text_y =
-            self.value_rect.top + ((self.value_rect.height() - paragraph.height()) * 0.5).max(0.0);
-        paragraph.paint(canvas, Point::new(self.value_rect.left, text_y));
-        canvas.restore_to_count(save_count);
-
+        label.paint(canvas, self.value_rect);
         self.draw_indicator(canvas, style, enabled);
     }
 
     /// Paint the chevron over the field background, clear of any value preview.
-    pub fn draw_indicator(&self, canvas: &Canvas, style: &DropdownStyle, enabled: bool) {
+    fn draw_indicator(&self, canvas: &Canvas, style: &DropdownStyle, enabled: bool) {
         draw_dropdown_indicator(
             canvas,
             self.indicator_rect,
@@ -264,6 +280,7 @@ pub struct Dropdown {
     handle: DropdownHandle,
     style: SurfaceStyle<DropdownStyle>,
     placeholder: String,
+    label: DropdownLabelCache,
     accessibility_label: Option<String>,
     enabled: Option<Box<dyn Fn() -> bool>>,
     popup_source_id: PopupSourceId,
@@ -297,6 +314,7 @@ impl Dropdown {
             handle,
             style: style.into(),
             placeholder: placeholder.into(),
+            label: DropdownLabelCache::default(),
             accessibility_label: None,
             enabled: None,
             popup_source_id: PopupSourceId::new(),
@@ -651,20 +669,19 @@ impl<Message> Widget<Message> for Dropdown {
     }
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> crate::GuiResult<Measure> {
-        let display_text = self
+        let enabled = self.is_enabled();
+        let text = self
             .handle
-            .selected_text()
-            .unwrap_or_else(|| self.placeholder.clone());
-
-        let text = measure_text(
-            fonts,
-            &display_text,
-            self.style.font_size,
-            self.style.font_families,
-            100_000.0,
-            false,
-            false,
-        );
+            .0
+            .borrow()
+            .label(
+                &mut self.label,
+                fonts,
+                &self.style,
+                &self.placeholder,
+                enabled,
+            )
+            .measure();
 
         let width = (text.width
             + self.style.padding_x * 2.0
@@ -704,40 +721,18 @@ impl<Message> Widget<Message> for Dropdown {
 
         let enabled = self.is_enabled();
         let focus_visible = enabled && self.focus_visible && self.window_active;
-        let (display_text, text_color) = if let Some(text) = self.handle.selected_text() {
-            let state = self.handle.0.borrow();
-            let muted = state.selected.and_then(|i| state.hints.get(i)).is_some();
-            (
-                text,
-                if muted {
-                    self.style.colors.disabled_text
-                } else {
-                    self.style.colors.text
-                },
-            )
-        } else {
-            (self.placeholder.clone(), self.style.colors.placeholder)
-        };
-
-        let paragraph = build_paragraph(
+        let label = self.handle.0.borrow().label(
+            &mut self.label,
             fonts,
-            &display_text,
-            self.style.font_size,
-            self.style.font_families,
-            if enabled {
-                text_color
-            } else {
-                self.style.colors.disabled_text
-            },
-            100_000.0,
-            false,
-            false,
+            &self.style,
+            &self.placeholder,
+            enabled,
         );
 
         layout.draw(
             canvas,
             &self.style,
-            &paragraph,
+            label,
             ButtonVisualState {
                 hovered: self.hovered,
                 pressed: self.pressed && self.hovered,
@@ -764,7 +759,7 @@ impl<Message> Widget<Message> for Dropdown {
 
 /// Paint the disclosure mark shared by selection fields and buttons that
 /// open a chooser. The caller supplies the indicator box in logical points.
-pub fn draw_dropdown_indicator(canvas: &Canvas, rect: Rect, stroke_width: f32, color: Color) {
+fn draw_dropdown_indicator(canvas: &Canvas, rect: Rect, stroke_width: f32, color: Color) {
     let center_x = rect.left + rect.width() * 0.5;
     let center_y = rect.top + rect.height() * 0.5;
     let half_width = rect.width() * 0.35;

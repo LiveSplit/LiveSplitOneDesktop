@@ -58,8 +58,8 @@ pub use containers::{
 pub use dialog_scaffold::{DialogScaffold, dialog_footer};
 pub(crate) use dropdown::DropdownPopupRequest;
 pub use dropdown::{
-    Dropdown, DropdownColors, DropdownHandle, DropdownLayout, DropdownStyle,
-    draw_dropdown_indicator,
+    Dropdown, DropdownColors, DropdownHandle, DropdownLabel, DropdownLabelCache, DropdownLayout,
+    DropdownStyle,
 };
 pub use form::{SCROLL_LINE_DISTANCE, ScrollState};
 pub use icon::{

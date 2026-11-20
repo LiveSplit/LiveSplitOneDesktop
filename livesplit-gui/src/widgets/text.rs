@@ -126,23 +126,43 @@ pub fn build_ellipsized_line(
     color: Color,
     width: f32,
 ) -> Paragraph {
-    let mut paragraph_style = ParagraphStyle::new();
     let text_style = make_text_style(font_size, font_families, color);
-    paragraph_style
-        .set_text_style(&text_style)
-        .set_max_lines(Some(1))
-        .set_ellipsis(ELLIPSIS);
+    single_line(fonts, text, &text_style, Some(width))
+}
 
-    // Lines take their font from the pushed style rather than the paragraph
-    // default, as `build_paragraph_aligned` does, so both helpers shape a label
-    // with the same fonts and its unconstrained widths agree.
+/// Shape one line at its natural width. Its owner can measure it or clip it
+/// at paint time without reshaping when the available width changes.
+pub(crate) fn intrinsic_line(fonts: &FontContext, text: &str, style: &TextStyle) -> Paragraph {
+    single_line(fonts, text, style, None)
+}
+
+/// Leave one logical pixel past the rounded width so summing control edges
+/// cannot truncate the last glyph when a parent grants the requested size.
+pub(crate) fn intrinsic_size(paragraph: &Paragraph) -> Measure {
+    Measure {
+        width: paragraph.longest_line().ceil() + 1.0,
+        height: paragraph.height(),
+    }
+}
+
+fn single_line(
+    fonts: &FontContext,
+    text: &str,
+    style: &TextStyle,
+    ellipsis_width: Option<f32>,
+) -> Paragraph {
+    let mut paragraph_style = ParagraphStyle::new();
+    paragraph_style.set_text_style(style).set_max_lines(Some(1));
+    if ellipsis_width.is_some() {
+        paragraph_style.set_ellipsis(ELLIPSIS);
+    }
     let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
-    builder.push_style(&text_style);
+    builder.push_style(style);
     builder.add_text(text);
     builder.pop();
 
     let mut paragraph = builder.build();
-    paragraph.layout(width.max(0.0));
+    paragraph.layout(ellipsis_width.map_or(f32::INFINITY, |w| w.max(0.0)));
     paragraph
 }
 
@@ -185,15 +205,13 @@ pub(crate) fn measure_text(
         bold_hint,
     );
 
-    let intrinsic_width = intrinsic.longest_line().ceil() + 1.0;
-
     Measure {
-        width: intrinsic_width.min(effective_width),
+        width: intrinsic_size(&intrinsic).width.min(effective_width),
         height: paragraph.height(),
     }
 }
 
-fn make_text_style(font_size: f32, font_families: &[&str], color: Color) -> TextStyle {
+pub(crate) fn make_text_style(font_size: f32, font_families: &[&str], color: Color) -> TextStyle {
     let mut style = TextStyle::new();
     style.set_font_size(font_size);
     style.set_color(color);

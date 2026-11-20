@@ -227,14 +227,12 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
         self.handle.set_recording(false)
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
-        let style = self.button_style();
-        let label = self.button_label();
-        let button = measure_button(fonts, &style, &label);
-        Ok(Measure {
-            width: button.width.min(available_width.max(button.width)),
-            height: button.height,
-        })
+    fn measure(&mut self, fonts: &FontContext, _available_width: f32) -> GuiResult<Measure> {
+        Ok(measure_button(
+            fonts,
+            &self.button_style(),
+            &self.button_label(),
+        ))
     }
 
     fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> GuiResult<()> {

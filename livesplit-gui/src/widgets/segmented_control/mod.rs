@@ -20,7 +20,7 @@ use crate::{
     style_model::SurfaceStyle,
     widgets::{
         Event, Measure, Update, Widget,
-        text::{build_ellipsized_line, measure_text},
+        button::label::{draw_single_line, measure_single_line},
     },
 };
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
@@ -181,19 +181,7 @@ impl SegmentedControl {
         self.segments
             .natural_widths
             .extend(state.items.iter().map(|label| {
-                // The measured width is rounded up and a pixel wider than the
-                // text, so a segment given exactly this width still fits its
-                // label despite the float error of summing segment edges.
-                measure_text(
-                    fonts,
-                    label,
-                    style.font_size,
-                    style.font_families,
-                    f32::INFINITY,
-                    false,
-                    false,
-                )
-                .width
+                measure_single_line(fonts, label, style.font_size, style.font_families).width
                     + style.padding_x * 2.0
             }));
         self.segments.revision = Some(state.revision);
@@ -556,11 +544,14 @@ impl<Message> Widget<Message> for SegmentedControl {
                 );
             }
 
-            // The label keeps the padding clear on both sides; one that does
-            // not fit ends in an ellipsis rather than wrapping onto lines the
-            // control has no height for.
-            let label_width = (segment_rect.width() - self.style.padding_x * 2.0).max(0.0);
-            let paragraph = build_ellipsized_line(
+            let bounds = Rect::from_xywh(
+                segment_rect.left + self.style.padding_x,
+                segment_rect.top,
+                (segment_rect.width() - 2.0 * self.style.padding_x).max(0.0),
+                segment_rect.height(),
+            );
+            draw_single_line(
+                canvas,
                 fonts,
                 item,
                 self.style.font_size,
@@ -570,23 +561,8 @@ impl<Message> Widget<Message> for SegmentedControl {
                 } else {
                     self.style.colors.text
                 },
-                label_width,
+                bounds,
             );
-            let origin = Point::new(
-                segment_rect.left + (segment_rect.width() - paragraph.longest_line()) * 0.5,
-                segment_rect.top + ((segment_rect.height() - paragraph.height()) * 0.5).max(0.0),
-            );
-
-            // A segment too narrow for even the ellipsis may see it overhang;
-            // keep that inside the segment instead of over its neighbours.
-            if paragraph.longest_line() > label_width {
-                let save_count = canvas.save();
-                canvas.clip_rect(segment_rect, true);
-                paragraph.paint(canvas, origin);
-                canvas.restore_to_count(save_count);
-            } else {
-                paragraph.paint(canvas, origin);
-            }
         }
 
         canvas.restore_to_count(save_count);
