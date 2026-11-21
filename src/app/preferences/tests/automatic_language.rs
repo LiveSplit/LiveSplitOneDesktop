@@ -19,8 +19,8 @@ fn automatic_previews_restore_through_the_originating_application_cache() {
             observed.set(observed.get() + 1);
             detected
         });
-        let saved: Config = serde_saphyr::from_str("general:\n  lang: en\n")
-            .expect("the fixture contains an explicit saved language");
+        let saved: Config =
+            Config::with_ui_preferences(Some(Lang::English), ThemePreference::Automatic);
         let mut state = AppUiState::from_config(&saved, automatic.clone());
 
         let mut independent = AppUiState::from_config(

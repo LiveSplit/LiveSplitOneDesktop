@@ -137,8 +137,7 @@ fn native_themes(app: &LiveSplitOne) -> Vec<(WindowKey, Option<WindowTheme>)> {
 
 #[test]
 fn native_definitions_follow_preview_and_restore_for_existing_and_new_dialogs() {
-    let config: Config = serde_saphyr::from_str("general:\n  theme: dark\n")
-        .expect("the in-memory fixture contains a valid persisted dark theme");
+    let config: Config = Config::with_ui_preferences(None, ThemePreference::Dark);
     let mut app = application(config);
     let existing = add_dialog(&mut app);
     assert_eq!(native_themes(&app), [(existing, Some(WindowTheme::Dark))]);
@@ -306,8 +305,8 @@ fn menu_labels_are_instance_owned_and_reused_for_theme_only_changes() {
 fn prompt_language_follows_live_previews_and_restores_the_saved_selection() {
     use crate::localization::{Label, SUPPORTED_LANGUAGES, locale, resolve};
 
-    let config: Config = serde_saphyr::from_str("general:\n  lang: de\n")
-        .expect("the in-memory fixture contains a valid persisted language");
+    let config: Config =
+        Config::with_ui_preferences(Some(Lang::German), ThemePreference::Automatic);
 
     let mut state = AppUiState::from_config(
         &config,
@@ -343,8 +342,8 @@ fn prompt_language_follows_live_previews_and_restores_the_saved_selection() {
 fn prompt_language_is_instance_owned_and_automatic_does_not_change_saved_preferences() {
     use crate::localization::{Label, locale, resolve};
 
-    let config: Config = serde_saphyr::from_str("general:\n  lang: ja\n")
-        .expect("the in-memory fixture contains a valid persisted language");
+    let config: Config =
+        Config::with_ui_preferences(Some(Lang::Japanese), ThemePreference::Automatic);
 
     let mut first = AppUiState::from_config(
         &config,

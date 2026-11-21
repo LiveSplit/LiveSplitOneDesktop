@@ -45,7 +45,7 @@ fn config_recovery_warning_is_owned_localized_and_independent_of_hotkey_failure(
     let fonts = FontContext::new(FontMgr::new());
 
     for &lang in SUPPORTED_LANGUAGES {
-        let path = PathBuf::from("fixture.config.yml");
+        let path = PathBuf::from("fixture.config.json");
         let mut commands = None;
 
         let mut app = LiveSplitOne::new(

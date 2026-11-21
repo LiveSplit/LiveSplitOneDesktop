@@ -359,14 +359,14 @@ fn disabling_live_before_the_worker_runs_keeps_only_the_captured_files() {
 }
 
 #[test]
-fn old_configs_default_to_disabled_and_saved_preferences_round_trip() {
-    let mut config: Config = serde_saphyr::from_str("general:\n  save-on-reset: true\n").unwrap();
+fn defaults_disable_uploads_and_saved_preferences_round_trip() {
+    let mut config = Config::default();
     let defaults = config.the_run_settings();
     assert!(defaults.upload_key.is_empty());
     assert!(defaults.live_tracking && defaults.stats_uploading);
     config.set_the_run_settings(settings(false, true));
-    let yaml = serde_saphyr::to_string(&config).unwrap();
-    let reloaded: Config = serde_saphyr::from_str(&yaml).unwrap();
+    let json = serde_json::to_string(&config).unwrap();
+    let reloaded: Config = serde_json::from_str(&json).unwrap();
     let saved = reloaded.the_run_settings();
     assert_eq!(saved.upload_key, settings(false, true).upload_key);
     assert!(!saved.live_tracking);

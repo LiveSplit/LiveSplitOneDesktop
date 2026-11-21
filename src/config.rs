@@ -77,19 +77,44 @@ pub struct SettingsPreferences {
 type TestPreferenceWriter = Box<dyn Fn(&Config)>;
 
 #[derive(Default, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
 pub struct Config {
+    version: FormatVersion,
+    settings: Settings,
+    hotkeys: HotkeyConfig,
+    integrations: Integrations,
+    window_size: WindowSize,
+    splits: Splits,
+    layouts: Layouts,
     #[cfg(test)]
     #[serde(skip)]
     test_writer: Option<TestPreferenceWriter>,
     #[serde(skip)]
     save_permission: ConfigSavePermission,
-    #[serde(default)]
-    splits: Splits,
-    #[serde(default)]
-    general: General,
-    #[serde(default)]
-    hotkeys: HotkeyConfig,
+}
+
+/// Only the current schema can reach the writable session. A newer build's file
+/// takes the same recovery path as any unreadable configuration.
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(try_from = "u32", into = "u32")]
+struct FormatVersion;
+
+const CONFIG_VERSION: u32 = 1;
+
+impl TryFrom<u32> for FormatVersion {
+    type Error = &'static str;
+
+    fn try_from(version: u32) -> Result<Self, Self::Error> {
+        match version {
+            CONFIG_VERSION => Ok(Self),
+            _ => Err("unsupported configuration version"),
+        }
+    }
+}
+
+impl From<FormatVersion> for u32 {
+    fn from(_: FormatVersion) -> Self {
+        CONFIG_VERSION
+    }
 }
 
 /// A failed load must not authorize later automatic writes of fallback values.
@@ -115,8 +140,8 @@ impl fmt::Display for ConfigRecoveryRequired {
 impl Error for ConfigRecoveryRequired {}
 
 /// Preferences remember the path to retry on launch. Only a successful read
-/// or save associates the displayed document with that path. Keep the path's
-/// existing scalar representation on disk and derive access anew each session.
+/// or save associates the displayed document with that path. Store the path
+/// as a string on disk and derive access anew each session.
 #[derive(Deserialize, Serialize)]
 #[serde(transparent)]
 struct SelectedFile {
@@ -173,57 +198,39 @@ impl SelectedFile {
 }
 
 #[derive(Default, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
 struct Splits {
     current: Option<SelectedFile>,
-    /// Every splits file opened or saved here, by the game and category saved
-    /// in it. Only reading or writing the file files it, never an unsaved edit
-    /// of the run: an entry must describe the file it opens.
-    #[serde(default)]
-    history: BTreeMap<String, BTreeMap<String, BTreeSet<PathBuf>>>,
-    #[serde(default)]
-    remembered: BTreeMap<PathBuf, RememberedSplitsState>,
+    /// A file keeps its identity even if a save changes its game or category.
+    history: BTreeMap<PathBuf, SplitsEntry>,
 }
 
 #[derive(Default, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
-struct RememberedSplitsState {
+struct SplitsEntry {
+    game: String,
+    category: String,
     timing_method: Option<TimingMethod>,
     comparison: Option<String>,
 }
 
 impl Splits {
-    /// File the current file under `run`'s names, replacing wherever it was
-    /// filed before. `run` must be the file's content as read or written.
+    /// Refresh menu labels only from a successfully read or written run.
+    /// Updating the same record preserves its remembered timer settings.
     fn file_current(&mut self, run: &Run) {
-        let Some(current) = self.current.as_ref().and_then(SelectedFile::active_path) else {
+        let Some(path) = self.current.as_ref().and_then(SelectedFile::active_path) else {
             return;
         };
 
-        self.history.retain(|_, categories| {
-            categories.retain(|_, paths| {
-                paths.remove(current);
-                !paths.is_empty()
-            });
-            !categories.is_empty()
-        });
-
-        self.history
-            .entry(run.game_name().to_owned())
-            .or_default()
-            .entry(run.extended_category_name(false, false, true).to_string())
-            .or_default()
-            .insert(current.to_owned());
+        let entry = self.history.entry(path.to_owned()).or_default();
+        run.game_name().clone_into(&mut entry.game);
+        entry.category = run.extended_category_name(false, false, true).to_string();
     }
 
-    fn current_state(&self) -> Option<&RememberedSplitsState> {
-        let current = self.current.as_ref()?.active_path()?;
-        self.remembered.get(current)
+    fn current_state(&self) -> Option<&SplitsEntry> {
+        self.history.get(self.current.as_ref()?.active_path()?)
     }
 
-    fn current_state_mut(&mut self) -> Option<&mut RememberedSplitsState> {
-        let current = self.current.as_ref()?.active_path()?;
-        Some(self.remembered.entry(current.to_owned()).or_default())
+    fn current_state_mut(&mut self) -> Option<&mut SplitsEntry> {
+        self.history.get_mut(self.current.as_ref()?.active_path()?)
     }
 
     fn capture_current_state(&mut self, timer: &Timer) {
@@ -251,33 +258,58 @@ impl Splits {
     }
 }
 
-#[derive(Default, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
-struct General {
-    layout: Option<SelectedFile>,
-    /// Every layout file opened or saved here. Unlike splits, a layout holds
-    /// no names to file it under, so the paths are the whole history.
-    #[serde(default)]
-    layout_history: BTreeSet<PathBuf>,
-    lang: Option<String>,
-    theme: Option<ThemePreference>,
-    hardware_acceleration: Option<bool>,
-    #[serde(default)]
+#[derive(Deserialize, Serialize)]
+struct Settings {
+    language: Option<String>,
+    theme: ThemePreference,
+    hardware_acceleration: bool,
     always_on_top: bool,
-    #[serde(default)]
     save_on_reset: bool,
-    #[serde(default)]
-    the_run_gg_integration: TheRunSettings,
-    #[serde(default)]
-    speedrun_com_integration: Option<bool>,
-    window_size: Option<WindowSize>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            language: None,
+            theme: ThemePreference::Automatic,
+            hardware_acceleration: true,
+            always_on_top: false,
+            save_on_reset: false,
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+struct Integrations {
+    speedrun_com: bool,
+    the_run_gg: TheRunSettings,
+}
+
+impl Default for Integrations {
+    fn default() -> Self {
+        Self {
+            speedrun_com: true,
+            the_run_gg: TheRunSettings::default(),
+        }
+    }
+}
+
+#[derive(Default, Deserialize, Serialize)]
+struct Layouts {
+    current: Option<SelectedFile>,
+    history: BTreeSet<PathBuf>,
 }
 
 #[derive(Clone, Copy, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
 struct WindowSize {
     width: f64,
     height: f64,
+}
+
+impl Default for WindowSize {
+    fn default() -> Self {
+        Self::new(constants::WIDTH as f64, constants::HEIGHT as f64)
+    }
 }
 
 impl WindowSize {
@@ -290,12 +322,12 @@ impl WindowSize {
     }
 }
 
-impl General {
+impl Layouts {
     /// Make `path` the current layout, read from or written to that file, and
     /// remember it. Return whether the stored selection or history changed.
     /// Direct-save eligibility is derived from the file on each load.
     fn set_layout(&mut self, path: PathBuf, can_save: bool) -> bool {
-        let selection_changed = match &mut self.layout {
+        let selection_changed = match &mut self.current {
             Some(selected) if selected.path == path => {
                 selected.status = FileStatus::loaded(can_save);
                 false
@@ -306,18 +338,14 @@ impl General {
             }
         };
 
-        // Older preferences can select a layout without listing it in history.
-        self.layout_history.insert(path) || selection_changed
+        // A successful open records the path even if it was already selected.
+        self.history.insert(path) || selection_changed
     }
 
     /// Select the built-in layout and report whether this cleared a stored path.
     fn clear_layout(&mut self) -> bool {
-        self.layout.take().is_some()
+        self.current.take().is_some()
     }
-}
-
-fn default_main_window_size() -> LogicalSize<f64> {
-    LogicalSize::new(constants::WIDTH as f64, constants::HEIGHT as f64)
 }
 
 impl Config {
@@ -334,7 +362,7 @@ impl Config {
         };
         match selected.restore(|path| document::read_run(path, lang)) {
             Ok(run) => {
-                // Refile renamed runs and files opened before history existed.
+                // The file's names may have changed in another application.
                 // The next preference write will persist the entry.
                 self.splits.file_current(&run);
                 run
@@ -356,54 +384,57 @@ impl Config {
     }
 
     pub fn main_window_size(&self) -> LogicalSize<f64> {
-        self.general
-            .window_size
-            .map(WindowSize::logical_size)
-            .unwrap_or_else(default_main_window_size)
+        self.window_size.logical_size()
     }
 
     pub fn set_main_window_size(&mut self, size: LogicalSize<f64>) -> bool {
-        let next_size = WindowSize::new(size.width, size.height);
-
-        if self.general.window_size == Some(next_size) {
+        // JSON writes non-finite floats as null. A failed layout measurement
+        // must not make the entire preferences file unreadable on restart.
+        if !size.width.is_finite() || !size.height.is_finite() {
             return false;
         }
 
-        self.general.window_size = Some(next_size);
+        let next_size = WindowSize::new(size.width, size.height);
+
+        if self.window_size == next_size {
+            return false;
+        }
+
+        self.window_size = next_size;
         true
     }
 
     pub fn selected_language(&self) -> Option<Lang> {
-        localization::from_locale_opt(self.general.lang.as_deref())
+        localization::from_locale_opt(self.settings.language.as_deref())
     }
 
     pub fn selected_theme(&self) -> ThemePreference {
-        self.general.theme.unwrap_or_default()
+        self.settings.theme
     }
 
     pub fn hardware_acceleration(&self) -> bool {
-        self.general.hardware_acceleration.unwrap_or(true)
+        self.settings.hardware_acceleration
     }
 
     pub const fn always_on_top(&self) -> bool {
-        self.general.always_on_top
+        self.settings.always_on_top
     }
 
     pub const fn save_on_reset(&self) -> bool {
-        self.general.save_on_reset
+        self.settings.save_on_reset
     }
 
-    /// Missing preferences match the web default. This getter makes no requests.
+    /// Whether the application may request speedrun.com metadata.
     pub fn speedrun_com_enabled(&self) -> bool {
-        self.general.speedrun_com_integration.unwrap_or(true)
+        self.integrations.speedrun_com
     }
 
     pub fn the_run_settings(&self) -> TheRunSettings {
-        self.general.the_run_gg_integration.clone()
+        self.integrations.the_run_gg.clone()
     }
 
     pub fn set_the_run_settings(&mut self, settings: TheRunSettings) {
-        self.general.the_run_gg_integration = settings;
+        self.integrations.the_run_gg = settings;
     }
 
     pub fn configure_timer(&self, timer: &mut Timer) {
@@ -444,13 +475,12 @@ impl Config {
         lang: Lang,
     ) -> ConfigResult<()> {
         self.hotkeys = settings.hotkeys;
-        self.general.lang = localization::get_locale_opt(settings.lang).map(str::to_owned);
-        self.general.theme =
-            (settings.theme != ThemePreference::Automatic).then_some(settings.theme);
-        self.general.always_on_top = settings.always_on_top;
-        self.general.save_on_reset = settings.save_on_reset;
-        self.general.hardware_acceleration = Some(settings.hardware_acceleration);
-        self.general.speedrun_com_integration = Some(settings.speedrun_com);
+        self.settings.language = localization::get_locale_opt(settings.lang).map(str::to_owned);
+        self.settings.theme = settings.theme;
+        self.settings.always_on_top = settings.always_on_top;
+        self.settings.save_on_reset = settings.save_on_reset;
+        self.settings.hardware_acceleration = settings.hardware_acceleration;
+        self.integrations.speedrun_com = settings.speedrun_com;
         self.set_the_run_settings(settings.the_run);
         self.write_config(path).map_err(|error| {
             if error.is::<ConfigRecoveryRequired>() {
@@ -475,7 +505,7 @@ impl Config {
     /// Select the default layout in memory. Its eventual window size belongs
     /// in the same preference write as the new selection.
     pub fn new_layout(&mut self, timer: Option<&mut Timer>, lang: Lang) -> Layout {
-        self.general.clear_layout();
+        self.layouts.clear_layout();
 
         if let Some(timer) = timer {
             timer.layout_path_changed(None::<&str>);
@@ -497,8 +527,6 @@ impl Config {
 
         self.splits.current = Some(SelectedFile::loaded(path, native));
         self.splits.apply_current_state(timer);
-        // The file may be filed under other names, from an older version or
-        // because it changed elsewhere; what was just read is what it holds.
         self.splits.file_current(timer.run());
 
         Ok(linked_layout.map(|layout| match layout {
@@ -519,7 +547,7 @@ impl Config {
             timer.layout_path_changed(path.to_str());
         }
 
-        self.general.set_layout(path, can_save);
+        self.layouts.set_layout(path, can_save);
         layout
     }
 
@@ -533,23 +561,23 @@ impl Config {
     /// its snapshot. A later command can already have changed the live timer.
     pub fn record_splits_save(&mut self, path: PathBuf, source: &Timer) {
         self.splits.current = Some(SelectedFile::loaded(path, true));
-        self.splits.capture_current_state(source);
-        // Refile only the destination. After Save As the source, including
-        // an imported file, still belongs under the names last read from it.
+        // Save As gives the destination its own record before we capture
+        // its timer settings. The source keeps its own history and state.
         self.splits.file_current(source.run());
+        self.splits.capture_current_state(source);
         self.save_config();
     }
 
     /// Return the native layout destination. Imported layouts and defaults
     /// need a chosen path before their settings can be written.
     pub fn direct_layout_save_path(&self) -> Option<PathBuf> {
-        self.general.layout.as_ref()?.direct_save_path()
+        self.layouts.current.as_ref()?.direct_save_path()
     }
 
     /// File the layout only after its replacement succeeded. The saved size
     /// belongs to the same preferences snapshot as the destination.
     pub fn record_layout_save(&mut self, path: PathBuf, window_size: LogicalSize<f64>) {
-        self.general.set_layout(path, true);
+        self.layouts.set_layout(path, true);
         self.set_main_window_size(window_size);
         self.persist();
     }
@@ -604,7 +632,7 @@ impl Config {
     fn selected_file(&self, kind: document::Kind) -> Option<&SelectedFile> {
         match kind {
             document::Kind::Splits => self.splits.current.as_ref(),
-            document::Kind::Layout => self.general.layout.as_ref(),
+            document::Kind::Layout => self.layouts.current.as_ref(),
         }
     }
 
@@ -614,17 +642,13 @@ impl Config {
         self.splits.current.as_ref()?.active_path()
     }
 
-    /// Every splits file opened or saved here, as (game, category, path), by
-    /// game, then category, then path. A file appears under the game and
-    /// category its run had when it was last opened or saved.
+    /// Stable path order lets menu caches compare entries without allocating.
+    /// The menu groups and sorts the visible game and category names itself.
     pub fn known_splits(&self) -> impl Iterator<Item = (&str, &str, &Path)> {
-        self.splits.history.iter().flat_map(|(game, categories)| {
-            categories.iter().flat_map(move |(category, paths)| {
-                paths
-                    .iter()
-                    .map(move |path| (game.as_str(), category.as_str(), path.as_path()))
-            })
-        })
+        self.splits
+            .history
+            .iter()
+            .map(|(path, entry)| (entry.game.as_str(), entry.category.as_str(), path.as_path()))
     }
 
     pub fn current_layout_path(&self) -> Option<PathBuf> {
@@ -634,25 +658,20 @@ impl Config {
     /// The open layout file's path, borrowed for comparisons that must not
     /// allocate, such as the native menu's change checks.
     pub fn current_layout(&self) -> Option<&Path> {
-        self.general.layout.as_ref()?.active_path()
+        self.layouts.current.as_ref()?.active_path()
     }
 
     /// Every layout file opened or saved here, by path.
     pub fn known_layouts(&self) -> impl Iterator<Item = &Path> {
-        self.general.layout_history.iter().map(PathBuf::as_path)
+        self.layouts.history.iter().map(PathBuf::as_path)
     }
 
     /// Check a captured menu path against the current history. A splits file
     /// can move to another game or category after a save and still be known.
     pub fn knows_file(&self, kind: document::Kind, path: &Path) -> bool {
         match kind {
-            document::Kind::Splits => self
-                .splits
-                .history
-                .values()
-                .flat_map(BTreeMap::values)
-                .any(|paths| paths.contains(path)),
-            document::Kind::Layout => self.general.layout_history.contains(path),
+            document::Kind::Splits => self.splits.history.contains_key(path),
+            document::Kind::Layout => self.layouts.history.contains(path),
         }
     }
 
@@ -676,58 +695,19 @@ impl Config {
             }
         };
 
-        match serde_saphyr::from_slice_with_options(&buf, Self::yaml_options()) {
+        match serde_json::from_slice(&buf) {
             Ok(config) => (config, None),
             Err(error) => {
-                // YAML errors can echo the offending scalar, including an upload
-                // key. Its location is enough to diagnose the rejected file;
-                // neither diagnostics nor the startup dialog receive its text.
-                match error.location() {
-                    Some(location) => diagnostics::report(format_args!(
-                        "Cannot parse configuration {} at line {}, column {}; using session defaults without saving",
-                        path.display(),
-                        location.line(),
-                        location.column()
-                    )),
-                    None => diagnostics::report(format_args!(
-                        "Cannot parse configuration {}; using session defaults without saving",
-                        path.display()
-                    )),
-                }
+                // Type errors can echo a private upload key. Report only the
+                // location, then protect the original file for the session.
+                diagnostics::report(format_args!(
+                    "Cannot parse configuration {} at line {}, column {}; using session defaults without saving",
+                    path.display(),
+                    error.line(),
+                    error.column()
+                ));
                 Self::recovery_defaults(path)
             }
-        }
-    }
-
-    /// Parse the preferences as leniently as serde_yaml did, which wrote
-    /// every existing file. A file rejected here sends the session to
-    /// defaults with saving blocked, so anything serde_yaml accepted must
-    /// keep loading:
-    ///
-    /// - Repeated keys go to the receiving type as serde_yaml passed them:
-    ///   maps keep the last entry, and keys that only compare equal as
-    ///   integers (`0xB` and `11` as game names) stay distinct strings.
-    ///   serde-saphyr's default rejects both.
-    /// - `<<` is an ordinary key. serde_yaml wrote a category named `<<`
-    ///   unquoted, which serde-saphyr would otherwise expand as a YAML 1.1
-    ///   merge of the paths filed under it, and reject.
-    /// - No size budget. The histories grow with every file opened and are
-    ///   never pruned, so a long-lived file can exceed the default budget's
-    ///   node count, and a file the application wrote itself would then fail
-    ///   on the next launch. The file is the user's own; alias expansion
-    ///   keeps its separate limits.
-    fn yaml_options() -> serde_saphyr::Options {
-        serde_saphyr::options! {
-            budget: None,
-            duplicate_keys: serde_saphyr::DuplicateKeyPolicy::PassThrough,
-            merge_keys: serde_saphyr::MergeKeyPolicy::AsOrdinary,
-            // The receiver's string type determines interpretation, as in
-            // serde_yaml: null-like categories, paths and explicitly tagged
-            // numeric names retain their scalar spelling. Option nulls do not.
-            scalar_text_for_strings: true,
-            // Unknown preferences are ignored even when they contain NaN or
-            // infinity. Type inference must not reject a value being skipped.
-            non_finite_float_policy: serde_saphyr::NonFiniteFloatPolicy::PassThrough,
         }
     }
 
@@ -739,6 +719,19 @@ impl Config {
             },
             Some(path.to_owned()),
         )
+    }
+
+    /// Build a windowless UI fixture without coupling its setup to the on-disk schema.
+    #[cfg(test)]
+    pub fn with_ui_preferences(lang: Option<Lang>, theme: ThemePreference) -> Self {
+        Self {
+            settings: Settings {
+                language: localization::get_locale_opt(lang).map(str::to_owned),
+                theme,
+                ..Settings::default()
+            },
+            ..Self::session_defaults_for_test()
+        }
     }
 
     /// In-memory document fixtures must never persist their accepted file paths
@@ -791,9 +784,11 @@ impl Config {
             .parent()
             .ok_or_else(|| io::Error::other("configuration path has no parent"))?;
         create_dir_all(parent)?;
-        let buf = serde_saphyr::to_string(self)?;
         file_replacement::write(path, Contents::Preferences, |file| {
-            file.write_all(buf.as_bytes())
+            let mut writer = io::BufWriter::new(file);
+            serde_json::to_writer_pretty(&mut writer, self)?;
+            writer.write_all(b"\n")?;
+            writer.flush()
         })?;
         Ok(())
     }
@@ -802,7 +797,7 @@ impl Config {
         if let Some(linked_layout) = timer.run().linked_layout() {
             match linked_layout {
                 LinkedLayout::Default => {
-                    if self.general.clear_layout() {
+                    if self.layouts.clear_layout() {
                         self.save_config();
                     }
                     return None;
@@ -815,7 +810,7 @@ impl Config {
                             ));
                         })
                     {
-                        if self.general.set_layout(path.into(), can_save) {
+                        if self.layouts.set_layout(path.into(), can_save) {
                             self.save_config();
                         }
                         return Some(layout);
@@ -824,7 +819,7 @@ impl Config {
             }
         }
 
-        let selected = self.general.layout.as_mut()?;
+        let selected = self.layouts.current.as_mut()?;
         let layout = selected
             .restore(document::read_layout)
             .inspect_err(|error| {
@@ -834,11 +829,9 @@ impl Config {
                 ));
             })
             .ok()?;
-        // A layout opened before the history existed is remembered now, so the
-        // one the timer starts with is known without opening it again.
-        // Persisted with the next write.
-        if !self.general.layout_history.contains(&selected.path) {
-            self.general.layout_history.insert(selected.path.clone());
+        // Only a successful open makes the selected path a known layout.
+        if !self.layouts.history.contains(&selected.path) {
+            self.layouts.history.insert(selected.path.clone());
         }
         Some(layout)
     }
@@ -846,8 +839,8 @@ impl Config {
 
 fn config_path() -> PathBuf {
     ProjectDirs::from("org", "LiveSplit", "LiveSplit One")
-        .map(|dirs| dirs.data_local_dir().join("config.yml"))
-        .unwrap_or_else(|| PathBuf::from("config.yml"))
+        .map(|dirs| dirs.data_local_dir().join("config.json"))
+        .unwrap_or_else(|| PathBuf::from("config.json"))
 }
 
 #[cfg(test)]
@@ -895,24 +888,9 @@ mod tests {
     }
 
     #[test]
-    fn speedrun_com_defaults_to_enabled_and_round_trips_an_explicit_choice() {
-        let defaults: super::Config = serde_saphyr::from_str("{}").unwrap();
-        assert!(defaults.speedrun_com_enabled());
-
-        for enabled in [false, true] {
-            let serialized = format!("general:\n  speedrun-com-integration: {enabled}\n");
-            let config: super::Config = serde_saphyr::from_str(&serialized).unwrap();
-            assert_eq!(config.speedrun_com_enabled(), enabled);
-            let round_trip: super::Config =
-                serde_saphyr::from_str(&serde_saphyr::to_string(&config).unwrap()).unwrap();
-            assert_eq!(round_trip.speedrun_com_enabled(), enabled);
-        }
-    }
-
-    #[test]
     fn first_launch_uses_writable_defaults_without_creating_a_file_on_load() {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("config.yml");
+        let path = directory.path().join("config.json");
         let (config, warning) = Config::load_from_path(&path);
 
         assert!(warning.is_none());
@@ -922,238 +900,168 @@ mod tests {
         assert!(warning.is_none());
 
         assert_eq!(
-            serde_saphyr::to_string(&loaded).unwrap(),
-            serde_saphyr::to_string(&config).unwrap()
+            serde_json::to_string(&loaded).unwrap(),
+            serde_json::to_string(&config).unwrap()
         );
     }
 
-    /// Every preference as serde_yaml 0.9 wrote it, which every earlier
-    /// version used. Users' files must keep loading after the YAML crate
-    /// changed, and survive being saved again.
-    const SAVED_BY_SERDE_YAML: &str = r#"splits:
-  current: /speed runs/a.lss
-  history:
-    Game:
-      Any% (No Major Glitches):
-      - C:\Runs\b.lss
-      - /speed runs/a.lss
-  remembered:
-    C:\Runs\b.lss:
-      timing-method: RealTime
-      comparison: null
-    /speed runs/a.lss:
-      timing-method: GameTime
-      comparison: Best Segments
-general:
-  layout: /speed runs/layout.ls1l
-  layout-history:
-  - /speed runs/layout.ls1l
-  lang: de
-  theme: dark
-  hardware-acceleration: false
-  always-on-top: true
-  save-on-reset: true
-  the-run-gg-integration:
-    upload-key: 'fixture: key'
-    live-tracking: false
-    stats-uploading: true
-  speedrun-com-integration: false
-  window-size:
-    width: 300.5
-    height: 500.0
-hotkeys:
-  split: Ctrl + Numpad1
-  reset: null
-  undo: Numpad8
-  skip: Numpad2
-  pause: Numpad5
-  undo_all_pauses: null
-  previous_comparison: Numpad4
-  next_comparison: Numpad6
-  toggle_timing_method: null
-"#;
+    #[test]
+    fn version_one_fixture_survives_loading_and_saving() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("config.json");
+        let example = include_bytes!("../tests/fixtures/config-v1.json");
+        fs::write(&path, example).unwrap();
 
-    #[track_caller]
-    fn assert_saved_by_serde_yaml(config: &Config) {
-        let a = Path::new("/speed runs/a.lss");
-        let b = Path::new(r"C:\Runs\b.lss");
-
-        assert_eq!(config.splits.current.as_ref().unwrap().path, a);
+        let (config, warning) = Config::load_from_path(&path);
+        assert!(warning.is_none());
+        assert_eq!(config.selected_theme(), ThemePreference::Dark);
+        assert!(!config.hardware_acceleration());
+        assert!(config.always_on_top());
         assert_eq!(
-            config.splits.history["Game"]["Any% (No Major Glitches)"],
-            BTreeSet::from([a.to_owned(), b.to_owned()])
-        );
-        let remembered = &config.splits.remembered;
-        assert!(remembered[a].timing_method == Some(TimingMethod::GameTime));
-        assert_eq!(remembered[a].comparison.as_deref(), Some("Best Segments"));
-        assert!(remembered[b].timing_method == Some(TimingMethod::RealTime));
-        assert_eq!(remembered[b].comparison, None);
-
-        let general = &config.general;
-        assert_eq!(
-            general.layout.as_ref().unwrap().path,
-            Path::new("/speed runs/layout.ls1l")
-        );
-        assert_eq!(general.layout_history.len(), 1);
-        assert_eq!(general.lang.as_deref(), Some("de"));
-        assert_eq!(general.theme, Some(ThemePreference::Dark));
-        assert_eq!(general.hardware_acceleration, Some(false));
-        assert!(general.always_on_top && general.save_on_reset);
-        assert_eq!(general.the_run_gg_integration.upload_key, "fixture: key");
-        assert!(!general.the_run_gg_integration.live_tracking);
-        assert!(general.the_run_gg_integration.stats_uploading);
-        assert_eq!(general.speedrun_com_integration, Some(false));
-        assert!(general.window_size == Some(WindowSize::new(300.5, 500.0)));
-
-        assert_eq!(
-            config.hotkeys.split,
+            config.hotkeys().split,
             Some("Ctrl + Numpad1".parse().unwrap())
         );
-        assert_eq!(config.hotkeys.reset, None);
-        assert_eq!(config.hotkeys.undo, Some("Numpad8".parse().unwrap()));
-        assert_eq!(config.hotkeys.toggle_timing_method, None);
-    }
-
-    #[test]
-    fn files_saved_with_serde_yaml_load_and_survive_saving_again() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("config.yml");
-        fs::write(&path, SAVED_BY_SERDE_YAML).unwrap();
-
-        let (config, warning) = Config::load_from_path(&path);
-        assert!(warning.is_none());
-        assert_saved_by_serde_yaml(&config);
-
+        assert!(config.hotkeys().reset.is_none());
         config.write_config(&path).unwrap();
-        let (reloaded, warning) = Config::load_from_path(&path);
-        assert!(warning.is_none());
-        assert_saved_by_serde_yaml(&reloaded);
+
+        // Compare values so formatting changes do not break the contract.
+        let original: serde_json::Value = serde_json::from_slice(example).unwrap();
+        let saved: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        assert_eq!(saved, original);
     }
 
-    /// Load `yaml` as the preferences file, which must not need recovery.
-    #[track_caller]
-    fn load_accepted(yaml: &str) -> Config {
+    #[test]
+    fn version_one_round_trips_names_paths_and_per_file_preferences() {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("config.yml");
-        fs::write(&path, yaml).unwrap();
-        let (config, warning) = Config::load_from_path(&path);
-        assert!(warning.is_none(), "the file needs recovery:\n{yaml}");
-        config
-    }
+        let path = directory.path().join("config.json");
+        let mut config = Config::default();
+        let run_path = PathBuf::from("runs/日本語/01.lss");
+        let layout = PathBuf::from("layouts/large.ls1l");
+        config.splits.current = Some(remembered(run_path.clone()));
+        config.splits.history.insert(
+            run_path.clone(),
+            SplitsEntry {
+                game: "null".into(),
+                category: "<<".into(),
+                timing_method: Some(TimingMethod::GameTime),
+                comparison: Some("0xB".into()),
+            },
+        );
+        config.layouts.set_layout(layout.clone(), true);
+        config.write_config(&path).unwrap();
 
-    #[test]
-    fn keys_serde_yaml_accepted_stay_accepted() {
-        // A category named `<<`, as serde_yaml wrote it, is no merge key.
-        let config =
-            load_accepted("splits:\n  history:\n    Game:\n      <<:\n      - /runs/merge.lss\n");
+        let bytes = fs::read(&path).unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(json["version"], 1);
+        assert_eq!(json["settings"]["theme"], "automatic");
+        assert_eq!(json["settings"]["hardware_acceleration"], true);
+        assert_eq!(json["integrations"]["speedrun_com"], true);
         assert_eq!(
-            config.splits.history["Game"]["<<"],
-            BTreeSet::from([PathBuf::from("/runs/merge.lss")])
+            json["splits"]["history"][run_path.to_str().unwrap()],
+            serde_json::json!({
+                "game": "null", "category": "<<",
+                "timing_method": "GameTime", "comparison": "0xB"
+            })
         );
 
-        // Repeated keys keep the last entry, and numerically equal spellings
-        // stay distinct names.
-        let config = load_accepted(
-            "splits:\n  history:\n    Game:\n      Any%: [/runs/first.lss]\n      Any%: [/runs/last.lss]\n    0xB: {Any%: [/runs/hex.lss]}\n    11: {Any%: [/runs/decimal.lss]}\n",
-        );
-        let history = &config.splits.history;
+        let (loaded, warning) = Config::load_from_path(&path);
+        assert!(warning.is_none());
         assert_eq!(
-            history["Game"]["Any%"],
-            BTreeSet::from([PathBuf::from("/runs/last.lss")])
+            loaded.last_selected_path(document::Kind::Splits),
+            Some(run_path)
         );
-        assert!(history.contains_key("0xB") && history.contains_key("11"));
+        assert_eq!(
+            loaded.last_selected_path(document::Kind::Layout),
+            Some(layout)
+        );
+        assert!(loaded.current_splits().is_none() && loaded.current_layout().is_none());
+        assert_eq!(serde_json::to_value(&loaded).unwrap(), json);
     }
 
     #[test]
-    fn an_empty_upload_key_is_no_upload_key() {
-        for empty in ["", " ~", " null"] {
-            let config = load_accepted(&format!(
-                "general:\n  the-run-gg-integration:\n    upload-key:{empty}\n    live-tracking: false\n"
-            ));
-            let the_run = &config.general.the_run_gg_integration;
-            assert_eq!(the_run.upload_key, "");
-            assert!(!the_run.live_tracking);
-        }
-    }
-
-    #[test]
-    fn typed_scalar_names_and_paths_preserve_serde_yaml_spellings() {
-        for (key, text) in [
-            ("null", "null"),
-            ("~", "~"),
-            ("!!int 11", "11"),
-            ("!!bool true", "true"),
+    fn nonfinite_measurements_preserve_the_last_serializable_window_size() {
+        let mut config = Config::default();
+        let size = LogicalSize::new(340.5, 480.0);
+        assert!(config.set_main_window_size(size));
+        for invalid in [
+            LogicalSize::new(f64::NAN, size.height),
+            LogicalSize::new(size.width, f64::INFINITY),
         ] {
-            let config = load_accepted(&format!(
-                "splits:\n  history:\n    {key}:\n      {key}: [{key}]\ngeneral:\n  layout-history: [{key}]\n"
-            ));
-            assert_eq!(
-                config.splits.history[text][text],
-                BTreeSet::from([PathBuf::from(text)])
-            );
-            assert!(config.general.layout_history.contains(Path::new(text)));
+            assert!(!config.set_main_window_size(invalid));
         }
+        let bytes = serde_json::to_vec(&config).unwrap();
+        let loaded: Config = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(loaded.main_window_size(), size);
     }
 
     #[test]
-    fn unknown_nonfinite_preferences_are_skipped() {
-        for value in [".nan", ".inf", "-.inf", "{nested: [.nan, .inf]}"] {
-            let config = load_accepted(&format!(
-                "unused: {value}\ngeneral:\n  save-on-reset: true\n"
-            ));
-            assert!(config.general.save_on_reset);
+    fn unsupported_versions_and_incomplete_settings_are_protected_on_load() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("config.json");
+        let defaults = serde_json::to_value(Config::default()).unwrap();
+        let mut future = defaults.clone();
+        future["version"] = 2.into();
+        let mut incomplete = defaults.clone();
+        incomplete["settings"]
+            .as_object_mut()
+            .unwrap()
+            .remove("hardware_acceleration");
+        let mut unversioned = defaults;
+        unversioned.as_object_mut().unwrap().remove("version");
+
+        for invalid in [future, incomplete, unversioned] {
+            let bytes = serde_json::to_vec(&invalid).unwrap();
+            fs::write(&path, &bytes).unwrap();
+            let (config, warning) = Config::load_from_path(&path);
+            assert_eq!(warning.as_deref(), Some(path.as_path()));
+            assert!(
+                config
+                    .write_config(&path)
+                    .unwrap_err()
+                    .is::<ConfigRecoveryRequired>()
+            );
+            assert_eq!(fs::read(&path).unwrap(), bytes);
         }
     }
 
     #[test]
     fn long_histories_the_application_saved_load_again() {
-        // Each path is filed in the history and remembered with its state,
-        // several hundred thousand YAML nodes in all.
         const PATHS: usize = 40_000;
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("config.yml");
+        let path = directory.path().join("config.json");
         let mut config = Config::default();
-
         for index in 0..PATHS {
-            let run = PathBuf::from(format!("/runs/{index}.lss"));
-            config.splits.remembered.insert(
-                run.clone(),
-                RememberedSplitsState {
+            config.splits.history.insert(
+                format!("/runs/{index}.lss").into(),
+                SplitsEntry {
+                    game: "Game".into(),
+                    category: "Any%".into(),
                     timing_method: Some(TimingMethod::RealTime),
-                    comparison: Some("Personal Best".to_owned()),
+                    comparison: Some("Personal Best".into()),
                 },
             );
-            config
-                .splits
-                .history
-                .entry("Game".to_owned())
-                .or_default()
-                .entry("Any%".to_owned())
-                .or_default()
-                .insert(run);
         }
 
         config.write_config(&path).unwrap();
         let (reloaded, warning) = Config::load_from_path(&path);
         assert!(warning.is_none());
-        assert_eq!(reloaded.splits.remembered.len(), PATHS);
-        assert_eq!(reloaded.splits.history["Game"]["Any%"].len(), PATHS);
+        assert_eq!(reloaded.splits.history.len(), PATHS);
     }
 
     #[test]
     fn valid_config_load_preserves_original_bytes_and_keeps_writes_enabled() {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("config.yml");
-        // Comments and an unknown field distinguish the saved bytes from a
-        // serialization of the parsed value, even when preferences are valid.
-        let original = b"# keep this comment\ngeneral:\n  theme: light\nfuture-option: 1\n";
-        fs::write(&path, original).unwrap();
+        let path = directory.path().join("config.json");
+        let mut config = Config::default();
+        config.settings.theme = ThemePreference::Light;
+        // Compact JSON is valid and visibly different from the pretty writer.
+        let original = serde_json::to_vec(&config).unwrap();
+        fs::write(&path, &original).unwrap();
         let (mut config, warning) = Config::load_from_path(&path);
-
         assert!(warning.is_none());
         assert_eq!(config.selected_theme(), ThemePreference::Light);
         assert_eq!(fs::read(&path).unwrap(), original);
-        config.general.theme = Some(ThemePreference::Dark);
+        config.settings.theme = ThemePreference::Dark;
         config.write_config(&path).unwrap();
         let (loaded, warning) = Config::load_from_path(&path);
         assert!(warning.is_none());
@@ -1163,11 +1071,11 @@ hotkeys:
     #[test]
     fn malformed_config_uses_usable_defaults_and_blocks_every_write_until_restart() {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("config.yml");
+        let path = directory.path().join("config.json");
 
         for original in [
-            b"general: [".as_slice(),
-            b"general:\n  always-on-top: fixture.private-upload-key\n",
+            br#"{"settings": ["#.as_slice(),
+            br#"{"version":"fixture.private-upload-key"}"#,
             b"\xff\xfe\x00",
         ] {
             fs::write(&path, original).unwrap();
@@ -1227,7 +1135,7 @@ hotkeys:
 
             // Moving the bad file is an explicit recovery action. This running
             // session still cannot replace it, but a new load enables saving.
-            let backup = directory.path().join("config.yml.backup");
+            let backup = directory.path().join("config.json.backup");
             fs::rename(&path, &backup).unwrap();
             assert!(config.write_config(&path).is_err());
             assert!(!path.exists());
@@ -1242,7 +1150,7 @@ hotkeys:
     #[test]
     fn unreadable_config_is_protected_even_if_repaired_during_the_session() {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("config.yml");
+        let path = directory.path().join("config.json");
         // Reading a directory fails without OS-specific permission changes or
         // touching real preferences, including when tests run as an administrator.
         fs::create_dir(&path).unwrap();
@@ -1252,8 +1160,9 @@ hotkeys:
         assert!(path.is_dir());
 
         fs::remove_dir(&path).unwrap();
-        let repaired = b"general:\n  theme: light\n";
-        fs::write(&path, repaired).unwrap();
+        let repaired =
+            serde_json::to_vec(&Config::with_ui_preferences(None, ThemePreference::Light)).unwrap();
+        fs::write(&path, &repaired).unwrap();
         assert!(config.write_config(&path).is_err());
         assert_eq!(fs::read(&path).unwrap(), repaired);
 
@@ -1265,7 +1174,7 @@ hotkeys:
         assert!(
             !fs::read_to_string(path)
                 .unwrap()
-                .contains("save-permission")
+                .contains("save_permission")
         );
     }
 
@@ -1328,7 +1237,7 @@ hotkeys:
             for &lang in SUPPORTED_LANGUAGES {
                 for linked in [false, true] {
                     let mut config = Config::default();
-                    config.general.layout =
+                    config.layouts.current =
                         (!linked).then(|| SelectedFile::loaded(path.clone(), true));
                     let mut run = default_run(lang);
 
@@ -1344,7 +1253,7 @@ hotkeys:
                     assert_eq!(layout_bytes(&recovered.settings()), expected);
                     assert!(config.direct_layout_save_path().is_none());
                     assert_eq!(
-                        config.general.layout.as_ref().map(|file| &file.path),
+                        config.layouts.current.as_ref().map(|file| &file.path),
                         (!linked).then_some(&path)
                     );
 
@@ -1381,8 +1290,8 @@ hotkeys:
         for (path, original) in empty_layout_files(directory.path()) {
             assert_empty_layout_rejected(&path);
             let mut config = Config::default();
-            config.general.layout = Some(SelectedFile::loaded(previous.clone(), true));
-            let before = serde_saphyr::to_string(&config).unwrap();
+            config.layouts.current = Some(SelectedFile::loaded(previous.clone(), true));
+            let before = serde_json::to_string(&config).unwrap();
             let mut run = default_run(Lang::English);
             run.set_linked_layout(Some(LinkedLayout::Path(previous.to_str().unwrap().into())));
             let mut timer = Timer::new(run).unwrap();
@@ -1390,7 +1299,7 @@ hotkeys:
             // Only successful opens publish a layout to the main window. Error
             // results must leave both its current path and the run's link alone.
             assert!(config.open_layout(Some(&mut timer), &path).is_err());
-            assert_eq!(serde_saphyr::to_string(&config).unwrap(), before);
+            assert_eq!(serde_json::to_string(&config).unwrap(), before);
             assert!(config.direct_layout_save_path().is_some());
             assert_matches!(
                 timer.run().linked_layout(),
@@ -1416,7 +1325,7 @@ hotkeys:
                 let contents = layout_bytes(&configured.settings());
                 fs::write(&configured_path, &contents).unwrap();
                 let mut config = Config::default();
-                config.general.layout = Some(remembered(configured_path.clone()));
+                config.layouts.current = Some(remembered(configured_path.clone()));
                 let mut run = default_run(lang);
                 run.set_linked_layout(Some(LinkedLayout::Path(path.to_str().unwrap().into())));
                 let timer = Timer::new(run).unwrap();
@@ -1443,7 +1352,7 @@ hotkeys:
         for &lang in SUPPORTED_LANGUAGES {
             let mut config = Config::default();
             config.splits.current = Some(SelectedFile::loaded(previous.clone(), true));
-            let before = serde_saphyr::to_string(&config).unwrap();
+            let before = serde_json::to_string(&config).unwrap();
             let mut run = default_run(lang);
             run.set_game_name("fixture.previous-game");
             run.set_category_name("fixture.previous-category");
@@ -1458,7 +1367,7 @@ hotkeys:
             livesplit::save_run(timer.run(), &mut retained_run).unwrap();
             assert_eq!(error.to_string(), resolve(Label::EmptySplitsError, lang));
             assert_eq!(retained_run, original_run);
-            assert_eq!(serde_saphyr::to_string(&config).unwrap(), before);
+            assert_eq!(serde_json::to_string(&config).unwrap(), before);
             assert!(config.direct_splits_save_path().is_some());
         }
 
@@ -1524,12 +1433,12 @@ hotkeys:
         assert_eq!(
             known(&config),
             [
+                (renamed.0.clone(), renamed.1.clone(), path.clone()),
                 (
                     "fixture.other-game".to_owned(),
                     "fixture.other-category".to_owned(),
                     other.clone()
                 ),
-                (renamed.0.clone(), renamed.1.clone(), path.clone()),
             ]
         );
 
@@ -1612,23 +1521,28 @@ hotkeys:
             path.clone(),
         )];
 
-        // An entry left by unsaved names (as older versions recorded them), or
-        // a file renamed elsewhere, is replaced when the file is read: when it
-        // is opened, and when it is loaded at startup.
-        let stale = format!(
-            "splits:\n  current: {path:?}\n  history:\n    fixture.stale-game:\n      fixture.stale-category:\n      - {path:?}\n",
-        );
-
-        let mut config: Config = serde_saphyr::from_str(&stale).unwrap();
-        config.save_permission = ConfigSavePermission::RecoveryRequired;
+        // Both startup and an explicit open refresh labels from the file.
+        let stale = || {
+            let mut config = Config::session_defaults_for_test();
+            config.splits.current = Some(remembered(path.clone()));
+            config.splits.history.insert(
+                path.clone(),
+                SplitsEntry {
+                    game: "fixture.stale-game".into(),
+                    category: "fixture.stale-category".into(),
+                    ..SplitsEntry::default()
+                },
+            );
+            config
+        };
+        let mut config = stale();
         let mut timer = Timer::new(default_run(Lang::English)).unwrap();
         config
             .open_splits(&mut timer, path.clone(), Lang::English)
             .unwrap();
         assert_eq!(known(&config), filed);
 
-        let mut config: Config = serde_saphyr::from_str(&stale).unwrap();
-        config.save_permission = ConfigSavePermission::RecoveryRequired;
+        let mut config = stale();
         let run = config.parse_run_or_default(Lang::English);
         assert_eq!(run.game_name(), "fixture.game");
         assert_eq!(known(&config), filed);
@@ -1666,27 +1580,27 @@ hotkeys:
 
         let settings = Layout::default_layout(Lang::English).settings();
         document::Saved::write_layout(&saved, &settings).unwrap();
-        config.record_layout_save(saved.clone(), default_main_window_size());
+        config.record_layout_save(saved.clone(), WindowSize::default().logical_size());
         assert_eq!(known_layouts(&config), [opened.clone(), saved.clone()]);
 
         // At startup, the layout the timer loads is known too, whether the
         // splits link it or the configuration names it.
         let mut config = Config::session_defaults_for_test();
-        config.general.layout = Some(remembered(configured.clone()));
+        config.layouts.current = Some(remembered(configured.clone()));
         let mut run = default_run(Lang::English);
         run.set_linked_layout(Some(LinkedLayout::Path(linked.to_str().unwrap().into())));
         config.parse_layout_or_default(&Timer::new(run).unwrap(), Lang::English);
         assert_eq!(known_layouts(&config), slice::from_ref(&linked));
 
         let mut config = Config::session_defaults_for_test();
-        config.general.layout = Some(remembered(configured.clone()));
+        config.layouts.current = Some(remembered(configured.clone()));
         config.parse_layout_or_default(&timer, Lang::English);
         assert_eq!(known_layouts(&config), slice::from_ref(&configured));
 
         // A configured layout that cannot be read is not known.
         fs::remove_file(&configured).unwrap();
         let mut config = Config::session_defaults_for_test();
-        config.general.layout = Some(remembered(configured));
+        config.layouts.current = Some(remembered(configured));
         config.parse_layout_or_default(&timer, Lang::English);
         assert!(known_layouts(&config).is_empty());
     }
@@ -1709,8 +1623,8 @@ hotkeys:
         let default = Timer::new(run).unwrap();
 
         let mut config = Config::session_defaults_for_test();
-        // Older preferences can already name the file but lack its history entry.
-        config.general.layout = Some(remembered(path.clone()));
+        // A successfully restored selection must also enter the history.
+        config.layouts.current = Some(remembered(path.clone()));
         let writes = Rc::new(Cell::new(0));
         config.set_test_writer({
             let writes = writes.clone();
@@ -1721,7 +1635,7 @@ hotkeys:
         assert_eq!(writes.get(), 1);
 
         // Restoring the session's file status must not rewrite identical preferences.
-        config.general.layout = Some(remembered(path.clone()));
+        config.layouts.current = Some(remembered(path.clone()));
         config.parse_layout_or_default(&file, lang);
         assert_eq!(config.direct_layout_save_path().as_ref(), Some(&path));
         assert_eq!(writes.get(), 1);
@@ -1762,7 +1676,7 @@ hotkeys:
         }
 
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("config.yml");
+        let path = directory.path().join("config.json");
 
         for &lang in SUPPORTED_LANGUAGES {
             // An existing directory at the file path forces an actual write
@@ -1793,7 +1707,7 @@ hotkeys:
             config
                 .apply_settings_to_path(settings(lang), &path, lang)
                 .unwrap();
-            let persisted: Config = serde_saphyr::from_slice(&fs::read(&path).unwrap()).unwrap();
+            let persisted: Config = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
 
             assert_eq!(
                 get_locale_opt(persisted.selected_language()),
@@ -1832,7 +1746,7 @@ hotkeys:
         let directory = tempfile::tempdir().unwrap();
         let splits = directory.path().join("known.lss");
         let layout = directory.path().join("known.ls1l");
-        let prefs = directory.path().join("config.yml");
+        let prefs = directory.path().join("config.json");
         let lang = Lang::English;
         write_named_run(&splits, "Game", "Category");
         let layout_bytes = layout_bytes(&Layout::default_layout(lang).settings());
@@ -1893,7 +1807,7 @@ hotkeys:
             for path in [&invalid, &missing] {
                 let mut config = Config::default();
                 config.splits.current = Some(SelectedFile::loaded(path.clone(), true));
-                config.general.layout = Some(SelectedFile::loaded(path.clone(), true));
+                config.layouts.current = Some(SelectedFile::loaded(path.clone(), true));
                 let run = config.parse_run_or_default(lang);
                 assert_eq!(run.segment(0).name(), resolve(Label::Time, lang));
                 let timer = Timer::new(run).unwrap();
@@ -1923,13 +1837,7 @@ hotkeys:
         } else {
             Lang::German
         };
-        Config {
-            general: General {
-                lang: Some(locale(saved).to_owned()),
-                ..General::default()
-            },
-            ..Config::default()
-        }
+        Config::with_ui_preferences(Some(saved), ThemePreference::Automatic)
     }
 
     #[test]
@@ -1949,7 +1857,7 @@ hotkeys:
     {
         for &lang in SUPPORTED_LANGUAGES {
             let mut config = config_with_other_language(lang);
-            let saved_selection = config.general.lang.clone();
+            let saved_selection = config.settings.language.clone();
             let timer = Timer::new(default_run(lang))
                 .expect("the default fixture contains a valid single-segment run");
             let layout = config.parse_layout_or_default(&timer, lang);
@@ -1961,7 +1869,7 @@ hotkeys:
                 .write_json(&mut expected)?;
 
             assert_eq!(actual, expected);
-            assert_eq!(config.general.lang, saved_selection);
+            assert_eq!(config.settings.language, saved_selection);
         }
 
         Ok(())

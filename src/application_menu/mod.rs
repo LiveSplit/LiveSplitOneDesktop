@@ -117,8 +117,8 @@ pub struct State {
     pub current_timing_method: TimingMethod,
     pub splits_modified: bool,
     pub layout_modified: bool,
-    /// Every known splits file, in the configuration's order (game, category,
-    /// path). [`Command::OpenKnownSplits`] indexes this list.
+    /// Every known splits file in path order. [`Command::OpenKnownSplits`]
+    /// indexes this snapshot even when the menu sorts the visible rows by name.
     pub known_splits: Vec<KnownSplits>,
     /// The splits file the timer has open, which its known entry marks.
     pub current_splits_path: Option<PathBuf>,

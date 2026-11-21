@@ -5,48 +5,39 @@ use livesplit_core::{Run, Segment};
 
 #[track_caller]
 pub fn info() -> GameInfo {
-    let game = serde_saphyr::from_str(
-        r#"
-id: game
-names: { international: Game, japanese: null }
-abbreviation: game
-weblink: https://www.speedrun.com/game
-assets: { cover-medium: null, icon: null }
-ruleset: { emulators-allowed: true }
-platforms: [console]
-regions: [region]
-variables:
-  data:
-  - id: global
-    name: Global
-    category: null
-    scope: { type: full-game }
-    values: { values: { easy: { label: Easy }, hard: { label: Hard } }, default: null }
-    mandatory: true
-    is-subcategory: false
-  - id: category-variable
-    name: Category Variable
-    category: any
-    scope: { type: global }
-    values: { values: { first: { label: First } }, default: null }
-    mandatory: false
-    is-subcategory: true
-  - id: level
-    name: Level Variable
-    category: null
-    scope: { type: all-levels }
-    values: { values: {}, default: null }
-    mandatory: false
-    is-subcategory: false
-"#,
-    )
-    .unwrap();
-    let categories = serde_saphyr::from_str(
-        r#"
-- {id: any, name: 'Any%', type: per-game, rules: 'Category rules'}
-- {id: all, name: '100%', type: per-game, rules: null}
-"#,
-    )
+    let game = serde_json::from_value(serde_json::json!({
+        "id": "game",
+        "names": { "international": "Game", "japanese": null },
+        "abbreviation": "game",
+        "weblink": "https://www.speedrun.com/game",
+        "assets": { "cover-medium": null, "icon": null },
+        "ruleset": { "emulators-allowed": true },
+        "platforms": ["console"], "regions": ["region"],
+        "variables": { "data": [
+            {
+                "id": "global", "name": "Global", "category": null,
+                "scope": { "type": "full-game" },
+                "values": { "values": { "easy": { "label": "Easy" }, "hard": { "label": "Hard" } }, "default": null },
+                "mandatory": true, "is-subcategory": false
+            },
+            {
+                "id": "category-variable", "name": "Category Variable", "category": "any",
+                "scope": { "type": "global" },
+                "values": { "values": { "first": { "label": "First" } }, "default": null },
+                "mandatory": false, "is-subcategory": true
+            },
+            {
+                "id": "level", "name": "Level Variable", "category": null,
+                "scope": { "type": "all-levels" },
+                "values": { "values": {}, "default": null },
+                "mandatory": false, "is-subcategory": false
+            }
+        ] }
+    })).unwrap();
+    let categories = serde_json::from_value(serde_json::json!([
+        { "id": "any", "name": "Any%", "type": "per-game", "rules": "Category rules" },
+        { "id": "all", "name": "100%", "type": "per-game", "rules": null }
+    ]))
     .unwrap();
     GameInfo {
         game,

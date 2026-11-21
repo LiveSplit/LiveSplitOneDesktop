@@ -329,7 +329,7 @@ fn invalid_documents_report_errors_before_confirmation_or_timer_mutation() {
             let previous_game = game(&app);
             let config = app
                 .config
-                .read(|config| serde_saphyr::to_string(config).unwrap());
+                .read(|config| serde_json::to_string(config).unwrap());
             app.on_open_files(vec![path.clone()]);
             app.on_lifecycle_work();
 
@@ -338,7 +338,7 @@ fn invalid_documents_report_errors_before_confirmation_or_timer_mutation() {
 
             assert_eq!(
                 app.config
-                    .read(|config| serde_saphyr::to_string(config).unwrap()),
+                    .read(|config| serde_json::to_string(config).unwrap()),
                 config
             );
 

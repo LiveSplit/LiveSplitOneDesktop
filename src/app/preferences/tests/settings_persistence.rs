@@ -19,14 +19,10 @@ fn failed_settings_save_owns_a_localized_error_and_keeps_settings_for_retry() {
     let fonts = FontContext::new(FontMgr::new());
 
     for &lang in SUPPORTED_LANGUAGES {
-        let config: Config = serde_saphyr::from_str(&format!(
-            "general:\n  lang: {}\n  theme: light\n",
-            locale(lang),
-        ))
-        .unwrap();
+        let config: Config = Config::with_ui_preferences(Some(lang), ThemePreference::Light);
         let mut app = application(config);
         app.handle_main_window_command(MainWindowCommand::OpenWindow(AuxiliaryWindow::Settings));
-        let diagnostic = "fixture.config.yml: 診断";
+        let diagnostic = "fixture.config.json: 診断";
         app.finish_settings_save(Err(diagnostic.into()));
 
         assert!(app.has_window(SETTINGS_WINDOW_KEY));

@@ -9,6 +9,7 @@ use crate::{
     app::{LiveSplitOne, tests::bootstrap},
     application_menu::{Command as MenuCommand, TimerControl},
     auto_splitter_catalog::PreparationGate,
+    config::Config,
     timer_command_sink::MainWindowCommandSink,
     window_commands::{AuxiliaryWindow, MainWindowCommand, MainWindowWorkflow, MessageDialogKind},
     windows::{
@@ -247,9 +248,12 @@ fn stale_timer_menu_actions_keep_the_operation_shown_to_the_runner() {
 #[track_caller]
 fn application() -> (LiveSplitOne, MainWindowCommandSink, MainWindowCommandSink) {
     let bootstrap = bootstrap(Lang::English, None);
-    let config =
-        serde_saphyr::from_str("general:\n  always-on-top: true\nhotkeys:\n  split: F9\n").unwrap();
-    bootstrap.config.update(|stored| *stored = config);
+    let mut saved = serde_json::to_value(Config::default()).unwrap();
+    saved["settings"]["always_on_top"] = true.into();
+    saved["hotkeys"]["split"] = "F9".into();
+    bootstrap
+        .config
+        .update(|stored| *stored = serde_json::from_value(saved).unwrap());
     let mut hotkeys = None;
 
     let mut app = LiveSplitOne::new(

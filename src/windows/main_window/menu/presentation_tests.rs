@@ -2,6 +2,7 @@
 //! Native popup creation, hotkeys, timer commands and persistence stay outside.
 
 use crate::{
+    appearance::ThemePreference,
     application_menu::{tests::snapshot, *},
     config::Config,
     localization::{self, AutomaticLanguage, Label, LiveLanguage, SUPPORTED_LANGUAGES, resolve},
@@ -60,14 +61,7 @@ fn saved_menu_language_preserves_timer_controls_comparisons_and_dirty_indicators
     for selected in iter::once(None).chain(SUPPORTED_LANGUAGES.iter().copied().map(Some)) {
         let saved = selected.unwrap_or(Lang::German);
 
-        let config: Config = match selected {
-            Some(lang) => serde_saphyr::from_str(&format!(
-                "general:\n  lang: {}\n",
-                localization::locale(lang)
-            ))
-            .expect("the fixture contains a supported saved language"),
-            None => Config::default(),
-        };
+        let config = Config::with_ui_preferences(selected, ThemePreference::Automatic);
 
         preview.set(if localization::locale(saved) == "de" {
             Lang::Japanese

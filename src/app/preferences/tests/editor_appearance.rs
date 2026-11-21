@@ -42,10 +42,7 @@ fn open_settings(app: &mut LiveSplitOne) {
 fn settings_shell_samples_its_application_on_rebuild_without_changing_saved_selection() {
     let fonts = FontContext::new(FontMgr::new());
 
-    let saved_config = || {
-        serde_saphyr::from_str("general:\n  theme: dark\n")
-            .expect("the in-memory fixture contains a persisted dark theme")
-    };
+    let saved_config = || Config::with_ui_preferences(None, ThemePreference::Dark);
 
     let saved: Config = saved_config();
     let mut first = application(saved_config());

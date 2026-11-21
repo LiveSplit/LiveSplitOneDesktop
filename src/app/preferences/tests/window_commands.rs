@@ -85,11 +85,7 @@ fn settings_cancel_restores_preferences_and_removes_owned_dialogs() {
     // Explicit selections distinguish the two dropdowns by accessible value;
     // this fixture must not depend on their tree order or an English UI.
     let initial_language = Lang::Japanese;
-    let config = serde_saphyr::from_str(&format!(
-        "general:\n  lang: {}\n  theme: dark\n",
-        localization::locale(initial_language),
-    ))
-    .expect("the fixture contains valid persisted preference values");
+    let config = Config::with_ui_preferences(Some(initial_language), ThemePreference::Dark);
     let mut app = application(config);
     let saved_language = get_locale_opt(app.config.read(Config::selected_language));
     let saved_theme = app.config.read(Config::selected_theme);

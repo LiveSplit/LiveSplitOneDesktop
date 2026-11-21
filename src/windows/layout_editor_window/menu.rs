@@ -466,8 +466,8 @@ mod tests {
             };
 
             assert_eq!(
-                serde_saphyr::to_string(actual_settings).expect("component settings serialize"),
-                serde_saphyr::to_string(expected).expect("component settings serialize"),
+                serde_json::to_string(actual_settings).expect("component settings serialize"),
+                serde_json::to_string(expected).expect("component settings serialize"),
             );
         }
     }

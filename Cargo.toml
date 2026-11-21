@@ -47,11 +47,7 @@ livesplit-gui = { path = "livesplit-gui" }
 directories = "6.0.0"
 mime_guess = "2.0.5"
 serde.workspace = true
-# The preferences file. serde_yaml is unmaintained; serde-saphyr is maintained
-# and pure Rust. This fork adds opt-in typed scalar text compatibility for
-# serde_yaml's null-like strings and explicit numeric/boolean tags. Pin its
-# tested revision; comment retention is unnecessary because saves rewrite values.
-serde-saphyr = { git = "https://github.com/CryZe/serde-saphyr", rev = "a9db2dfcffcbe40b760d9ee9406f14232327241c", default-features = false, features = ["serialize", "deserialize"] }
+serde_json = "1.0.154"
 quick-xml = "0.42.0"
 tempfile = "3.27.0"
 # File identities distinguish a replaced entry from surviving hard links during

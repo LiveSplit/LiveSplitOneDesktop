@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "settings": {
+    "language": "de",
+    "theme": "dark",
+    "hardware_acceleration": false,
+    "always_on_top": true,
+    "save_on_reset": false
+  },
+  "hotkeys": {
+    "split": "Ctrl + Numpad1",
+    "reset": null,
+    "undo": "Numpad8",
+    "skip": "Numpad2",
+    "pause": "Numpad5",
+    "undo_all_pauses": null,
+    "previous_comparison": "Numpad4",
+    "next_comparison": "Numpad6",
+    "toggle_timing_method": null
+  },
+  "integrations": {
+    "speedrun_com": true,
+    "the_run_gg": {
+      "upload_key": "",
+      "live_tracking": true,
+      "stats_uploading": false
+    }
+  },
+  "window_size": {
+    "width": 300.0,
+    "height": 500.0
+  },
+  "splits": {
+    "current": "/speedruns/Celeste.lss",
+    "history": {
+      "/speedruns/Celeste.lss": {
+        "game": "Celeste",
+        "category": "Any%",
+        "timing_method": "GameTime",
+        "comparison": "Personal Best"
+      }
+    }
+  },
+  "layouts": {
+    "current": "/speedruns/standard.ls1l",
+    "history": [
+      "/speedruns/standard.ls1l"
+    ]
+  }
+}

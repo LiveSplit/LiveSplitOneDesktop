@@ -231,6 +231,7 @@ mod tests {
     //! In-memory config is read only; each live publisher belongs to this fixture.
 
     use crate::{
+        appearance::ThemePreference,
         localization::{LiveLanguage, SUPPORTED_LANGUAGES, get_locale_opt, locale},
         windows::main_window::*,
     };
@@ -254,8 +255,7 @@ mod tests {
 
         for &selected in SUPPORTED_LANGUAGES {
             let config: Config =
-                serde_saphyr::from_str(&format!("general:\n  lang: {}\n", locale(selected)))
-                    .expect("the fixture contains a supported saved language");
+                Config::with_ui_preferences(Some(selected), ThemePreference::Automatic);
 
             assert_eq!(
                 locale(MainWindow::configured_language(&config, &inputs.automatic)),
@@ -287,13 +287,7 @@ mod tests {
         let reader = live.reader();
 
         for selected in iter::once(None).chain(SUPPORTED_LANGUAGES.iter().copied().map(Some)) {
-            let config: Config = match selected {
-                Some(lang) => {
-                    serde_saphyr::from_str(&format!("general:\n  lang: {}\n", locale(lang)))
-                        .expect("the fixture contains a supported saved language")
-                }
-                None => Config::default(),
-            };
+            let config = Config::with_ui_preferences(selected, ThemePreference::Automatic);
 
             let saved = selected.unwrap_or(Lang::English);
 

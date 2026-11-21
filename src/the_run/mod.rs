@@ -9,17 +9,11 @@ mod tests;
 use crate::the_run::delivery::Queue;
 use livesplit_core::{Timer, TimerPhase, event::Event, networking::therun_gg::Client};
 use livesplit_gui::BackgroundExecutor;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(default, rename_all = "kebab-case")]
 pub struct TheRunSettings {
-    /// Treat YAML null (including plain `null` and `~`) as no upload key.
-    /// This deliberately normalizes null spellings to an empty key; quoted
-    /// spellings remain literal user content. An empty hand-edited value must
-    /// not send the whole preferences file into recovery.
-    #[serde(deserialize_with = "empty_when_null")]
     pub upload_key: String,
     pub live_tracking: bool,
     pub stats_uploading: bool,
@@ -35,10 +29,6 @@ impl Default for TheRunSettings {
             stats_uploading: true,
         }
     }
-}
-
-fn empty_when_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
-    Option::<String>::deserialize(deserializer).map(Option::unwrap_or_default)
 }
 
 /// Length of a therun.gg upload key as accepted by the core client.

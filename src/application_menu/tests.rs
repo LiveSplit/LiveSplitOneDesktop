@@ -285,8 +285,8 @@ fn file_policy_keeps_targets_dirty_state_and_commands_independent() {
     }
 }
 
-/// Known splits in the configuration's order (game, category, path), as the
-/// popup and native renderers' tests also use them.
+/// Keep the supplied snapshot order so menu tests can check that sorting the
+/// visible rows preserves each file's original command index.
 pub fn known(entries: &[(&str, &str, &str)]) -> Vec<KnownSplits> {
     entries
         .iter()
