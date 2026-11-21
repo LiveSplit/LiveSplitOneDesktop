@@ -13,7 +13,7 @@ mod pointer;
 mod tests;
 
 use crate::{
-    PopupCommandProducer, PopupSourceId, RichClipboard, diagnostics,
+    RichClipboard,
     graphics::{Point, Rect, text::Affinity},
     input::ModifiersState,
     markdown::{
@@ -22,7 +22,7 @@ use crate::{
     },
     pointer_selection::{Click, Gesture},
     text_input::editing::Focus,
-    widgets::Column,
+    widgets::{Column, LinkMenuLabels, link_menu::DocumentActions},
 };
 use std::{
     cell::{Cell, RefCell},
@@ -36,6 +36,7 @@ pub(crate) use paint::Paint;
 /// Localized names supplied by the document's owner, never chosen by the widget.
 #[derive(Clone, Copy)]
 pub struct Labels {
+    pub link: LinkMenuLabels,
     pub document: &'static str,
     pub copy: &'static str,
     pub select_all: &'static str,
@@ -93,9 +94,6 @@ pub(crate) struct State {
     document: Arc<Document>,
     clipboard: RichClipboard,
     labels: Labels,
-    popups: PopupCommandProducer,
-    menu: PopupSourceId,
-    menu_opened: bool,
     focus: Focus,
     modifiers: ModifiersState,
     pointer: Option<Point>,
@@ -112,12 +110,7 @@ pub(crate) struct State {
 }
 
 impl State {
-    pub fn new(
-        document: Arc<Document>,
-        labels: Labels,
-        popups: &PopupCommandProducer,
-        clipboard: RichClipboard,
-    ) -> Self {
+    pub fn new(document: Arc<Document>, labels: Labels, clipboard: RichClipboard) -> Self {
         let index = Arc::new(Index::new(&document));
         let layouts = document
             .blocks
@@ -132,9 +125,6 @@ impl State {
             document,
             labels,
             clipboard,
-            popups: popups.clone(),
-            menu: PopupSourceId::new(),
-            menu_opened: false,
             focus: Focus::default(),
             modifiers: ModifiersState::default(),
             pointer: None,
@@ -145,6 +135,13 @@ impl State {
             preferred_x: None,
             affinity: Affinity::Downstream,
             viewport: None,
+        }
+    }
+
+    pub fn menu_actions(&self) -> DocumentActions {
+        DocumentActions {
+            copy: (self.labels.copy, !self.view.selection.get().is_empty()),
+            select_all: (self.labels.select_all, !self.index.is_empty()),
         }
     }
 
@@ -169,17 +166,5 @@ impl State {
         }
 
         self.drag.take()
-    }
-}
-
-impl Drop for State {
-    fn drop(&mut self) {
-        if self.menu_opened
-            && let Err(error) = self.popups.request_popup_close(&self.menu)
-        {
-            diagnostics::report(format_args!(
-                "Cannot close Markdown selection menu: {error}"
-            ));
-        }
     }
 }

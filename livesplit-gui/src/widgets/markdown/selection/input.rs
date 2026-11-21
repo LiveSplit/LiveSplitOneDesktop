@@ -1,26 +1,20 @@
-//! Pointer/keyboard selection and explicit clipboard/context-menu actions.
+//! Pointer and keyboard selection and copying the selected document fragment.
 //! Selection never changes document text. Link activation is delayed until a
 //! release proves the gesture was a click, so dragging a link selects its text.
 
 use crate::{
-    EditingContext, FrameRequest, PopupValue, Window,
+    EditingContext, FrameRequest,
     graphics::{Rect, text::Affinity},
     input::{CursorIcon, ElementState, MouseButton},
     markdown::selection::{Position, Selection},
     platform::input,
     text_input::editing::Availability,
     widgets::{
-        Column, ContextMenuTrigger, Event, PopupMenuEntry, PopupMenuHandle, ScrollRequest, Update,
-        Widget,
+        Column, Event, ScrollRequest, Update, Widget,
         markdown::selection::{Drag, State},
     },
 };
 use std::time::Instant;
-
-// Logical pixels: match the compact editing menus used by ordinary text fields.
-const MENU_WIDTH: f64 = 188.0;
-const COPY: usize = 0;
-const SELECT_ALL: usize = 1;
 
 impl State {
     pub fn focus(&mut self) -> bool {
@@ -153,32 +147,6 @@ impl State {
         }
     }
 
-    fn menu(&mut self, window: &Window, trigger: ContextMenuTrigger) -> bool {
-        let entries = [
-            if self.view.selection.get().is_empty() {
-                PopupMenuEntry::disabled_action(COPY, self.labels.copy)
-            } else {
-                PopupMenuEntry::action(COPY, self.labels.copy)
-            },
-            if self.index.is_empty() {
-                PopupMenuEntry::disabled_action(SELECT_ALL, self.labels.select_all)
-            } else {
-                PopupMenuEntry::action(SELECT_ALL, self.labels.select_all)
-            },
-        ];
-
-        let opened = PopupMenuHandle::new(entries).open_context_menu(
-            window,
-            self.menu.clone(),
-            trigger,
-            MENU_WIDTH,
-            &self.popups,
-        );
-
-        self.menu_opened |= opened;
-        opened
-    }
-
     pub fn handle<T>(&mut self, content: &mut Column<T>, event: Event<'_>) -> Update<T> {
         if let Event::Edit {
             viewport: Some(viewport),
@@ -201,23 +169,6 @@ impl State {
                 let mut update = content.handle_event(event);
                 update.needs_redraw |= changed;
                 return update;
-            }
-            Event::PopupResult(result) => {
-                if let Some(PopupValue::Menu(action)) = result.for_source(&self.menu) {
-                    self.menu_opened = false;
-
-                    return match action {
-                        COPY => {
-                            self.copy();
-                            Update::none()
-                        }
-                        SELECT_ALL => {
-                            content.clear_focus();
-                            Update::redraw_if(self.select_all())
-                        }
-                        _ => Update::none(),
-                    };
-                }
             }
             Event::CursorMoved { position, .. } => {
                 self.pointer = Some(*position);
@@ -270,27 +221,6 @@ impl State {
 
                     return Update::redraw();
                 }
-            }
-            Event::MouseInput {
-                state,
-                button,
-                position: Some(point),
-                window,
-                ..
-            } if self.rect.contains(*point)
-                && input::context_menu_mouse_requested(*state, *button) =>
-            {
-                content.clear_focus();
-                self.focus();
-                return Update::redraw_if(self.menu(window, ContextMenuTrigger::Pointer(*point)));
-            }
-            Event::ContextMenu { window } if self.view.focused.get() || content.has_focus() => {
-                let caret = self
-                    .caret(self.view.selection.get().focus)
-                    .unwrap_or(self.rect);
-                return Update::redraw_if(
-                    self.menu(window, ContextMenuTrigger::Focus(caret.center())),
-                );
             }
             Event::KeyboardInput(key) if self.view.focused.get() || content.has_focus() => {
                 if let Some(command) = input::document_command_for_key(key, self.modifiers)

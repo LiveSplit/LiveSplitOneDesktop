@@ -247,7 +247,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
         app.ui_state.language.reader(),
         app.ui_state.appearance.reader(),
         app.controls.popups.clone(),
-        app.ui_state.rich_clipboard.clone(),
+        app.controls.rich_clipboard.clone(),
         None,
     );
 

@@ -142,6 +142,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Undo => "Annulla",
         Label::Redo => "Ripeti",
         Label::Cut => "Taglia",
+        Label::OpenLink => "Apri link",
+        Label::CopyLinkAddress => "Copia indirizzo del link",
         Label::Copy => "Copia",
         Label::Paste => "Incolla",
         Label::Delete => "Elimina",

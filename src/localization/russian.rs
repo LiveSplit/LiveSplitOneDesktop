@@ -131,6 +131,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Undo => "Отменить",
         Label::Redo => "Повторить",
         Label::Cut => "Вырезать",
+        Label::OpenLink => "Открыть ссылку",
+        Label::CopyLinkAddress => "Копировать адрес ссылки",
         Label::Copy => "Копировать",
         Label::Paste => "Вставить",
         Label::Delete => "Удалить",

@@ -137,6 +137,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Undo => "取り消す",
         Label::Redo => "やり直す",
         Label::Cut => "切り取り",
+        Label::OpenLink => "リンクを開く",
+        Label::CopyLinkAddress => "リンクのアドレスをコピー",
         Label::Copy => "コピー",
         Label::Paste => "貼り付け",
         Label::Delete => "削除",

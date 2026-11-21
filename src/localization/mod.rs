@@ -25,7 +25,7 @@ mod spanish;
 use livesplit_core::Lang;
 use livesplit_gui::{
     text_input::TextInputContextMenuLabels,
-    widgets::{ColorPickerLabels, TextInputActionLabels},
+    widgets::{ColorPickerLabels, LinkMenuLabels, TextInputActionLabels},
 };
 
 pub use automatic_language::AutomaticLanguage;
@@ -227,6 +227,8 @@ pub enum Label {
     Redo,
     Cut,
     Copy,
+    OpenLink,
+    CopyLinkAddress,
     Paste,
     Delete,
     SelectAll,
@@ -588,6 +590,14 @@ pub fn color_picker_labels(lang: Lang) -> ColorPickerLabels {
         hex: label(Label::ColorHexCode),
         format: label(Label::ColorFormat),
         transparent: label(Label::Transparent),
+    }
+}
+
+/// Resolve the same destination actions for every link surface.
+pub fn link_menu_labels(lang: Lang) -> LinkMenuLabels {
+    LinkMenuLabels {
+        open: resolve(Label::OpenLink, lang),
+        copy_address: resolve(Label::CopyLinkAddress, lang),
     }
 }
 

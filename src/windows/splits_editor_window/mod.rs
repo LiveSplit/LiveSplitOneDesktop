@@ -47,7 +47,7 @@ use livesplit_core::{
     RunEditor, auto_splitting, run::editor::State as RunEditorState, settings::ImageCache,
 };
 use livesplit_gui::{
-    PopupSourceId, RichClipboard,
+    PopupSourceId,
     text_input::TextInputContent,
     theme::AppearanceHandle,
     widgets::{
@@ -83,14 +83,12 @@ mod variables;
 /// The editor reads its own application's language and appearance when
 /// constructing or restyling its controls. Neither reader retains the application.
 pub struct SplitsEditorWindowUiInputs {
-    pub clipboard: RichClipboard,
     pub language: LanguageHandle,
     pub appearance: AppearanceHandle,
     pub controls: EditorControls,
 }
 
 pub struct SplitsEditorWindow {
-    clipboard: RichClipboard,
     controls: EditorControls,
     auto_splitter: AutoSplitterEditor,
     language: LanguageHandle,
@@ -128,7 +126,6 @@ impl SplitsEditorWindow {
         ui: SplitsEditorWindowUiInputs,
     ) -> Self {
         let SplitsEditorWindowUiInputs {
-            clipboard,
             language,
             appearance,
             controls,
@@ -251,7 +248,6 @@ impl SplitsEditorWindow {
         let auto_splitter_controls = controls.clone();
 
         let mut window = Self {
-            clipboard,
             controls,
             language,
             editor,

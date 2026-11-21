@@ -6,7 +6,7 @@
 use crate::{
     app::{LiveSplitOne, dialog_links::DialogLink},
     config::SettingsPreferences,
-    localization,
+    localization, the_run,
     window_commands::{MessageDialogKind, SettingsWindowCommand},
     windows::SETTINGS_WINDOW_KEY,
 };
@@ -15,7 +15,7 @@ impl LiveSplitOne {
     pub fn handle_settings_command(&mut self, command: SettingsWindowCommand) {
         match command {
             SettingsWindowCommand::OpenTheRunSetup => {
-                self.open_dialog_link(DialogLink::TheRunSetup, "https://therun.gg/livesplit")
+                self.open_dialog_link(DialogLink::TheRunSetup, the_run::SETUP_URL)
             }
             SettingsWindowCommand::RequestHotkeyAccess => {
                 // A delayed command from a closed window cannot prompt. Do not

@@ -361,6 +361,10 @@ fn markdown_focus_reversal_keeps_one_focused_branch() {
         Appearance::Dark.markdown_style(),
         &PopupCommandQueue::new().producer(),
         MarkdownLabels {
+            link: crate::widgets::LinkMenuLabels {
+                open: "fixture.open",
+                copy_address: "fixture.address",
+            },
             document: "fixture.rules",
             copy: "fixture.copy",
             select_all: "fixture.select_all",

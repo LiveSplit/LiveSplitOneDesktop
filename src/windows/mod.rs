@@ -18,8 +18,8 @@ mod splits_editor_window;
 mod text_prompt_dialog_window;
 
 use livesplit_gui::{
-    AccessibilityTreeState, FontContext, GuiResult, PopupCommandProducer, TextClipboard,
-    WindowDefinition, WindowKey, WindowTheme,
+    AccessibilityTreeState, FontContext, GuiResult, PopupCommandProducer, RichClipboard,
+    TextClipboard, WindowDefinition, WindowKey, WindowTheme,
     widgets::{RetainedTextInput, TextInput, TextInputChrome, TextInputHandle},
 };
 
@@ -54,6 +54,9 @@ pub use text_prompt_dialog_window::TextPromptDialogWindow;
 pub struct EditorControls {
     pub popups: PopupCommandProducer,
     pub clipboard: TextClipboard,
+    /// Links and selected documents share ownership of X11/Wayland clipboard
+    /// offers across window closure and editor replacement.
+    pub rich_clipboard: RichClipboard,
 }
 
 impl EditorControls {
@@ -62,6 +65,7 @@ impl EditorControls {
         Self {
             popups,
             clipboard: TextClipboard::default(),
+            rich_clipboard: RichClipboard::default(),
         }
     }
 

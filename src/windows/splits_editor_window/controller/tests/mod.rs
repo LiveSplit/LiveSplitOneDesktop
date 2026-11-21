@@ -28,7 +28,7 @@ use livesplit_core::{
     settings::Image as RunImage,
 };
 use livesplit_gui::{
-    FontContext, PopupResult, PopupValue, RichClipboard, WindowPresentation,
+    FontContext, PopupResult, PopupValue, WindowPresentation,
     graphics::{Rect, surfaces, text::FontMgr},
     input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     theme::{self, Appearance, AppearanceHandle},
@@ -567,7 +567,6 @@ fn window_with_controls(
         SharedConfig::default(),
         PreparationGate::new(),
         SplitsEditorWindowUiInputs {
-            clipboard: RichClipboard::default(),
             controls,
             language: language.reader(),
             appearance,

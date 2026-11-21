@@ -31,11 +31,14 @@ fn laid_out(source: &str) -> State {
     let mut state = State::new(
         document.clone(),
         Labels {
+            link: crate::widgets::LinkMenuLabels {
+                open: "fixture.open",
+                copy_address: "fixture.address",
+            },
             document: "fixture.doc",
             copy: "fixture.copy",
             select_all: "fixture.all",
         },
-        &queue.producer(),
         RichClipboard::default(),
     );
 
@@ -300,15 +303,17 @@ fn selection_autoscroll_runs_only_outside_the_viewport_until_the_document_end() 
 struct Sink(Rc<RefCell<Vec<(String, String)>>>);
 
 impl RichText for Sink {
-    fn write(&mut self, plain: &str, html: &str) -> bool {
-        self.0.borrow_mut().push((plain.into(), html.into()));
+    fn write(&mut self, plain: &str, html: Option<&str>) -> bool {
+        self.0
+            .borrow_mut()
+            .push((plain.into(), html.unwrap().into()));
         true
     }
 }
 
 #[test]
 fn native_context_menu_handoff_preserves_copy_but_logical_blur_discards_the_range() {
-    use crate::{PopupResult, PopupSourceId, PopupValue, widgets::Event};
+    use crate::widgets::Event;
 
     let mut state = laid_out("selected **formatted** text");
     let copies = Rc::new(RefCell::new(Vec::new()));
@@ -320,16 +325,11 @@ fn native_context_menu_handoff_preserves_copy_but_logical_blur_discards_the_rang
 
     // Publication has succeeded. Native popup activation must not invalidate
     // selection or the editing target before the result comes back to its owner.
-    state.menu_opened = true;
     state.handle(&mut content, Event::WindowFocused(false));
     assert_eq!(state.view.selection.get(), selected);
     assert!(state.view.focused.get());
     assert!(target.is_live());
-    let unrelated = PopupResult::new(PopupSourceId::new(), PopupValue::Menu(0));
-    state.handle(&mut content, Event::PopupResult(&unrelated));
-    assert!(copies.borrow().is_empty());
-    let result = PopupResult::new(state.menu.clone(), PopupValue::Menu(0));
-    state.handle(&mut content, Event::PopupResult(&result));
+    state.copy();
     assert_eq!(copies.borrow()[0].0, "selected formatted text");
     assert!(copies.borrow()[0].1.contains("<strong>formatted</strong>"));
     state.handle(&mut content, Event::WindowFocused(true));
@@ -381,16 +381,17 @@ fn shift_click_retains_its_origin_across_ancestor_pointer_focus_reconciliation()
 #[test]
 fn read_only_commands_offer_rich_copy_but_cannot_change_the_document() {
     let document = Arc::new(Document::parse("# Heading\n\n**bold** and normal"));
-    let popups = PopupCommandQueue::new();
-
     let mut state = State::new(
         document.clone(),
         Labels {
+            link: crate::widgets::LinkMenuLabels {
+                open: "fixture.open",
+                copy_address: "fixture.address",
+            },
             document: "fixture.document",
             copy: "fixture.copy",
             select_all: "fixture.all",
         },
-        &popups.producer(),
         RichClipboard::default(),
     );
 

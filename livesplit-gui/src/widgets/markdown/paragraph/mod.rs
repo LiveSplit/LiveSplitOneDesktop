@@ -13,7 +13,7 @@ use crate::{
         containers::child_dispatch::{self, ChildEventRouter},
         markdown::{
             hints::{self, Anchor, Hint},
-            link_area::{Action, Geometry, LinkArea},
+            link_area::{Action, Geometry, Intent, LinkArea},
             selection::{self, BlockSelection},
             shape::{self, Shape},
         },
@@ -39,7 +39,7 @@ pub struct ParagraphView<T> {
     index: usize,
     images: MarkdownImageHandle,
     style: MarkdownStyle,
-    children: Vec<Box<dyn Widget<T>>>,
+    children: Vec<Box<dyn Widget<Intent<T>>>>,
     geometry: Vec<Rc<RefCell<Geometry>>>,
     anchors: Vec<Anchor>,
     text: String,
@@ -71,7 +71,7 @@ impl<T: Clone + 'static> ParagraphView<T> {
         let block = &document.blocks[index];
         let interactions = hints::project(block);
 
-        let mut children = Vec::<Box<dyn Widget<T>>>::new();
+        let mut children = Vec::<Box<dyn Widget<Intent<T>>>>::new();
         let mut geometry = Vec::new();
 
         for anchor in &interactions.anchors {
@@ -88,6 +88,7 @@ impl<T: Clone + 'static> ParagraphView<T> {
 
             children.push(Box::new(LinkArea::new(
                 Action { label, message },
+                Rc::from(anchor.target.as_str()),
                 style.link.clone(),
                 shape.clone(),
             )));
@@ -209,8 +210,8 @@ impl<T> ParagraphView<T> {
     }
 }
 
-impl<T> Widget<T> for ParagraphView<T> {
-    fn handle_event(&mut self, event: Event<'_>) -> Update<T> {
+impl<T> Widget<Intent<T>> for ParagraphView<T> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Intent<T>> {
         let mut changed = false;
 
         if let Event::PointerPosition { position } | Event::CursorMoved { position, .. } = &event {
@@ -296,7 +297,7 @@ impl<T> Widget<T> for ParagraphView<T> {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> Update<T> {
+    ) -> Update<Intent<T>> {
         child_dispatch::route_accessibility_action(&mut self.children, path, request)
     }
 

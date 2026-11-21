@@ -26,6 +26,11 @@ impl<A> PopupMenuActionMap<A> {
     pub fn get(&self, id: usize) -> Option<&A> {
         self.0.get(id)
     }
+
+    /// Consume a single-use popup's mapping and move the chosen action out.
+    pub fn into_action(mut self, id: usize) -> Option<A> {
+        (id < self.0.len()).then(|| self.0.swap_remove(id))
+    }
 }
 
 impl<A> Default for PopupMenuActionMap<A> {

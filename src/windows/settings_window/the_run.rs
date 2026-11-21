@@ -6,8 +6,8 @@
 //! existing live style observations without rebuilding the controller.
 
 use crate::{
-    localization::{Label, resolve},
-    the_run::TheRunSettings,
+    localization::{Label, link_menu_labels, resolve},
+    the_run::{SETUP_URL, TheRunSettings},
     windows::{
         EditorControls,
         editor_common::{compact_action_icon_style, compact_action_link_style},
@@ -16,6 +16,7 @@ use crate::{
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
+    PopupCommandProducer, RichClipboard,
     icons::EXTERNAL_LINK_ICON,
     text_input::{TextInput as TextInputModel, TextInputStyle},
     theme::{Appearance, AppearanceHandle, COMPACT_ICON_SIZE, FONT_SIZE_CONTROL},
@@ -29,7 +30,8 @@ use std::cell::Cell;
 fn upload_key_link(
     lang: Lang,
     appearance: Appearance,
-    popups: &livesplit_gui::PopupCommandProducer,
+    popups: &PopupCommandProducer,
+    clipboard: &RichClipboard,
 ) -> Tooltip<SettingsWindowAction> {
     let style = compact_action_link_style(appearance);
     let icon = Icon::from_definition(&EXTERNAL_LINK_ICON)
@@ -39,7 +41,9 @@ fn upload_key_link(
             appearance.muted_text_color(),
         ));
     Tooltip::new_with_style(
-        Link::with_style(SettingsWindowAction::OpenTheRunSetup(lang), style).with_icon(icon),
+        Link::with_style(SettingsWindowAction::OpenTheRunSetup(lang), style)
+            .with_icon(icon)
+            .with_destination(SETUP_URL, link_menu_labels(lang), popups, clipboard.clone()),
         resolve(Label::TheRunGgSetup, lang),
         appearance.tooltip_style().for_icon(),
         popups,
@@ -56,7 +60,8 @@ pub struct Controls {
     // The reader neither retains Settings nor requests frames. Rebuilding the
     // table must preserve the actual key widget and its controller/focus state.
     appearance: AppearanceHandle,
-    popups: livesplit_gui::PopupCommandProducer,
+    popups: PopupCommandProducer,
+    clipboard: RichClipboard,
 }
 
 impl Controls {
@@ -98,6 +103,7 @@ impl Controls {
             table: SlotHandle::new(Table::with_style(appearance.get().table_style())),
             appearance,
             popups: controls.popups.clone(),
+            clipboard: controls.rich_clipboard.clone(),
         }
     }
 
@@ -155,7 +161,12 @@ impl Controls {
                             .shrink(1.0)
                             .min_width(0.0),
                     )
-                    .push(upload_key_link(lang, appearance, &self.popups)),
+                    .push(upload_key_link(
+                        lang,
+                        appearance,
+                        &self.popups,
+                        &self.clipboard,
+                    )),
             )
             .horizontal(HorizontalAlign::Stretch)
             .vertical(VerticalAlign::Center),

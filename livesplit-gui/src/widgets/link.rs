@@ -5,17 +5,19 @@
 
 pub use crate::style_model::{LinkColors, LinkStyle};
 use crate::{
-    AccessibilityBuilder, FontContext,
+    AccessibilityBuilder, FontContext, PopupCommandProducer, RichClipboard,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::draw_control_outline,
     graphics::{Canvas, Image, Paint, Point, RRect, Rect, Sampling, paint},
     input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     widgets::{
-        ButtonData, Event, Icon, Measure, Update, Widget,
+        ButtonData, ContextMenuTrigger, Event, Icon, LinkMenuLabels, Measure, Update, Widget,
+        link_menu::{self, Choice, Destination, Menu},
         text::{build_paragraph, measure_text},
     },
 };
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
+use std::rc::Rc;
 
 #[derive(Clone, Copy)]
 struct LinkLayout {
@@ -47,6 +49,7 @@ enum Visual {
 
 pub struct Link<T> {
     data: T,
+    destination: Option<Box<(Rc<str>, Menu<()>)>>,
     style: LinkStyle,
     visual: Visual,
     layout: Option<LinkLayout>,
@@ -86,6 +89,7 @@ impl<T> Link<T> {
     pub fn with_style(data: T, style: LinkStyle) -> Self {
         Self {
             data,
+            destination: None,
             style,
             visual: Visual::Text,
             layout: None,
@@ -96,6 +100,26 @@ impl<T> Link<T> {
             focused: false,
             focus_visible: false,
         }
+    }
+
+    pub(crate) fn data(&self) -> &T {
+        &self.data
+    }
+
+    /// Give a navigable link an address to copy. A link-styled local command
+    /// such as Retry has no destination and keeps its ordinary activation.
+    pub fn with_destination(
+        mut self,
+        address: impl Into<Rc<str>>,
+        labels: LinkMenuLabels,
+        popups: &PopupCommandProducer,
+        clipboard: RichClipboard,
+    ) -> Self {
+        self.destination = Some(Box::new((
+            address.into(),
+            Menu::new(labels, popups, clipboard),
+        )));
+        self
     }
 
     pub fn with_enabled(mut self, enabled: bool) -> Self {
@@ -161,6 +185,38 @@ where
     T: ButtonData + Clone,
 {
     fn handle_event(&mut self, event: Event<'_>) -> Update<T> {
+        if self.enabled
+            && let Some((address, menu)) = self.destination.as_deref_mut()
+        {
+            if let Event::PopupResult(result) = &event {
+                if let Some(Choice::Open(())) = menu.finish(result) {
+                    return Update::with_message(self.data.clone());
+                }
+            } else if let Some(layout) = self.layout
+                && let Some((window, trigger)) = link_menu::request(
+                    &event,
+                    |p| layout.contains(p),
+                    || self.focused.then_some(layout.rect),
+                )
+            {
+                let opened = menu.open(
+                    window,
+                    trigger,
+                    Some(Destination {
+                        address: address.clone(),
+                        activation: (),
+                    }),
+                    None,
+                );
+                if opened && matches!(trigger, ContextMenuTrigger::Pointer(_)) {
+                    self.focused = true;
+                    self.focus_visible = false;
+                    self.pressed = false;
+                }
+                return Update::redraw_if(opened);
+            }
+        }
+
         match event {
             Event::Focused(focused) | Event::WindowFocused(focused) => {
                 if !self.enabled {

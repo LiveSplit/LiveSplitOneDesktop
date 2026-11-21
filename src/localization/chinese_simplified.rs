@@ -117,6 +117,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Undo => "撤销",
         Label::Redo => "重做",
         Label::Cut => "剪切",
+        Label::OpenLink => "打开链接",
+        Label::CopyLinkAddress => "复制链接地址",
         Label::Copy => "复制",
         Label::Paste => "粘贴",
         Label::Delete => "删除",

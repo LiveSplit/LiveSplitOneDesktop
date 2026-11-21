@@ -15,7 +15,7 @@ use crate::{
     },
 };
 use livesplit_core::Layout;
-use livesplit_gui::{Application, RichClipboard, WindowKey};
+use livesplit_gui::{Application, WindowKey};
 use std::{
     collections::{HashMap, HashSet},
     rc::Rc,
@@ -621,7 +621,6 @@ fn open_editor(app: &mut LiveSplitOne, run: livesplit_core::Run) {
         app.config.clone(),
         PreparationGate::new(),
         SplitsEditorWindowUiInputs {
-            clipboard: RichClipboard::default(),
             controls: EditorControls::for_tests(),
             language: app.ui_state.language.reader(),
             appearance: app.ui_state.appearance.reader(),

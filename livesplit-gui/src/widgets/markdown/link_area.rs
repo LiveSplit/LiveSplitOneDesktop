@@ -7,7 +7,10 @@ use crate::{
     AccessibilityBuilder, FontContext, GuiResult,
     graphics::{Canvas, Color, Paint, Point, Rect},
     input::CursorIcon,
-    widgets::{ButtonData, Event, Link, LinkStyle, Update, Widget},
+    widgets::{
+        ButtonData, ContextMenuTrigger, Event, Link, LinkStyle, Update, Widget,
+        link_menu::{self, Destination},
+    },
 };
 use accesskit::{ActionRequest, NodeId};
 use std::{cell::RefCell, rc::Rc};
@@ -31,7 +34,13 @@ impl<T> ButtonData for Action<T> {
     }
 }
 
+pub enum Intent<T> {
+    Activate(T),
+    Menu(Destination<T>, ContextMenuTrigger),
+}
+
 pub struct LinkArea<T> {
+    address: Rc<str>,
     link: Link<Action<T>>,
     geometry: Rc<RefCell<Geometry>>,
     hover_color: Color,
@@ -39,8 +48,14 @@ pub struct LinkArea<T> {
 }
 
 impl<T> LinkArea<T> {
-    pub fn new(action: Action<T>, style: LinkStyle, geometry: Rc<RefCell<Geometry>>) -> Self {
+    pub fn new(
+        action: Action<T>,
+        address: Rc<str>,
+        style: LinkStyle,
+        geometry: Rc<RefCell<Geometry>>,
+    ) -> Self {
         Self {
+            address,
             hover_color: style.colors.hover_text,
             padding: Point::new(style.padding_x, style.padding_y),
             link: Link::with_style(action, style),
@@ -48,18 +63,20 @@ impl<T> LinkArea<T> {
         }
     }
 
+    fn contains(&self, position: Point) -> bool {
+        let geometry = self.geometry.borrow();
+        let local = position - geometry.origin;
+        geometry
+            .fragments
+            .iter()
+            .any(|rect| rect.contains(Point::new(local.x, local.y)))
+    }
+
     fn pointer(&mut self, position: Point) -> bool
     where
         T: Clone,
     {
-        let hit = {
-            let geometry = self.geometry.borrow();
-            let local = position - geometry.origin;
-            geometry
-                .fragments
-                .iter()
-                .any(|rect| rect.contains(Point::new(local.x, local.y)))
-        };
+        let hit = self.contains(position);
 
         // A wrapped link's union includes unrelated text. Feed Link an outside
         // pointer for those gaps while retaining its standard press/release rules.
@@ -75,8 +92,20 @@ impl<T> LinkArea<T> {
     }
 }
 
-impl<T: Clone> Widget<T> for LinkArea<T> {
-    fn handle_event(&mut self, event: Event<'_>) -> Update<T> {
+impl<T: Clone> Widget<Intent<T>> for LinkArea<T> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Intent<T>> {
+        if let Some((_, trigger)) =
+            link_menu::request(&event, |p| self.contains(p), || self.link.focused_rect())
+        {
+            return Update::with_message(Intent::Menu(
+                Destination {
+                    address: self.address.clone(),
+                    activation: self.link.data().message.clone(),
+                },
+                trigger,
+            ));
+        }
+
         match event {
             Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 Update::redraw_if(self.pointer(position))
@@ -89,14 +118,14 @@ impl<T: Clone> Widget<T> for LinkArea<T> {
                 let mut update = self
                     .link
                     .handle_event(event)
-                    .map_message(|action| action.message);
+                    .map_message(|action| Intent::Activate(action.message));
                 update.needs_redraw |= changed;
                 update
             }
             _ => self
                 .link
                 .handle_event(event)
-                .map_message(|action| action.message),
+                .map_message(|action| Intent::Activate(action.message)),
         }
     }
 
@@ -113,10 +142,10 @@ impl<T: Clone> Widget<T> for LinkArea<T> {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> Update<T> {
+    ) -> Update<Intent<T>> {
         self.link
             .handle_accessibility_action(path, request)
-            .map_message(|action| action.message)
+            .map_message(|action| Intent::Activate(action.message))
     }
 
     fn has_focus(&self) -> bool {

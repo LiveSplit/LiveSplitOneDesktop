@@ -99,7 +99,6 @@ impl LiveSplitOne {
                         language: self.ui_state.language.reader(),
                         appearance: self.ui_state.appearance.reader(),
                         controls: self.controls.clone(),
-                        clipboard: self.ui_state.rich_clipboard.clone(),
                     },
                 )
                 .with_speedrun_com_service(self.speedrun_com.clone()),
@@ -190,7 +189,7 @@ impl LiveSplitOne {
                 self.ui_state.language.reader(),
                 self.ui_state.appearance.reader(),
                 self.controls.popups.clone(),
-                self.ui_state.rich_clipboard.clone(),
+                self.controls.rich_clipboard.clone(),
                 self.background.as_ref(),
             ));
             self.sync_main_window_dialog_state();

@@ -8,6 +8,10 @@ use crate::{
 use accesskit::{Action, ActionRequest, Role, TreeId};
 
 const LABELS: MarkdownLabels = MarkdownLabels {
+    link: crate::widgets::LinkMenuLabels {
+        open: "fixture.open",
+        copy_address: "fixture.address",
+    },
     document: "fixture.document",
     copy: "fixture.copy",
     select_all: "fixture.select_all",

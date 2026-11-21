@@ -98,6 +98,7 @@ impl State {
 
     /// The caret rectangle at `position` in window coordinates, before the
     /// character there.
+    #[cfg(test)]
     pub fn caret(&self, position: Position) -> Option<Rect> {
         self.caret_with(position, Affinity::Downstream)
     }

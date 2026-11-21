@@ -16,6 +16,7 @@ mod icon;
 mod image;
 mod layout;
 mod link;
+mod link_menu;
 mod markdown;
 mod menu_target;
 mod panel;
@@ -71,6 +72,7 @@ pub use layout::{
     StackItem, WrapLayoutStyle, layout_stack, layout_wrap, measure_stack, measure_wrap,
 };
 pub use link::{Link, LinkColors, LinkStyle};
+pub use link_menu::LinkMenuLabels;
 pub use markdown::{Markdown, MarkdownImageHandle, MarkdownImages, MarkdownLabels, MarkdownStyle};
 pub use menu_target::{MenuInvocation, MenuTarget};
 pub use panel::{

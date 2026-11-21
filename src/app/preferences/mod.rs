@@ -13,7 +13,7 @@ use crate::{
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
-    RichClipboard, WindowPresentation, WindowTheme,
+    WindowPresentation, WindowTheme,
     text_input::TextInputContextMenuLabelsHandle,
     theme::{CaretWidth, Contrast, LiveAppearance, Motion},
 };
@@ -48,7 +48,6 @@ impl AppUiState {
         let selected_theme = config.selected_theme();
         Self {
             selected_language: config.selected_language(),
-            rich_clipboard: RichClipboard::default(),
             language: localization::LiveLanguage::new(lang),
             automatic_language,
             selected_theme,

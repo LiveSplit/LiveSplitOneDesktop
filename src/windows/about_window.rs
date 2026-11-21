@@ -5,7 +5,7 @@
 use crate::{
     about, app_icon,
     document_images::{self, DOCUMENT_LIMIT, PageImages, Progress},
-    localization::{Label, LanguageHandle, locale, resolve},
+    localization::{Label, LanguageHandle, link_menu_labels, locale, resolve},
     window_commands::AboutWindowCommand,
     windows::{
         ABOUT_WINDOW_KEY, MAIN_WINDOW_KEY,
@@ -174,6 +174,7 @@ impl AboutContent {
             appearance.markdown_style(),
             &self.popups,
             MarkdownLabels {
+                link: link_menu_labels(lang),
                 document: resolve(Label::About, lang),
                 copy: resolve(Label::Copy, lang),
                 select_all: resolve(Label::SelectAll, lang),
@@ -194,16 +195,22 @@ impl AboutContent {
             for profile in &self.profiles {
                 let images = self.images.image_handle.clone();
                 let avatar = profile.avatar.clone();
+                let url: Rc<str> = format!("https://github.com/{}", profile.login).into();
                 let action = AboutAction::Link {
-                    url: format!("https://github.com/{}", profile.login).into(),
+                    url: url.clone(),
                     label: profile.login.into(),
                 };
                 grid = grid.push(
-                    Link::with_style(action, appearance.link_style()).with_portrait(
-                        f32::from(PORTRAIT_SIZE),
-                        PORTRAIT_GAP,
-                        move || images.get(&avatar),
-                    ),
+                    Link::with_style(action, appearance.link_style())
+                        .with_destination(
+                            url,
+                            link_menu_labels(lang),
+                            &self.popups,
+                            self.clipboard.clone(),
+                        )
+                        .with_portrait(f32::from(PORTRAIT_SIZE), PORTRAIT_GAP, move || {
+                            images.get(&avatar)
+                        }),
                 );
             }
             body = body.push(grid);

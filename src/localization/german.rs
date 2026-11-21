@@ -147,6 +147,8 @@ pub fn resolve(label: Label) -> &'static str {
         Label::Undo => "Widerrufen",
         Label::Redo => "Wiederholen",
         Label::Cut => "Ausschneiden",
+        Label::OpenLink => "Link öffnen",
+        Label::CopyLinkAddress => "Link-Adresse kopieren",
         Label::Copy => "Kopieren",
         Label::Paste => "Einfügen",
         Label::Delete => "Löschen",

@@ -129,6 +129,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Undo => "실행 취소",
         Label::Redo => "실행 복귀",
         Label::Cut => "잘라내기",
+        Label::OpenLink => "링크 열기",
+        Label::CopyLinkAddress => "링크 주소 복사",
         Label::Copy => "복사",
         Label::Paste => "붙여넣기",
         Label::Delete => "삭제",

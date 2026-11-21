@@ -12,6 +12,9 @@ use livesplit_gui::BackgroundExecutor;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 
+/// Browser destination for obtaining the upload key in Settings.
+pub const SETUP_URL: &str = "https://therun.gg/livesplit";
+
 #[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct TheRunSettings {
     pub upload_key: String,

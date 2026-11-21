@@ -7,6 +7,8 @@
 
 mod hints;
 mod link_area;
+#[cfg(all(test, win32_backend))]
+mod menu_tests;
 mod paragraph;
 mod resources;
 mod selection;
@@ -21,8 +23,10 @@ use crate::{
     input::CursorIcon,
     markdown::{Document, Kind},
     widgets::{
-        Column, Event, Flexible, Insets, Measure, Padding, Row, Update, VerticalAlign, Widget,
-        markdown::paragraph::ParagraphView,
+        Column, ContextMenuTrigger, Event, Flexible, Insets, Measure, Padding, Row, Update,
+        VerticalAlign, Widget,
+        link_menu::{self, Choice, Menu},
+        markdown::{link_area::Intent, paragraph::ParagraphView},
     },
 };
 pub use crate::{
@@ -42,7 +46,8 @@ pub type MarkdownImages = HashMap<String, Image>;
 /// Link messages use ordinary widget routing; its image input never performs IO
 /// or schedules frames on the caller's behalf.
 pub struct Markdown<T> {
-    content: Column<T>,
+    content: Column<Intent<T>>,
+    menu: Menu<T>,
     selection: selection::State,
 }
 
@@ -58,7 +63,8 @@ impl<T: Clone + 'static> Markdown<T> {
         clipboard: RichClipboard,
         mut link_action: impl FnMut(&str, &str) -> T,
     ) -> Self {
-        let selection = selection::State::new(document.clone(), labels, popups, clipboard);
+        let menu = Menu::new(labels.link, popups, clipboard.clone());
+        let selection = selection::State::new(document.clone(), labels, clipboard);
         let mut content = Column::new().spacing(style.block_spacing);
         let mut index = 0;
 
@@ -110,7 +116,11 @@ impl<T: Clone + 'static> Markdown<T> {
             }
         }
 
-        Self { content, selection }
+        Self {
+            content,
+            selection,
+            menu,
+        }
     }
 }
 
@@ -134,6 +144,16 @@ fn push_section_block<T: 'static>(
     }
 }
 
+// Only activation leaves the document as an application message. A context
+// request captures a destination for this opening without navigating to it.
+fn activation<T>(mut update: Update<Intent<T>>) -> Update<T> {
+    let message = match update.message.take() {
+        Some(Intent::Activate(message)) => Some(message),
+        _ => None,
+    };
+    update.replace_message(message)
+}
+
 impl<T> Widget<T> for Markdown<T> {
     fn set_viewport(&mut self, viewport: Rect) {
         self.selection.set_viewport(viewport);
@@ -150,7 +170,45 @@ impl<T> Widget<T> for Markdown<T> {
     }
 
     fn handle_event(&mut self, event: Event<'_>) -> Update<T> {
-        self.selection.handle(&mut self.content, event)
+        if let Event::PopupResult(result) = &event {
+            match self.menu.finish(result) {
+                Some(Choice::Open(message)) => return Update::with_message(message),
+                Some(Choice::CopySelection) => self.selection.copy(),
+                Some(Choice::SelectAll) => {
+                    self.content.clear_focus();
+                    return Update::redraw_if(self.selection.select_all());
+                }
+                None => {}
+            }
+        }
+
+        if let Some((window, fallback)) = link_menu::request(
+            &event,
+            |p| self.selection.rect.contains(p),
+            || {
+                self.has_focus()
+                    .then(|| self.selection.focus_caret().unwrap_or(self.selection.rect))
+            },
+        ) {
+            // Ask the children before transferring pointer focus. A wrapped
+            // link owns only its shaped fragments, while keyboard invocation
+            // belongs to the focused child even when a different link is hovered.
+            let mut update = self.content.handle_event(event);
+            let (target, trigger) = match update.message.take() {
+                Some(Intent::Menu(target, trigger)) => (Some(target), trigger),
+                _ => (None, fallback),
+            };
+            if matches!(trigger, ContextMenuTrigger::Pointer(_)) {
+                self.content.clear_focus();
+                self.selection.focus();
+            }
+            update.needs_redraw |=
+                self.menu
+                    .open(window, trigger, target, Some(self.selection.menu_actions()));
+            return update.replace_message(None);
+        }
+
+        activation(self.selection.handle(&mut self.content, event))
     }
 
     fn append_accessibility(
@@ -181,11 +239,12 @@ impl<T> Widget<T> for Markdown<T> {
                 let cleared = request.action == Action::Focus && self.selection.clear_focus();
                 let mut update = self.content.handle_accessibility_action(rest, request);
                 update.needs_redraw |= cleared;
-                update
+                activation(update)
             }
-            Some((1, [])) => self
-                .selection
-                .accessibility_action(&mut self.content, request),
+            Some((1, [])) => activation(
+                self.selection
+                    .accessibility_action(&mut self.content, request),
+            ),
             _ => Update::none(),
         }
     }

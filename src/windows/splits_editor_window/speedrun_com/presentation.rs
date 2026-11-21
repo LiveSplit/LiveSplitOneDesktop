@@ -4,7 +4,7 @@
 //! game name field's status, whose suggestions the metadata jobs load.
 
 use crate::{
-    localization::{Label, resolve},
+    localization::{Label, link_menu_labels, resolve},
     speedrun_com::Status,
     window_commands::{MessageDialogKind, SplitsEditorWindowCommand},
     windows::splits_editor_window::{
@@ -225,11 +225,12 @@ impl SplitsEditorWindow {
                 appearance.markdown_style(),
                 &self.controls.popups,
                 MarkdownLabels {
+                    link: link_menu_labels(self.language.get()),
                     document: resolve(Label::Rules, self.language.get()),
                     copy: resolve(Label::Copy, self.language.get()),
                     select_all: resolve(Label::SelectAll, self.language.get()),
                 },
-                self.clipboard.clone(),
+                self.controls.rich_clipboard.clone(),
                 move |url, label| {
                     SplitsEditorCommand::SpeedrunCom(Command::OpenLink {
                         url: url.into(),

@@ -8,7 +8,7 @@ use arboard::Clipboard;
 use std::{cell::RefCell, rc::Rc};
 
 pub(crate) trait RichText {
-    fn write(&mut self, plain: &str, html: &str) -> bool;
+    fn write(&mut self, plain: &str, html: Option<&str>) -> bool;
 }
 
 /// One application's rich clipboard lifetime. Keep an owning clone outside
@@ -25,7 +25,12 @@ impl Default for RichClipboard {
 
 impl RichClipboard {
     pub(crate) fn write(&self, plain: &str, html: &str) -> bool {
-        self.0.borrow_mut().write(plain, html)
+        self.0.borrow_mut().write(plain, Some(html))
+    }
+
+    /// Publish just the destination text, including on native-editing platforms.
+    pub(crate) fn write_plain(&self, plain: &str) -> bool {
+        self.0.borrow_mut().write(plain, None)
     }
 
     #[cfg(test)]
@@ -106,25 +111,24 @@ fn open_on_demand<T, E>(
 }
 
 impl RichText for System {
-    fn write(&mut self, plain: &str, html: &str) -> bool {
+    fn write(&mut self, plain: &str, html: Option<&str>) -> bool {
         let Some(clipboard) = self.connect() else {
             return false;
         };
-
-        match clipboard.set_html(html, Some(plain)) {
-            Ok(()) => true,
-            Err(error) => {
-                diagnostics::report(format_args!(
+        if let Some(html) = html {
+            match clipboard.set_html(html, Some(plain)) {
+                Ok(()) => return true,
+                Err(error) => diagnostics::report(format_args!(
                     "Cannot publish HTML clipboard content; trying plain text: {error}"
-                ));
-                clipboard
-                    .set_text(plain)
-                    .inspect_err(|error| {
-                        diagnostics::report(format_args!("Cannot copy selected text: {error}"));
-                    })
-                    .is_ok()
+                )),
             }
         }
+        clipboard
+            .set_text(plain)
+            .inspect_err(|error| {
+                diagnostics::report(format_args!("Cannot copy text to clipboard: {error}"));
+            })
+            .is_ok()
     }
 }
 

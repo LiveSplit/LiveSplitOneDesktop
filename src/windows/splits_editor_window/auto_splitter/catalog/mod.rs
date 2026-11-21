@@ -681,7 +681,6 @@ mod tests {
             SharedConfig::default(),
             PreparationGate::new(),
             SplitsEditorWindowUiInputs {
-                clipboard: Default::default(),
                 controls: EditorControls::for_tests(),
                 language: LiveLanguage::new(Lang::English).reader(),
                 appearance,

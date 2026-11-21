@@ -23,7 +23,7 @@ use crate::{
 };
 use livesplit_core::{HotkeySystem, Lang, Timer, hotkey::Result as HotkeyResult};
 use livesplit_gui::{
-    GuiResult, PendingQuit, PopupCommandQueue, RichClipboard, WindowKey, WindowTheme, diagnostics,
+    GuiResult, PendingQuit, PopupCommandQueue, WindowKey, WindowTheme, diagnostics,
     run_application,
     text_input::TextInputContextMenuLabelsHandle,
     theme::{CaretWidth, Contrast, LiveAppearance, Motion},
@@ -84,8 +84,6 @@ pub fn run() -> GuiResult<()> {
 // been persisted. Native window definitions read this state directly; language
 // and paint appearance are published before the window refresh callbacks.
 struct AppUiState {
-    // Keep clipboard ownership alive across editor replacement on X11/Wayland.
-    rich_clipboard: RichClipboard,
     selected_language: Option<Lang>,
     // Derived live view; only this preference owner can publish. Window readers
     // never write preferences or keep the application alive through a cycle.
