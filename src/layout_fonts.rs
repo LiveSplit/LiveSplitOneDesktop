@@ -7,7 +7,10 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     FontContext,
-    graphics::text::{FontEdging, FontStyle, Slant, TextStyle, Weight, Width},
+    graphics::text::{
+        FontCollection, FontEdging, FontStyle, ParagraphBuilder, ParagraphStyle, PlaceholderStyle,
+        Slant, TextStyle, Weight, Width,
+    },
 };
 
 // Registered aliases in the GUI's paragraph font collection.
@@ -68,6 +71,72 @@ fn face_style(font: &LayoutFont) -> FontStyle {
     )
 }
 
+/// Horizontal insets for display-only time digits. Measure after OpenType face
+/// selection and shaping: a font can accept a tabular-figures request yet
+/// still supply proportional digits. Insets are in the given style's units.
+#[derive(Default)]
+pub struct DigitSpacing(Option<[f32; 10]>);
+
+impl DigitSpacing {
+    /// Text faces skip the probe. For numeric faces the paragraph builder must
+    /// use this same collection, style and size when adding the sample or label.
+    pub fn measure(kind: FontKind, style: &TextStyle, fonts: &FontCollection) -> Self {
+        if !kind.is_monospaced() {
+            return Self::default();
+        }
+
+        let paragraph = ParagraphStyle::new();
+        let advances = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"].map(|digit| {
+            let mut builder = ParagraphBuilder::new(&paragraph, fonts.clone());
+            builder.push_style(style).add_text(digit).pop();
+            let mut shaped = builder.build();
+            shaped.layout(f32::INFINITY);
+            shaped.longest_line()
+        });
+        let widest = advances.into_iter().fold(0.0, f32::max);
+        Self(
+            advances
+                .iter()
+                .any(|&width| width < widest)
+                .then(|| advances.map(|width| (widest - width) * 0.5)),
+        )
+    }
+
+    /// Add a label to the current style. Its digits stay in the same paragraph
+    /// as the punctuation, so gradients, shadows and alignment all see one
+    /// coordinate system. Adjacent half-insets share a single inline space.
+    pub fn add_text(&self, builder: &mut ParagraphBuilder, text: &str) {
+        let Some(insets) = &self.0 else {
+            builder.add_text(text);
+            return;
+        };
+
+        let leading_insets = text.char_indices().map(|(index, ch)| {
+            let inset = ch.to_digit(10).map_or(0.0, |digit| insets[digit as usize]);
+            (index, inset)
+        });
+        let mut start = 0;
+        let mut trailing = 0.0;
+        // Include the boundary after the last character so a final digit gets
+        // the same right bearing as it would before a decimal separator.
+        for (index, leading) in leading_insets.chain([(text.len(), 0.0)]) {
+            let space = trailing + leading;
+            trailing = leading;
+            if space > 0.0 {
+                builder
+                    .add_text(&text[start..index])
+                    .add_placeholder(&PlaceholderStyle {
+                        width: space,
+                        ..Default::default()
+                    });
+                start = index;
+            }
+        }
+
+        builder.add_text(&text[start..]);
+    }
+}
+
 pub fn slant(style: LayoutStyle) -> Slant {
     match style {
         LayoutStyle::Normal => Slant::Upright,
@@ -87,5 +156,20 @@ pub fn width(stretch: LayoutStretch) -> Width {
         LayoutStretch::Expanded => Width::EXPANDED,
         LayoutStretch::ExtraExpanded => Width::EXTRA_EXPANDED,
         LayoutStretch::UltraExpanded => Width::ULTRA_EXPANDED,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use livesplit_gui::graphics::text::FontMgr;
+
+    #[test]
+    fn native_tabular_figures_need_no_extra_spacing() {
+        let fonts = FontContext::new(FontMgr::new()).collection();
+        for kind in [FontKind::Timer, FontKind::Times] {
+            let style = text_style(None, kind);
+            assert!(DigitSpacing::measure(kind, &style, &fonts).0.is_none());
+        }
     }
 }

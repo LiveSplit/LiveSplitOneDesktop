@@ -13,6 +13,7 @@ mod scene;
 #[cfg(test)]
 mod tests;
 
+use crate::layout_fonts::DigitSpacing;
 pub use background_sample::BackgroundSample;
 use labels::PaintedParagraph;
 use livesplit_core::{
@@ -37,11 +38,11 @@ struct RendererPathBuilder(PathBuilder);
 #[derive(Clone)]
 struct RendererImage(Rc<DecodedImage>);
 
-#[derive(Clone)]
 struct RendererFont {
     shader_vertical_bounds: [f32; 2],
     text_style: TextStyle,
     font_collection: FontCollection,
+    digit_spacing: DigitSpacing,
 }
 
 #[derive(Clone)]
@@ -51,8 +52,7 @@ struct RendererLabelData {
     foreground: PaintedParagraph,
     shadow: PaintedParagraph,
     text: String,
-    text_style: TextStyle,
-    font_collection: FontCollection,
+    font: Rc<RendererFont>,
     max_width: Option<f32>,
     width: f32,
     width_without_max_width: f32,
@@ -75,7 +75,7 @@ struct Allocator {
 
 struct RendererState {
     allocator: Allocator,
-    scene_manager: SceneManager<RendererPath, RendererImage, RendererFont, RendererLabel>,
+    scene_manager: SceneManager<RendererPath, RendererImage, Rc<RendererFont>, RendererLabel>,
     /// The font locale the scene's fonts and labels were made for. The scene
     /// manager keeps both until their layout component changes, so a new UI
     /// language replaces the whole state (see `Renderer::render`).

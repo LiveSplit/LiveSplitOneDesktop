@@ -3,10 +3,13 @@
 //! Owns raster fixtures and independent geometry assertions, not production allocation
 //! or presentation. Tests supply font managers and use embedded fonts without a desktop.
 
-use crate::scene_renderer::{
-    labels::build_label,
-    scene::{draw_label, draw_layout_image},
-    *,
+use crate::{
+    layout_fonts,
+    scene_renderer::{
+        labels::build_label,
+        scene::{draw_label, draw_layout_image},
+        *,
+    },
 };
 use image::ImageBuffer;
 use livesplit_core::{
@@ -15,6 +18,7 @@ use livesplit_core::{
         FillShader, FontKind, Label as RendererLabelTrait, ResourceAllocator, SharedOwnership,
         Transform,
     },
+    settings::Font as LayoutFont,
 };
 use livesplit_gui::graphics::{AlphaType, ColorType, ImageInfo, Paint, surfaces, text::FontMgr};
 use std::io::{self, Cursor};
@@ -299,6 +303,95 @@ fn label_pixels(
     let info = ImageInfo::new(LABEL_SURFACE_SIZE, ColorType::RGBA8888, AlphaType::Premul);
     assert!(surface.read_pixels(&info, &mut pixels, LABEL_ROW_BYTES, (0, 0)));
     pixels
+}
+
+const DIGITS: [&str; 10] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+
+#[track_caller]
+fn ink_right(font: &Rc<RendererFont>, text: &str, offset: f32) -> usize {
+    let transform = Transform {
+        x: 4.0 + offset * 48.0,
+        y: 48.0,
+        scale_x: 48.0,
+        scale_y: 48.0,
+    };
+    let label = build_label(text, font, None);
+    let pixels = label_pixels(
+        &label.0,
+        &FillShader::SolidColor([1.0; 4]),
+        None,
+        &transform,
+    );
+    pixels
+        .as_chunks::<LABEL_ROW_BYTES>()
+        .0
+        .iter()
+        .filter_map(|row| row.as_chunks::<4>().0.iter().rposition(|p| p[3] > 128))
+        .max()
+        .expect("the label must have visible ink")
+}
+
+#[track_caller]
+fn assert_tabular_digits(font: &Rc<RendererFont>) {
+    let widths = DIGITS.map(|digit| build_label(digit, font, None).width(1.0));
+    assert!(
+        widths.iter().all(|w| (w - widths[0]).abs() < 0.0001),
+        "{widths:?}"
+    );
+    // Check the painted ink as well: a correct total advance can still hide
+    // a separator that moves as the preceding digits change.
+    assert_eq!(ink_right(font, "111:", 0.0), ink_right(font, "888:", 0.0));
+}
+
+#[test]
+fn proportional_digits_are_centered_without_widening_punctuation() {
+    let collection = FontContext::new(FontMgr::new()).collection();
+    let mut style = layout_fonts::text_style(None, FontKind::Text);
+    // The bundled Fira Sans supplies real proportional alternates. Request
+    // them explicitly to exercise the fallback on machines without Gabriola.
+    style.add_font_feature("pnum", 1);
+    let natural = RendererFont::new(FontKind::Text, style.clone(), collection.clone());
+    let widths = DIGITS.map(|digit| build_label(digit, &natural, None).width(1.0));
+    let widest = widths.into_iter().fold(0.0, f32::max);
+    assert!(widths.iter().any(|&w| widest - w > 0.05), "{widths:?}");
+
+    for kind in [FontKind::Timer, FontKind::Times] {
+        let fixed = RendererFont::new(kind, style.clone(), collection.clone());
+        assert_tabular_digits(&fixed);
+        for (digit, width) in DIGITS.into_iter().zip(widths) {
+            let cell = build_label(digit, &fixed, None).width(1.0);
+            assert!(
+                (cell - widest).abs() < 0.0001,
+                "{digit}: {cell} vs {widest}"
+            );
+            let centered = ink_right(&natural, digit, (widest - width) * 0.5);
+            assert!(
+                centered.abs_diff(ink_right(&fixed, digit, 0.0)) <= 1,
+                "{digit}"
+            );
+        }
+        for text in [":", ".", "−", "ms"] {
+            assert_eq!(
+                build_label(text, &fixed, None).width(1.0),
+                build_label(text, &natural, None).width(1.0)
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires the installed Gabriola font"]
+fn gabriola_timer_digits_keep_the_separator_in_place() {
+    let manager = FontMgr::new();
+    assert!(manager.family_names().any(|family| family == "Gabriola"));
+    let mut allocator = Allocator::new(&FontContext::new(manager));
+    let chosen = LayoutFont {
+        family: "Gabriola".into(),
+        ..Default::default()
+    };
+    for kind in [FontKind::Timer, FontKind::Times] {
+        assert_tabular_digits(&allocator.create_font(Some(&chosen), kind));
+    }
 }
 
 #[test]

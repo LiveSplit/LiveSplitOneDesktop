@@ -9,7 +9,7 @@ use crate::scene_renderer::{RendererFont, RendererLabel, RendererLabelData};
 use livesplit_core::rendering::{FillShader, Label as RendererLabelTrait, SharedOwnership};
 use livesplit_gui::graphics::{
     Paint, Rect,
-    text::{FontCollection, Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
+    text::{Paragraph, ParagraphBuilder, ParagraphStyle},
 };
 use std::{cell::RefCell, rc::Rc};
 
@@ -89,14 +89,13 @@ fn label_vertical_bounds(paragraph: &mut Paragraph, baseline: f32) -> [f32; 2] {
 
 /// Measure the full text for auto-fit and the displayed text for drawing. The
 /// paint for either drawing pass is supplied later by the scene.
-pub fn build_label(text: &str, font: &RendererFont, max_width: Option<f32>) -> RendererLabel {
+pub fn build_label(text: &str, font: &Rc<RendererFont>, max_width: Option<f32>) -> RendererLabel {
     if text.is_empty() {
         return RendererLabel(Rc::new(RendererLabelData {
             foreground: PaintedParagraph::default(),
             shadow: PaintedParagraph::default(),
             text: String::new(),
-            text_style: font.text_style.clone(),
-            font_collection: font.font_collection.clone(),
+            font: font.clone(),
             max_width: None,
             width: 0.0,
             width_without_max_width: 0.0,
@@ -106,8 +105,7 @@ pub fn build_label(text: &str, font: &RendererFont, max_width: Option<f32>) -> R
         }));
     }
 
-    let mut unconstrained =
-        layout_paragraph(text, &font.text_style, &font.font_collection, None, None);
+    let mut unconstrained = layout_paragraph(text, font, None, None);
     let width_without_max_width = sanitize_label_metric(unconstrained.longest_line());
     let full_baseline = painted_label_baseline(&mut unconstrained);
     let vertical_bounds = label_vertical_bounds(&mut unconstrained, full_baseline);
@@ -116,13 +114,7 @@ pub fn build_label(text: &str, font: &RendererFont, max_width: Option<f32>) -> R
     // Ellipsis can change both the advance and the painted baseline. For a
     // label that already fits, both metrics came from this exact layout above.
     let (width, baseline) = if let Some(limit) = effective_max_width {
-        let mut displayed = layout_paragraph(
-            text,
-            &font.text_style,
-            &font.font_collection,
-            Some(limit),
-            None,
-        );
+        let mut displayed = layout_paragraph(text, font, Some(limit), None);
         (
             sanitize_label_metric(displayed.longest_line()),
             painted_label_baseline(&mut displayed),
@@ -137,8 +129,7 @@ pub fn build_label(text: &str, font: &RendererFont, max_width: Option<f32>) -> R
         foreground: PaintedParagraph::default(),
         shadow: PaintedParagraph::default(),
         text: text.to_owned(),
-        text_style: font.text_style.clone(),
-        font_collection: font.font_collection.clone(),
+        font: font.clone(),
         max_width: effective_max_width,
         width,
         width_without_max_width,
@@ -182,8 +173,7 @@ impl PaintedParagraph {
 
         let paragraph = Rc::new(layout_paragraph(
             &label.text,
-            &label.text_style,
-            &label.font_collection,
+            &label.font,
             label.max_width,
             Some(&paint()),
         ));
@@ -194,8 +184,7 @@ impl PaintedParagraph {
 
 fn layout_paragraph(
     text: &str,
-    text_style: &TextStyle,
-    font_collection: &FontCollection,
+    font: &RendererFont,
     max_width: Option<f32>,
     foreground_paint: Option<&Paint>,
 ) -> Paragraph {
@@ -206,15 +195,15 @@ fn layout_paragraph(
         paragraph_style.set_ellipsis("…");
     }
 
-    let mut style = text_style.clone();
+    let mut style = font.text_style.clone();
 
     if let Some(foreground_paint) = foreground_paint {
         style.set_foreground_paint(foreground_paint);
     }
 
-    let mut builder = ParagraphBuilder::new(&paragraph_style, font_collection.clone());
+    let mut builder = ParagraphBuilder::new(&paragraph_style, font.font_collection.clone());
     builder.push_style(&style);
-    builder.add_text(text);
+    font.digit_spacing.add_text(&mut builder, text);
     builder.pop();
 
     let mut paragraph = builder.build();

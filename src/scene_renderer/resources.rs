@@ -21,7 +21,10 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     FontContext,
-    graphics::{AlphaType, ColorType, Image, ImageInfo, PathBuilder},
+    graphics::{
+        AlphaType, ColorType, Image, ImageInfo, PathBuilder,
+        text::{FontCollection, TextStyle},
+    },
 };
 use std::{ops::Deref, rc::Rc};
 
@@ -132,11 +135,24 @@ impl Allocator {
     }
 }
 
+impl RendererFont {
+    /// All labels of this face share its digit metrics and gradient bounds.
+    /// Resolve both with the same style and fallback collection used to paint.
+    pub fn new(kind: FontKind, text_style: TextStyle, font_collection: FontCollection) -> Rc<Self> {
+        Rc::new(Self {
+            shader_vertical_bounds: font_collection.font_vertical_bounds(&text_style),
+            digit_spacing: layout_fonts::DigitSpacing::measure(kind, &text_style, &font_collection),
+            text_style,
+            font_collection,
+        })
+    }
+}
+
 impl ResourceAllocator for Allocator {
     type PathBuilder = RendererPathBuilder;
     type Path = RendererPath;
     type Image = RendererImage;
-    type Font = RendererFont;
+    type Font = Rc<RendererFont>;
     type Label = RendererLabel;
 
     fn path_builder(&mut self) -> Self::PathBuilder {
@@ -148,16 +164,11 @@ impl ResourceAllocator for Allocator {
     }
 
     fn create_font(&mut self, font: Option<&LayoutFont>, kind: FontKind) -> Self::Font {
-        let text_style = layout_fonts::text_style(font, kind);
-        let font_collection = self.fonts.collection();
-
-        RendererFont {
-            // All labels of this font share the gradient coordinates, even
-            // as the timer digits change. Resolve the face once per font.
-            shader_vertical_bounds: font_collection.font_vertical_bounds(&text_style),
-            text_style,
-            font_collection,
-        }
+        RendererFont::new(
+            kind,
+            layout_fonts::text_style(font, kind),
+            self.fonts.collection(),
+        )
     }
 
     fn create_label(

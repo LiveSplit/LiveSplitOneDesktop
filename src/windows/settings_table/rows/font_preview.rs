@@ -80,7 +80,8 @@ impl FontPreview {
                 let font = self.model.selected_font();
                 let mut style = ParagraphStyle::new();
                 style.set_text_align(TextAlign::Center);
-                let mut builder = ParagraphBuilder::new(&style, fonts.collection());
+                let collection = fonts.collection();
+                let mut builder = ParagraphBuilder::new(&style, collection.clone());
                 for (kind, size, text) in [
                     (FontKind::Text, LABEL_SIZE, self.sample),
                     (FontKind::Times, TIME_SIZE, self.time.as_str()),
@@ -88,7 +89,8 @@ impl FontPreview {
                     let mut run = layout_fonts::text_style(font.as_ref(), kind);
                     run.set_font_size(size).set_color(self.color);
                     builder.push_style(&run);
-                    builder.add_text(text);
+                    layout_fonts::DigitSpacing::measure(kind, &run, &collection)
+                        .add_text(&mut builder, text);
                     if matches!(kind, FontKind::Text) {
                         builder.add_text("\n");
                     }
