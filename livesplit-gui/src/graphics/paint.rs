@@ -168,6 +168,10 @@ impl Default for Paint {
 }
 
 impl Paint {
+    /// Maximum miter length in units of half the stroke width. Matches Skia's
+    /// default and bounds sharp corners when computing damage without stroking.
+    pub const MITER_LIMIT: f32 = 4.0;
+
     pub fn color4f(&self) -> Color4f {
         self.color
     }

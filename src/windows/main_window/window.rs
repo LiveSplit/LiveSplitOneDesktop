@@ -18,7 +18,7 @@ use livesplit_gui::{
     accesskit::ActionRequest,
     context_menu_mouse_requested, diagnostics,
     dpi::LogicalSize,
-    graphics::{Canvas, Rect, text::TextAntialiasing},
+    graphics::{Canvas, Rect, WindowFrame, text::TextAntialiasing},
     input::{CursorIcon, ElementState, MouseButton},
     widgets::{Event, RenderState, Update},
 };
@@ -69,7 +69,18 @@ impl livesplit_gui::WindowPresentation for MainWindow {
     fn render(
         &mut self,
         canvas: &Canvas,
-        _fonts: &FontContext,
+        fonts: &FontContext,
+        width: f32,
+        height: f32,
+        state: RenderState,
+    ) -> GuiResult<Option<LogicalSize<f64>>> {
+        self.render_frame(WindowFrame::new(canvas, 0), fonts, width, height, state)
+    }
+
+    fn render_frame(
+        &mut self,
+        frame: WindowFrame<'_>,
+        fonts: &FontContext,
         width: f32,
         height: f32,
         _render_state: RenderState,
@@ -90,8 +101,8 @@ impl livesplit_gui::WindowPresentation for MainWindow {
         }
 
         let output = self.renderer.render(
-            canvas,
-            _fonts,
+            frame,
+            fonts,
             &self.layout_state,
             &self.image_cache,
             [width, height],

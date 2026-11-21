@@ -28,6 +28,7 @@ pub(crate) struct Presenter {
     size: (u32, u32),
     clock: Option<Rc<CompositorClock>>,
     ticket: Option<u64>,
+    previous_frame: bool,
 }
 
 impl Presenter {
@@ -45,6 +46,7 @@ impl Presenter {
             size: (0, 0),
             clock,
             ticket: None,
+            previous_frame: false,
         })
     }
 
@@ -69,17 +71,25 @@ impl Presenter {
             Some(WindowBitmap::new(width as usize, height as usize)?)
         };
 
+        self.previous_frame = false;
         self.bitmap = bitmap;
         self.size = (width, height);
         Ok(())
     }
 
-    pub(crate) fn render<T>(&mut self, draw: impl FnOnce(&Canvas) -> GuiResult<T>) -> GuiResult<T> {
+    pub(crate) fn render_frame<T>(
+        &mut self,
+        draw: impl FnOnce(&Canvas, u8) -> GuiResult<T>,
+    ) -> GuiResult<T> {
         let bitmap = self
             .bitmap
             .as_mut()
             .ok_or_else(|| io::Error::other("missing software bitmap"))?;
-        let result = draw_window_pixels(self.options, bitmap.pixels_mut(), self.size, draw)?;
+        // A failed draw or present can leave a partially overwritten DIB.
+        let age = u8::from(std::mem::take(&mut self.previous_frame));
+        let result = draw_window_pixels(self.options, bitmap.pixels_mut(), self.size, |canvas| {
+            draw(canvas, age)
+        })?;
 
         if self.options.transparent {
             preserve_hit_targets(bitmap.pixels_mut(), self.window.popup_theme());
@@ -98,6 +108,7 @@ impl Presenter {
             bitmap.present_opaque(&self.window)?;
         }
 
+        self.previous_frame = true;
         self.ticket = None;
         Ok(result)
     }

@@ -13,10 +13,17 @@ pub(crate) enum PixelAlpha {
     Preserve,
 }
 
+impl PixelAlpha {
+    /// Only an unchanged native layout can be used again as drawing input.
+    pub(crate) fn preserves_pixels(self) -> bool {
+        cfg!(target_endian = "little") && matches!(self, Self::Preserve)
+    }
+}
+
 pub(crate) fn prepare_pixels(pixels: &mut [u32], alpha: PixelAlpha) {
     // Little-endian native alpha buffers already have exactly the format the backend
     // painted. Avoid a full-frame pass when neither alpha nor byte order changes.
-    if cfg!(target_endian = "little") && matches!(alpha, PixelAlpha::Preserve) {
+    if alpha.preserves_pixels() {
         return;
     }
 

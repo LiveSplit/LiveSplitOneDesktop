@@ -29,6 +29,7 @@ pub(crate) struct Presenter {
     window: NativeWindow,
     pixel_alpha: PixelAlpha,
     size: (u32, u32),
+    valid_frames: u8,
 }
 
 impl Presenter {
@@ -77,6 +78,7 @@ impl Presenter {
             window,
             pixel_alpha,
             size: (0, 0),
+            valid_frames: 0,
         })
     }
 
@@ -89,16 +91,30 @@ impl Presenter {
             self.surface.resize(width, height)?;
         }
 
+        self.valid_frames = 0;
         self.size = (width, height);
         Ok(())
     }
 
-    pub(crate) fn render<T>(&mut self, draw: impl FnOnce(&Canvas) -> GuiResult<T>) -> GuiResult<T> {
+    pub(crate) fn render_frame<T>(
+        &mut self,
+        draw: impl FnOnce(&Canvas, u8) -> GuiResult<T>,
+    ) -> GuiResult<T> {
         let mut buffer = self.surface.buffer_mut()?;
-        let result = graphics::draw_pixels(&mut buffer, self.size, draw)?;
+        // A failed draw may already have overwritten this buffer. Only trust
+        // frames presented successfully since the most recent failure or resize.
+        let valid_frames = std::mem::take(&mut self.valid_frames);
+        let age = buffer.age();
+        let age = if self.pixel_alpha.preserves_pixels() && age <= valid_frames {
+            age
+        } else {
+            0
+        };
+        let result = graphics::draw_pixels(&mut buffer, self.size, |canvas| draw(canvas, age))?;
         prepare_pixels(&mut buffer, self.pixel_alpha);
         self.window.pre_present_notify();
         buffer.present()?;
+        self.valid_frames = valid_frames.saturating_add(1);
         Ok(result)
     }
 }

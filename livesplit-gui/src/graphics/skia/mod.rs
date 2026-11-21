@@ -9,6 +9,7 @@
 
 mod canvas;
 mod image;
+mod layer;
 mod path;
 mod surface;
 pub(crate) mod text;
@@ -23,6 +24,7 @@ pub use canvas::Canvas;
 #[cfg(target_os = "windows")]
 pub(crate) use canvas::from_skia_canvas;
 pub use image::Image;
+pub use layer::CachedLayer;
 pub use path::{Path, PathBuilder};
 pub(crate) use surface::draw_pixels;
 pub use surface::{Pixmap, Surface, surfaces};
@@ -92,6 +94,7 @@ fn paint(paint: &Paint) -> sk::Paint {
         Style::StrokeAndFill => sk::PaintStyle::StrokeAndFill,
     });
     native.set_stroke_width(paint.stroke_width());
+    native.set_stroke_miter(Paint::MITER_LIMIT);
     native.set_stroke_cap(match paint.stroke_cap() {
         Cap::Butt => sk::paint::Cap::Butt,
         Cap::Round => sk::paint::Cap::Round,

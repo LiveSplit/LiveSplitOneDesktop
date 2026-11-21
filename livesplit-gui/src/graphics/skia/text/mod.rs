@@ -820,6 +820,34 @@ impl Paragraph {
         baseline
     }
 
+    /// Conservative painted glyph bounds for undecorated text. Native faces
+    /// without a reliable box, including bitmap/color glyphs, require a full
+    /// restore. Include every fallback run and its positioned baselines.
+    pub fn paint_vertical_bounds(&mut self) -> Option<[f32; 2]> {
+        let (mut top, mut bottom) = (f32::INFINITY, f32::NEG_INFINITY);
+        let mut bounded = true;
+        self.0.visit(|_, run| {
+            let Some(run) = run else { return };
+            let (_, metrics) = run.font().metrics();
+            let face = run.font().typeface();
+            if !metrics.has_bounds()
+                || metrics.bottom <= metrics.top
+                || [*b"COLR", *b"CBDT", *b"sbix", *b"SVG ", *b"EBDT"]
+                    .into_iter()
+                    .any(|tag| face.get_table_size(u32::from_be_bytes(tag)).is_some())
+            {
+                bounded = false;
+                return;
+            }
+            for p in run.positions() {
+                let y = run.origin().y + p.y;
+                top = top.min(y + metrics.top);
+                bottom = bottom.max(y + metrics.bottom);
+            }
+        });
+        (bounded && top <= bottom).then_some([top, bottom])
+    }
+
     /// The topmost and bottommost extent of every glyph outline, in paragraph
     /// coordinates, or `None` without outlines.
     ///

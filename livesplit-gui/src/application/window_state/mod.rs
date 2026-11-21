@@ -14,7 +14,7 @@ use crate::{
         frame_clock::WindowFrameClock, window_registry::RegisteredWindow,
     },
     file_chooser::ModalState,
-    graphics::{Canvas, Color, Point, text::TextAntialiasing},
+    graphics::{Point, WindowFrame, text::TextAntialiasing},
     input::{CursorIcon, ElementState, ImeHint, ImeSurrounding, ModifiersState, MouseButton},
     platform::{
         application::{Session as NativeApplication, WindowObserver as EditingObserver},
@@ -323,7 +323,7 @@ impl WindowState {
 
     pub(crate) fn render(
         &mut self,
-        draw: impl FnOnce(&Canvas, f32, f32, bool) -> GuiResult<Option<LogicalSize<f64>>>,
+        draw: impl FnOnce(WindowFrame<'_>, f32, f32, bool) -> GuiResult<Option<LogicalSize<f64>>>,
     ) -> GuiResult<Option<LogicalSize<f64>>> {
         let (width, height) = self.size;
 
@@ -333,16 +333,15 @@ impl WindowState {
 
         let caret_visible = self.caret_is_visible();
         let scale = self.scale_factor as f32;
-        let result = self.presenter.render(|canvas| {
+        let result = self.presenter.render_frame(|canvas, age| {
             // Save/restore also isolates clips and transforms left by application code.
             // GPU swap-chain surfaces persist across frames, unlike a temporary raster wrapper.
             let saved = canvas.save();
             canvas.reset_matrix();
-            canvas.clear(Color::TRANSPARENT);
             canvas.scale((scale, scale));
 
             let result = draw(
-                canvas,
+                WindowFrame::new(canvas, age),
                 width as f32 / scale,
                 height as f32 / scale,
                 caret_visible,

@@ -20,7 +20,7 @@ use livesplit_gui::graphics::{
 };
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-const SHADOW_OFFSET: f32 = 0.05;
+pub const SHADOW_OFFSET: f32 = 0.05;
 
 pub fn render_background(
     canvas: &Canvas,

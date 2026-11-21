@@ -348,7 +348,7 @@ impl<A: Application> Runner<A> {
                 popup
                     .popup
                     .render(
-                        canvas,
+                        canvas.cleared(),
                         &fonts,
                         width,
                         height,

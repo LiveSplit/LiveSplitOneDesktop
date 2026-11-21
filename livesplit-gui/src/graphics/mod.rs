@@ -49,8 +49,8 @@ use direct2d as backend;
 #[cfg(skia_backend)]
 use skia as backend;
 
-pub use backend::{Image, Path, PathBuilder, Pixmap, Surface, surfaces};
-pub use canvas::{AutoCanvasRestore, Canvas};
+pub use backend::{CachedLayer, Image, Path, PathBuilder, Pixmap, Surface, surfaces};
+pub use canvas::{AutoCanvasRestore, Canvas, WindowFrame};
 pub use color::{Color, Color4f};
 pub use geometry::{Containable, IRect, Matrix, Point, RRect, Rect, Size, Vector};
 pub use paint::{BlendMode, GradientStop, LinearGradient, Paint, Sampling, Shader};

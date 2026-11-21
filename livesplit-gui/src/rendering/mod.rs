@@ -70,7 +70,10 @@ impl Presenter {
 
     /// Draw at most once and present, preserving the result through native recovery.
     /// Application drawing errors propagate without triggering fallback or replay.
-    pub(crate) fn render<T>(&mut self, draw: impl FnOnce(&Canvas) -> GuiResult<T>) -> GuiResult<T> {
-        <Self as PresenterBackend>::render(self, draw)
+    pub(crate) fn render_frame<T>(
+        &mut self,
+        draw: impl FnOnce(&Canvas, u8) -> GuiResult<T>,
+    ) -> GuiResult<T> {
+        <Self as PresenterBackend>::render_frame(self, draw)
     }
 }

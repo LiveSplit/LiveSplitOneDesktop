@@ -151,9 +151,9 @@ impl PresenterBackend for Presenter {
         Ok(())
     }
 
-    fn render<T>(&mut self, draw: impl FnOnce(&Canvas) -> GuiResult<T>) -> GuiResult<T> {
+    fn render_frame<T>(&mut self, draw: impl FnOnce(&Canvas, u8) -> GuiResult<T>) -> GuiResult<T> {
         match self.backend.as_mut().unwrap() {
-            Backend::Software(software) => software.render(draw),
+            Backend::Software(software) => software.render_frame(draw),
         }
     }
 }

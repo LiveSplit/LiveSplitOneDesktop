@@ -81,15 +81,18 @@ pub(crate) fn cursor_icon<A: Application>(app: &A, key: WindowKey) -> CursorIcon
 pub(crate) fn render<A: Application>(
     app: &mut A,
     key: WindowKey,
-    canvas: &crate::graphics::Canvas,
+    canvas: crate::graphics::WindowFrame<'_>,
     fonts: &crate::FontContext,
     width: f32,
     height: f32,
     state: RenderState,
 ) -> crate::GuiResult<Option<LogicalSize<f64>>> {
-    app.content_mut(key)
-        .map(|mut content| content.render(canvas, fonts, width, height, state))
-        .unwrap_or(Ok(None))
+    if let Some(mut content) = app.content_mut(key) {
+        content.render_frame(canvas, fonts, width, height, state)
+    } else {
+        canvas.cleared();
+        Ok(None)
+    }
 }
 
 pub(crate) fn resized<A: Application>(

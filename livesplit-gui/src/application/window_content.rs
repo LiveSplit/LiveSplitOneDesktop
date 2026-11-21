@@ -8,7 +8,7 @@
 use crate::{
     AccessibilityTreeState, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     NativeSwitches, NativeTextBodies,
-    graphics::Canvas,
+    graphics::{Canvas, WindowFrame},
     input::CursorIcon,
     widgets::{Event, LabelHit, RenderState, Update},
 };
@@ -37,6 +37,20 @@ pub trait WindowPresentation {
         height: f32,
         state: RenderState,
     ) -> GuiResult<Option<LogicalSize<f64>>>;
+
+    /// Full-window rendering with explicit surface history. By default every
+    /// draw starts transparent. A renderer retaining scene layers may instead
+    /// restore the old contents of this particular presentation buffer.
+    fn render_frame(
+        &mut self,
+        frame: WindowFrame<'_>,
+        fonts: &FontContext,
+        width: f32,
+        height: f32,
+        state: RenderState,
+    ) -> GuiResult<Option<LogicalSize<f64>>> {
+        self.render(frame.cleared(), fonts, width, height, state)
+    }
 
     /// Whether a currently focused editable control accepts native IME input.
     fn ime_allowed(&self) -> bool;
@@ -141,6 +155,17 @@ impl<T: WindowPresentation + ?Sized> WindowPresentation for &mut T {
         state: RenderState,
     ) -> GuiResult<Option<LogicalSize<f64>>> {
         (**self).render(canvas, fonts, width, height, state)
+    }
+
+    fn render_frame(
+        &mut self,
+        frame: WindowFrame<'_>,
+        fonts: &FontContext,
+        width: f32,
+        height: f32,
+        state: RenderState,
+    ) -> GuiResult<Option<LogicalSize<f64>>> {
+        (**self).render_frame(frame, fonts, width, height, state)
     }
 
     fn ime_allowed(&self) -> bool {

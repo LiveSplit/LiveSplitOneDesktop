@@ -7,6 +7,34 @@ use std::ops::Deref;
 
 pub use crate::graphics::backend::Canvas;
 
+/// A full-window target with the age of its pixels. Ordinary windows take a
+/// cleared canvas. A renderer that owns every pixel can restore the regions
+/// changed since this particular buffer was last presented.
+pub struct WindowFrame<'a> {
+    canvas: &'a Canvas,
+    age: u8,
+}
+
+impl<'a> WindowFrame<'a> {
+    /// Zero means the pixels are unknown. One means the preceding frame,
+    /// two means the frame before it, and so on.
+    pub fn new(canvas: &'a Canvas, age: u8) -> Self {
+        Self { canvas, age }
+    }
+
+    /// Initialize the whole target for a conventional full-window repaint.
+    pub fn cleared(self) -> &'a Canvas {
+        self.canvas.clear(crate::graphics::Color::TRANSPARENT);
+        self.canvas
+    }
+
+    /// Replace stale pixels, including alpha, before blending over them.
+    /// Windows layered presentation may give transparent pixels hit-test alpha.
+    pub fn into_parts(self) -> (&'a Canvas, u8) {
+        (self.canvas, self.age)
+    }
+}
+
 /// Constructs [`AutoRestoredCanvas`] guards.
 pub struct AutoCanvasRestore;
 
@@ -51,6 +79,43 @@ pub(crate) mod tests {
         AlphaType, AutoCanvasRestore, Canvas, Color, ColorType, Image, ImageInfo, Paint, Rect,
         Sampling, surfaces,
     };
+
+    /// Small enough for readback, with both a transparent strip and ink.
+    pub(crate) const LAYER_SIZE: (i32, i32) = (12, 10);
+
+    #[track_caller]
+    pub(crate) fn verify_cached_rows(canvas: &Canvas) {
+        let layer = crate::graphics::CachedLayer::record(canvas, LAYER_SIZE, |offscreen| {
+            let mut paint = Paint::default();
+            paint.set_color(Color::GREEN);
+            offscreen.draw_rect(Rect::from_xywh(2.0, 2.0, 6.0, 6.0), &paint);
+        })
+        .expect("the native canvas must support a compatible layer");
+        canvas.clear(Color::RED);
+        // Restoration is in physical pixels even after the window applies DPI.
+        let guard = AutoCanvasRestore::guard(canvas, true);
+        guard.scale((1.5, 1.5));
+        assert!(layer.restore(&guard, 3..7));
+        let info = ImageInfo::new(LAYER_SIZE, ColorType::RGBA8888, AlphaType::Premul);
+        let mut pixels = vec![0; info.compute_min_byte_size()];
+        assert!(canvas.read_pixels(&info, &mut pixels, info.min_row_bytes(), (0, 0)));
+        for (i, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
+            let (x, y) = (i % LAYER_SIZE.0 as usize, i / LAYER_SIZE.0 as usize);
+            let expected = if !(3..7).contains(&y) {
+                [255, 0, 0, 255]
+            } else if (2..8).contains(&x) {
+                [0, 255, 0, 255]
+            } else {
+                [0; 4]
+            };
+            assert_eq!(*pixel, expected, "pixel ({x}, {y})");
+        }
+    }
+
+    #[test]
+    fn cached_raster_rows_replace_alpha_and_respect_the_damage_band() {
+        verify_cached_rows(surfaces::raster_n32_premul(LAYER_SIZE).unwrap().canvas());
+    }
 
     /// Side of the square [`stripes`] image, in pixels.
     const STRIPES_SIZE: i32 = 256;

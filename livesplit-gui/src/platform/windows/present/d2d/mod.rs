@@ -18,7 +18,7 @@ use crate::{
         windowing::NativeWindowOps,
         windows::{
             self,
-            present::{self, frame_admission, frame_wait::FrameWaiter, styles},
+            present::{self, BUFFER_COUNT, frame_admission, frame_wait::FrameWaiter, styles},
         },
     },
     presentation::SurfaceOptions,
@@ -27,7 +27,7 @@ use crate::{
 };
 use ::windows::{
     Win32::{
-        Foundation::{HMODULE, HWND},
+        Foundation::{HMODULE, HWND, S_OK},
         Graphics::{
             Direct2D::{
                 Common::{
@@ -61,11 +61,9 @@ use ::windows::{
             },
         },
     },
-    core::Interface,
+    core::{HRESULT, Interface},
 };
 use std::{cell::RefCell, io, rc::Rc};
-
-const BUFFER_COUNT: u32 = 2;
 
 /// Direct2D runs on any of these; it only needs BGRA render targets.
 const FEATURE_LEVELS: [D3D_FEATURE_LEVEL; 4] = [
@@ -142,6 +140,73 @@ impl Device {
         })
     }
 
+    fn swap_chain(&self, size: (u32, u32), transparent: bool) -> GuiResult<IDXGISwapChain2> {
+        // SAFETY: The device and description are live for the call.
+        let chain = unsafe {
+            self.factory.CreateSwapChainForComposition(
+                &self.d3d,
+                &DXGI_SWAP_CHAIN_DESC1 {
+                    Width: size.0,
+                    Height: size.1,
+                    Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                    SampleDesc: DXGI_SAMPLE_DESC {
+                        Count: 1,
+                        Quality: 0,
+                    },
+                    BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+                    BufferCount: BUFFER_COUNT,
+                    Flags: DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT.0 as u32,
+                    Scaling: DXGI_SCALING_STRETCH,
+                    SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+                    AlphaMode: if transparent {
+                        DXGI_ALPHA_MODE_PREMULTIPLIED
+                    } else {
+                        DXGI_ALPHA_MODE_IGNORE
+                    },
+                    ..Default::default()
+                },
+                None,
+            )?
+        };
+        Ok(chain.cast()?)
+    }
+
+    fn back_buffer_target(
+        &self,
+        chain: &IDXGISwapChain2,
+        subpixel_text: bool,
+    ) -> GuiResult<ID2D1Bitmap1> {
+        // SAFETY: The swap chain is live and buffer 0 exists.
+        let surface: IDXGISurface = unsafe { chain.GetBuffer(0)? };
+        // Direct2D only renders ClearType text into a target whose alpha it
+        // may ignore. Other windows draw premultiplied pixels even when opaque
+        // (DWM then ignores alpha), so their buffers hold what Skia's would,
+        // including transparent clears.
+        let alpha_mode = if subpixel_text {
+            D2D1_ALPHA_MODE_IGNORE
+        } else {
+            D2D1_ALPHA_MODE_PREMULTIPLIED
+        };
+        let properties = D2D1_BITMAP_PROPERTIES1 {
+            pixelFormat: D2D1_PIXEL_FORMAT {
+                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                alphaMode: alpha_mode,
+            },
+            dpiX: 96.0,
+            dpiY: 96.0,
+            bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+            ..Default::default()
+        };
+        // SAFETY: The surface belongs to the context's device and outlives
+        // the bitmap, which the presenter releases before resizing.
+        let bitmap = unsafe {
+            self.canvas
+                .context()
+                .CreateBitmapFromDxgiSurface(&surface, Some(&properties))?
+        };
+        Ok(bitmap)
+    }
+
     fn check(&self) -> GuiResult<()> {
         #[cfg(test)]
         if self.abandoned {
@@ -161,9 +226,37 @@ impl Device {
     }
 }
 
+/// D3D11 renames buffer zero after a successful sequential flip. Its DXGI
+/// buffer *index* can therefore stay zero while the underlying pixels rotate.
+/// After one complete rotation every writable buffer is `BUFFER_COUNT` frames old.
+#[derive(Default)]
+struct FlipSequence {
+    consecutive: u8,
+}
+
+impl FlipSequence {
+    fn age(&self) -> u8 {
+        if u32::from(self.consecutive) == BUFFER_COUNT {
+            self.consecutive
+        } else {
+            0
+        }
+    }
+
+    fn presented(&mut self, status: HRESULT) {
+        self.consecutive = if status == S_OK {
+            (self.consecutive + 1).min(BUFFER_COUNT as u8)
+        } else {
+            // A successful status such as occlusion need not sequence a frame.
+            0
+        };
+    }
+}
+
 pub(crate) struct Presenter {
     frame_waiter: Option<FrameWaiter>,
     frame_acquired: bool,
+    history: FlipSequence,
     // Release the back-buffer bitmap before its swap chain, shared device and
     // HWND.
     target_bitmap: Option<ID2D1Bitmap1>,
@@ -198,34 +291,7 @@ impl Presenter {
         // uses a placeholder until its first nonzero resize; it is never drawn.
         let size = (size.width.max(1), size.height.max(1));
         validate_size(size.0, size.1)?;
-        // SAFETY: The device and description are live for the call.
-        let swap_chain: IDXGISwapChain2 = unsafe {
-            shared.factory.CreateSwapChainForComposition(
-                &shared.d3d,
-                &DXGI_SWAP_CHAIN_DESC1 {
-                    Width: size.0,
-                    Height: size.1,
-                    Format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                    SampleDesc: DXGI_SAMPLE_DESC {
-                        Count: 1,
-                        Quality: 0,
-                    },
-                    BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
-                    BufferCount: BUFFER_COUNT,
-                    Flags: DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT.0 as u32,
-                    Scaling: DXGI_SCALING_STRETCH,
-                    SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
-                    AlphaMode: if transparent {
-                        DXGI_ALPHA_MODE_PREMULTIPLIED
-                    } else {
-                        DXGI_ALPHA_MODE_IGNORE
-                    },
-                    ..Default::default()
-                },
-                None,
-            )?
-        }
-        .cast()?;
+        let swap_chain = shared.swap_chain(size, transparent)?;
         // SAFETY: The swap chain is live.
         unsafe { swap_chain.SetMaximumFrameLatency(1)? };
 
@@ -251,6 +317,7 @@ impl Presenter {
         let mut presenter = Self {
             frame_waiter: Some(frame_waiter),
             frame_acquired: false,
+            history: FlipSequence::default(),
             target_bitmap: None,
             target,
             _visual: visual,
@@ -270,37 +337,11 @@ impl Presenter {
     /// chains, buffer 0 always names the current back buffer, so one bitmap
     /// serves every frame until the next resize.
     fn wrap_back_buffer(&mut self) -> GuiResult<()> {
-        let device = self.device.borrow();
-        // SAFETY: The swap chain is live and buffer 0 exists.
-        let surface: IDXGISurface = unsafe { self.swap_chain.GetBuffer(0)? };
-        // Direct2D only renders ClearType text into a target whose alpha it
-        // may ignore. Other windows draw premultiplied pixels even when opaque
-        // (DWM then ignores alpha), so their buffers hold what Skia's would,
-        // including transparent clears.
-        let alpha_mode = if self.subpixel_text {
-            D2D1_ALPHA_MODE_IGNORE
-        } else {
-            D2D1_ALPHA_MODE_PREMULTIPLIED
-        };
-        let properties = D2D1_BITMAP_PROPERTIES1 {
-            pixelFormat: D2D1_PIXEL_FORMAT {
-                format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                alphaMode: alpha_mode,
-            },
-            dpiX: 96.0,
-            dpiY: 96.0,
-            bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
-            ..Default::default()
-        };
-        // SAFETY: The surface belongs to the context's device and outlives
-        // the bitmap, which the presenter releases before resizing.
-        let bitmap = unsafe {
-            device
-                .canvas
-                .context()
-                .CreateBitmapFromDxgiSurface(&surface, Some(&properties))?
-        };
-        self.target_bitmap = Some(bitmap);
+        self.target_bitmap = Some(
+            self.device
+                .borrow()
+                .back_buffer_target(&self.swap_chain, self.subpixel_text)?,
+        );
         Ok(())
     }
 
@@ -328,6 +369,7 @@ impl Presenter {
         }
 
         self.size = (width, height);
+        self.history = FlipSequence::default();
         self.wrap_back_buffer()
     }
 
@@ -345,7 +387,10 @@ impl Presenter {
         )
     }
 
-    pub(crate) fn draw<T>(&mut self, draw: impl FnOnce(&Canvas) -> GuiResult<T>) -> GuiResult<T> {
+    pub(crate) fn draw<T>(
+        &mut self,
+        draw: impl FnOnce(&Canvas, u8) -> GuiResult<T>,
+    ) -> GuiResult<T> {
         debug_assert!(
             self.frame_acquired,
             "every GPU frame must wait for DXGI admission"
@@ -374,8 +419,9 @@ impl Presenter {
         canvas.reset();
         // The context is shared, so each window sets its own text mode.
         canvas.set_subpixel_text(self.subpixel_text);
-        let result = draw(canvas);
+        let result = draw(canvas, self.history.age());
         if result.is_err() {
+            self.history = FlipSequence::default();
             // The frame will not be presented, but the shared context must
             // be ready for the next window. Errors here are Direct2D's (a
             // lost device) and resurface when this window next presents; the
@@ -418,7 +464,9 @@ impl Presenter {
             // asynchronous, with no per-frame CPU wait or readback.
             // SAFETY: The owned swap chain is live and the frame's drawing
             // session has ended.
-            unsafe { swap_chain.Present(sync_interval, DXGI_PRESENT(0)).ok()? };
+            let status = unsafe { swap_chain.Present(sync_interval, DXGI_PRESENT(0)) };
+            self.history.presented(status);
+            status.ok()?;
             Ok(())
         })
     }
@@ -663,6 +711,81 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    #[ignore = "requires a Direct3D 11 hardware adapter, no window"]
+    fn composition_buffer_age_matches_the_pixels_direct2d_receives() {
+        use crate::platform::windows::present::d2d::FlipSequence;
+        use ::windows::Win32::Graphics::Dxgi::DXGI_PRESENT;
+
+        let device = Device::new().unwrap();
+        let chain = device.swap_chain(SIZE, true).unwrap();
+        let target = device.back_buffer_target(&chain, false).unwrap();
+        let canvas = &device.canvas;
+        // SAFETY: The bitmap is owned by this device and outlives the draws.
+        unsafe { canvas.context().SetTarget(&target) };
+        let mut history = FlipSequence::default();
+        let info = ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Premul);
+        let mut checked = 0;
+        for frame in 0..6_u8 {
+            let age = history.age();
+            if age > 0 {
+                let mut pixel = [0; 4];
+                assert!(canvas.read_pixels(&info, &mut pixel, 4, (0, 0)));
+                assert_eq!(pixel, [frame - age, 0, 0, 255], "frame {frame}, age {age}");
+                checked += 1;
+            }
+            canvas.clear(Color::from_argb(255, frame, 0, 0));
+            canvas.end_draw().unwrap();
+            // SAFETY: The offscreen composition chain owns this completed buffer.
+            let status = unsafe { chain.Present(0, DXGI_PRESENT(0)) };
+            status.ok().unwrap();
+            history.presented(status);
+        }
+        assert!(
+            checked > 0,
+            "a previously drawn buffer must have been tested"
+        );
+    }
+
+    #[test]
+    #[ignore = "requires a Direct3D 11 hardware adapter, no window"]
+    fn cached_device_rows_replace_old_ink() {
+        use crate::graphics::canvas::tests::{LAYER_SIZE, verify_cached_rows};
+        use ::windows::Win32::Graphics::Direct2D::Common::D2D1_ALPHA_MODE_PREMULTIPLIED;
+        let device = Device::new().unwrap();
+        let canvas = &device.canvas;
+        let properties = D2D1_BITMAP_PROPERTIES1 {
+            pixelFormat: D2D1_PIXEL_FORMAT {
+                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+            },
+            dpiX: 96.0,
+            dpiY: 96.0,
+            bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
+            ..Default::default()
+        };
+        // SAFETY: The bitmap and testing canvas share a device, and readback
+        // ends the drawing session before the target is detached.
+        unsafe {
+            let target = canvas
+                .context()
+                .CreateBitmap(
+                    D2D_SIZE_U {
+                        width: LAYER_SIZE.0 as u32,
+                        height: LAYER_SIZE.1 as u32,
+                    },
+                    None,
+                    0,
+                    &properties,
+                )
+                .unwrap();
+            canvas.context().SetTarget(&target);
+        }
+        verify_cached_rows(canvas);
+        // SAFETY: Readback finished the drawing session.
+        unsafe { canvas.context().SetTarget(None) };
     }
 
     #[test]

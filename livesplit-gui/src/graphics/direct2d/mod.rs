@@ -24,6 +24,7 @@
 
 mod canvas;
 mod image;
+mod layer;
 mod path;
 mod surface;
 pub(crate) mod text;
@@ -31,7 +32,7 @@ pub(crate) mod text;
 use crate::{
     diagnostics,
     graphics::{
-        Color4f, Matrix, Point, Rect,
+        Color4f, Matrix, Paint, Point, Rect,
         paint::{Cap, Join},
     },
 };
@@ -64,12 +65,10 @@ use windows_numerics::{Matrix3x2, Vector2};
 
 pub use canvas::Canvas;
 pub use image::Image;
+pub use layer::CachedLayer;
 pub use path::{Path, PathBuilder};
 pub use surface::{Pixmap, Surface, surfaces};
 pub(crate) use surface::{draw_opaque_pixels, draw_pixels};
-
-/// Skia's miter limit default, so sharp joins bevel at the same angle.
-const MITER_LIMIT: f32 = 4.0;
 
 /// The process-wide native factories; see the module documentation.
 pub(crate) struct Factories {
@@ -157,7 +156,7 @@ impl Factories {
                                 endCap: cap,
                                 dashCap: cap,
                                 lineJoin: native_join(join),
-                                miterLimit: MITER_LIMIT,
+                                miterLimit: Paint::MITER_LIMIT,
                                 dashStyle: D2D1_DASH_STYLE_SOLID,
                                 dashOffset: 0.0,
                                 transformType: stroke_transform(hairline),

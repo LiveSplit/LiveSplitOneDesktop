@@ -106,7 +106,7 @@ fn x11_argb_and_xrgb_native_pixels() {
             assert!(size.width >= 24 && size.height >= 8);
             case.presenter.resize(size.width, size.height).unwrap();
             case.presenter
-                .render(|canvas| {
+                .render_frame(|canvas, _age| {
                     canvas.clear(Color::TRANSPARENT);
                     let mut paint = Paint::default();
                     paint.set_color(Color::from_rgb(17, 34, 51));

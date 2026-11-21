@@ -4,6 +4,8 @@
 //! This shares Skia's glyph/texture caches and avoids creating a D3D device for
 //! each short-lived popup. There is no GPU readback in the presentation path.
 
+mod buffer_history;
+
 use crate::{
     GuiResult, diagnostics,
     graphics::{Canvas, from_skia_canvas},
@@ -12,7 +14,10 @@ use crate::{
         windowing::NativeWindowOps,
         windows::{
             self,
-            present::{frame_admission, frame_wait::FrameWaiter, styles},
+            present::{
+                BUFFER_COUNT, d3d::buffer_history::BufferHistory, frame_admission,
+                frame_wait::FrameWaiter, styles,
+            },
         },
     },
     presentation::SurfaceOptions,
@@ -57,8 +62,6 @@ use skia_safe::{
     surfaces::BackendSurfaceAccess,
 };
 use std::{cell::RefCell, io, rc::Rc};
-
-const BUFFER_COUNT: u32 = 2;
 
 pub(crate) struct Device {
     // Declaration order is intentional: Skia releases cached GPU objects while
@@ -197,6 +200,7 @@ impl Device {
 pub(crate) struct Presenter {
     frame_waiter: Option<FrameWaiter>,
     frame_acquired: bool,
+    history: BufferHistory,
     // Release wrapped surfaces before their swap chain, shared context and HWND.
     surfaces: Vec<(Surface, BackendRenderTarget)>,
     target: IDCompositionTarget,
@@ -282,6 +286,7 @@ impl Presenter {
         let mut presenter = Self {
             frame_waiter: Some(frame_waiter),
             frame_acquired: false,
+            history: BufferHistory::default(),
             surfaces: Vec::new(),
             target,
             _visual: visual,
@@ -353,6 +358,7 @@ impl Presenter {
         }
 
         self.size = (width, height);
+        self.history = BufferHistory::default();
         self.wrap_buffers()
     }
 
@@ -378,7 +384,10 @@ impl Presenter {
         )
     }
 
-    pub(crate) fn draw<T>(&mut self, draw: impl FnOnce(&Canvas) -> GuiResult<T>) -> GuiResult<T> {
+    pub(crate) fn draw<T>(
+        &mut self,
+        draw: impl FnOnce(&Canvas, u8) -> GuiResult<T>,
+    ) -> GuiResult<T> {
         debug_assert!(
             self.frame_acquired,
             "every GPU frame must wait for DXGI admission"
@@ -387,7 +396,9 @@ impl Presenter {
         let index = unsafe { self.swap_chain.GetCurrentBackBufferIndex() } as usize;
         // Drawing code only sees the graphics canvas; the Skia surface stays
         // this presenter's.
-        draw(from_skia_canvas(self.surfaces[index].0.canvas()))
+        self.history.draw(index, |age| {
+            draw(from_skia_canvas(self.surfaces[index].0.canvas()), age)
+        })
     }
 
     /// Queue the drawn frame for composition. `sync_interval` 1 waits for
@@ -469,5 +480,30 @@ impl Drop for Presenter {
         }
 
         self.surfaces.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::graphics::canvas::tests::{LAYER_SIZE, verify_cached_rows};
+
+    #[test]
+    #[ignore = "requires a Direct3D 12 hardware adapter, no window"]
+    fn cached_device_rows_replace_old_ink() {
+        let mut device = Device::new().unwrap();
+        let info = skia_safe::ImageInfo::new_n32_premul(LAYER_SIZE, None);
+        let mut surface = gpu::surfaces::render_target(
+            &mut device.context,
+            gpu::Budgeted::No,
+            &info,
+            None,
+            SurfaceOrigin::TopLeft,
+            None,
+            false,
+            false,
+        )
+        .unwrap();
+        verify_cached_rows(from_skia_canvas(surface.canvas()));
     }
 }

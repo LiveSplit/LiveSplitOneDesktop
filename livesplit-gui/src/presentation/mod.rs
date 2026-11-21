@@ -81,5 +81,5 @@ pub(crate) trait PresenterBackend: Sized {
     /// Draw at most once into the current surface and present it. Drawing errors
     /// propagate unchanged. Native recovery may post a later redraw, but must
     /// preserve the drawn result and never replay the single-use callback.
-    fn render<T>(&mut self, draw: impl FnOnce(&Canvas) -> GuiResult<T>) -> GuiResult<T>;
+    fn render_frame<T>(&mut self, draw: impl FnOnce(&Canvas, u8) -> GuiResult<T>) -> GuiResult<T>;
 }

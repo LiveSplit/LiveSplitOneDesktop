@@ -18,7 +18,7 @@ use livesplit_gui::{
     accesskit::ActionRequest,
     diagnostics,
     dpi::LogicalSize,
-    graphics::Canvas,
+    graphics::{Canvas, WindowFrame},
     input::CursorIcon,
     widgets::{Event, LabelHit, RenderState, Update},
 };
@@ -105,6 +105,17 @@ impl livesplit_gui::WindowPresentation for RoutedContent<'_> {
         state: RenderState,
     ) -> livesplit_gui::GuiResult<Option<LogicalSize<f64>>> {
         self.window.render(canvas, fonts, width, height, state)
+    }
+
+    fn render_frame(
+        &mut self,
+        frame: WindowFrame<'_>,
+        fonts: &livesplit_gui::FontContext,
+        width: f32,
+        height: f32,
+        state: RenderState,
+    ) -> livesplit_gui::GuiResult<Option<LogicalSize<f64>>> {
+        self.window.render_frame(frame, fonts, width, height, state)
     }
 
     fn ime_allowed(&self) -> bool {

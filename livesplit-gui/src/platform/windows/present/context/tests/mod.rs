@@ -301,7 +301,7 @@ impl Presenter {
             thread::sleep(Duration::from_millis(1));
         }
 
-        self.render(draw)
+        self.render_frame(|canvas, _age| draw(canvas))
     }
 }
 

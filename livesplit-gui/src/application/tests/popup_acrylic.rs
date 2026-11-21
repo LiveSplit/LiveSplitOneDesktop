@@ -152,7 +152,7 @@ pub(crate) fn assert_blurs_owner(owner: &mut WindowState, popup: &Window) {
     for color in [Color::RED, Color::BLUE] {
         owner
             .presenter
-            .render(|canvas| {
+            .render_frame(|canvas, _age| {
                 canvas.clear(Color::BLACK);
                 let mut paint = Paint::default();
                 paint.set_color(color);

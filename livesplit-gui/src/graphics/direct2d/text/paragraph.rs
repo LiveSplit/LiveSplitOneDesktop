@@ -30,7 +30,7 @@ use crate::graphics::{
     direct2d::{
         self, factories,
         text::{
-            FontCollection, ParagraphStyle, ResolvedFont, TextStyle,
+            FontCollection, ParagraphStyle, ResolvedFont, TextStyle, face_metrics,
             layout_cache::LayoutCache,
             render::{self, BaselineShifts, DrawTarget, InlineBox},
         },
@@ -57,8 +57,8 @@ use windows::{
             DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_JUSTIFIED,
             DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_RANGE,
             DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP,
-            DWRITE_WORD_WRAPPING_WRAP, IDWriteFontFace, IDWriteInlineObject, IDWriteTextFormat,
-            IDWriteTextLayout, IDWriteTextLayout3,
+            DWRITE_WORD_WRAPPING_WRAP, IDWriteFontFace, IDWriteFontFace3, IDWriteInlineObject,
+            IDWriteTextFormat, IDWriteTextLayout, IDWriteTextLayout3,
         },
     },
     core::{HSTRING, IUnknown, Interface, Result},
@@ -1129,6 +1129,32 @@ impl Paragraph {
             .y
             .is_finite()
             .then(|| render::painted_baseline(0.0, run.origin.y))
+    }
+
+    /// Conservative painted glyph bounds for undecorated text. Color formats
+    /// need not fit the outline box. Missing metrics require a full restore.
+    pub fn paint_vertical_bounds(&self) -> Option<[f32; 2]> {
+        let (mut top, mut bottom) = (f32::INFINITY, f32::NEG_INFINITY);
+        for run in self.glyph_runs() {
+            let face: IDWriteFontFace3 = run.face.as_ref()?.cast().ok()?;
+            // SAFETY: The run retains this face throughout the query.
+            if run.sideways || unsafe { face.IsColorFont() }.as_bool() {
+                return None;
+            }
+            let metrics = face_metrics(&face, run.size);
+            if metrics.bottom <= metrics.top {
+                return None;
+            }
+            let y = render::painted_baseline(0.0, run.origin.y);
+            let (mut above, mut below) = (0.0_f32, 0.0_f32);
+            for offset in &run.offsets {
+                above = above.min(-offset.ascenderOffset);
+                below = below.max(-offset.ascenderOffset);
+            }
+            top = top.min(y + metrics.top + above);
+            bottom = bottom.max(y + metrics.bottom + below);
+        }
+        (top <= bottom).then_some([top, bottom])
     }
 
     /// The topmost and bottommost extent of every glyph outline, in paragraph

@@ -100,6 +100,7 @@ pub fn build_label(text: &str, font: &Rc<RendererFont>, max_width: Option<f32>) 
             width: 0.0,
             width_without_max_width: 0.0,
             vertical_bounds: [0.0; 2],
+            damage_bounds: Some([0.0; 2]),
             bounds: Rect::new_empty(),
             baseline: 0.0,
         }));
@@ -124,6 +125,14 @@ pub fn build_label(text: &str, font: &Rc<RendererFont>, max_width: Option<f32>) 
     };
 
     let bounds = label_shader_bounds(width, font.shader_vertical_bounds);
+    let damage_bounds = if effective_max_width.is_none() {
+        unconstrained
+            .paint_vertical_bounds()
+            .map(|range| range.map(|y| y - full_baseline))
+    } else {
+        // Trimming adds an independently shaped ellipsis.
+        None
+    };
 
     RendererLabel(Rc::new(RendererLabelData {
         foreground: PaintedParagraph::default(),
@@ -134,6 +143,7 @@ pub fn build_label(text: &str, font: &Rc<RendererFont>, max_width: Option<f32>) 
         width,
         width_without_max_width,
         vertical_bounds,
+        damage_bounds,
         bounds,
         baseline,
     }))

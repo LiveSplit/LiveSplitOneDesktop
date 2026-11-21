@@ -30,6 +30,9 @@ pub(crate) use d2d as gpu;
 #[cfg(skia_backend)]
 pub(crate) use d3d as gpu;
 
+/// Two flip-sequential buffers allow drawing while DWM owns the preceding frame.
+const BUFFER_COUNT: u32 = 2;
+
 /// ClearType needs the final background behind each glyph. The window owns
 /// this choice so switching between GPU and software preserves its text.
 fn uses_subpixel_text(options: SurfaceOptions) -> bool {

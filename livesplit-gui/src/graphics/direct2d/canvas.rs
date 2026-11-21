@@ -188,6 +188,15 @@ impl Canvas {
         &self.context
     }
 
+    pub(crate) fn raster_bitmap(&self) -> Option<&IWICBitmap> {
+        self.raster.as_ref()
+    }
+
+    /// Apply the current transform and clips before a native pixel-copy draw.
+    pub(crate) fn prepare_copy(&self) {
+        self.prepare(&mut self.state.borrow_mut(), false);
+    }
+
     /// Antialias text with ClearType or grayscale. ClearType needs an opaque
     /// target whose alpha Direct2D may ignore; only presenters of opaque
     /// windows enable it. Standalone premultiplied surfaces use grayscale.

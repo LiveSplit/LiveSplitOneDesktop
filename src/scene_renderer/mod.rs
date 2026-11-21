@@ -8,6 +8,9 @@
 
 mod background_sample;
 mod labels;
+#[cfg(test)]
+mod layer_tests;
+mod layers;
 mod resources;
 mod scene;
 #[cfg(test)]
@@ -16,6 +19,7 @@ mod tests;
 use crate::layout_fonts::DigitSpacing;
 pub use background_sample::BackgroundSample;
 use labels::PaintedParagraph;
+use layers::Layers;
 use livesplit_core::{
     layout::{ComponentState, LayoutState},
     rendering::SceneManager,
@@ -24,11 +28,10 @@ use livesplit_core::{
 use livesplit_gui::{
     FontContext,
     graphics::{
-        Canvas, Color4f, Image as RasterImage, Path, PathBuilder, Rect,
+        Image as RasterImage, Path, PathBuilder, Rect, WindowFrame,
         text::{FontCollection, TextStyle},
     },
 };
-use scene::{render_background, render_layer};
 use std::rc::Rc;
 
 type RendererPath = Rc<Path>;
@@ -57,6 +60,9 @@ struct RendererLabelData {
     width: f32,
     width_without_max_width: f32,
     vertical_bounds: [f32; 2],
+    /// Conservative baseline-relative bounds for restoring the previous frame.
+    /// A label with unbounded or color glyphs requests a whole-layer copy.
+    damage_bounds: Option<[f32; 2]>,
     bounds: Rect,
     baseline: f32,
 }
@@ -85,6 +91,7 @@ struct RendererState {
     /// not outlive the scene: a different image could get a cached image's id
     /// and show the old blur.
     blurred_background_image: Option<(u64, RasterImage)>,
+    layers: Layers,
 }
 
 impl RendererState {
@@ -96,6 +103,7 @@ impl RendererState {
             scene_manager,
             locale_generation: fonts.locale_generation(),
             blurred_background_image: None,
+            layers: Layers::default(),
         }
     }
 }
@@ -125,7 +133,7 @@ impl Renderer {
 
     pub fn render(
         &mut self,
-        canvas: &Canvas,
+        frame: WindowFrame<'_>,
         fonts: &FontContext,
         state: &LayoutState,
         image_cache: &ImageCache,
@@ -155,14 +163,12 @@ impl Renderer {
         );
 
         let scene = stateful_renderer.scene_manager.scene();
-        canvas.clear(Color4f::new(0.0, 0.0, 0.0, 0.0));
-        render_background(
-            canvas,
+        stateful_renderer.layers.paint(
+            frame,
+            logical_size,
             scene,
             &mut stateful_renderer.blurred_background_image,
         );
-        render_layer(canvas, scene.bottom_layer());
-        render_layer(canvas, scene.top_layer());
 
         // Drawing order is not animation demand: core also places static editor
         // selection and scrolled-split outlines in its top layer. Read the

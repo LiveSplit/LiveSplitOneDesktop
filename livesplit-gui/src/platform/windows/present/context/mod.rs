@@ -308,7 +308,7 @@ impl PresenterBackend for Presenter {
         Ok(())
     }
 
-    fn render<T>(&mut self, draw: impl FnOnce(&Canvas) -> GuiResult<T>) -> GuiResult<T> {
+    fn render_frame<T>(&mut self, draw: impl FnOnce(&Canvas, u8) -> GuiResult<T>) -> GuiResult<T> {
         // While the compositor clock admits one frame per refresh, hand
         // each frame to DWM without waiting for a refresh of its own.
         // With a sync interval of 1, a frame queues behind the previous
@@ -345,7 +345,7 @@ impl PresenterBackend for Presenter {
                     |this| this.window.request_redraw(),
                 )
             }
-            Backend::Software(software) => software.render(draw),
+            Backend::Software(software) => software.render_frame(draw),
         }
     }
 }

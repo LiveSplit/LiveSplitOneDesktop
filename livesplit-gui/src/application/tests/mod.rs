@@ -235,8 +235,8 @@ pub(crate) fn assert_frame_pacing(
         // RedrawRequested.
         assert!(state.begin_redraw().unwrap());
         state
-            .render(|canvas, _, _, _| {
-                canvas.clear(Color::RED);
+            .render(|frame, _, _, _| {
+                frame.cleared().clear(Color::RED);
                 Ok(None)
             })
             .unwrap();
@@ -837,7 +837,7 @@ fn assert_activation_preserves_popup_pixels(popup: &mut WindowState) {
     // native frame painting over our pixels can change the comparison.
     popup
         .presenter
-        .render(|canvas| {
+        .render_frame(|canvas, _age| {
             let mut paint = Paint::default();
             paint.set_color(Color::GREEN);
             canvas.draw_rect(
