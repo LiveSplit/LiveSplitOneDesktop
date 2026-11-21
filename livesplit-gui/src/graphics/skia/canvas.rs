@@ -32,6 +32,20 @@ impl Canvas {
         &self.0
     }
 
+    /// Whether the current drawing target sends its work to the GPU. This can
+    /// change when a presenter switches to software after losing its device.
+    pub fn is_gpu_backed(&self) -> bool {
+        #[cfg(target_os = "windows")]
+        {
+            self.0.recording_context().is_some()
+        }
+        // The other Skia builds include only its CPU raster backend.
+        #[cfg(not(target_os = "windows"))]
+        {
+            false
+        }
+    }
+
     /// Replace every pixel inside the clip with `color`, ignoring blending.
     pub fn clear(&self, color: impl Into<Color4f>) {
         self.0.clear(skia::color4f(color.into()));

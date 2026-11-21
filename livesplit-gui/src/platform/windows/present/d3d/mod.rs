@@ -483,27 +483,33 @@ impl Drop for Presenter {
     }
 }
 
+/// Run a windowless pixel test on an isolated hardware canvas. Tests using
+/// this fixture require a hardware adapter and must be explicitly enabled.
+#[cfg(any(test, feature = "test-support"))]
+#[track_caller]
+pub fn with_test_gpu_canvas(size: (i32, i32), draw: impl FnOnce(&Canvas)) {
+    let mut device = Device::new().unwrap();
+    let info = skia_safe::ImageInfo::new_n32_premul(size, None);
+    let mut surface = gpu::surfaces::render_target(
+        &mut device.context,
+        gpu::Budgeted::No,
+        &info,
+        None,
+        SurfaceOrigin::TopLeft,
+        None,
+        false,
+        false,
+    )
+    .unwrap();
+    draw(from_skia_canvas(surface.canvas()));
+}
+
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::graphics::canvas::tests::{LAYER_SIZE, verify_cached_rows};
-
     #[test]
     #[ignore = "requires a Direct3D 12 hardware adapter, no window"]
     fn cached_device_rows_replace_old_ink() {
-        let mut device = Device::new().unwrap();
-        let info = skia_safe::ImageInfo::new_n32_premul(LAYER_SIZE, None);
-        let mut surface = gpu::surfaces::render_target(
-            &mut device.context,
-            gpu::Budgeted::No,
-            &info,
-            None,
-            SurfaceOrigin::TopLeft,
-            None,
-            false,
-            false,
-        )
-        .unwrap();
-        verify_cached_rows(from_skia_canvas(surface.canvas()));
+        use crate::graphics::canvas::tests::{LAYER_SIZE, verify_cached_region};
+        super::with_test_gpu_canvas(LAYER_SIZE, verify_cached_region);
     }
 }

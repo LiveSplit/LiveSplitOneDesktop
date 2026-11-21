@@ -7,6 +7,7 @@
 //! Preserve field/drop order, cache lifetimes and scene update/draw order.
 
 mod background_sample;
+mod damage;
 mod labels;
 #[cfg(test)]
 mod layer_tests;
@@ -22,7 +23,7 @@ use labels::PaintedParagraph;
 use layers::Layers;
 use livesplit_core::{
     layout::{ComponentState, LayoutState},
-    rendering::SceneManager,
+    rendering::{Entity, Scene, SceneManager},
     settings::ImageCache,
 };
 use livesplit_gui::{
@@ -35,6 +36,8 @@ use livesplit_gui::{
 use std::rc::Rc;
 
 type RendererPath = Rc<Path>;
+type TimerScene = Scene<RendererPath, RendererImage, RendererLabel>;
+type TimerEntity = Entity<RendererPath, RendererImage, RendererLabel>;
 
 struct RendererPathBuilder(PathBuilder);
 
@@ -62,7 +65,7 @@ struct RendererLabelData {
     vertical_bounds: [f32; 2],
     /// Conservative baseline-relative bounds for restoring the previous frame.
     /// A label with unbounded or color glyphs requests a whole-layer copy.
-    damage_bounds: Option<[f32; 2]>,
+    damage_bounds: Option<Rect>,
     bounds: Rect,
     baseline: f32,
 }

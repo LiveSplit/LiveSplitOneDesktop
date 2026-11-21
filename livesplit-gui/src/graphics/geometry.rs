@@ -163,6 +163,34 @@ impl IRect {
     pub const fn is_empty(&self) -> bool {
         !(self.left < self.right && self.top < self.bottom)
     }
+
+    /// The overlap of two half-open pixel rectangles, or `None` for disjoint
+    /// or empty rectangles (including a shared edge).
+    pub fn intersection(self, other: Self) -> Option<Self> {
+        let rect = Self::new(
+            self.left.max(other.left),
+            self.top.max(other.top),
+            self.right.min(other.right),
+            self.bottom.min(other.bottom),
+        );
+        (!rect.is_empty()).then_some(rect)
+    }
+
+    /// The smallest enclosing pixel rectangle. Empty inputs contribute no pixels.
+    pub fn union(self, other: Self) -> Self {
+        if self.is_empty() {
+            return other;
+        }
+        if other.is_empty() {
+            return self;
+        }
+        Self::new(
+            self.left.min(other.left),
+            self.top.min(other.top),
+            self.right.max(other.right),
+            self.bottom.max(other.bottom),
+        )
+    }
 }
 
 /// An axis-aligned rectangle given by its edges.

@@ -832,7 +832,7 @@ impl Paragraph {
             let face = run.font().typeface();
             if !metrics.has_bounds()
                 || metrics.bottom <= metrics.top
-                || [*b"COLR", *b"CBDT", *b"sbix", *b"SVG ", *b"EBDT"]
+                || [*b"COLR", *b"CBDT", *b"sbix", *b"SVG ", *b"EBLC", *b"bloc"]
                     .into_iter()
                     .any(|tag| face.get_table_size(u32::from_be_bytes(tag)).is_some())
             {
@@ -848,37 +848,36 @@ impl Paragraph {
         (bounded && top <= bottom).then_some([top, bottom])
     }
 
-    /// The topmost and bottommost extent of every glyph outline, in paragraph
-    /// coordinates, or `None` without outlines.
-    ///
-    /// Uses the unrounded outlines rather than raster glyph bounds, which are
-    /// rounded to whole pixels and useless at the timer's unit font size. It
-    /// extracts outlines, so cache the result.
-    pub fn glyph_outline_vertical_bounds(&mut self) -> Option<[f32; 2]> {
-        let mut bounds: Option<[f32; 2]> = None;
+    /// The union of positioned glyph outlines in paragraph coordinates, or
+    /// `None` without outlines. Includes overhangs beyond the text's advance.
+    /// Keep the unrounded result when measuring at unit font size for later
+    /// scaling. Color and bitmap glyphs can paint outside their outlines.
+    pub fn glyph_outline_bounds(&mut self) -> Option<Rect> {
+        let mut bounds = Rect::new_empty();
         self.0.visit(|_, run| {
             let Some(run) = run else { return };
-
             for (&glyph, position) in run.glyphs().iter().zip(run.positions()) {
                 let Some(path) = run.font().get_path(glyph) else {
                     continue;
                 };
-
-                if path.is_empty() {
-                    continue;
+                if !path.is_empty() {
+                    let ink = path.compute_tight_bounds();
+                    bounds.join(
+                        Rect::new(ink.left, ink.top, ink.right, ink.bottom).with_offset((
+                            run.origin().x + position.x,
+                            run.origin().y + position.y,
+                        )),
+                    );
                 }
-
-                let rect = path.compute_tight_bounds();
-                let y = run.origin().y + position.y;
-                let top = rect.top + y;
-                let bottom = rect.bottom + y;
-                bounds = Some(match bounds {
-                    Some([old_top, old_bottom]) => [old_top.min(top), old_bottom.max(bottom)],
-                    None => [top, bottom],
-                });
             }
         });
-        bounds
+        (!bounds.is_empty()).then_some(bounds)
+    }
+
+    /// The vertical extent of the unrounded, positioned glyph outlines.
+    pub fn glyph_outline_vertical_bounds(&mut self) -> Option<[f32; 2]> {
+        self.glyph_outline_bounds()
+            .map(|bounds| [bounds.top, bounds.bottom])
     }
 }
 

@@ -76,15 +76,15 @@ impl Drop for AutoRestoredCanvas<'_> {
 #[cfg(test)]
 pub(crate) mod tests {
     use crate::graphics::{
-        AlphaType, AutoCanvasRestore, Canvas, Color, ColorType, Image, ImageInfo, Paint, Rect,
-        Sampling, surfaces,
+        AlphaType, AutoCanvasRestore, Canvas, Color, ColorType, IRect, Image, ImageInfo, Paint,
+        Rect, Sampling, surfaces,
     };
 
     /// Small enough for readback, with both a transparent strip and ink.
     pub(crate) const LAYER_SIZE: (i32, i32) = (12, 10);
 
     #[track_caller]
-    pub(crate) fn verify_cached_rows(canvas: &Canvas) {
+    pub(crate) fn verify_cached_region(canvas: &Canvas) {
         let layer = crate::graphics::CachedLayer::record(canvas, LAYER_SIZE, |offscreen| {
             let mut paint = Paint::default();
             paint.set_color(Color::GREEN);
@@ -95,13 +95,13 @@ pub(crate) mod tests {
         // Restoration is in physical pixels even after the window applies DPI.
         let guard = AutoCanvasRestore::guard(canvas, true);
         guard.scale((1.5, 1.5));
-        assert!(layer.restore(&guard, 3..7));
+        assert!(layer.restore_rect(&guard, IRect::new(4, 3, 10, 7)));
         let info = ImageInfo::new(LAYER_SIZE, ColorType::RGBA8888, AlphaType::Premul);
         let mut pixels = vec![0; info.compute_min_byte_size()];
         assert!(canvas.read_pixels(&info, &mut pixels, info.min_row_bytes(), (0, 0)));
         for (i, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
             let (x, y) = (i % LAYER_SIZE.0 as usize, i / LAYER_SIZE.0 as usize);
-            let expected = if !(3..7).contains(&y) {
+            let expected = if !(3..7).contains(&y) || !(4..10).contains(&x) {
                 [255, 0, 0, 255]
             } else if (2..8).contains(&x) {
                 [0, 255, 0, 255]
@@ -113,8 +113,8 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn cached_raster_rows_replace_alpha_and_respect_the_damage_band() {
-        verify_cached_rows(surfaces::raster_n32_premul(LAYER_SIZE).unwrap().canvas());
+    fn cached_raster_pixels_replace_alpha_only_inside_the_rectangle() {
+        verify_cached_region(surfaces::raster_n32_premul(LAYER_SIZE).unwrap().canvas());
     }
 
     /// Side of the square [`stripes`] image, in pixels.

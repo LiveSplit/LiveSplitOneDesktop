@@ -72,21 +72,6 @@ fn painted_label_baseline(paragraph: &mut Paragraph) -> f32 {
     )
 }
 
-fn label_vertical_bounds(paragraph: &mut Paragraph, baseline: f32) -> [f32; 2] {
-    // Core's auto-fit needs the actual outlines relative to the painted baseline,
-    // not the font-wide metrics used by gradients. Raster glyph bounds at our
-    // unit font size are rounded to pixels, so measure the unrounded paths from
-    // the shaped runs (including fallback fonts and glyph positioning) instead.
-    // Cache this when building the label; querying bounds each frame is then free
-    // of shaping or outline extraction. Use the full paragraph so truncation and
-    // its ellipsis cannot change the height recommendation.
-    paragraph
-        .glyph_outline_vertical_bounds()
-        .map_or([0.0; 2], |[top, bottom]| {
-            [top - baseline, bottom - baseline]
-        })
-}
-
 /// Measure the full text for auto-fit and the displayed text for drawing. The
 /// paint for either drawing pass is supplied later by the scene.
 pub fn build_label(text: &str, font: &Rc<RendererFont>, max_width: Option<f32>) -> RendererLabel {
@@ -100,7 +85,7 @@ pub fn build_label(text: &str, font: &Rc<RendererFont>, max_width: Option<f32>) 
             width: 0.0,
             width_without_max_width: 0.0,
             vertical_bounds: [0.0; 2],
-            damage_bounds: Some([0.0; 2]),
+            damage_bounds: Some(Rect::new_empty()),
             bounds: Rect::new_empty(),
             baseline: 0.0,
         }));
@@ -109,7 +94,13 @@ pub fn build_label(text: &str, font: &Rc<RendererFont>, max_width: Option<f32>) 
     let mut unconstrained = layout_paragraph(text, font, None, None);
     let width_without_max_width = sanitize_label_metric(unconstrained.longest_line());
     let full_baseline = painted_label_baseline(&mut unconstrained);
-    let vertical_bounds = label_vertical_bounds(&mut unconstrained, full_baseline);
+    // Measure the positioned outlines once: core sizes the component from the
+    // untruncated ink height, and damage tracking needs horizontal overhangs
+    // (e.g. an italic digit can extend beyond its advance).
+    let outline = unconstrained.glyph_outline_bounds();
+    let vertical_bounds = outline.map_or([0.0; 2], |b| {
+        [b.top - full_baseline, b.bottom - full_baseline]
+    });
     let effective_max_width = max_width.filter(|max_width| width_without_max_width > *max_width);
 
     // Ellipsis can change both the advance and the painted baseline. For a
@@ -126,9 +117,18 @@ pub fn build_label(text: &str, font: &Rc<RendererFont>, max_width: Option<f32>) 
 
     let bounds = label_shader_bounds(width, font.shader_vertical_bounds);
     let damage_bounds = if effective_max_width.is_none() {
-        unconstrained
-            .paint_vertical_bounds()
-            .map(|range| range.map(|y| y - full_baseline))
+        // Use the conservative painted height for both damage policies.
+        // Bitmap and color glyphs may paint outside their outline geometry.
+        outline
+            .zip(unconstrained.paint_vertical_bounds())
+            .map(|(ink, [top, bottom])| {
+                Rect::new(
+                    ink.left,
+                    top.min(ink.top) - full_baseline,
+                    ink.right,
+                    bottom.max(ink.bottom) - full_baseline,
+                )
+            })
     } else {
         // Trimming adds an independently shaped ellipsis.
         None

@@ -1,8 +1,8 @@
 //! Immutable device-pixel layers for a window's raster or GPU canvas.
-//! The caller owns the entire destination, selects the rows to replace and
+//! The caller owns the entire destination, selects the regions to replace and
 //! rebuilds on a device change. No GPU texture is read back to the CPU.
 
-use crate::graphics::{AutoCanvasRestore, Canvas, Color, direct2d, surfaces};
+use crate::graphics::{AutoCanvasRestore, Canvas, Color, IRect, direct2d, surfaces};
 use std::ops::Range;
 use windows::{
     Win32::Graphics::{
@@ -84,21 +84,26 @@ impl CachedLayer {
     /// Copy the specified physical rows, replacing alpha as well as color.
     /// Rows are clipped to the layer. A lost or replaced target can be repainted directly.
     pub fn restore(&self, canvas: &Canvas, rows: Range<i32>) -> bool {
-        let rows = rows.start.max(0)..rows.end.min(self.size.1);
-        if rows.is_empty() {
+        self.restore_rect(canvas, IRect::new(0, rows.start, self.size.0, rows.end))
+    }
+
+    /// Replace a physical pixel rectangle with its original color and alpha.
+    /// Clips to the recorded layer. Returns false if the target needs a full repaint.
+    pub fn restore_rect(&self, canvas: &Canvas, rect: IRect) -> bool {
+        let Some(rect) = rect.intersection(IRect::new(0, 0, self.size.0, self.size.1)) else {
             return true;
-        }
+        };
         match (&self.storage, canvas.raster_bitmap()) {
             (Storage::Raster(source), Some(target)) => {
                 let rect = WICRect {
-                    X: 0,
-                    Y: rows.start,
-                    Width: self.size.0,
-                    Height: rows.end - rows.start,
+                    X: rect.left,
+                    Y: rect.top,
+                    Width: rect.width(),
+                    Height: rect.height(),
                 };
                 direct2d::reported(
-                    copy_rows(canvas, source, target, rect),
-                    "restore cached raster rows",
+                    copy_rect(canvas, source, target, rect),
+                    "restore a cached raster rectangle",
                 )
                 .is_some()
             }
@@ -118,10 +123,10 @@ impl CachedLayer {
                 canvas.prepare_copy();
                 let context = canvas.context();
                 let rect = D2D_RECT_F {
-                    left: 0.0,
-                    top: rows.start as f32,
-                    right: self.size.0 as f32,
-                    bottom: rows.end as f32,
+                    left: rect.left as f32,
+                    top: rect.top as f32,
+                    right: rect.right as f32,
+                    bottom: rect.bottom as f32,
                 };
                 // SAFETY: Both resources belong to the same device. The source
                 // and destination rectangles are equal, integral and in bounds.
@@ -146,7 +151,7 @@ impl CachedLayer {
     }
 }
 
-fn copy_rows(
+fn copy_rect(
     canvas: &Canvas,
     source: &IWICBitmap,
     target: &IWICBitmap,

@@ -1,8 +1,8 @@
 //! Immutable window-resolution pixels for restoring a previously drawn layer.
-//! The caller owns the whole destination at device origin and tracks which rows
+//! The caller owns the whole destination at device origin and tracks which regions
 //! need replacing. Surfaces created by the canvas retain its native rasterizer.
 
-use crate::graphics::{AutoCanvasRestore, Canvas, skia::canvas::from_skia_canvas};
+use crate::graphics::{AutoCanvasRestore, Canvas, IRect, skia::canvas::from_skia_canvas};
 use skia_safe as sk;
 use std::ops::Range;
 
@@ -29,10 +29,16 @@ impl CachedLayer {
     /// Replace complete physical rows, including fully transparent pixels.
     /// Rows are clipped to the layer. A changed GPU device requires a new layer.
     pub fn restore(&self, canvas: &Canvas, rows: Range<i32>) -> bool {
-        let rows = rows.start.max(0)..rows.end.min(self.0.height());
-        if rows.is_empty() {
+        self.restore_rect(canvas, IRect::new(0, rows.start, self.0.width(), rows.end))
+    }
+
+    /// Replace a physical pixel rectangle with its original color and alpha.
+    /// Clips to the recorded layer. Returns false if the target needs a full repaint.
+    pub fn restore_rect(&self, canvas: &Canvas, rect: IRect) -> bool {
+        let Some(rect) = rect.intersection(IRect::new(0, 0, self.0.width(), self.0.height()))
+        else {
             return true;
-        }
+        };
         #[cfg(target_os = "windows")]
         {
             let context = canvas.native().recording_context();
@@ -47,10 +53,10 @@ impl CachedLayer {
         let native = canvas.native();
         native.clip_rect(
             sk::Rect::new(
-                0.0,
-                rows.start as f32,
-                self.0.width() as f32,
-                rows.end as f32,
+                rect.left as f32,
+                rect.top as f32,
+                rect.right as f32,
+                rect.bottom as f32,
             ),
             None,
             false,

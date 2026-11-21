@@ -7,7 +7,8 @@
 //! surfaces nor schedules frames.
 
 use crate::scene_renderer::{
-    RendererImage, RendererLabel, RendererLabelData, RendererPath, labels::label_bounds,
+    RendererImage, RendererLabel, RendererLabelData, RendererPath, TimerEntity,
+    labels::label_bounds,
 };
 use image::{ImageBuffer, imageops::FilterType};
 use livesplit_core::{
@@ -88,7 +89,7 @@ pub fn draw_layout_image(canvas: &Canvas, image: &RasterImage, paint: &Paint) {
     );
 }
 
-pub fn render_layer(canvas: &Canvas, layer: &[Entity<RendererPath, RendererImage, RendererLabel>]) {
+pub fn render_layer<'a>(canvas: &Canvas, layer: impl IntoIterator<Item = &'a TimerEntity>) {
     for entity in layer {
         match entity {
             Entity::FillPath(path, shader, transform) => {

@@ -507,6 +507,47 @@ impl Drop for Presenter {
     }
 }
 
+/// Run a windowless pixel test on an isolated hardware canvas. Tests using
+/// this fixture require a hardware adapter and must be explicitly enabled.
+#[cfg(any(test, feature = "test-support"))]
+#[track_caller]
+pub fn with_test_gpu_canvas(size: (i32, i32), draw: impl FnOnce(&Canvas)) {
+    use ::windows::Win32::Graphics::Direct2D::Common::D2D_SIZE_U;
+    let device = Device::new().unwrap();
+    let canvas = &device.canvas;
+    let properties = D2D1_BITMAP_PROPERTIES1 {
+        pixelFormat: D2D1_PIXEL_FORMAT {
+            format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+        },
+        dpiX: 96.0,
+        dpiY: 96.0,
+        bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
+        ..Default::default()
+    };
+    // SAFETY: The bitmap and canvas share a device. The context retains the target
+    // until the callback finishes and its drawing session is closed below.
+    unsafe {
+        let target = canvas
+            .context()
+            .CreateBitmap(
+                D2D_SIZE_U {
+                    width: size.0 as u32,
+                    height: size.1 as u32,
+                },
+                None,
+                0,
+                &properties,
+            )
+            .unwrap();
+        canvas.context().SetTarget(&target);
+    }
+    draw(canvas);
+    canvas.end_draw().unwrap();
+    // SAFETY: The drawing session has ended.
+    unsafe { canvas.context().SetTarget(None) };
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{
@@ -752,40 +793,8 @@ mod tests {
     #[test]
     #[ignore = "requires a Direct3D 11 hardware adapter, no window"]
     fn cached_device_rows_replace_old_ink() {
-        use crate::graphics::canvas::tests::{LAYER_SIZE, verify_cached_rows};
-        use ::windows::Win32::Graphics::Direct2D::Common::D2D1_ALPHA_MODE_PREMULTIPLIED;
-        let device = Device::new().unwrap();
-        let canvas = &device.canvas;
-        let properties = D2D1_BITMAP_PROPERTIES1 {
-            pixelFormat: D2D1_PIXEL_FORMAT {
-                format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
-            },
-            dpiX: 96.0,
-            dpiY: 96.0,
-            bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
-            ..Default::default()
-        };
-        // SAFETY: The bitmap and testing canvas share a device, and readback
-        // ends the drawing session before the target is detached.
-        unsafe {
-            let target = canvas
-                .context()
-                .CreateBitmap(
-                    D2D_SIZE_U {
-                        width: LAYER_SIZE.0 as u32,
-                        height: LAYER_SIZE.1 as u32,
-                    },
-                    None,
-                    0,
-                    &properties,
-                )
-                .unwrap();
-            canvas.context().SetTarget(&target);
-        }
-        verify_cached_rows(canvas);
-        // SAFETY: Readback finished the drawing session.
-        unsafe { canvas.context().SetTarget(None) };
+        use crate::graphics::canvas::tests::{LAYER_SIZE, verify_cached_region};
+        super::with_test_gpu_canvas(LAYER_SIZE, verify_cached_region);
     }
 
     #[test]

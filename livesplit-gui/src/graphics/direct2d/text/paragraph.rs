@@ -44,6 +44,7 @@ use std::{
     cell::{OnceCell, RefCell},
     hash::{DefaultHasher, Hash, Hasher},
     ops::Range,
+    ptr,
     rc::Rc,
 };
 use windows::{
@@ -391,6 +392,35 @@ pub(crate) struct GlyphRun {
     right_to_left: bool,
 }
 
+/// A monochrome embedded bitmap can have different bearings from the outline
+/// for the same glyph. Check the strike index so a damage query need not map
+/// the much larger bitmap data table. DirectWrite tags are little-endian.
+fn has_bitmap_strikes(face: &IDWriteFontFace3) -> Option<bool> {
+    for tag in [*b"EBLC", *b"bloc"] {
+        let (mut data, mut size, mut context, mut exists) =
+            (ptr::null_mut(), 0, ptr::null_mut(), Default::default());
+        // SAFETY: The out parameters are valid for the call. A successful
+        // lookup holds one table context, which we release before returning.
+        unsafe {
+            direct2d::reported(
+                face.TryGetFontTable(
+                    u32::from_le_bytes(tag),
+                    &mut data,
+                    &mut size,
+                    &mut context,
+                    &mut exists,
+                ),
+                "check the font for embedded bitmap strikes",
+            )?;
+            if exists.as_bool() {
+                face.ReleaseFontTable(context);
+                return Some(true);
+            }
+        }
+    }
+    Some(false)
+}
+
 impl GlyphRun {
     pub(crate) fn copy(
         run: &DWRITE_GLYPH_RUN,
@@ -436,13 +466,13 @@ impl GlyphRun {
         ))
     }
 
-    /// The vertical extent of the outlines of glyphs `glyphs`, relative to
-    /// the run's baseline, or `None` without any outline.
+    /// Outlines of the supplied glyph range relative to its own baseline origin.
+    /// Spaces have a valid empty box. A native failure leaves the bounds unknown.
     fn outline_bounds(&self, glyphs: Range<usize>) -> Option<Rect> {
         let face = self.face.as_ref()?;
         let glyph_count = glyphs.len();
         if glyph_count == 0 {
-            return None;
+            return Some(Rect::new_empty());
         }
 
         // SAFETY: Creating a geometry has no preconditions.
@@ -476,7 +506,11 @@ impl GlyphRun {
         )?;
         let bounds = Rect::new(bounds.left, bounds.top, bounds.right, bounds.bottom);
         // Glyphs without ink (spaces) have no outline: a legitimate absence.
-        (!bounds.is_empty() && bounds.is_finite()).then_some(bounds)
+        if bounds.is_empty() {
+            Some(Rect::new_empty())
+        } else {
+            bounds.is_finite().then_some(bounds)
+        }
     }
 }
 
@@ -1110,7 +1144,9 @@ impl Paragraph {
     /// Reads the shaped runs, so it reflects the fallback font shaping chose.
     pub fn first_glyph_ink_bounds(&mut self) -> Option<Rect> {
         let run = self.first_line_runs().find(|run| !run.glyphs.is_empty())?;
-        let bounds = run.outline_bounds(0..1)?;
+        let bounds = run
+            .outline_bounds(0..1)
+            .filter(|bounds| !bounds.is_empty())?;
         let y = render::painted_baseline(0.0, run.origin.y);
         Some(bounds.with_offset((run.origin.x, y)))
     }
@@ -1138,7 +1174,8 @@ impl Paragraph {
         for run in self.glyph_runs() {
             let face: IDWriteFontFace3 = run.face.as_ref()?.cast().ok()?;
             // SAFETY: The run retains this face throughout the query.
-            if run.sideways || unsafe { face.IsColorFont() }.as_bool() {
+            if run.sideways || unsafe { face.IsColorFont() }.as_bool() || has_bitmap_strikes(&face)?
+            {
                 return None;
             }
             let metrics = face_metrics(&face, run.size);
@@ -1157,28 +1194,26 @@ impl Paragraph {
         (top <= bottom).then_some([top, bottom])
     }
 
-    /// The topmost and bottommost extent of every glyph outline, in paragraph
-    /// coordinates, or `None` without outlines.
-    ///
-    /// Uses the unrounded outlines rather than raster glyph bounds, which are
-    /// rounded to whole pixels and useless at the timer's unit font size. It
-    /// extracts outlines, so cache the result.
-    pub fn glyph_outline_vertical_bounds(&mut self) -> Option<[f32; 2]> {
-        let mut bounds: Option<[f32; 2]> = None;
+    /// The union of positioned glyph outlines in paragraph coordinates, or
+    /// `None` without outlines. Includes overhangs beyond the text's advance.
+    /// Keep the unrounded result when measuring at unit font size for later
+    /// scaling. Color and bitmap glyphs can paint outside their outlines.
+    pub fn glyph_outline_bounds(&mut self) -> Option<Rect> {
+        let mut bounds = Rect::new_empty();
         for run in self.glyph_runs() {
-            for glyph in 0..run.glyphs.len() {
-                let Some(outline) = run.outline_bounds(glyph..glyph + 1) else {
-                    continue;
-                };
-                let y = render::painted_baseline(0.0, run.origin.y);
-                let (top, bottom) = (outline.top + y, outline.bottom + y);
-                bounds = Some(match bounds {
-                    Some([old_top, old_bottom]) => [old_top.min(top), old_bottom.max(bottom)],
-                    None => [top, bottom],
-                });
-            }
+            // Ask DirectWrite for the positioned run in one call. The shaper's
+            // advances, RTL direction and combining-mark offsets all affect x.
+            let outline = run.outline_bounds(0..run.glyphs.len())?;
+            let y = render::painted_baseline(0.0, run.origin.y);
+            bounds.join(outline.with_offset((run.origin.x, y)));
         }
-        bounds
+        (!bounds.is_empty()).then_some(bounds)
+    }
+
+    /// The vertical extent of the unrounded, positioned glyph outlines.
+    pub fn glyph_outline_vertical_bounds(&mut self) -> Option<[f32; 2]> {
+        self.glyph_outline_bounds()
+            .map(|bounds| [bounds.top, bounds.bottom])
     }
 }
 

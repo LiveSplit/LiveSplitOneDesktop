@@ -165,6 +165,12 @@ fn configure_text_antialiasing(context: &ID2D1DeviceContext, subpixel: bool) {
 }
 
 impl Canvas {
+    /// Whether the current drawing target sends its work to the GPU. This can
+    /// change when a presenter switches to software after losing its device.
+    pub fn is_gpu_backed(&self) -> bool {
+        self.raster.is_none()
+    }
+
     /// A canvas over a device context; `raster` is the WIC bitmap behind a
     /// raster target, which makes the canvas readable. The context's units
     /// must be device pixels (96 DPI). Subpixel text requires an opaque target.

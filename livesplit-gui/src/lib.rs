@@ -10,6 +10,8 @@ mod background;
 #[cfg(any(test, feature = "test-support"))]
 pub use background::IdleRuntime;
 pub use background::{BackgroundExecutor, BackgroundTask};
+#[cfg(all(target_os = "windows", any(test, feature = "test-support")))]
+pub use platform::windows::present::gpu::with_test_gpu_canvas;
 mod click;
 mod clipboard;
 pub use clipboard::{RichClipboard, TextClipboard};

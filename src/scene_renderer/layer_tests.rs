@@ -14,7 +14,7 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     FontContext,
-    graphics::{Canvas, Color, Surface, WindowFrame, surfaces, text::FontMgr},
+    graphics::{Canvas, Color, ImageInfo, Surface, WindowFrame, surfaces, text::FontMgr},
 };
 use std::{hint::black_box, time::Instant};
 
@@ -168,6 +168,22 @@ fn moving_and_removing_ink_restores_the_gradient_under_both_positions() {
             );
             scene.top_layer_mut().extend([shape, outline]);
         }
+        // This stationary translucent foreground straddles the moving fill.
+        // Restoring only the fill must still composite their intersection once.
+        let foreground = Entity::FillPath(
+            scene.rectangle(),
+            FillShader::SolidColor([0.2, 1.0, 0.3, 0.4]),
+            Transform {
+                x: 12.5,
+                y: 1.25,
+                scale_x: 10.0,
+                scale_y: 72.0,
+            },
+        );
+        scene.top_layer_mut().push(foreground);
+        if frame == 2 {
+            scene.top_layer_mut().swap(0, 2);
+        }
         scene.recalculate_if_bottom_layer_changed();
         let canvas = actual.canvas();
         canvas.reset_matrix();
@@ -185,63 +201,169 @@ fn moving_and_removing_ink_restores_the_gradient_under_both_positions() {
         canvas.clear(Color::TRANSPARENT);
         render_background(canvas, &scene, &mut None);
         render_layer(canvas, scene.top_layer());
-        assert!(pixels(actual) == pixels(&mut expected), "frame {frame}");
+        let a = pixels(actual);
+        let b = pixels(&mut expected);
+        assert_eq!(
+            a.iter().zip(b).position(|(a, b)| *a != b),
+            None,
+            "frame {frame}"
+        );
     }
 }
 
 #[test]
-fn running_timer_restores_only_the_rows_around_the_time() {
-    let (mut state, images) = layout();
+fn replacing_overhanging_and_fallback_glyphs_erases_all_previous_ink() {
+    use livesplit_core::settings::{Font, FontStyle};
     let fonts = FontContext::new(FontMgr::new());
+    let (mut state, images) = layout();
+    state.timer_font = Some(Font {
+        family: "Fira Sans".into(),
+        style: FontStyle::Italic,
+        ..Default::default()
+    });
     let mut renderer = Renderer::new();
     let mut surface = surfaces::raster_n32_premul(SIZE).unwrap();
-    let logical = [SIZE.0 as f32, SIZE.1 as f32];
-    for i in 0..3 {
-        tick(&mut state, i, true);
+    let scale = 1.25;
+    let logical = [SIZE.0 as f32 / scale, SIZE.1 as f32 / scale];
+    let canvas = surface.canvas();
+    canvas.scale((scale, scale));
+    for (i, text) in ["9:59", "ƒj", "a\u{301}", "אב", "⌚", "1"]
+        .into_iter()
+        .enumerate()
+    {
+        let timer = state
+            .components
+            .iter_mut()
+            .find_map(|c| match c {
+                ComponentState::Timer(t) => Some(t),
+                _ => None,
+            })
+            .unwrap();
+        timer.time = text.into();
+        timer.updates_frequently = true;
         renderer.render(
-            WindowFrame::new(surface.canvas(), u8::from(i > 0)),
+            WindowFrame::new(canvas, u8::from(i > 0)),
             &fonts,
             &state,
             &images,
             logical,
         );
+        let actual = canvas_pixels(canvas, SIZE);
+        full(canvas, &renderer);
+        let expected = canvas_pixels(canvas, SIZE);
+        assert_eq!(
+            actual.iter().zip(expected).position(|(a, b)| *a != b),
+            None,
+            "{text}"
+        );
+    }
+}
+
+#[track_caller]
+fn canvas_pixels(canvas: &Canvas, size: (i32, i32)) -> Vec<u8> {
+    let info = ImageInfo::new_n32_premul(size);
+    let mut pixels = vec![0; info.compute_min_byte_size()];
+    assert!(canvas.read_pixels(&info, &mut pixels, info.min_row_bytes(), (0, 0)));
+    pixels
+}
+
+#[track_caller]
+fn check_fraction_damage(canvas: &Canvas, expect_rows: bool) {
+    let (mut state, images) = layout();
+    let fonts = FontContext::new(FontMgr::new());
+    let mut renderer = Renderer::new();
+    let logical = [SIZE.0 as f32, SIZE.1 as f32];
+    for i in 0..8 {
+        tick(&mut state, i, true);
+        renderer.render(
+            WindowFrame::new(canvas, u8::from(i > 0)),
+            &fonts,
+            &state,
+            &images,
+            logical,
+        );
+        let actual = canvas_pixels(canvas, SIZE);
+        full(canvas, &renderer);
+        let expected = canvas_pixels(canvas, SIZE);
+        assert_eq!(
+            actual.iter().zip(expected).position(|(a, b)| *a != b),
+            None,
+            "frame {i}"
+        );
     }
 
-    // Deliberately mark every row outside the renderer. Only rows it actually
-    // repairs will lose the marker. This also detects a cache that silently
-    // falls back to complete painting on every frame.
-    surface.canvas().clear(Color::RED);
-    tick(&mut state, 3, true);
+    // Mark every pixel so a silently disabled cache cannot pass the equality
+    // checks by repainting everything. Only the fraction changes on this tick.
+    canvas.clear(Color::RED);
+    let marker = canvas_pixels(canvas, SIZE);
+    tick(&mut state, 8, true);
     renderer.render(
-        WindowFrame::new(surface.canvas(), 1),
+        WindowFrame::new(canvas, 1),
         &fonts,
         &state,
         &images,
         logical,
     );
-    let restored = {
-        let map = surface.peek_pixels().unwrap();
-        (0..SIZE.1)
-            .filter(|&y| map.get_color((0, y)) != Color::RED)
-            .count()
-    };
-    assert!(
-        restored > 0 && restored < SIZE.1 as usize / 2,
-        "{restored} rows restored"
-    );
-    eprintln!("restored {restored} of {} physical rows", SIZE.1);
+    let pixels = canvas_pixels(canvas, SIZE);
+    const ROW_BYTES: usize = SIZE.0 as usize * 4;
+    let mut repaired = 0;
+    for (row, marked) in pixels
+        .as_chunks::<ROW_BYTES>()
+        .0
+        .iter()
+        .zip(marker.as_chunks::<ROW_BYTES>().0)
+    {
+        let changed = row
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(marked.as_chunks::<4>().0)
+            .filter(|(a, b)| a != b)
+            .count();
+        if expect_rows {
+            assert!(
+                changed == 0 || changed == SIZE.0 as usize,
+                "partial row: {changed} pixels"
+            );
+        } else {
+            assert_eq!(row[..4], marked[..4], "the left edge should stay untouched");
+        }
+        repaired += changed;
+    }
+    assert!(repaired > 0 && repaired < (SIZE.0 * SIZE.1) as usize / 2);
+    eprintln!("{repaired} pixels restored");
 
-    // The same formatted time on the same buffer requires no paint at all.
-    surface.canvas().clear(Color::RED);
-    let marker = pixels(&mut surface);
+    canvas.clear(Color::RED);
     renderer.render(
-        WindowFrame::new(surface.canvas(), 1),
+        WindowFrame::new(canvas, 1),
         &fonts,
         &state,
         &images,
         logical,
     );
-    assert!(pixels(&mut surface) == marker);
+    assert!(
+        canvas_pixels(canvas, SIZE) == marker,
+        "an unchanged time should need no paint"
+    );
+}
+
+#[test]
+fn raster_repairs_only_the_changed_fraction() {
+    let mut surface = surfaces::raster_n32_premul(SIZE).unwrap();
+    check_fraction_damage(surface.canvas(), false);
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+#[ignore = "requires a Windows hardware graphics adapter; uses an offscreen texture"]
+fn gpu_timer_uses_its_measured_damage_policy() {
+    livesplit_gui::with_test_gpu_canvas(SIZE, |canvas| {
+        assert!(canvas.is_gpu_backed());
+        check_fraction_damage(
+            canvas,
+            livesplit_gui::graphics::BACKEND == livesplit_gui::graphics::Backend::Skia,
+        );
+    });
 }
 
 #[test]
