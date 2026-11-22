@@ -330,9 +330,10 @@ impl SharedLayout {
         // Native drags may arrive one physical pixel at a time. Compare the
         // final size with the baseline even when successive events are within
         // the tolerance used for redraws.
-        let changed = !window_sizes_equivalent(state.window_size, window_size, scale_factor);
+        let changed =
+            !sizes_match_within_physical_pixel(state.window_size, window_size, scale_factor);
         let size_modified =
-            !window_sizes_equivalent(window_size, state.saved_window_size, scale_factor);
+            !sizes_match_within_physical_pixel(window_size, state.saved_window_size, scale_factor);
         let dirty_changed = state.size_modified != size_modified;
         state.window_size = window_size;
         state.size_modified = size_modified;
@@ -395,7 +396,9 @@ impl SharedLayout {
     }
 }
 
-fn window_sizes_equivalent(
+/// Native resize reports can differ by a physical pixel after scale conversion.
+/// An unknown scale permits only equal logical sizes.
+pub fn sizes_match_within_physical_pixel(
     left: LogicalSize<f64>,
     right: LogicalSize<f64>,
     scale_factor: f64,

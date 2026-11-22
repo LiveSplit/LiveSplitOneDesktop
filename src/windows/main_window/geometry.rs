@@ -20,21 +20,6 @@ impl MainWindow {
         let _ = self.shared_layout.sync_window_size(size);
     }
 
-    pub fn sizes_match_within_physical_pixel(
-        left: LogicalSize<f64>,
-        right: LogicalSize<f64>,
-        scale_factor: f64,
-    ) -> bool {
-        let tolerance = if scale_factor.is_finite() && scale_factor > 0.0 {
-            1.0 / scale_factor
-        } else {
-            0.0
-        };
-
-        (left.width - right.width).abs() <= tolerance
-            && (left.height - right.height).abs() <= tolerance
-    }
-
     pub fn resize_direction_for(
         &self,
         window: &Window,

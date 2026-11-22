@@ -7,6 +7,7 @@
 use crate::{
     config::Config,
     localization::Label,
+    shared_layout::sizes_match_within_physical_pixel,
     window_commands::MainWindowCommand,
     windows::{
         MAIN_WINDOW_KEY, WindowContent, WindowWidget, main_window::MainWindow, main_window_icon,
@@ -145,9 +146,10 @@ impl livesplit_gui::WindowPresentation for MainWindow {
             return self.shared_layout.sync_window_size(size);
         }
 
-        if self.pending_programmatic_resize.is_some_and(|pending| {
-            Self::sizes_match_within_physical_pixel(pending, size, scale_factor)
-        }) {
+        if self
+            .pending_programmatic_resize
+            .is_some_and(|pending| sizes_match_within_physical_pixel(pending, size, scale_factor))
+        {
             self.pending_programmatic_resize = None;
             return self.shared_layout.sync_window_size(size);
         }
