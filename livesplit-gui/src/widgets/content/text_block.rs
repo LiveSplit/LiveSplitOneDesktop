@@ -11,7 +11,7 @@ use crate::{
         Canvas, Color, Point, Rect,
         text::{LayoutFonts, TextAlign},
     },
-    text::editor::graphemes,
+    text::boundaries::graphemes,
     widgets::{
         Event, Measure, Update, Widget,
         content::typography::{build_paragraph, build_paragraph_aligned, measure_text},

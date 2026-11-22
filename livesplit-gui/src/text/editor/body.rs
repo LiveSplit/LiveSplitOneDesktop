@@ -18,11 +18,13 @@ use crate::{
     FontContext,
     graphics::{Canvas, Rect},
     platform::controls::text_editor,
-    text::editor::{
-        TextInput, TextInputLayout, TextInputProps, TextInputStyle,
-        native::{Activity, Candidate, Frame, Geometry, Keys, Value},
-        render::draw_text_input,
-        utf8_to_utf16, utf16_to_utf8,
+    text::{
+        boundaries::{utf8_to_utf16, utf16_to_utf8},
+        editor::{
+            TextInput, TextInputLayout, TextInputProps, TextInputStyle,
+            native::{Activity, Candidate, Frame, Geometry, Keys, Value},
+            render::draw_text_input,
+        },
     },
 };
 use std::cell::{Cell, RefCell};

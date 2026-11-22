@@ -5,10 +5,10 @@
 use crate::{
     graphics::{Point, Rect, text::Affinity},
     text::{
-        editor::{
-            CaretPosition, WrapSpace, caret_rect_for_display, hit_offsets, line_at, line_edge,
-        },
         markdown::selection::Position,
+        paragraph::{
+            CaretPosition, WrapSpace, caret_rect_for_display, hit::hit_offsets, line_at, line_edge,
+        },
         selection::Hit,
     },
     widgets::content::markdown::{selection::State, shape::Shape},

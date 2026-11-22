@@ -16,7 +16,7 @@ pub use crate::appearance::styles::{
 use crate::{
     graphics::Rect,
     interaction::events::ImeHint,
-    text::editor::text::{clamp_to_char_boundary, utf16_to_utf8},
+    text::boundaries::{clamp_to_char_boundary, utf16_to_utf8},
 };
 use editing::Editing;
 use std::{borrow::Cow, ops::Range};
@@ -442,5 +442,13 @@ impl TextInput {
         // Revisions are only compared with the last one a caller observed.
         // Wrapping would take 2^64 changes between two observations.
         self.revision = self.revision.wrapping_add(1);
+    }
+}
+
+pub fn normalize_paste_text(text: &str, multiline: bool) -> String {
+    if multiline {
+        text.replace("\r\n", "\n").replace('\r', "\n")
+    } else {
+        text.lines().collect::<Vec<_>>().join(" ")
     }
 }

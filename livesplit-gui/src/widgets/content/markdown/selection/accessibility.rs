@@ -5,7 +5,7 @@
 use crate::{
     AccessibilityBuilder,
     accessibility::rect_to_accesskit,
-    text::{editor::graphemes, markdown::selection::Position},
+    text::{boundaries::graphemes, markdown::selection::Position},
     widgets::{
         Column, Update, Widget,
         content::markdown::selection::{BlockSelection, State},

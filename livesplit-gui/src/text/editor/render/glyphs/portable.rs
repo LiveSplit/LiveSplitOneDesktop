@@ -5,14 +5,17 @@ use crate::{
         Canvas, Color, Paint, Rect,
         text::{Paragraph, ParagraphBuilder, RectHeightStyle, RectWidthStyle, TextStyle},
     },
-    text::editor::{
-        SelectionAppearance, TextInput, TextInputProps, TextInputStyle,
-        geometry::{align_secret_editing_rect, line_right_limit, offset_rect},
-        render::{
-            glyphs::Composition,
-            prepare::{PreparedTextInput, TextPaint},
+    text::{
+        boundaries::utf8_range_to_utf16,
+        editor::{
+            SelectionAppearance, TextInput, TextInputProps, TextInputStyle,
+            layout::geometry::{align_secret_editing_rect, offset_rect},
+            render::{
+                glyphs::Composition,
+                prepare::{PreparedTextInput, TextPaint},
+            },
         },
-        text::utf8_range_to_utf16,
+        paragraph::line_right_limit,
     },
 };
 use std::ops::Range;

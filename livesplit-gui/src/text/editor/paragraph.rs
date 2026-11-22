@@ -10,7 +10,9 @@ use crate::{
         Color,
         text::{FontStyle, Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
     },
-    text::editor::{TextInput, TextInputCaption, TextInputStyle, geometry::LABEL_TO_TEXT_GAP},
+    text::editor::{
+        TextInput, TextInputCaption, TextInputStyle, layout::geometry::LABEL_TO_TEXT_GAP,
+    },
 };
 
 /// Measure label and displayed-text/placeholder height, including vertical padding.

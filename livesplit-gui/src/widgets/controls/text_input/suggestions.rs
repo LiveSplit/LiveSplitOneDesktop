@@ -10,9 +10,11 @@ use crate::{
     Window, diagnostics,
     platform::{input::popup, words::POLICY},
     text::{
+        boundaries::next_grapheme_boundary,
         editor::{
-            EditCommand, Movement, TextInputSuggestion, inline_completion,
-            native::completion_movement, next_grapheme_boundary, order_suggestions,
+            EditCommand, Movement, TextInputSuggestion,
+            native::completion_movement,
+            suggestions::{inline_completion, order_suggestions},
         },
         words::Words,
     },

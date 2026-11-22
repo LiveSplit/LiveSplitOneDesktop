@@ -9,6 +9,7 @@
 //! portable editing engine alone and lives in `navigation`, which platforms
 //! with a native text editor do not compile.
 
+pub(crate) mod geometry;
 #[cfg(not(native_text))]
 mod navigation;
 #[cfg(not(native_text))]
@@ -17,9 +18,9 @@ pub use navigation::TextInputHit;
 use crate::{
     ImeCursorArea,
     graphics::{Point, Rect, text::Paragraph},
-    text::editor::{
-        TextInput, TextInputSpinDirection,
-        geometry::{CaretPosition, caret_rect_for_display},
+    text::{
+        editor::{TextInput, TextInputSpinDirection},
+        paragraph::{CaretPosition, caret_rect_for_display},
     },
 };
 

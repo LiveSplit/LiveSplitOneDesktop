@@ -6,11 +6,8 @@ use crate::{
     interaction::events::ImeSurrounding,
     platform::words::POLICY,
     text::{
-        editor::{
-            KillBuffer, TextInput,
-            backspace::backspace_start,
-            text::{clamp_to_char_boundary, next_grapheme_boundary, previous_grapheme_boundary},
-        },
+        boundaries::{clamp_to_char_boundary, next_grapheme_boundary, previous_grapheme_boundary},
+        editor::{KillBuffer, TextInput, backspace::backspace_start},
         selection::TextUnits,
         words,
     },

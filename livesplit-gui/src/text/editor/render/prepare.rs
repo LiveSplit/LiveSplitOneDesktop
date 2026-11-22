@@ -13,17 +13,21 @@ use crate::{
         text::{Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
     },
     interaction::events::ImeHint,
-    text::editor::{
-        TextInput, TextInputLayout, TextInputProps, TextInputStatusMark, TextInputStyle,
-        geometry::{
-            CaretPosition, LABEL_TO_TEXT_GAP, align_secret_editing_rect,
-            aligned_single_line_text_x, caret_rect_for_display, caret_rect_for_range, offset_rect,
-            sanitized_paragraph_width, secret_text_origin_y, snap_caret_rect_horizontally,
+    text::{
+        editor::{
+            TextInput, TextInputLayout, TextInputProps, TextInputStatusMark, TextInputStyle,
+            layout::{
+                TextInputContentLayout, TextInputControlsLayout, TextInputSpinButtonLayout,
+                geometry::{
+                    LABEL_TO_TEXT_GAP, adjust_single_line_scroll, align_secret_editing_rect,
+                    aligned_single_line_text_x, offset_rect, sanitized_paragraph_width,
+                    secret_text_origin_y, snap_caret_rect_horizontally,
+                },
+            },
+            paragraph::{build_paragraph, make_text_style},
+            render::glyphs,
         },
-        layout::{TextInputContentLayout, TextInputControlsLayout, TextInputSpinButtonLayout},
-        paragraph::{build_paragraph, make_text_style},
-        render::glyphs,
-        text::adjust_single_line_scroll,
+        paragraph::{CaretPosition, caret_rect_for_display, caret_rect_for_range},
     },
 };
 use std::ops::Range;

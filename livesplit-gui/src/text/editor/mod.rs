@@ -13,12 +13,11 @@ mod context_menu_labels;
 mod controller;
 pub mod editing;
 mod field;
-mod geometry;
 mod layout;
 pub(crate) mod native;
 mod paragraph;
 pub(crate) mod render;
-mod text;
+pub(crate) mod suggestions;
 
 pub use command::{Boundary, Deletion, EditCommand, KillBuffer, Movement, ScrollTarget};
 pub use context_menu_labels::TextInputContextMenuLabelsHandle;
@@ -30,23 +29,18 @@ pub use controller::{
     TextInputContextMenuAction, TextInputContextMenuLabels, TextInputContextMenuState,
     TextInputController,
 };
+pub use field::normalize_paste_text;
 pub use field::{
     NumberSpacing, SelectionAppearance, TextInput, TextInputCaption, TextInputCaret,
     TextInputColors, TextInputContent, TextInputField, TextInputProps, TextInputSingleLineAlign,
     TextInputSpinButtons, TextInputSpinDirection, TextInputStatus, TextInputStatusMark,
     TextInputStyle, TextInputSuggestion,
 };
-pub(crate) use geometry::{CaretPosition, WrapSpace, caret_rect_for_display, line_at, line_edge};
 #[cfg(not(native_text))]
 pub use layout::TextInputHit;
 pub use layout::TextInputLayout;
 pub use paragraph::measure_text_input_height;
 pub use render::draw_text_input;
-pub use text::normalize_paste_text;
-pub(crate) use text::{
-    graphemes, hit_offsets, inline_completion, next_grapheme_boundary, order_suggestions,
-    previous_grapheme_boundary, utf8_to_utf16, utf16_to_utf8,
-};
 
 /// Whether the platform's own text system edits every text box (see
 /// `controller`). The fields then validate their Edit menu, interpret keys and

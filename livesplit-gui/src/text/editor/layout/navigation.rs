@@ -14,11 +14,10 @@ use crate::{
     },
     platform::input,
     text::{
-        editor::{
-            TextInput, TextInputLayout,
-            geometry::{CaretPosition, WrapSpace, caret_rect_for_display, line_at, line_edge},
-            layout::FALLBACK_CARET_LINE_FRACTION,
-            text::{hit_offsets, utf8_range_to_utf16},
+        boundaries::utf8_range_to_utf16,
+        editor::{TextInput, TextInputLayout, layout::FALLBACK_CARET_LINE_FRACTION},
+        paragraph::{
+            CaretPosition, WrapSpace, caret_rect_for_display, hit::hit_offsets, line_at, line_edge,
         },
         selection::Hit,
     },

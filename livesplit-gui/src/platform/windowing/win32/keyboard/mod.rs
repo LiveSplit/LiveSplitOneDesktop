@@ -35,7 +35,7 @@ pub(crate) use layout::LayoutCache;
 use crate::{
     interaction::events::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     platform::windowing::win32::ime::ImeSession,
-    text::editor::graphemes,
+    text::boundaries::graphemes,
 };
 use layout::{KEY_TOGGLED, Layout, WindowsModifiers, scancode_of};
 use pending::PendingEvents;

@@ -9,7 +9,7 @@ mod export;
 mod tests;
 
 use crate::text::{
-    editor::{next_grapheme_boundary, previous_grapheme_boundary},
+    boundaries::{next_grapheme_boundary, previous_grapheme_boundary},
     markdown::{Content, Document},
     selection::TextUnits,
     words::{ClickUnit, Policy, Words},
