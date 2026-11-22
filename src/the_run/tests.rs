@@ -3,8 +3,9 @@
 
 use crate::{
     config::Config,
+    storage::config::the_run::TheRunSettings,
     the_run::{
-        TheRunIntegration, TheRunSettings,
+        TheRunIntegration,
         delivery::{self, Kind, Queue},
     },
     timer_command_sink::{

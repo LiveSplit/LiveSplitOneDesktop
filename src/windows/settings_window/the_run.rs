@@ -7,7 +7,8 @@
 
 use crate::{
     localization::{Label, link_menu_labels, resolve},
-    the_run::{SETUP_URL, TheRunSettings},
+    storage::config::the_run::TheRunSettings,
+    the_run::SETUP_URL,
     windows::{
         EditorControls,
         editor_common::{compact_action_icon_style, compact_action_link_style},

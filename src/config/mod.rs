@@ -18,7 +18,7 @@ use crate::{
     constants, document,
     file_replacement::{self, Contents},
     localization,
-    the_run::TheRunSettings,
+    storage::config::the_run::TheRunSettings,
 };
 use directories::ProjectDirs;
 use livesplit_core::{HotkeyConfig, HotkeySystem, Lang, Run, Timer, TimingMethod, event, hotkey};

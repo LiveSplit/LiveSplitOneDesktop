@@ -11,7 +11,7 @@ use crate::{
     appearance::ThemePreference,
     hotkey::{self, HotkeyDisplayResolver},
     localization::{self, AutomaticLanguage, Label, resolve},
-    the_run::TheRunSettings,
+    storage::config::the_run::TheRunSettings,
     window_commands::SettingsWindowCommand,
     windows::{
         EditorControls, MessageDialogKind, SETTINGS_WINDOW_KEY, WindowContent, WindowWidget,

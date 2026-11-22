@@ -6,33 +6,13 @@ mod delivery;
 #[cfg(test)]
 mod tests;
 
-use crate::the_run::delivery::Queue;
+use crate::{storage::config::the_run::TheRunSettings, the_run::delivery::Queue};
 use livesplit_core::{Timer, TimerPhase, event::Event, networking::therun_gg::Client};
 use livesplit_gui::BackgroundExecutor;
-use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 
 /// Browser destination for obtaining the upload key in Settings.
 pub const SETUP_URL: &str = "https://therun.gg/livesplit";
-
-#[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
-pub struct TheRunSettings {
-    pub upload_key: String,
-    pub live_tracking: bool,
-    pub stats_uploading: bool,
-}
-
-impl Default for TheRunSettings {
-    fn default() -> Self {
-        // Match the web app: entering a key enables both features; an empty
-        // key disables the integration without losing the toggle preferences.
-        Self {
-            upload_key: String::new(),
-            live_tracking: true,
-            stats_uploading: true,
-        }
-    }
-}
 
 /// Length of a therun.gg upload key as accepted by the core client.
 const UPLOAD_KEY_LENGTH: usize = 36;

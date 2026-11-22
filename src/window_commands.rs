@@ -11,7 +11,7 @@ use crate::{
     document::{Kind, OpenRequest},
     localization,
     run_workflow::{SplitsSave, WorkflowStep},
-    the_run::TheRunSettings,
+    storage::config::the_run::TheRunSettings,
     timer_command_sink::ResetRequestCompletion,
     windows::{ImageRow, MainWindowFile, SplitsEditorFile},
 };
