@@ -307,7 +307,7 @@ impl Dropdown {
     /// The placeholder remains caller-provided UI text; popup identity is allocated
     /// after its conversion, so caller code runs before identity allocation.
     /// Retains only a weak clone of the supplied UI-thread popup producer.
-    pub fn new_with_style(
+    pub(crate) fn with_overlay_style(
         handle: DropdownHandle,
         placeholder: impl Into<String>,
         style: impl Into<SurfaceStyle<DropdownStyle>>,

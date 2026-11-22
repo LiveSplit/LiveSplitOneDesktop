@@ -86,7 +86,7 @@ fn link_context_menu_routes_actual_fragments_focus_and_captured_addresses() {
         let fonts = FontContext::new(FontMgr::new());
         let copied = Rc::new(RefCell::new(String::new()));
         let clipboard = RichClipboard::with_writer(Sink(copied.clone()));
-        let mut widget = Markdown::new(
+        let mut widget = Markdown::with_overlays(
             Arc::new(Document::parse("prefix [a link long enough to wrap around](https://example.org/first) gap [second](https://example.org/other)")),
             MarkdownImageHandle::default(), Appearance::Dark.markdown_style(), &queue.producer(),
             MarkdownLabels { document:"doc", link:LABELS, copy:"copy", select_all:"all" }, clipboard.clone(),

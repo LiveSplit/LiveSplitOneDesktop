@@ -151,7 +151,7 @@ impl ColorPicker {
     /// Popup identity is allocated before that conversion, which runs last.
     /// Nested picker content uses the supplied weak UI-thread popup producer.
     /// `labels` name the popup's controls for assistive technology.
-    pub fn new_with_style(
+    pub(crate) fn with_overlay_style(
         handle: ColorPickerHandle,
         accessible_label: impl Into<String>,
         labels: Rc<ColorPickerLabels>,

@@ -442,7 +442,7 @@ impl PopupMenuHandle {
 
     /// Open at the invocation point in the owner's logical coordinates.
     /// Keyboard and assistive invocations highlight the first enabled item.
-    pub fn open_context_menu(
+    pub(crate) fn open_overlay_context_menu(
         &self,
         window: &Window,
         source_id: PopupSourceId,

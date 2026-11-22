@@ -355,7 +355,7 @@ fn focused(controls: &[Control]) -> Vec<usize> {
 fn markdown_focus_reversal_keeps_one_focused_branch() {
     let before = Control::new(0);
     let after = Control::new(1);
-    let document = SlotHandle::new(Markdown::new(
+    let document = SlotHandle::new(Markdown::with_overlays(
         Arc::new(Document::parse(
             "Read [the rules](https://example.org/rules).",
         )),

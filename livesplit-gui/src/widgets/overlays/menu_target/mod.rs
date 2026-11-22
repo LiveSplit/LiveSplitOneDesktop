@@ -45,14 +45,14 @@ pub struct MenuInvocation<'a> {
 
 impl MenuInvocation<'_> {
     /// Publish after the enclosing widget prepares its menu model/target identity.
-    pub fn open(
+    pub(crate) fn open_with_overlays(
         self,
         menu: &PopupMenuHandle,
         source: PopupSourceId,
         width: f64,
         producer: &OverlayProducer,
     ) -> bool {
-        menu.open_context_menu(self.window, source, self.trigger, width, producer)
+        menu.open_overlay_context_menu(self.window, source, self.trigger, width, producer)
     }
 }
 

@@ -420,7 +420,7 @@ mod tests {
         let fonts = FontContext::new(FontMgr::new());
         let commands = PopupCommandQueue::new();
         let model = TextInputHandle::new(Chrome { numeric: true }, "0".into(), false);
-        let mut input = TextInput::new(model.clone(), &commands.producer())
+        let mut input = TextInput::with_overlays(model.clone(), &commands.producer())
             .with_action_tooltips(labels(), Appearance::Dark.tooltip_style());
         draw(&mut input, &fonts);
         let mut builder = AccessibilityBuilder::new("fixture", input.rect);
@@ -465,7 +465,7 @@ mod tests {
         let fonts = FontContext::new(FontMgr::new());
         let commands = PopupCommandQueue::new();
         let model = TextInputHandle::new(Chrome { numeric: false }, "".into(), false);
-        let mut input = TextInput::new(model, &commands.producer())
+        let mut input = TextInput::with_overlays(model, &commands.producer())
             .with_action_tooltips(labels(), Appearance::Dark.tooltip_style());
         draw(&mut input, &fonts);
         assert!(click(&mut input, 3).needs_redraw);
@@ -492,7 +492,7 @@ mod tests {
         let fonts = FontContext::new(FontMgr::new());
         let commands = PopupCommandQueue::new();
         let model = TextInputHandle::new(Chrome { numeric: false }, String::new(), false);
-        let mut input = TextInput::new(model, &commands.producer())
+        let mut input = TextInput::with_overlays(model, &commands.producer())
             .with_action_tooltips(labels(), Appearance::Dark.tooltip_style());
         draw(&mut input, &fonts);
         let position = input
@@ -538,7 +538,7 @@ mod tests {
         let fonts = FontContext::new(FontMgr::new());
         let commands = PopupCommandQueue::new();
         let model = TextInputHandle::new(Chrome { numeric: true }, "0".into(), false);
-        let mut input = TextInput::new(model, &commands.producer())
+        let mut input = TextInput::with_overlays(model, &commands.producer())
             .with_action_tooltips(labels(), Appearance::Dark.tooltip_style());
         draw(&mut input, &fonts);
         let position = input
@@ -568,7 +568,7 @@ mod tests {
 
         let model = TextInputHandle::new(Chrome { numeric: false }, "fixture.secret".into(), false);
         model.with_field_mut(|field| field.input.set_secret(true));
-        let mut input = TextInput::new(model, &commands.producer())
+        let mut input = TextInput::with_overlays(model, &commands.producer())
             .with_secret_tooltip(Appearance::Dark.tooltip_style());
         draw(&mut input, &fonts);
         let position = input.trailing_button.as_ref().unwrap().rect.center();
@@ -598,7 +598,7 @@ mod tests {
         let commands = PopupCommandQueue::new();
         let model = TextInputHandle::new(Chrome { numeric: false }, "fixture.secret".into(), false);
         model.with_field_mut(|field| field.input.set_secret(true));
-        let mut input = TextInput::new(model, &commands.producer())
+        let mut input = TextInput::with_overlays(model, &commands.producer())
             .with_secret_tooltip(Appearance::Dark.tooltip_style());
         let mut surface = surfaces::raster_n32_premul(SIZE).unwrap();
         <TextInput<Chrome> as Widget<()>>::render(

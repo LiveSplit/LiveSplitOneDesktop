@@ -27,7 +27,7 @@ fn section_margins_inset_paragraphs_and_whole_table_rows() {
 
     let style = Appearance::Light.markdown_style();
     let indent = f64::from(style.indent);
-    let mut widget = Markdown::new(
+    let mut widget = Markdown::with_overlays(
         Arc::new(document),
         MarkdownImageHandle::default(),
         style,
@@ -63,7 +63,7 @@ fn section_margins_inset_paragraphs_and_whole_table_rows() {
 fn accessible_link_focus_releases_document_selection_and_keeps_link_order() {
     let fonts = FontContext::new(FontMgr::new());
 
-    let mut widget = Markdown::new(
+    let mut widget = Markdown::with_overlays(
         Arc::new(Document::parse(
             "[one](https://example.org/1) [two](https://example.org/2) [three](https://example.org/3)",
         )),
@@ -119,7 +119,7 @@ fn accessible_link_focus_releases_document_selection_and_keeps_link_order() {
 
 #[test]
 fn markdown_focus_skips_documents_without_links() {
-    let mut widget = Markdown::new(
+    let mut widget = Markdown::with_overlays(
         Arc::new(Document::parse("# Rules\n\nPlain selectable content.")),
         MarkdownImageHandle::default(),
         Appearance::Dark.markdown_style(),
@@ -149,7 +149,7 @@ fn markdown_focus_skips_documents_without_links() {
 #[test]
 fn markdown_focus_moves_from_text_selection_into_links_in_both_directions() {
     for backwards in [false, true] {
-        let mut widget = Markdown::new(
+        let mut widget = Markdown::with_overlays(
             Arc::new(Document::parse(
                 "Read [the guide](https://example.org/guide).",
             )),
@@ -198,7 +198,7 @@ fn focused_read_only_content_paints_selection_but_never_an_insertion_caret() {
     let fonts = FontContext::new(FontMgr::new());
     let popups = crate::PopupCommandQueue::new();
 
-    let mut widget = Markdown::new(
+    let mut widget = Markdown::with_overlays(
         Arc::new(Document::parse("Selectable **formatted** content")),
         MarkdownImageHandle::default(),
         Appearance::Dark.markdown_style(),
@@ -268,7 +268,7 @@ fn native_markdown_exposes_headings_and_activatable_links() {
     );
     document.resolve_urls("https://example.org/");
 
-    let mut widget = Markdown::new(
+    let mut widget = Markdown::with_overlays(
         Arc::new(document),
         MarkdownImageHandle::default(),
         Appearance::Dark.markdown_style(),
@@ -426,7 +426,7 @@ fn linked_decorative_images_have_destination_names_and_keyboard_actions() {
     let mut document = Document::parse("[![](image.png)](https://example.org/destination)");
     document.resolve_urls("https://example.org/");
 
-    let mut widget = Markdown::new(
+    let mut widget = Markdown::with_overlays(
         Arc::new(document),
         MarkdownImageHandle::default(),
         Appearance::Dark.markdown_style(),
@@ -456,7 +456,7 @@ fn markdown_tables_have_compact_rows_and_keep_columns_side_by_side() {
         "| First | Second |\n| - | - |\n| Value | Other |",
     ));
 
-    let mut widget = Markdown::new(
+    let mut widget = Markdown::with_overlays(
         document,
         MarkdownImageHandle::default(),
         Appearance::Dark.markdown_style(),
@@ -519,7 +519,7 @@ fn accessible_document_is_read_only_and_selection_uses_grapheme_positions() {
     let queue = crate::PopupCommandQueue::new();
     let document = Arc::new(Document::parse("# Title\n\na👩‍💻 bold"));
 
-    let mut widget = Markdown::new(
+    let mut widget = Markdown::with_overlays(
         document.clone(),
         MarkdownImageHandle::default(),
         Appearance::Dark.markdown_style(),

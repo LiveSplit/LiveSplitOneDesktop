@@ -22,7 +22,7 @@ fn live_popup_value_is_applied_by_the_owner_event_without_focus_or_paint() {
     let replacement = ColorValue::from_rgb8(80, 40, 20);
     let handle = ColorPickerHandle::new(original);
 
-    let mut widget = ColorPicker::new_with_style(
+    let mut widget = ColorPicker::with_overlay_style(
         handle.clone(),
         "fixture.color",
         Rc::new(ColorPickerLabels::for_tests()),
@@ -152,7 +152,7 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
             ColorValue::new(0.2, 0.4, 0.8, 0.0),
             ColorValue::new(-0.5, 1.5, 0.2, 1.2),
         ] {
-            let mut actual = ColorPicker::new_with_style(
+            let mut actual = ColorPicker::with_overlay_style(
                 ColorPickerHandle::new(color),
                 "module.色",
                 Rc::new(ColorPickerLabels::for_tests()),
@@ -160,7 +160,7 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
                 &PopupCommandQueue::new().producer(),
             );
 
-            let mut reference = ColorPicker::new_with_style(
+            let mut reference = ColorPicker::with_overlay_style(
                 ColorPickerHandle::new(color),
                 "module.色",
                 Rc::new(ColorPickerLabels::for_tests()),
@@ -281,7 +281,7 @@ fn constructor_converts_the_label_once_and_keeps_color_model_updates_live() {
             text: "module.converted",
         };
 
-        let widget = ColorPicker::new_with_style(
+        let widget = ColorPicker::with_overlay_style(
             handle.clone(),
             label,
             Rc::new(ColorPickerLabels::for_tests()),
@@ -317,7 +317,7 @@ fn constructors_and_fluent_builders_preserve_model_identity_and_mounted_state() 
             let _state = handle.0.borrow_mut();
 
             if explicit {
-                ColorPicker::new_with_style(
+                ColorPicker::with_overlay_style(
                     retained,
                     "module.label",
                     Rc::new(ColorPickerLabels::for_tests()),
@@ -325,7 +325,7 @@ fn constructors_and_fluent_builders_preserve_model_identity_and_mounted_state() 
                     &PopupCommandQueue::new().producer(),
                 )
             } else {
-                ColorPicker::new_with_style(
+                ColorPicker::with_overlay_style(
                     retained,
                     "module.label",
                     Rc::new(ColorPickerLabels::for_tests()),
@@ -389,7 +389,7 @@ fn constructors_and_fluent_builders_preserve_model_identity_and_mounted_state() 
 
 #[test]
 fn keyboard_and_accessibility_activation_schedule_one_owner_frame_and_blur_cancels_it() {
-    let mut picker = ColorPicker::new_with_style(
+    let mut picker = ColorPicker::with_overlay_style(
         ColorPickerHandle::new(REPLACEMENT),
         "fixture.stop",
         Rc::new(ColorPickerLabels::for_tests()),

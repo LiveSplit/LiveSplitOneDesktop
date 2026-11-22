@@ -258,7 +258,7 @@ impl<T: ButtonData + Clone, P: AsRef<OverlayProducer> + Clone> ActionButton<T, P
                 handle,
                 source,
                 width,
-            } => handle.open_context_menu(
+            } => handle.open_overlay_context_menu(
                 window,
                 source.clone(),
                 trigger,

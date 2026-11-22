@@ -164,13 +164,16 @@ where
     /// same model and popup producer, and only one mount may receive input or
     /// paint at a time. With no mounted view this has the same initialization
     /// behavior as `new`; the weak model cache cannot retain native resources.
-    pub fn retained(model: TextInputHandle<T>, popups: &OverlayProducer) -> RetainedTextInput<T> {
+    pub(crate) fn retained_with_overlays(
+        model: TextInputHandle<T>,
+        popups: &OverlayProducer,
+    ) -> RetainedTextInput<T> {
         Self::retained_with(model, TextInputController::new, popups)
     }
 
     /// Mount a field that shares clipboard ownership with the rest of its
     /// application. Retained mounts must belong to the same editing session.
-    pub fn retained_with_clipboard(
+    pub(crate) fn retained_with_overlay_clipboard(
         model: TextInputHandle<T>,
         popups: &OverlayProducer,
         clipboard: &TextClipboard,
@@ -203,12 +206,12 @@ where
     /// Initialize editing state for this model and retain a weak popup producer.
     /// Controller/model callbacks keep their construction order; context menus and
     /// suggestions cannot select an unrelated runtime from ambient state.
-    pub fn new(model: TextInputHandle<T>, popups: &OverlayProducer) -> Self {
+    pub(crate) fn with_overlays(model: TextInputHandle<T>, popups: &OverlayProducer) -> Self {
         Self::with_controller(model, popups, TextInputController::new())
     }
 
     /// Create a field using the clipboard retained by its caller.
-    pub fn with_clipboard(
+    pub(crate) fn with_overlay_clipboard(
         model: TextInputHandle<T>,
         popups: &OverlayProducer,
         clipboard: &TextClipboard,

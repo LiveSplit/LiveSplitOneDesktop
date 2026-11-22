@@ -142,7 +142,13 @@ impl<T> Menu<T> {
         // Logical pixels, matching the compact text-editing menus.
         const WIDTH: f64 = 188.0;
         let (opening, menu) = Opening::prepare(self.labels, target, document);
-        if menu.open_context_menu(window, opening.source.clone(), trigger, WIDTH, &self.popups) {
+        if menu.open_overlay_context_menu(
+            window,
+            opening.source.clone(),
+            trigger,
+            WIDTH,
+            &self.popups,
+        ) {
             self.opening = Some(opening);
             true
         } else {

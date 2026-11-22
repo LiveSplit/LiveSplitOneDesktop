@@ -315,7 +315,7 @@ fn interpreted_edits_keep_undo_preedit_and_unfocused_fields_local() {
 fn retained_mount_reuses_editing_state_without_keeping_the_view_alive() {
     let queue = PopupCommandQueue::new();
     let model = TextInputHandle::new(Chrome, "original".into(), false);
-    let mut first = TextInput::retained(model.clone(), &queue.producer());
+    let mut first = TextInput::retained_with_overlays(model.clone(), &queue.producer());
     assert!(Widget::<()>::focus_first(&mut first));
     model.with_field_mut(|field| {
         field.input.select_all();
@@ -326,7 +326,7 @@ fn retained_mount_reuses_editing_state_without_keeping_the_view_alive() {
         field.input.set_preedit("한".into(), Some((0, 0)));
     });
     let weak = Rc::downgrade(&first.view);
-    let replacement = TextInput::retained(model.clone(), &queue.producer());
+    let replacement = TextInput::retained_with_overlays(model.clone(), &queue.producer());
     assert!(Rc::ptr_eq(&first.view, &replacement.view));
     let source = first.view.borrow().suggestion_popup.source.clone();
 
@@ -360,7 +360,7 @@ fn retained_mount_reuses_editing_state_without_keeping_the_view_alive() {
         "the model owns no strong view reference"
     );
 
-    let next = TextInput::retained(model.clone(), &queue.producer());
+    let next = TextInput::retained_with_overlays(model.clone(), &queue.producer());
 
     assert!(
         !Widget::<()>::has_focus(&next),
@@ -372,7 +372,7 @@ fn retained_mount_reuses_editing_state_without_keeping_the_view_alive() {
 fn refreshing_a_retained_value_preserves_only_the_focused_selection() {
     let queue = PopupCommandQueue::new();
     let model = TextInputHandle::new(Chrome, "abcd".into(), false);
-    let mut view = TextInput::retained(model.clone(), &queue.producer());
+    let mut view = TextInput::retained_with_overlays(model.clone(), &queue.producer());
     assert!(Widget::<()>::focus_first(&mut view));
 
     // Keep the direction of a selection made from the end. Partial ranges
@@ -436,7 +436,7 @@ impl TextInputChrome for SuggestionChrome {
 fn suggestion_result_applies_in_the_owner_callback_without_a_frame() {
     let queue = PopupCommandQueue::new();
     let model = TextInputHandle::new(SuggestionChrome, "fi".into(), false);
-    let mut widget = TextInput::new(model.clone(), &queue.producer());
+    let mut widget = TextInput::with_overlays(model.clone(), &queue.producer());
     widget.suggestion_popup.open(widget.rect, |_, _| true);
     widget.suggestion_actions.insert("first".into());
     widget.suggestion_actions.insert("fifth".into());
@@ -511,7 +511,7 @@ fn secret_widget() -> (TextInput<Chrome>, TextInputHandle<Chrome>) {
     let model = TextInputHandle::new(Chrome, "é🔒中".to_owned(), false);
     model.with_field_mut(|field| field.input.set_secret(true));
     (
-        TextInput::new(model.clone(), &PopupCommandQueue::new().producer()),
+        TextInput::with_overlays(model.clone(), &PopupCommandQueue::new().producer()),
         model,
     )
 }
@@ -767,7 +767,7 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
     );
 
     model.with_field_mut(|field| field.input.set_secret(true));
-    let mut widget = TextInput::new(model.clone(), &PopupCommandQueue::new().producer());
+    let mut widget = TextInput::with_overlays(model.clone(), &PopupCommandQueue::new().producer());
     // Match the existing secret-input viewport. Layout creates the interaction
     // child before first paint, without adding a caller style observation.
     let rect = Rect::from_wh(320.0, 40.0);

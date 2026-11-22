@@ -105,7 +105,7 @@ fn shaped_field(work: Work, shape: Shape) -> (TextInput<Chrome>, TextInputHandle
         model.with_field_mut(|field| field.input.set_secret(true));
     }
 
-    let widget = TextInput::new(model.clone(), &PopupCommandQueue::new().producer())
+    let widget = TextInput::with_overlays(model.clone(), &PopupCommandQueue::new().producer())
         .with_action_tooltips(
             TextInputActionLabels {
                 increment: "fixture.increment",

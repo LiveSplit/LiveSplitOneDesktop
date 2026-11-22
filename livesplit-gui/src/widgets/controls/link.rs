@@ -107,7 +107,7 @@ impl<T> Link<T> {
 
     /// Give a navigable link an address to copy. A link-styled local command
     /// such as Retry has no destination and keeps its ordinary activation.
-    pub fn with_destination(
+    pub(crate) fn with_overlay_destination(
         mut self,
         address: impl Into<Rc<str>>,
         labels: LinkMenuLabels,

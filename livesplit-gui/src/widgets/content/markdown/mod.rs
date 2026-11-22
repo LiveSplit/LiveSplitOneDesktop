@@ -55,7 +55,7 @@ pub struct Markdown<T> {
 impl<T: Clone + 'static> Markdown<T> {
     /// Link actions are captured once at construction. The target has already
     /// been resolved/validated by Document::resolve_urls; labels remain authored.
-    pub fn new(
+    pub(crate) fn with_overlays(
         document: Arc<Document>,
         images: MarkdownImageHandle,
         style: MarkdownStyle,

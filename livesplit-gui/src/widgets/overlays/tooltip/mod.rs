@@ -64,7 +64,7 @@ impl<Message> Tooltip<Message> {
     /// Captures supplied paint and timing data and owns the child through one box.
     /// Caller text conversion runs after boxing and before source identity allocation.
     /// Retains only a weak clone of the supplied UI-thread popup producer.
-    pub fn new_with_style<W>(
+    pub(crate) fn with_overlay_style<W>(
         child: W,
         text: impl Into<String>,
         style: TooltipStyle,

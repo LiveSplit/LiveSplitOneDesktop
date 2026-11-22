@@ -40,7 +40,7 @@ fn accessible_names_do_not_add_caption_space_and_unlisted_values_are_rejected() 
     let fonts = FontContext::new(FontMgr::new());
     let queue = popup_runtime::PopupCommandQueue::new();
     let model = DropdownHandle::new(["", "module.first", "module.second"], Some(1));
-    let mut named = Dropdown::new_with_style(
+    let mut named = Dropdown::with_overlay_style(
         model.clone(),
         "",
         Appearance::Dark.dropdown_style(),
@@ -48,7 +48,7 @@ fn accessible_names_do_not_add_caption_space_and_unlisted_values_are_rejected() 
     )
     .with_accessibility_label("module.field");
 
-    let mut plain = Dropdown::new_with_style(
+    let mut plain = Dropdown::with_overlay_style(
         model.clone(),
         "",
         Appearance::Dark.dropdown_style(),
@@ -107,7 +107,7 @@ fn accessible_names_do_not_add_caption_space_and_unlisted_values_are_rejected() 
 fn native_activation_does_not_grant_focus_to_an_untouched_dropdown() {
     let queue = popup_runtime::PopupCommandQueue::new();
 
-    let mut widget = Dropdown::new_with_style(
+    let mut widget = Dropdown::with_overlay_style(
         DropdownHandle::new(["fixture"], None),
         "",
         Appearance::Dark.dropdown_style(),
@@ -125,7 +125,7 @@ fn keyboard_opening_preserves_the_value_and_native_popup_blur_keeps_logical_focu
     let queue = popup_runtime::PopupCommandQueue::new();
     let model = DropdownHandle::new(["fixture.first", "fixture.second"], Some(1));
 
-    let mut dropdown = Dropdown::new_with_style(
+    let mut dropdown = Dropdown::with_overlay_style(
         model.clone(),
         "",
         Appearance::Dark.dropdown_style(),
@@ -161,7 +161,7 @@ fn popup_result_updates_only_its_opener_without_follow_up_input() {
     let queue = popup_runtime::PopupCommandQueue::new();
     let model = DropdownHandle::new(["first", "second"], Some(0));
 
-    let mut widget = Dropdown::new_with_style(
+    let mut widget = Dropdown::with_overlay_style(
         model.clone(),
         "",
         Appearance::Dark.dropdown_style(),
@@ -198,7 +198,7 @@ const ITEMS: [&str; 3] = ["module.first", "module.選択", "module.last"];
 fn row_navigation_wraps_from_selection_or_directional_edge_and_ignores_releases() {
     let queue = popup_runtime::PopupCommandQueue::new();
 
-    let mut widget = Dropdown::new_with_style(
+    let mut widget = Dropdown::with_overlay_style(
         DropdownHandle::new(ITEMS, None),
         "",
         Appearance::Dark.dropdown_style(),
@@ -256,7 +256,7 @@ fn accessibility_blur_routes_close_to_the_supplied_queue_and_survives_consumer_d
     let commands = PopupCommandQueue::new();
     let independent = PopupCommandQueue::new();
 
-    let mut widget = Dropdown::new_with_style(
+    let mut widget = Dropdown::with_overlay_style(
         DropdownHandle::new(ITEMS, Some(1)),
         "fixture.placeholder",
         Appearance::Dark.dropdown_style(),
@@ -388,14 +388,14 @@ fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
 
     for appearance in [Appearance::Dark, Appearance::Light] {
         for (items, selected) in [(&ITEMS[..], None), (&ITEMS[..], Some(1)), (&[][..], None)] {
-            let mut actual = Dropdown::new_with_style(
+            let mut actual = Dropdown::with_overlay_style(
                 DropdownHandle::new(items.iter().copied(), selected),
                 "module.placeholder",
                 custom_style(appearance),
                 &popup_runtime::PopupCommandQueue::new().producer(),
             );
 
-            let mut reference = Dropdown::new_with_style(
+            let mut reference = Dropdown::with_overlay_style(
                 DropdownHandle::new(items.iter().copied(), selected),
                 "module.placeholder",
                 Appearance::Dark.dropdown_style(),
@@ -507,7 +507,7 @@ fn constructor_allows_placeholder_conversion_to_update_the_shared_model() {
         let handle = DropdownHandle::new(ITEMS, Some(0));
         let placeholder = ChangingPlaceholder(handle.clone());
 
-        let widget = Dropdown::new_with_style(
+        let widget = Dropdown::with_overlay_style(
             handle,
             placeholder,
             custom_style(appearance),
@@ -526,7 +526,7 @@ fn fluent_replacement_preserves_existing_layout_focus_gesture_and_model() {
     let fonts = FontContext::new(FontMgr::new());
     let handle = DropdownHandle::new(ITEMS, Some(1));
 
-    let mut widget = Dropdown::new_with_style(
+    let mut widget = Dropdown::with_overlay_style(
         handle.clone(),
         "module.placeholder",
         custom_style(Appearance::Dark),

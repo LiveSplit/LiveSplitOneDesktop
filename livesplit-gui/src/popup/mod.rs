@@ -10,6 +10,7 @@ mod commands;
 mod content;
 mod drawing;
 mod focus;
+mod widget_constructors;
 mod window;
 
 pub(crate) use crate::popup::content::color_picker::ColorPickerPopup;

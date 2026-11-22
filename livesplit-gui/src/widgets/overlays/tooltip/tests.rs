@@ -49,7 +49,7 @@ fn a_tooltip_keeps_its_help_when_its_child_caption_is_clipped() {
     let fonts = FontContext::new(FontMgr::new());
     let style = Appearance::Dark.button_style();
     let caption = "fixture.long caption with several words";
-    let mut button = Tooltip::new_with_style(
+    let mut button = Tooltip::with_overlay_style(
         Button::with_style(Caption(caption), style),
         "fixture.help",
         Appearance::Dark.tooltip_style(),
@@ -87,7 +87,7 @@ fn tooltip_close_uses_its_supplied_queue_and_clears_visibility_after_consumer_dr
     let commands = PopupCommandQueue::new();
     let independent = PopupCommandQueue::new();
 
-    let mut tooltip = Tooltip::new_with_style(
+    let mut tooltip = Tooltip::with_overlay_style(
         Spacer::new(0.0),
         "fixture.tooltip",
         Appearance::Dark.tooltip_style(),
@@ -209,14 +209,14 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
 
     for appearance in [Appearance::Dark, Appearance::Light] {
         for text in ["", "module.説明 module.long-help module.additional-help"] {
-            let mut actual = Tooltip::new_with_style(
+            let mut actual = Tooltip::with_overlay_style(
                 child(appearance),
                 text,
                 style(appearance),
                 &popup_runtime::PopupCommandQueue::new().producer(),
             );
 
-            let mut reference = Tooltip::new_with_style(
+            let mut reference = Tooltip::with_overlay_style(
                 child(appearance),
                 text,
                 Appearance::Dark.tooltip_style(),
@@ -348,7 +348,7 @@ fn fluent_style_and_delay_replacement_preserve_child_state_and_merge_live_deadli
     )));
     let drops = Rc::new(Cell::new(0));
 
-    let mut widget = Tooltip::new_with_style(
+    let mut widget = Tooltip::with_overlay_style(
         ObservedChild {
             frame: frame.clone(),
             drops: drops.clone(),
@@ -436,7 +436,7 @@ fn constructor_converts_text_once_and_retains_the_child_until_wrapper_drop() {
             conversions: conversions.clone(),
         };
 
-        let widget = Tooltip::new_with_style(
+        let widget = Tooltip::with_overlay_style(
             child,
             text,
             style(appearance),
