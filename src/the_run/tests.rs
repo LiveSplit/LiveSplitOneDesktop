@@ -59,14 +59,17 @@ fn commands_notify_even_when_their_futures_are_dropped_and_failures_do_not() {
     let timer = timer().into_shared();
     let blocker = MainWindowCommandBlocker::default();
 
+    let integration = TheRunIntegration::default();
+    let observer = integration.clone();
     let sink = MainWindowCommandSink::new(
         timer.clone(),
         PendingMainWindowCommandQueue::default(),
         blocker.clone(),
+        move |event, timer| observer.handle_event(event, timer),
     );
 
     let (executor, _idle) = BackgroundExecutor::idle_for_tests().unwrap();
-    let integration = sink.the_run();
+    let integration = &integration;
     integration.configure(settings(true, false), &executor);
     blocker.set_blocked(true);
     drop(sink.start());

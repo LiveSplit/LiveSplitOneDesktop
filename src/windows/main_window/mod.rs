@@ -11,6 +11,7 @@ use crate::{
     platform::input::HotkeyFocus,
     scene_renderer::Renderer as SceneRenderer,
     shared_layout::SharedLayout,
+    the_run::TheRunIntegration,
     timer_command_sink::{
         MainWindowCommandBlocker, MainWindowCommandSink, PendingMainWindowCommandQueue,
     },
@@ -60,6 +61,7 @@ pub struct MainWindow {
     layout_state: LayoutState,
     timer: SharedTimer,
     command_sink: MainWindowCommandSink,
+    the_run: TheRunIntegration,
     hotkey_sink: MainWindowCommandSink,
     hotkey_blocker: MainWindowCommandBlocker,
     auto_splitting_runtime: Arc<auto_splitting::Runtime<MainWindowCommandSink>>,
@@ -118,10 +120,13 @@ impl MainWindow {
     ) -> (Self, Option<hotkey::Error>) {
         let timer = Arc::new(RwLock::new(timer));
 
+        let the_run = TheRunIntegration::default();
+        let observer = the_run.clone();
         let command_sink = MainWindowCommandSink::new(
             timer.clone(),
             pending_commands,
             MainWindowCommandBlocker::default(),
+            move |event, timer| observer.handle_event(event, timer),
         );
 
         let hotkey_sink = command_sink.with_hotkey_blocker(hotkey_blocker.clone());
@@ -147,6 +152,7 @@ impl MainWindow {
             layout_state: LayoutState::default(),
             timer,
             command_sink,
+            the_run,
             hotkey_sink,
             hotkey_blocker,
             auto_splitting_runtime,
@@ -216,8 +222,7 @@ impl MainWindow {
 
     pub fn apply_the_run_settings(&self) {
         if let Some(executor) = &self.background {
-            self.command_sink
-                .the_run()
+            self.the_run
                 .configure(self.config.read(Config::the_run_settings), executor);
         }
     }

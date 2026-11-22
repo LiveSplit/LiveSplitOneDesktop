@@ -7,7 +7,6 @@
 //! Each producer carries its own admission gate. Suspending hotkeys must not gate
 //! auto splitters or menu controls. Candidate activation has an independent gate.
 
-use crate::the_run::TheRunIntegration;
 use livesplit_core::{
     Run, SharedTimer, StoredAutoSplitterSettings, TimeSpan, Timer, TimerPhase, TimingMethod,
     event::{self, CommandSink, TimerQuery},
@@ -289,6 +288,10 @@ mod queue_tests;
 #[cfg(test)]
 mod reset_tests;
 
+/// Receives each successful timer event under the same timer lock as its
+/// mutation. Observers may capture a snapshot but must never relock the timer.
+type EventObserver = dyn Fn(event::Event, &Timer) + Send + Sync;
+
 #[derive(Clone)]
 pub struct MainWindowCommandSink {
     timer: SharedTimer,
@@ -297,7 +300,7 @@ pub struct MainWindowCommandSink {
     activation_blocker: Option<MainWindowCommandBlocker>,
     editing_splits: MainWindowCommandBlocker,
     attempt_changes: Arc<AtomicU64>,
-    the_run: TheRunIntegration,
+    observe_event: Arc<EventObserver>,
 }
 
 /// Identifies the attempt progress a save or reset decision concerned. The
@@ -314,6 +317,7 @@ impl MainWindowCommandSink {
         timer: SharedTimer,
         pending_commands: PendingMainWindowCommandQueue,
         command_blocker: MainWindowCommandBlocker,
+        observe_event: impl Fn(event::Event, &Timer) + Send + Sync + 'static,
     ) -> Self {
         Self {
             timer,
@@ -322,7 +326,7 @@ impl MainWindowCommandSink {
             activation_blocker: None,
             editing_splits: MainWindowCommandBlocker::default(),
             attempt_changes: Arc::default(),
-            the_run: TheRunIntegration::default(),
+            observe_event: Arc::new(observe_event),
         }
     }
 
@@ -385,7 +389,7 @@ impl MainWindowCommandSink {
         ) {
             self.attempt_changes.fetch_add(1, Ordering::Relaxed);
         }
-        self.the_run.handle_event(event, timer);
+        (self.observe_event)(event, timer);
     }
 
     /// The UI thread owns the single splits editor. Taking its snapshot and
@@ -425,10 +429,6 @@ impl MainWindowCommandSink {
                 action(timer)
             }
         })
-    }
-
-    pub fn the_run(&self) -> &TheRunIntegration {
-        &self.the_run
     }
 
     /// Share timer, queue and integration state while applying an independent
@@ -698,8 +698,12 @@ mod tests {
         let mut run = Run::new();
         run.push_segment(Segment::new("fixture.finish"));
         let timer = Timer::new(run).unwrap().into_shared();
-        let sink =
-            MainWindowCommandSink::new(timer.clone(), Default::default(), Default::default());
+        let sink = MainWindowCommandSink::new(
+            timer.clone(),
+            Default::default(),
+            Default::default(),
+            |_, _| {},
+        );
         let mut live = timer.write().unwrap();
         let idle = sink.attempt_revision(&live);
         live.toggle_timing_method();
@@ -718,8 +722,12 @@ mod tests {
         let mut run = Run::new();
         run.push_segment(Segment::new("Test"));
         let timer = Timer::new(run).unwrap().into_shared();
-        let sink =
-            MainWindowCommandSink::new(timer.clone(), Default::default(), Default::default());
+        let sink = MainWindowCommandSink::new(
+            timer.clone(),
+            Default::default(),
+            Default::default(),
+            |_, _| {},
+        );
         // Release both callers together. Keep the draft (if acquired) alive
         // until the start has finished, just as the window owns it in the app.
         let barrier = Barrier::new(2);
@@ -748,6 +756,7 @@ mod tests {
             timer.clone(),
             PendingMainWindowCommandQueue::default(),
             dialogs.clone(),
+            |_, _| {},
         );
 
         let (candidate, activation) = sink.deferred();

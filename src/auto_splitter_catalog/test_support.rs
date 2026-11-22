@@ -22,6 +22,7 @@ pub fn sink() -> (MainWindowCommandSink, SharedTimer) {
             timer.clone(),
             PendingMainWindowCommandQueue::default(),
             MainWindowCommandBlocker::default(),
+            |_, _| {},
         ),
         timer,
     )

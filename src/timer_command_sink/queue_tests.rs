@@ -63,6 +63,7 @@ fn command_sink(queue: &PendingMainWindowCommandQueue) -> MainWindowCommandSink 
         Timer::new(run).unwrap().into_shared(),
         queue.clone(),
         MainWindowCommandBlocker::default(),
+        |_, _| {},
     )
 }
 
