@@ -10,6 +10,7 @@ use crate::{
     config::Config,
     file_dialog,
     localization::Label,
+    storage::images,
     window_commands::{MessageDialogKind, PromptDialogConfig, SplitsEditorWindowCommand},
     windows::{
         SPLITS_EDITOR_WINDOW_KEY, TextPromptDialogConfig, TextPromptSubmit, WindowContent,
@@ -256,10 +257,10 @@ impl SplitsEditorWindow {
     ) -> Update<SplitsEditorWindowCommand> {
         match file {
             SplitsEditorFile::GameIcon => {
-                self.apply_icon_selection(IconTarget::Game, file_dialog::read_image(&path))
+                self.apply_icon_selection(IconTarget::Game, images::read_image(&path))
             }
             SplitsEditorFile::SegmentIcon(target) => {
-                self.apply_icon_selection(IconTarget::Row(target), file_dialog::read_image(&path))
+                self.apply_icon_selection(IconTarget::Row(target), images::read_image(&path))
             }
             SplitsEditorFile::ImportComparison => {
                 let lang = self.language.get();

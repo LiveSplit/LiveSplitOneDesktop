@@ -14,9 +14,9 @@
 
 use crate::{
     app::LiveSplitOne,
-    file_dialog,
     localization::Label,
     run_workflow::WorkflowSave,
+    storage::images,
     window_commands::{MainWindowWorkflowResponse, MessageDialogKind, WorkflowCompletion},
     windows::{
         FileStep, ImageRow, LAYOUT_EDITOR_WINDOW_KEY, LayoutBackgroundBinding, MAIN_WINDOW_KEY,
@@ -295,7 +295,7 @@ impl LiveSplitOne {
             return;
         };
         if let Some(path) = path {
-            let bytes = match file_dialog::read_image(&path) {
+            let bytes = match images::read_image(&path) {
                 Ok(bytes) => bytes,
                 Err(description) => {
                     self.open_message_dialog(
