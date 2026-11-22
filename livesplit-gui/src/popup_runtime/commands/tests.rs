@@ -81,7 +81,11 @@ fn suggestion_requests_keep_all_rows_and_prepare_for_the_same_owner() {
     };
     assert_eq!(request.items.len(), 40);
     let fonts = FontContext::new(FontMgr::new());
-    let popup = popup.into_popup(&fonts, &LiveAppearance::new(Appearance::Dark).reader());
+    let popup = popup.into_popup(
+        &fonts,
+        &LiveAppearance::new(Appearance::Dark).reader(),
+        true,
+    );
     assert!(popup.source_matches(&source));
     assert_eq!(popup.owner_window_id(), owner);
     assert!(!popup.wants_focus());
@@ -226,7 +230,7 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
 
     for (command, expected) in snapshot.into_iter().zip(expected) {
         if let PopupCommand::Open { popup } = command {
-            let popup = popup.into_popup(&fonts, &appearance);
+            let popup = popup.into_popup(&fonts, &appearance, true);
             let (source, owner) =
                 expected.expect("each fixture open has an expected source and owner");
             assert!(popup.source_matches(source));
@@ -385,7 +389,7 @@ fn detached_prepared_payload_survives_consumer_drop_without_reviving_the_queue()
 
     let fonts = FontContext::new(FontMgr::new());
     let appearance = LiveAppearance::new(Appearance::Dark).reader();
-    let popup = popup.into_popup(&fonts, &appearance);
+    let popup = popup.into_popup(&fonts, &appearance, true);
     assert!(popup.source_matches(&source));
     assert_eq!(popup.owner_window_id(), owner);
 

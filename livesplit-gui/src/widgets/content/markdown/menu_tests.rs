@@ -70,7 +70,7 @@ fn choose(
     let Ok([PopupCommand::Open { popup }]) = <[_; 1]>::try_from(queue.drain()) else {
         panic!("expected exactly one context menu");
     };
-    let popup = popup.into_popup(fonts, &LiveAppearance::new(Appearance::Dark).reader());
+    let popup = popup.into_popup(fonts, &LiveAppearance::new(Appearance::Dark).reader(), true);
     assert_eq!(
         popup.spec(Default::default()).anchor,
         PopupAnchor::Point(point)

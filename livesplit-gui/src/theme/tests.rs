@@ -7,6 +7,30 @@
 use crate::{theme::*, widgets::ButtonVisualState};
 
 #[test]
+fn scroll_styles_require_both_wheel_glide_support_and_full_motion() {
+    for motion in [Motion::Full, Motion::Reduced] {
+        let appearance = Appearance::Dark.with_motion(motion);
+        for supported in [false, true] {
+            let expected = supported && motion == Motion::Full;
+            assert_eq!(
+                appearance.panel_style_with_wheel(supported).wheel_glide,
+                expected
+            );
+            assert_eq!(
+                appearance
+                    .dialog_scroll_style_with_wheel(supported)
+                    .wheel_glide,
+                expected
+            );
+            assert_eq!(
+                appearance.dropdown_style_with_wheel(supported).wheel_glide,
+                expected
+            );
+        }
+    }
+}
+
+#[test]
 fn popup_selection_uses_the_list_selection_ink_in_both_appearances() {
     for appearance in [Appearance::Light, Appearance::Dark] {
         let dropdown = appearance.dropdown_style().colors;

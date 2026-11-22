@@ -170,7 +170,11 @@ impl<A: Application> Runner<A> {
         for command in self.popup_commands.drain() {
             match command {
                 PopupCommand::Open { popup } => {
-                    let mut popup = popup.into_popup(&self.fonts, &self.appearance);
+                    let mut popup = popup.into_popup(
+                        &self.fonts,
+                        &self.appearance,
+                        crate::platform::input::wheel::GLIDES,
+                    );
 
                     popup.set_native_owner(self.popup_native_owner(popup.owner_window_id()));
 

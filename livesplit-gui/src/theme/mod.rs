@@ -33,7 +33,6 @@ use crate::{
         TooltipStyle,
     },
     graphics::{Color, Point, Size},
-    platform,
 };
 pub use caret::CaretWidth;
 pub use contrast::{Contrast, ContrastColors};
@@ -585,7 +584,7 @@ impl Appearance {
         }
     }
 
-    pub fn panel_style(self) -> PanelStyle {
+    pub(crate) fn panel_style_with_wheel(self, wheel_glides: bool) -> PanelStyle {
         let palette = self.palette();
         PanelStyle {
             background: self.panel_background_color(),
@@ -602,17 +601,17 @@ impl Appearance {
             scrollbar_margin: 8.0,
             scrollbar_radius: 999.0,
             scrollbar_min_thumb_height: 40.0,
-            wheel_glide: self.wheel_glide(),
+            wheel_glide: self.wheel_glide(wheel_glides),
         }
     }
 
     /// Whether scroll containers glide wheel notches: where the platform does,
     /// unless the user prefers reduced motion.
-    fn wheel_glide(self) -> bool {
-        platform::input::wheel::GLIDES && self.motion == Motion::Full
+    fn wheel_glide(self, wheel_glides: bool) -> bool {
+        wheel_glides && self.motion == Motion::Full
     }
 
-    pub fn dialog_scroll_style(self) -> PanelStyle {
+    pub(crate) fn dialog_scroll_style_with_wheel(self, wheel_glides: bool) -> PanelStyle {
         PanelStyle {
             background: self.panel_background_color(),
             fill: self.panel_background_color(),
@@ -627,7 +626,7 @@ impl Appearance {
             border_radius: 0.0,
             shadow_offset: Point::new(0.0, 0.0),
             scrollbar_margin: 0.0,
-            ..self.panel_style()
+            ..self.panel_style_with_wheel(wheel_glides)
         }
     }
 
@@ -757,7 +756,7 @@ impl Appearance {
         }
     }
 
-    pub fn dropdown_style(self) -> DropdownStyle {
+    pub(crate) fn dropdown_style_with_wheel(self, wheel_glides: bool) -> DropdownStyle {
         let palette = self.palette();
         let (hover_fill, hover_text) = self.row_highlight_colors(RowHighlight::Hover);
         let (selected_fill, selected_text) = self.row_highlight_colors(RowHighlight::Selection);
@@ -780,7 +779,7 @@ impl Appearance {
             popup_item_padding_x: 10.0,
             popup_shadow: palette.dropdown_popup_shadow,
             popup_shadow_offset: Point::new(0.0, 4.0),
-            wheel_glide: self.wheel_glide(),
+            wheel_glide: self.wheel_glide(wheel_glides),
             colors: DropdownColors {
                 fill: self.input_fill_color(),
                 hover_fill: palette.dropdown_hover_fill,
@@ -815,11 +814,11 @@ impl Appearance {
         }
     }
 
-    pub fn toggle_style(self) -> ToggleStyle {
+    pub(crate) fn toggle_style_with_track(self, native_track: Option<Size>) -> ToggleStyle {
         let palette = self.palette();
         // Where the platform draws a native switch over the track, reserve its
         // exact size so the label and row layout match the real control.
-        let track = platform::switch::track_size().unwrap_or(RETAINED_TOGGLE_TRACK);
+        let track = native_track.unwrap_or(RETAINED_TOGGLE_TRACK);
         ToggleStyle {
             // Milliseconds for the ordinary switch slide; reduced motion snaps
             // to the same state and therefore creates no animation frame demand.

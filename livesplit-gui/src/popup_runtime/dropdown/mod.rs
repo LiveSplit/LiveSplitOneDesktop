@@ -75,13 +75,17 @@ impl SuggestionRequest {
         }
     }
 
-    pub(crate) fn into_dropdown(self, appearance: &AppearanceHandle) -> DropdownPopupRequest {
+    pub(crate) fn into_dropdown(
+        self,
+        appearance: &AppearanceHandle,
+        wheel_glides: bool,
+    ) -> DropdownPopupRequest {
         DropdownPopupRequest {
             hints: Default::default(),
             items: self.items,
             selected: self.selected,
             anchor: self.anchor,
-            style: appearance.get().dropdown_style(),
+            style: appearance.get().dropdown_style_with_wheel(wheel_glides),
         }
     }
 }
@@ -786,7 +790,12 @@ impl DropdownPopup {
 
     fn row_layout(&self, width: f32) -> RowLayout {
         let padding = self.request.style.popup_item_padding_x.max(0.0);
-        let trailing = padding.max(self.appearance.get().panel_style().scrollbar_width);
+        let trailing = padding.max(
+            self.appearance
+                .get()
+                .panel_style_with_wheel(self.request.style.wheel_glide)
+                .scrollbar_width,
+        );
         let scrollbar_left = (width - trailing).max(0.0);
         RowLayout {
             label_left: padding,
@@ -799,7 +808,10 @@ impl DropdownPopup {
         if let Some(bar) = self.scrollbar_layout(width) {
             bar.draw(
                 canvas,
-                &self.appearance.get().panel_style(),
+                &self
+                    .appearance
+                    .get()
+                    .panel_style_with_wheel(self.request.style.wheel_glide),
                 self.bar_highlighted(bar),
             );
         }
@@ -822,7 +834,10 @@ impl DropdownPopup {
         if metrics.total_height - metrics.viewport_height <= f32::EPSILON {
             return None;
         }
-        let panel_style = self.appearance.get().panel_style();
+        let panel_style = self
+            .appearance
+            .get()
+            .panel_style_with_wheel(self.request.style.wheel_glide);
         let left = self.row_layout(width).scrollbar_left;
         let right = (width - self.request.style.popup_border_width).max(left);
         Some(Scrollbar::vertical_in_lane(

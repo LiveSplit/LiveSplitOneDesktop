@@ -247,13 +247,13 @@ fn typed_dropdown_open_binds_the_consumers_live_reader_before_initial_layout() -
     let source = PopupSourceId::new();
     let queued = dropdown_open(source.clone());
     owner.set(Appearance::Light);
-    let mut existing = queued.into_popup(&fonts, &reader);
+    let mut existing = queued.into_popup(&fonts, &reader, true);
     // Dropdown input/geometry paths use their construction-bound reader, not the
     // separate paint-only value supplied for other kinds at this boundary.
     let paint_only = LiveAppearance::new(Appearance::Dark).reader();
     let light = pixels(&mut existing, &fonts, &paint_only, &labels)?;
     let size = existing.kind.content().logical_size();
-    let mut newly_opened = dropdown_open(PopupSourceId::new()).into_popup(&fonts, &reader);
+    let mut newly_opened = dropdown_open(PopupSourceId::new()).into_popup(&fonts, &reader, true);
 
     assert_eq!(
         light,

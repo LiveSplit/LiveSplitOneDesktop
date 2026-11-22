@@ -255,7 +255,7 @@ fn action_menu_uses_the_click_or_the_center_of_the_focused_button() {
             panic!("each activation must publish exactly one popup");
         };
         popup
-            .into_popup(fonts, appearance)
+            .into_popup(fonts, appearance, true)
             .spec(Default::default())
             .anchor
     }

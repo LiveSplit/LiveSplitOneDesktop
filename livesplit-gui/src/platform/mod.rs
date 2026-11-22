@@ -14,6 +14,7 @@ pub(crate) mod accessibility;
 #[cfg(win32_backend)]
 pub(crate) use win32::accessibility;
 pub mod application;
+pub(crate) mod controls;
 pub(crate) mod file_chooser;
 pub(crate) mod input;
 #[cfg(target_os = "linux")]

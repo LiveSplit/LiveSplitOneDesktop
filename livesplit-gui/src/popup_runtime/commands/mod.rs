@@ -276,6 +276,7 @@ impl PopupOpen {
         self,
         fonts: &FontContext,
         appearance: &AppearanceHandle,
+        wheel_glides: bool,
     ) -> PopupWindow {
         match self {
             Self::Prepared(popup) => *popup,
@@ -297,7 +298,7 @@ impl PopupOpen {
             } => PopupWindow::suggestions(
                 source_id,
                 owner_window_id,
-                request.into_dropdown(appearance),
+                request.into_dropdown(appearance, wheel_glides),
                 Some(fonts.clone()),
                 appearance.clone(),
             ),
