@@ -32,7 +32,9 @@ use crate::{
         window::center_owned_window,
         windowing::{
             EventHandler, EventLoopOps, NativeWindowOps, SurfaceRequirements,
-            WindowEvent as GuiWindowEvent, WindowSpec, handles::WindowHandle,
+            WindowEvent as GuiWindowEvent,
+            handles::WindowHandle,
+            test_support::{HELPER_WINDOW, helper_window, with_event_loop},
         },
     },
     runtime::application::{frame_clock::SOFTWARE_FRAME_INTERVAL, *},
@@ -53,77 +55,6 @@ use std::{
     time::{Duration, Instant},
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{self, WM_MOUSEMOVE};
-
-/// The key of helper windows the harnesses create beside the fixture
-/// application's own windows (whose keys are small), so the two never meet.
-const HELPER_WINDOW: WindowKey = WindowKey::new(u64::MAX);
-
-/// A hidden helper window of `size`, owned by `owner` if given.
-#[track_caller]
-pub(crate) fn helper_window(
-    event_loop: &RunnerEventLoop,
-    size: PhysicalSize<u32>,
-    owner: Option<&NativeWindow>,
-    surface: SurfaceRequirements,
-) -> NativeWindow {
-    let definition = WindowDefinition::new(HELPER_WINDOW, "")
-        .surface_size(size)
-        .show_in_taskbar(owner.is_none());
-
-    event_loop
-        .create_window(&WindowSpec {
-            definition: &definition,
-            owner,
-            transparent: false,
-            surface,
-        })
-        .expect("the desktop creates helper windows")
-}
-
-/// Run `test` once inside an event loop on this thread, as soon as windows
-/// can be created, then end the loop. Panics in `test` fail the caller; a
-/// loop that ends without running `test` fails it too.
-#[track_caller]
-pub(crate) fn with_event_loop(test: impl FnOnce(&RunnerEventLoop) + 'static) {
-    type Test = Box<dyn FnOnce(&RunnerEventLoop)>;
-
-    struct Once {
-        test: Option<Test>,
-        ran: Rc<Cell<bool>>,
-    }
-
-    impl EventHandler for Once {
-        fn resumed(&mut self, _: &RunnerEventLoop) {}
-
-        fn surfaces_ready(&mut self, event_loop: &RunnerEventLoop) {
-            if let Some(test) = self.test.take() {
-                test(event_loop);
-                self.ran.set(true);
-            }
-
-            event_loop.exit();
-        }
-
-        fn surfaces_lost(&mut self) {}
-
-        fn about_to_wait(&mut self, _: &RunnerEventLoop) {}
-
-        fn window_event(&mut self, _: &RunnerEventLoop, _: WindowId, _: GuiWindowEvent) {}
-
-        fn wake(&mut self, _: &RunnerEventLoop) {}
-
-        fn key_binding(&mut self, _: &RunnerEventLoop, _: WindowId, _: &str) {}
-    }
-
-    let ran = Rc::new(Cell::new(false));
-    let handler = Once {
-        test: Some(Box::new(test)),
-        ran: ran.clone(),
-    };
-
-    backend::run_on_test_thread(|_| Ok(handler)).expect("the desktop runs an event loop");
-    assert!(ran.get(), "the event loop ended before running the test");
-}
 
 /// Whether `window` is visible on the desktop, read from its HWND.
 #[track_caller]
@@ -180,6 +111,15 @@ fn owned_dialogs_survive_owner_first_release_until_the_last_dialog_drops() {
             );
         }
     });
+}
+
+/// The native driver owns one event loop across the GPU and software
+/// scenarios. Injecting the runner assertion lets each side exercise its
+/// own state during the same hardware lifecycle.
+#[test]
+#[ignore = "requires a Windows desktop and a D3D12 hardware adapter"]
+fn windows_presentation_lifecycle() {
+    crate::platform::os::windows::present::run_presentation_lifecycle(assert_frame_pacing);
 }
 
 // Called by the hardware lifecycle test, inside its existing event loop. Winit

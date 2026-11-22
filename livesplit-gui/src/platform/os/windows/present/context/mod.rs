@@ -29,6 +29,8 @@ use std::{
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::run_presentation_lifecycle;
 
 pub(crate) struct RenderContext {
     // One compositor clock paces every window: it is the software presenters'

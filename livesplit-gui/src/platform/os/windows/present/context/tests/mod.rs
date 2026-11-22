@@ -27,10 +27,10 @@ fn surface_options(transparent: bool) -> SurfaceOptions {
 // This test uses real hidden HWNDs and the real hardware driver. It is opt-in
 // because headless CI and machines without D3D12 cannot satisfy the contract.
 // Run with: cargo test -p livesplit-gui windows_presentation_lifecycle -- --ignored --nocapture
-#[cfg(target_os = "windows")]
-#[test]
-#[ignore = "requires a Windows desktop and a D3D12 hardware adapter"]
-fn windows_presentation_lifecycle() {
+#[track_caller]
+pub(crate) fn run_presentation_lifecycle(
+    check_pacing: fn(&RenderContext, &crate::platform::backend::EventLoop, bool),
+) {
     use crate::{
         WindowDefinition, WindowId, WindowKey, WindowLevel,
         graphics::{AlphaType, Color, ColorType, ImageInfo, Paint, Rect},
@@ -38,7 +38,6 @@ fn windows_presentation_lifecycle() {
             backend::{self, EventLoop, OwnedDisplay},
             windowing::{EventHandler, EventLoopOps, WindowEvent, WindowSpec},
         },
-        runtime::application::tests,
     };
     use dpi::PhysicalSize;
 
@@ -114,6 +113,7 @@ fn windows_presentation_lifecycle() {
     }
 
     struct Smoke {
+        check_pacing: fn(&RenderContext, &EventLoop, bool),
         context: RenderContext,
         /// A second display connection, for the software context the test
         /// creates halfway through.
@@ -134,7 +134,7 @@ fn windows_presentation_lifecycle() {
         fn window_event(&mut self, _: &EventLoop, _: WindowId, _: WindowEvent) {}
 
         fn surfaces_ready(&mut self, event_loop: &EventLoop) {
-            tests::assert_frame_pacing(&self.context, event_loop, true);
+            (self.check_pacing)(&self.context, event_loop, true);
             let mut windows = Vec::new();
 
             for transparent in [false, true] {
@@ -233,7 +233,7 @@ fn windows_presentation_lifecycle() {
                 "software preference created a GPU device"
             );
 
-            tests::assert_frame_pacing(&self.context, event_loop, false);
+            (self.check_pacing)(&self.context, event_loop, false);
 
             for transparent in [false, true] {
                 let window = test_window(event_loop, &self.context, !transparent);
@@ -274,6 +274,7 @@ fn windows_presentation_lifecycle() {
         );
 
         Ok(Smoke {
+            check_pacing,
             context,
             display: Some(startup.display),
             complete: complete.clone(),

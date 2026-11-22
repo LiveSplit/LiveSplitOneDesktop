@@ -879,7 +879,7 @@ fn secret_toggle_pointer_clicks() {
         ClickSettings,
         interaction::events::{ElementState, MouseButton},
         platform::windowing::SurfaceRequirements,
-        runtime::application::tests::{helper_window, with_event_loop},
+        platform::windowing::test_support::{helper_window, with_event_loop},
         widgets::{Column, Event},
     };
     use dpi::PhysicalSize;

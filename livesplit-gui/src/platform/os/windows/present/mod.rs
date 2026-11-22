@@ -7,6 +7,9 @@
 mod bitmap;
 pub(crate) mod compositor_clock;
 mod context;
+#[cfg(test)]
+pub(crate) use context::run_presentation_lifecycle;
+
 // Each graphics backend has its own GPU presenter; the rest of this module
 // names the selected one `gpu`.
 #[cfg(direct2d_backend)]

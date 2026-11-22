@@ -196,7 +196,7 @@ mod tests {
     fn native_subscription_observes_sent_broadcasts_and_detaches() {
         use crate::{
             platform::windowing::SurfaceRequirements,
-            runtime::application::tests::{helper_window, with_event_loop},
+            platform::windowing::test_support::{helper_window, with_event_loop},
         };
         use dpi::PhysicalSize;
         use windows_sys::Win32::UI::WindowsAndMessaging::SendMessageW;

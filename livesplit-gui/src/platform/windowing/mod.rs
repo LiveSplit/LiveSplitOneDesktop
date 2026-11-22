@@ -16,6 +16,8 @@
 //! theirs before the runner tears the window down.
 
 pub(crate) mod handles;
+#[cfg(all(test, target_os = "windows"))]
+pub(crate) mod test_support;
 pub(crate) mod win32;
 #[cfg(winit_backend)]
 pub(crate) mod winit;
