@@ -1,30 +1,7 @@
-//! Source identity and widget-side lifetime of rectangle-anchored popups.
-//!
-//! Clones share identity; constructing a new value creates a different identity. This
-//! identity owns no native window. Widget attachments dismiss only their own popup
-//! through the queue, leaving native teardown and focus to the runner.
+//! Tracks the bounds of an open control and closes its popup when the control
+//! moves or drops. The producer belongs to the runtime supplied at construction.
 
-use crate::{graphics::Rect, popup_runtime::PopupCommandProducer};
-use std::rc::Rc;
-
-#[derive(Clone, Debug)]
-pub struct PopupSourceId(Rc<()>);
-
-impl PopupSourceId {
-    pub fn new() -> Self {
-        Self(Rc::new(()))
-    }
-
-    pub(crate) fn matches(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.0, &other.0)
-    }
-}
-
-impl Default for PopupSourceId {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+use crate::{PopupSourceId, graphics::Rect, popup_runtime::PopupCommandProducer};
 
 /// The widget end of a rectangle-anchored popup. Layout supplies the same
 /// owner-local bounds used to open it. This catches wheel, scrollbar, keyboard

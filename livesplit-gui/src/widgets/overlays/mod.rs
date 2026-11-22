@@ -3,4 +3,5 @@
 pub(crate) mod link_menu;
 pub(crate) mod menu_target;
 pub(crate) mod popup_menu;
+pub(crate) mod source;
 pub(crate) mod tooltip;

@@ -22,6 +22,7 @@ mod tooltip;
 mod update;
 mod window;
 
+pub use crate::widgets::overlays::source::PopupSourceId;
 pub(crate) use color_picker::ColorPickerPopup;
 pub use color_picker::{ColorEditor, ColorEditorHandle};
 pub(crate) use commands::PopupCommand;
@@ -32,6 +33,5 @@ pub(crate) use geometry::RectAnchor;
 pub(crate) use menu::menu_height_limit;
 pub use panel::{PopupPanel, PopupStyles};
 pub(crate) use source::AnchoredPopup;
-pub use source::PopupSourceId;
 pub use update::{PopupClose, PopupUpdate};
 pub(crate) use window::PopupWindow;
