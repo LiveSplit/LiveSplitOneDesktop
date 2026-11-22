@@ -328,114 +328,19 @@ impl PopupMenuEntry {
         }
     }
 
-    pub fn with_active(self, active: bool) -> Self {
-        match self {
-            Self::Action {
-                id,
-                label,
-                enabled,
-                dirty,
-                icon,
-                tooltip,
-                ..
-            } => Self::Action {
-                id,
-                label,
-                enabled,
-                active,
-                dirty,
-                icon,
-                tooltip,
-            },
-            Self::Submenu {
-                label,
-                entries,
-                enabled,
-                dirty,
-                icon,
-                tooltip,
-                ..
-            } => Self::Submenu {
-                label,
-                entries,
-                enabled,
-                active,
-                dirty,
-                icon,
-                tooltip,
-            },
-            Self::Header { label } => Self::Header { label },
-            Self::Toggle {
-                left_id,
-                left_label,
-                right_id,
-                right_label,
-                selected_right,
-            } => Self::Toggle {
-                left_id,
-                left_label,
-                right_id,
-                right_label,
-                selected_right,
-            },
-            Self::ButtonGrid { columns, buttons } => Self::ButtonGrid { columns, buttons },
-            Self::Separator => Self::Separator,
+    pub fn with_active(mut self, active: bool) -> Self {
+        if let Self::Action { active: value, .. } | Self::Submenu { active: value, .. } = &mut self
+        {
+            *value = active;
         }
+        self
     }
 
-    pub fn with_icon(self, icon: &'static IconDefinition) -> Self {
-        match self {
-            Self::Action {
-                id,
-                label,
-                enabled,
-                active,
-                dirty,
-                tooltip,
-                ..
-            } => Self::Action {
-                id,
-                label,
-                enabled,
-                active,
-                dirty,
-                icon: Some(icon),
-                tooltip,
-            },
-            Self::Submenu {
-                label,
-                entries,
-                enabled,
-                active,
-                dirty,
-                tooltip,
-                ..
-            } => Self::Submenu {
-                label,
-                entries,
-                enabled,
-                active,
-                dirty,
-                icon: Some(icon),
-                tooltip,
-            },
-            Self::Header { label } => Self::Header { label },
-            Self::Toggle {
-                left_id,
-                left_label,
-                right_id,
-                right_label,
-                selected_right,
-            } => Self::Toggle {
-                left_id,
-                left_label,
-                right_id,
-                right_label,
-                selected_right,
-            },
-            Self::ButtonGrid { columns, buttons } => Self::ButtonGrid { columns, buttons },
-            Self::Separator => Self::Separator,
+    pub fn with_icon(mut self, icon: &'static IconDefinition) -> Self {
+        if let Self::Action { icon: value, .. } | Self::Submenu { icon: value, .. } = &mut self {
+            *value = Some(icon);
         }
+        self
     }
 
     pub(crate) fn icon(&self) -> Option<&'static IconDefinition> {
@@ -472,59 +377,11 @@ impl PopupMenuEntry {
         Self::Separator
     }
 
-    pub fn with_dirty(self, dirty: bool) -> Self {
-        match self {
-            Self::Action {
-                id,
-                label,
-                enabled,
-                active,
-                icon,
-                tooltip,
-                ..
-            } => Self::Action {
-                id,
-                label,
-                enabled,
-                active,
-                dirty,
-                icon,
-                tooltip,
-            },
-            Self::Submenu {
-                label,
-                entries,
-                enabled,
-                active,
-                icon,
-                tooltip,
-                ..
-            } => Self::Submenu {
-                label,
-                entries,
-                enabled,
-                active,
-                dirty,
-                icon,
-                tooltip,
-            },
-            Self::Header { label } => Self::Header { label },
-            Self::Toggle {
-                left_id,
-                left_label,
-                right_id,
-                right_label,
-                selected_right,
-            } => Self::Toggle {
-                left_id,
-                left_label,
-                right_id,
-                right_label,
-                selected_right,
-            },
-            Self::ButtonGrid { columns, buttons } => Self::ButtonGrid { columns, buttons },
-            Self::Separator => Self::Separator,
+    pub fn with_dirty(mut self, dirty: bool) -> Self {
+        if let Self::Action { dirty: value, .. } | Self::Submenu { dirty: value, .. } = &mut self {
+            *value = dirty;
         }
+        self
     }
 
     pub(crate) const fn dirty(&self) -> bool {
