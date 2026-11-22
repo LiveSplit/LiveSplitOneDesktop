@@ -6,14 +6,14 @@
 pub mod accessibility;
 pub mod appearance;
 mod application;
-mod background;
 pub mod host;
 pub mod interaction;
+mod runtime;
 pub mod text;
 // Test support for dependents' tests; see the `test-support` feature.
 #[cfg(any(test, feature = "test-support"))]
-pub use background::IdleRuntime;
-pub use background::{BackgroundExecutor, BackgroundTask};
+pub use host::tasks::IdleRuntime;
+pub use host::tasks::{BackgroundExecutor, BackgroundTask};
 pub use interaction::click::ClickSettings;
 pub use interaction::clipboard::{RichClipboard, TextClipboard};
 #[cfg(all(target_os = "windows", any(test, feature = "test-support")))]

@@ -14,7 +14,6 @@ mod quit;
 mod window_content;
 use crate::{
     FontContext, GuiResult, NativeModalHost, WindowDefinition, WindowId, WindowKey, WindowTheme,
-    background::BackgroundRuntime,
     graphics::Point,
     host::{file_chooser::ModalState, menu as menu_bar, wake::WakeHandle},
     interaction::events::{ImeHint, ImeSurrounding},
@@ -27,6 +26,7 @@ use crate::{
     },
     popup_runtime::{PopupCommandQueue, PopupUpdate, PopupWindow},
     rendering::RenderContext,
+    runtime::background::BackgroundRuntime,
     text::editor::{KillBuffer, TextInputContextMenuLabelsHandle},
     theme::{AppearanceHandle, CaretWidth},
     widgets::Update,

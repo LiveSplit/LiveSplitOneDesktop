@@ -3,11 +3,11 @@
 
 use crate::{
     BackgroundExecutor, WakeHandle, WindowLevel,
-    background::BackgroundRuntime,
     host::file_chooser::{
         ChooserFailure, FailureReason, FileChoice, FileChooser, Filter, ModalGuard, ModalState,
         Mode, PendingFile,
     },
+    runtime::background::BackgroundRuntime,
 };
 use std::{cell::Cell, cell::RefCell, path::Path, rc::Rc, sync::mpsc, time::Duration};
 
