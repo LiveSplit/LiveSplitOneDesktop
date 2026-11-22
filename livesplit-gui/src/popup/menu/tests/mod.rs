@@ -7,8 +7,8 @@ use crate::{
     PopupCommandQueue, PopupValue,
     appearance::theme::{Appearance, LiveAppearance},
     graphics::icons::PLUS_ICON,
+    host::window::anchor::PopupAnchor,
     interaction::events::{Key, KeyLocation, NamedKey, PhysicalKey},
-    platform::windowing::PopupAnchor,
     popup::{
         PopupClose,
         commands::{PopupCommand, PopupOpen},

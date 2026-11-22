@@ -8,7 +8,7 @@
 use crate::{
     appearance::theme::{Appearance, LiveAppearance},
     graphics::{Point, Rect, text::FontMgr},
-    platform::windowing::PopupAnchor,
+    host::window::anchor::PopupAnchor,
     popup::commands::*,
     widgets::{
         DropdownHandle, PopupMenuEntry, PopupMenuHandle, PopupMenuInitialSelection,

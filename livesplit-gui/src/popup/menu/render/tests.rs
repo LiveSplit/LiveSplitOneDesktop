@@ -6,8 +6,8 @@
 use crate::{
     PopupCommandQueue,
     graphics::{AlphaType, ColorType, ImageInfo, icons::PLUS_ICON, surfaces, text::FontMgr},
+    host::window::anchor::PopupAnchor,
     interaction::events::NamedKey,
-    platform::windowing::PopupAnchor,
     popup::{
         drawing::MENU_PANEL_RADIUS,
         material::Backdrop,

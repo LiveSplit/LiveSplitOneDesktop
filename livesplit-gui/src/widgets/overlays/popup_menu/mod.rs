@@ -7,7 +7,7 @@
 use crate::{
     PopupCommandProducer, Window, diagnostics,
     graphics::{Point, Rect},
-    platform::windowing::PopupAnchor,
+    host::window::anchor::PopupAnchor,
     popup::{PopupSourceId, menu_height_limit},
     widgets::{ButtonData, IconDefinition},
 };

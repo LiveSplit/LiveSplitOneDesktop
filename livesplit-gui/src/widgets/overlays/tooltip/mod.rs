@@ -10,8 +10,8 @@ pub use crate::appearance::styles::{TooltipDelay, TooltipStyle};
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, PopupCommandProducer,
     graphics::{Point, Rect},
+    host::window::anchor::RectAnchor,
     interaction::events::CursorIcon,
-    popup::RectAnchor,
     widgets::{Event, Measure, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};

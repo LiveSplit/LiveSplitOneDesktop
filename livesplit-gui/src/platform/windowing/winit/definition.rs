@@ -10,7 +10,7 @@
 use crate::{
     ResizeDirection, WindowButtons, WindowDefinition, WindowIcon, WindowLevel, WindowTheme,
     diagnostics,
-    host::window::IconSource,
+    host::window::{IconSource, anchor::PopupAnchor},
     platform::{
         backend::NativeWindow,
         window::{
@@ -21,9 +21,7 @@ use crate::{
                 popup_definition_attributes,
             },
         },
-        windowing::{
-            MonitorBounds, NativeWindowOps, PopupAnchor, PopupSpec, SurfaceRequirements, WindowSpec,
-        },
+        windowing::{MonitorBounds, NativeWindowOps, PopupSpec, SurfaceRequirements, WindowSpec},
     },
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};

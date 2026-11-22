@@ -9,8 +9,8 @@ use crate::{
     PopupCommandQueue,
     appearance::theme::{Appearance, FONT_SIZE_BODY},
     graphics::{Color, Point, color::editing::ColorValue},
+    host::window::anchor::PopupAnchor,
     interaction::events::{ElementState, Ime, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
-    platform::windowing::PopupAnchor,
     popup::{
         PopupClose,
         color_picker::{ColorPickerPopup, inputs::color_picker_text_input_style},

@@ -14,6 +14,7 @@ use crate::{
     accesskit::{ActionRequest, NodeId},
     appearance::theme::{Appearance, AppearanceHandle},
     graphics::{Canvas, Color, Paint, Point, Rect},
+    host::window::anchor::RectAnchor,
     interaction::{
         events::{
             CursorIcon, ElementState, KeyEvent, MouseButton, MouseScrollDelta, ScrollSource,
@@ -23,7 +24,7 @@ use crate::{
     },
     platform::input::{popup, wheel},
     popup::{
-        PopupUpdate, RectAnchor,
+        PopupUpdate,
         content::{KeyboardReturn, PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
         drawing::{
             build_paragraph, clip_to_popup_panel, draw_popup_border, draw_popup_panel_fill,

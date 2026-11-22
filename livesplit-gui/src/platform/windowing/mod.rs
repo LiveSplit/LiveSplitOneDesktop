@@ -22,8 +22,7 @@ pub(crate) mod winit;
 
 use crate::{
     GuiResult, WakeHandle, WindowDefinition, WindowId, WindowLevel, WindowTheme,
-    graphics::{Point, Rect},
-    host::window::ResizeDirection,
+    host::window::{ResizeDirection, anchor::PopupAnchor},
     interaction::events::{
         CursorIcon, ElementState, Ime, ImeHint, ImeSurrounding, KeyEvent, ModifiersState,
         MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
@@ -248,47 +247,6 @@ pub(crate) struct WindowSpec<'a> {
     )]
     pub(crate) transparent: bool,
     pub(crate) surface: SurfaceRequirements,
-}
-
-/// Owner-relative geometry used to choose the preferred and flipped popup edges.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum PopupAnchor {
-    /// A context menu at the click, focused widget center or text caret.
-    Point(Point),
-    /// Centered chooser or tooltip. Bounds include clearance on both sides.
-    Below(Rect),
-    /// Leading-aligned dropdown or suggestions attached to a control.
-    BelowStart(Rect),
-    /// Submenu aligned with a row. Bounds include the intended panel overlap.
-    Beside(Rect),
-}
-
-impl PopupAnchor {
-    /// Local origin of the geometry. Both desktop and protocol backends use
-    /// the same origin, even when the popup opens at a different edge.
-    pub(crate) fn origin(self) -> Point {
-        match self {
-            Self::Point(point) => point,
-            Self::Below(rect) | Self::BelowStart(rect) | Self::Beside(rect) => rect.tl(),
-        }
-    }
-
-    pub(crate) fn logical_position(self) -> LogicalPosition<f64> {
-        let point = self.origin();
-        LogicalPosition::new(f64::from(point.x), f64::from(point.y))
-    }
-
-    pub(crate) fn screen_position(
-        self,
-        owner: PhysicalPosition<i32>,
-        scale: f64,
-    ) -> PhysicalPosition<i32> {
-        let offset = self.logical_position().to_physical::<i32>(scale);
-        PhysicalPosition::new(
-            owner.x.saturating_add(offset.x),
-            owner.y.saturating_add(offset.y),
-        )
-    }
 }
 
 pub(crate) struct PopupSpec {

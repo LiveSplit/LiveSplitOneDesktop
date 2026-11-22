@@ -16,16 +16,17 @@ use crate::{
     accesskit::ActionRequest,
     appearance::theme::{Appearance, AppearanceHandle},
     graphics::{Canvas, Rect},
+    host::window::anchor::{PopupAnchor, RectAnchor},
     interaction::events::{
         CursorIcon, ElementState, Ime, KeyEvent, ModifiersState, MouseScrollDelta, ScrollSource,
         TouchPhase,
     },
     platform::{
         window::popup::{PopupHandle, PopupRole},
-        windowing::{PopupAnchor, PopupSpec, SurfaceRequirements, WindowEvent},
+        windowing::{PopupSpec, SurfaceRequirements, WindowEvent},
     },
     popup::{
-        PopupCommandProducer, PopupSourceId, PopupUpdate, RectAnchor,
+        PopupCommandProducer, PopupSourceId, PopupUpdate,
         content::{KeyboardReturn, PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
         dropdown::DropdownPopup,
         focus::{OwnerInput, PopupFocus, PopupFocusPolicy},

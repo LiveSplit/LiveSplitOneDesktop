@@ -20,14 +20,12 @@
 use crate::{
     diagnostics,
     graphics::Point,
+    host::window::anchor::PopupAnchor,
     platform::{
         window::popup::placement::{self, Area},
-        windowing::{
-            PopupAnchor,
-            win32::{
-                procedure,
-                window::{WindowData, scale_factor, surface_size},
-            },
+        windowing::win32::{
+            procedure,
+            window::{WindowData, scale_factor, surface_size},
         },
     },
 };

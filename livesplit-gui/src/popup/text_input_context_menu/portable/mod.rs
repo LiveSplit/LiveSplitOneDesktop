@@ -13,8 +13,9 @@ use crate::{
     accesskit::{Action, ActionRequest, Node, NodeId, Role},
     appearance::theme::{self, RowHighlight},
     graphics::{Canvas, Color, Point, Rect},
+    host::window::anchor::PopupAnchor,
     interaction::events::{CursorIcon, ElementState, KeyEvent, MouseButton},
-    platform::{input::popup, windowing::PopupAnchor},
+    platform::input::popup,
     popup::{
         PopupUpdate,
         content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs},

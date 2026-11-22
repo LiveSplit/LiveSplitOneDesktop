@@ -10,6 +10,8 @@
 //! the event or callback that lent it. Backends translate the descriptive types
 //! (level, buttons, theme, icon) when they create or update a native window.
 
+pub(crate) mod anchor;
+
 use crate::{GuiResult, graphics::text::TextAntialiasing, interaction::events::CursorIcon};
 use dpi::{LogicalPosition, PhysicalPosition, PhysicalSize, Size};
 use std::{io, rc::Rc, sync::Arc};

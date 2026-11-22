@@ -2,7 +2,7 @@
 //! Callers resolve the anchor and popup at their respective scales and supply the
 //! usable monitor area when known. Native positioner protocols do their own fitting.
 
-use crate::platform::windowing::PopupAnchor;
+use crate::host::window::anchor::PopupAnchor;
 use dpi::{PhysicalPosition, PhysicalSize};
 
 /// Usable monitor bounds in signed physical screen coordinates.
@@ -93,9 +93,10 @@ mod tests {
         WindowId,
         appearance::theme::Appearance,
         graphics::Rect,
+        host::window::anchor::PopupAnchor,
         platform::{
             window::popup::placement::{Area, position},
-            windowing::{PopupAnchor, SurfaceRequirements},
+            windowing::SurfaceRequirements,
         },
         popup::{PopupSourceId, PopupWindow},
         widgets::TooltipPopupRequest,

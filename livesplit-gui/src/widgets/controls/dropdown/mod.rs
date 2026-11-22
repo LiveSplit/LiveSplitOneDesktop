@@ -13,12 +13,13 @@ use crate::{
     appearance::styles::SurfaceStyle,
     diagnostics,
     graphics::{Canvas, Color, Paint, Point, Rect, drawing::draw_control_outline, paint},
+    host::window::anchor::RectAnchor,
     interaction::{
         events::{CursorIcon, ElementState, MouseButton},
         list_navigation::{RowBoundary, RowDirection, adjacent_row},
     },
     platform::input::popup,
-    popup::{AnchoredPopup, PopupSourceId, RectAnchor},
+    popup::{AnchoredPopup, PopupSourceId},
     widgets::{ButtonVisualState, Event, Measure, Update, Widget},
 };
 use accesskit::{Action, ActionData, ActionRequest, HasPopup, Node, NodeId, Role};

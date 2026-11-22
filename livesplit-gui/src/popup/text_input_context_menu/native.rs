@@ -4,8 +4,8 @@ use crate::{
     ClickSettings, FontContext, GuiResult,
     appearance::theme::Appearance,
     graphics::{Canvas, Color, Point},
+    host::window::anchor::PopupAnchor,
     interaction::events::{CursorIcon, ElementState, MouseButton},
-    platform::windowing::PopupAnchor,
     popup::{
         PopupUpdate,
         content::{PopupContent, PopupPaintInputs},

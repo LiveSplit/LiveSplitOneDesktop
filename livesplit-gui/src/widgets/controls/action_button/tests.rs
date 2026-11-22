@@ -239,10 +239,11 @@ fn action_menu_uses_the_click_or_the_center_of_the_focused_button() {
     use crate::{
         ClickSettings, ScrollFrame,
         appearance::theme::{AppearanceHandle, LiveAppearance},
+        host::window::anchor::PopupAnchor,
         interaction::events::MouseButton,
         platform::{
             controls::scroll_regions as scroll,
-            windowing::{PopupAnchor, win32::desktop_test::with_hidden_native_window},
+            windowing::win32::desktop_test::with_hidden_native_window,
         },
         popup::PopupCommand,
     };

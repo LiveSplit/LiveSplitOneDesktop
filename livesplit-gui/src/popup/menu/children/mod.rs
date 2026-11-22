@@ -9,7 +9,7 @@ use crate::{
     appearance::theme,
     diagnostics,
     graphics::{Color, Point, Rect},
-    platform::windowing::PopupAnchor,
+    host::window::anchor::PopupAnchor,
     popup::{
         PopupSourceId, PopupWindow,
         menu::{

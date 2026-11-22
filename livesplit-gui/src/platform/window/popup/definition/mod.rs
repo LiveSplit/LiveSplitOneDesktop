@@ -9,10 +9,12 @@
 // Popup attributes are winit's; the Win32 backend creates popups itself and
 // keeps only the backend-neutral focus policy below.
 #[cfg(winit_backend)]
-use crate::platform::{
-    popup_backend::popup_initially_visible,
-    window::popup::role::{self, PopupRole},
-    windowing::PopupAnchor,
+use crate::{
+    host::window::anchor::PopupAnchor,
+    platform::{
+        popup_backend::popup_initially_visible,
+        window::popup::role::{self, PopupRole},
+    },
 };
 use raw_window_handle::{HandleError, RawWindowHandle};
 #[cfg(winit_backend)]

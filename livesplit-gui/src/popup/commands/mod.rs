@@ -19,8 +19,9 @@ use crate::{
     FontContext, Window, WindowId,
     appearance::theme::AppearanceHandle,
     graphics::Rect,
+    host::window::anchor::RectAnchor,
     platform::desktop::preferences::DEFAULT_TOOLTIP_DELAY,
-    popup::{PopupContent, PopupSourceId, PopupWindow, RectAnchor, SuggestionRequest},
+    popup::{PopupContent, PopupSourceId, PopupWindow, SuggestionRequest},
     widgets::{DropdownPopupRequest, PopupMenuPopupRequest},
 };
 use std::{

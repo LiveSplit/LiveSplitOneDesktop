@@ -5,11 +5,11 @@ use crate::{
     ClickSettings, FontContext, PopupCommandQueue, PopupResult, PopupValue, RichClipboard, Window,
     appearance::theme::{Appearance, LiveAppearance},
     graphics::{Point, Rect, text::FontMgr},
+    host::window::anchor::PopupAnchor,
     interaction::{
         clipboard::RichText,
         events::{ElementState, MouseButton},
     },
-    platform::windowing::PopupAnchor,
     popup::PopupCommand,
     run_with_hidden_window,
     text::markdown::Document,

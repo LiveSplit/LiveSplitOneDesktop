@@ -14,14 +14,13 @@ use crate::{
     PopupPanel, PopupUpdate, PopupValue,
     appearance::theme::Appearance,
     graphics::{Point, Rect, icons::PLUS_ICON},
+    host::window::anchor::PopupAnchor,
     interaction::events::{
         ElementState, Ime, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey,
     },
     platform::{
         backend::{EventLoop, NativeWindow, WeakNativeWindow},
-        windowing::{
-            EventHandler, EventLoopOps, NativeWindowOps, PopupAnchor, SurfaceRequirements,
-        },
+        windowing::{EventHandler, EventLoopOps, NativeWindowOps, SurfaceRequirements},
     },
     popup::{PopupClose, PopupSourceId},
     runtime::application::{
