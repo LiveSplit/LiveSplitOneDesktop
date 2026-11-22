@@ -20,8 +20,24 @@ pub(crate) fn draw_saturation_value(
     hue_fill.set_anti_alias(true);
     hue_fill.set_color(ColorValue::new(hue_r, hue_g, hue_b, 1.0).to_color());
     canvas.draw_rect(gradient_rect, &hue_fill);
-    draw_horizontal_alpha_gradient(canvas, gradient_rect, Color::WHITE, 1.0, 0.0);
-    draw_vertical_alpha_gradient(canvas, gradient_rect, Color::BLACK, 0.0, 1.0);
+    // Saturation increases from white to the hue across the row. Value falls
+    // to black down the column. Preserve the RGB of each transparent stop.
+    draw_linear_gradient_rect(
+        canvas,
+        gradient_rect,
+        Point::new(gradient_rect.left, gradient_rect.center_y()),
+        Point::new(gradient_rect.right, gradient_rect.center_y()),
+        &[Color::WHITE, Color::WHITE.with_a(0)],
+        Some(&[0.0, 1.0]),
+    );
+    draw_linear_gradient_rect(
+        canvas,
+        gradient_rect,
+        Point::new(gradient_rect.center_x(), gradient_rect.top),
+        Point::new(gradient_rect.center_x(), gradient_rect.bottom),
+        &[Color::BLACK.with_a(0), Color::BLACK],
+        Some(&[0.0, 1.0]),
+    );
 
     let cursor_center = Point::new(
         gradient_rect.left + s * gradient_rect.width(),
@@ -98,72 +114,6 @@ pub(crate) fn draw_alpha_color_slider(canvas: &Canvas, rect: Rect, color: ColorV
         rect,
         Point::new(rect.left, rect.center_y()),
         Point::new(rect.right, rect.center_y()),
-        &colors,
-        Some(&positions),
-    );
-}
-
-fn draw_horizontal_alpha_gradient(
-    canvas: &Canvas,
-    rect: Rect,
-    color: Color,
-    start_alpha: f32,
-    end_alpha: f32,
-) {
-    let colors = [
-        Color::from_argb(
-            (start_alpha * 255.0).round() as u8,
-            color.r(),
-            color.g(),
-            color.b(),
-        ),
-        Color::from_argb(
-            (end_alpha * 255.0).round() as u8,
-            color.r(),
-            color.g(),
-            color.b(),
-        ),
-    ];
-    let positions = [0.0, 1.0];
-
-    draw_linear_gradient_rect(
-        canvas,
-        rect,
-        Point::new(rect.left, rect.center_y()),
-        Point::new(rect.right, rect.center_y()),
-        &colors,
-        Some(&positions),
-    );
-}
-
-fn draw_vertical_alpha_gradient(
-    canvas: &Canvas,
-    rect: Rect,
-    color: Color,
-    start_alpha: f32,
-    end_alpha: f32,
-) {
-    let colors = [
-        Color::from_argb(
-            (start_alpha * 255.0).round() as u8,
-            color.r(),
-            color.g(),
-            color.b(),
-        ),
-        Color::from_argb(
-            (end_alpha * 255.0).round() as u8,
-            color.r(),
-            color.g(),
-            color.b(),
-        ),
-    ];
-    let positions = [0.0, 1.0];
-
-    draw_linear_gradient_rect(
-        canvas,
-        rect,
-        Point::new(rect.center_x(), rect.top),
-        Point::new(rect.center_x(), rect.bottom),
         &colors,
         Some(&positions),
     );
