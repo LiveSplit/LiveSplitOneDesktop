@@ -4,6 +4,7 @@
 //! This module owns immutable catalog data and attribution, not widgets or parsing;
 //! both catalog and renderer use the lower static geometry model.
 
+pub(crate) mod geometry;
 pub(crate) mod model;
 
 use crate::graphics::icons::model::{IconDefinition, IconElement};
