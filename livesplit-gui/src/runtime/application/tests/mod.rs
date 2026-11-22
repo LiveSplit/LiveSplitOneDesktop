@@ -608,7 +608,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                 if self.fixture == PopupFixture::MenuTints {
                     popup_acrylic::assert_menu_tints(&mut self.runner, &mut self.appearance);
                 } else if !popup.window_state.presenter.is_gpu() {
-                    if popup.popup.has_material() && self.fixture == PopupFixture::Menu {
+                    if popup.has_material && self.fixture == PopupFixture::Menu {
                         let owner = self
                             .runner
                             .windows

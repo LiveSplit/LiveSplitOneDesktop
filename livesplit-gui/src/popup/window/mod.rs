@@ -21,11 +21,7 @@ use crate::{
         TouchPhase,
     },
     platform::{
-        popup::{
-            PopupHandle, PopupRole, apply_popup_window_appearance, apply_popup_window_theme,
-            clears_owner_blur_suppression, hide_popup_window, popup_window_handle,
-            show_popup_window,
-        },
+        popup::{PopupHandle, PopupRole},
         windowing::{PopupAnchor, PopupSpec, SurfaceRequirements, WindowEvent},
     },
     popup::{
@@ -45,7 +41,6 @@ use crate::{
     widgets::{DropdownPopupRequest, Event, PopupMenuPopupRequest, TooltipPopupRequest},
 };
 use dpi::PhysicalPosition;
-use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle};
 use std::time::Instant;
 
 #[cfg(test)]
@@ -55,18 +50,9 @@ pub(crate) struct PopupWindow {
     source_id: PopupSourceId,
     owner_window_id: WindowId,
     kind: PopupKind,
-    // This popup's own native window, once it has opened.
-    native_handle: Option<PopupHandle>,
-    // The native window that owns this popup, resolved by the popup manager
-    // from the window it opened from (see `owner_for_children`). Content never
-    // captures or stores native ownership itself.
-    native_owner: Option<PopupHandle>,
     // The theme last given to the native window, once it has opened. A native
     // material behind the content must suit the colors painted on it.
     window_theme: Option<WindowTheme>,
-    // Whether the backend installed a native material behind the window when
-    // it opened; content leaves its panel to it while the presenter shows it.
-    material: bool,
     // Local policy reports intent to the hierarchy owner, which resolves deferred
     // closure with live interaction checks. Parent-menu hover, submenu handoff and
     // OS focus loss cannot be decided from this content's focus event alone.
@@ -85,10 +71,7 @@ impl PopupWindow {
             source_id,
             owner_window_id,
             kind: PopupKind::Dropdown(DropdownPopup::new(request, fonts, appearance)),
-            native_handle: None,
-            native_owner: None,
             window_theme: None,
-            material: false,
             focus: PopupFocus::active(PopupFocusPolicy::ContentManaged),
         }
     }
@@ -104,10 +87,7 @@ impl PopupWindow {
             source_id,
             owner_window_id,
             kind: PopupKind::Dropdown(DropdownPopup::suggestions(request, fonts, appearance)),
-            native_handle: None,
-            native_owner: None,
             window_theme: None,
-            material: false,
             focus: PopupFocus::OwnerKeyboard,
         }
     }
@@ -121,10 +101,7 @@ impl PopupWindow {
             source_id,
             owner_window_id,
             kind: PopupKind::Tooltip(TooltipPopup::new(request)),
-            native_handle: None,
-            native_owner: None,
             window_theme: None,
-            material: false,
             focus: PopupFocus::Passive,
         }
     }
@@ -146,10 +123,7 @@ impl PopupWindow {
                 anchor,
                 border_radius,
             },
-            native_handle: None,
-            native_owner: None,
             window_theme: None,
-            material: false,
             focus: PopupFocus::active(PopupFocusPolicy::CloseOnBlur),
         }
     }
@@ -169,10 +143,7 @@ impl PopupWindow {
             source_id,
             owner_window_id,
             kind: PopupKind::TextInputContextMenu(popup),
-            native_handle: None,
-            native_owner: None,
             window_theme: None,
-            material: false,
             focus: PopupFocus::active(PopupFocusPolicy::CloseOnBlur),
         }
     }
@@ -194,10 +165,7 @@ impl PopupWindow {
             source_id,
             owner_window_id,
             kind: PopupKind::Menu(MenuPopup::new(request, fonts, appearance, producer)),
-            native_handle: None,
-            native_owner: None,
             window_theme: None,
-            material: false,
             focus,
         }
     }
@@ -230,7 +198,11 @@ impl PopupWindow {
 
     /// What the windowing backend needs to create this popup's window, with
     /// presentation's creation-time `surface` requirements.
-    pub(crate) fn spec(&self, surface: SurfaceRequirements) -> PopupSpec {
+    pub(crate) fn spec(
+        &self,
+        surface: SurfaceRequirements,
+        native_owner: Option<PopupHandle>,
+    ) -> PopupSpec {
         let (anchor, screen_position) = self.kind.placement();
         PopupSpec {
             role: self.kind.native_role(),
@@ -238,85 +210,48 @@ impl PopupWindow {
             logical_size: self.kind.content().logical_size(),
             anchor,
             screen_position,
-            native_owner: self.native_owner,
+            native_owner,
             surface,
         }
     }
 
-    /// Record the native owner the popup manager resolved before creating
-    /// this popup's window.
-    pub(crate) fn set_native_owner(&mut self, owner: Option<PopupHandle>) {
-        self.native_owner = owner;
-    }
-
-    /// The native owner for popups opened from this one. A menu passes its own
-    /// owner on, so a whole menu hierarchy (submenus and their tooltips) stays
-    /// owned by the window the root menu opened from. Other popups own what
-    /// they open themselves, such as a color picker's text menu.
-    pub(crate) fn owner_for_children(&self) -> Option<PopupHandle> {
+    /// Menus keep a whole submenu hierarchy attached to its original owner.
+    /// Other contents own their children through the window they opened in.
+    pub(crate) fn owner_for_children<T>(&self, owner: Option<T>, own: Option<T>) -> Option<T> {
         match self.kind {
-            PopupKind::Menu(_) => self.native_owner,
-            _ => self.native_handle,
+            PopupKind::Menu(_) => owner,
+            _ => own,
         }
     }
 
-    /// Apply only the initial-focus decision from the already-observed native
-    /// handle. Failure and other platforms must preserve consumed suppression;
-    /// assigning the constructor default here would swallow a later real blur.
-    fn apply_opened_focus_policy(&mut self, handle: Result<RawWindowHandle, HandleError>) {
-        self.focus
-            .observe_opened(clears_owner_blur_suppression(handle));
+    /// Preserve an already consumed first-blur suppression when the native
+    /// handle could not be classified at open time.
+    pub(crate) fn observe_opened_focus(&mut self, clears_suppression: bool) {
+        self.focus.observe_opened(clears_suppression);
     }
 
-    /// `appearance` is the application's current theme. A native material
-    /// behind the content must match the theme the rows are painted for.
-    pub(crate) fn on_window_opened(&mut self, window: &Window, appearance: Appearance) {
-        self.apply_opened_focus_policy(
-            window
-                .native()
-                .window_handle()
-                .map(|handle| handle.as_raw()),
-        );
-        let theme = material::theme_of(self.kind.content().panel_fill(appearance));
-        self.window_theme = Some(theme);
-        self.material =
-            apply_popup_window_appearance(window.native(), self.kind.border_radius(), theme);
-        self.native_handle = popup_window_handle(window.native());
+    pub(crate) fn border_radius(&self) -> f32 {
+        self.kind.border_radius()
+    }
+
+    pub(crate) fn content_opened(&mut self, window: &Window) {
         self.kind.on_window_opened(window);
     }
 
-    /// Keep the native window's theme on the one the next paint uses, given
-    /// the application's `live` appearance. Called before every paint; it only
-    /// reaches the backend when that theme changed.
-    pub(crate) fn sync_window_theme(&mut self, window: &Window, live: Appearance) {
-        if let Some(theme) = self.window_theme_change(live)
-            && self.material
-        {
-            apply_popup_window_theme(window.native(), theme);
-        }
-    }
-
-    /// Whether the backend installed a native material behind this popup's
-    /// window when it opened. Whether it shows also depends on the presenter.
-    pub(crate) fn has_material(&self) -> bool {
-        self.material
+    /// Record the initial theme even when a backend installs no material.
+    pub(crate) fn opening_theme(&mut self, appearance: Appearance) -> WindowTheme {
+        let theme = material::theme_of(self.kind.content().panel_fill(appearance));
+        self.window_theme = Some(theme);
+        theme
     }
 
     /// The theme the native window must switch to before painting with `live`,
     /// if it differs from the one it has, recording it as the window's. It is
     /// the theme of the panel the content's colors were chosen against: menus
     /// follow the live appearance, while captured styles keep their own.
-    fn window_theme_change(&mut self, live: Appearance) -> Option<WindowTheme> {
+    pub(crate) fn window_theme_change(&mut self, live: Appearance) -> Option<WindowTheme> {
         let theme = material::theme_of(self.kind.content().panel_fill(live));
         (self.window_theme.replace(theme) != Some(theme)).then_some(theme)
-    }
-
-    pub(crate) fn show(&self, window: &Window) {
-        show_popup_window(
-            window.native(),
-            self.native_handle,
-            self.focus.wants_focus(),
-        );
     }
 
     /// A child of this popup, opened from `source`, is now shown in
@@ -379,10 +314,6 @@ impl PopupWindow {
         }
 
         changed
-    }
-
-    pub(crate) fn before_close(&self, window: &Window) {
-        hide_popup_window(window.native(), self.native_handle);
     }
 
     pub(crate) fn handle_focused(&mut self, focused: bool) -> PopupUpdate {

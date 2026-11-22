@@ -17,7 +17,7 @@ use crate::{
         ElementState, Ime, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey,
     },
     platform::{
-        popup::{PopupHandle, PopupRole as Role, x11_popup_role},
+        popup::{PopupHandle, PopupRole as Role, clears_owner_blur_suppression, x11_popup_role},
         windowing::WindowEvent,
     },
     popup::{ColorPickerPopup, PopupClose, commands::PopupCommandQueue, window::*},
@@ -43,7 +43,8 @@ use crate::platform::{
 #[cfg(winit_backend)]
 use dpi::{LogicalPosition, LogicalSize, Position};
 use raw_window_handle::{
-    AppKitWindowHandle, WaylandWindowHandle, Win32WindowHandle, XcbWindowHandle, XlibWindowHandle,
+    AppKitWindowHandle, HandleError, RawWindowHandle, WaylandWindowHandle, Win32WindowHandle,
+    XcbWindowHandle, XlibWindowHandle,
 };
 use std::{
     ffi,
@@ -100,9 +101,11 @@ const FIXTURES: &[Fixture] = &[
 /// without passing them to native attachment or window creation.
 #[cfg(winit_backend)]
 fn placement(popup: &PopupWindow, parent: Option<RawWindowHandle>) -> WindowAttributes {
-    popup_placement_attributes(&popup.spec(SurfaceRequirements::default()), parent, || {
-        (1.0, MonitorBounds::Unknown)
-    })
+    popup_placement_attributes(
+        &popup.spec(SurfaceRequirements::default(), None),
+        parent,
+        || (1.0, MonitorBounds::Unknown),
+    )
 }
 
 #[test]
@@ -473,7 +476,7 @@ fn opened_handle_policy_preserves_first_owner_blur_contract() {
     for &fixture in FIXTURES {
         for (handle, clears_suppression) in opened_handles() {
             let mut popup = fixture.make();
-            popup.apply_opened_focus_policy(handle);
+            popup.observe_opened_focus(clears_owner_blur_suppression(handle));
 
             assert_eq!(
                 matches!(popup.focus, PopupFocus::AwaitingOwnerBlur(_)),
@@ -525,7 +528,7 @@ fn retained_or_failed_handle_policy_does_not_rearm_consumed_owner_blur_suppressi
                 "{fixture:?}"
             );
 
-            popup.apply_opened_focus_policy(handle);
+            popup.observe_opened_focus(clears_owner_blur_suppression(handle));
 
             assert!(
                 !matches!(popup.focus, PopupFocus::AwaitingOwnerBlur(_)),
@@ -925,13 +928,16 @@ fn menus_pass_their_owner_to_children_and_other_popups_own_theirs() {
     let own_window = PopupHandle::for_test(NonZeroIsize::new(8).unwrap());
 
     for &fixture in FIXTURES {
-        let mut popup = fixture.make();
-        popup.set_native_owner(Some(owner));
-        popup.native_handle = Some(own_window);
+        let popup = fixture.make();
 
         // The backend creates every popup with the owner the manager resolved.
         assert_eq!(
-            popup.spec(SurfaceRequirements::default()).native_owner,
+            popup
+                .spec(
+                    crate::platform::windowing::SurfaceRequirements::default(),
+                    Some(owner)
+                )
+                .native_owner,
             Some(owner)
         );
 
@@ -942,7 +948,10 @@ fn menus_pass_their_owner_to_children_and_other_popups_own_theirs() {
         } else {
             own_window
         };
-        assert_eq!(popup.owner_for_children(), Some(expected));
+        assert_eq!(
+            popup.owner_for_children(Some(owner), Some(own_window)),
+            Some(expected)
+        );
     }
 }
 

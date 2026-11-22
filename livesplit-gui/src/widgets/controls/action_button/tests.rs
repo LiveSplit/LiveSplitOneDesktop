@@ -256,7 +256,7 @@ fn action_menu_uses_the_click_or_the_center_of_the_focused_button() {
         };
         popup
             .into_popup(fonts, appearance, true)
-            .spec(Default::default())
+            .spec(Default::default(), None)
             .anchor
     }
 

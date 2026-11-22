@@ -133,7 +133,7 @@ mod tests {
                 );
                 let popup =
                     PopupWindow::tooltip(PopupSourceId::new(), WindowId::from_raw(1), request);
-                let spec = popup.spec(SurfaceRequirements::default());
+                let spec = popup.spec(SurfaceRequirements::default(), None);
                 let local = spec.anchor.logical_position().to_physical::<i32>(scale);
                 // Windows resolves the anchor through its owner; X11 uses the
                 // screen coordinate captured with the request.

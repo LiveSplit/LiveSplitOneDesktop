@@ -7,7 +7,7 @@
 use crate::{
     WindowId, WindowKey,
     host::switch::{NativeSwitch, Slot},
-    platform::windowing::NativeWindowOps,
+    platform::{popup::apply_popup_window_theme, windowing::NativeWindowOps},
     popup::PopupPaintInputs,
     runtime::application::{
         Application, GuiResult, PopupState, Runner, content_dispatch, frame_clock::FrameClock,
@@ -336,13 +336,14 @@ impl<A: Application> Runner<A> {
         let appearance = self.appearance.get();
         // The native material behind the rows (macOS) must match the theme
         // they are about to paint with, even if it changed while open.
-        popup
-            .popup
-            .sync_window_theme(&popup.window_state.window, appearance);
+        if let Some(theme) = popup.popup.window_theme_change(appearance)
+            && popup.has_material
+        {
+            apply_popup_window_theme(popup.window_state.window.native(), theme);
+        }
         // A native material needs transparent content above it. Ask the
         // current presenter because a window can switch backends after opening.
-        let material =
-            popup.popup.has_material() && popup.window_state.presenter.reveals_material();
+        let material = popup.has_material && popup.window_state.presenter.reveals_material();
         popup
             .window_state
             .render(|canvas, width, height, caret_visible| {

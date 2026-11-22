@@ -20,6 +20,7 @@ use crate::{
         application::Session as NativeApplication,
         backend::{self, NativeWindow},
         pacing::{FrameWakeScheduler, start_frame_wake_scheduler},
+        popup::PopupHandle,
         preferences::Monitor as PreferencesMonitor,
         presentation::selected::RenderContext,
         scroll,
@@ -292,6 +293,11 @@ struct Runner<A> {
 
 struct PopupState {
     popup: PopupWindow,
+    // Borrowed native tokens are valid only while the retained lifetime below
+    // keeps the window and its ancestors alive. Record them once at open.
+    native_handle: Option<PopupHandle>,
+    owner_for_children: Option<PopupHandle>,
+    has_material: bool,
     window_state: WindowState,
     // Keep the entire native ancestry alive until this popup's presenter and
     // own window references have been released, including failed construction.

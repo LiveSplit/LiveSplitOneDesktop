@@ -22,7 +22,7 @@ use std::{
 pub(crate) fn assert_menu_tints(runner: &mut Runner<impl Application>, live: &mut LiveAppearance) {
     let popup = &runner.popups.entries()[0];
     assert!(
-        popup.popup.has_material(),
+        popup.has_material,
         "the fixture requires Windows transparency effects"
     );
     let window = &popup.window_state.window;

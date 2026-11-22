@@ -420,7 +420,7 @@ fn the_menu_key_opens_once_at_the_embedded_fields_caret() {
         panic!("one press and release opens exactly one menu");
     };
     assert_eq!(
-        menu.spec(Default::default()).anchor,
+        menu.spec(Default::default(), None).anchor,
         PopupAnchor::Point(expected)
     );
 }

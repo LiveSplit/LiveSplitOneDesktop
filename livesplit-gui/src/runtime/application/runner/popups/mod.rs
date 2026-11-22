@@ -23,7 +23,9 @@ use crate::{
         application::Session as NativeApplication,
         backend::{EventLoop, NativeWindow},
         popup::{
-            OWNER_HOSTS_POPUP_INPUT, PopupHandle, popup_material_needs_transparency, popup_owner,
+            OWNER_HOSTS_POPUP_INPUT, PopupHandle, apply_popup_window_appearance,
+            clears_owner_blur_suppression, hide_popup_window, popup_material_needs_transparency,
+            popup_owner, popup_window_handle, show_popup_window,
         },
         windowing::{EventLoopOps, NativeWindowOps, WindowEvent},
     },
@@ -63,7 +65,7 @@ impl ClosingPopup for PopupState {
     }
 
     fn before_close(&self) {
-        self.popup.before_close(&self.window_state.window);
+        hide_popup_window(self.window_state.window.native(), self.native_handle);
     }
 }
 
@@ -175,7 +177,7 @@ impl<A: Application> Runner<A> {
                         crate::platform::input::wheel::GLIDES,
                     );
 
-                    popup.set_native_owner(self.popup_native_owner(popup.owner_window_id()));
+                    let native_owner = self.popup_native_owner(popup.owner_window_id());
 
                     if !self.popups.prepare_open(
                         popup.owner_window_id(),
@@ -211,13 +213,24 @@ impl<A: Application> Runner<A> {
                     );
                     popup.prepare(&self.fonts)?;
                     let window = event_loop.create_popup(
-                        &popup.spec(self.context.surface_requirements()),
+                        &popup.spec(self.context.surface_requirements(), native_owner),
                         parent.window(),
                     )?;
                     // Acquire before presentation can fail. On error/unwind this
                     // guard releases the new window before its retained ancestry.
                     let lifetime = WindowLifetime::new(window.clone(), Some(parent));
-                    popup.on_window_opened(&Window::new(window.clone()), self.appearance.get());
+                    // Observe focus before applying native styling. Record the actual
+                    // token after styling and notify content before accessibility
+                    // and presentation are attached to the new native window.
+                    popup.observe_opened_focus(clears_owner_blur_suppression(
+                        window.window_handle().map(|handle| handle.as_raw()),
+                    ));
+                    let theme = popup.opening_theme(self.appearance.get());
+                    let has_material =
+                        apply_popup_window_appearance(&window, popup.border_radius(), theme);
+                    let native_handle = popup_window_handle(&window);
+                    let owner_for_children = popup.owner_for_children(native_owner, native_handle);
+                    popup.content_opened(&Window::new(window.clone()));
                     // Popups publish trees like application windows do, so
                     // assistive technology can read and act on menus and lists.
                     let mut accessibility = AccessibilityWindowState::new(
@@ -231,7 +244,7 @@ impl<A: Application> Runner<A> {
                         &self.context,
                         window,
                         Some(accessibility),
-                        popup.has_material() && popup_material_needs_transparency(),
+                        has_material && popup_material_needs_transparency(),
                         &self.preferences,
                         &self.scroll_input,
                         event_loop.waker(),
@@ -256,10 +269,17 @@ impl<A: Application> Runner<A> {
                     // and frame-admission path as every subsequent frame.
                     let popup = self.popups.insert(PopupState {
                         popup,
+                        native_handle,
+                        owner_for_children,
+                        has_material,
                         window_state,
                         lifetime,
                     });
-                    popup.popup.show(&popup.window_state.window);
+                    show_popup_window(
+                        popup.window_state.window.native(),
+                        popup.native_handle,
+                        popup.popup.wants_focus(),
+                    );
                     popup.window_state.request_redraw();
 
                     // Once shown, a submenu is where its backend placed it,
@@ -287,7 +307,7 @@ impl<A: Application> Runner<A> {
     /// owns its popups itself, and a popup decides what it passes on.
     fn popup_native_owner(&self, owner: WindowId) -> Option<PopupHandle> {
         match self.popups.iter().find(|entry| entry.id() == owner) {
-            Some(entry) => entry.popup.owner_for_children(),
+            Some(entry) => entry.owner_for_children,
             None => self
                 .windows
                 .values()

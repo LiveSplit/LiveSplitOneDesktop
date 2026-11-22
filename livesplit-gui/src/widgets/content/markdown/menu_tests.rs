@@ -72,7 +72,7 @@ fn choose(
     };
     let popup = popup.into_popup(fonts, &LiveAppearance::new(Appearance::Dark).reader(), true);
     assert_eq!(
-        popup.spec(Default::default()).anchor,
+        popup.spec(Default::default(), None).anchor,
         PopupAnchor::Point(point)
     );
     PopupResult::new(popup.source_id().clone(), PopupValue::Menu(item))
