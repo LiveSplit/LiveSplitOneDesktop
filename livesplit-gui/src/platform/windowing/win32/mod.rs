@@ -19,7 +19,7 @@
 //! through DirectManipulation in `touchpad`) and the chrome theme
 //! (`theme`). It owns native windows and their messages only; window
 //! management, routing and focus policy stay in the runner, and presentation
-//! stays in `platform::windows`, which reaches these windows through their
+//! stays in `platform::os::windows`, which reaches these windows through their
 //! HWNDs.
 //!
 //! Keyboard translation, input methods, cursor mapping, icon loading and the

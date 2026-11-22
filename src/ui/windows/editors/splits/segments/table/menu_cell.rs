@@ -2,7 +2,7 @@
 //! the content, activation policy and menu entries. Prepare the menu only on
 //! invocation so localized labels and the target row reflect that opening.
 
-use crate::ui::windows::editors::splits::action::SplitsEditorAction;
+use crate::ui::windows::editors::splits::shell::action::SplitsEditorAction;
 use livesplit_gui::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
     PopupCommandProducer, PopupSourceId,

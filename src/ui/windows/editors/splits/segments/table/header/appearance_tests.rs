@@ -9,13 +9,12 @@ use crate::{
     ui::{
         editor_controls::fixed_size::FixedSize,
         windows::editors::splits::{
-            action::SplitsEditorAction,
             segments::table::{
                 SegmentsTableData,
                 appearance_tests::{assert_color, draw, layout, rasterize},
                 header::segments_table_header,
             },
-            shell::style::PANEL_SCROLLBAR_LANE_WIDTH,
+            shell::{action::SplitsEditorAction, style::PANEL_SCROLLBAR_LANE_WIDTH},
         },
     },
 };

@@ -11,11 +11,11 @@ use crate::{
         catalog_errors::catalog_error_text,
         windows::editors::splits::{
             SplitsEditorWindow,
-            action::SplitsEditorCommand,
             auto_splitter::{
                 AutoSplitterCommand,
                 catalog::{CatalogActions, tests::window},
             },
+            shell::action::SplitsEditorCommand,
         },
     },
 };

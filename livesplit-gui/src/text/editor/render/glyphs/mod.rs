@@ -3,7 +3,7 @@
 //! The portable engine edits the retained model, so this canvas paints the
 //! glyphs, the selection behind them, the composition underline and the
 //! caret. With native text editing every visible field has a native view that
-//! draws all of that itself (see `platform::text_editor`); painting any of it
+//! draws all of that itself (see `platform::controls::text_editor`); painting any of it
 //! here as well would show the text twice, so `native` paints nothing. The
 //! chrome, label, placeholder and inline preview around the text are shared.
 //!

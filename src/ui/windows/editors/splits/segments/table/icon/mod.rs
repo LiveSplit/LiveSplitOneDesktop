@@ -11,7 +11,6 @@ use crate::{
     ui::{
         editor_controls::fixed_size::FixedSize,
         windows::editors::splits::{
-            action::SplitsEditorAction,
             segments::{
                 EditorRowTarget, build_segment_icon_menu_entries,
                 table::{
@@ -19,6 +18,7 @@ use crate::{
                     menu_cell::{MenuCell, Popup},
                 },
             },
+            shell::action::SplitsEditorAction,
         },
     },
 };

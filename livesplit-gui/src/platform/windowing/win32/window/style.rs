@@ -44,7 +44,7 @@ pub(crate) enum Frame {
 /// behavior for undecorated windows. Undecorated windows hide the frame
 /// instead by claiming the whole window as client area while Windows
 /// calculates the frame (`WM_NCCALCSIZE`), which is also what winit does.
-/// Presentation's software path (`platform::windows::present::styles`)
+/// Presentation's software path (`platform::os::windows::present::styles`)
 /// relies on that shape when it filters caption bits.
 pub(crate) fn window_styles(
     definition: &WindowDefinition,

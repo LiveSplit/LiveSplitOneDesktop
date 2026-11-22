@@ -10,13 +10,15 @@ use crate::{
     },
     localization::SUPPORTED_LANGUAGES,
     ui::windows::editors::splits::{
-        action::SplitsEditorAction,
         controller::tests::{
             appearance::{PIXEL_BYTES, WIDTH, paint, tree},
             *,
         },
         metadata::GameIconMenuAction,
-        shell::{layout::SPLITS_EDITOR_MIN_WIDTH, style::variables_table_style},
+        shell::{
+            action::SplitsEditorAction, layout::SPLITS_EDITOR_MIN_WIDTH,
+            style::variables_table_style,
+        },
         speedrun_com::Command,
     },
 };

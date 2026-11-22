@@ -12,10 +12,10 @@ use crate::{
             WindowContent, WindowWidget,
             editors::splits::{
                 SplitsEditorWindow,
-                action::{SplitsEditorCommand, SplitsEditorTab},
                 comparisons::ComparisonHeaderMenuAction,
                 controller::tests::{draft, window, window_with_run_and_appearance_reader},
                 segments::selection::{RunEditorStateExt, active_segment_index},
+                shell::action::{SplitsEditorCommand, SplitsEditorTab},
             },
         },
     },

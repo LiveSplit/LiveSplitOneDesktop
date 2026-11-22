@@ -4,7 +4,7 @@
 //! A glide owns only the motion of one scroll axis: the wheel distance waiting
 //! for the next frame, and the eased movement from where the content was to
 //! where the wheel wants it. It does not decide which input glides (that is
-//! platform policy, see `platform::input::wheel`), it clamps only to the bounds
+//! platform policy, see `interaction::scroll::wheel`), it clamps only to the bounds
 //! the caller passes, and it reads no clock: every step receives the frame
 //! time from the caller, so it is deterministic in tests.
 //!

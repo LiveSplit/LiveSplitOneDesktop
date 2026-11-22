@@ -9,7 +9,6 @@ use crate::{
     ui::{
         editor_controls::EditorControls,
         windows::editors::splits::{
-            action::SplitsEditorCommand,
             segments::{
                 EditorRowTarget, SegmentCellChrome, SegmentCommand, SelectedSegmentHandle,
                 segment_row_input_handles_from_values,
@@ -20,6 +19,7 @@ use crate::{
                     row::SegmentsTableRowWidget,
                 },
             },
+            shell::action::SplitsEditorCommand,
         },
     },
 };

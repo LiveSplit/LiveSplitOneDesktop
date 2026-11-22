@@ -11,7 +11,6 @@ use crate::{
         windows::{
             WindowContent, WindowWidget,
             editors::splits::{
-                action::SplitsEditorCommand,
                 comparisons::{build_cleaning_menu_entries, build_comparisons_menu_entries},
                 controller::tests::{draft, window_with_language},
                 metadata::build_game_icon_menu_entries,
@@ -19,6 +18,7 @@ use crate::{
                     SegmentCommand,
                     selection::{RunEditorStateExt, active_segment_index},
                 },
+                shell::action::SplitsEditorCommand,
             },
         },
     },

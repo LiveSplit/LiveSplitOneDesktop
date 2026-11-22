@@ -4,8 +4,8 @@
 //! This module owns the types content receives for keys, pointer buttons,
 //! scrolling and input-method composition, and the names it uses for key codes
 //! and pointer cursors. It deliberately does not own input policy (shortcut
-//! matching, wheel scaling, dialog keys), which lives with the widgets and in
-//! `platform::input`, nor translation from native events, which belongs to
+//! matching, wheel scaling, dialog keys), which belongs to the binding and scroll
+//! policies in `interaction` and `text::editing`, nor translation from native events, which belongs to
 //! each windowing backend. A backend converts every event before dispatch, so
 //! nothing outside it depends on how the platform or winit represents input.
 //!

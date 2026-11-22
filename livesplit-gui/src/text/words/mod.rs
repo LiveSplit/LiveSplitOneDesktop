@@ -2,7 +2,7 @@
 //!
 //! ICU4X's word segmenter reports where word units begin and end. This module
 //! answers movement and selection questions about them under the platform's
-//! policy (`platform::words`). It owns no text, focus, selection or history:
+//! policy (`text::words::platform_policy`). It owns no text, focus, selection or history:
 //! callers pass offsets in and apply the results. Offsets are UTF-8 byte
 //! offsets on character boundaries of the analyzed text.
 //!
@@ -53,7 +53,7 @@ use icu_segmenter::{GraphemeClusterSegmenter, WordSegmenter, options::WordBreakI
 use std::ops::Range;
 
 /// How the platform's text controls move and select by words. The constants
-/// live with each backend (`platform::words::POLICY`); tests pass both.
+/// live with each backend (`text::words::platform_policy::POLICY`); tests pass both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Policy {
     /// Forward movement lands on the start of the next word, past the spaces

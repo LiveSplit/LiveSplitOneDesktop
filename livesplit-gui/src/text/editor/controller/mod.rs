@@ -14,7 +14,7 @@
 //!   and selections, edits through keyboard input, IME events and commands,
 //!   uses the clipboard and kill buffer, and backs the custom context menu.
 //! - `native`: the platform's text system edits every field (see
-//!   `platform::text_editor`). A press here only moves focus; the native view
+//!   `platform::controls::text_editor`). A press here only moves focus; the native view
 //!   then interprets it, and only focus traversal comes back as commands. The
 //!   portable engine is not compiled at all, so no field can fall back to it.
 //!

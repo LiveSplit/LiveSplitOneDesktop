@@ -16,13 +16,13 @@ use crate::{
             MessageDialogKind, TextPromptSubmit, WindowContent, WindowWidget,
             editors::splits::{
                 SplitsEditorWindow, SplitsEditorWindowUiInputs,
-                action::{SplitsEditorCommand, SplitsEditorTab},
                 comparisons::{ComparisonHeaderMenuAction, ComparisonsMenuAction},
                 controller::{IconTarget, SplitsEditorFile},
                 segments::{
                     EditorRowTarget, SegmentCellChrome, SegmentCommand,
                     selection::RunEditorStateExt,
                 },
+                shell::action::{SplitsEditorCommand, SplitsEditorTab},
             },
         },
     },

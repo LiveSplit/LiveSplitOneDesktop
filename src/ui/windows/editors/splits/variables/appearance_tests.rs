@@ -10,7 +10,7 @@ use crate::{
     ui::{
         editor_controls::TRASH_ICON,
         windows::editors::splits::{
-            action::SplitsEditorCommand,
+            shell::action::SplitsEditorCommand,
             variables::{VariablesCommand, variable_remove_button},
         },
     },

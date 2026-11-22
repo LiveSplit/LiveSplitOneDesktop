@@ -13,12 +13,14 @@ use crate::{
     ui::{
         editor_controls::{EditorControls, images::decode_cached_icon},
         windows::editors::splits::{
-            action::SplitsEditorAction,
             segments::{
                 EditorRowTarget, SegmentCellChrome, SegmentRowInputHandles, SelectedSegmentHandle,
                 table::header::segments_table_header,
             },
-            shell::style::{PANEL_SCROLLBAR_LANE_WIDTH, editor_panel_scroll_style},
+            shell::{
+                action::SplitsEditorAction,
+                style::{PANEL_SCROLLBAR_LANE_WIDTH, editor_panel_scroll_style},
+            },
         },
     },
 };

@@ -10,12 +10,12 @@ use crate::{
         WindowContent,
         editors::splits::{
             SplitsEditorWindow,
-            action::{SplitsEditorAction, SplitsEditorCommand, SplitsEditorTab},
             auto_splitter::AutoSplitterCommand,
             comparisons::ComparisonsCommand,
             controller::tests::window_with_appearance,
             segments::SegmentCommand,
             shell::{
+                action::{SplitsEditorAction, SplitsEditorCommand, SplitsEditorTab},
                 layout::{
                     SPLITS_EDITOR_COLUMN_GAP, SPLITS_EDITOR_COLUMN_WIDTH, SPLITS_EDITOR_MIN_HEIGHT,
                     SPLITS_EDITOR_MIN_WIDTH, side_button,

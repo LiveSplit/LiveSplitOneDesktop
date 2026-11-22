@@ -1,6 +1,6 @@
 //! Dropdown model, widget interaction and popup request construction.
 //!
-//! Native handle interpretation belongs to platform/popup; the runner owns popup
+//! Native handle interpretation belongs to platform/window/popup; the runner owns popup
 //! windows and focus. Callers keep model and borrowed owner windows on the UI thread.
 //! Construction captures caller-supplied styles and does not own preference policy.
 

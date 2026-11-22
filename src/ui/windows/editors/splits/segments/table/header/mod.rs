@@ -11,7 +11,6 @@ use crate::{
     ui::{
         editor_controls::fixed_size::FixedSize,
         windows::editors::splits::{
-            action::{SplitsEditorAction, SplitsEditorCommand},
             comparisons::{ComparisonsCommand, build_comparison_header_menu_entries},
             segments::table::{
                 SEGMENT_TABLE_COMPARISON_CELL_WIDTH, SEGMENT_TABLE_ICON_CELL_WIDTH,
@@ -20,6 +19,7 @@ use crate::{
                 menu_cell::{MenuCell, Popup},
                 segments_table_columns_rect,
             },
+            shell::action::{SplitsEditorAction, SplitsEditorCommand},
         },
     },
 };

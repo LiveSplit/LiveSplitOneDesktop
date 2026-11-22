@@ -16,6 +16,6 @@ mod native;
 #[cfg(native_text)]
 pub(crate) use native::Editing;
 #[cfg(not(native_text))]
-mod portable;
+pub(crate) mod portable;
 #[cfg(not(native_text))]
 pub(crate) use portable::Editing;

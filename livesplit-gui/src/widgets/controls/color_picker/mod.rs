@@ -1,7 +1,7 @@
 //! Compact picker widget, UI-thread model handle and popup request construction.
 //!
 //! Popup editing content and native window lifecycles live elsewhere. Callers keep
-//! model and borrowed owner windows on the UI thread; platform/popup interprets handles.
+//! model and borrowed owner windows on the UI thread; platform/window/popup interprets handles.
 //! Construction captures caller-supplied styles and does not own preference policy.
 //! Windowless color values/conversions live below the widget and retain their public
 //! re-exports here; shared checkerboard painting belongs to drawing primitives.

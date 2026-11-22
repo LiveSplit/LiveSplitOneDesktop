@@ -13,12 +13,14 @@ use crate::{
         auto_splitter_form::AutoSplitterSettingTextChrome,
         windows::editors::splits::{
             SplitsEditorWindow,
-            action::{SplitsEditorAction, SplitsEditorCommand},
             auto_splitter::{
                 AutoSplitterCommand,
                 catalog::{CatalogActions, tests::window_with_appearance},
             },
-            shell::layout::SPLITS_EDITOR_SIDE_BUTTON_WIDTH,
+            shell::{
+                action::{SplitsEditorAction, SplitsEditorCommand},
+                layout::SPLITS_EDITOR_SIDE_BUTTON_WIDTH,
+            },
         },
     },
 };

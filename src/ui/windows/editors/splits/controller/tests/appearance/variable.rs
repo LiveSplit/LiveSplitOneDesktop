@@ -10,12 +10,11 @@ use crate::{
         editor_controls::EditorControls,
         windows::editors::splits::{
             SplitsEditorWindow,
-            action::SplitsEditorTab,
             controller::tests::{
                 appearance::{PIXEL_BYTES, WIDTH, paint, tree},
                 window_with_appearance_reader, window_with_run_and_appearance_reader,
             },
-            shell::style::variable_value_input_style,
+            shell::{action::SplitsEditorTab, style::variable_value_input_style},
             speedrun_com::Fields,
             variables::VariablesTable,
         },

@@ -8,6 +8,7 @@
 //! deliberately does not own event routing, admission or window management;
 //! those still live in the runner and move here as the backend boundary grows.
 
+pub(crate) mod accessibility;
 pub(crate) mod definition;
 pub(crate) mod event_loop;
 pub(crate) mod handler;

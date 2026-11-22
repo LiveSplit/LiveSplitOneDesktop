@@ -14,16 +14,18 @@ use crate::{
         windows::{
             dialogs::buttons::confirmation_row,
             editors::splits::{
-                action::{
-                    SplitsEditorAction, SplitsEditorCommand, SplitsEditorSidePanelKind,
-                    SplitsEditorTab,
-                },
                 comparisons::ComparisonsCommand,
                 segments::{SegmentActionHandles, SegmentCommand},
-                shell::style::{
-                    auto_splitter_tab_panel_style, splits_editor_action_scroll_style,
-                    splits_editor_body_style, splits_editor_side_button_style,
-                    splits_editor_tab_scroll_style,
+                shell::{
+                    action::{
+                        SplitsEditorAction, SplitsEditorCommand, SplitsEditorSidePanelKind,
+                        SplitsEditorTab,
+                    },
+                    style::{
+                        auto_splitter_tab_panel_style, splits_editor_action_scroll_style,
+                        splits_editor_body_style, splits_editor_side_button_style,
+                        splits_editor_tab_scroll_style,
+                    },
                 },
                 variables::VariablesCommand,
             },
@@ -367,9 +369,11 @@ mod tests {
     use crate::{
         localization::{LiveLanguage, SUPPORTED_LANGUAGES},
         ui::windows::editors::splits::{
-            action::SplitsEditorCommand,
             comparisons::ComparisonsCommand,
-            shell::layout::{SPLITS_EDITOR_COLUMN_WIDTH, popup_side_button},
+            shell::{
+                action::SplitsEditorCommand,
+                layout::{SPLITS_EDITOR_COLUMN_WIDTH, popup_side_button},
+            },
         },
     };
 

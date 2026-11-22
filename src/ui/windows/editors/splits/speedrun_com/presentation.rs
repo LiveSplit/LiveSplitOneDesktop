@@ -10,9 +10,11 @@ use crate::{
         commands::{MessageDialogKind, SplitsEditorWindowCommand},
         windows::editors::splits::{
             SplitsEditorWindow,
-            action::{SplitsEditorAction, SplitsEditorCommand, SplitsEditorTab},
             metadata::MetadataFieldStatus,
-            shell::layout::build_scrollable_splits_editor_tab,
+            shell::{
+                action::{SplitsEditorAction, SplitsEditorCommand, SplitsEditorTab},
+                layout::build_scrollable_splits_editor_tab,
+            },
             speedrun_com::Command,
         },
     },

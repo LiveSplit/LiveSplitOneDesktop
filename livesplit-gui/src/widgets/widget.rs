@@ -81,7 +81,7 @@ pub enum Event<'a> {
     /// Wheel pixels have already been converted to logical window units. Keep
     /// native gesture boundaries intact so scroll areas can retain their target
     /// even when the pointer moves during a trackpad gesture. The source tells
-    /// the wheel policy whether the delta may glide (`platform::input::wheel`).
+    /// the wheel policy whether the delta may glide (`interaction::scroll::wheel`).
     MouseWheel {
         delta: &'a MouseScrollDelta,
         phase: TouchPhase,

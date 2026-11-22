@@ -11,7 +11,6 @@ use crate::{
         editor_controls::fixed_size::FixedSize,
         windows::editors::splits::{
             SplitsEditorWindow,
-            action::{SplitsEditorAction, SplitsEditorCommand},
             controller::tests::{
                 appearance::{paint, tree},
                 window_with_appearance, window_with_appearance_reader,
@@ -19,7 +18,10 @@ use crate::{
             segments::{
                 SegmentCellChrome, SegmentCellKind, SegmentCommand, selection::RunEditorStateExt,
             },
-            shell::style::{PANEL_SCROLLBAR_LANE_WIDTH, segment_cell_input_style},
+            shell::{
+                action::{SplitsEditorAction, SplitsEditorCommand},
+                style::{PANEL_SCROLLBAR_LANE_WIDTH, segment_cell_input_style},
+            },
         },
     },
 };

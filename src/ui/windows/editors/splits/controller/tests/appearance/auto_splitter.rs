@@ -15,7 +15,6 @@ use crate::{
         editor_controls::{fixed_size::FixedSize, sync_text_input},
         windows::editors::splits::{
             SplitsEditorWindow,
-            action::{SplitsEditorAction, SplitsEditorCommand, SplitsEditorTab},
             auto_splitter::AutoSplitterCommand,
             controller::tests::{
                 appearance::{
@@ -24,7 +23,10 @@ use crate::{
                 },
                 window_with_appearance, window_with_appearance_reader,
             },
-            shell::style::splits_editor_body_style,
+            shell::{
+                action::{SplitsEditorAction, SplitsEditorCommand, SplitsEditorTab},
+                style::splits_editor_body_style,
+            },
         },
     },
 };

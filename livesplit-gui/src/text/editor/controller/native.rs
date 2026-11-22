@@ -1,6 +1,6 @@
 //! The engine for platforms whose text system edits every field.
 //!
-//! The native view (see `platform::text_editor`) owns caret placement, click
+//! The native view (see `platform::controls::text_editor`) owns caret placement, click
 //! counting, selection tracking, keyboard and IME editing, the clipboard and
 //! its own context menu. This engine therefore keeps no state: a press only
 //! moves logical focus, so that the native editor attaches to the right field,

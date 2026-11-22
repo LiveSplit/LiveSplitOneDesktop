@@ -17,7 +17,6 @@ use crate::{
             WindowWidget,
             editors::splits::{
                 SplitsEditorWindow,
-                action::{SplitsEditorCommand, SplitsEditorTab},
                 auto_splitter::AutoSplitterCommand,
                 comparisons::{
                     CleaningMenuAction, ComparisonHeaderMenuAction, ComparisonsCommand,
@@ -25,8 +24,11 @@ use crate::{
                 },
                 metadata::GameIconMenuAction,
                 segments::{EditorRowTarget, SegmentCommand, SegmentIconMenuAction},
-                shell::layout::{
-                    SPLITS_EDITOR_MIN_HEIGHT, SPLITS_EDITOR_MIN_WIDTH, splits_editor_root,
+                shell::{
+                    action::{SplitsEditorCommand, SplitsEditorTab},
+                    layout::{
+                        SPLITS_EDITOR_MIN_HEIGHT, SPLITS_EDITOR_MIN_WIDTH, splits_editor_root,
+                    },
                 },
                 variables::{VariablesCommand, custom_variable_prompt_config},
             },

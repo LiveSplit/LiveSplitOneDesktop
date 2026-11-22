@@ -8,7 +8,6 @@
 use crate::{
     localization::{Label, LanguageHandle, resolve},
     ui::windows::editors::splits::{
-        action::SplitsEditorAction,
         segments::{
             EditorRowTarget, SelectedSegmentHandle,
             table::{
@@ -17,6 +16,7 @@ use crate::{
                 row::SegmentsTableRowWidget,
             },
         },
+        shell::action::SplitsEditorAction,
     },
 };
 use livesplit_gui::{

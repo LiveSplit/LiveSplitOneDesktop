@@ -22,7 +22,6 @@ use crate::{
         commands::SplitsEditorWindowCommand,
         editor_controls::{EditorControls, images::decode_cached_icon},
         windows::editors::splits::{
-            action::SplitsEditorTab,
             auto_splitter::{
                 AutoSplitterEdit, AutoSplitterEditor, build_auto_splitter_editor_content, catalog,
             },
@@ -41,7 +40,10 @@ use crate::{
                 selection::RunEditorStateExt,
                 table::{SegmentsTableHandles, build_segments_table},
             },
-            shell::layout::{EditorShell, build_active_side_panel, splits_editor_root},
+            shell::{
+                action::SplitsEditorTab,
+                layout::{EditorShell, build_active_side_panel, splits_editor_root},
+            },
             variables::{
                 VariablesEditor, VariablesTable, permanent_custom_variables,
                 variable_row_input_handles_from_values,
@@ -69,7 +71,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-mod action;
 mod auto_splitter;
 mod comparisons;
 mod controller;

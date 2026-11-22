@@ -18,9 +18,11 @@ use crate::{
         windows::{
             WindowWidget,
             editors::splits::{
-                action::{SplitsEditorAction, SplitsEditorCommand},
                 controller::tests::{window_with_appearance, window_with_appearance_reader},
-                shell::layout::splits_editor_root,
+                shell::{
+                    action::{SplitsEditorAction, SplitsEditorCommand},
+                    layout::splits_editor_root,
+                },
             },
         },
     },

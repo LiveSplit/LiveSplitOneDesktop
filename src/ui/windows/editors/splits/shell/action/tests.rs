@@ -9,7 +9,6 @@ use crate::{
     ui::windows::{
         TextPromptSubmit,
         editors::splits::{
-            action::SplitsEditorCommand,
             auto_splitter::AutoSplitterCommand,
             comparisons::{
                 ComparisonsCommand, build_cleaning_menu_entries,
@@ -18,6 +17,7 @@ use crate::{
             },
             metadata::build_game_icon_menu_entries,
             segments::{SegmentCommand, build_segment_icon_menu_entries},
+            shell::action::SplitsEditorCommand,
             variables::{VariablesCommand, custom_variable_prompt_config},
         },
     },

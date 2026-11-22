@@ -8,7 +8,6 @@ use crate::{
     localization::LiveLanguage,
     ui::windows::editors::splits::{
         SplitsEditorWindow,
-        action::{SplitsEditorCommand, SplitsEditorSidePanelKind, SplitsEditorTab},
         comparisons::ComparisonsCommand,
         controller::tests::{
             appearance::{
@@ -18,7 +17,10 @@ use crate::{
             window_with_appearance, window_with_appearance_reader,
         },
         segments::SegmentCommand,
-        shell::style::splits_editor_side_button_style,
+        shell::{
+            action::{SplitsEditorCommand, SplitsEditorSidePanelKind, SplitsEditorTab},
+            style::splits_editor_side_button_style,
+        },
         variables::VariablesCommand,
     },
 };

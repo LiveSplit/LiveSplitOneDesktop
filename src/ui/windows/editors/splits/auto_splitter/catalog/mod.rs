@@ -23,9 +23,11 @@ use crate::{
         editor_controls::{fixed_size::FixedSize, sync_text_input},
         links as browser,
         windows::editors::splits::{
-            action::{SplitsEditorAction, SplitsEditorCommand},
             auto_splitter::{AutoSplitterCommand, AutoSplitterEdit},
-            shell::layout::{SPLITS_EDITOR_SIDE_BUTTON_WIDTH, side_button},
+            shell::{
+                action::{SplitsEditorAction, SplitsEditorCommand},
+                layout::{SPLITS_EDITOR_SIDE_BUTTON_WIDTH, side_button},
+            },
         },
     },
 };
@@ -702,7 +704,7 @@ mod tests {
             windows::{
                 WindowContent, WindowWidget,
                 editors::splits::{
-                    SplitsEditorWindow, SplitsEditorWindowUiInputs, action::SplitsEditorTab,
+                    SplitsEditorWindow, SplitsEditorWindowUiInputs, shell::action::SplitsEditorTab,
                 },
             },
         },

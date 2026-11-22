@@ -5,8 +5,6 @@
 //! the UI thread; callers preserve field focus and secret-input export policies.
 
 // Only the portable engine deletes text itself; native editors decide Backspace.
-#[cfg(not(native_text))]
-mod backspace;
 pub(crate) mod body;
 mod controller;
 pub mod editing;

@@ -17,8 +17,8 @@ use crate::{
         commands::SplitsEditorWindowCommand,
         windows::editors::splits::{
             SplitsEditorWindow,
-            action::SplitsEditorAction,
             metadata::fields::{default_category_suggestions, set_metadata_input_suggestions},
+            shell::action::SplitsEditorAction,
         },
     },
 };

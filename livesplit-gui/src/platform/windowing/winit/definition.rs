@@ -3,7 +3,7 @@
 //! This module owns how window and popup specs, and the descriptive window
 //! types, become winit's `WindowAttributes`, levels, themes and icons, and how
 //! winit reports a theme back. It applies each OS's attribute policy
-//! (`platform::window` and `platform::popup`) and presentation's creation-time
+//! (`platform::window` and `platform::window::popup`) and presentation's creation-time
 //! requirements. It deliberately does not own window creation, which belongs
 //! to the event loop.
 

@@ -426,7 +426,7 @@ pub(crate) struct Startup {
 /// what the backend provides, and run until the handler exits.
 ///
 /// `_custom_menu` is for platforms with an application menu bar; Windows has
-/// none (`platform::application::Session::supports_menu_bar` is false), so
+/// none (`platform::desktop::application::Session::supports_menu_bar` is false), so
 /// there is nothing to configure. Errors from creating the loop or from
 /// `start` are returned. The handler, and with it every window, is dropped
 /// before this returns; a handler panic is resumed after that.

@@ -1,12 +1,14 @@
 //! The portable engine's editing: keyboard edits, caret navigation, the
 //! composition shown in the field and the undo history of the model's edits.
 
+pub(crate) mod backspace;
+
 use crate::{
     graphics::text::Affinity,
     interaction::events::ImeSurrounding,
     text::{
         boundaries::{clamp_to_char_boundary, next_grapheme_boundary, previous_grapheme_boundary},
-        editor::{KillBuffer, TextInput, backspace::backspace_start},
+        editor::{KillBuffer, TextInput, field::editing::portable::backspace::backspace_start},
         selection::TextUnits,
         words::{self, platform_policy::POLICY},
     },

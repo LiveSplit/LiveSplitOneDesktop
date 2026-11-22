@@ -19,7 +19,7 @@ use std::time::Instant;
 pub(crate) use crate::interaction::scroll::request_offset as scroll_request_offset;
 
 /// Logical pixels represented by one wheel line in continuous scroll areas,
-/// as the platform's wheel policy chooses it (see `platform::input::wheel`).
+/// as the platform's wheel policy chooses it (see `interaction::scroll::wheel`).
 /// Discrete consumers use the same distance to accumulate trackpad pixels into
 /// steps, keeping scrolling independent of device DPI and event frequency.
 pub const SCROLL_LINE_DISTANCE: f32 = wheel::LINE_DISTANCE;
@@ -222,7 +222,7 @@ impl ScrollState {
 
     /// Scroll for a wheel event. With `glide` set (the style's resolved
     /// policy), whole wheel notches glide on the following frames (see
-    /// `platform::input::wheel`); everything else lands at once.
+    /// `interaction::scroll::wheel`); everything else lands at once.
     pub fn handle_mouse_wheel(
         &mut self,
         delta: &MouseScrollDelta,

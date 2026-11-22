@@ -1,10 +1,8 @@
-//! Popup commands, content implementations and existing native-window policy.
+//! Typed popup command consumption, content, painting and dismissal policy.
 //!
-//! Widgets enqueue requests; the application runner owns native windows, drains
-//! commands and resolves focus/teardown. Native chrome, placement and initial-focus
-//! classification delegate to platform/popup. Hierarchy transitions and content
-//! dispatch remain here; content must not interpret native handles itself.
-//! Runtime entry points are re-exported here so callers retain their current paths.
+//! Widgets publish through a weak queue endpoint. The runner drains requests,
+//! opens native windows and releases descendants before their parents. Content
+//! handles input and returns updates while the runner owns native focus handoff.
 
 mod commands;
 mod content;

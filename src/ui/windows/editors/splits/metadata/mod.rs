@@ -14,9 +14,9 @@ use crate::{
     ui::{
         editor_controls::{EditorControls, fixed_size::FixedSize},
         windows::editors::splits::{
-            action::SplitsEditorAction,
             metadata::fields::sync_metadata_text_input,
             shell::{
+                action::SplitsEditorAction,
                 layout::{SPLITS_EDITOR_COLUMN_GAP, SPLITS_EDITOR_COLUMN_WIDTH},
                 style::{
                     metadata_icon_card_style, metadata_input_row_table_style,

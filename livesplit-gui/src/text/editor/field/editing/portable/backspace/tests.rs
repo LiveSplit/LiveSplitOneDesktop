@@ -4,7 +4,7 @@
 //! and what remains after one Backspace. The adapted cases are copyright 2016
 //! The Chromium Authors and used under Chromium's BSD-style license.
 
-use crate::text::editor::backspace::backspace_start;
+use crate::text::editor::field::editing::portable::backspace::backspace_start;
 
 #[track_caller]
 fn assert_backspace(cases: &[(&str, &str)]) {

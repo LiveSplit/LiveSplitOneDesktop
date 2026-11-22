@@ -10,7 +10,6 @@ use crate::{
     ui::{
         editor_controls::{EditorControls, fixed_size::FixedSize},
         windows::editors::splits::{
-            action::{SplitsEditorAction, SplitsEditorCommand},
             segments::{
                 EditorRowTarget, SegmentCellChrome, SegmentCommand, SelectedSegmentHandle,
                 table::{
@@ -20,6 +19,7 @@ use crate::{
                     TableRowInputs, icon::segments_table_icon_cell, segments_table_columns_rect,
                 },
             },
+            shell::action::{SplitsEditorAction, SplitsEditorCommand},
         },
     },
 };

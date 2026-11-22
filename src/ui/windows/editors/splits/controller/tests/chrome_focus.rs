@@ -10,12 +10,12 @@ use crate::{
         auto_splitter_form::{AutoSplitterSettingBinding, auto_splitter_compact_text_input_handle},
         windows::editors::splits::{
             SplitsEditorWindow,
-            action::SplitsEditorCommand,
             controller::tests::{
                 appearance::{paint, tree},
                 window_with_appearance_reader,
             },
             segments::SegmentCommand,
+            shell::action::SplitsEditorCommand,
             variables::variable_row_input_handles_from_values,
         },
     },
