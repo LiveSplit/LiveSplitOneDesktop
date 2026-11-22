@@ -8,8 +8,8 @@
 use crate::{
     PopupCommandProducer,
     appearance::theme::Appearance,
-    popup::drawing::material::Backdrop,
-    widgets::{ActionButton, Button, IconStyle, PopupMenuButton, PopupMenuEntry},
+    popup::{ActionButton, drawing::material::Backdrop},
+    widgets::{Button, IconStyle, PopupMenuButton, PopupMenuEntry},
 };
 
 // The menu's icon inset and absolute stroke reproduce its original compact cells.

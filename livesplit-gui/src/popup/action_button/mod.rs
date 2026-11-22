@@ -6,14 +6,14 @@
 //! never retains a native window: owner-dependent work runs during input/Frame.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupQueueClosed, PopupSourceId,
-    Window, diagnostics,
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupCommandProducer,
+    PopupQueueClosed, PopupSourceId, Window, diagnostics,
     graphics::{Canvas, Rect},
     interaction::events::CursorIcon,
     widgets::{
         Button, ButtonData, ButtonEnabledHandle, ButtonStyle, ButtonVisualState,
         ContextMenuTrigger, Event, IconDefinition, IconParseError, IconStyle, Measure,
-        OverlayProducer, PopupMenuHandle, TooltipStyle, Update, Widget,
+        PopupMenuHandle, TooltipStyle, Update, Widget,
         overlays::{
             anchored::AnchoredPopup,
             tooltip::{label::Help, state::State as TooltipState},
@@ -26,9 +26,10 @@ use std::{cell::Cell, rc::Rc, time::Instant};
 #[cfg(test)]
 mod tests;
 
-type OpenPanel<P> = dyn Fn(PopupSourceId, &Window, Rect, &P) -> Result<(), PopupQueueClosed>;
+type OpenPanel =
+    dyn Fn(PopupSourceId, &Window, Rect, &PopupCommandProducer) -> Result<(), PopupQueueClosed>;
 
-enum PopupTarget<P> {
+enum PopupTarget {
     Menu {
         handle: PopupMenuHandle,
         source: PopupSourceId,
@@ -36,7 +37,7 @@ enum PopupTarget<P> {
     },
     Panel {
         anchor: AnchoredPopup,
-        open: Box<OpenPanel<P>>,
+        open: Box<OpenPanel>,
     },
 }
 
@@ -54,9 +55,9 @@ impl PanelReturn {
     }
 }
 
-struct PopupBinding<P> {
+struct PopupBinding {
     return_to: Option<PanelReturn>,
-    target: PopupTarget<P>,
+    target: PopupTarget,
     pending: Option<Instant>,
 }
 
@@ -64,16 +65,16 @@ struct PopupBinding<P> {
 /// paint. The explicit tooltip reader may follow the same live labels as its data.
 /// The caller's panel factory receives the same endpoint it registered with.
 /// Built-in widget requests use only its overlay publishing capability.
-pub struct ActionButton<T, P> {
+pub struct ActionButton<T> {
     button: Button<T>,
     tooltip: TooltipState,
     tooltip_text: fn(&T) -> &str,
-    popups: P,
-    popup: Option<PopupBinding<P>>,
+    popups: PopupCommandProducer,
+    popup: Option<PopupBinding>,
     style_reader: Option<Box<dyn Fn() -> ButtonStyle>>,
 }
 
-impl<T: ButtonData + Clone, P: AsRef<OverlayProducer> + Clone> ActionButton<T, P> {
+impl<T: ButtonData + Clone> ActionButton<T> {
     /// Both the named action and its help reader are mandatory, even for icons.
     /// The reader must be a side-effect-free query; unchanged text allocates nothing.
     /// Return empty help for labelled controls whose visible name is sufficient;
@@ -82,7 +83,7 @@ impl<T: ButtonData + Clone, P: AsRef<OverlayProducer> + Clone> ActionButton<T, P
         button: Button<T>,
         tooltip: fn(&T) -> &str,
         style: TooltipStyle,
-        popups: &P,
+        popups: &PopupCommandProducer,
     ) -> Self {
         let help = TooltipState::new(tooltip(button.data()), style, popups.as_ref());
         Self {
@@ -166,7 +167,13 @@ impl<T: ButtonData + Clone, P: AsRef<OverlayProducer> + Clone> ActionButton<T, P
     pub fn with_popup(
         self,
         source: PopupSourceId,
-        open: impl Fn(PopupSourceId, &Window, Rect, &P) -> Result<(), PopupQueueClosed> + 'static,
+        open: impl Fn(
+            PopupSourceId,
+            &Window,
+            Rect,
+            &PopupCommandProducer,
+        ) -> Result<(), PopupQueueClosed>
+        + 'static,
     ) -> Self {
         self.with_panel_return(source, None, open)
     }
@@ -177,7 +184,13 @@ impl<T: ButtonData + Clone, P: AsRef<OverlayProducer> + Clone> ActionButton<T, P
         mut self,
         source: PopupSourceId,
         return_to: Option<PanelReturn>,
-        open: impl Fn(PopupSourceId, &Window, Rect, &P) -> Result<(), PopupQueueClosed> + 'static,
+        open: impl Fn(
+            PopupSourceId,
+            &Window,
+            Rect,
+            &PopupCommandProducer,
+        ) -> Result<(), PopupQueueClosed>
+        + 'static,
     ) -> Self {
         self.button = self.button.opens_dialog();
         self.popup = Some(PopupBinding {
@@ -269,7 +282,7 @@ impl<T: ButtonData + Clone, P: AsRef<OverlayProducer> + Clone> ActionButton<T, P
     }
 }
 
-impl<T: ButtonData + Clone, P: AsRef<OverlayProducer> + Clone> Widget<T> for ActionButton<T, P> {
+impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
     fn handle_event(&mut self, event: Event<'_>) -> Update<T> {
         if let Event::InspectLabel(hit) = event {
             if self.tooltip.rect.contains(hit.position()) {

@@ -8,7 +8,8 @@ pub(crate) mod composition;
 pub(crate) mod content;
 pub(crate) mod controls;
 pub(crate) mod overlays;
-pub use crate::popup::ActionButton;
+// Keep the public widget paths for callers that compose custom popup panels.
+pub use crate::popup::{ActionButton, PanelReturn};
 pub use overlays::requests::OverlayProducer;
 
 pub(crate) mod containers;
@@ -46,7 +47,6 @@ pub use crate::{
             },
         },
         controls::{
-            action_button::PanelReturn,
             button::{
                 Button, ButtonColors, ButtonData, ButtonEnabledHandle, ButtonLayout, ButtonProps,
                 ButtonResponse, ButtonStyle, ButtonVisualState, draw_button, measure_button,

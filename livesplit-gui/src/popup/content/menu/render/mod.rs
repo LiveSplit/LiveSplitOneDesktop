@@ -18,6 +18,7 @@ use crate::{
         text::Paragraph,
     },
     popup::{
+        ActionButton,
         content::menu::{
             LABEL_FONT_SIZE, MENU_PADDING, MenuPopup, MenuToggleSide, action_grid_button_rects,
             grids, label_inset, label_x, menu_control_rect, menu_entry_height,
@@ -28,8 +29,8 @@ use crate::{
         },
     },
     widgets::{
-        ActionButton, Icon, IconStyle, PopupMenuButton, PopupMenuEntry, SegmentedControlStyle,
-        Widget, build_ellipsized_line,
+        Icon, IconStyle, PopupMenuButton, PopupMenuEntry, SegmentedControlStyle, Widget,
+        build_ellipsized_line,
     },
 };
 

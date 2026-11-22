@@ -132,6 +132,12 @@ impl std::ops::Deref for PopupCommandProducer {
 }
 
 impl PopupCommandProducer {
+    /// Ask the runtime to close the popup owned by this source. A dropped queue
+    /// reports closure immediately without retaining a window or its content.
+    pub fn request_popup_close(&self, source_id: &PopupSourceId) -> Result<(), PopupQueueClosed> {
+        self.overlay.request_popup_close(source_id)
+    }
+
     /// Queue already-prepared content, or release it if the consumer has closed.
     /// No content callback runs while pending storage is borrowed.
     pub(crate) fn request_popup_open(&self, popup: PopupWindow) -> Result<(), PopupQueueClosed> {

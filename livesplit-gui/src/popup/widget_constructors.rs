@@ -44,6 +44,7 @@ impl MenuInvocation<'_> {
 
 impl PopupMenuHandle {
     /// Open at the invocation point in the owner's logical coordinates.
+    /// Keyboard and assistive invocations highlight the first enabled item.
     ///
     /// The entry point can also be retained as a callback with the original
     /// queue producer type, including by callers that never mount a widget.
@@ -54,7 +55,6 @@ impl PopupMenuHandle {
     /// let _open: fn(&PopupMenuHandle, &Window, PopupSourceId, ContextMenuTrigger,
     ///     f64, &PopupCommandProducer) -> bool = PopupMenuHandle::open_context_menu;
     /// ```
-    /// Keyboard and assistive invocations highlight the first enabled item.
     pub fn open_context_menu(
         &self,
         window: &Window,

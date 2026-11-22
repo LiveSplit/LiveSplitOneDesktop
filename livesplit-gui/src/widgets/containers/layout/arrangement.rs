@@ -1,3 +1,6 @@
+//! Pure measurement and placement for stacked and wrapping children. Callers
+//! provide measured sizes and use the same spacing rules for layout and paint.
+
 use crate::{
     graphics::{Point, Rect},
     widgets::Measure,

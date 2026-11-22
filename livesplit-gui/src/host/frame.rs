@@ -1,3 +1,6 @@
+//! Work and deadlines requested by a window’s content. The presenter schedules
+//! frames. Callers merge requests so a later animation cannot discard a timer.
+
 use std::time::Instant;
 
 /// Work requested by a widget tree, independent of a display's refresh rate.
