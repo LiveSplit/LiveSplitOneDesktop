@@ -19,7 +19,7 @@ use crate::{
         CollapsibleHandle, CollapsibleSection, CollapsibleSectionStyle, Column, Event, IconStyle,
         Insets, Row, TableViewport, TableViewportColors, TextBlock, TextInputActionLabels, Widget,
         controls::text_input::{
-            TextInput, TextInputChrome, TextInputHandle, trailing_button::TrailingButton,
+            TextInput, TextInputChrome, TextInputHandle, chrome::trailing_button::TrailingButton,
         },
     },
 };

@@ -18,7 +18,9 @@ use crate::{
         backend::NativeWindow,
         os::windows::{
             self,
-            present::{self, BUFFER_COUNT, frame_admission, frame_wait::FrameWaiter, styles},
+            present::{
+                self, BUFFER_COUNT, frame_admission, styles, workers::frame_wait::FrameWaiter,
+            },
         },
         windowing::NativeWindowOps,
     },

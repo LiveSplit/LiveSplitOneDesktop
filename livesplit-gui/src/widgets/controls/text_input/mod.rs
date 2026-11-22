@@ -9,6 +9,9 @@
 //! with_field_mut holds its borrow. Preserve field/drop and callback order
 //! across edit notifications and popup cleanup.
 
+use crate::widgets::controls::text_input::chrome::trailing_button::{
+    TrailingButton, TrailingButtonKind,
+};
 use crate::{
     TextClipboard,
     graphics::{Point, Rect},
@@ -26,9 +29,7 @@ use std::{
     slice,
     time::Instant,
 };
-use trailing_button::{TrailingButton, TrailingButtonKind};
 
-mod actions;
 mod chrome;
 mod editing;
 mod input;
@@ -38,11 +39,10 @@ pub(crate) mod suggestion_request;
 mod suggestions;
 #[cfg(test)]
 mod tests;
-mod trailing_button;
 mod widget;
 
 pub use crate::text::editor::SuggestionOrder;
-pub use actions::TextInputActionLabels;
+pub use crate::widgets::controls::text_input::chrome::actions::TextInputActionLabels;
 pub use chrome::TextInputChrome;
 pub use retained::RetainedTextInput;
 
@@ -122,7 +122,7 @@ pub struct TextInput<T> {
     trailing_button: Option<Box<TrailingButton>>,
     // Context/suggestion menus share this weak originating producer.
     popups: OverlayProducer,
-    inline_actions: Option<Box<actions::State>>,
+    inline_actions: Option<Box<crate::widgets::controls::text_input::chrome::actions::State>>,
     // When the busy spinner first showed and the latest frame's time, which
     // together turn it. Both stay unset while no spinner is shown.
     spinner_started: Option<Instant>,
@@ -276,17 +276,25 @@ where
     }
 
     fn set_action_tooltips(&mut self, labels: TextInputActionLabels, style: TooltipStyle) {
-        self.inline_actions = Some(Box::new(actions::State::new(
-            Some(labels),
-            style,
-            &self.popups,
-        )));
+        self.inline_actions = Some(Box::new(
+            crate::widgets::controls::text_input::chrome::actions::State::new(
+                Some(labels),
+                style,
+                &self.popups,
+            ),
+        ));
     }
 
     /// Enable help for the password eye using the chrome's live show/hide labels.
     /// The parent retains responsibility for the button's existing focus and name.
     pub fn with_secret_tooltip(mut self, style: TooltipStyle) -> Self {
-        self.inline_actions = Some(Box::new(actions::State::new(None, style, &self.popups)));
+        self.inline_actions = Some(Box::new(
+            crate::widgets::controls::text_input::chrome::actions::State::new(
+                None,
+                style,
+                &self.popups,
+            ),
+        ));
         self
     }
 
@@ -338,7 +346,7 @@ where
             .and_then(|layout| layout.status_rect())
             .unwrap_or_else(|| {
                 Rect::new(
-                    (self.rect.right - trailing_button::BUTTON_WIDTH).max(self.rect.left),
+                    (self.rect.right - crate::widgets::controls::text_input::chrome::trailing_button::BUTTON_WIDTH).max(self.rect.left),
                     self.rect.top,
                     self.rect.right,
                     self.rect.bottom,

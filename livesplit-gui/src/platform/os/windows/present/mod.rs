@@ -4,8 +4,9 @@
 //! own native implementation details. Callers retain their windows, keep COM/graphics
 //! access on the UI thread and supply an owned wake target to each native worker.
 
+pub(crate) mod workers;
+
 mod bitmap;
-pub(crate) mod compositor_clock;
 mod context;
 #[cfg(test)]
 pub(crate) use context::run_presentation_lifecycle;
@@ -17,11 +18,8 @@ pub(crate) mod d2d;
 #[cfg(skia_backend)]
 pub(crate) mod d3d;
 mod frame_admission;
-mod frame_wait;
 pub(crate) mod software;
 mod styles;
-#[cfg(test)]
-mod worker_tests;
 
 pub(crate) use crate::platform::os::windows::handle::window_hwnd;
 use crate::{graphics::text::TextAntialiasing, presentation::contracts::SurfaceOptions};

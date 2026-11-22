@@ -10,7 +10,7 @@ use crate::{
     interaction::events::ImeHint,
     platform::{window::popup::OWNER_HOSTS_POPUP_INPUT, windowing::NativeWindowOps},
     runtime::application::{
-        Application, PopupState, Runner, WindowState, content_dispatch, window_state::HostedPopup,
+        Application, PopupState, Runner, WindowState, content_dispatch, windows::state::HostedPopup,
     },
     widgets::Event,
 };

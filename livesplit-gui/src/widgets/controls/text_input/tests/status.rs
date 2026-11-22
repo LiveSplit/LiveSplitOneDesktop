@@ -17,7 +17,7 @@ use crate::{
         Event, RenderState, Update, Widget,
         controls::text_input::{
             TextInput, TextInputActionLabels, TextInputChrome, TextInputHandle,
-            trailing_button::TrailingButtonKind,
+            chrome::trailing_button::TrailingButtonKind,
         },
     },
 };

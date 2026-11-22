@@ -8,6 +8,10 @@
 //! Paint callers supply resolved appearance for live input defaults; the request's
 //! colors and initial editing state remain independent of that input.
 
+pub(crate) mod fields;
+
+use crate::popup::content::color_picker::fields::model::ColorPickerMode;
+use crate::popup::content::color_picker::fields::{ColorInputEdit, ColorPickerInputs};
 use crate::{
     AccessibilityBuilder, ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea,
     PopupValue, Window, WindowId,
@@ -36,8 +40,6 @@ use crate::{
 };
 use dpi::{LogicalSize, PhysicalPosition};
 use geometry::{ColorPickerDragTarget, ColorPickerGeometry};
-use input_model::ColorPickerMode;
-use inputs::{ColorInputEdit, ColorPickerInputs};
 
 mod accessibility;
 mod editing;
@@ -45,8 +47,6 @@ mod embedded;
 
 pub use embedded::{ColorEditor, ColorEditorHandle};
 mod geometry;
-mod input_model;
-mod inputs;
 mod navigation;
 mod palette;
 mod render;

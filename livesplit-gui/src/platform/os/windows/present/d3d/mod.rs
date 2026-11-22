@@ -15,8 +15,8 @@ use crate::{
         os::windows::{
             self,
             present::{
-                BUFFER_COUNT, d3d::buffer_history::BufferHistory, frame_admission,
-                frame_wait::FrameWaiter, styles,
+                BUFFER_COUNT, d3d::buffer_history::BufferHistory, frame_admission, styles,
+                workers::frame_wait::FrameWaiter,
             },
         },
         windowing::NativeWindowOps,

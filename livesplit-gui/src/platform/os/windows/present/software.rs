@@ -11,8 +11,8 @@ use crate::{
         os::windows::present::{
             self,
             bitmap::{WindowBitmap, present_layered_window},
-            compositor_clock::CompositorClock,
             styles::SoftwareWindowStyle,
+            workers::compositor_clock::CompositorClock,
         },
         windowing::NativeWindowOps,
     },

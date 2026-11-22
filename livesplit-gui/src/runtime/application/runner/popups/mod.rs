@@ -38,8 +38,7 @@ use crate::{
         accessibility_bridge::{AccessibilityTarget, AccessibilityWindowState},
         content_dispatch,
         runner::{popups::lifecycle::ClosingPopup, windows},
-        window_lifetime::WindowLifetime,
-        window_state::sanitize_ime_cursor_area,
+        windows::{lifetime::WindowLifetime, state::sanitize_ime_cursor_area},
     },
     widgets::Event,
 };

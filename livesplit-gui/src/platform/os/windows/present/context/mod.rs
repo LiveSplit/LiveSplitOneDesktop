@@ -12,7 +12,7 @@ use crate::{
     host::wake::WakeHandle,
     platform::{
         backend::{NativeWindow, OwnedDisplay},
-        os::windows::present::{compositor_clock, gpu, software},
+        os::windows::present::{gpu, software, workers::compositor_clock},
         presentation::context::ContextBackend,
         windowing::{NativeWindowOps, SurfaceRequirements},
     },

@@ -15,7 +15,7 @@ use crate::{
         PopupClose,
         content::{
             PopupContent,
-            color_picker::{ColorPickerPopup, inputs::color_picker_text_input_style},
+            color_picker::{ColorPickerPopup, fields::color_picker_text_input_style},
             text_input_context_menu::TextInputContextMenuPopup,
         },
     },
@@ -368,7 +368,7 @@ fn the_menu_key_opens_once_at_the_embedded_fields_caret() {
         graphics::{surfaces, text::FontMgr},
         popup::{
             commands::{PopupCommand, PopupOpen},
-            content::color_picker::{input_model::ColorPickerMode, inputs::ColorPickerInputs},
+            content::color_picker::fields::{ColorPickerInputs, model::ColorPickerMode},
             drawing::material::PopupSurface,
         },
     };

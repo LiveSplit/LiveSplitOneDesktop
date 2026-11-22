@@ -20,7 +20,7 @@ use crate::{
         Event, Measure, Update, Widget,
         controls::text_input::{
             TextInput, TextInputChrome, TrailingButton,
-            trailing_button::{BUTTON_WIDTH, TrailingButtonKind},
+            chrome::trailing_button::{BUTTON_WIDTH, TrailingButtonKind},
         },
     },
 };

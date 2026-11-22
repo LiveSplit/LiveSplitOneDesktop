@@ -5,6 +5,9 @@
 //! Bulk teardown releases popup descendants before ordinary-window storage, using
 //! the same resource-only operation as implicit runner destruction.
 
+pub(crate) mod app_lifecycle;
+pub(crate) mod teardown;
+
 use crate::{
     FontContext, WindowId,
     appearance::theme::AppearanceHandle,
@@ -24,7 +27,7 @@ use crate::{
     runtime::application::{
         Application, FrameClock, FrameWakeScheduler, GuiResult, PopupState, PopupUpdate, Runner,
         accessibility_bridge::AccessibilityTarget, content_dispatch,
-        window_registry::WindowRegistry,
+        windows::registry::WindowRegistry,
     },
     text::editor::{KillBuffer, TextInputContextMenuLabelsHandle},
 };
@@ -32,22 +35,10 @@ use accesskit_xplat::WindowEvent as AccessKitWindowEvent;
 use std::{error::Error, io, sync::Arc, time::Instant};
 
 mod frames;
-pub mod native_lifecycle;
 mod pointer;
 mod popups;
-mod scheduling;
-mod surface_storage;
 mod text_commands;
-mod window_removal;
 mod windows;
-
-// The harness observes winit's window destruction notifications, which the
-// windowing contract does not carry. The Win32 backend destroys a window
-// synchronously when its last owner drops, so native destruction follows the
-// runner's release order, which the runner's own tests cover. Of winit's
-// platforms, only Linux runs it; macOS keeps its event loop on the main thread.
-#[cfg(all(test, winit_backend, target_os = "linux"))]
-mod native_lifetime;
 
 pub(crate) use popups::PopupHierarchy;
 
@@ -94,7 +85,7 @@ impl<A: Application> Runner<A> {
             preferences,
             scroll_input: scroll::Input::new(),
             native_application,
-            native_quit: native_lifecycle::QuitFlow::default(),
+            native_quit: crate::runtime::application::runner::app_lifecycle::QuitFlow::default(),
             app,
             windows: WindowRegistry::default(),
             popups: PopupHierarchy::new(),

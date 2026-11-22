@@ -7,7 +7,7 @@
 use crate::{
     graphics::{Point, Rect, color::editing::PickedColor, drawing::slider::slider_x_to_value},
     popup::content::color_picker::{
-        input_model::{ColorPickerMode, HUE_DEGREES},
+        fields::model::{ColorPickerMode, HUE_DEGREES},
         palette::Palette,
     },
     widgets::ColorPickerStyle,

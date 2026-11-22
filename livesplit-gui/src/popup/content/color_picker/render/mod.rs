@@ -22,7 +22,7 @@ use crate::{
     },
     popup::{
         content::color_picker::{
-            ColorPickerPopup, geometry::ColorPickerGeometry, inputs::color_picker_text_input_style,
+            ColorPickerPopup, fields::color_picker_text_input_style, geometry::ColorPickerGeometry,
         },
         drawing::{
             build_paragraph, clip_to_popup_panel, draw_divider, draw_popup_border,

@@ -311,8 +311,8 @@ fn gpu_frames_wait_for_a_compositor_tick_and_then_skip_the_refresh_wait() {
     use crate::{
         host::wake::WakeHandle,
         platform::os::windows::present::{
-            compositor_clock::CompositorClock,
             context::{gpu_sync_interval, gpu_tick_ready},
+            workers::compositor_clock::CompositorClock,
         },
     };
     use std::{

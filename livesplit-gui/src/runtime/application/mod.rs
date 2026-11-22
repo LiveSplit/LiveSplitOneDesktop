@@ -7,11 +7,14 @@
 //! and access from the existing desktop harness without exposing runner fields.
 //! Startup supplies owned wake and font-resource dependencies before window callbacks.
 
+pub(crate) mod windows;
+
 mod accessibility_bridge;
 mod content_dispatch;
 mod frame_clock;
 mod quit;
-mod window_content;
+pub use crate::runtime::application::windows::content::{WindowContent, WindowPresentation};
+use crate::runtime::application::windows::state::WindowState;
 use crate::{
     FontContext, GuiResult, NativeModalHost, WindowDefinition, WindowId, WindowKey, WindowTheme,
     appearance::theme::{AppearanceHandle, CaretWidth},
@@ -40,14 +43,9 @@ pub use content_dispatch::{
 use frame_clock::FrameClock;
 pub use quit::{PendingQuit, QuitCompletion, QuitDecision, QuitReason, QuitResponse, defer_quit};
 use std::{path::PathBuf, sync::Arc};
-pub use window_content::{WindowContent, WindowPresentation};
-use window_state::WindowState;
 mod runner;
-mod window_lifetime;
-mod window_registry;
-mod window_state;
 
-#[cfg(all(test, target_os = "windows"))]
+#[cfg(all(test, any(target_os = "windows", target_os = "linux")))]
 pub(crate) mod tests;
 
 /// Owns application-wide services, logical lifecycle decisions and command effects.
@@ -277,9 +275,9 @@ struct Runner<A> {
     // windows when the pointer crosses between them.
     scroll_input: scroll::Input,
     native_application: NativeApplication,
-    native_quit: runner::native_lifecycle::QuitFlow,
+    native_quit: runner::app_lifecycle::QuitFlow,
     app: A,
-    windows: window_registry::WindowRegistry<WindowKey, WindowState>,
+    windows: crate::runtime::application::windows::registry::WindowRegistry<WindowKey, WindowState>,
     popups: runner::PopupHierarchy<PopupState, PopupUpdate>,
     fonts: FontContext,
     text_input_menu_labels: TextInputContextMenuLabelsHandle,
@@ -304,7 +302,7 @@ struct PopupState {
     window_state: WindowState,
     // Keep the entire native ancestry alive until this popup's presenter and
     // own window references have been released, including failed construction.
-    lifetime: window_lifetime::WindowLifetime<NativeWindow>,
+    lifetime: crate::runtime::application::windows::lifetime::WindowLifetime<NativeWindow>,
 }
 
 impl PopupState {

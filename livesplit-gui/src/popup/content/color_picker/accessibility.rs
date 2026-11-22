@@ -22,7 +22,7 @@ use crate::{
         PopupClose, PopupUpdate,
         content::color_picker::{
             ColorPickerPopup,
-            input_model::ColorPickerMode,
+            fields::model::ColorPickerMode,
             navigation::{Channel, Target},
             palette::{Palette, Preset},
         },
