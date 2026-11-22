@@ -4,7 +4,7 @@
 //! They observe the production backend state/intent/laziness directly; timer
 //! command dispatch, native focus delivery and registration errors remain outside.
 
-use crate::platform::input::{HotkeyFocus, focused_hotkey, macos, portable, windows};
+use crate::platform::input::{HotkeyFocus, fallback, focused_hotkey, portable, windows};
 use livesplit_core::hotkey::{Hotkey, KeyCode, Modifiers};
 use std::{
     cell::RefCell,
@@ -183,7 +183,7 @@ fn selected_bindings_preserve_activation_and_lookup_policy() {
 
 #[test]
 fn macos_missing_global_hooks_allow_local_keys_without_changing_focus_policy() {
-    let mut focus = macos::HotkeyFocus::new();
+    let mut focus = portable::HotkeyFocus::new();
 
     for focused in [false, true, false] {
         focus.set_application_active(focused, |_| {
@@ -193,12 +193,12 @@ fn macos_missing_global_hooks_allow_local_keys_without_changing_focus_policy() {
     }
 
     assert_eq!(
-        macos::focused_hotkey(None::<fn() -> bool>, || Some(shortcut())),
+        fallback::focused_hotkey(None::<fn() -> bool>, || Some(shortcut())),
         Some(shortcut())
     );
 
     assert_eq!(
-        macos::focused_hotkey(Some(|| true), || panic!(
+        fallback::focused_hotkey(Some(|| true), || panic!(
             "active global hooks must prevent duplicate local delivery"
         )),
         None,

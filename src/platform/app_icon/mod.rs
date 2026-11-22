@@ -7,10 +7,6 @@
 
 use std::sync::OnceLock;
 
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
 #[cfg(not(target_os = "windows"))]
 mod portable;
 #[cfg(target_os = "windows")]
@@ -22,12 +18,8 @@ cfg_select! {
     target_os = "windows" => {
         use windows::load_decoded_rgba;
     }
-    target_os = "linux" => {
-        use linux::load_decoded_rgba;
-    }
-    target_os = "macos" => {
-        use macos::load_decoded_rgba;
-    }
+    // Use the build-generated PNG for content; native application/Dock integration
+    // is independent of this decoder.
     _ => {
         use portable::load_decoded_rgba;
     }

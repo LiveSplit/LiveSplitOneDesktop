@@ -13,8 +13,6 @@ use std::sync::Mutex;
 mod fallback;
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(any(target_os = "macos", test))]
-mod macos;
 #[cfg(any(not(target_os = "windows"), test))]
 mod portable;
 #[cfg(any(target_os = "windows", test))]
@@ -31,7 +29,12 @@ cfg_select! {
         pub use linux::{HotkeyFocus, focused_hotkey};
     }
     target_os = "macos" => {
-        pub use macos::{HotkeyFocus, focused_hotkey};
+        // Available global hooks remain active independently of timer focus. If native
+        // permission or hook creation fails, key events reaching the timer can use the
+        // saved bindings locally. The application suspends both paths while auxiliary
+        // windows or native dialogs own input; this backend adds no polling or retries.
+        pub use fallback::focused_hotkey;
+        pub use portable::HotkeyFocus;
     }
     _ => {
         pub use portable::{HotkeyFocus, focused_hotkey};
