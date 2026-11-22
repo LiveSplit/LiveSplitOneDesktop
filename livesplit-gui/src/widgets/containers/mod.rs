@@ -6,7 +6,7 @@
 //! * [`child_dispatch`]: event, focus and accessibility routing for multi-child containers.
 //! * [`child_measurement`]: borrowed validation of cached child measurement inputs.
 //! * [`layout_cache`]: shared validity, bounds and measurement-input publication.
-//! * [`flex_layout`] and [`table_layout`]: the two Taffy-based layout engines and their caches.
+//! * [`flex_layout`] and [`table::layout`]: the two Taffy-based layout engines and their caches.
 //! * [`geometry`]: tiny rectangle and measurement helpers used by both engines.
 //!
 //! Only widgets, their style types and alignment enums are publicly re-exported. The
@@ -27,19 +27,12 @@ mod row;
 mod scroll_viewport;
 mod spacer;
 mod table;
-mod table_layout;
 mod table_viewport;
 mod wheel_gesture;
 mod wrap;
 
 #[cfg(test)]
-mod layout_tests;
-#[cfg(test)]
-mod routing_tests;
-#[cfg(test)]
-mod scroll_command_tests;
-#[cfg(test)]
-mod wheel_tests;
+mod tests;
 
 pub use crate::style_model::{TableColumn, TableStyle};
 pub use align::{Align, HorizontalAlign, VerticalAlign};

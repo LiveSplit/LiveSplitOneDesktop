@@ -31,15 +31,8 @@ use accesskit_xplat::WindowEvent as AccessKitWindowEvent;
 use std::{error::Error, io, sync::Arc, time::Instant};
 
 mod frames;
-mod hosted_input;
 pub mod native_lifecycle;
 mod pointer;
-mod popup_accessibility;
-mod popup_delivery;
-mod popup_focus;
-mod popup_hierarchy;
-mod popup_input;
-mod popup_lifecycle;
 mod popups;
 mod scheduling;
 mod surface_storage;
@@ -55,7 +48,7 @@ mod windows;
 #[cfg(all(test, winit_backend, target_os = "linux"))]
 mod native_lifetime;
 
-pub(crate) use popup_hierarchy::PopupHierarchy;
+pub(crate) use popups::PopupHierarchy;
 
 impl<A: Application> Runner<A> {
     // Keep the independently owned service lifetimes explicit, instead of hiding

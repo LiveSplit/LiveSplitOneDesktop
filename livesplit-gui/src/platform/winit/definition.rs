@@ -12,8 +12,11 @@ use crate::{
     diagnostics,
     platform::{
         backend::NativeWindow,
-        popup::{apply_platform_popup_attributes, popup_definition_attributes},
-        popup_placement::{self, Area},
+        popup::{
+            apply_platform_popup_attributes,
+            placement::{self, Area},
+            popup_definition_attributes,
+        },
         window::{apply_platform_window_attributes, native_owner_window},
         windowing::{
             MonitorBounds, NativeWindowOps, PopupAnchor, PopupSpec, SurfaceRequirements, WindowSpec,
@@ -87,7 +90,7 @@ pub(crate) fn popup_placement_attributes(
                     right: origin.x.saturating_add_unsigned(size.width),
                     bottom: origin.y.saturating_add_unsigned(size.height),
                 });
-                popup_placement::position(
+                placement::position(
                     spec.screen_position,
                     spec.anchor,
                     scale,

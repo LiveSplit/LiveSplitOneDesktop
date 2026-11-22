@@ -29,16 +29,9 @@ use trailing_button::{TrailingButton, TrailingButtonKind};
 mod actions;
 mod chrome;
 mod editing;
-#[cfg(test)]
-mod focus_tests;
 mod input;
 mod native;
-// Caret paging belongs to the portable editing engine.
-#[cfg(all(test, not(native_text)))]
-mod page_tests;
 mod retained;
-#[cfg(test)]
-mod status_tests;
 mod suggestions;
 #[cfg(test)]
 mod tests;

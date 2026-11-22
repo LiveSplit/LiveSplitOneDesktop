@@ -7,7 +7,7 @@
 
 use crate::platform::{
     backend::NativeWindow,
-    window_geometry::{fallback_surface_screen_position, known_fallback_surface_screen_position},
+    window::geometry::{fallback_surface_screen_position, known_fallback_surface_screen_position},
     windowing::NativeWindowOps,
     windows::handle::window_hwnd,
 };

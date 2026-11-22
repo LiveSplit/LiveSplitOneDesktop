@@ -51,9 +51,6 @@ use std::time::Instant;
 #[cfg(test)]
 mod tests;
 
-#[cfg(test)]
-mod appearance_tests;
-
 pub(crate) struct PopupWindow {
     source_id: PopupSourceId,
     owner_window_id: WindowId,

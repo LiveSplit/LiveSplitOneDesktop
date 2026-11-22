@@ -21,7 +21,7 @@ use crate::{
     diagnostics,
     graphics::Point,
     platform::{
-        popup_placement::{self, Area},
+        popup::placement::{self, Area},
         win32::{
             procedure,
             window::{WindowData, scale_factor, surface_size},
@@ -137,7 +137,7 @@ pub(crate) fn place(
     let size = logical_size.to_physical::<u32>(scale_factor);
 
     let placement = Placement {
-        position: popup_placement::position(point, anchor.beside, anchor_scale, size, work_area),
+        position: placement::position(point, anchor.beside, anchor_scale, size, work_area),
         size,
         scale_factor,
     };
@@ -389,7 +389,7 @@ mod tests {
     };
 
     fn at(x: i32, y: i32, width: u32, height: u32) -> PhysicalPosition<i32> {
-        popup_placement::position(
+        placement::position(
             PhysicalPosition::new(x, y),
             PopupAnchor::Point(Point::default()),
             1.0,
@@ -450,7 +450,7 @@ mod tests {
         assert_eq!(dpi, USER_DEFAULT_SCREEN_DPI);
         // Unconstrained: any popup fits where it is anchored.
         assert_eq!(
-            popup_placement::position(
+            placement::position(
                 PhysicalPosition::new(5000, -3000),
                 PopupAnchor::Point(Point::default()),
                 1.0,
@@ -537,7 +537,7 @@ mod tests {
         // menu spanning 1500..1800 at scale 2 (150 logical pixels).
         let point = PhysicalPosition::new(1500, 100);
         assert_eq!(
-            popup_placement::position(
+            placement::position(
                 point,
                 PopupAnchor::Beside(Rect::from_wh(150.0, 24.0)),
                 2.0,
@@ -547,7 +547,7 @@ mod tests {
             PhysicalPosition::new(1500 - 300, 100)
         );
         assert_eq!(
-            popup_placement::position(
+            placement::position(
                 PhysicalPosition::new(1800, 100),
                 PopupAnchor::Point(Point::default()),
                 2.0,
@@ -578,7 +578,7 @@ mod tests {
             right: 0,
             bottom: 1080,
         };
-        let position = popup_placement::position(
+        let position = placement::position(
             PhysicalPosition::new(-100, 10),
             PopupAnchor::Point(Point::default()),
             1.0,

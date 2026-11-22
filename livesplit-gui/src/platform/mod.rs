@@ -22,9 +22,6 @@ pub(crate) mod linux;
 pub(crate) mod macos;
 pub(crate) mod pacing;
 pub(crate) mod popup;
-mod popup_definition;
-mod popup_placement;
-mod popup_role;
 #[cfg(not(target_os = "windows"))]
 mod portable;
 pub(crate) mod preferences;
@@ -35,8 +32,6 @@ pub(crate) mod switch;
 pub(crate) mod text_editor;
 pub(crate) mod win32;
 pub(crate) mod window;
-mod window_alpha;
-mod window_geometry;
 pub(crate) mod windowing;
 #[cfg(target_os = "windows")]
 pub(crate) mod windows;

@@ -8,7 +8,7 @@
 use crate::platform::backend::NativeWindow;
 #[cfg(not(target_os = "macos"))]
 use crate::platform::{
-    window_geometry::known_fallback_surface_screen_position,
+    window::geometry::known_fallback_surface_screen_position,
     windowing::{MonitorBounds, NativeWindowOps},
 };
 #[cfg(not(target_os = "macos"))]

@@ -11,7 +11,7 @@ use crate::{
         Application, GuiResult, Runner, WindowState,
         accessibility_bridge::{AccessibilityTarget, AccessibilityWindowState},
         content_dispatch,
-        runner::{hosted_input, window_removal},
+        runner::{popups::caret_in_host, window_removal},
         window_state::{WindowStateOptions, sanitize_ime_cursor_area},
     },
     input::ImeHint,
@@ -344,7 +344,7 @@ impl<A: Application> Runner<A> {
         let content = match self.hosted_popup(key) {
             Some(popup) => popup.popup.ime_cursor_area().and_then(|area| {
                 let host = self.windows.get(&key)?;
-                Some(hosted_input::caret_in_host(area, &popup.window_state, host))
+                Some(caret_in_host(area, &popup.window_state, host))
             }),
             None => content_dispatch::ime_cursor_area(&self.app, key),
         };
