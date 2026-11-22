@@ -27,5 +27,6 @@ pub use color_picker::{ColorEditor, ColorEditorHandle};
 pub(crate) use commands::PopupCommand;
 pub use commands::{PopupCommandProducer, PopupCommandQueue};
 pub(crate) use content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs};
+pub(crate) use focus::OwnerInput;
 pub use panel::{ActionButton, PopupPanel, PopupStyles};
 pub(crate) use window::PopupWindow;

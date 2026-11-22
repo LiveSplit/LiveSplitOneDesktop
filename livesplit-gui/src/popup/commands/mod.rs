@@ -20,7 +20,6 @@ use crate::{
     appearance::theme::AppearanceHandle,
     graphics::Rect,
     host::window::anchor::RectAnchor,
-    platform::desktop::preferences::DEFAULT_TOOLTIP_DELAY,
     popup::{ColorPickerPopup, PopupContent, PopupWindow},
     widgets::{
         ColorPickerPopupRequest, DropdownPopupRequest, OverlayProducer, PopupMenuPopupRequest,
@@ -74,14 +73,12 @@ pub struct PopupCommandQueue {
 }
 
 impl PopupCommandQueue {
-    /// Create an independent queue before application/widget construction, then
-    /// move it into run_application after supplying producer clones to content.
-    pub fn new() -> Self {
+    pub(crate) fn with_tooltip_delay(delay: Duration) -> Self {
         Self {
             pending: Rc::new(RefCell::new(Vec::new())),
             // Construction is windowless and hermetic. The runtime replaces
             // this backend fallback before any native window or popup opens.
-            tooltip_delay: Rc::new(Cell::new(DEFAULT_TOOLTIP_DELAY)),
+            tooltip_delay: Rc::new(Cell::new(delay)),
         }
     }
 
@@ -108,12 +105,6 @@ impl PopupCommandQueue {
     /// from the original hover instant; changing timing needs no UI rebuild.
     pub(crate) fn set_tooltip_delay(&self, delay: Duration) {
         self.tooltip_delay.set(delay);
-    }
-}
-
-impl Default for PopupCommandQueue {
-    fn default() -> Self {
-        Self::new()
     }
 }
 

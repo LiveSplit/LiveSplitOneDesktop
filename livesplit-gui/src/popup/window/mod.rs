@@ -16,14 +16,9 @@ use crate::{
     accesskit::ActionRequest,
     appearance::theme::{Appearance, AppearanceHandle},
     graphics::{Canvas, Rect},
-    host::window::anchor::{PopupAnchor, RectAnchor},
+    host::window::anchor::{PopupAnchor, PopupPlacement, PopupRole, RectAnchor},
     interaction::events::{
-        CursorIcon, ElementState, Ime, KeyEvent, ModifiersState, MouseScrollDelta, ScrollSource,
-        TouchPhase,
-    },
-    platform::{
-        window::popup::{PopupHandle, PopupRole},
-        windowing::{PopupSpec, SurfaceRequirements, WindowEvent},
+        CursorIcon, Ime, KeyEvent, ModifiersState, MouseScrollDelta, ScrollSource, TouchPhase,
     },
     popup::{
         PopupCommandProducer, PopupUpdate,
@@ -200,22 +195,16 @@ impl PopupWindow {
         matches!(self.kind, PopupKind::Custom { .. })
     }
 
-    /// What the windowing backend needs to create this popup's window, with
-    /// presentation's creation-time `surface` requirements.
-    pub(crate) fn spec(
-        &self,
-        surface: SurfaceRequirements,
-        native_owner: Option<PopupHandle>,
-    ) -> PopupSpec {
+    /// Describe the content in owner coordinates before native attachment. A
+    /// backend can select its own placement protocol from these same values.
+    pub(crate) fn placement(&self) -> PopupPlacement {
         let (anchor, screen_position) = self.kind.placement();
-        PopupSpec {
+        PopupPlacement {
             role: self.kind.native_role(),
             wants_focus: self.focus.wants_focus(),
             logical_size: self.kind.content().logical_size(),
             anchor,
             screen_position,
-            native_owner,
-            surface,
         }
     }
 
@@ -447,21 +436,7 @@ impl PopupWindow {
         self.focus.handle_owner_input(OwnerInput::TextComposition)
     }
 
-    /// Classify the owner's window event for the dismissal policy.
-    pub(crate) fn handle_owner_event(&mut self, event: &WindowEvent) -> PopupUpdate {
-        let input = match event {
-            WindowEvent::Ime(Ime::Preedit(text, _) | Ime::Commit(text)) if !text.is_empty() => {
-                OwnerInput::TextComposition
-            }
-            WindowEvent::Focused(false) => OwnerInput::FocusLost,
-            WindowEvent::MouseInput {
-                state: ElementState::Pressed,
-                ..
-            }
-            | WindowEvent::FramePressed => OwnerInput::MousePress,
-            _ => return PopupUpdate::none(),
-        };
-
+    pub(crate) fn handle_owner_input(&mut self, input: OwnerInput) -> PopupUpdate {
         self.focus.handle_owner_input(input)
     }
 

@@ -4,7 +4,26 @@
 //! the backend resolves native coordinates and display work-area constraints.
 
 use crate::graphics::{Point, Rect};
-use dpi::{LogicalPosition, PhysicalPosition};
+use dpi::{LogicalPosition, LogicalSize, PhysicalPosition};
+
+/// Native role supplied by content without exposing its concrete implementation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum PopupRole {
+    PopupMenu,
+    Combo,
+    Tooltip,
+}
+
+/// Content's logical geometry and focus request before a backend attaches the
+/// native parent or chooses the presentation surface. Both coordinate systems
+/// describe the same anchor so a backend can choose its supported protocol.
+pub(crate) struct PopupPlacement {
+    pub(crate) role: PopupRole,
+    pub(crate) wants_focus: bool,
+    pub(crate) logical_size: LogicalSize<f64>,
+    pub(crate) anchor: PopupAnchor,
+    pub(crate) screen_position: PhysicalPosition<i32>,
+}
 
 /// Owner-relative geometry used to choose the preferred and flipped popup edges.
 #[derive(Clone, Copy, Debug, PartialEq)]

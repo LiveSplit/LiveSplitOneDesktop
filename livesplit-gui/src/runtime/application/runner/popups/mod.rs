@@ -18,7 +18,7 @@ pub(crate) use hosted_input::caret_in_host;
 
 use crate::{
     PopupResult, PopupValue, Window, WindowId, diagnostics,
-    interaction::events::{Ime, ImeHint, KeyEvent, ModifiersState},
+    interaction::events::{ElementState, Ime, ImeHint, KeyEvent, ModifiersState},
     platform::{
         backend::{EventLoop, NativeWindow},
         desktop::application::Session as NativeApplication,
@@ -27,9 +27,12 @@ use crate::{
             clears_owner_blur_suppression, hide_popup_window, popup_material_needs_transparency,
             popup_owner, popup_window_handle, show_popup_window,
         },
-        windowing::{EventLoopOps, NativeWindowOps, WindowEvent, handles::WindowHandle},
+        windowing::{
+            EventLoopOps, NativeWindowOps, PopupSpec, SurfaceRequirements, WindowEvent,
+            handles::WindowHandle,
+        },
     },
-    popup::{PopupClose, PopupCommand},
+    popup::{OwnerInput, PopupClose, PopupCommand, PopupWindow},
     runtime::application::{
         Application, GuiResult, PopupState, PopupUpdate, Runner, WindowState,
         accessibility_bridge::{AccessibilityTarget, AccessibilityWindowState},
@@ -833,5 +836,44 @@ impl<A: Application> Runner<A> {
         self.popups
             .root(popup_window_id, |id| self.windows.contains_native(id))
             .map(|root| root.owner_id)
+    }
+}
+
+impl PopupWindow {
+    /// Combine content placement with the native owner and presenter negotiated
+    /// by the runner. The borrowed content view never owns either resource.
+    pub(crate) fn spec(
+        &self,
+        surface: SurfaceRequirements,
+        native_owner: Option<PopupHandle>,
+    ) -> PopupSpec {
+        let placement = self.placement();
+        PopupSpec {
+            role: placement.role,
+            wants_focus: placement.wants_focus,
+            logical_size: placement.logical_size,
+            anchor: placement.anchor,
+            screen_position: placement.screen_position,
+            native_owner,
+            surface,
+        }
+    }
+
+    /// Classify the owner's window event for the dismissal policy.
+    pub(crate) fn handle_owner_event(&mut self, event: &WindowEvent) -> PopupUpdate {
+        let input = match event {
+            WindowEvent::Ime(Ime::Preedit(text, _) | Ime::Commit(text)) if !text.is_empty() => {
+                OwnerInput::TextComposition
+            }
+            WindowEvent::Focused(false) => OwnerInput::FocusLost,
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                ..
+            }
+            | WindowEvent::FramePressed => OwnerInput::MousePress,
+            _ => return PopupUpdate::none(),
+        };
+
+        self.handle_owner_input(input)
     }
 }

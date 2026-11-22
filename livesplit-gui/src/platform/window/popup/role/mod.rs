@@ -64,13 +64,7 @@ mod no_native;
 #[cfg(winit_backend)]
 pub(crate) use no_native::apply;
 
-/// Native role supplied by content without exposing its concrete implementation.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum PopupRole {
-    PopupMenu,
-    Combo,
-    Tooltip,
-}
+pub(crate) use crate::host::window::anchor::PopupRole;
 
 /// Classify only X11 parents; other backends must not query the role input.
 ///

@@ -10,7 +10,7 @@ pub(crate) use crate::platform::preferences_backend::{
     ClickPreferences, DEFAULT_TOOLTIP_DELAY, WindowObserver,
 };
 use crate::{
-    BackgroundExecutor, ClickSettings,
+    BackgroundExecutor, ClickSettings, PopupCommandQueue,
     appearance::theme::{CaretWidth, Contrast, Motion},
     host::wake::WakeHandle,
     platform::{backend::NativeWindow, preferences_backend},
@@ -163,6 +163,20 @@ fn accept_observation<T: Copy + Eq>(current: &mut T, observed: Option<T>) -> Opt
 
     *current = next;
     Some(next)
+}
+
+impl PopupCommandQueue {
+    /// Create an independent queue before application/widget construction, then
+    /// move it into run_application after supplying producer clones to content.
+    pub fn new() -> Self {
+        Self::with_tooltip_delay(DEFAULT_TOOLTIP_DELAY)
+    }
+}
+
+impl Default for PopupCommandQueue {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 #[cfg(test)]
