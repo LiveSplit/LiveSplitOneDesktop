@@ -13,14 +13,11 @@ use crate::{
     },
     graphics::{Canvas, Color, Paint, Point, RRect, Rect, paint::Style, text::Paragraph},
     popup_runtime::{
-        drawing::{
-            MENU_PANEL_RADIUS, build_paragraph, clip_to_popup_panel, draw_menu_highlight,
-            draw_popup_border, draw_popup_panel_fill, draw_popup_shadow, menu_entry_text_color,
-        },
+        drawing::{build_paragraph, draw_menu_highlight, draw_menu_panel, menu_entry_text_color},
         material::PopupSurface,
         menu::{
             LABEL_FONT_SIZE, MENU_PADDING, MenuPopup, MenuToggleSide, action_grid_button_rects,
-            grids, label_inset, label_x, menu_entry_height, menu_toggle_rect,
+            grids, label_inset, label_x, menu_control_rect, menu_entry_height,
         },
     },
     theme::{self, RowHighlight},
@@ -91,47 +88,14 @@ impl MenuPopup {
         height: f32,
         surface: PopupSurface,
     ) -> GuiResult<()> {
-        let (appearance, material) = (surface.appearance, surface.material);
+        let appearance = surface.appearance;
         if self.painted_width != Some(width) {
             self.painted_width = Some(width);
             self.clipped_captions.clear();
             self.clipped_captions
                 .resize(self.request.entries.len(), None);
         }
-        canvas.clear(Color::TRANSPARENT);
-
-        let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
-        let _panel = clip_to_popup_panel(canvas, panel_rect, MENU_PANEL_RADIUS);
-        let backdrop = surface.backdrop();
-
-        draw_popup_shadow(
-            canvas,
-            Rect::from_xywh(
-                panel_rect.left,
-                panel_rect.top + 6.0,
-                panel_rect.width(),
-                panel_rect.height(),
-            ),
-            MENU_PANEL_RADIUS,
-            Color::from_argb(36, 0, 0, 0),
-            true,
-            material,
-        );
-
-        let mut fill = Paint::default();
-        fill.set_anti_alias(true);
-        fill.set_color(appearance.panel_fill_color());
-        draw_popup_panel_fill(canvas, panel_rect, MENU_PANEL_RADIUS, &fill, backdrop);
-
-        draw_popup_border(
-            canvas,
-            panel_rect,
-            MENU_PANEL_RADIUS,
-            1.0,
-            appearance.border_color(),
-            true,
-            backdrop,
-        );
+        let (_panel, backdrop) = draw_menu_panel(canvas, Rect::from_wh(width, height), surface);
 
         let has_icons = self
             .request
@@ -433,7 +397,7 @@ fn draw_menu_toggle(
     highlight: Option<ControlHighlight<MenuToggleSide>>,
     style: &SegmentedControlStyle,
 ) {
-    let rect = menu_toggle_rect(item_rect);
+    let rect = menu_control_rect(item_rect);
     let left_rect = Rect::from_xywh(rect.left, rect.top, rect.width() * 0.5, rect.height());
 
     let right_rect = Rect::from_xywh(

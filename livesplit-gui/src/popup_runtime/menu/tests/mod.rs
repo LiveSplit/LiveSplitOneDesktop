@@ -276,7 +276,7 @@ fn leaving_a_toggle_discards_its_draft_and_pointer_clicks_commit_on_release() {
     assert_eq!(menu.keyboard_toggle_side(0), Some(MenuToggleSide::Left));
     // Pointer movement takes over focus and clicking the right half applies it
     // on release, regardless of the discarded keyboard draft.
-    let rect = menu_toggle_rect(menu.item_rect(0, menu.request.logical_width as f32));
+    let rect = menu_control_rect(menu.item_rect(0, menu.request.logical_width as f32));
     menu.handle_cursor_moved(Point::new(
         rect.right - rect.width() * 0.25,
         rect.center_y(),

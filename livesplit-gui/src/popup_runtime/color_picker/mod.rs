@@ -19,7 +19,6 @@ use crate::{
     popup_runtime::{
         PopupClose, PopupCommandProducer, PopupUpdate,
         content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
-        geometry::rect_contains,
         material::PopupSurface,
     },
     text_input::{
@@ -304,10 +303,10 @@ impl ColorPickerPopup {
             .geometry()
             .hit_swatch(width, height, self.cursor_position);
 
-        let hovered_mode_button = rect_contains(
-            self.geometry().mode_button_rect(width, height),
-            self.cursor_position,
-        );
+        let hovered_mode_button = self
+            .geometry()
+            .mode_button_rect(width, height)
+            .contains_point_inclusive(self.cursor_position);
 
         let changed = hovered_input != self.hovered_input
             || hovered_swatch != self.hovered_swatch
@@ -401,10 +400,11 @@ impl ColorPickerPopup {
                     return PopupUpdate::from(changed);
                 }
 
-                if rect_contains(
-                    self.geometry().mode_button_rect(width, height),
-                    self.cursor_position,
-                ) {
+                if self
+                    .geometry()
+                    .mode_button_rect(width, height)
+                    .contains_point_inclusive(self.cursor_position)
+                {
                     self.inputs.next_mode(self.draft);
                     // Mode switching already requests an unconditional popup redraw.
                     let _ = self.update_hover_state(width, height);
@@ -500,13 +500,14 @@ impl ColorPickerPopup {
             return CursorIcon::Text;
         }
 
-        if rect_contains(
-            self.geometry().mode_button_rect(width, height),
-            self.cursor_position,
-        ) || self
+        if self
             .geometry()
-            .hit_swatch(width, height, self.cursor_position)
-            .is_some()
+            .mode_button_rect(width, height)
+            .contains_point_inclusive(self.cursor_position)
+            || self
+                .geometry()
+                .hit_swatch(width, height, self.cursor_position)
+                .is_some()
         {
             CursorIcon::Pointer
         } else {

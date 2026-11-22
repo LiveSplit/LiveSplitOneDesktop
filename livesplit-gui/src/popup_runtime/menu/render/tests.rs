@@ -10,6 +10,7 @@ use crate::{
     input::NamedKey,
     platform::windowing::PopupAnchor,
     popup_runtime::{
+        drawing::MENU_PANEL_RADIUS,
         material::Backdrop,
         menu::{
             render::*,
@@ -85,7 +86,7 @@ fn toggle_halves_use_the_shared_inside_outline_without_crossing_the_seam() {
     // Leave visible space outside the toggle so an outward stroke cannot pass
     // merely because the surface clip hid it. Labels do not affect the oracle.
     let item = Rect::from_xywh(8.0, 8.0, 224.0, 40.0);
-    let rect = menu_toggle_rect(item);
+    let rect = menu_control_rect(item);
     const HEIGHT: usize = 64;
 
     for appearance in [theme::Appearance::Dark, theme::Appearance::Light] {
@@ -367,7 +368,7 @@ fn keyboard_focus_marks_its_half_even_when_that_value_is_already_selected() {
             let mut menu = toggle_menu(&queue, selected_right);
             let original = menu.request.entries.clone();
             let unfocused = pixels(&mut menu, &fonts, appearance);
-            let rect = menu_toggle_rect(menu.item_rect(0, WIDTH as f32));
+            let rect = menu_control_rect(menu.item_rect(0, WIDTH as f32));
             menu.handle_keyboard_input(&key(NamedKey::Home));
             let initial = pixels(&mut menu, &fonts, appearance);
 

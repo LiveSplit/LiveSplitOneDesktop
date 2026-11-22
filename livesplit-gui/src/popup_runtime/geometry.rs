@@ -1,17 +1,10 @@
-//! Logical positioning and hit testing shared by popup content.
+//! Logical and physical anchors shared by popup content.
 //!
 //! Callers must provide the rectangle and point in the same coordinate system;
 //! the backend resolves native coordinates and display work-area constraints.
 
-use crate::{
-    graphics::{Point, Rect},
-    platform::windowing::PopupAnchor,
-};
+use crate::{graphics::Rect, platform::windowing::PopupAnchor};
 use dpi::PhysicalPosition;
-
-pub(crate) fn rect_contains(rect: Rect, point: Point) -> bool {
-    point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom
-}
 
 /// The same padded target in owner-local logical coordinates and at its
 /// physical screen origin. Positioners use the former; X11 needs the latter.

@@ -8,12 +8,9 @@ use crate::{
     color_model::PickedColor,
     drawing::slider::slider_x_to_value,
     graphics::{Point, Rect},
-    popup_runtime::{
-        color_picker::{
-            input_model::{ColorPickerMode, HUE_DEGREES},
-            palette::Palette,
-        },
-        geometry::rect_contains,
+    popup_runtime::color_picker::{
+        input_model::{ColorPickerMode, HUE_DEGREES},
+        palette::Palette,
     },
     widgets::ColorPickerStyle,
 };
@@ -235,11 +232,17 @@ impl<'a> ColorPickerGeometry<'a> {
         height: f32,
         point: Point,
     ) -> Option<ColorPickerDragTarget> {
-        if rect_contains(self.gradient_rect(width, height), point) {
+        if self
+            .gradient_rect(width, height)
+            .contains_point_inclusive(point)
+        {
             Some(ColorPickerDragTarget::SaturationValue)
-        } else if rect_contains(self.hue_rect(width, height), point) {
+        } else if self.hue_rect(width, height).contains_point_inclusive(point) {
             Some(ColorPickerDragTarget::Hue)
-        } else if rect_contains(self.alpha_rect(width, height), point) {
+        } else if self
+            .alpha_rect(width, height)
+            .contains_point_inclusive(point)
+        {
             Some(ColorPickerDragTarget::Alpha)
         } else {
             None
@@ -247,12 +250,16 @@ impl<'a> ColorPickerGeometry<'a> {
     }
 
     pub(crate) fn hit_input(&self, width: f32, height: f32, point: Point) -> Option<usize> {
-        (0..self.mode.input_count())
-            .find(|&index| rect_contains(self.input_rect(index, width, height), point))
+        (0..self.mode.input_count()).find(|&index| {
+            self.input_rect(index, width, height)
+                .contains_point_inclusive(point)
+        })
     }
 
     pub(crate) fn hit_swatch(&self, width: f32, height: f32, point: Point) -> Option<usize> {
-        (0..self.palette.count())
-            .find(|&index| rect_contains(self.swatch_rect(index, width, height), point))
+        (0..self.palette.count()).find(|&index| {
+            self.swatch_rect(index, width, height)
+                .contains_point_inclusive(point)
+        })
     }
 }

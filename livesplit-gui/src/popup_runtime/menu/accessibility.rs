@@ -19,7 +19,7 @@ use crate::{
         PopupUpdate,
         menu::{
             KeyboardSelection, MENU_PADDING, MenuPopup, MenuToggleSide, action_grid_button_rects,
-            menu_entry_height, menu_toggle_rect,
+            menu_control_rect, menu_entry_height,
         },
     },
     widgets::{PopupMenuEntry, PopupMenuInitialSelection},
@@ -85,7 +85,7 @@ impl MenuPopup {
                     selected_right,
                     ..
                 } => {
-                    let toggle = menu_toggle_rect(row);
+                    let toggle = menu_control_rect(row);
                     let half = toggle.width() * 0.5;
 
                     for (side, label, rect) in [

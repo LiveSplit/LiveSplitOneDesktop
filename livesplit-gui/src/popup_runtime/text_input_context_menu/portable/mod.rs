@@ -11,17 +11,13 @@ use crate::{
     AccessibilityBuilder, ClickSettings, FontContext, GuiResult, PopupValue,
     accessibility::rect_to_accesskit,
     accesskit::{Action, ActionRequest, Node, NodeId, Role},
-    graphics::{Canvas, Color, Paint, Point, Rect},
+    graphics::{Canvas, Color, Point, Rect},
     input::{CursorIcon, ElementState, KeyEvent, MouseButton},
     platform::{input::popup, windowing::PopupAnchor},
     popup_runtime::{
         PopupUpdate,
         content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
-        drawing::{
-            MENU_PANEL_RADIUS, build_paragraph, clip_to_popup_panel, draw_menu_highlight,
-            draw_popup_border, draw_popup_panel_fill, draw_popup_shadow, menu_entry_text_color,
-        },
-        geometry::rect_contains,
+        drawing::{build_paragraph, draw_menu_highlight, draw_menu_panel, menu_entry_text_color},
         material::PopupSurface,
     },
     text_input::{
@@ -318,41 +314,8 @@ impl TextInputContextMenuPopup {
         labels: &TextInputContextMenuLabels,
         surface: PopupSurface,
     ) -> GuiResult<()> {
-        let (appearance, material) = (surface.appearance, surface.material);
-        canvas.clear(Color::TRANSPARENT);
-
-        let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
-        let _panel = clip_to_popup_panel(canvas, panel_rect, MENU_PANEL_RADIUS);
-        let backdrop = surface.backdrop();
-
-        draw_popup_shadow(
-            canvas,
-            Rect::from_xywh(
-                panel_rect.left,
-                panel_rect.top + 6.0,
-                panel_rect.width(),
-                panel_rect.height(),
-            ),
-            MENU_PANEL_RADIUS,
-            Color::from_argb(36, 0, 0, 0),
-            true,
-            material,
-        );
-
-        let mut fill = Paint::default();
-        fill.set_anti_alias(true);
-        fill.set_color(appearance.panel_fill_color());
-        draw_popup_panel_fill(canvas, panel_rect, MENU_PANEL_RADIUS, &fill, backdrop);
-
-        draw_popup_border(
-            canvas,
-            panel_rect,
-            MENU_PANEL_RADIUS,
-            1.0,
-            appearance.border_color(),
-            true,
-            backdrop,
-        );
+        let appearance = surface.appearance;
+        let (_panel, backdrop) = draw_menu_panel(canvas, Rect::from_wh(width, height), surface);
 
         for (index, item) in self.items().iter().enumerate() {
             let item_rect = self.item_rect(index, width);
@@ -414,11 +377,9 @@ impl TextInputContextMenuPopup {
 
     fn hit_test(&self, point: Point) -> Option<usize> {
         self.items().iter().enumerate().find_map(|(index, _)| {
-            rect_contains(
-                self.item_rect(index, self.request.logical_width as f32),
-                point,
-            )
-            .then_some(index)
+            self.item_rect(index, self.request.logical_width as f32)
+                .contains_point_inclusive(point)
+                .then_some(index)
         })
     }
 }

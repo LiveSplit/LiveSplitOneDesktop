@@ -32,7 +32,6 @@ use crate::{
     popup_runtime::{
         PopupCommandProducer, PopupSourceId, PopupUpdate,
         content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
-        geometry::rect_contains,
         material::PopupSurface,
     },
     theme::{Appearance, AppearanceHandle},
@@ -685,7 +684,10 @@ impl MenuPopup {
 
     fn hit_test(&self, point: Point) -> Option<usize> {
         // Rows scrolled under the padding are not visible there.
-        if !rect_contains(self.rows_viewport(self.request.logical_width as f32), point) {
+        if !self
+            .rows_viewport(self.request.logical_width as f32)
+            .contains_point_inclusive(point)
+        {
             return None;
         }
 
@@ -698,10 +700,9 @@ impl MenuPopup {
                 | PopupMenuEntry::Submenu { .. }
                 | PopupMenuEntry::ButtonGrid { .. }
                 | PopupMenuEntry::Toggle { .. }
-                    if rect_contains(
-                        self.item_rect(index, self.request.logical_width as f32),
-                        point,
-                    ) =>
+                    if self
+                        .item_rect(index, self.request.logical_width as f32)
+                        .contains_point_inclusive(point) =>
                 {
                     Some(index)
                 }
@@ -832,7 +833,7 @@ impl MenuPopup {
         )
         .iter()
         .enumerate()
-        .find_map(|(index, rect)| rect_contains(*rect, point).then_some(index))
+        .find_map(|(index, rect)| rect.contains_point_inclusive(point).then_some(index))
     }
 
     fn hover_detail_at(&self, index: usize, point: Point) -> Option<HoverDetail> {
@@ -870,9 +871,9 @@ impl MenuPopup {
         };
 
         let toggle_rect =
-            menu_toggle_rect(self.item_rect(index, self.request.logical_width as f32));
+            menu_control_rect(self.item_rect(index, self.request.logical_width as f32));
 
-        if !rect_contains(toggle_rect, point) {
+        if !toggle_rect.contains_point_inclusive(point) {
             return None;
         }
 
@@ -1060,7 +1061,7 @@ fn action_grid_button_rects(
         return Vec::new();
     }
 
-    let grid_rect = menu_action_grid_rect(item_rect);
+    let grid_rect = menu_control_rect(item_rect);
     let columns = columns.max(1).min(buttons.len());
     let rows = buttons.len().div_ceil(columns);
     let gap_x = 8.0;
@@ -1095,16 +1096,7 @@ fn action_grid_button_rects(
         .collect()
 }
 
-fn menu_toggle_rect(item_rect: Rect) -> Rect {
-    Rect::from_xywh(
-        item_rect.left + 12.0,
-        item_rect.top + 4.0,
-        (item_rect.width() - 24.0).max(1.0),
-        (item_rect.height() - 8.0).max(1.0),
-    )
-}
-
-fn menu_action_grid_rect(item_rect: Rect) -> Rect {
+fn menu_control_rect(item_rect: Rect) -> Rect {
     Rect::from_xywh(
         item_rect.left + 12.0,
         item_rect.top + 4.0,

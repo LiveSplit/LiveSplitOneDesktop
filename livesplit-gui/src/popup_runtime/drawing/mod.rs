@@ -20,7 +20,7 @@ use crate::{
         text::{Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
     },
     platform::popup::{popup_border_enabled, popup_panel_radius, popup_shadow_enabled},
-    popup_runtime::material::Backdrop,
+    popup_runtime::material::{Backdrop, PopupSurface},
     theme::{Appearance, RowHighlight},
 };
 
@@ -56,6 +56,50 @@ pub(crate) fn build_paragraph(
 /// context menu), before the backend's own corner policy. Their clip, shadow,
 /// fill and border all follow this one shape.
 pub(crate) const MENU_PANEL_RADIUS: f32 = 14.0;
+
+/// Clear and paint the common menu panel. Keep the returned clip alive while
+/// drawing entries so highlights stay inside the backend's rounded corners.
+#[must_use = "keep the panel clip alive while drawing its contents"]
+pub(crate) fn draw_menu_panel(
+    canvas: &Canvas,
+    panel_rect: Rect,
+    surface: PopupSurface,
+) -> (AutoRestoredCanvas<'_>, Backdrop) {
+    canvas.clear(Color::TRANSPARENT);
+
+    let clip = clip_to_popup_panel(canvas, panel_rect, MENU_PANEL_RADIUS);
+    let backdrop = surface.backdrop();
+
+    draw_popup_shadow(
+        canvas,
+        Rect::from_xywh(
+            panel_rect.left,
+            panel_rect.top + 6.0,
+            panel_rect.width(),
+            panel_rect.height(),
+        ),
+        MENU_PANEL_RADIUS,
+        Color::from_argb(36, 0, 0, 0),
+        true,
+        surface.material,
+    );
+
+    let mut fill = Paint::default();
+    fill.set_anti_alias(true);
+    fill.set_color(surface.appearance.panel_fill_color());
+    draw_popup_panel_fill(canvas, panel_rect, MENU_PANEL_RADIUS, &fill, backdrop);
+
+    draw_popup_border(
+        canvas,
+        panel_rect,
+        MENU_PANEL_RADIUS,
+        1.0,
+        surface.appearance.border_color(),
+        true,
+        backdrop,
+    );
+    (clip, backdrop)
+}
 
 /// Paint a solid row highlight and return the ink for its label and icons.
 /// Only an ordinary pointer hover takes its fill from the glass material.
