@@ -9,11 +9,11 @@ use crate::{
     windows::{
         EditorControls,
         splits_editor_window::{
-            segments::EditorRowTarget,
+            segments::{EditorRowTarget, build_segment_icon_menu_entries},
             segments_table::{
                 SegmentRowControls,
                 appearance_tests::{draw, layout, pixel},
-                icon::SegmentIconCellWidget,
+                icon::icon_cell,
             },
         },
     },
@@ -40,14 +40,15 @@ fn icon_cells_keep_empty_explicit_and_inherited_geometry_alpha_and_targets_acros
 
     for has_icon in [false, true] {
         for explicit in [false, true] {
+            let menu = PopupMenuHandle::new(Vec::new());
             let build = |captured| {
-                SegmentIconCellWidget::new(
+                icon_cell(
                     EditorRowTarget::Group(1),
                     has_icon.then(|| image.clone()),
                     explicit,
                     SegmentRowControls {
                         controls: EditorControls::for_tests(),
-                        menu: PopupMenuHandle::new(Vec::new()),
+                        menu: menu.clone(),
                         source: PopupSourceId::new(),
                         row: target.clone(),
                     },
@@ -56,7 +57,8 @@ fn icon_cells_keep_empty_explicit_and_inherited_geometry_alpha_and_targets_acros
                 )
             };
 
-            let mut cell = build(owner.get());
+            let initial = owner.get();
+            let mut cell = build(initial);
             let bounds = Rect::from_wh(52.0, 30.0);
             layout(&mut cell, &fonts, bounds);
             let captured = draw(&mut cell, &fonts);
@@ -78,11 +80,22 @@ fn icon_cells_keep_empty_explicit_and_inherited_geometry_alpha_and_targets_acros
                 let mut rebuilt = build(owner.get());
                 layout(&mut rebuilt, &fonts, bounds);
                 assert_eq!(draw(&mut rebuilt, &fonts), captured);
-                assert!(cell.index == EditorRowTarget::Group(1));
-                assert_eq!(cell.has_explicit_icon, explicit);
-                assert!(Rc::ptr_eq(&cell.popup_row, &target));
+                // Paint must leave the old target alone. An actual opening prepares
+                // entries and publishes this cell's target before the popup is shown.
                 assert!(*target.borrow() == Some(EditorRowTarget::Segment(3)));
-                assert_eq!(cell.rect, bounds);
+                cell.prepare_menu();
+                assert!(*target.borrow() == Some(EditorRowTarget::Group(1)));
+                assert!(
+                    menu.entries() == build_segment_icon_menu_entries(explicit, Lang::Japanese)
+                );
+                *target.borrow_mut() = Some(EditorRowTarget::Segment(3));
+                assert!(cell.focus_first());
+                let outset = initial.button_style().focus_outset;
+                assert_eq!(
+                    cell.focused_rect(),
+                    Some(bounds.with_outset((outset, outset)))
+                );
+                cell.clear_focus();
                 let update = cell.handle_event(Event::PointerPosition {
                     position: bounds.center(),
                 });

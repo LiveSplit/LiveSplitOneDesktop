@@ -42,6 +42,7 @@ use std::{cell::RefCell, rc::Rc};
 mod body;
 mod header;
 mod icon;
+mod menu_cell;
 mod row;
 
 #[cfg(test)]
