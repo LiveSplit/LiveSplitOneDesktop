@@ -9,9 +9,12 @@ use crate::{
     layout::shared::SharedLayout,
     storage::config::SharedConfig,
     timer::commands::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
-    ui::windows::{
-        EditorControls, FIRST_DIALOG_WINDOW_KEY_RAW, MAIN_WINDOW_KEY, MessageDialogKind,
-        MessageDialogWindow, SplitsEditorWindowUiInputs,
+    ui::{
+        editor_controls::EditorControls,
+        windows::{
+            FIRST_DIALOG_WINDOW_KEY_RAW, MAIN_WINDOW_KEY, MessageDialogKind, MessageDialogWindow,
+            SplitsEditorWindowUiInputs,
+        },
     },
 };
 use livesplit_core::Layout;

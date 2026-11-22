@@ -3,7 +3,7 @@
 //! This fixture owns its hidden Windows event loop and must run alone with an
 //! available desktop. Windowless preference behavior is tested separately.
 
-use crate::ui::windows::{EditorControls, settings::*};
+use crate::ui::{editor_controls::EditorControls, windows::settings::*};
 use livesplit_gui::{
     WindowPresentation,
     graphics::text::FontMgr,

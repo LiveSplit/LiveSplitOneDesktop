@@ -10,11 +10,8 @@ use crate::{
     localization::{Label, link_menu_labels, resolve},
     storage::config::the_run::TheRunSettings,
     ui::{
-        editor_controls::{compact_action_icon_style, compact_action_link_style},
-        windows::{
-            EditorControls,
-            settings::{SettingsWindowAction, view::general_label_cell},
-        },
+        editor_controls::{EditorControls, compact_action_icon_style, compact_action_link_style},
+        windows::settings::{SettingsWindowAction, view::general_label_cell},
     },
 };
 use livesplit_core::Lang;

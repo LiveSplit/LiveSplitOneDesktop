@@ -3,11 +3,14 @@
 
 use crate::{
     localization::{Label, LiveLanguage},
-    ui::windows::{
-        EditorControls, WindowContent, WindowWidget,
-        editors::splits::{
-            SplitsEditorWindow, controller::tests::window_with_controls, segments::EditorRowTarget,
-            util::active_segment_index,
+    ui::{
+        editor_controls::EditorControls,
+        windows::{
+            WindowContent, WindowWidget,
+            editors::splits::{
+                SplitsEditorWindow, controller::tests::window_with_controls,
+                segments::EditorRowTarget, util::active_segment_index,
+            },
         },
     },
 };

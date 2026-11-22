@@ -31,15 +31,12 @@ use crate::{
     },
 };
 use livesplit_gui::{
-    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, PopupSourceId,
-    accesskit::{ActionRequest, NodeId},
-    graphics::{Canvas, Point, Rect},
-    input::CursorIcon,
+    PopupSourceId,
     theme::Appearance,
     widgets::{
-        ActionButton, Align, Button, ButtonEnabledHandle, Card, Column, Event, FlexProperties,
-        Flexible, HorizontalAlign, Insets, Measure, Padding, PopupMenuHandle, Row, ScrollViewport,
-        SegmentedControl, SegmentedControlHandle, Slot, SlotHandle, Update, VerticalAlign, Widget,
+        ActionButton, Align, Button, ButtonEnabledHandle, Card, Column, Flexible, HorizontalAlign,
+        Insets, Padding, PopupMenuHandle, Row, ScrollViewport, SegmentedControl,
+        SegmentedControlHandle, Slot, SlotHandle, VerticalAlign, Widget,
     },
 };
 
@@ -307,131 +304,6 @@ pub fn build_scrollable_splits_editor_tab(
     )
 }
 
-pub struct FixedSize<Message> {
-    width: f32,
-    height: f32,
-    child: Box<dyn Widget<Message>>,
-}
-
-impl<Message> FixedSize<Message> {
-    pub fn new<W>(child: W, width: f32, height: f32) -> Self
-    where
-        W: Widget<Message> + 'static,
-    {
-        Self {
-            width,
-            height,
-            child: Box::new(child),
-        }
-    }
-}
-
-impl<Message> Widget<Message> for FixedSize<Message> {
-    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
-        self.child.handle_event(event)
-    }
-
-    fn flex_properties(&self) -> FlexProperties {
-        FlexProperties {
-            grow: Some(0.0),
-            shrink: Some(0.0),
-            min_width: Some(self.width),
-            min_height: Some(self.height),
-        }
-    }
-
-    fn append_accessibility(
-        &self,
-        builder: &mut AccessibilityBuilder,
-        path: &mut Vec<usize>,
-        nodes: &mut Vec<NodeId>,
-    ) {
-        self.child.append_accessibility(builder, path, nodes);
-    }
-
-    fn handle_accessibility_action(
-        &mut self,
-        path: &[usize],
-        request: &ActionRequest,
-    ) -> Update<Message> {
-        self.child.handle_accessibility_action(path, request)
-    }
-
-    fn set_viewport(&mut self, viewport: Rect) {
-        self.child.set_viewport(viewport);
-    }
-
-    fn captures_pointer(&self) -> bool {
-        self.child.captures_pointer()
-    }
-
-    fn has_focus(&self) -> bool {
-        self.child.has_focus()
-    }
-
-    fn clear_focus(&mut self) -> bool {
-        self.child.clear_focus()
-    }
-
-    fn focus_first(&mut self) -> bool {
-        self.child.focus_first()
-    }
-
-    fn focus_last(&mut self) -> bool {
-        self.child.focus_last()
-    }
-
-    fn advance_focus_within(&mut self, backwards: bool) -> bool {
-        self.child.advance_focus_within(backwards)
-    }
-
-    fn frame_request(&self) -> FrameRequest {
-        self.child.frame_request()
-    }
-
-    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<Measure> {
-        Ok(Measure {
-            width: self.width,
-            height: self.height,
-        })
-    }
-
-    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
-        self.child.layout(
-            fonts,
-            Rect::from_xywh(rect.left, rect.top, rect.width(), rect.height()),
-        )
-    }
-
-    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
-        self.child.draw(canvas, fonts, caret_visible)
-    }
-
-    fn ime_allowed(&self) -> bool {
-        self.child.ime_allowed()
-    }
-
-    fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
-        self.child.ime_cursor_area()
-    }
-
-    fn contains_focused_text(&self, position: Point) -> bool {
-        self.child.contains_focused_text(position)
-    }
-
-    fn editing(&self) -> Option<EditingContext> {
-        self.child.editing()
-    }
-
-    fn focused_rect(&self) -> Option<Rect> {
-        self.child.focused_rect()
-    }
-
-    fn cursor_icon(&self) -> CursorIcon {
-        self.child.cursor_icon()
-    }
-}
-
 fn popup_side_button(
     action: SplitsEditorCommand,
     popup_menu: PopupMenuHandle,
@@ -511,7 +383,7 @@ mod tests {
 
     #[test]
     fn fixed_size_preserves_child_clip_and_pointer_capture() {
-        use crate::ui::windows::editors::splits::layout::FixedSize;
+        use crate::ui::editor_controls::fixed_size::FixedSize;
         use livesplit_gui::widgets::Update;
         use std::{cell::Cell, rc::Rc};
 

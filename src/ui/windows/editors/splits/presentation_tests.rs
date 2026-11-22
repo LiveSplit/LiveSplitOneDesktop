@@ -6,9 +6,9 @@
 
 use crate::{
     localization::{Label, LiveLanguage, SUPPORTED_LANGUAGES, resolve},
-    ui::windows::{
-        EditorControls,
-        editors::splits::{
+    ui::{
+        editor_controls::EditorControls,
+        windows::editors::splits::{
             action::SplitsEditorAction,
             layout::SPLITS_EDITOR_COLUMN_WIDTH,
             metadata::{

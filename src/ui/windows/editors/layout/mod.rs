@@ -10,8 +10,8 @@ use crate::{
     layout::shared::SharedLayout,
     localization::{Label, LanguageHandle, resolve},
     ui::{
+        editor_controls::EditorControls,
         settings_table::{ImageSelectButtonHandle, SettingBinding},
-        windows::EditorControls,
     },
 };
 use livesplit_core::{

@@ -6,15 +6,17 @@
 
 use crate::{
     localization::{Label, LiveLanguage, resolve},
-    ui::windows::editors::splits::{
-        action::SplitsEditorAction,
-        layout::FixedSize,
-        segments_table::{
-            SegmentsTableData,
-            appearance_tests::{assert_color, draw, layout, rasterize},
-            header::segments_table_header,
+    ui::{
+        editor_controls::fixed_size::FixedSize,
+        windows::editors::splits::{
+            action::SplitsEditorAction,
+            segments_table::{
+                SegmentsTableData,
+                appearance_tests::{assert_color, draw, layout, rasterize},
+                header::segments_table_header,
+            },
+            style::PANEL_SCROLLBAR_LANE_WIDTH,
         },
-        style::PANEL_SCROLLBAR_LANE_WIDTH,
     },
 };
 use livesplit_core::Lang;

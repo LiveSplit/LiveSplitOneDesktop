@@ -7,8 +7,9 @@ use crate::{
     timer::commands::MainWindowCommandSink,
     ui::{
         commands::AutoSplitterWindowCommand,
+        editor_controls::EditorControls,
         windows::{
-            AUTO_SPLITTER_WINDOW_KEY, EditorControls, WindowContent, WindowWidget,
+            AUTO_SPLITTER_WINDOW_KEY, WindowContent, WindowWidget,
             editors::splits::{
                 AUTO_SPLITTER_SETTINGS_POLL_INTERVAL,
                 auto_splitter::{AutoSplitterSettingsEditor, ModuleDraft, panel::SettingsButtons},

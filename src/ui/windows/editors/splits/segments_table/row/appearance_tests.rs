@@ -6,9 +6,9 @@
 
 use crate::{
     localization::LiveLanguage,
-    ui::windows::{
-        EditorControls,
-        editors::splits::{
+    ui::{
+        editor_controls::EditorControls,
+        windows::editors::splits::{
             action::SplitsEditorCommand,
             segments::{
                 EditorRowTarget, SegmentCellChrome, SegmentCommand, SelectedSegmentHandle,

@@ -9,7 +9,7 @@ mod ramp;
 use crate::{
     localization::color_picker_labels,
     ui::{
-        editor_controls::{compact_action_icon_style, compact_action_style},
+        editor_controls::{EditorControls, compact_action_icon_style, compact_action_style},
         settings_table::{
             Appearance, AppearanceHandle, Column, Label, Lang, Row, SettingsImage, TextBlock,
             VerticalAlign,
@@ -28,7 +28,6 @@ use crate::{
             },
             tr,
         },
-        windows::EditorControls,
     },
 };
 use livesplit_gui::{

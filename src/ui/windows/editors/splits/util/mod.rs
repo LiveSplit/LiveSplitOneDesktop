@@ -4,9 +4,12 @@
 //! native selection is delegated to the dialog facility. Callers uphold the
 //! editor's UI-thread ownership and provide localized dialog titles.
 
-use crate::ui::windows::editors::splits::{
-    metadata::MetadataFieldChrome,
-    segments::{SegmentCellChrome, SegmentCellKind},
+use crate::ui::{
+    editor_controls::sync_text_input,
+    windows::editors::splits::{
+        metadata::MetadataFieldChrome,
+        segments::{SegmentCellChrome, SegmentCellKind},
+    },
 };
 use livesplit_core::{
     Lang, TimeSpan,
@@ -36,16 +39,6 @@ pub fn default_category_suggestions() -> Vec<String> {
         String::from("Low%"),
         String::from("100%"),
     ]
-}
-
-pub fn sync_text_input<T>(handle: &TextInputHandle<T>, text: &str) {
-    if handle.text() == text {
-        return;
-    }
-
-    handle.with_field_mut(|field| {
-        field.input.set_text_and_reset_history(text.to_owned());
-    });
 }
 
 pub fn sync_metadata_text_input(handle: &TextInputHandle<MetadataFieldChrome>, text: &str) {

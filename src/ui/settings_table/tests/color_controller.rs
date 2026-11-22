@@ -7,11 +7,11 @@
 use crate::{
     localization::SUPPORTED_LANGUAGES,
     ui::{
+        editor_controls::EditorControls,
         settings_table::{
             gradient::{Axis, Fill},
             *,
         },
-        windows::EditorControls,
     },
 };
 use livesplit_gui::{

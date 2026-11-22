@@ -14,36 +14,32 @@ use crate::{
     timer::commands::{AttemptStartGuard, MainWindowCommandSink, SplitsEditSession},
     ui::{
         commands::SplitsEditorWindowCommand,
-        windows::{
-            EditorControls,
-            editors::splits::{
-                action::SplitsEditorTab,
-                auto_splitter::{
-                    AutoSplitterEdit, AutoSplitterEditor, AutoSplitterSettingsEditor, ModuleDraft,
-                    auto_splitter_compact_text_input_handle, build_auto_splitter_editor_content,
-                    catalog,
-                },
-                comparisons::{
-                    ComparisonsEditor, build_cleaning_menu_entries, build_comparisons_menu_entries,
-                },
-                layout::{EditorShell, build_active_side_panel, splits_editor_root},
-                metadata::{
-                    MetadataEditor, MetadataInputHandles, build_game_icon_menu_entries,
-                    build_splits_editor_metadata_section, metadata_text_input_handle,
-                },
-                segments::{
-                    SegmentActionHandles, SegmentsEdit, SegmentsEditor, SelectedSegmentHandle,
-                    segment_row_input_handles_from_values,
-                },
-                segments_table::{SegmentsTableHandles, build_segments_table},
-                util::{
-                    RunEditorStateExt, decode_cached_icon, default_category_suggestions,
-                    permanent_custom_variables, set_metadata_input_suggestions,
-                },
-                variables::{
-                    VariablesEditor, VariablesTable, variable_row_input_handles_from_values,
-                },
+        editor_controls::EditorControls,
+        windows::editors::splits::{
+            action::SplitsEditorTab,
+            auto_splitter::{
+                AutoSplitterEdit, AutoSplitterEditor, AutoSplitterSettingsEditor, ModuleDraft,
+                auto_splitter_compact_text_input_handle, build_auto_splitter_editor_content,
+                catalog,
             },
+            comparisons::{
+                ComparisonsEditor, build_cleaning_menu_entries, build_comparisons_menu_entries,
+            },
+            layout::{EditorShell, build_active_side_panel, splits_editor_root},
+            metadata::{
+                MetadataEditor, MetadataInputHandles, build_game_icon_menu_entries,
+                build_splits_editor_metadata_section, metadata_text_input_handle,
+            },
+            segments::{
+                SegmentActionHandles, SegmentsEdit, SegmentsEditor, SelectedSegmentHandle,
+                segment_row_input_handles_from_values,
+            },
+            segments_table::{SegmentsTableHandles, build_segments_table},
+            util::{
+                RunEditorStateExt, decode_cached_icon, default_category_suggestions,
+                permanent_custom_variables, set_metadata_input_suggestions,
+            },
+            variables::{VariablesEditor, VariablesTable, variable_row_input_handles_from_values},
         },
     },
 };

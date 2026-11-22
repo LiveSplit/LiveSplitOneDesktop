@@ -13,14 +13,15 @@ use crate::{
     timer::hotkeys::{self as hotkey, HotkeyDisplayResolver},
     ui::{
         commands::SettingsWindowCommand,
+        editor_controls::EditorControls,
         settings_table::{
             ImageRow, ImageSelectButtonHandle, LayoutBackgroundBinding, SettingBinding,
             SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext,
             build_settings_panel, image_row,
         },
         windows::{
-            EditorControls, MessageDialogKind, SETTINGS_WINDOW_KEY, WindowContent, WindowWidget,
-            main_window_icon, widget_accessibility_tree,
+            MessageDialogKind, SETTINGS_WINDOW_KEY, WindowContent, WindowWidget, main_window_icon,
+            widget_accessibility_tree,
         },
     },
 };

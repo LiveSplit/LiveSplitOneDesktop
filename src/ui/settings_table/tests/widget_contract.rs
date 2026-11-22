@@ -1,12 +1,12 @@
 //! Windowless contracts for settings cells: clip and capture forwarding and hover help.
 
 use crate::ui::{
+    editor_controls::EditorControls,
     settings_table::{
         Field, Lang, SettingsColor, SettingsGradient, SettingsLayoutBackground,
         SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext, ToggleVisibility,
         TooltipLabel, Value, build_setting_row,
     },
-    windows::EditorControls,
 };
 use livesplit_gui::{
     FontContext, PopupCommandQueue,

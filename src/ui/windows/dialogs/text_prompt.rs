@@ -8,8 +8,9 @@ use crate::{
     localization::{Label, LanguageHandle, resolve},
     ui::{
         commands::{PromptDialogConfig, TextPromptCommand},
+        editor_controls::EditorControls,
         windows::{
-            EditorControls, TextPromptSubmit,
+            TextPromptSubmit,
             dialogs::{
                 buttons::confirmation_row,
                 shell::{

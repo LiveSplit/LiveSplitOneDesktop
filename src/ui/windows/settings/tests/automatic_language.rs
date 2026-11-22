@@ -5,7 +5,7 @@
 
 use crate::{
     localization::{SUPPORTED_LANGUAGES, get_locale_opt, locale},
-    ui::windows::{EditorControls, settings::tests::*},
+    ui::{editor_controls::EditorControls, windows::settings::tests::*},
 };
 use livesplit_gui::graphics::text::FontMgr;
 use std::{cell::Cell, rc::Rc};

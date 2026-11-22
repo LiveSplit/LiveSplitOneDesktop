@@ -6,23 +6,24 @@
 
 use crate::{
     localization::{Label, LanguageHandle, LiveLanguage, resolve},
-    ui::windows::editors::splits::{
-        SplitsEditorWindow,
-        action::{SplitsEditorAction, SplitsEditorCommand, SplitsEditorTab},
-        auto_splitter::{
-            AutoSplitterCommand, AutoSplitterSettingBinding, AutoSplitterSettingTextChrome,
-            auto_splitter_compact_text_input_handle, auto_splitter_setting_text_input_handle,
-        },
-        controller::tests::{
-            appearance::{
-                ButtonReference, HEIGHT, PIXEL_BYTES, WIDTH, assert_button_paint, paint,
-                paint_slot, rasterize, tree,
+    ui::{
+        editor_controls::{fixed_size::FixedSize, sync_text_input},
+        windows::editors::splits::{
+            SplitsEditorWindow,
+            action::{SplitsEditorAction, SplitsEditorCommand, SplitsEditorTab},
+            auto_splitter::{
+                AutoSplitterCommand, AutoSplitterSettingBinding, AutoSplitterSettingTextChrome,
+                auto_splitter_compact_text_input_handle, auto_splitter_setting_text_input_handle,
             },
-            window_with_appearance, window_with_appearance_reader,
+            controller::tests::{
+                appearance::{
+                    ButtonReference, HEIGHT, PIXEL_BYTES, WIDTH, assert_button_paint, paint,
+                    paint_slot, rasterize, tree,
+                },
+                window_with_appearance, window_with_appearance_reader,
+            },
+            style::{auto_splitter_path_input_style, splits_editor_body_style},
         },
-        layout::FixedSize,
-        style::{auto_splitter_path_input_style, splits_editor_body_style},
-        util::sync_text_input,
     },
 };
 use livesplit_core::Lang;

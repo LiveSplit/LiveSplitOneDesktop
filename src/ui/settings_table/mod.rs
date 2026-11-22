@@ -31,7 +31,7 @@ mod tests;
 use crate::{
     localization::{Label, resolve},
     timer::hotkeys::{HotkeyDisplayResolver, hotkey_from_key_event},
-    ui::windows::EditorControls,
+    ui::editor_controls::EditorControls,
 };
 use hotkey_button::{HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget};
 pub use image_select_button::{ImageSelectButtonHandle, background_image_chooser};

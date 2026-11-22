@@ -7,11 +7,10 @@
 
 use crate::{
     localization::{Label, LanguageHandle, resolve},
-    ui::windows::{
-        EditorControls,
-        editors::splits::{
+    ui::{
+        editor_controls::{EditorControls, fixed_size::FixedSize},
+        windows::editors::splits::{
             action::{SplitsEditorAction, SplitsEditorCommand},
-            layout::FixedSize,
             segments::{EditorRowTarget, SegmentCellChrome, SegmentCommand, SelectedSegmentHandle},
             segments_table::{
                 SEGMENT_TABLE_COMPARISON_CELL_WIDTH, SEGMENT_TABLE_ICON_CELL_WIDTH,

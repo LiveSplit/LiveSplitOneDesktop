@@ -20,6 +20,7 @@ mod popup_tests;
 use crate::{
     localization::{color_picker_labels, text_input_action_labels},
     ui::{
+        editor_controls::EditorControls,
         settings_table::{
             Align, Appearance, ColorPicker, ColorPickerHandle, DropdownSettingKind, Field,
             FieldHint, HorizontalAlign, HotkeyDisplayResolver, Lang, SettingBinding,
@@ -27,7 +28,6 @@ use crate::{
             TextBlockStyle, TextSettingKind, Toggle, ToggleHandle, Tooltip, TooltipLabel, Value,
             VerticalAlign, Widget, gradient::GradientBinding,
         },
-        windows::EditorControls,
     },
 };
 use basic::{

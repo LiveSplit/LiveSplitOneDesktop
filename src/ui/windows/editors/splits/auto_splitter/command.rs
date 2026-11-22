@@ -3,7 +3,13 @@
 //! These values own no widgets, core editor or window. The shell wraps them for
 //! dispatch; UI controllers apply them through scoped feature/domain borrows.
 
-use crate::localization::{Label, resolve};
+use crate::{
+    localization::{Label, LanguageHandle, resolve},
+    ui::windows::editors::splits::{
+        action::{SplitsEditorAction, SplitsEditorCommand},
+        auto_splitter::panel::SettingsButtons,
+    },
+};
 use livesplit_core::Lang;
 
 #[derive(Clone, PartialEq, Eq)]
@@ -30,5 +36,17 @@ impl AutoSplitterCommand {
             Self::ChooseAutoSplitterSettingFile(_) => resolve(Label::Open, lang),
             Self::ResetAutoSplitterSettings => resolve(Label::ResetToDefaults, lang),
         }
+    }
+}
+
+impl SettingsButtons for SplitsEditorAction {
+    fn reset(language: &LanguageHandle) -> Self {
+        SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::ResetAutoSplitterSettings)
+            .with_language(language)
+    }
+
+    fn choose_file(key: String, language: &LanguageHandle) -> Self {
+        SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::ChooseAutoSplitterSettingFile(key))
+            .with_language(language)
     }
 }

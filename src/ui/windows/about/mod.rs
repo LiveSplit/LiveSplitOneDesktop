@@ -404,7 +404,10 @@ mod tests {
     use super::*;
     use crate::{
         localization::LiveLanguage,
-        ui::windows::{EditorControls, WindowContent, WindowWidget},
+        ui::{
+            editor_controls::EditorControls,
+            windows::{WindowContent, WindowWidget},
+        },
     };
     use livesplit_gui::{
         WindowPresentation,

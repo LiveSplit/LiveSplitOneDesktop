@@ -15,7 +15,8 @@ use crate::{
         commands::{
             AuxiliaryWindow, LayoutEditorWindowCommand, MainWindowCommand, SettingsWindowCommand,
         },
-        windows::{EditorControls, LayoutEditorWindow, WindowContent, WindowWidget},
+        editor_controls::EditorControls,
+        windows::{LayoutEditorWindow, WindowContent, WindowWidget},
     },
 };
 use livesplit_core::{Run, Segment, Timer};

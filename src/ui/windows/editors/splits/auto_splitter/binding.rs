@@ -6,12 +6,12 @@
 //! Text styles capture the supplied appearance only for new bindings; in-place
 //! synchronization retains existing models and their editing history.
 
-use crate::ui::windows::editors::splits::{
-    auto_splitter::{
+use crate::ui::{
+    editor_controls::sync_text_input,
+    windows::editors::splits::auto_splitter::{
         AutoSplitterSettingTextChrome, auto_splitter_compact_text_input_handle,
         auto_splitter_setting_text_input_handle, values::auto_splitter_file_setting_display_value,
     },
-    util::sync_text_input,
 };
 use livesplit_core::{
     Lang,

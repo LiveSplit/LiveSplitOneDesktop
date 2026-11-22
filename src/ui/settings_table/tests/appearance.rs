@@ -4,7 +4,10 @@
 //! chooser or native window, publish global preferences or decode an image. Cached
 //! row styles are compared separately from controls that already paint live colors.
 
-use crate::ui::{editor_controls::TRASH_ICON, settings_table::*, windows::EditorControls};
+use crate::ui::{
+    editor_controls::{EditorControls, TRASH_ICON},
+    settings_table::*,
+};
 use livesplit_core::hotkey::display::Binding;
 use livesplit_gui::{
     PopupCommandQueue,

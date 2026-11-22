@@ -7,17 +7,19 @@
 
 use crate::{
     localization::LiveLanguage,
-    ui::windows::editors::splits::{
-        SplitsEditorWindow,
-        action::{SplitsEditorAction, SplitsEditorCommand},
-        controller::tests::{
-            appearance::{paint, tree},
-            window_with_appearance, window_with_appearance_reader,
+    ui::{
+        editor_controls::fixed_size::FixedSize,
+        windows::editors::splits::{
+            SplitsEditorWindow,
+            action::{SplitsEditorAction, SplitsEditorCommand},
+            controller::tests::{
+                appearance::{paint, tree},
+                window_with_appearance, window_with_appearance_reader,
+            },
+            segments::{SegmentCellChrome, SegmentCellKind, SegmentCommand},
+            style::{PANEL_SCROLLBAR_LANE_WIDTH, segment_cell_input_style},
+            util::RunEditorStateExt,
         },
-        layout::FixedSize,
-        segments::{SegmentCellChrome, SegmentCellKind, SegmentCommand},
-        style::{PANEL_SCROLLBAR_LANE_WIDTH, segment_cell_input_style},
-        util::RunEditorStateExt,
     },
 };
 use livesplit_core::{

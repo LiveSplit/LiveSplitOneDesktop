@@ -10,9 +10,9 @@
 
 use crate::{
     localization::{Label, LanguageHandle, resolve},
-    ui::windows::{
-        EditorControls,
-        editors::splits::{
+    ui::{
+        editor_controls::EditorControls,
+        windows::editors::splits::{
             action::SplitsEditorAction,
             segments::{
                 EditorRowTarget, SegmentCellChrome, SegmentRowInputHandles, SelectedSegmentHandle,

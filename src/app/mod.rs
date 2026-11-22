@@ -16,10 +16,13 @@ use crate::{
     timer::commands::{
         MainWindowCommandBlocker, MainWindowCommandSink, PendingMainWindowCommandQueue,
     },
-    ui::windows::{
-        AboutWindow, AutoSplitterWindow, EditorControls, FIRST_DIALOG_WINDOW_KEY_RAW,
-        LayoutEditorWindow, MAIN_WINDOW_KEY, MainWindow, MainWindowLanguageInputs,
-        MessageDialogKind, SettingsWindow, SplitsEditorWindow,
+    ui::{
+        editor_controls::EditorControls,
+        windows::{
+            AboutWindow, AutoSplitterWindow, FIRST_DIALOG_WINDOW_KEY_RAW, LayoutEditorWindow,
+            MAIN_WINDOW_KEY, MainWindow, MainWindowLanguageInputs, MessageDialogKind,
+            SettingsWindow, SplitsEditorWindow,
+        },
     },
     workflows::cleaning::CleaningPrompt,
 };

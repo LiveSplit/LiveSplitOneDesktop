@@ -9,25 +9,19 @@
 
 use crate::{
     localization::{Label, LanguageHandle, resolve},
-    ui::windows::{
-        EditorControls,
-        editors::splits::{
-            action::{SplitsEditorAction, SplitsEditorCommand},
-            auto_splitter::{
-                AutoSplitterCommand, AutoSplitterSettingBinding, AutoSplitterSettingTextChrome,
-                AutoSplitterSettingsEditor,
-            },
-            layout::FixedSize,
-            style::auto_splitter_setting_section_style,
+    ui::{
+        editor_controls::{EditorControls, fixed_size::FixedSize},
+        windows::editors::splits::auto_splitter::{
+            AutoSplitterSettingBinding, AutoSplitterSettingTextChrome, AutoSplitterSettingsEditor,
         },
     },
 };
 use livesplit_gui::{
     theme::{Appearance, FONT_SIZE_BODY, FONT_SIZE_CONTROL, FONT_SIZE_MENU, FONT_SIZE_TEXT_BOX},
     widgets::{
-        Align, Button, ButtonData, CollapsibleSection, Column, Dropdown, DropdownHandle, Flexible,
-        HorizontalAlign, Insets, Padding, Row, TextBlock, TextBlockStyle, TextInputHandle, Toggle,
-        ToggleHandle, Tooltip, VerticalAlign,
+        Align, Button, ButtonData, CollapsibleSection, CollapsibleSectionStyle, Column, Dropdown,
+        DropdownHandle, Flexible, HorizontalAlign, Insets, Padding, Row, TextBlock, TextBlockStyle,
+        TextInputHandle, Toggle, ToggleHandle, Tooltip, VerticalAlign,
     },
 };
 use std::num::NonZeroUsize;
@@ -41,23 +35,12 @@ pub trait SettingsButtons: ButtonData + Clone + 'static {
     fn choose_file(key: String, language: &LanguageHandle) -> Self;
 }
 
-impl SettingsButtons for SplitsEditorAction {
-    fn reset(language: &LanguageHandle) -> Self {
-        SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::ResetAutoSplitterSettings)
-            .with_language(language)
-    }
-
-    fn choose_file(key: String, language: &LanguageHandle) -> Self {
-        SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::ChooseAutoSplitterSettingFile(key))
-            .with_language(language)
-    }
-}
-
 pub fn build_auto_splitter_settings_panel_content<A: SettingsButtons>(
     auto_splitter_settings: &AutoSplitterSettingsEditor<A>,
     language: LanguageHandle,
     appearance: Appearance,
     controls: &EditorControls,
+    section_style: &CollapsibleSectionStyle,
 ) -> Column<A> {
     if auto_splitter_settings.active_runtime_path.is_none()
         || auto_splitter_settings.bindings.is_empty()
@@ -75,6 +58,7 @@ pub fn build_auto_splitter_settings_panel_content<A: SettingsButtons>(
             &language,
             appearance,
             controls,
+            section_style,
         ))
         .push(
             Align::new(
@@ -92,11 +76,12 @@ fn build_auto_splitter_settings_group_content<A: SettingsButtons>(
     language: &LanguageHandle,
     appearance: Appearance,
     controls: &EditorControls,
+    section_style: &CollapsibleSectionStyle,
 ) -> Column<A> {
     let mut content = Column::new().spacing(16.0);
     let current_content_indent_level = 0;
     let nested_section_indent = if parent_heading_level.is_some() {
-        auto_splitter_setting_collapsible_body_indent(appearance)
+        auto_splitter_setting_collapsible_body_indent(section_style)
     } else {
         0.0
     };
@@ -143,6 +128,7 @@ fn build_auto_splitter_settings_group_content<A: SettingsButtons>(
                     language,
                     appearance,
                     controls,
+                    section_style,
                 );
 
                 content = content.push(Padding::new(
@@ -156,7 +142,7 @@ fn build_auto_splitter_settings_group_content<A: SettingsButtons>(
                         handle,
                         header,
                         section_content,
-                        auto_splitter_setting_section_style(appearance),
+                        section_style.clone(),
                     )
                     // Module title levels start at zero. Accessible headings
                     // start at one, including on 32-bit builds.
@@ -312,8 +298,7 @@ fn auto_splitter_setting_indent(indent_level: u32) -> f32 {
     (indent_level as f32) * 12.0
 }
 
-fn auto_splitter_setting_collapsible_body_indent(appearance: Appearance) -> f32 {
-    let style = auto_splitter_setting_section_style(appearance);
+fn auto_splitter_setting_collapsible_body_indent(style: &CollapsibleSectionStyle) -> f32 {
     style.button_style.padding_x + style.icon_style.size + style.header_spacing
 }
 

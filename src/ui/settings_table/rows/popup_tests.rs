@@ -72,7 +72,7 @@ fn optional_color_tabs_retain_the_draft_and_route_only_visible_edits() {
     let fonts = FontContext::new(FontMgr::new());
     let lang = Lang::German;
     let authored = SettingsColor::rgba(0.12345, 0.67891, 0.33333, 0.81234);
-    let controls = crate::ui::windows::EditorControls::for_tests();
+    let controls = crate::ui::editor_controls::EditorControls::for_tests();
     let model = OptionalColorBinding::new(Some(authored), lang);
     let open = || optional_color::form(&model, Appearance::Light, lang, &controls);
     let mut panel = open();
@@ -179,7 +179,7 @@ fn fill_palette_rotates_in_quarter_turns_and_retains_stops_and_image_adjustments
             &FillEditor::background(&model, None),
             Appearance::Dark,
             lang,
-            &crate::ui::windows::EditorControls::for_tests(),
+            &crate::ui::editor_controls::EditorControls::for_tests(),
         );
         let (initial, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
         let doc = initial
@@ -313,7 +313,7 @@ fn fill_palette_rotates_in_quarter_turns_and_retains_stops_and_image_adjustments
             &FillEditor::background(&model, None),
             Appearance::Dark,
             lang,
-            &crate::ui::windows::EditorControls::for_tests(),
+            &crate::ui::editor_controls::EditorControls::for_tests(),
         );
         assert_eq!(click(&mut panel, Label::GradientFill), edited);
         assert_eq!(
@@ -351,7 +351,7 @@ fn specialized_palettes_offer_alternating_rows_and_three_delta_styles() {
             &FillEditor::colors(&model.controls),
             Appearance::Light,
             lang,
-            &crate::ui::windows::EditorControls::for_tests(),
+            &crate::ui::editor_controls::EditorControls::for_tests(),
         );
         let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
         let tiles: Vec<_> = tree
@@ -416,7 +416,7 @@ fn color_edits_target_the_selected_stop_in_place() {
             &FillEditor::background(&model, None),
             appearance,
             lang,
-            &crate::ui::windows::EditorControls::for_tests(),
+            &crate::ui::editor_controls::EditorControls::for_tests(),
         );
         let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
         assert!(tree.nodes.iter().all(|(_, n)| n.has_popup().is_none()));
@@ -526,7 +526,7 @@ fn image_form_fits_both_captions_and_keeps_adjustments_when_browsing() {
                 &FillEditor::background(&model, None),
                 Appearance::Light,
                 lang,
-                &crate::ui::windows::EditorControls::for_tests(),
+                &crate::ui::editor_controls::EditorControls::for_tests(),
             )
         };
         for caption in [Label::ChooseImage, Label::ChangeImage] {
@@ -642,7 +642,7 @@ fn fill_color_controls_have_one_inset_and_both_dividers_reach_the_panel_edges() 
             &FillEditor::colors(&model.controls),
             appearance,
             lang,
-            &crate::ui::windows::EditorControls::for_tests(),
+            &crate::ui::editor_controls::EditorControls::for_tests(),
         );
         let style = appearance.color_picker_style();
         let inset = f64::from(style.popup_padding);
@@ -737,7 +737,7 @@ fn saved_and_replacement_images_preview_live_brightness_opacity_and_blur() {
             &editor,
             Appearance::Dark,
             lang,
-            &crate::ui::windows::EditorControls::for_tests(),
+            &crate::ui::editor_controls::EditorControls::for_tests(),
         )
     };
     let mut panel = open();
@@ -1102,7 +1102,7 @@ fn panel_controls_follow_material_changes_and_high_contrast_in_both_themes() {
                 &FillEditor::background(&image, None),
                 appearance,
                 lang,
-                &crate::ui::windows::EditorControls::for_tests(),
+                &crate::ui::editor_controls::EditorControls::for_tests(),
             );
             #[track_caller]
             fn check<M>(

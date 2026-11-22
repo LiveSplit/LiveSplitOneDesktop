@@ -6,9 +6,9 @@
 mod command;
 use crate::{
     localization::{self, Label, LanguageHandle},
-    ui::windows::{
-        EditorControls,
-        editors::splits::{action::SplitsEditorAction, layout},
+    ui::{
+        editor_controls::EditorControls,
+        windows::editors::splits::{action::SplitsEditorAction, layout},
     },
 };
 pub use command::AutoSplitterCommand;

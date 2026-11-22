@@ -10,8 +10,9 @@ use crate::{
     storage::config::SharedConfig,
     ui::{
         commands::{PromptDialogConfig, SplitsEditorWindowCommand},
+        editor_controls::{EditorControls, sync_text_input},
         windows::{
-            EditorControls, MessageDialogKind, TextPromptSubmit, WindowContent, WindowWidget,
+            MessageDialogKind, TextPromptSubmit, WindowContent, WindowWidget,
             editors::splits::{
                 SplitsEditorWindow, SplitsEditorWindowUiInputs,
                 action::{SplitsEditorCommand, SplitsEditorTab},
@@ -19,7 +20,7 @@ use crate::{
                 comparisons::{ComparisonHeaderMenuAction, ComparisonsMenuAction},
                 controller::{IconTarget, SplitsEditorFile},
                 segments::{EditorRowTarget, SegmentCellChrome, SegmentCommand},
-                util::{RunEditorStateExt, sync_text_input},
+                util::RunEditorStateExt,
             },
         },
     },

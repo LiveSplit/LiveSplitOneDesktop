@@ -9,11 +9,11 @@
 
 use crate::{
     localization::{Label, resolve, text_input_action_labels},
-    ui::windows::{
-        EditorControls,
-        editors::splits::{
+    ui::{
+        editor_controls::{EditorControls, fixed_size::FixedSize},
+        windows::editors::splits::{
             action::SplitsEditorAction,
-            layout::{FixedSize, SPLITS_EDITOR_COLUMN_GAP, SPLITS_EDITOR_COLUMN_WIDTH},
+            layout::{SPLITS_EDITOR_COLUMN_GAP, SPLITS_EDITOR_COLUMN_WIDTH},
             style::{
                 metadata_icon_card_style, metadata_input_row_table_style,
                 metadata_text_input_style, no_game_icon_text_style,

@@ -13,9 +13,9 @@ pub use command::VariablesCommand;
 use crate::{
     localization::{Label, LanguageHandle, resolve},
     ui::{
-        editor_controls::compact_remove_button,
+        editor_controls::{EditorControls, compact_remove_button, sync_text_input},
         windows::{
-            EditorControls, TextPromptDialogConfig, TextPromptSubmit,
+            TextPromptDialogConfig, TextPromptSubmit,
             editors::splits::{
                 action::{SplitsEditorAction, SplitsEditorCommand},
                 speedrun_com::Fields,
@@ -23,7 +23,7 @@ use crate::{
                     TAB_CONTENT_PADDING, TAB_SCROLLBAR_INSET, auto_splitter_tab_panel_style,
                     variable_value_input_style, variables_scroll_style, variables_table_style,
                 },
-                util::{permanent_custom_variables, sync_text_input},
+                util::permanent_custom_variables,
             },
         },
     },

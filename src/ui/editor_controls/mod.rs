@@ -5,14 +5,17 @@
 //! widget handles on the UI thread; buttons clone actions when reporting activation.
 
 use crate::ui::windows::dialogs::buttons::confirmation_row;
+pub mod fixed_size;
+
 use livesplit_gui::{
-    PopupCommandProducer,
+    PopupCommandProducer, RichClipboard, TextClipboard,
     graphics::Color,
     theme::{Appearance, AppearanceHandle, COMPACT_ICON_PADDING, COMPACT_ICON_STROKE_WIDTH},
     widgets::{
         ActionButton, Align, Button, ButtonColors, ButtonData, ButtonStyle, Card, Column, Flexible,
-        HorizontalAlign, IconDefinition, IconElement, IconFit, IconStyle, LinkStyle, ScrollPanel,
-        SegmentedControl, SegmentedControlHandle, SegmentedControlStyle, Widget, dialog_footer,
+        HorizontalAlign, IconDefinition, IconElement, IconFit, IconStyle, LinkStyle,
+        RetainedTextInput, ScrollPanel, SegmentedControl, SegmentedControlHandle,
+        SegmentedControlStyle, TextInput, TextInputChrome, TextInputHandle, Widget, dialog_footer,
     },
 };
 
@@ -178,4 +181,57 @@ fn editor_footer_button<Message: ButtonData + Clone + 'static>(
     appearance: Appearance,
 ) -> Button<Message> {
     Button::with_style(action, appearance.dialog_button_style())
+}
+
+/// Application-owned services for constructing editable fields. Windows and
+/// transient popups share the clipboard so the X11 selection still has an owner
+/// after the field that published it closes. The popup producer stays weak.
+#[derive(Clone)]
+pub struct EditorControls {
+    pub popups: PopupCommandProducer,
+    pub clipboard: TextClipboard,
+    /// Links and selected documents share ownership of X11/Wayland clipboard
+    /// offers across window closure and editor replacement.
+    pub rich_clipboard: RichClipboard,
+}
+
+impl EditorControls {
+    /// Create one editing session per application and share it across windows.
+    pub fn new(popups: PopupCommandProducer) -> Self {
+        Self {
+            popups,
+            clipboard: TextClipboard::default(),
+            rich_clipboard: RichClipboard::default(),
+        }
+    }
+
+    /// Windowless fixtures using an unmounted popup producer. Tests dispatching
+    /// actual popup commands must pass a producer from their own live queue.
+    #[cfg(test)]
+    pub fn for_tests() -> Self {
+        Self::new(livesplit_gui::PopupCommandQueue::new().producer())
+    }
+
+    /// Mount a field with this session's clipboard and context menus.
+    pub fn input<T: TextInputChrome>(&self, model: TextInputHandle<T>) -> TextInput<T> {
+        TextInput::with_clipboard(model, &self.popups, &self.clipboard)
+    }
+
+    /// Reuse the model's mounted view when rebuilding within this session.
+    pub fn retained_input<T: TextInputChrome>(
+        &self,
+        model: TextInputHandle<T>,
+    ) -> RetainedTextInput<T> {
+        TextInput::retained_with_clipboard(model, &self.popups, &self.clipboard)
+    }
+}
+
+pub fn sync_text_input<T>(handle: &TextInputHandle<T>, text: &str) {
+    if handle.text() == text {
+        return;
+    }
+
+    handle.with_field_mut(|field| {
+        field.input.set_text_and_reset_history(text.to_owned());
+    });
 }

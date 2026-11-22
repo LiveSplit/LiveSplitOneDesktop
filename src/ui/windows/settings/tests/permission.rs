@@ -9,9 +9,10 @@ use crate::{
     timer::hotkeys::HotkeyDisplayResolver,
     ui::{
         commands::SettingsWindowCommand,
+        editor_controls::EditorControls,
         settings_table::SettingBinding,
         windows::{
-            EditorControls, WindowContent, WindowWidget,
+            WindowContent, WindowWidget,
             settings::{SettingsWindow, SettingsWindowLanguageInputs, SettingsWindowThemeInputs},
         },
     },

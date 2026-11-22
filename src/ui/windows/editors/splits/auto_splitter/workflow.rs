@@ -4,10 +4,12 @@
 
 use crate::{
     localization::Label,
-    ui::windows::editors::splits::{
-        AUTO_SPLITTER_PATH_EDIT_DEBOUNCE, AUTO_SPLITTER_SETTINGS_POLL_INTERVAL,
-        auto_splitter::{AutoSplitterEdit, AutoSplitterSettingsSyncResult, ModuleDraft},
-        util::sync_text_input,
+    ui::{
+        editor_controls::sync_text_input,
+        windows::editors::splits::{
+            AUTO_SPLITTER_PATH_EDIT_DEBOUNCE, AUTO_SPLITTER_SETTINGS_POLL_INTERVAL,
+            auto_splitter::{AutoSplitterEdit, AutoSplitterSettingsSyncResult, ModuleDraft},
+        },
     },
 };
 use livesplit_core::{

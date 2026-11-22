@@ -8,13 +8,15 @@
 
 use crate::{
     localization::{Label, LanguageHandle, resolve},
-    ui::windows::editors::splits::{
-        action::SplitsEditorAction,
-        layout::FixedSize,
-        segments::{EditorRowTarget, build_segment_icon_menu_entries},
-        segments_table::{
-            SEGMENT_TABLE_ICON_CELL_WIDTH, SEGMENT_TABLE_ROW_HEIGHT, SegmentRowControls,
-            menu_cell::{MenuCell, Popup},
+    ui::{
+        editor_controls::fixed_size::FixedSize,
+        windows::editors::splits::{
+            action::SplitsEditorAction,
+            segments::{EditorRowTarget, build_segment_icon_menu_entries},
+            segments_table::{
+                SEGMENT_TABLE_ICON_CELL_WIDTH, SEGMENT_TABLE_ROW_HEIGHT, SegmentRowControls,
+                menu_cell::{MenuCell, Popup},
+            },
         },
     },
 };

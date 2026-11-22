@@ -6,7 +6,7 @@
 
 use crate::{
     localization::{self, SUPPORTED_LANGUAGES},
-    ui::{settings_table::*, windows::EditorControls},
+    ui::{editor_controls::EditorControls, settings_table::*},
 };
 use livesplit_gui::{
     accesskit::{HasPopup, Role, TreeUpdate},

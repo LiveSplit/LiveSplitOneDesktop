@@ -196,7 +196,9 @@ fn settings_labels_keep_their_metrics_and_disclosures_share_button_focus_style()
         );
 
         assert_eq!(
-            auto_splitter_setting_collapsible_body_indent(appearance),
+            auto_splitter_setting_collapsible_body_indent(&auto_splitter_setting_section_style(
+                appearance
+            )),
             24.0
         );
     }

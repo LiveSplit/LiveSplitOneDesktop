@@ -3,9 +3,9 @@
 
 use crate::{
     localization::{Label, LanguageHandle, resolve},
-    ui::windows::{
-        EditorControls,
-        editors::splits::{
+    ui::{
+        editor_controls::{EditorControls, sync_text_input},
+        windows::editors::splits::{
             auto_splitter::{
                 AutoSplitterSettingBinding, AutoSplitterSettingsEditor,
                 AutoSplitterSettingsSyncResult, ModuleDraft,
@@ -18,8 +18,7 @@ use crate::{
                     explicit_auto_splitter_text_setting_change,
                 },
             },
-            style::auto_splitter_path_input_style,
-            util::sync_text_input,
+            style::{auto_splitter_path_input_style, auto_splitter_setting_section_style},
         },
     },
 };
@@ -40,6 +39,7 @@ impl<A: SettingsButtons> AutoSplitterSettingsEditor<A> {
                 language.clone(),
                 appearance,
                 controls,
+                &auto_splitter_setting_section_style(appearance),
             ));
     }
 

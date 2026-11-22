@@ -4,6 +4,7 @@
 use crate::{
     localization::color_picker_labels,
     ui::{
+        editor_controls::EditorControls,
         settings_table::{
             Appearance, AppearanceHandle, Column, Label, Lang, SettingBinding, SettingsColor,
             optional_color::OptionalColorBinding,
@@ -15,7 +16,6 @@ use crate::{
             },
             tr,
         },
-        windows::EditorControls,
     },
 };
 use livesplit_gui::{

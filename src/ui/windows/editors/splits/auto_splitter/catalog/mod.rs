@@ -17,12 +17,12 @@ use crate::{
     timer::{auto_splitter::prepared::PreparedAutoSplitter, commands::MainWindowCommandSink},
     ui::{
         catalog_errors::catalog_error_text,
+        editor_controls::{fixed_size::FixedSize, sync_text_input},
         links as browser,
         windows::editors::splits::{
             action::{SplitsEditorAction, SplitsEditorCommand},
             auto_splitter::{AutoSplitterCommand, AutoSplitterEdit, ModuleDraft},
-            layout::{FixedSize, SPLITS_EDITOR_SIDE_BUTTON_WIDTH, side_button},
-            util::sync_text_input,
+            layout::{SPLITS_EDITOR_SIDE_BUTTON_WIDTH, side_button},
         },
     },
 };
@@ -694,11 +694,13 @@ mod tests {
         integrations::auto_splitter_catalog::{CatalogEntry, CatalogError, PreparationGate},
         localization::{Label, LiveLanguage},
         storage::config::SharedConfig,
-        ui::windows::{
-            EditorControls, WindowContent, WindowWidget,
-            editors::splits::{
-                SplitsEditorWindow, SplitsEditorWindowUiInputs, action::SplitsEditorTab,
-                util::sync_text_input,
+        ui::{
+            editor_controls::{EditorControls, sync_text_input},
+            windows::{
+                WindowContent, WindowWidget,
+                editors::splits::{
+                    SplitsEditorWindow, SplitsEditorWindowUiInputs, action::SplitsEditorTab,
+                },
             },
         },
     };

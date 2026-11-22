@@ -12,11 +12,11 @@ use crate::{
             AboutWindowCommand, DialogContinuation, MessageDialogCommand, PromptDialogConfig,
             TextPromptCommand,
         },
+        editor_controls::EditorControls,
         windows::{
-            AboutWindow, DialogButtonConfig, DialogButtonLabel, EditorControls,
-            FIRST_DIALOG_WINDOW_KEY_RAW, MAIN_WINDOW_KEY, MessageDialogWindow,
-            QuestionDialogConfig, SumOfBestCleaningDecision, TextPromptDialogConfig,
-            TextPromptDialogWindow, TextPromptSubmit, dialogs::shell::*,
+            AboutWindow, DialogButtonConfig, DialogButtonLabel, FIRST_DIALOG_WINDOW_KEY_RAW,
+            MAIN_WINDOW_KEY, MessageDialogWindow, QuestionDialogConfig, SumOfBestCleaningDecision,
+            TextPromptDialogConfig, TextPromptDialogWindow, TextPromptSubmit, dialogs::shell::*,
         },
     },
 };

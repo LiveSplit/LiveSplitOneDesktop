@@ -12,10 +12,8 @@ pub mod settings;
 pub mod about;
 
 use livesplit_gui::{
-    AccessibilityBuilder, AccessibilityTreeState, FontContext, GuiResult, PopupCommandProducer,
-    RichClipboard, TextClipboard, WindowDefinition, WindowKey, WindowTheme,
-    graphics::Rect,
-    widgets::{RetainedTextInput, TextInput, TextInputChrome, TextInputHandle, Widget},
+    AccessibilityBuilder, AccessibilityTreeState, FontContext, GuiResult, WindowDefinition,
+    WindowKey, WindowTheme, graphics::Rect, widgets::Widget,
 };
 
 pub use crate::{
@@ -44,49 +42,6 @@ pub use crate::{
     },
 };
 pub use about::AboutWindow;
-
-/// Application-owned services for constructing editable fields. Windows and
-/// transient popups share the clipboard so the X11 selection still has an owner
-/// after the field that published it closes. The popup producer stays weak.
-#[derive(Clone)]
-pub struct EditorControls {
-    pub popups: PopupCommandProducer,
-    pub clipboard: TextClipboard,
-    /// Links and selected documents share ownership of X11/Wayland clipboard
-    /// offers across window closure and editor replacement.
-    pub rich_clipboard: RichClipboard,
-}
-
-impl EditorControls {
-    /// Create one editing session per application and share it across windows.
-    pub fn new(popups: PopupCommandProducer) -> Self {
-        Self {
-            popups,
-            clipboard: TextClipboard::default(),
-            rich_clipboard: RichClipboard::default(),
-        }
-    }
-
-    /// Windowless fixtures using an unmounted popup producer. Tests dispatching
-    /// actual popup commands must pass a producer from their own live queue.
-    #[cfg(test)]
-    pub fn for_tests() -> Self {
-        Self::new(livesplit_gui::PopupCommandQueue::new().producer())
-    }
-
-    /// Mount a field with this session's clipboard and context menus.
-    pub fn input<T: TextInputChrome>(&self, model: TextInputHandle<T>) -> TextInput<T> {
-        TextInput::with_clipboard(model, &self.popups, &self.clipboard)
-    }
-
-    /// Reuse the model's mounted view when rebuilding within this session.
-    pub fn retained_input<T: TextInputChrome>(
-        &self,
-        model: TextInputHandle<T>,
-    ) -> RetainedTextInput<T> {
-        TextInput::retained_with_clipboard(model, &self.popups, &self.clipboard)
-    }
-}
 
 pub const MAIN_WINDOW_KEY: WindowKey = WindowKey::new(1);
 pub const SPLITS_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(2);

@@ -8,16 +8,18 @@
 
 use crate::{
     localization::{Label, LanguageHandle, resolve},
-    ui::windows::editors::splits::{
-        action::{SplitsEditorAction, SplitsEditorCommand},
-        comparisons::{ComparisonsCommand, build_comparison_header_menu_entries},
-        layout::FixedSize,
-        segments_table::{
-            SEGMENT_TABLE_COMPARISON_CELL_WIDTH, SEGMENT_TABLE_ICON_CELL_WIDTH,
-            SEGMENT_TABLE_NAME_MIN_WIDTH, SEGMENT_TABLE_TIME_CELL_WIDTH, SegmentsTableData,
-            comparison_accessibility_label,
-            menu_cell::{MenuCell, Popup},
-            segments_table_columns_rect,
+    ui::{
+        editor_controls::fixed_size::FixedSize,
+        windows::editors::splits::{
+            action::{SplitsEditorAction, SplitsEditorCommand},
+            comparisons::{ComparisonsCommand, build_comparison_header_menu_entries},
+            segments_table::{
+                SEGMENT_TABLE_COMPARISON_CELL_WIDTH, SEGMENT_TABLE_ICON_CELL_WIDTH,
+                SEGMENT_TABLE_NAME_MIN_WIDTH, SEGMENT_TABLE_TIME_CELL_WIDTH, SegmentsTableData,
+                comparison_accessibility_label,
+                menu_cell::{MenuCell, Popup},
+                segments_table_columns_rect,
+            },
         },
     },
 };

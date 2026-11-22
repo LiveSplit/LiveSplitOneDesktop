@@ -8,8 +8,9 @@ use crate::{
     localization::{Label, LiveLanguage, resolve},
     ui::{
         commands::SplitsEditorWindowCommand,
+        editor_controls::EditorControls,
         windows::{
-            EditorControls, WindowWidget,
+            WindowWidget,
             editors::splits::{
                 SplitsEditorWindow,
                 controller::tests::{

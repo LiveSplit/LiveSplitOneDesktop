@@ -37,7 +37,7 @@ fn speedrun_com_choice_is_local_until_confirmation() {
 use crate::{
     localization::{self, Label},
     storage::config::the_run::TheRunSettings,
-    ui::windows::{EditorControls, settings::*},
+    ui::{editor_controls::EditorControls, windows::settings::*},
 };
 use livesplit_core::settings::ImageId;
 use livesplit_gui::{

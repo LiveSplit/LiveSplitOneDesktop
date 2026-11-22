@@ -5,11 +5,11 @@
 //! stripes, borders and row controls retain their construction snapshots together.
 
 use crate::ui::{
+    editor_controls::EditorControls,
     settings_table::{
         tests::appearance::{HEIGHT, WIDTH, paint},
         *,
     },
-    windows::EditorControls,
 };
 use livesplit_gui::{graphics::text::FontMgr, theme::LiveAppearance};
 

@@ -6,9 +6,9 @@
 
 use crate::{
     localization::{Label, LiveLanguage, SUPPORTED_LANGUAGES, resolve},
-    ui::windows::{
-        EditorControls,
-        editors::splits::auto_splitter::{
+    ui::{
+        editor_controls::EditorControls,
+        windows::editors::splits::auto_splitter::{
             AutoSplitterSettingBinding, AutoSplitterSettingsEditor,
             auto_splitter_compact_text_input_handle, auto_splitter_setting_text_input_handle,
             build_auto_splitter_settings_panel_content,
@@ -236,6 +236,9 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
             LiveLanguage::new(lang).reader(),
             Appearance::Dark,
             &EditorControls::for_tests(),
+            &crate::ui::windows::editors::splits::style::auto_splitter_setting_section_style(
+                Appearance::Dark,
+            ),
         );
 
         panel
@@ -301,6 +304,9 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
         LiveLanguage::new(Lang::German).reader(),
         Appearance::Dark,
         &EditorControls::for_tests(),
+        &crate::ui::windows::editors::splits::style::auto_splitter_setting_section_style(
+            Appearance::Dark,
+        ),
     );
 
     panel

@@ -8,8 +8,9 @@ use crate::{
     localization::{Label, LiveLanguage, SUPPORTED_LANGUAGES, resolve},
     ui::{
         commands::LayoutEditorWindowCommand,
+        editor_controls::EditorControls,
         settings_table::ImageSelectButtonHandle,
-        windows::{EditorControls, WindowContent, WindowWidget, editors::layout::*},
+        windows::{WindowContent, WindowWidget, editors::layout::*},
     },
 };
 use livesplit_core::{Lang, Layout, LayoutEditor, Run, Segment, Timer};
