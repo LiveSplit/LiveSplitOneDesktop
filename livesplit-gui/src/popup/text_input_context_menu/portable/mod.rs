@@ -22,44 +22,10 @@ use crate::{
         drawing::{build_paragraph, draw_menu_highlight, draw_menu_panel, menu_entry_text_color},
         material::PopupSurface,
     },
-    text::editor::{
-        TextInputContextMenuAction, TextInputContextMenuLabels, TextInputContextMenuState,
-    },
-    widgets::{ContextMenuTrigger, PopupMenuInitialSelection},
+    text::editor::{TextInputContextMenuAction, TextInputContextMenuLabels},
+    widgets::{PopupMenuInitialSelection, overlays::text_menu::TextInputContextMenuPopupRequest},
 };
 use dpi::{LogicalSize, PhysicalPosition};
-
-/// Where and with which actions a field's context menu opens.
-#[derive(Clone)]
-pub(crate) struct TextInputContextMenuPopupRequest {
-    pub state: TextInputContextMenuState,
-    pub initial_selection: PopupMenuInitialSelection,
-    pub position: Point,
-    pub screen_position: PhysicalPosition<i32>,
-    pub logical_width: f64,
-}
-
-impl TextInputContextMenuPopupRequest {
-    /// Standard editing-menu width in logical pixels, shared by standalone
-    /// text fields and the color editor's channel fields.
-    pub(crate) const WIDTH: f64 = 188.0;
-
-    pub(crate) fn new(
-        state: TextInputContextMenuState,
-        trigger: ContextMenuTrigger,
-        owner_origin: PhysicalPosition<i32>,
-        scale: f64,
-    ) -> Self {
-        let (position, initial_selection) = trigger.placement();
-        Self {
-            state,
-            initial_selection,
-            position,
-            screen_position: PopupAnchor::Point(position).screen_position(owner_origin, scale),
-            logical_width: Self::WIDTH,
-        }
-    }
-}
 
 pub(crate) struct TextInputContextMenuPopup {
     pointer: popup::Pointer,

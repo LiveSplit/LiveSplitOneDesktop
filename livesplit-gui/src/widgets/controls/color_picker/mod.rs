@@ -17,8 +17,11 @@ use crate::{
     },
     interaction::events::{CursorIcon, ElementState, MouseButton},
     platform::input::popup,
-    popup::{AnchoredPopup, ColorPickerPopup, PopupSourceId},
-    widgets::{ButtonVisualState, Event, Measure, Update, Widget},
+    popup::ColorPickerPopup,
+    widgets::{
+        ButtonVisualState, Event, Measure, Update, Widget,
+        overlays::{anchored::AnchoredPopup, source::PopupSourceId},
+    },
 };
 pub use crate::{
     appearance::styles::{ColorPickerColors, ColorPickerStyle},

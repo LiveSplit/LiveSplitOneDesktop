@@ -18,8 +18,8 @@ use std::io;
 // The custom text menu exists only with the portable editing engine.
 #[cfg(not(native_text))]
 use crate::{
-    popup::text_input_context_menu::TextInputContextMenuPopupRequest,
     text::editor::{TextInputContextMenuLabels, TextInputContextMenuState},
+    widgets::overlays::text_menu::TextInputContextMenuPopupRequest,
 };
 
 // Logical pixels: enough width for a two-button grid and the usual text gutter.

@@ -72,7 +72,8 @@ mod tests {
     use crate::{
         PopupCommandQueue,
         graphics::Rect,
-        popup::{AnchoredPopup, PopupCommand, PopupSourceId},
+        popup::PopupCommand,
+        widgets::overlays::{anchored::AnchoredPopup, source::PopupSourceId},
     };
 
     #[test]

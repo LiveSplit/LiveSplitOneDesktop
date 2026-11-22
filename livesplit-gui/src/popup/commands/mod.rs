@@ -21,8 +21,12 @@ use crate::{
     graphics::Rect,
     host::window::anchor::RectAnchor,
     platform::desktop::preferences::DEFAULT_TOOLTIP_DELAY,
-    popup::{PopupContent, PopupSourceId, PopupWindow, SuggestionRequest},
-    widgets::{DropdownPopupRequest, PopupMenuPopupRequest},
+    popup::{PopupContent, PopupWindow},
+    widgets::{
+        DropdownPopupRequest, PopupMenuPopupRequest,
+        controls::text_input::suggestion_request::SuggestionRequest,
+        overlays::source::PopupSourceId,
+    },
 };
 use std::{
     cell::{Cell, RefCell},

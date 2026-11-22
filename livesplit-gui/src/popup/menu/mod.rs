@@ -20,6 +20,9 @@ mod render;
 #[cfg(test)]
 mod tests;
 
+use crate::widgets::overlays::popup_menu::geometry::{
+    MENU_PADDING, WHEEL_LINE_HEIGHT, menu_height_limit,
+};
 use crate::{
     AccessibilityBuilder, ClickSettings, FontContext, PopupValue, Window, WindowId,
     accesskit::{ActionRequest, NodeId},
@@ -34,13 +37,13 @@ use crate::{
     },
     platform::input::popup,
     popup::{
-        PopupCommandProducer, PopupSourceId, PopupUpdate,
+        PopupCommandProducer, PopupUpdate,
         content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
         material::PopupSurface,
     },
     widgets::{
         Icon, PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest,
-        TooltipDelay,
+        TooltipDelay, overlays::source::PopupSourceId,
     },
 };
 use dpi::{LogicalSize, PhysicalPosition};
@@ -927,27 +930,6 @@ struct ScreenBounds {
     top: i32,
     right: i32,
     bottom: i32,
-}
-
-/// The space above the first row and below the last, in logical pixels.
-const MENU_PADDING: f32 = 6.0;
-
-/// The space a menu that would not fit leaves free above and below it on
-/// its monitor, in logical pixels, so it reads as a menu rather than as a
-/// window covering the screen.
-const MENU_SCREEN_MARGIN: f64 = 8.0;
-
-/// How far one wheel line scrolls a menu, in logical pixels: one action
-/// row, as the dropdown list scrolls by one of its rows.
-const WHEEL_LINE_HEIGHT: f32 = 32.0;
-
-/// The tallest a menu opening on a monitor `monitor_height` physical pixels
-/// tall at `scale_factor` may be, in logical pixels: the monitor less
-/// `MENU_SCREEN_MARGIN` above and below, but at least one row, so a menu
-/// always shows something to scroll.
-pub(crate) fn menu_height_limit(monitor_height: u32, scale_factor: f64) -> f64 {
-    let rows = f64::from(monitor_height) / scale_factor - 2.0 * MENU_SCREEN_MARGIN;
-    rows.max(f64::from(2.0 * MENU_PADDING + WHEEL_LINE_HEIGHT))
 }
 
 /// How far a submenu overlaps the menu it opens from, in logical pixels, so

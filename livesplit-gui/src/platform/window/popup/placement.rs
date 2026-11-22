@@ -98,8 +98,8 @@ mod tests {
             window::popup::placement::{Area, position},
             windowing::SurfaceRequirements,
         },
-        popup::{PopupSourceId, PopupWindow},
-        widgets::TooltipPopupRequest,
+        popup::PopupWindow,
+        widgets::{TooltipPopupRequest, overlays::source::PopupSourceId},
     };
     use dpi::{PhysicalPosition, PhysicalSize};
 

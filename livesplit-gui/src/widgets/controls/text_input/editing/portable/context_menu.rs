@@ -7,14 +7,12 @@
 
 use crate::{
     Window, diagnostics,
-    popup::{
-        PopupWindow,
-        text_input_context_menu::{TextInputContextMenuPopup, TextInputContextMenuPopupRequest},
-    },
+    popup::{PopupWindow, text_input_context_menu::TextInputContextMenuPopup},
     text::editor::TextInputContextMenuAction,
     widgets::{
         ContextMenuTrigger,
         controls::text_input::{TextInput, TextInputChrome},
+        overlays::text_menu::TextInputContextMenuPopupRequest,
     },
 };
 use std::slice;

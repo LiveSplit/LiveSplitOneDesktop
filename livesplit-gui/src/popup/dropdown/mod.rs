@@ -10,11 +10,10 @@
 //! widths so native size rounding cannot cause alternating full-list reflows.
 
 use crate::{
-    AccessibilityBuilder, ClickSettings, FontContext, GuiResult, PopupValue, Window,
+    AccessibilityBuilder, ClickSettings, FontContext, GuiResult, PopupValue,
     accesskit::{ActionRequest, NodeId},
     appearance::theme::{Appearance, AppearanceHandle},
     graphics::{Canvas, Color, Paint, Point, Rect},
-    host::window::anchor::RectAnchor,
     interaction::{
         events::{
             CursorIcon, ElementState, KeyEvent, MouseButton, MouseScrollDelta, ScrollSource,
@@ -38,7 +37,7 @@ use crate::{
         scrollbar::{HitArea, Press, Scrollbar},
     },
     text::editor::{EditCommand, KillBuffer},
-    widgets::DropdownPopupRequest,
+    widgets::{DropdownPopupRequest, controls::text_input::suggestion_request::SuggestionRequest},
 };
 use dpi::LogicalSize;
 #[cfg(test)]
@@ -51,31 +50,7 @@ mod cache;
 #[cfg(test)]
 mod tests;
 
-/// Plain text suggestions use the same bounded, scrollable list as a dropdown.
-/// Capture geometry at the caller; resolve popup colors at preparation. The
-/// popup manager resolves native ownership from the opener's window.
-pub(crate) struct SuggestionRequest {
-    pub items: Vec<String>,
-    pub selected: Option<usize>,
-    pub anchor: RectAnchor,
-}
-
 impl SuggestionRequest {
-    pub(crate) fn capture(
-        window: &Window,
-        items: Vec<String>,
-        selected: Option<usize>,
-        anchor: Rect,
-    ) -> Self {
-        let origin = window.surface_screen_position();
-        let scale = window.scale_factor();
-        Self {
-            items,
-            selected,
-            anchor: RectAnchor::new(anchor, 0.0, origin, scale),
-        }
-    }
-
     pub(crate) fn into_dropdown(
         self,
         appearance: &AppearanceHandle,

@@ -8,13 +8,16 @@ use crate::{
     PopupCommandProducer, Window, diagnostics,
     graphics::{Point, Rect},
     host::window::anchor::PopupAnchor,
-    popup::{PopupSourceId, menu_height_limit},
-    widgets::{ButtonData, IconDefinition},
+    widgets::{
+        ButtonData, IconDefinition,
+        overlays::{popup_menu::geometry::menu_height_limit, source::PopupSourceId},
+    },
 };
 use dpi::PhysicalPosition;
 use std::{borrow::Cow, cell::RefCell, ptr, rc::Rc};
 
 mod action_map;
+pub(crate) mod geometry;
 pub use action_map::PopupMenuActionMap;
 
 #[derive(Clone, Copy)]

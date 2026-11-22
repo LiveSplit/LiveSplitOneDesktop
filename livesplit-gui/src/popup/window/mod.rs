@@ -26,7 +26,7 @@ use crate::{
         windowing::{PopupSpec, SurfaceRequirements, WindowEvent},
     },
     popup::{
-        PopupCommandProducer, PopupSourceId, PopupUpdate,
+        PopupCommandProducer, PopupUpdate,
         content::{KeyboardReturn, PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
         dropdown::DropdownPopup,
         focus::{OwnerInput, PopupFocus, PopupFocusPolicy},
@@ -39,7 +39,10 @@ use crate::{
         EditCommand, KillBuffer,
         native::{Edit as NativeTextEdit, Frame as NativeTextFrame},
     },
-    widgets::{DropdownPopupRequest, Event, PopupMenuPopupRequest, TooltipPopupRequest},
+    widgets::{
+        DropdownPopupRequest, Event, PopupMenuPopupRequest, TooltipPopupRequest,
+        overlays::source::PopupSourceId,
+    },
 };
 use dpi::PhysicalPosition;
 use std::time::Instant;

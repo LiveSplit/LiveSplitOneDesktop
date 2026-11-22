@@ -9,10 +9,13 @@
 use crate::{
     FontContext, FrameRequest, PopupCommandProducer, Window, diagnostics,
     graphics::{Rect, text::LayoutFonts},
-    popup::{PopupSourceId, PopupWindow},
+    popup::PopupWindow,
     widgets::{
         Event, TooltipStyle,
-        overlays::tooltip::{TooltipPopupRequest, geometry, label::Help},
+        overlays::{
+            source::PopupSourceId,
+            tooltip::{TooltipPopupRequest, geometry, label::Help},
+        },
     },
 };
 use std::time::Instant;

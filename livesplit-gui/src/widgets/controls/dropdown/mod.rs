@@ -19,8 +19,10 @@ use crate::{
         list_navigation::{RowBoundary, RowDirection, adjacent_row},
     },
     platform::input::popup,
-    popup::{AnchoredPopup, PopupSourceId},
-    widgets::{ButtonVisualState, Event, Measure, Update, Widget},
+    widgets::{
+        ButtonVisualState, Event, Measure, Update, Widget,
+        overlays::{anchored::AnchoredPopup, source::PopupSourceId},
+    },
 };
 use accesskit::{Action, ActionData, ActionRequest, HasPopup, Node, NodeId, Role};
 pub use label::{DropdownLabel, DropdownLabelCache};

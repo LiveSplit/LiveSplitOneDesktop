@@ -10,12 +10,14 @@ use crate::{
     PopupQueueClosed, PopupSourceId, Window, diagnostics,
     graphics::{Canvas, Rect},
     interaction::events::CursorIcon,
-    popup::AnchoredPopup,
     widgets::{
         Button, ButtonData, ButtonEnabledHandle, ButtonStyle, ButtonVisualState,
         ContextMenuTrigger, Event, IconDefinition, IconParseError, IconStyle, Measure,
         PopupMenuHandle, TooltipStyle, Update, Widget,
-        overlays::tooltip::{label::Help, state::State as TooltipState},
+        overlays::{
+            anchored::AnchoredPopup,
+            tooltip::{label::Help, state::State as TooltipState},
+        },
     },
 };
 use accesskit::{ActionRequest, NodeId};

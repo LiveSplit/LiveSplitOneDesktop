@@ -13,4 +13,4 @@ pub(crate) use native::TextInputContextMenuPopup;
 #[cfg(not(native_text))]
 mod portable;
 #[cfg(not(native_text))]
-pub(crate) use portable::{TextInputContextMenuPopup, TextInputContextMenuPopupRequest};
+pub(crate) use portable::TextInputContextMenuPopup;

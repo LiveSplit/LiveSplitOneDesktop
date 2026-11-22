@@ -11,11 +11,11 @@ use crate::{
     ClickSettings, PopupResult, PopupSourceId, PopupValue, Window,
     graphics::{Point, Rect},
     interaction::events::{ElementState, Ime, KeyEvent, MouseButton},
-    popup::text_input_context_menu::TextInputContextMenuPopupRequest,
     text::editor::{EditCommand, KillBuffer},
     widgets::{
         ContextMenuTrigger, Update,
         controls::text_input::{TextInput, TextInputChrome, pointer_geometry},
+        overlays::text_menu::TextInputContextMenuPopupRequest,
     },
 };
 use std::{ops::ControlFlow, slice};

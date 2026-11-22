@@ -28,10 +28,10 @@ use crate::{
             winit::{event_loop::wake_handle, handler as winit_handler, window as winit_window},
         },
     },
-    popup::{PopupSourceId, PopupWindow},
+    popup::PopupWindow,
     runtime::application::{GuiResult, PopupUpdate, Runner},
     text::editor as text_input,
-    widgets::TooltipPopupRequest,
+    widgets::{TooltipPopupRequest, overlays::source::PopupSourceId},
 };
 use app::{OWNER_KEY, TraceApp};
 use dpi::PhysicalPosition;

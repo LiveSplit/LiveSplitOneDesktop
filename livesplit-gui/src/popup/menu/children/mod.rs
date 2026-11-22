@@ -11,7 +11,7 @@ use crate::{
     graphics::{Color, Point, Rect},
     host::window::anchor::PopupAnchor,
     popup::{
-        PopupSourceId, PopupWindow,
+        PopupWindow,
         menu::{
             LABEL_FONT_SIZE, LABEL_X, MAX_SUBMENU_WIDTH, MENU_PADDING, MenuPopup,
             MenuTooltipTarget, PendingTooltip, SUBMENU_AIM_TIMEOUT, SUBMENU_OVERLAP, SubmenuAim,
@@ -21,7 +21,10 @@ use crate::{
     widgets::{
         PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest, TooltipPopupRequest,
         TooltipStyle, build_ellipsized_line,
-        overlays::tooltip::{geometry, label::Help},
+        overlays::{
+            source::PopupSourceId,
+            tooltip::{geometry, label::Help},
+        },
     },
 };
 use dpi::{LogicalPosition, PhysicalPosition, PhysicalSize};

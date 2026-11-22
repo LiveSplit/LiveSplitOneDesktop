@@ -12,11 +12,13 @@
 use crate::{
     PopupCommandProducer, TextClipboard,
     graphics::{Point, Rect},
-    popup::{AnchoredPopup, PopupSourceId},
     text::editor::{
         KillBuffer, TextInputController, TextInputField, TextInputLayout, body::NativeBody,
     },
-    widgets::{PopupMenuActionMap, PopupMenuHandle, TooltipStyle, Widget},
+    widgets::{
+        PopupMenuActionMap, PopupMenuHandle, TooltipStyle, Widget,
+        overlays::{anchored::AnchoredPopup, source::PopupSourceId},
+    },
 };
 use std::{
     cell::RefCell,
@@ -32,6 +34,7 @@ mod editing;
 mod input;
 mod native;
 mod retained;
+pub(crate) mod suggestion_request;
 mod suggestions;
 #[cfg(test)]
 mod tests;

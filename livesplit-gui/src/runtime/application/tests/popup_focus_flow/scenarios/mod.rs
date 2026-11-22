@@ -22,7 +22,7 @@ use crate::{
         backend::{EventLoop, NativeWindow, WeakNativeWindow},
         windowing::{EventHandler, EventLoopOps, NativeWindowOps, SurfaceRequirements},
     },
-    popup::{PopupClose, PopupSourceId},
+    popup::PopupClose,
     runtime::application::{
         PopupState,
         tests::{
@@ -37,7 +37,7 @@ use crate::{
     widgets::{
         ColorPickerHandle, ColorPickerLabels, ColorPickerPopupRequest, ColorValue, Dropdown,
         DropdownHandle, PopupMenuButton, PopupMenuEntry, PopupMenuHandle,
-        PopupMenuInitialSelection, PopupMenuPopupRequest,
+        PopupMenuInitialSelection, PopupMenuPopupRequest, overlays::source::PopupSourceId,
     },
 };
 use dpi::PhysicalPosition;

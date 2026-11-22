@@ -315,9 +315,8 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
     hardware_acceleration: bool,
     fixture: PopupFixture,
 ) {
-    use crate::{
-        popup::PopupSourceId,
-        widgets::{ContextMenuTrigger, PopupMenuEntry, PopupMenuHandle},
+    use crate::widgets::{
+        ContextMenuTrigger, PopupMenuEntry, PopupMenuHandle, overlays::source::PopupSourceId,
     };
 
     /// How long setup may take: opening and painting the popup, and the
@@ -1249,9 +1248,8 @@ fn submenu_keeps_its_native_window_while_hovering() {
 }
 
 fn assert_idle_runtime(gpu: bool, submenu: bool) {
-    use crate::{
-        popup::PopupSourceId,
-        widgets::{ContextMenuTrigger, PopupMenuEntry, PopupMenuHandle},
+    use crate::widgets::{
+        ContextMenuTrigger, PopupMenuEntry, PopupMenuHandle, overlays::source::PopupSourceId,
     };
 
     struct Harness {

@@ -4,12 +4,11 @@ use crate::{
     ClickSettings, PopupResult, PopupSourceId, PopupValue, WindowId, diagnostics,
     interaction::events::{ElementState, KeyEvent, MouseButton},
     popup::{
-        PopupCommandProducer, PopupUpdate, PopupWindow,
-        color_picker::ColorPickerPopup,
-        text_input_context_menu::{TextInputContextMenuPopup, TextInputContextMenuPopupRequest},
+        PopupCommandProducer, PopupUpdate, PopupWindow, color_picker::ColorPickerPopup,
+        text_input_context_menu::TextInputContextMenuPopup,
     },
     text::editor::TextInputContextMenuAction,
-    widgets::ContextMenuTrigger,
+    widgets::{ContextMenuTrigger, overlays::text_menu::TextInputContextMenuPopupRequest},
 };
 
 /// Popup state the portable engine needs.

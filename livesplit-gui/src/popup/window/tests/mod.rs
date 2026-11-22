@@ -32,8 +32,8 @@ use crate::{
 // The custom text menu exists only with the portable editing engine.
 #[cfg(not(native_text))]
 use crate::{
-    popup::text_input_context_menu::TextInputContextMenuPopupRequest,
     text::editor::TextInputContextMenuState,
+    widgets::overlays::text_menu::TextInputContextMenuPopupRequest,
 };
 // Placement is translated into winit's attributes, so only the winit backend
 // can inspect it here; the Win32 backend places popups itself.

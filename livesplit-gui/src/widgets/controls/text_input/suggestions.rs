@@ -9,7 +9,6 @@
 use crate::{
     Window, diagnostics,
     platform::{input::popup, words::POLICY},
-    popup::SuggestionRequest,
     text::{
         editor::{
             EditCommand, Movement, TextInputSuggestion, inline_completion,
@@ -19,7 +18,10 @@ use crate::{
     },
     widgets::{
         Event, PopupMenuActionMap, PopupMenuEntry,
-        controls::text_input::{DismissedInlineSuggestion, TextInput, TextInputChrome},
+        controls::text_input::{
+            DismissedInlineSuggestion, TextInput, TextInputChrome,
+            suggestion_request::SuggestionRequest,
+        },
     },
 };
 use std::time::Instant;

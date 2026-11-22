@@ -15,10 +15,13 @@ use crate::{
         PopupClose,
         color_picker::{ColorPickerPopup, inputs::color_picker_text_input_style},
         content::PopupContent,
-        text_input_context_menu::{TextInputContextMenuPopup, TextInputContextMenuPopupRequest},
+        text_input_context_menu::TextInputContextMenuPopup,
     },
     text::editor::{EditCommand, TextInputContextMenuAction, TextInputContextMenuState},
-    widgets::{ColorPickerLabels, ColorPickerPopupRequest, PopupMenuInitialSelection},
+    widgets::{
+        ColorPickerLabels, ColorPickerPopupRequest, PopupMenuInitialSelection,
+        overlays::text_menu::TextInputContextMenuPopupRequest,
+    },
 };
 use dpi::PhysicalPosition;
 use std::rc::Rc;
