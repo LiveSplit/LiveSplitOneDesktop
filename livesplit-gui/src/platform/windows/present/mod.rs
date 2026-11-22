@@ -21,7 +21,7 @@ mod styles;
 mod worker_tests;
 
 pub(crate) use crate::platform::windows::handle::window_hwnd;
-use crate::{graphics::text::TextAntialiasing, presentation::SurfaceOptions};
+use crate::{graphics::text::TextAntialiasing, presentation::contracts::SurfaceOptions};
 #[cfg(test)]
 pub(crate) use bitmap::WindowBitmap;
 pub(crate) use context::{Presenter as WindowPresenter, RenderContext};

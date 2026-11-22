@@ -16,7 +16,7 @@ use crate::{
             styles::SoftwareWindowStyle,
         },
     },
-    presentation::SurfaceOptions,
+    presentation::contracts::SurfaceOptions,
 };
 use std::{io, rc::Rc};
 

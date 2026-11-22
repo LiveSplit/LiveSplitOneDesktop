@@ -6,7 +6,7 @@
 use crate::{
     graphics::text::TextAntialiasing,
     platform::windows::present::{context::*, window_hwnd},
-    presentation::SurfaceOptions,
+    presentation::contracts::SurfaceOptions,
 };
 use std::{
     cell::Cell,

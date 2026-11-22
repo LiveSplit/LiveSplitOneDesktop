@@ -12,9 +12,13 @@ use crate::{
     host::wake::WakeHandle,
     platform::{
         backend::{NativeWindow, OwnedDisplay},
+        presentation::context::ContextBackend,
         windowing::SurfaceRequirements,
     },
-    presentation::{ContextBackend, PresenterBackend, SurfaceOptions, backend_replacement},
+    presentation::{
+        backend_replacement,
+        contracts::{PresenterBackend, SurfaceOptions},
+    },
 };
 use softbuffer::Context;
 use std::{cell::RefCell, rc::Rc};

@@ -12,11 +12,14 @@ use crate::{
     host::wake::WakeHandle,
     platform::{
         backend::{NativeWindow, OwnedDisplay},
+        presentation::context::ContextBackend,
         windowing::{NativeWindowOps, SurfaceRequirements},
         windows::present::{compositor_clock, gpu, software},
     },
     presentation::{
-        ContextBackend, PresenterBackend, SurfaceOptions, backend_replacement, gpu_recovery,
+        backend_replacement,
+        contracts::{PresenterBackend, SurfaceOptions},
+        gpu_recovery,
     },
 };
 use std::{

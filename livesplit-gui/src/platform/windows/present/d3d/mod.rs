@@ -21,7 +21,7 @@ use crate::{
             },
         },
     },
-    presentation::SurfaceOptions,
+    presentation::contracts::SurfaceOptions,
 };
 use ::windows::{
     Win32::{

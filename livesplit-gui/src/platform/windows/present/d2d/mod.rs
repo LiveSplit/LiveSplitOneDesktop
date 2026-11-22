@@ -22,7 +22,7 @@ use crate::{
             present::{self, BUFFER_COUNT, frame_admission, frame_wait::FrameWaiter, styles},
         },
     },
-    presentation::SurfaceOptions,
+    presentation::contracts::SurfaceOptions,
 };
 use ::windows::{
     Win32::{
@@ -563,7 +563,7 @@ mod tests {
             },
             software,
         },
-        presentation::SurfaceOptions,
+        presentation::contracts::SurfaceOptions,
     };
     use ::windows::{
         Win32::Graphics::{

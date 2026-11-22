@@ -12,9 +12,10 @@ use crate::{
     host::wake::WakeHandle,
     platform::{
         backend::{NativeWindow, OwnedDisplay},
+        presentation::context::ContextBackend,
         windowing::SurfaceRequirements,
     },
-    presentation::{ContextBackend, PresenterBackend, SurfaceOptions},
+    presentation::contracts::{PresenterBackend, SurfaceOptions},
 };
 
 pub(crate) use crate::platform::{Presenter, RenderContext};

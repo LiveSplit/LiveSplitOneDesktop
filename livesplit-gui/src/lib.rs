@@ -36,7 +36,6 @@ mod popup_result;
 mod popup_runtime;
 pub use popup_result::{PopupResult, PopupValue};
 mod presentation;
-mod rendering;
 mod scroll;
 mod switch;
 pub use switch::{NativeSwitch, NativeSwitches};

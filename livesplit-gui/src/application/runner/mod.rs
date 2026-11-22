@@ -20,10 +20,10 @@ use crate::{
         application::Session as NativeApplication,
         backend::EventLoop,
         preferences::Monitor as PreferencesMonitor,
+        presentation::selected::RenderContext,
         scroll,
         windowing::{EventHandler, EventLoopOps, WindowEvent},
     },
-    rendering::RenderContext,
     text::editor::{KillBuffer, TextInputContextMenuLabelsHandle},
     theme::AppearanceHandle,
 };

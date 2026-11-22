@@ -19,9 +19,9 @@ use crate::{
         application::Session as NativeApplication,
         backend::{self, EventLoop as RunnerEventLoop},
         preferences::Monitor as PreferencesMonitor,
+        presentation::selected::RenderContext,
         windowing::{EventHandler, EventLoopOps, NativeWindowOps, WindowEvent},
     },
-    rendering::RenderContext,
     text::editor as text_input,
     theme::{Appearance, LiveAppearance},
 };
