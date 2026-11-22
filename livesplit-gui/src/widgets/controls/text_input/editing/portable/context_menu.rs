@@ -7,7 +7,6 @@
 
 use crate::{
     Window, diagnostics,
-    popup::{PopupWindow, text_input_context_menu::TextInputContextMenuPopup},
     text::editor::TextInputContextMenuAction,
     widgets::{
         ContextMenuTrigger,
@@ -54,14 +53,11 @@ where
         window: &Window,
         request: TextInputContextMenuPopupRequest,
     ) -> bool {
-        if let Err(error) = self
-            .popups
-            .request_popup_open(PopupWindow::text_input_context_menu(
-                self.editing.context_menu.clone(),
-                window.id(),
-                TextInputContextMenuPopup::new(request),
-            ))
-        {
+        if let Err(error) = self.popups.request_text_menu_open(
+            self.editing.context_menu.clone(),
+            window.id(),
+            request,
+        ) {
             diagnostics::report(format_args!(
                 "Failed to request text-input context menu: {error}"
             ));

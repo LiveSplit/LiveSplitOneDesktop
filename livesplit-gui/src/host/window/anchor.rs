@@ -56,6 +56,13 @@ pub(crate) struct RectAnchor {
 }
 
 impl RectAnchor {
+    /// Preserve clearance above and below an editor placed against a settings button.
+    pub(crate) fn editor(button: Rect, origin: PhysicalPosition<i32>, scale: f64) -> Self {
+        // Logical pixels between a settings button and its editor.
+        const EDITOR_GAP: f32 = 5.0;
+        Self::new(button, EDITOR_GAP, origin, scale)
+    }
+
     /// Preserve both target edges so a vertical flip keeps the requested
     /// clearance. The backend centers the popup after choosing its monitor.
     pub(crate) fn new(

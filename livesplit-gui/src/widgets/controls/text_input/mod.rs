@@ -10,13 +10,13 @@
 //! across edit notifications and popup cleanup.
 
 use crate::{
-    PopupCommandProducer, TextClipboard,
+    TextClipboard,
     graphics::{Point, Rect},
     text::editor::{
         KillBuffer, TextInputController, TextInputField, TextInputLayout, body::NativeBody,
     },
     widgets::{
-        PopupMenuActionMap, PopupMenuHandle, TooltipStyle, Widget,
+        OverlayProducer, PopupMenuActionMap, PopupMenuHandle, TooltipStyle, Widget,
         overlays::{anchored::AnchoredPopup, source::PopupSourceId},
     },
 };
@@ -121,7 +121,7 @@ pub struct TextInput<T> {
     // Ordinary inputs do not need to carry two compiled icons and button state.
     trailing_button: Option<Box<TrailingButton>>,
     // Context/suggestion menus share this weak originating producer.
-    popups: PopupCommandProducer,
+    popups: OverlayProducer,
     inline_actions: Option<Box<actions::State>>,
     // When the busy spinner first showed and the latest frame's time, which
     // together turn it. Both stay unset while no spinner is shown.
@@ -164,10 +164,7 @@ where
     /// same model and popup producer, and only one mount may receive input or
     /// paint at a time. With no mounted view this has the same initialization
     /// behavior as `new`; the weak model cache cannot retain native resources.
-    pub fn retained(
-        model: TextInputHandle<T>,
-        popups: &PopupCommandProducer,
-    ) -> RetainedTextInput<T> {
+    pub fn retained(model: TextInputHandle<T>, popups: &OverlayProducer) -> RetainedTextInput<T> {
         Self::retained_with(model, TextInputController::new, popups)
     }
 
@@ -175,7 +172,7 @@ where
     /// application. Retained mounts must belong to the same editing session.
     pub fn retained_with_clipboard(
         model: TextInputHandle<T>,
-        popups: &PopupCommandProducer,
+        popups: &OverlayProducer,
         clipboard: &TextClipboard,
     ) -> RetainedTextInput<T> {
         Self::retained_with(
@@ -188,7 +185,7 @@ where
     fn retained_with(
         model: TextInputHandle<T>,
         controller: impl FnOnce() -> TextInputController,
-        popups: &PopupCommandProducer,
+        popups: &OverlayProducer,
     ) -> RetainedTextInput<T> {
         let existing = model.0.view.borrow().upgrade();
         let view = existing.unwrap_or_else(|| {
@@ -206,14 +203,14 @@ where
     /// Initialize editing state for this model and retain a weak popup producer.
     /// Controller/model callbacks keep their construction order; context menus and
     /// suggestions cannot select an unrelated runtime from ambient state.
-    pub fn new(model: TextInputHandle<T>, popups: &PopupCommandProducer) -> Self {
+    pub fn new(model: TextInputHandle<T>, popups: &OverlayProducer) -> Self {
         Self::with_controller(model, popups, TextInputController::new())
     }
 
     /// Create a field using the clipboard retained by its caller.
     pub fn with_clipboard(
         model: TextInputHandle<T>,
-        popups: &PopupCommandProducer,
+        popups: &OverlayProducer,
         clipboard: &TextClipboard,
     ) -> Self {
         Self::with_controller(
@@ -228,7 +225,7 @@ where
     // before mounting field/view state, preserving resource initialization order.
     fn with_controller(
         model: TextInputHandle<T>,
-        popups: &PopupCommandProducer,
+        popups: &OverlayProducer,
         mut controller: TextInputController,
     ) -> Self {
         model.with_field_mut(|field| controller.set_focused_field(slice::from_mut(field), None));

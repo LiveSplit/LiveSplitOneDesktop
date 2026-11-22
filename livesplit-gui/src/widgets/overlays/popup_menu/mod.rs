@@ -5,11 +5,11 @@
 //! no native ownership; the popup manager resolves it from the opener's window.
 
 use crate::{
-    PopupCommandProducer, Window, diagnostics,
+    Window, diagnostics,
     graphics::{Point, Rect},
     host::window::anchor::PopupAnchor,
     widgets::{
-        ButtonData, IconDefinition,
+        ButtonData, IconDefinition, OverlayProducer,
         overlays::{popup_menu::geometry::menu_height_limit, source::PopupSourceId},
     },
 };
@@ -448,7 +448,7 @@ impl PopupMenuHandle {
         source_id: PopupSourceId,
         trigger: ContextMenuTrigger,
         logical_width: f64,
-        popups: &PopupCommandProducer,
+        popups: &OverlayProducer,
     ) -> bool {
         let (point, selection) = trigger.placement();
         self.open(
@@ -469,7 +469,7 @@ impl PopupMenuHandle {
         bounds: Rect,
         logical_width: f64,
         keyboard: bool,
-        popups: &PopupCommandProducer,
+        popups: &OverlayProducer,
     ) -> bool {
         let selection = if keyboard {
             PopupMenuInitialSelection::FirstSelectable
@@ -493,7 +493,7 @@ impl PopupMenuHandle {
         anchor: PopupAnchor,
         logical_width: f64,
         initial_selection: PopupMenuInitialSelection,
-        popups: &PopupCommandProducer,
+        popups: &OverlayProducer,
     ) -> bool {
         let scale = window.scale_factor();
         let request = PopupMenuPopupRequest {

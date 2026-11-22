@@ -5,14 +5,15 @@
 
 pub use crate::appearance::styles::{LinkColors, LinkStyle};
 use crate::{
-    AccessibilityBuilder, FontContext, PopupCommandProducer, RichClipboard,
+    AccessibilityBuilder, FontContext, RichClipboard,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     graphics::{
         Canvas, Image, Paint, Point, RRect, Rect, Sampling, drawing::draw_control_outline, paint,
     },
     interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     widgets::{
-        ButtonData, ContextMenuTrigger, Event, Icon, LinkMenuLabels, Measure, Update, Widget,
+        ButtonData, ContextMenuTrigger, Event, Icon, LinkMenuLabels, Measure, OverlayProducer,
+        Update, Widget,
         content::typography::{build_paragraph, measure_text},
         overlays::link_menu::{self, Choice, Destination, Menu},
     },
@@ -110,7 +111,7 @@ impl<T> Link<T> {
         mut self,
         address: impl Into<Rc<str>>,
         labels: LinkMenuLabels,
-        popups: &PopupCommandProducer,
+        popups: &OverlayProducer,
         clipboard: RichClipboard,
     ) -> Self {
         self.destination = Some(Box::new((

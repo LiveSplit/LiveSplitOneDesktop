@@ -7,11 +7,10 @@
 //! of paint/measurement. Hover instants survive preference changes without reset.
 
 use crate::{
-    FontContext, FrameRequest, PopupCommandProducer, Window, diagnostics,
+    FontContext, FrameRequest, Window, diagnostics,
     graphics::{Rect, text::LayoutFonts},
-    popup::PopupWindow,
     widgets::{
-        Event, TooltipStyle,
+        Event, OverlayProducer, TooltipStyle,
         overlays::{
             source::PopupSourceId,
             tooltip::{TooltipPopupRequest, geometry, label::Help},
@@ -30,7 +29,7 @@ pub(crate) struct State {
     pub(crate) hover_started_at: Option<Instant>,
     popup_source_id: PopupSourceId,
     // Supplied by the originating consumer; no ambient queue or strong owner.
-    popups: PopupCommandProducer,
+    popups: OverlayProducer,
     // One bounded allocation when help is first measured or its content changes;
     // keeping the cache indirect avoids inflating every wrapper/container variant.
     measurement: Option<Box<(LayoutFonts, TooltipStyle)>>,
@@ -40,7 +39,7 @@ impl State {
     pub(crate) fn new(
         text: impl Into<String>,
         style: TooltipStyle,
-        popups: &PopupCommandProducer,
+        popups: &OverlayProducer,
     ) -> Self {
         Self {
             text: text.into(),
@@ -81,11 +80,10 @@ impl State {
             return false;
         };
 
-        if let Err(error) = self.popups.request_popup_open(PopupWindow::tooltip(
-            self.popup_source_id.clone(),
-            window.id(),
-            request,
-        )) {
+        if let Err(error) =
+            self.popups
+                .request_tooltip_open(self.popup_source_id.clone(), window.id(), request)
+        {
             diagnostics::report(format_args!("Failed to request widget tooltip: {error}"));
             self.popup_visible = false;
             return false;

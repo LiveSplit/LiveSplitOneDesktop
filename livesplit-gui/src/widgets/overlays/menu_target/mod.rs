@@ -8,12 +8,12 @@
 //! that owner. Nothing opens as a side effect of painting or pointer refresh.
 
 use crate::{
-    AccessibilityBuilder, FrameRequest, PopupCommandProducer, PopupSourceId, Window,
+    AccessibilityBuilder, FrameRequest, PopupSourceId, Window,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     graphics::{Canvas, Point, Rect, drawing::draw_control_outline},
     interaction::events::{ElementState, MouseButton},
     platform::input::popup,
-    widgets::{ButtonStyle, ContextMenuTrigger, Event, PopupMenuHandle},
+    widgets::{ButtonStyle, ContextMenuTrigger, Event, OverlayProducer, PopupMenuHandle},
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
 use std::time::Instant;
@@ -48,7 +48,7 @@ impl MenuInvocation<'_> {
         menu: &PopupMenuHandle,
         source: PopupSourceId,
         width: f64,
-        producer: &PopupCommandProducer,
+        producer: &OverlayProducer,
     ) -> bool {
         menu.open_context_menu(self.window, source, self.trigger, width, producer)
     }

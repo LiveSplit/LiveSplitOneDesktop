@@ -8,7 +8,7 @@ mod label;
 
 pub use crate::appearance::styles::{DropdownColors, DropdownStyle};
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, PopupCommandProducer, PopupValue, Window,
+    AccessibilityBuilder, FontContext, FrameRequest, PopupValue, Window,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     appearance::styles::SurfaceStyle,
     diagnostics,
@@ -20,7 +20,7 @@ use crate::{
     },
     platform::input::popup,
     widgets::{
-        ButtonVisualState, Event, Measure, Update, Widget,
+        ButtonVisualState, Event, Measure, OverlayProducer, Update, Widget,
         overlays::{anchored::AnchoredPopup, source::PopupSourceId},
     },
 };
@@ -311,7 +311,7 @@ impl Dropdown {
         handle: DropdownHandle,
         placeholder: impl Into<String>,
         style: impl Into<SurfaceStyle<DropdownStyle>>,
-        popups: &PopupCommandProducer,
+        popups: &OverlayProducer,
     ) -> Self {
         Self {
             handle,

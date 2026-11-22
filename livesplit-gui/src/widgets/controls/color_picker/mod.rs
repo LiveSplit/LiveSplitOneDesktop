@@ -7,19 +7,18 @@
 //! re-exports here; shared checkerboard painting belongs to drawing primitives.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, PopupCommandProducer, PopupValue,
-    TextClipboard, Window,
+    AccessibilityBuilder, FontContext, FrameRequest, PopupValue, TextClipboard, Window,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     diagnostics,
     graphics::{
         Canvas, Paint, Point, RRect, Rect,
         drawing::{draw_checkerboard, draw_control_outline},
     },
+    host::window::anchor::RectAnchor,
     interaction::events::{CursorIcon, ElementState, MouseButton},
     platform::input::popup,
-    popup::ColorPickerPopup,
     widgets::{
-        ButtonVisualState, Event, Measure, Update, Widget,
+        ButtonVisualState, Event, Measure, OverlayProducer, Update, Widget,
         overlays::{anchored::AnchoredPopup, source::PopupSourceId},
     },
 };
@@ -155,7 +154,7 @@ impl ColorPicker {
         accessible_label: impl Into<String>,
         labels: Rc<ColorPickerLabels>,
         style: ColorPickerStyle,
-        popups: &PopupCommandProducer,
+        popups: &OverlayProducer,
     ) -> Self {
         Self {
             handle,
@@ -203,12 +202,16 @@ impl ColorPicker {
         };
         self.popup.open(layout.rect, |source, commands| {
             commands
-                .open_custom(
+                .request_color_open(
                     source,
-                    window,
-                    layout.rect,
+                    window.id(),
+                    RectAnchor::editor(
+                        layout.rect,
+                        window.surface_screen_position(),
+                        window.scale_factor(),
+                    ),
                     self.style.popup_border_radius,
-                    ColorPickerPopup::new(request, commands.clone()),
+                    request,
                 )
                 .inspect_err(|error| {
                     diagnostics::report(format_args!("Failed to request color picker: {error}"))

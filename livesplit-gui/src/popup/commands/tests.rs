@@ -18,6 +18,29 @@ use crate::{
 use dpi::PhysicalPosition;
 
 #[test]
+fn widget_and_panel_publishers_share_order_and_consumer_lifetime() {
+    let queue = PopupCommandQueue::new();
+    let panel = queue.producer();
+    let widget = panel.as_ref().clone();
+    let first = PopupSourceId::new();
+    let second = PopupSourceId::new();
+
+    widget.request_popup_close(&first).unwrap();
+    panel
+        .publish(PopupCommand::Close {
+            source_id: second.clone(),
+        })
+        .unwrap();
+    drop(panel);
+    assert!(matches!(queue.drain().as_slice(),
+        [PopupCommand::Close {source_id: a}, PopupCommand::Close {source_id: b}]
+            if a.matches(&first) && b.matches(&second)));
+
+    drop(queue);
+    assert_eq!(widget.request_popup_close(&first), Err(PopupQueueClosed));
+}
+
+#[test]
 fn timing_publication_is_instance_owned_and_does_not_retain_pending_work() {
     use std::time::Duration;
 

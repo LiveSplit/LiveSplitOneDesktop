@@ -6,6 +6,10 @@ mod styles;
 
 pub use styles::PopupStyles;
 
+/// Named action button whose editor callback can open an arbitrary popup panel.
+pub type ActionButton<T> =
+    crate::widgets::controls::action_button::ActionButton<T, PopupCommandProducer>;
+
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, GuiResult, ImeCursorArea,
     PopupCommandProducer, PopupQueueClosed, PopupSourceId, Window,

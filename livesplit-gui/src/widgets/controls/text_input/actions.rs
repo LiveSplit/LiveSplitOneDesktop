@@ -6,12 +6,12 @@
 //! Frame, and blur cancels that request. All state stays on the originating UI thread.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, PopupCommandProducer,
+    AccessibilityBuilder, FontContext, FrameRequest,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     graphics::{Point, Rect},
     text::editor::{TextInputSpinDirection, TextInputStatus},
     widgets::{
-        Event, TooltipStyle, Update,
+        Event, OverlayProducer, TooltipStyle, Update,
         controls::text_input::{TextInput, TextInputChrome, trailing_button::TrailingButtonKind},
         overlays::tooltip::state::State as TooltipState,
     },
@@ -51,7 +51,7 @@ impl State {
     pub(crate) fn new(
         labels: Option<TextInputActionLabels>,
         style: TooltipStyle,
-        popups: &PopupCommandProducer,
+        popups: &OverlayProducer,
     ) -> Self {
         Self {
             labels,

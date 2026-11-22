@@ -3,11 +3,13 @@
 //! The owner handles navigation and document edits after the popup closes.
 
 use crate::{
-    PopupCommandProducer, PopupResult, PopupSourceId, PopupValue, RichClipboard, Window,
-    diagnostics,
+    PopupResult, PopupSourceId, PopupValue, RichClipboard, Window, diagnostics,
     graphics::{Point, Rect},
     platform::input,
-    widgets::{ContextMenuTrigger, Event, PopupMenuActionMap, PopupMenuEntry, PopupMenuHandle},
+    widgets::{
+        ContextMenuTrigger, Event, OverlayProducer, PopupMenuActionMap, PopupMenuEntry,
+        PopupMenuHandle,
+    },
 };
 use std::rc::Rc;
 
@@ -115,17 +117,13 @@ impl<T> Opening<T> {
 
 pub(crate) struct Menu<T> {
     labels: LinkMenuLabels,
-    popups: PopupCommandProducer,
+    popups: OverlayProducer,
     clipboard: RichClipboard,
     opening: Option<Opening<T>>,
 }
 
 impl<T> Menu<T> {
-    pub fn new(
-        labels: LinkMenuLabels,
-        popups: &PopupCommandProducer,
-        clipboard: RichClipboard,
-    ) -> Self {
+    pub fn new(labels: LinkMenuLabels, popups: &OverlayProducer, clipboard: RichClipboard) -> Self {
         Self {
             labels,
             popups: popups.clone(),

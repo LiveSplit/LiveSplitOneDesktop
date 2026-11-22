@@ -5,6 +5,7 @@ pub(crate) mod link_menu;
 pub(crate) mod menu_target;
 pub(crate) mod popup_menu;
 pub(crate) mod protocol;
+pub(crate) mod requests;
 pub(crate) mod source;
 #[cfg(not(native_text))]
 pub(crate) mod text_menu;

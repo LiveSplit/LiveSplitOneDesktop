@@ -8,11 +8,11 @@
 pub use crate::appearance::styles::{TooltipDelay, TooltipStyle};
 
 use crate::{
-    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, PopupCommandProducer,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest,
     graphics::{Point, Rect},
     host::window::anchor::RectAnchor,
     interaction::events::CursorIcon,
-    widgets::{Event, Measure, Update, Widget},
+    widgets::{Event, Measure, OverlayProducer, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
 use dpi::PhysicalPosition;
@@ -68,7 +68,7 @@ impl<Message> Tooltip<Message> {
         child: W,
         text: impl Into<String>,
         style: TooltipStyle,
-        popups: &PopupCommandProducer,
+        popups: &OverlayProducer,
     ) -> Self
     where
         W: Widget<Message> + 'static,

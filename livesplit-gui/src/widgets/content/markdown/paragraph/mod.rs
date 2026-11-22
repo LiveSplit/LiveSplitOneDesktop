@@ -3,13 +3,14 @@
 //! have UI-thread ownership only; shaping publishes them before child layout.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupCommandProducer,
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     graphics::{Canvas, Paint, Point, Rect, Sampling, paint, text::LayoutFonts},
     interaction::events::CursorIcon,
     text::markdown::{Content, Document, Kind},
     widgets::{
-        Event, Insets, MarkdownImageHandle, MarkdownImages, MarkdownStyle, Measure, Update, Widget,
+        Event, Insets, MarkdownImageHandle, MarkdownImages, MarkdownStyle, Measure,
+        OverlayProducer, Update, Widget,
         containers::child_dispatch::{self, ChildEventRouter},
         content::markdown::{
             hints::{self, Anchor, Hint},
@@ -65,7 +66,7 @@ impl<T: Clone + 'static> ParagraphView<T> {
         index: usize,
         images: MarkdownImageHandle,
         style: MarkdownStyle,
-        popups: &PopupCommandProducer,
+        popups: &OverlayProducer,
         action: &mut impl FnMut(&str, &str) -> T,
     ) -> Self {
         let block = &document.blocks[index];

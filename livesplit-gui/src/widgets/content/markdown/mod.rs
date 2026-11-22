@@ -17,14 +17,13 @@ mod shape;
 mod tests;
 
 use crate::{
-    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
-    PopupCommandProducer, RichClipboard,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, RichClipboard,
     graphics::{Canvas, Image, Rect},
     interaction::events::CursorIcon,
     text::markdown::{Document, Kind},
     widgets::{
-        Column, ContextMenuTrigger, Event, Flexible, Insets, Measure, Padding, Row, Update,
-        VerticalAlign, Widget,
+        Column, ContextMenuTrigger, Event, Flexible, Insets, Measure, OverlayProducer, Padding,
+        Row, Update, VerticalAlign, Widget,
         content::markdown::{link_area::Intent, paragraph::ParagraphView},
         overlays::link_menu::{self, Choice, Menu},
     },
@@ -60,7 +59,7 @@ impl<T: Clone + 'static> Markdown<T> {
         document: Arc<Document>,
         images: MarkdownImageHandle,
         style: MarkdownStyle,
-        popups: &PopupCommandProducer,
+        popups: &OverlayProducer,
         labels: MarkdownLabels,
         clipboard: RichClipboard,
         mut link_action: impl FnMut(&str, &str) -> T,

@@ -20,11 +20,12 @@ mod tooltip;
 mod window;
 
 pub use crate::widgets::overlays::protocol::update::{PopupClose, PopupUpdate};
+pub use crate::widgets::overlays::requests::PopupQueueClosed;
 pub use crate::widgets::overlays::source::PopupSourceId;
 pub(crate) use color_picker::ColorPickerPopup;
 pub use color_picker::{ColorEditor, ColorEditorHandle};
 pub(crate) use commands::PopupCommand;
-pub use commands::{PopupCommandProducer, PopupCommandQueue, PopupQueueClosed};
+pub use commands::{PopupCommandProducer, PopupCommandQueue};
 pub(crate) use content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs};
-pub use panel::{PopupPanel, PopupStyles};
+pub use panel::{ActionButton, PopupPanel, PopupStyles};
 pub(crate) use window::PopupWindow;

@@ -1,7 +1,7 @@
 //! Tracks the bounds of an open control and closes its popup when the control
 //! moves or drops. The producer belongs to the runtime supplied at construction.
 
-use crate::{PopupSourceId, graphics::Rect, popup::PopupCommandProducer};
+use crate::{PopupSourceId, graphics::Rect, widgets::OverlayProducer};
 
 /// The widget end of a rectangle-anchored popup. Layout supplies the same
 /// owner-local bounds used to open it. This catches wheel, scrollbar, keyboard
@@ -9,12 +9,12 @@ use crate::{PopupSourceId, graphics::Rect, popup::PopupCommandProducer};
 /// closing a list when its own contents scroll.
 pub(crate) struct AnchoredPopup {
     pub(crate) source: PopupSourceId,
-    commands: PopupCommandProducer,
+    commands: OverlayProducer,
     opened_at: Option<Rect>,
 }
 
 impl AnchoredPopup {
-    pub(crate) fn new(source: PopupSourceId, commands: &PopupCommandProducer) -> Self {
+    pub(crate) fn new(source: PopupSourceId, commands: &OverlayProducer) -> Self {
         Self {
             source,
             commands: commands.clone(),
@@ -27,7 +27,7 @@ impl AnchoredPopup {
     pub(crate) fn open(
         &mut self,
         rect: Rect,
-        publish: impl FnOnce(PopupSourceId, &PopupCommandProducer) -> bool,
+        publish: impl FnOnce(PopupSourceId, &OverlayProducer) -> bool,
     ) -> bool {
         let opened = publish(self.source.clone(), &self.commands);
         self.opened_at = opened.then_some(rect);

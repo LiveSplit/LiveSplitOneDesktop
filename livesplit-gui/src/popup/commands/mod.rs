@@ -21,17 +21,24 @@ use crate::{
     graphics::Rect,
     host::window::anchor::RectAnchor,
     platform::desktop::preferences::DEFAULT_TOOLTIP_DELAY,
-    popup::{PopupContent, PopupWindow},
+    popup::{ColorPickerPopup, PopupContent, PopupWindow},
     widgets::{
-        DropdownPopupRequest, PopupMenuPopupRequest,
+        ColorPickerPopupRequest, DropdownPopupRequest, OverlayProducer, PopupMenuPopupRequest,
+        TooltipPopupRequest,
         controls::text_input::suggestion_request::SuggestionRequest,
-        overlays::source::PopupSourceId,
+        overlays::{
+            requests::{OverlayRequestSink, PopupQueueClosed},
+            source::PopupSourceId,
+        },
     },
+};
+#[cfg(not(native_text))]
+use crate::{
+    popup::text_input_context_menu::TextInputContextMenuPopup,
+    widgets::overlays::text_menu::TextInputContextMenuPopupRequest,
 };
 use std::{
     cell::{Cell, RefCell},
-    error,
-    fmt::{self, Display, Formatter},
     rc::{Rc, Weak},
     time::Duration,
 };
@@ -83,7 +90,10 @@ impl PopupCommandQueue {
     pub fn producer(&self) -> PopupCommandProducer {
         PopupCommandProducer {
             pending: Rc::downgrade(&self.pending),
-            tooltip_delay: self.tooltip_delay.clone(),
+            overlay: OverlayProducer::new(
+                Rc::downgrade(&self.pending) as Weak<dyn OverlayRequestSink>,
+                self.tooltip_delay.clone(),
+            ),
         }
     }
 
@@ -113,86 +123,29 @@ impl Default for PopupCommandQueue {
 #[derive(Clone)]
 pub struct PopupCommandProducer {
     pending: Weak<RefCell<Vec<PopupCommand>>>,
-    tooltip_delay: Rc<Cell<Duration>>,
+    overlay: OverlayProducer,
 }
 
-/// Publication could not retain pending storage because its consumer was dropped.
-#[derive(Debug, PartialEq, Eq)]
-pub struct PopupQueueClosed;
+impl AsRef<OverlayProducer> for PopupCommandProducer {
+    fn as_ref(&self) -> &OverlayProducer {
+        &self.overlay
+    }
+}
 
-impl error::Error for PopupQueueClosed {}
+impl std::ops::Deref for PopupCommandProducer {
+    type Target = OverlayProducer;
 
-impl Display for PopupQueueClosed {
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        formatter.write_str("the popup command consumer has closed")
+    fn deref(&self) -> &OverlayProducer {
+        &self.overlay
     }
 }
 
 impl PopupCommandProducer {
-    /// Read only this runtime's cached timing. This never queries the OS,
-    /// borrows pending commands, or retains the command consumer.
-    pub(crate) fn tooltip_delay(&self) -> Duration {
-        self.tooltip_delay.get()
-    }
-
     /// Queue already-prepared content, or release it if the consumer has closed.
     /// No content callback runs while pending storage is borrowed.
     pub(crate) fn request_popup_open(&self, popup: PopupWindow) -> Result<(), PopupQueueClosed> {
         self.publish(PopupCommand::Open {
             popup: PopupOpen::Prepared(Box::new(popup)),
-        })
-    }
-
-    /// Capture dropdown data now; font-dependent preparation stays at drain.
-    pub(crate) fn request_dropdown_open(
-        &self,
-        source_id: PopupSourceId,
-        owner_window_id: WindowId,
-        request: DropdownPopupRequest,
-    ) -> Result<(), PopupQueueClosed> {
-        self.publish(PopupCommand::Open {
-            popup: PopupOpen::Dropdown {
-                source_id,
-                owner_window_id,
-                request: Box::new(request),
-            },
-        })
-    }
-
-    /// Share dropdown scrolling/selection without imposing a list-size cap on
-    /// small caller-owned catalogues such as a game's complete category list.
-    pub(crate) fn request_suggestions_open(
-        &self,
-        source_id: PopupSourceId,
-        owner_window_id: WindowId,
-        request: SuggestionRequest,
-    ) -> Result<(), PopupQueueClosed> {
-        self.publish(PopupCommand::Open {
-            popup: PopupOpen::Suggestions {
-                source_id,
-                owner_window_id,
-                request: Box::new(request),
-            },
-        })
-    }
-
-    /// Capture menu data and this producer so deferred construction and descendant
-    /// requests cannot acquire another queue from ambient UI-thread state.
-    pub(crate) fn request_menu_open(
-        &self,
-        source_id: PopupSourceId,
-        owner_window_id: WindowId,
-        request: PopupMenuPopupRequest,
-    ) -> Result<(), PopupQueueClosed> {
-        self.publish(PopupCommand::Open {
-            popup: PopupOpen::Menu {
-                source_id,
-                owner_window_id,
-                request: Box::new(request),
-                // Deferred construction must retain its originating queue even
-                // if another runtime processes events on this same UI thread.
-                producer: self.clone(),
-            },
         })
     }
 
@@ -207,11 +160,8 @@ impl PopupCommandProducer {
         border_radius: f32,
         content: impl PopupContent + 'static,
     ) -> Result<(), PopupQueueClosed> {
-        // Logical pixels between a settings button and its editor.
-        const EDITOR_GAP: f32 = 5.0;
-        let anchor = RectAnchor::new(
+        let anchor = RectAnchor::editor(
             button,
-            EDITOR_GAP,
             owner.surface_screen_position(),
             owner.scale_factor(),
         );
@@ -224,16 +174,6 @@ impl PopupCommandProducer {
         ))
     }
 
-    /// Capture source identity for ordered teardown at the consumer's next drain.
-    /// A dropped consumer returns PopupQueueClosed. Publication invokes no native
-    /// operation or callback and does not wake the loop; callers publish during
-    /// event handling or use their originating wake handle for queued external work.
-    pub fn request_popup_close(&self, source_id: &PopupSourceId) -> Result<(), PopupQueueClosed> {
-        self.publish(PopupCommand::Close {
-            source_id: source_id.clone(),
-        })
-    }
-
     /// A closed consumer rejects and releases the supplied payload. Successful
     /// publication retains it until drain or consumer drop; it invokes no callbacks.
     fn publish(&self, command: PopupCommand) -> Result<(), PopupQueueClosed> {
@@ -243,6 +183,112 @@ impl PopupCommandProducer {
 
         pending.borrow_mut().push(command);
         Ok(())
+    }
+}
+
+impl OverlayRequestSink for RefCell<Vec<PopupCommand>> {
+    fn dropdown(
+        &self,
+        source_id: PopupSourceId,
+        owner_window_id: WindowId,
+        request: DropdownPopupRequest,
+    ) {
+        let popup = PopupOpen::Dropdown {
+            source_id,
+            owner_window_id,
+            request: Box::new(request),
+        };
+        self.borrow_mut().push(PopupCommand::Open { popup });
+    }
+
+    fn suggestions(
+        &self,
+        source_id: PopupSourceId,
+        owner_window_id: WindowId,
+        request: SuggestionRequest,
+    ) {
+        let popup = PopupOpen::Suggestions {
+            source_id,
+            owner_window_id,
+            request: Box::new(request),
+        };
+        self.borrow_mut().push(PopupCommand::Open { popup });
+    }
+
+    fn menu(
+        self: Rc<Self>,
+        source_id: PopupSourceId,
+        owner_window_id: WindowId,
+        request: PopupMenuPopupRequest,
+        producer: &OverlayProducer,
+    ) {
+        let producer = PopupCommandProducer {
+            pending: Rc::downgrade(&self),
+            overlay: producer.clone(),
+        };
+        let popup = PopupOpen::Menu {
+            source_id,
+            owner_window_id,
+            request: Box::new(request),
+            producer,
+        };
+        self.borrow_mut().push(PopupCommand::Open { popup });
+    }
+
+    fn color(
+        self: Rc<Self>,
+        source_id: PopupSourceId,
+        owner_window_id: WindowId,
+        anchor: RectAnchor,
+        border_radius: f32,
+        request: ColorPickerPopupRequest,
+        producer: &OverlayProducer,
+    ) {
+        let producer = PopupCommandProducer {
+            pending: Rc::downgrade(&self),
+            overlay: producer.clone(),
+        };
+        let popup = PopupOpen::Prepared(Box::new(PopupWindow::custom(
+            source_id,
+            owner_window_id,
+            anchor,
+            border_radius,
+            ColorPickerPopup::new(request, producer),
+        )));
+        self.borrow_mut().push(PopupCommand::Open { popup });
+    }
+
+    fn tooltip(
+        &self,
+        source_id: PopupSourceId,
+        owner_window_id: WindowId,
+        request: TooltipPopupRequest,
+    ) {
+        let popup = PopupOpen::Prepared(Box::new(PopupWindow::tooltip(
+            source_id,
+            owner_window_id,
+            request,
+        )));
+        self.borrow_mut().push(PopupCommand::Open { popup });
+    }
+
+    #[cfg(not(native_text))]
+    fn text_menu(
+        &self,
+        source_id: PopupSourceId,
+        owner_window_id: WindowId,
+        request: TextInputContextMenuPopupRequest,
+    ) {
+        let popup = PopupOpen::Prepared(Box::new(PopupWindow::text_input_context_menu(
+            source_id,
+            owner_window_id,
+            TextInputContextMenuPopup::new(request),
+        )));
+        self.borrow_mut().push(PopupCommand::Open { popup });
+    }
+
+    fn close(&self, source_id: PopupSourceId) {
+        self.borrow_mut().push(PopupCommand::Close { source_id });
     }
 }
 

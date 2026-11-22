@@ -3,9 +3,9 @@
 //! delay and the popup. Inspecting a tree never activates its controls.
 
 use crate::{
-    FontContext, PopupCommandProducer,
+    FontContext,
     graphics::{Point, Rect},
-    widgets::{Event, TooltipStyle, overlays::tooltip::state::State},
+    widgets::{Event, OverlayProducer, TooltipStyle, overlays::tooltip::state::State},
 };
 use std::{
     cell::{Cell, RefCell},
@@ -110,7 +110,7 @@ impl Hover {
         position: Point,
         fonts: &FontContext,
         style: &TooltipStyle,
-        popups: &PopupCommandProducer,
+        popups: &OverlayProducer,
         dispatch: impl FnOnce(LabelHit<'_>),
     ) {
         if self.suspended {

@@ -8,6 +8,8 @@ pub(crate) mod composition;
 pub(crate) mod content;
 pub(crate) mod controls;
 pub(crate) mod overlays;
+pub use crate::popup::ActionButton;
+pub use overlays::requests::OverlayProducer;
 
 mod containers;
 pub use crate::{
@@ -44,7 +46,7 @@ pub use crate::{
             },
         },
         controls::{
-            action_button::{ActionButton, PanelReturn},
+            action_button::PanelReturn,
             button::{
                 Button, ButtonColors, ButtonData, ButtonEnabledHandle, ButtonLayout, ButtonProps,
                 ButtonResponse, ButtonStyle, ButtonVisualState, draw_button, measure_button,
