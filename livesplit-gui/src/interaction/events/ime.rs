@@ -4,6 +4,23 @@
 //! Offsets are UTF-8 byte offsets into the event's own text, because every
 //! text buffer in the GUI is UTF-8.
 
+use crate::graphics::Point;
+use std::rc::Rc;
+
+/// The focused caret geometry and the input's current privacy and surrounding-text hints.
+#[derive(Clone)]
+pub struct ImeCursorArea {
+    pub position: Point,
+    pub size: (f32, f32),
+    /// Content hints accompany the focused caret so containers preserve the
+    /// input's privacy policy when forwarding or translating its cursor area.
+    pub hint: ImeHint,
+    /// The text around the caret the input method may read, shared by the
+    /// field and reused while it is unchanged, so forwarding it every frame
+    /// copies no text. None shares nothing, as for secret fields.
+    pub surrounding: Option<Rc<ImeSurrounding>>,
+}
+
 /// One step of an input-method composition.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Ime {

@@ -10,13 +10,14 @@
 use crate::{
     NativeModalHost, Window, WindowId, WindowKey, WindowLevel, WindowTheme,
     application::{
-        GuiResult, ImeCursorArea, accessibility_bridge::AccessibilityWindowState,
-        frame_clock::WindowFrameClock, window_registry::RegisteredWindow,
+        GuiResult, accessibility_bridge::AccessibilityWindowState, frame_clock::WindowFrameClock,
+        window_registry::RegisteredWindow,
     },
     graphics::{Point, WindowFrame, text::TextAntialiasing},
     host::{file_chooser::ModalState, wake::WakeHandle},
     interaction::events::{
-        CursorIcon, ElementState, ImeHint, ImeSurrounding, ModifiersState, MouseButton,
+        CursorIcon, ElementState, ImeCursorArea, ImeHint, ImeSurrounding, ModifiersState,
+        MouseButton,
     },
     platform::{
         application::{Session as NativeApplication, WindowObserver as EditingObserver},

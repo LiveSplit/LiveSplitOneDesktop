@@ -22,7 +22,7 @@ mod keyboard;
 mod pointer;
 
 pub use cursor_icon::CursorIcon;
-pub use ime::{Ime, ImeHint, ImeSurrounding};
+pub use ime::{Ime, ImeCursorArea, ImeHint, ImeSurrounding};
 pub use keyboard::{Key, KeyEvent, ModifiersState, PhysicalKey};
 // The aliases keep the names winit and our code have always used: `Code` and
 // `Location` alone would be ambiguous next to the GUI's other modules.

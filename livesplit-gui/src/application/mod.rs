@@ -14,9 +14,7 @@ mod quit;
 mod window_content;
 use crate::{
     FontContext, GuiResult, NativeModalHost, WindowDefinition, WindowId, WindowKey, WindowTheme,
-    graphics::Point,
     host::{file_chooser::ModalState, menu as menu_bar, wake::WakeHandle},
-    interaction::events::{ImeHint, ImeSurrounding},
     platform::{
         application::Session as NativeApplication,
         backend::{self, NativeWindow},
@@ -37,7 +35,7 @@ pub use content_dispatch::{
 };
 use frame_clock::FrameClock;
 pub use quit::{PendingQuit, QuitCompletion, QuitDecision, QuitReason, QuitResponse, defer_quit};
-use std::{path::PathBuf, rc::Rc, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 pub use window_content::{WindowContent, WindowPresentation};
 use window_state::WindowState;
 mod runner;
@@ -47,19 +45,6 @@ mod window_state;
 
 #[cfg(all(test, target_os = "windows"))]
 pub(crate) mod tests;
-
-#[derive(Clone)]
-pub struct ImeCursorArea {
-    pub position: Point,
-    pub size: (f32, f32),
-    /// Content hints accompany the focused caret so containers preserve the
-    /// input's privacy policy when forwarding or translating its cursor area.
-    pub hint: ImeHint,
-    /// The text around the caret the input method may read, shared by the
-    /// field and reused while it is unchanged, so forwarding it every frame
-    /// copies no text. None shares nothing, as for secret fields.
-    pub surrounding: Option<Rc<ImeSurrounding>>,
-}
 
 /// Owns application-wide services, logical lifecycle decisions and command effects.
 /// Content selectors lend existing state without allocation. Results are applied

@@ -57,10 +57,11 @@ pub use window::{
 pub use accessibility::{AccessibilityBuilder, AccessibilityTreeState};
 pub use accesskit;
 pub use application::{
-    Application, ImeCursorArea, PendingQuit, QuitCompletion, QuitDecision, QuitReason,
-    QuitResponse, WindowContent, WindowPresentation, defer_quit, dispatch_accessibility_action,
+    Application, PendingQuit, QuitCompletion, QuitDecision, QuitReason, QuitResponse,
+    WindowContent, WindowPresentation, defer_quit, dispatch_accessibility_action,
     dispatch_popup_result, dispatch_window_event, run_application,
 };
+pub use interaction::events::ImeCursorArea;
 // Re-exported so applications name sizes and positions through the GUI rather
 // than depending on the exact `dpi` source the GUI and its backends share.
 pub use dpi;
