@@ -7,14 +7,14 @@
 //! source and the wheel policy keeps judging the delta itself.
 
 use crate::{
-    interaction::events::{
-        ElementState, Ime, ImeHint, ImeSurrounding, Key, KeyEvent, ModifiersState, MouseButton,
-        MouseScrollDelta, PhysicalKey, ScrollSource, TouchPhase,
+    interaction::{
+        events::{
+            ElementState, Ime, ImeHint, ImeSurrounding, Key, KeyEvent, ModifiersState, MouseButton,
+            MouseScrollDelta, PhysicalKey, ScrollSource, TouchPhase,
+        },
+        scroll::wheel,
     },
-    platform::{
-        input::wheel,
-        windowing::{ImeArea, ImeRequest, ImeRequestError},
-    },
+    platform::windowing::{ImeArea, ImeRequest, ImeRequestError},
 };
 use dpi::{Position, Size};
 use winit::{event, keyboard, window};

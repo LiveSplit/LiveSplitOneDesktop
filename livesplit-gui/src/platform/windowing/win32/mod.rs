@@ -74,6 +74,8 @@ mod wait;
 #[cfg(win32_backend)]
 mod wake;
 #[cfg(win32_backend)]
+mod wheel;
+#[cfg(win32_backend)]
 mod window;
 
 #[cfg(all(test, win32_backend))]

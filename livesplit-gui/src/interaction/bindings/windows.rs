@@ -1,17 +1,8 @@
-//! Windows context-menu transitions, independent of widgets and native focus.
-//! Callers supply current window modifiers; owner selection and popup placement
-//! belong to the runner and focused content. No OS query or state is retained.
+//! Windows context-menu conventions over normalized input. Native routing belongs to the window backend.
 
 use crate::{
+    interaction::bindings::{control, popup::Policy},
     interaction::events::{ElementState, Key, KeyEvent, ModifiersState, NamedKey},
-    platform::input::{control, editing, popup::Policy},
-};
-
-// Windows edit controls and Chromium on Windows undo with Alt+Backspace.
-// https://chromium.googlesource.com/chromium/src/+/refs/heads/main/third_party/blink/renderer/core/editing/editing_behavior.cc
-pub(crate) const EDITING_POLICY: editing::Policy = editing::Policy {
-    alt_backspace_undoes: true,
-    ctrl_shift_backspace_kills_line: false,
 };
 
 // Chrome's Windows menus accept Return; Alt/F10 leave menu mode. Space remains

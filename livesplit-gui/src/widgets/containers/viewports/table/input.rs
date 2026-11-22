@@ -6,8 +6,10 @@
 
 use crate::{
     graphics::Point,
-    interaction::events::{ElementState, MouseScrollDelta, ScrollSource, TouchPhase},
-    platform::input::wheel,
+    interaction::{
+        events::{ElementState, MouseScrollDelta, ScrollSource, TouchPhase},
+        scroll::wheel,
+    },
     text::editor::{EditCommand, Movement},
     widgets::{
         Event, SCROLL_LINE_DISTANCE, Update,

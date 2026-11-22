@@ -15,8 +15,10 @@ use crate::{
         drawing::{draw_checkerboard, draw_control_outline},
     },
     host::window::anchor::RectAnchor,
-    interaction::events::{CursorIcon, ElementState, MouseButton},
-    platform::input::popup,
+    interaction::{
+        bindings::popup,
+        events::{CursorIcon, ElementState, MouseButton},
+    },
     widgets::{
         ButtonVisualState, Event, Measure, OverlayProducer, Update, Widget,
         overlays::{anchored::AnchoredPopup, source::PopupSourceId},

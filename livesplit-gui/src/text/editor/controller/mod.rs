@@ -36,8 +36,10 @@ use crate::{
     ImeCursorArea, TextClipboard,
     graphics::Point,
     interaction::events::{KeyEvent, ModifiersState},
-    platform,
-    text::editor::{EditCommand, TextInputField, TextInputLayout, editing},
+    text::{
+        editing::bindings as edit_bindings,
+        editor::{EditCommand, TextInputField, TextInputLayout, editing},
+    },
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -205,7 +207,7 @@ impl TextInputController {
     /// Interpret a pressed key using the same backend policy as normal editing.
     /// Widgets can augment a recognized intent without guessing platform keys.
     pub(crate) fn edit_command_for_key(&self, event: &KeyEvent) -> Option<EditCommand> {
-        platform::input::command_for_key(event, self.modifiers)
+        edit_bindings::command_for_key(event, self.modifiers)
     }
 
     /// Focus traversal shared by every engine: a Tab-like traversal (which

@@ -17,8 +17,10 @@ use crate::{
     appearance::theme::Appearance,
     dpi::LogicalSize,
     graphics::{Canvas, Color, Paint, Point, Rect},
-    interaction::events::{CursorIcon, ElementState, Key, KeyEvent, ModifiersState, NamedKey},
-    platform::input,
+    interaction::{
+        bindings,
+        events::{CursorIcon, ElementState, Key, KeyEvent, ModifiersState, NamedKey},
+    },
     popup::{
         PopupAccessibilityInputs, PopupContent, PopupPaintInputs, PopupUpdate,
         drawing::{clip_to_popup_panel, draw_popup_border, draw_popup_panel_fill},
@@ -163,7 +165,7 @@ impl<M> PopupContent for PopupPanel<M> {
         {
             return self.enter_focus(modifiers.contains(ModifiersState::SHIFT));
         }
-        self.handle_event(if input::context_menu_requested(key, modifiers) {
+        self.handle_event(if bindings::context_menu_requested(key, modifiers) {
             Event::ContextMenu { window }
         } else {
             Event::KeyboardInput(key)

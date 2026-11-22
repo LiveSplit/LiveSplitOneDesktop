@@ -7,12 +7,11 @@
 
 use crate::{
     WindowKey,
-    interaction::events::ImeHint,
+    interaction::{bindings, events::ImeHint},
     platform::{
         backend::{EventLoop, NativeWindow},
         controls::text_editor,
         desktop::application::Session as NativeApplication,
-        input,
         window::{
             activates_on_show, center_owned_window, presenter_uses_transparency,
             preserve_window_alpha, sync_modal_window_states,
@@ -496,7 +495,7 @@ impl<A: Application> Runner<A> {
                 };
 
                 let native_window = window.window.duplicate();
-                let widget_event = if input::context_menu_requested(&event, window.modifiers) {
+                let widget_event = if bindings::context_menu_requested(&event, window.modifiers) {
                     Event::ContextMenu {
                         window: &native_window,
                     }

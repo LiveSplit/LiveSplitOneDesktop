@@ -5,8 +5,7 @@
 use crate::{
     ClickSettings,
     graphics::{Point, text::Affinity},
-    platform::words::POLICY,
-    text::words::{ClickUnit, Policy, drag_by_units},
+    text::words::{ClickUnit, Policy, drag_by_units, platform_policy::POLICY},
 };
 use std::{ops::Range, time::Instant};
 

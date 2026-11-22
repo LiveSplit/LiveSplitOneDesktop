@@ -12,8 +12,10 @@ use crate::{
         Canvas, Color, Point, RRect, Rect,
         drawing::{draw_control_outline, draw_vertical_gradient_rect},
     },
-    interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
-    platform::input::popup,
+    interaction::{
+        bindings::popup,
+        events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+    },
     widgets::{
         Event, IconDefinition, IconParseError, IconStyle, Measure, Update, Widget,
         controls::button::{content::Content, label::LabelLayout},
@@ -848,8 +850,7 @@ mod tests {
     use crate::{
         appearance::theme::Appearance,
         graphics::{surfaces, text::FontMgr},
-        interaction::events::CursorIcon,
-        platform::input,
+        interaction::{bindings, events::CursorIcon},
         widgets::{RenderState, controls::button::*},
     };
 
@@ -880,7 +881,7 @@ mod tests {
                             button.handle_mouse_input(Some(&layout), point, state, mouse);
                         let activates = if is_menu {
                             (mouse == MouseButton::Left && state == ElementState::Pressed)
-                                || input::context_menu_mouse_requested(state, mouse)
+                                || bindings::context_menu_mouse_requested(state, mouse)
                         } else {
                             mouse == MouseButton::Left && state == ElementState::Released
                         };

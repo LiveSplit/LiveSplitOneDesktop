@@ -12,9 +12,9 @@ use crate::{
         Point, Rect,
         text::{Affinity, LineMetrics},
     },
-    platform::input,
     text::{
         boundaries::utf8_range_to_utf16,
+        editing::bindings as edit_bindings,
         editor::{TextInput, TextInputLayout, layout::FALLBACK_CARET_LINE_FRACTION},
         paragraph::{
             CaretPosition, WrapSpace, caret_rect_for_display, hit::hit_offsets, line_at, line_edge,
@@ -382,7 +382,7 @@ impl TextInputLayout {
             return 0.0;
         }
 
-        let height = input::caret_page_distance(self.visible_text_height(viewport));
+        let height = edit_bindings::caret_page_distance(self.visible_text_height(viewport));
 
         if upwards { -height } else { height }
     }

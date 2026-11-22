@@ -29,13 +29,13 @@ use crate::{
     appearance::theme::{Appearance, AppearanceHandle},
     graphics::{Color, Point, Rect},
     interaction::{
+        bindings::popup,
         events::{
             CursorIcon, ElementState, KeyEvent, MouseButton, MouseScrollDelta, ScrollSource,
             TouchPhase,
         },
         list_navigation::{RowDirection, wrapping_matching_row},
     },
-    platform::input::popup,
     popup::{
         PopupCommandProducer, PopupUpdate,
         content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs},

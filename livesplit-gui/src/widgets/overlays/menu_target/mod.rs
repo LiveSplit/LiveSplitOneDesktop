@@ -11,8 +11,10 @@ use crate::{
     AccessibilityBuilder, FrameRequest, PopupSourceId, Window,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     graphics::{Canvas, Point, Rect, drawing::draw_control_outline},
-    interaction::events::{ElementState, MouseButton},
-    platform::input::popup,
+    interaction::{
+        bindings::popup,
+        events::{ElementState, MouseButton},
+    },
     widgets::{ButtonStyle, ContextMenuTrigger, Event, OverlayProducer, PopupMenuHandle},
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};

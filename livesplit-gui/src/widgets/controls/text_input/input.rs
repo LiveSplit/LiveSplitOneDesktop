@@ -7,8 +7,10 @@
 use crate::{
     ClickSettings, PopupValue, Window,
     graphics::{Point, Rect},
-    interaction::events::{ElementState, KeyEvent, MouseButton},
-    platform::input,
+    interaction::{
+        bindings,
+        events::{ElementState, KeyEvent, MouseButton},
+    },
     text::editor::{EditCommand, KillBuffer, Movement},
     widgets::{
         Event, ScrollRequest, Update,
@@ -175,7 +177,7 @@ impl<T: TextInputChrome> TextInput<T> {
             self.controller.set_pointer_position(position);
         }
 
-        if input::context_menu_mouse_requested(state, button) {
+        if bindings::context_menu_mouse_requested(state, button) {
             return self.interpret_context_press(state, button, window);
         }
 

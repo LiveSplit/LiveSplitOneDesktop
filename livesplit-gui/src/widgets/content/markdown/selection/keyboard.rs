@@ -3,10 +3,11 @@
 
 use crate::{
     graphics::text::Affinity,
-    platform::{input, words::POLICY},
     text::{
+        editing::bindings as edit_bindings,
         editor::{EditCommand, Movement},
         markdown::selection::Position,
+        words::platform_policy::POLICY,
     },
     widgets::{Column, ScrollRequest, Update, Widget, content::markdown::selection::State},
 };
@@ -196,7 +197,7 @@ impl State {
                     affinity,
                     x,
                     down,
-                    input::caret_page_distance(height),
+                    edit_bindings::caret_page_distance(height),
                 )
             }
             Movement::ParagraphUp | Movement::ParagraphDown => {

@@ -66,6 +66,6 @@ pub use popup::{
     PopupPanel, PopupQueueClosed, PopupSourceId, PopupStyles, PopupUpdate,
 };
 
-pub use platform::input::{
+pub use interaction::bindings::{
     DialogKeyAction, command_modifier_active, context_menu_mouse_requested, dialog_key_action,
 };

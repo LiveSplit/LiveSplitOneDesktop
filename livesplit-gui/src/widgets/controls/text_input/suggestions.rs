@@ -8,15 +8,15 @@
 
 use crate::{
     Window, diagnostics,
-    platform::{input::popup, words::POLICY},
     text::{
         boundaries::next_grapheme_boundary,
+        editing::bindings as edit_bindings,
         editor::{
             EditCommand, Movement, TextInputSuggestion,
             native::completion_movement,
             suggestions::{inline_completion, order_suggestions},
         },
-        words::Words,
+        words::{Words, platform_policy::POLICY},
     },
     widgets::{
         Event, PopupMenuActionMap, PopupMenuEntry,
@@ -52,7 +52,9 @@ where
             return true;
         }
 
-        if !popup::opens_suggestions(command) || self.controller.focused_field().is_none() {
+        if !edit_bindings::popup::opens_suggestions(command)
+            || self.controller.focused_field().is_none()
+        {
             return false;
         }
 
@@ -336,10 +338,12 @@ mod tests {
         FontContext, PopupCommandQueue,
         appearance::theme::{Appearance, FONT_SIZE_TEXT_BOX},
         graphics::{Rect, text::FontMgr},
-        platform::words::POLICY,
-        text::editor::{
-            KillBuffer, SuggestionOrder, TextInput as Model, TextInputCaption, TextInputStyle,
-            controller_without_clipboard, test_layout,
+        text::{
+            editor::{
+                KillBuffer, SuggestionOrder, TextInput as Model, TextInputCaption, TextInputStyle,
+                controller_without_clipboard, test_layout,
+            },
+            words::platform_policy::POLICY,
         },
         widgets::{Event, TextInputHandle, Widget, controls::text_input::suggestions::*},
     };

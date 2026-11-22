@@ -5,7 +5,7 @@
 use crate::{
     PopupResult, PopupSourceId, PopupValue, RichClipboard, Window, diagnostics,
     graphics::{Point, Rect},
-    platform::input,
+    interaction::bindings,
     widgets::{
         ContextMenuTrigger, Event, OverlayProducer, PopupMenuActionMap, PopupMenuEntry,
         PopupMenuHandle,
@@ -51,7 +51,7 @@ pub(crate) fn request<'a>(
             button,
             position: Some(p),
             ..
-        } if input::context_menu_mouse_requested(*state, *button) && hit(*p) => {
+        } if bindings::context_menu_mouse_requested(*state, *button) && hit(*p) => {
             Some((*window, ContextMenuTrigger::Pointer(*p)))
         }
         Event::ContextMenu { window } => {

@@ -8,14 +8,16 @@ use crate::{
     appearance::theme::{Appearance, FONT_SIZE_TEXT_BOX},
     graphics::{Rect, surfaces, text::FontMgr},
     interaction::events::ModifiersState,
-    platform::words::POLICY,
-    text::editor::{
-        Deletion, Movement, SelectionAppearance, TextInputCaption, TextInputProps,
-        controller::{
-            fixtures::{controller_without_clipboard, layout},
-            portable::*,
+    text::{
+        editor::{
+            Deletion, Movement, SelectionAppearance, TextInputCaption, TextInputProps,
+            controller::{
+                fixtures::{controller_without_clipboard, layout},
+                portable::*,
+            },
+            draw_text_input,
         },
-        draw_text_input,
+        words::platform_policy::POLICY,
     },
 };
 use std::{slice, time::Duration};

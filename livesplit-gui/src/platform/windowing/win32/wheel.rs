@@ -15,15 +15,6 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SPI_GETWHEELSCROLLCHARS, SPI_GETWHEELSCROLLLINES, SystemParametersInfoW,
 };
 
-/// Whole wheel notches glide (see `scroll::Glide`).
-pub(crate) const GLIDES: bool = true;
-
-/// Logical pixels per wheel line: Chrome's Windows value, so one notch at the
-/// default three lines moves 100 pixels like a browser page does. Chromium
-/// converts Windows wheel lines with `kScrollbarPixelsPerLine = 100 / 3` in
-/// ui/events/blink/web_input_event_builders_win.cc.
-pub(crate) const LINE_DISTANCE: f32 = 100.0 / 3.0;
-
 /// The lines setting for "one screen at a time": UINT_MAX, as documented for
 /// `SPI_GETWHEELSCROLLLINES`. `windows-sys` does not export it.
 /// https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-systemparametersinfow

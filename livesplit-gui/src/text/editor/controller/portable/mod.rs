@@ -17,11 +17,12 @@ mod tests;
 use crate::{
     ClickSettings, TextClipboard, diagnostics,
     graphics::{Point, Rect},
-    interaction::events::{
-        ElementState, Ime, ImeSurrounding, Key, KeyEvent, MouseButton, NamedKey,
+    interaction::{
+        bindings,
+        events::{ElementState, Ime, ImeSurrounding, Key, KeyEvent, MouseButton, NamedKey},
     },
-    platform,
     text::{
+        editing::bindings as edit_bindings,
         editor::{
             EditCommand, KillBuffer, TextInput, TextInputContextMenuAction,
             TextInputContextMenuState, TextInputController, TextInputField, TextInputLayout,
@@ -137,12 +138,12 @@ impl TextInputController {
         layouts: &[TextInputLayout],
         selector: &str,
     ) -> bool {
-        platform::input::standard_edit_command(selector)
+        edit_bindings::standard_edit_command(selector)
             .is_some_and(|command| self.apply_edit_command(fields, layouts, command))
     }
 
     pub(crate) fn context_menu_requested(&self, event: &KeyEvent) -> bool {
-        platform::input::context_menu_requested(event, self.modifiers)
+        bindings::context_menu_requested(event, self.modifiers)
     }
 
     pub fn handle_cursor_moved<T>(
@@ -289,7 +290,7 @@ impl TextInputController {
         }
 
         if let Some(command) =
-            platform::input::edit_shortcut(event.logical_key.as_ref(), self.modifiers)
+            edit_bindings::edit_shortcut(event.logical_key.as_ref(), self.modifiers)
         {
             // Recognition and redraw are independent. Copy or a failed paste
             // still owns this key and must not fall through to its event text.
@@ -306,7 +307,7 @@ impl TextInputController {
             }
         }
 
-        if platform::input::text_input_allowed(self.modifiers)
+        if edit_bindings::text_input_allowed(self.modifiers)
             && let Some(text) = event.text.as_ref()
         {
             return self.handle_text_input(fields, text.as_str());
@@ -572,7 +573,7 @@ impl TextInputController {
         layouts: &[TextInputLayout],
         key: NamedKey,
     ) -> bool {
-        platform::input::named_edit_command(key, self.modifiers)
+        edit_bindings::named_edit_command(key, self.modifiers)
             .is_some_and(|command| self.apply_edit_command(fields, layouts, command))
     }
 }

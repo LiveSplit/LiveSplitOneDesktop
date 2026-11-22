@@ -6,8 +6,8 @@ use crate::{
     EditingContext, FrameRequest,
     graphics::{Rect, text::Affinity},
     interaction::events::{CursorIcon, ElementState, MouseButton},
-    platform::input,
     text::{
+        editing::bindings as edit_bindings,
         editor::editing::Availability,
         markdown::selection::{Position, Selection},
     },
@@ -225,7 +225,7 @@ impl State {
                 }
             }
             Event::KeyboardInput(key) if self.view.focused.get() || content.has_focus() => {
-                if let Some(command) = input::document_command_for_key(key, self.modifiers)
+                if let Some(command) = edit_bindings::document_command_for_key(key, self.modifiers)
                     && Self::handles_command(command)
                 {
                     return self.command(content, command);

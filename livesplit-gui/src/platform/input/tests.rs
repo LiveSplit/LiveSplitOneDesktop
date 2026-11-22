@@ -4,12 +4,18 @@
 //! builds. These tests certify no native mouse or keyboard event delivery.
 
 use crate::{
-    interaction::events::{
-        ElementState, Key, KeyEvent, KeyLocation, ModifiersState, MouseButton, NamedKey,
-        PhysicalKey,
+    interaction::{
+        bindings::{self, DialogKeyAction, control, linux, windows},
+        events::{
+            ElementState, Key, KeyEvent, KeyLocation, ModifiersState, MouseButton, NamedKey,
+            PhysicalKey,
+        },
     },
-    platform::input::{self, DialogKeyAction, control, editing, linux, macos, windows},
-    text::editor::{EditCommand, Movement},
+    platform::input,
+    text::{
+        editing::bindings::{self as edit_bindings, common as editing},
+        editor::{EditCommand, Movement},
+    },
 };
 #[test]
 fn macos_control_click_uses_the_secondary_button_and_preserves_other_buttons() {
@@ -38,7 +44,7 @@ fn macos_control_click_uses_the_secondary_button_and_preserves_other_buttons() {
             } else {
                 button
             };
-            let mut pointer = macos::PointerButtons::default();
+            let mut pointer = crate::platform::input::macos::PointerButtons::default();
 
             assert_eq!(
                 pointer.translate(ElementState::Pressed, button, modifiers),
@@ -55,7 +61,7 @@ fn macos_control_click_uses_the_secondary_button_and_preserves_other_buttons() {
 
 #[test]
 fn changing_control_during_a_click_cannot_change_its_release_or_the_next_click() {
-    let mut pointer = macos::PointerButtons::default();
+    let mut pointer = crate::platform::input::macos::PointerButtons::default();
 
     for (pressed, released, expected) in [
         (
@@ -88,8 +94,8 @@ fn changing_control_during_a_click_cannot_change_its_release_or_the_next_click()
 
 #[test]
 fn popup_handoffs_and_other_buttons_do_not_replace_the_owners_control_click() {
-    let mut owner = macos::PointerButtons::default();
-    let mut popup = macos::PointerButtons::default();
+    let mut owner = crate::platform::input::macos::PointerButtons::default();
+    let mut popup = crate::platform::input::macos::PointerButtons::default();
 
     assert_eq!(
         owner.translate(
@@ -126,7 +132,7 @@ fn popup_handoffs_and_other_buttons_do_not_replace_the_owners_control_click() {
 
 #[test]
 fn fresh_primary_presses_replace_lost_releases_without_reusing_a_control_click() {
-    let mut pointer = macos::PointerButtons::default();
+    let mut pointer = crate::platform::input::macos::PointerButtons::default();
 
     pointer.translate(
         ElementState::Pressed,
@@ -219,7 +225,11 @@ fn dialog_return_targets_are_independent_of_space_and_button_focus() {
             );
 
             assert_eq!(
-                macos::dialog_key_action(key.clone(), ModifiersState::empty(), footer_has_focus),
+                bindings::macos::dialog_key_action(
+                    key.clone(),
+                    ModifiersState::empty(),
+                    footer_has_focus
+                ),
                 apple
             );
 
@@ -230,7 +240,7 @@ fn dialog_return_targets_are_independent_of_space_and_button_focus() {
             };
 
             assert_eq!(
-                input::dialog_key_action(key, ModifiersState::empty(), footer_has_focus),
+                bindings::dialog_key_action(key, ModifiersState::empty(), footer_has_focus),
                 expected
             );
         }
@@ -253,7 +263,7 @@ fn dialog_cancel_chords_require_exact_native_modifiers() {
         let cancel = modifiers == ModifiersState::META;
 
         assert_eq!(
-            macos::dialog_key_action(Key::Character("."), modifiers, false),
+            bindings::macos::dialog_key_action(Key::Character("."), modifiers, false),
             if cancel {
                 DialogKeyAction::Cancel
             } else {
@@ -262,7 +272,7 @@ fn dialog_cancel_chords_require_exact_native_modifiers() {
         );
 
         assert_eq!(
-            macos::edit_shortcut(Key::Character("."), modifiers),
+            edit_bindings::macos::edit_shortcut(Key::Character("."), modifiers),
             cancel.then_some(EditCommand::Cancel)
         );
 
@@ -274,7 +284,7 @@ fn dialog_cancel_chords_require_exact_native_modifiers() {
         for key in [Key::Named(NamedKey::Enter), Key::Named(NamedKey::Escape)] {
             if !modifiers.is_empty() {
                 assert_eq!(
-                    macos::dialog_key_action(key.clone(), modifiers, true),
+                    bindings::macos::dialog_key_action(key.clone(), modifiers, true),
                     DialogKeyAction::Ignore
                 );
             }
@@ -291,7 +301,11 @@ fn dialog_cancel_chords_require_exact_native_modifiers() {
         // with the widget instead of treating every modifier as a shortcut.
         for footer_has_focus in [false, true] {
             assert_eq!(
-                macos::dialog_key_action(Key::Character(" "), modifiers, footer_has_focus),
+                bindings::macos::dialog_key_action(
+                    Key::Character(" "),
+                    modifiers,
+                    footer_has_focus
+                ),
                 DialogKeyAction::Widget,
             );
         }
@@ -370,12 +384,12 @@ fn backspace_and_delete_match_their_modifiers_exactly() {
         (NamedKey::Delete, ALT, None, None),
     ] {
         assert_eq!(
-            editing::named(key, modifiers, windows::EDITING_POLICY),
+            editing::named(key, modifiers, edit_bindings::windows::EDITING_POLICY),
             on_windows,
             "{key:?} with {modifiers:?} on Windows"
         );
         assert_eq!(
-            editing::named(key, modifiers, linux::EDITING_POLICY),
+            editing::named(key, modifiers, edit_bindings::linux::EDITING_POLICY),
             on_linux,
             "{key:?} with {modifiers:?} on Linux"
         );
@@ -422,7 +436,10 @@ fn navigation_keys_match_chromiums_bindings_exactly() {
         (NamedKey::PageUp, Some(Movement::PageUp), None),
         (NamedKey::PageDown, Some(Movement::PageDown), None),
     ] {
-        for policy in [windows::EDITING_POLICY, linux::EDITING_POLICY] {
+        for policy in [
+            edit_bindings::windows::EDITING_POLICY,
+            edit_bindings::linux::EDITING_POLICY,
+        ] {
             for extend in [false, true] {
                 let shift = if extend { M::SHIFT } else { M::empty() };
                 let command = |movement: Option<Movement>| {
@@ -455,7 +472,10 @@ fn navigation_keys_match_chromiums_bindings_exactly() {
 
     // Every forward movement key can accept an inline completion: Right,
     // End and Ctrl+Right/End/Down, as before Ctrl+Down moved by paragraph.
-    for policy in [windows::EDITING_POLICY, linux::EDITING_POLICY] {
+    for policy in [
+        edit_bindings::windows::EDITING_POLICY,
+        edit_bindings::linux::EDITING_POLICY,
+    ] {
         for (key, modifiers) in [
             (NamedKey::ArrowRight, M::empty()),
             (NamedKey::End, M::empty()),
@@ -472,12 +492,12 @@ fn navigation_keys_match_chromiums_bindings_exactly() {
     }
 
     assert_eq!(
-        control::edit_shortcut(Key::Character("y"), ModifiersState::CONTROL),
+        edit_bindings::control::edit_shortcut(Key::Character("y"), ModifiersState::CONTROL),
         Some(EditCommand::Redo)
     );
 
     assert_eq!(
-        control::edit_shortcut(Key::Character("y"), ModifiersState::empty()),
+        edit_bindings::control::edit_shortcut(Key::Character("y"), ModifiersState::empty()),
         None
     );
 }
@@ -508,7 +528,10 @@ fn context_menu_bindings_are_platform_owned_and_require_exact_modifiers() {
                 menu || named == NamedKey::F10 && modifiers == ModifiersState::SHIFT
             );
 
-            assert_eq!(macos::context_menu_shortcut(key.as_ref(), modifiers), menu);
+            assert_eq!(
+                bindings::macos::context_menu_shortcut(key.as_ref(), modifiers),
+                menu
+            );
         }
     }
 }
@@ -551,7 +574,10 @@ fn context_menu_requests_use_each_platforms_transition_without_auto_repeat() {
                 let macos = linux && named == NamedKey::ContextMenu;
                 assert_eq!(windows::context_menu_requested(&event, modifiers), windows);
                 assert_eq!(linux::context_menu_requested(&event, modifiers), linux);
-                assert_eq!(macos::context_menu_requested(&event, modifiers), macos);
+                assert_eq!(
+                    bindings::macos::context_menu_requested(&event, modifiers),
+                    macos
+                );
                 let selected = if cfg!(target_os = "windows") {
                     windows
                 } else if cfg!(target_os = "macos") {
@@ -560,13 +586,16 @@ fn context_menu_requests_use_each_platforms_transition_without_auto_repeat() {
                     linux
                 };
 
-                assert_eq!(input::context_menu_requested(&event, modifiers), selected);
+                assert_eq!(
+                    bindings::context_menu_requested(&event, modifiers),
+                    selected
+                );
 
                 // With AltGr held as well, no transition requests a menu.
                 let alt_graph = modifiers | ModifiersState::ALT_GRAPH;
                 assert!(!windows::context_menu_requested(&event, alt_graph));
                 assert!(!linux::context_menu_requested(&event, alt_graph));
-                assert!(!macos::context_menu_requested(&event, alt_graph));
+                assert!(!bindings::macos::context_menu_requested(&event, alt_graph));
             }
         }
     }
@@ -593,7 +622,10 @@ fn primary_modifier_mapping_preserves_all_flag_combinations() {
                 }
 
                 assert_eq!(control::command_modifier_active(modifiers), control_active);
-                assert_eq!(macos::command_modifier_active(modifiers), meta_active);
+                assert_eq!(
+                    bindings::macos::command_modifier_active(modifiers),
+                    meta_active
+                );
                 let expected = if cfg!(target_os = "macos") {
                     meta_active
                 } else {
@@ -611,7 +643,7 @@ fn control_backends_page_the_caret_by_seven_eighths_of_the_viewport() {
     // Chromium's page step on Windows and Linux keeps an eighth of the last
     // page visible.
     for (height, page) in [(0.0, 0.0), (8.0, 7.0), (160.0, 140.0), (360.0, 315.0)] {
-        assert_eq!(control::caret_page_distance(height), page);
+        assert_eq!(edit_bindings::control::caret_page_distance(height), page);
     }
 }
 
@@ -628,16 +660,16 @@ fn secondary_click_opening_matches_each_platform_transition() {
     );
 
     assert_eq!(
-        macos::POPUP_POLICY.context_menu_mouse_state,
+        bindings::macos::POPUP_POLICY.context_menu_mouse_state,
         ElementState::Pressed
     );
 
     for state in [ElementState::Pressed, ElementState::Released] {
         for button in [MouseButton::Left, MouseButton::Middle, MouseButton::Right] {
             assert_eq!(
-                input::context_menu_mouse_requested(state, button),
+                bindings::context_menu_mouse_requested(state, button),
                 button == MouseButton::Right
-                    && state == input::POPUP_POLICY.context_menu_mouse_state
+                    && state == bindings::POPUP_POLICY.context_menu_mouse_state
             );
         }
     }
@@ -673,13 +705,13 @@ fn documents_scroll_with_plain_page_keys_where_fields_move_the_caret() {
                 };
 
             assert_eq!(
-                control::document_command_for_key(&event, modifiers),
+                edit_bindings::control::document_command_for_key(&event, modifiers),
                 Some(EditCommand::Move { movement, extend })
             );
 
             // Fields move to their own ends with the same keys.
             assert_eq!(
-                editing::named(key, modifiers, windows::EDITING_POLICY),
+                editing::named(key, modifiers, edit_bindings::windows::EDITING_POLICY),
                 Some(EditCommand::Move { movement, extend })
             );
         }
@@ -696,13 +728,17 @@ fn documents_scroll_with_plain_page_keys_where_fields_move_the_caret() {
         event.logical_key = Key::Named(key);
 
         assert_eq!(
-            control::document_command_for_key(&event, ModifiersState::empty()),
+            edit_bindings::control::document_command_for_key(&event, ModifiersState::empty()),
             Some(EditCommand::Scroll(scroll))
         );
 
         // A focused field moves its caret by a page instead.
         assert_eq!(
-            editing::named(key, ModifiersState::empty(), windows::EDITING_POLICY),
+            editing::named(
+                key,
+                ModifiersState::empty(),
+                edit_bindings::windows::EDITING_POLICY
+            ),
             Some(EditCommand::Move {
                 movement,
                 extend: false
@@ -710,7 +746,7 @@ fn documents_scroll_with_plain_page_keys_where_fields_move_the_caret() {
         );
 
         assert_eq!(
-            control::document_command_for_key(&event, ModifiersState::SHIFT),
+            edit_bindings::control::document_command_for_key(&event, ModifiersState::SHIFT),
             Some(EditCommand::Move {
                 movement,
                 extend: true
@@ -720,7 +756,7 @@ fn documents_scroll_with_plain_page_keys_where_fields_move_the_caret() {
         event.state = ElementState::Released;
 
         assert_eq!(
-            control::document_command_for_key(&event, ModifiersState::SHIFT),
+            edit_bindings::control::document_command_for_key(&event, ModifiersState::SHIFT),
             None
         );
 

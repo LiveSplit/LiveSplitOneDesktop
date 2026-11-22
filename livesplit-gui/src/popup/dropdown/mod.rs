@@ -15,14 +15,14 @@ use crate::{
     appearance::theme::{Appearance, AppearanceHandle},
     graphics::{Canvas, Color, Paint, Point, Rect},
     interaction::{
+        bindings::popup,
         events::{
             CursorIcon, ElementState, KeyEvent, MouseButton, MouseScrollDelta, ScrollSource,
             TouchPhase,
         },
         list_navigation::{RowBoundary, RowDirection, adjacent_row},
-        scroll::Glide,
+        scroll::{Glide, wheel},
     },
-    platform::input::{popup, wheel},
     popup::{
         PopupUpdate,
         content::{KeyboardReturn, PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
@@ -33,7 +33,10 @@ use crate::{
         dropdown::cache::RowMetrics,
         material::Backdrop,
     },
-    text::editor::{EditCommand, KillBuffer},
+    text::{
+        editing::bindings as edit_bindings,
+        editor::{EditCommand, KillBuffer},
+    },
     widgets::{
         DropdownPopupRequest,
         containers::viewports::scrollbar::{HitArea, Press, Scrollbar},
@@ -224,7 +227,7 @@ impl PopupContent for DropdownPopup {
     }
 
     fn return_edit_to_owner(&self, command: EditCommand, repeat: bool) -> Option<KeyboardReturn> {
-        self.keyboard_return(popup::edit_action(
+        self.keyboard_return(edit_bindings::popup::edit_action(
             self.purpose.input_kind(),
             command,
             repeat,
@@ -237,7 +240,7 @@ impl PopupContent for DropdownPopup {
         repeat: bool,
         _: &KillBuffer,
     ) -> PopupUpdate {
-        self.handle_key_action(popup::edit_action(
+        self.handle_key_action(edit_bindings::popup::edit_action(
             self.purpose.input_kind(),
             command,
             repeat,

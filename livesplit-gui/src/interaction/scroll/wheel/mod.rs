@@ -44,10 +44,6 @@ cfg_select! {
 #[cfg(winit_backend)]
 pub(crate) use backend::from_winit_lines;
 pub(crate) use backend::{GLIDES, LINE_DISTANCE};
-// The GUI's own Windows backend scales wheel notches itself.
-#[cfg(win32_backend)]
-pub(crate) use backend::{characters_per_notch, lines_per_notch};
-
 /// Whether a delta starts a glide when the user's motion preference allows it.
 pub(crate) fn glides(delta: &MouseScrollDelta, source: ScrollSource) -> bool {
     if !GLIDES || source == ScrollSource::Touchpad {
@@ -73,9 +69,9 @@ const NOTCH_EPSILON: f64 = 1e-3;
 
 #[cfg(test)]
 mod tests {
-    use crate::{
-        interaction::events::{MouseScrollDelta, ScrollSource},
-        platform::input::wheel::{GLIDES, glides},
+    use crate::interaction::{
+        events::{MouseScrollDelta, ScrollSource},
+        scroll::wheel::{GLIDES, glides},
     };
     use dpi::PhysicalPosition;
 

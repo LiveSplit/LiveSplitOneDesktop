@@ -1,17 +1,8 @@
-//! Linux context-menu activation without native or widget state.
-//! Callers provide window modifiers. X11 and Wayland use the same toolkit key
-//! bindings; focus, grabs and native placement remain with their popup backends.
+//! Linux context-menu conventions over normalized input. Native routing belongs to the window backend.
 
 use crate::{
+    interaction::bindings::{control, popup::Policy},
     interaction::events::{ElementState, KeyEvent, ModifiersState},
-    platform::input::{control, editing, popup::Policy},
-};
-
-// GTK and Chromium on Linux delete to the line's start with Ctrl+Shift+Backspace.
-// https://chromium.googlesource.com/chromium/src/+/refs/heads/main/third_party/blink/renderer/core/editing/editing_behavior.cc
-pub(crate) const EDITING_POLICY: editing::Policy = editing::Policy {
-    alt_backspace_undoes: false,
-    ctrl_shift_backspace_kills_line: true,
 };
 
 // X11 and Wayland share Chrome's menu-key policy. Protocol-specific grabs and

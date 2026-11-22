@@ -14,8 +14,10 @@ use crate::{
     appearance::theme::{self, RowHighlight},
     graphics::{Canvas, Color, Point, Rect},
     host::window::anchor::PopupAnchor,
-    interaction::events::{CursorIcon, ElementState, KeyEvent, MouseButton},
-    platform::input::popup,
+    interaction::{
+        bindings::popup,
+        events::{CursorIcon, ElementState, KeyEvent, MouseButton},
+    },
     popup::{
         PopupUpdate,
         content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs},

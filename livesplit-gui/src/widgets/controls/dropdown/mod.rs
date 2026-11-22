@@ -15,10 +15,10 @@ use crate::{
     graphics::{Canvas, Color, Paint, Point, Rect, drawing::draw_control_outline, paint},
     host::window::anchor::RectAnchor,
     interaction::{
+        bindings::popup,
         events::{CursorIcon, ElementState, MouseButton},
         list_navigation::{RowBoundary, RowDirection, adjacent_row},
     },
-    platform::input::popup,
     widgets::{
         ButtonVisualState, Event, Measure, OverlayProducer, Update, Widget,
         overlays::{anchored::AnchoredPopup, source::PopupSourceId},

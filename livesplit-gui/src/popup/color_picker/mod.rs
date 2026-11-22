@@ -17,10 +17,12 @@ use crate::{
         Canvas, Color, Point,
         color::editing::{ColorValue, PickedColor},
     },
-    interaction::events::{
-        CursorIcon, ElementState, Ime, Key, KeyEvent, ModifiersState, MouseButton, NamedKey,
+    interaction::{
+        bindings,
+        events::{
+            CursorIcon, ElementState, Ime, Key, KeyEvent, ModifiersState, MouseButton, NamedKey,
+        },
     },
-    platform::input,
     popup::{
         PopupClose, PopupCommandProducer, PopupUpdate,
         content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
@@ -369,7 +371,7 @@ impl ColorPickerPopup {
         let width = self.request.logical_width as f32;
         let height = self.popup_height() as f32;
 
-        if input::context_menu_mouse_requested(state, button) {
+        if bindings::context_menu_mouse_requested(state, button) {
             return self.interpret_context_press(state, button, click_settings);
         }
 

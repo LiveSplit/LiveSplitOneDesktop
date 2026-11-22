@@ -150,6 +150,9 @@ pub(crate) struct Keys {
 }
 
 #[cfg(any(native_text, test))]
+use crate::text::editing::bindings::popup::opens_suggestions;
+
+#[cfg(any(native_text, test))]
 impl Keys {
     pub(crate) fn widget_command(self, command: EditCommand) -> bool {
         match command {
@@ -161,9 +164,7 @@ impl Keys {
                 movement: Movement::Up | Movement::UpOrStart,
                 extend: false,
             } => self.grid || self.list_open,
-            command if crate::platform::input::popup::opens_suggestions(command) => {
-                self.grid || self.choices
-            }
+            command if opens_suggestions(command) => self.grid || self.choices,
             command => self.inline && completion_movement(command).is_some(),
         }
     }

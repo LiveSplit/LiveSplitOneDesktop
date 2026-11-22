@@ -4,10 +4,7 @@
 //! editing, geometry and native lifetime. An editing handoff must close the
 //! suggestion popup before the runner redispatches that same key to its owner.
 
-use crate::{
-    interaction::events::{ElementState, Key, KeyEvent, MouseButton, NamedKey},
-    text::editor::{EditCommand, Movement},
-};
+use crate::interaction::events::{ElementState, Key, KeyEvent, MouseButton, NamedKey};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -32,7 +29,7 @@ pub(crate) enum KeyAction {
 }
 
 impl KeyAction {
-    fn for_repeat(self, repeat: bool) -> Self {
+    pub(crate) fn for_repeat(self, repeat: bool) -> Self {
         // The press that opened a popup may still be held after it appears.
         // Repeats navigate, but never accept the newly exposed default item.
         if repeat && self == Self::Accept {
@@ -112,42 +109,6 @@ impl Policy {
 
 pub(crate) fn key_action(kind: Kind, event: &KeyEvent) -> KeyAction {
     super::POPUP_POLICY.key_action(kind, event)
-}
-
-/// AppKit may translate a remapped key before its raw companion arrives. Lists
-/// interpret navigation while leaving field editing with its native owner.
-pub(crate) fn edit_action(kind: Kind, command: EditCommand, repeat: bool) -> KeyAction {
-    if kind != Kind::Suggestions {
-        return KeyAction::None;
-    }
-
-    match command {
-        EditCommand::Move {
-            movement: Movement::Down | Movement::DownOrEnd,
-            extend: false,
-        } => KeyAction::Next,
-        EditCommand::Move {
-            movement: Movement::Up | Movement::UpOrStart,
-            extend: false,
-        } => KeyAction::Previous,
-        EditCommand::InsertNewline => KeyAction::Accept,
-        EditCommand::NextField { .. } => KeyAction::AcceptAndEdit,
-        EditCommand::Cancel => KeyAction::Cancel,
-        _ => KeyAction::Edit,
-    }
-    .for_repeat(repeat)
-}
-
-/// Consume a semantic downward movement only for an editable combo's opener.
-/// Native backends keep their ordinary Down versus DownOrEnd translation.
-pub(crate) fn opens_suggestions(command: EditCommand) -> bool {
-    matches!(
-        command,
-        EditCommand::Move {
-            movement: Movement::Down | Movement::DownOrEnd,
-            extend: false,
-        }
-    )
 }
 
 /// Menu buttons and select-only combo boxes can open with Return or Space.
@@ -237,15 +198,20 @@ mod tests {
     //! Keys describe intent only; widget selection and editing are tested above.
 
     use crate::{
-        interaction::events::{
-            ElementState, Key, KeyEvent, KeyLocation, MouseButton, NamedKey, PhysicalKey,
+        interaction::{
+            bindings::{
+                self, linux, macos,
+                popup::{KeyAction, Kind, Pointer, PointerAction},
+                windows,
+            },
+            events::{
+                ElementState, Key, KeyEvent, KeyLocation, MouseButton, NamedKey, PhysicalKey,
+            },
         },
-        platform::input::{
-            linux, macos,
-            popup::{KeyAction, Kind, Pointer, PointerAction, opens_suggestions},
-            windows,
+        text::{
+            editing::bindings::popup::opens_suggestions,
+            editor::{EditCommand, Movement},
         },
-        text::editor::{EditCommand, Movement},
     };
 
     fn key(logical_key: Key) -> KeyEvent {
@@ -293,7 +259,7 @@ mod tests {
 
     #[test]
     fn native_suggestion_commands_preserve_editor_ownership_and_repeat_rules() {
-        use crate::platform::input::popup::edit_action;
+        use crate::text::editing::bindings::popup::edit_action;
 
         for movement in [Movement::Down, Movement::DownOrEnd] {
             assert_eq!(
@@ -432,11 +398,11 @@ mod tests {
         );
 
         for state in [ElementState::Pressed, ElementState::Released] {
-            assert!(!crate::platform::input::context_menu_mouse_requested(
+            assert!(!bindings::context_menu_mouse_requested(
                 state,
                 MouseButton::Left
             ));
-            assert!(!crate::platform::input::context_menu_mouse_requested(
+            assert!(!bindings::context_menu_mouse_requested(
                 state,
                 MouseButton::Middle
             ));

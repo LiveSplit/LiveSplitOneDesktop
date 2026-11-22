@@ -4,12 +4,11 @@
 use crate::{
     graphics::text::Affinity,
     interaction::events::ImeSurrounding,
-    platform::words::POLICY,
     text::{
         boundaries::{clamp_to_char_boundary, next_grapheme_boundary, previous_grapheme_boundary},
         editor::{KillBuffer, TextInput, backspace::backspace_start},
         selection::TextUnits,
-        words,
+        words::{self, platform_policy::POLICY},
     },
 };
 use std::{cell::RefCell, ops::Range, rc::Rc};
@@ -784,7 +783,8 @@ mod tests {
     //! this model. Each instance owns its value, caret, selection and history.
 
     use crate::{
-        interaction::events::ImeSurrounding, platform::words::POLICY, text::editor::TextInput,
+        interaction::events::ImeSurrounding,
+        text::{editor::TextInput, words::platform_policy::POLICY},
     };
 
     #[test]

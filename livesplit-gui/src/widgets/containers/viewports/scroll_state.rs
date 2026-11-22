@@ -10,9 +10,8 @@ use crate::{
     host::scroll::Binding,
     interaction::{
         events::{ElementState, MouseButton, MouseScrollDelta, ScrollSource},
-        scroll::{Axis, Glide, visible_offset},
+        scroll::{Axis, Glide, visible_offset, wheel},
     },
-    platform::input::wheel,
     widgets::{ScrollRequest, ScrollablePanelLayout, containers::viewports::scrollbar::Press},
 };
 use std::time::Instant;

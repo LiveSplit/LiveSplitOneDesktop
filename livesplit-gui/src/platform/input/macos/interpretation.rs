@@ -7,8 +7,7 @@
 
 use crate::{
     interaction::events::{ElementState, KeyEvent},
-    platform::input::macos::standard_edit_command,
-    text::editor::EditCommand,
+    text::{editing::bindings::macos::standard_edit_command, editor::EditCommand},
 };
 use std::{collections::VecDeque, ops::ControlFlow};
 

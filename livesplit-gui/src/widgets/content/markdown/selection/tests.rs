@@ -3,13 +3,13 @@
 use crate::{
     PopupCommandQueue, RichClipboard,
     interaction::clipboard::RichText,
-    platform::words::POLICY,
     text::{
         editor::EditCommand,
         markdown::{
             Document,
             selection::{Position, Selection},
         },
+        words::platform_policy::POLICY,
     },
     widgets::{
         Column, Widget,

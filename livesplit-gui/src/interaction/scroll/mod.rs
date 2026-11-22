@@ -2,6 +2,7 @@
 
 mod geometry;
 mod glide;
+pub(crate) mod wheel;
 
 use crate::graphics::Rect;
 pub(crate) use geometry::{Axis, request_offset, visible_offset};

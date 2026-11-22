@@ -45,6 +45,8 @@ mod movement;
 #[cfg(test)]
 mod tests;
 
+pub(crate) mod platform_policy;
+
 #[cfg(not(native_text))]
 pub(crate) use cache::Cache;
 use icu_segmenter::{GraphemeClusterSegmenter, WordSegmenter, options::WordBreakInvariantOptions};

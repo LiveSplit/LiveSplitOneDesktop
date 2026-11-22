@@ -174,7 +174,7 @@ impl<A: Application> Runner<A> {
                     let mut popup = popup.into_popup(
                         &self.fonts,
                         &self.appearance,
-                        crate::platform::input::wheel::GLIDES,
+                        crate::interaction::scroll::wheel::GLIDES,
                     );
 
                     let native_owner = self.popup_native_owner(popup.owner_window_id());

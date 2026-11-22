@@ -5,12 +5,14 @@
 
 use crate::{
     WakeHandle,
-    platform::input::standard_edit_command,
-    text::editor::{
-        EditCommand,
-        editing::Token,
-        native::{Command, Edit, Keys, Value, completion_movement},
-        normalize_paste_text,
+    text::{
+        editing::bindings::standard_edit_command,
+        editor::{
+            EditCommand,
+            editing::Token,
+            native::{Command, Edit, Keys, Value, completion_movement},
+            normalize_paste_text,
+        },
     },
 };
 use objc2::{

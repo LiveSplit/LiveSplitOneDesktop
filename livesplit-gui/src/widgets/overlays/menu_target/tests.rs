@@ -5,7 +5,7 @@ use crate::{
     FrameRequest,
     appearance::theme::Appearance,
     graphics::{Color, surfaces},
-    platform::input,
+    interaction::bindings,
     widgets::overlays::menu_target::*,
 };
 use accesskit::TreeId;
@@ -61,7 +61,7 @@ fn primary_and_secondary_icon_menus_open_once_at_the_event_position() {
             let opens = if button == MouseButton::Left {
                 state == ElementState::Pressed
             } else {
-                input::context_menu_mouse_requested(state, button)
+                bindings::context_menu_mouse_requested(state, button)
             };
 
             assert_eq!(anchor, opens.then_some(ContextMenuTrigger::Pointer(point)));

@@ -7,10 +7,12 @@ use crate::{
     interaction::events::{
         ElementState, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey,
     },
-    platform::words::POLICY,
-    text::editor::{
-        TextInputController, TextInputField,
-        controller::fixtures::{controller_without_clipboard, layout},
+    text::{
+        editor::{
+            TextInputController, TextInputField,
+            controller::fixtures::{controller_without_clipboard, layout},
+        },
+        words::platform_policy::POLICY,
     },
 };
 use std::slice;

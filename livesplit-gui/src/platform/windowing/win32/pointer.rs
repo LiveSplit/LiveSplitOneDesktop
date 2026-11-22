@@ -15,18 +15,16 @@
 //! What the runner does with the events, including starting moves and
 //! resizes (`start_system_drag`), is its own policy.
 
+use crate::platform::windowing::win32::wheel;
 use crate::{
     GuiResult, diagnostics,
     host::window::ResizeDirection,
     interaction::events::{
         ElementState, ModifiersState, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
     },
-    platform::{
-        input::wheel,
-        windowing::{
-            WindowEvent,
-            win32::{keyboard::LayoutCache, modifiers},
-        },
+    platform::windowing::{
+        WindowEvent,
+        win32::{keyboard::LayoutCache, modifiers},
     },
 };
 use dpi::PhysicalPosition;

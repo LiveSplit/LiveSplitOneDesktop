@@ -20,7 +20,6 @@ pub(crate) mod os;
 pub(crate) mod presentation;
 pub(crate) mod window;
 pub(crate) mod windowing;
-pub(crate) mod words;
 
 // Both backends satisfy the same native runner contract. Win32 also supplies
 // a borrowed popup token that is classified on every target.

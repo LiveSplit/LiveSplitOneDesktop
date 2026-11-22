@@ -14,7 +14,10 @@ use crate::{
         color::editing::{ColorValue, PickedColor},
         drawing::draw_control_outline,
     },
-    interaction::events::{CursorIcon, ElementState, Key, NamedKey},
+    interaction::{
+        bindings,
+        events::{CursorIcon, ElementState, Key, NamedKey},
+    },
     popup::{
         PopupContent, PopupUpdate,
         color_picker::{
@@ -256,7 +259,7 @@ impl<M> Widget<M> for ColorEditor {
                 }
                 // Only a context-menu request needs native owner information.
                 // A drag or ordinary hover can proceed entirely in logical units.
-                if crate::platform::input::context_menu_mouse_requested(state, button) {
+                if bindings::context_menu_mouse_requested(state, button) {
                     picker.on_window_opened(window);
                 }
                 if let Some(position) = position {
