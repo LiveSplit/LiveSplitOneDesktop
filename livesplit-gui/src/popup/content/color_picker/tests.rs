@@ -262,6 +262,7 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
         height,
         true,
         PopupSurface {
+            chrome: crate::platform::window::popup::POPUP_CHROME,
             appearance: Appearance::Dark,
             material: false,
         },
@@ -396,6 +397,7 @@ fn the_menu_key_opens_once_at_the_embedded_fields_caret() {
             height,
             false,
             PopupSurface {
+                chrome: crate::platform::window::popup::POPUP_CHROME,
                 appearance: Appearance::Dark,
                 material: false,
             },

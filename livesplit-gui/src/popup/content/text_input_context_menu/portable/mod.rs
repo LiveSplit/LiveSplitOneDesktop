@@ -199,6 +199,7 @@ impl PopupContent for TextInputContextMenuPopup {
             height,
             &labels,
             PopupSurface {
+                chrome: paint.chrome,
                 appearance: paint.appearance,
                 material: paint.material,
             },

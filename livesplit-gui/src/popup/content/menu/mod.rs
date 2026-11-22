@@ -208,6 +208,7 @@ impl PopupContent for MenuPopup {
             width,
             height,
             PopupSurface {
+                chrome: paint.chrome,
                 appearance: paint.appearance,
                 material: paint.material,
             },

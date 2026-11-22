@@ -80,10 +80,30 @@ pub(crate) fn theme_of(panel: Color) -> WindowTheme {
     }
 }
 
+/// Retained panel decorations selected by the window backend. Native material
+/// coverage is decided separately for each frame and can suppress these paints.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct PopupChrome {
+    pub(crate) rounded: bool,
+    pub(crate) border: bool,
+    pub(crate) interactive_shadow: bool,
+}
+
+impl PopupChrome {
+    pub(crate) fn radius(self, requested: f32) -> f32 {
+        if self.rounded { requested } else { 0.0 }
+    }
+
+    pub(crate) fn shadow(self, focusable: bool) -> bool {
+        !focusable || self.interactive_shadow
+    }
+}
+
 /// What a popup paints with for one frame: the application's appearance, and
 /// whether a native material shows behind the window.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct PopupSurface {
+    pub(crate) chrome: PopupChrome,
     pub(crate) appearance: Appearance,
     pub(crate) material: bool,
 }

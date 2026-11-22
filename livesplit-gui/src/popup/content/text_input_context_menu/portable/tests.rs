@@ -108,6 +108,7 @@ fn pixels(
         height as f32,
         &snapshot,
         PopupSurface {
+            chrome: crate::platform::window::popup::POPUP_CHROME,
             appearance: theme::Appearance::Dark,
             material: false,
         },

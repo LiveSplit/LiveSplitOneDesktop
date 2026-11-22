@@ -23,17 +23,12 @@ use windows_sys::Win32::{
         WS_EX_WINDOWEDGE, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SIZEBOX, WS_SYSMENU,
     },
 };
-pub(crate) fn popup_panel_radius(_radius: f32) -> f32 {
-    0.0
-}
-
-pub(crate) fn popup_border_enabled(_focusable: bool) -> bool {
-    false
-}
-
-pub(crate) fn popup_shadow_enabled(focusable: bool) -> bool {
-    !focusable
-}
+/// Retained decorations for a popup whose surface exposes its own pixels.
+pub(crate) const POPUP_CHROME: crate::popup::PopupChrome = crate::popup::PopupChrome {
+    rounded: false,
+    border: false,
+    interactive_shadow: false,
+};
 
 /// Acrylic only shows through transparent pixels, so popups with it present a
 /// transparent surface.

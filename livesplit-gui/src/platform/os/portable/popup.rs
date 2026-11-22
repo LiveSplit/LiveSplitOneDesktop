@@ -19,17 +19,12 @@ pub(crate) fn popup_initially_visible() -> bool {
     true
 }
 
-pub(crate) fn popup_panel_radius(radius: f32) -> f32 {
-    radius
-}
-
-pub(crate) fn popup_border_enabled(_focusable: bool) -> bool {
-    true
-}
-
-pub(crate) fn popup_shadow_enabled(_focusable: bool) -> bool {
-    true
-}
+/// Retained decorations for a popup whose surface exposes its own pixels.
+pub(crate) const POPUP_CHROME: crate::popup::PopupChrome = crate::popup::PopupChrome {
+    rounded: true,
+    border: true,
+    interactive_shadow: true,
+};
 
 pub(crate) fn popup_window_handle(_window: &NativeWindow) -> Option<PopupHandle> {
     None

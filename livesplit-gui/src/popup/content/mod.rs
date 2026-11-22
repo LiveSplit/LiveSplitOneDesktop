@@ -35,6 +35,7 @@ use std::time::Instant;
 /// Read-only data for one popup paint. Fonts remain a separately borrowed service;
 /// these inputs cannot create windows, publish effects or schedule frames.
 pub(crate) struct PopupPaintInputs<'a> {
+    pub(crate) chrome: crate::popup::PopupChrome,
     pub appearance: Appearance,
     /// Whether a native material (macOS glass, Windows acrylic) shows behind
     /// the window this frame: the backend installed one and the presenter

@@ -256,6 +256,7 @@ impl<M> PopupContent for PopupPanel<M> {
         let bounds = Rect::from_wh(width, height);
         let style = &self.style;
         let backdrop = PopupSurface {
+            chrome: paint.chrome,
             appearance: paint.appearance,
             material: paint.material,
         }
@@ -264,18 +265,19 @@ impl<M> PopupContent for PopupPanel<M> {
             styles.present(backdrop);
         }
         canvas.clear(Color::TRANSPARENT);
-        let _clip = clip_to_popup_panel(canvas, bounds, style.popup_border_radius);
+        let radius = paint.chrome.radius(style.popup_border_radius);
+        let _clip = clip_to_popup_panel(canvas, bounds, radius);
         let mut fill = Paint::default();
         fill.set_anti_alias(true);
         fill.set_color(style.colors.popup_fill);
-        draw_popup_panel_fill(canvas, bounds, style.popup_border_radius, &fill, backdrop);
+        draw_popup_panel_fill(canvas, bounds, radius, &fill, backdrop);
         draw_popup_border(
             canvas,
             bounds,
-            style.popup_border_radius,
+            radius,
             style.popup_border_width,
             style.colors.popup_border,
-            true,
+            paint.chrome.border,
             backdrop,
         );
         self.root.render(
@@ -316,31 +318,6 @@ impl<M> PopupContent for PopupPanel<M> {
 // paths and exercise those actions without fabricating a native window.
 #[cfg(any(test, feature = "test-support"))]
 impl<M> PopupPanel<M> {
-    /// Paint the real panel and its controls with the presenter's material
-    /// decision. This exercises alpha composition on a windowless surface.
-    pub fn paint_for_tests(
-        &mut self,
-        canvas: &Canvas,
-        fonts: &FontContext,
-        appearance: Appearance,
-        material: bool,
-        labels: &crate::text::editor::TextInputContextMenuLabelsHandle,
-    ) -> GuiResult<()> {
-        self.prepare(fonts)?;
-        self.render(
-            canvas,
-            fonts,
-            self.size.width as f32,
-            self.size.height as f32,
-            false,
-            PopupPaintInputs {
-                appearance,
-                material,
-                text_input_menu_labels: labels,
-            },
-        )
-    }
-
     pub fn tree_for_tests(
         &mut self,
         fonts: &FontContext,

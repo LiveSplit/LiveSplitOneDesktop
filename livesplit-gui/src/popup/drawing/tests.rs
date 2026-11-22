@@ -8,6 +8,7 @@
 use crate::{
     appearance::theme::{Contrast, ContrastColors},
     graphics::{Pixmap, Surface, surfaces},
+    platform::window::popup::POPUP_CHROME,
     popup::drawing::{
         material::{self, Backdrop},
         *,
@@ -73,7 +74,13 @@ fn panel_fill_preserves_backend_corner_shape() -> io::Result<()> {
             let mut paint = Paint::default();
             paint.set_anti_alias(true);
             paint.set_color(Color::WHITE);
-            draw_popup_panel_fill(canvas, panel(), radius, &paint, Backdrop::Opaque);
+            draw_popup_panel_fill(
+                canvas,
+                panel(),
+                POPUP_CHROME.radius(radius),
+                &paint,
+                Backdrop::Opaque,
+            );
         })?;
         let pixels = pixels(&mut surface)?;
         assert_eq!(pixels.get_color(CENTER), Color::WHITE, "radius {radius}");
@@ -86,32 +93,30 @@ fn panel_fill_preserves_backend_corner_shape() -> io::Result<()> {
 
 #[test]
 fn border_paint_preserves_backend_and_width_policy() -> io::Result<()> {
-    for focusable in [true, false] {
-        for (width, painted) in [
-            (BORDER_WIDTH, !cfg!(target_os = "windows")),
-            (0.0, false),
-            (-BORDER_WIDTH, false),
-        ] {
-            let mut surface = render(|canvas| {
-                draw_popup_border(
-                    canvas,
-                    panel(),
-                    ROUNDED_RADIUS,
-                    width,
-                    Color::WHITE,
-                    focusable,
-                    Backdrop::Opaque,
-                );
-            })?;
-            let pixels = pixels(&mut surface)?;
+    for (width, painted) in [
+        (BORDER_WIDTH, !cfg!(target_os = "windows")),
+        (0.0, false),
+        (-BORDER_WIDTH, false),
+    ] {
+        let mut surface = render(|canvas| {
+            draw_popup_border(
+                canvas,
+                panel(),
+                ROUNDED_RADIUS,
+                width,
+                Color::WHITE,
+                POPUP_CHROME.border,
+                Backdrop::Opaque,
+            );
+        })?;
+        let pixels = pixels(&mut surface)?;
 
-            if painted {
-                assert_eq!(pixels.get_color(TOP_EDGE), Color::WHITE);
-                assert_eq!(pixels.get_color(CENTER), Color::TRANSPARENT);
-                assert_eq!(pixels.get_color(OUTSIDE), Color::TRANSPARENT);
-            } else {
-                assert_empty(&pixels);
-            }
+        if painted {
+            assert_eq!(pixels.get_color(TOP_EDGE), Color::WHITE);
+            assert_eq!(pixels.get_color(CENTER), Color::TRANSPARENT);
+            assert_eq!(pixels.get_color(OUTSIDE), Color::TRANSPARENT);
+        } else {
+            assert_empty(&pixels);
         }
     }
 
@@ -128,7 +133,7 @@ fn shadow_paint_preserves_interactive_and_passive_policy() -> io::Result<()> {
                 panel(),
                 ROUNDED_RADIUS,
                 Color::WHITE,
-                focusable,
+                POPUP_CHROME.shadow(focusable),
                 false,
             );
         })?;
@@ -147,7 +152,7 @@ fn shadow_paint_preserves_interactive_and_passive_policy() -> io::Result<()> {
 
 #[test]
 fn a_clipped_border_keeps_its_full_width_inside_the_panel() -> io::Result<()> {
-    if !popup_border_enabled(false) {
+    if !POPUP_CHROME.border {
         return Ok(());
     }
 
@@ -159,7 +164,7 @@ fn a_clipped_border_keeps_its_full_width_inside_the_panel() -> io::Result<()> {
             ROUNDED_RADIUS,
             BORDER_WIDTH,
             Color::WHITE,
-            false,
+            POPUP_CHROME.border,
             Backdrop::Opaque,
         );
     })?;
@@ -291,7 +296,7 @@ fn a_native_material_replaces_the_panel_except_in_high_contrast() -> io::Result<
                         ROUNDED_RADIUS,
                         BORDER_WIDTH,
                         Color::WHITE,
-                        false,
+                        POPUP_CHROME.border,
                         backdrop,
                     );
                 })?;
@@ -315,7 +320,7 @@ fn a_native_material_replaces_the_panel_except_in_high_contrast() -> io::Result<
                 panel(),
                 ROUNDED_RADIUS,
                 Color::WHITE,
-                false,
+                POPUP_CHROME.shadow(false),
                 material,
             );
         })?;

@@ -22,8 +22,7 @@ use winit::{
 };
 
 pub(crate) use crate::platform::os::portable::popup::{
-    popup_border_enabled, popup_initially_visible, popup_panel_radius, popup_shadow_enabled,
-    popup_window_handle,
+    POPUP_CHROME, popup_initially_visible, popup_window_handle,
 };
 
 /// Popups already present with their pixel alpha preserved, which is all the

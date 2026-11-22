@@ -356,6 +356,7 @@ impl<A: Application> Runner<A> {
                         height,
                         caret_visible,
                         PopupPaintInputs {
+                            chrome: crate::platform::window::popup::POPUP_CHROME,
                             appearance,
                             material,
                             text_input_menu_labels: &self.text_input_menu_labels,

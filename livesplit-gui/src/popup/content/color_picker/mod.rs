@@ -172,6 +172,7 @@ impl PopupContent for ColorPickerPopup {
             height,
             caret_visible,
             PopupSurface {
+                chrome: paint.chrome,
                 appearance: paint.appearance,
                 material: paint.material,
             },

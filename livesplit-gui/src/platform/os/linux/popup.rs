@@ -15,8 +15,7 @@ use crate::{
 use winit::{raw_window_handle::RawWindowHandle, window::WindowAttributes};
 
 pub(crate) use crate::platform::os::portable::popup::{
-    popup_border_enabled, popup_initially_visible, popup_panel_radius, popup_shadow_enabled,
-    popup_window_handle, show_popup_window,
+    POPUP_CHROME, popup_initially_visible, popup_window_handle, show_popup_window,
 };
 
 /// No material is ever installed, so this never applies.

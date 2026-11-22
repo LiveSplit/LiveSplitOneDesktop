@@ -1,8 +1,7 @@
 //! Shared popup paragraph construction and panel/chrome painting.
 //!
 //! Callers supply text, colors, geometry and fonts; this module does not manage
-//! input, popup state or window creation. Existing platform chrome decisions are
-//! delegated to the platform popup facade so native appearance stays intact.
+//! input, popup state or window creation. The caller supplies resolved native decorations.
 //!
 //! Where a system material shows behind a popup window (macOS glass, Windows
 //! acrylic), the window's shadow comes from the material's shape, so the
@@ -23,7 +22,6 @@ use crate::{
         paint::Style,
         text::{Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
     },
-    platform::window::popup::{popup_border_enabled, popup_panel_radius, popup_shadow_enabled},
     popup::drawing::material::{Backdrop, PopupSurface},
 };
 
@@ -70,7 +68,8 @@ pub(crate) fn draw_menu_panel(
 ) -> (AutoRestoredCanvas<'_>, Backdrop) {
     canvas.clear(Color::TRANSPARENT);
 
-    let clip = clip_to_popup_panel(canvas, panel_rect, MENU_PANEL_RADIUS);
+    let radius = surface.chrome.radius(MENU_PANEL_RADIUS);
+    let clip = clip_to_popup_panel(canvas, panel_rect, radius);
     let backdrop = surface.backdrop();
 
     draw_popup_shadow(
@@ -81,24 +80,24 @@ pub(crate) fn draw_menu_panel(
             panel_rect.width(),
             panel_rect.height(),
         ),
-        MENU_PANEL_RADIUS,
+        radius,
         Color::from_argb(36, 0, 0, 0),
-        true,
+        surface.chrome.shadow(true),
         surface.material,
     );
 
     let mut fill = Paint::default();
     fill.set_anti_alias(true);
     fill.set_color(surface.appearance.panel_fill_color());
-    draw_popup_panel_fill(canvas, panel_rect, MENU_PANEL_RADIUS, &fill, backdrop);
+    draw_popup_panel_fill(canvas, panel_rect, radius, &fill, backdrop);
 
     draw_popup_border(
         canvas,
         panel_rect,
-        MENU_PANEL_RADIUS,
+        radius,
         1.0,
         surface.appearance.border_color(),
-        true,
+        surface.chrome.border,
         backdrop,
     );
     (clip, backdrop)
@@ -160,7 +159,6 @@ pub(crate) fn clip_to_popup_panel(
     radius: f32,
 ) -> AutoRestoredCanvas<'_> {
     let clipped = AutoCanvasRestore::guard(canvas, true);
-    let radius = popup_panel_radius(radius);
     canvas.clip_rrect(RRect::new_rect_xy(rect, radius, radius), true);
     clipped
 }
@@ -173,10 +171,10 @@ pub(crate) fn draw_popup_shadow(
     rect: Rect,
     radius: f32,
     color: Color,
-    focusable: bool,
+    enabled: bool,
     material: bool,
 ) {
-    if !popup_shadow_enabled(focusable) || material {
+    if !enabled || material {
         return;
     }
 
@@ -201,8 +199,6 @@ pub(crate) fn draw_popup_panel_fill(
 }
 
 fn draw_popup_panel_shape(canvas: &Canvas, rect: Rect, radius: f32, paint: &Paint) {
-    let radius = popup_panel_radius(radius);
-
     if radius > 0.0 {
         canvas.draw_round_rect(rect, radius, radius, paint);
     } else {
@@ -216,10 +212,10 @@ pub(crate) fn draw_popup_border(
     radius: f32,
     border_width: f32,
     color: Color,
-    focusable: bool,
+    enabled: bool,
     backdrop: Backdrop,
 ) {
-    if !popup_border_enabled(focusable) || border_width <= 0.0 || backdrop.covers_panel() {
+    if !enabled || border_width <= 0.0 || backdrop.covers_panel() {
         return;
     }
 
@@ -233,13 +229,7 @@ pub(crate) fn draw_popup_border(
     // would lose its outer half to `clip_to_popup_panel`. The shared inset
     // stroke keeps the whole configured thickness inside the panel, with its
     // curve parallel to the panel's corners.
-    drawing::draw_round_rect_stroke(
-        canvas,
-        rect,
-        popup_panel_radius(radius),
-        border_width,
-        &border,
-    );
+    drawing::draw_round_rect_stroke(canvas, rect, radius, border_width, &border);
 }
 
 pub(crate) fn draw_divider(canvas: &Canvas, left: f32, width: f32, y: f32, color: Color) {

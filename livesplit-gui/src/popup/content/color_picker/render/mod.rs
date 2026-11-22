@@ -6,7 +6,7 @@
 
 use crate::{
     FontContext, GuiResult,
-    appearance::theme::FONT_FAMILIES,
+    appearance::theme::{Appearance, FONT_FAMILIES},
     graphics::{
         Canvas, Color, Paint, Point, RRect, Rect, Size,
         color::editing::ColorValue,
@@ -26,7 +26,8 @@ use crate::{
         },
         drawing::{
             build_paragraph, clip_to_popup_panel, draw_divider, draw_popup_border,
-            draw_popup_panel_fill, draw_popup_shadow, material::PopupSurface,
+            draw_popup_panel_fill, draw_popup_shadow,
+            material::{Backdrop, PopupSurface},
         },
     },
     text::editor::TextInputStyle,
@@ -52,7 +53,8 @@ impl ColorPickerPopup {
         let backdrop = surface.backdrop_for(colors.popup_fill);
         canvas.clear(Color::TRANSPARENT);
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
-        let _panel = clip_to_popup_panel(canvas, panel_rect, style.popup_border_radius);
+        let radius = surface.chrome.radius(style.popup_border_radius);
+        let _panel = clip_to_popup_panel(canvas, panel_rect, radius);
 
         draw_popup_shadow(
             canvas,
@@ -62,34 +64,35 @@ impl ColorPickerPopup {
                 panel_rect.width(),
                 panel_rect.height(),
             ),
-            style.popup_border_radius,
+            radius,
             style.popup_shadow,
-            true,
+            surface.chrome.shadow(true),
             material,
         );
 
         let mut fill = Paint::default();
         fill.set_anti_alias(true);
         fill.set_color(colors.popup_fill);
-        draw_popup_panel_fill(
-            canvas,
-            panel_rect,
-            style.popup_border_radius,
-            &fill,
-            backdrop,
-        );
+        draw_popup_panel_fill(canvas, panel_rect, radius, &fill, backdrop);
 
         draw_popup_border(
             canvas,
             panel_rect,
-            style.popup_border_radius,
+            radius,
             style.popup_border_width,
             backdrop.edge(colors.popup_border),
-            true,
+            surface.chrome.border,
             backdrop,
         );
 
-        self.render_controls(canvas, fonts, width, height, caret_visible, surface)
+        self.render_controls(
+            canvas,
+            fonts,
+            Size::new(width, height),
+            caret_visible,
+            surface.appearance,
+            backdrop,
+        )
     }
 
     /// The host paints its panel once. Both hosts then call this method for
@@ -98,13 +101,12 @@ impl ColorPickerPopup {
         &mut self,
         canvas: &Canvas,
         fonts: &FontContext,
-        width: f32,
-        height: f32,
+        size: Size,
         caret_visible: bool,
-        surface: PopupSurface,
+        appearance: Appearance,
+        backdrop: Backdrop,
     ) -> GuiResult<()> {
-        let appearance = surface.appearance;
-        let backdrop = surface.backdrop_for(self.request.style.colors.popup_fill);
+        let Size { width, height } = size;
         let mut style = self.request.style.clone();
         let adjusted = &mut style.colors;
         // On glass, the fields and dividers use the same material treatment

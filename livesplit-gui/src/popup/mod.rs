@@ -21,5 +21,6 @@ pub use crate::widgets::overlays::source::PopupSourceId;
 pub(crate) use commands::PopupCommand;
 pub use commands::{PopupCommandProducer, PopupCommandQueue};
 pub(crate) use content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs};
+pub(crate) use drawing::material::PopupChrome;
 pub(crate) use focus::OwnerInput;
 pub(crate) use window::PopupWindow;

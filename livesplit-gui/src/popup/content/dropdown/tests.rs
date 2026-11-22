@@ -8,6 +8,7 @@ use crate::{
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
     host::window::anchor::RectAnchor,
     interaction::events::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
+    platform::window::popup::POPUP_CHROME,
     popup::content::dropdown::*,
     widgets::DropdownStyle,
 };
@@ -290,6 +291,7 @@ fn font_list_hot_path_profile() -> GuiResult<()> {
             PROFILE_WIDTH,
             height as f32,
             false,
+            POPUP_CHROME,
         )?;
         let paint = start.elapsed();
         let paint_measured = popup.measured_rows.get() - before;
@@ -301,6 +303,7 @@ fn font_list_hot_path_profile() -> GuiResult<()> {
             PROFILE_WIDTH,
             height as f32,
             false,
+            POPUP_CHROME,
         )?;
 
         eprintln!(
@@ -449,7 +452,7 @@ fn supplied_fonts_align_wrapped_rows_initial_scroll_hit_testing_and_paint() -> G
     drop(metrics);
     let mut surface = surfaces::raster_n32_premul((WIDTH as i32, height as i32))
         .ok_or_else(|| io::Error::other("dropdown fixture surface allocation failed"))?;
-    popup.render(surface.canvas(), &fonts, WIDTH, height, false)?;
+    popup.render(surface.canvas(), &fonts, WIDTH, height, false, POPUP_CHROME)?;
     assert_eq!(popup.scroll_offset, max_scroll);
     Ok(())
 }
@@ -459,7 +462,14 @@ fn pixels(popup: &mut DropdownPopup, fonts: &FontContext) -> GuiResult<Vec<u8>> 
     let height = popup.popup_height() as i32;
     let mut surface = surfaces::raster_n32_premul((WIDTH as i32, height))
         .ok_or_else(|| io::Error::other("dropdown paint fixture allocation failed"))?;
-    popup.render(surface.canvas(), fonts, WIDTH, height as f32, false)?;
+    popup.render(
+        surface.canvas(),
+        fonts,
+        WIDTH,
+        height as f32,
+        false,
+        POPUP_CHROME,
+    )?;
 
     let info = ImageInfo::new(
         (WIDTH as i32, height),
@@ -695,7 +705,7 @@ fn paint_size_and_font_changes_invalidate_only_their_cache_and_keep_input_geomet
     // Use the same pointer state for the baseline and all subsequent paints
     // so this test isolates width and font invalidation from a color change.
     popup.handle_cursor_moved(Point::new(1.0, 1.0));
-    popup.render(surface.canvas(), &fonts, wider, height, false)?;
+    popup.render(surface.canvas(), &fonts, wider, height, false, POPUP_CHROME)?;
     assert!(popup.measured_rows.get() > initial_measurements);
     let widened_measurements = popup.measured_rows.get();
     let widened_paint = popup.painted_rows.get();
@@ -703,13 +713,27 @@ fn paint_size_and_font_changes_invalidate_only_their_cache_and_keep_input_geomet
     for _ in 0..3 {
         assert_eq!(popup.popup_height(), f64::from(height));
         popup.handle_cursor_moved(Point::new(1.0, 1.0));
-        popup.render(surface.canvas(), &fonts.clone(), wider, height, false)?;
+        popup.render(
+            surface.canvas(),
+            &fonts.clone(),
+            wider,
+            height,
+            false,
+            POPUP_CHROME,
+        )?;
     }
 
     assert_eq!(popup.measured_rows.get(), widened_measurements);
     assert_eq!(popup.painted_rows.get(), widened_paint);
     assert_eq!(popup.scroll_offset, scroll);
-    popup.render(surface.canvas(), &other_fonts, wider, height, false)?;
+    popup.render(
+        surface.canvas(),
+        &other_fonts,
+        wider,
+        height,
+        false,
+        POPUP_CHROME,
+    )?;
     assert!(popup.measured_rows.get() > widened_measurements);
     assert!(popup.painted_rows.get() > widened_paint);
     // Restore interaction state before comparing the same captured row paint.

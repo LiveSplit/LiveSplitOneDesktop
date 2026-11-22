@@ -8,15 +8,16 @@
 mod definition;
 pub(crate) mod placement;
 mod role;
+#[cfg(any(test, feature = "test-support"))]
+mod test_support;
 
 /// Win32 leaves keyboard focus on the ordinary HWND even for editable popups.
 /// Its input context and accessibility focus follow the logical keyboard target.
 pub(crate) const OWNER_HOSTS_POPUP_INPUT: bool = cfg!(win32_backend);
 
 pub(crate) use crate::platform::popup_backend::{
-    apply_popup_window_appearance, apply_popup_window_theme, hide_popup_window,
-    popup_border_enabled, popup_material_needs_transparency, popup_panel_radius,
-    popup_shadow_enabled, popup_window_handle, show_popup_window,
+    POPUP_CHROME, apply_popup_window_appearance, apply_popup_window_theme, hide_popup_window,
+    popup_material_needs_transparency, popup_window_handle, show_popup_window,
 };
 pub(crate) use definition::clears_owner_blur_suppression;
 pub(crate) use role::PopupRole;

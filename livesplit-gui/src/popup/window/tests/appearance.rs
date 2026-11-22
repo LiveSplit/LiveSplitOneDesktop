@@ -107,6 +107,7 @@ fn pixels(
         size.height as f32,
         false,
         PopupPaintInputs {
+            chrome: crate::platform::window::popup::POPUP_CHROME,
             appearance: appearance.get(),
             material: false,
             text_input_menu_labels: labels,

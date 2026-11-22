@@ -257,7 +257,15 @@ impl PopupContent for DropdownPopup {
         _caret_visible: bool,
         paint: PopupPaintInputs<'_>,
     ) -> GuiResult<()> {
-        Self::render(self, canvas, fonts, width, height, paint.material)
+        Self::render(
+            self,
+            canvas,
+            fonts,
+            width,
+            height,
+            paint.material,
+            paint.chrome,
+        )
     }
 
     fn cursor_icon(&self) -> CursorIcon {
@@ -588,6 +596,7 @@ impl DropdownPopup {
         width: f32,
         height: f32,
         material: bool,
+        chrome: crate::popup::PopupChrome,
     ) -> GuiResult<()> {
         let style = &self.request.style;
         let backdrop =
@@ -595,7 +604,8 @@ impl DropdownPopup {
         canvas.clear(Color::TRANSPARENT);
 
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
-        let _panel = clip_to_popup_panel(canvas, panel_rect, style.popup_border_radius);
+        let radius = chrome.radius(style.popup_border_radius);
+        let _panel = clip_to_popup_panel(canvas, panel_rect, radius);
 
         draw_popup_shadow(
             canvas,
@@ -605,30 +615,24 @@ impl DropdownPopup {
                 panel_rect.width(),
                 panel_rect.height(),
             ),
-            style.popup_border_radius,
+            radius,
             style.popup_shadow,
-            true,
+            chrome.shadow(true),
             material,
         );
 
         let mut fill = Paint::default();
         fill.set_anti_alias(true);
         fill.set_color(style.colors.popup_fill);
-        draw_popup_panel_fill(
-            canvas,
-            panel_rect,
-            style.popup_border_radius,
-            &fill,
-            backdrop,
-        );
+        draw_popup_panel_fill(canvas, panel_rect, radius, &fill, backdrop);
 
         draw_popup_border(
             canvas,
             panel_rect,
-            style.popup_border_radius,
+            radius,
             style.popup_border_width,
             style.colors.popup_border,
-            true,
+            chrome.border,
             backdrop,
         );
 

@@ -10,7 +10,7 @@ use crate::{
     accesskit::{Action, ActionRequest, NodeId},
     appearance::theme::Appearance,
     graphics::{
-        Canvas, Point, Rect,
+        Canvas, Point, Rect, Size,
         color::editing::{ColorValue, PickedColor},
         drawing::draw_control_outline,
     },
@@ -25,7 +25,7 @@ use crate::{
             accessibility::Focus,
             navigation::{Channel, Target},
         },
-        drawing::material::PopupSurface,
+        drawing::material::Backdrop,
     },
     widgets::{
         ColorPickerLabels, ColorPickerPopupRequest, ColorPickerStyle, Event, Measure, Update,
@@ -198,16 +198,18 @@ impl<M> Widget<M> for ColorEditor {
     fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret: bool) -> GuiResult<()> {
         let mut picker = self.handle.0.borrow_mut();
         let height = picker.popup_height() as f32;
+        let backdrop = Backdrop::for_content(
+            picker.request.style.colors.popup_fill,
+            self.appearance,
+            self.material.get(),
+        );
         picker.render_controls(
             canvas,
             fonts,
-            self.bounds.width(),
-            height,
+            Size::new(self.bounds.width(), height),
             caret,
-            PopupSurface {
-                appearance: self.appearance,
-                material: self.material.get(),
-            },
+            self.appearance,
+            backdrop,
         )?;
         if self.outline
             && let Some(target) = self.focus

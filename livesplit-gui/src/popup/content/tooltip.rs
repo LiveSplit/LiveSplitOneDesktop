@@ -88,6 +88,7 @@ impl PopupContent for TooltipPopup {
             width,
             height,
             PopupSurface {
+                chrome: paint.chrome,
                 appearance: paint.appearance,
                 material: paint.material,
             },
@@ -135,7 +136,8 @@ impl TooltipPopup {
         canvas.clear(Color::TRANSPARENT);
 
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
-        let _panel = clip_to_popup_panel(canvas, panel_rect, style.border_radius);
+        let radius = surface.chrome.radius(style.border_radius);
+        let _panel = clip_to_popup_panel(canvas, panel_rect, radius);
         let backdrop = surface.backdrop_for(style.background);
         let material = surface.material;
 
@@ -147,24 +149,24 @@ impl TooltipPopup {
                 panel_rect.width(),
                 panel_rect.height(),
             ),
-            style.border_radius,
+            radius,
             style.shadow_color,
-            false,
+            surface.chrome.shadow(false),
             material,
         );
 
         let mut fill = Paint::default();
         fill.set_anti_alias(true);
         fill.set_color(style.background);
-        draw_popup_panel_fill(canvas, panel_rect, style.border_radius, &fill, backdrop);
+        draw_popup_panel_fill(canvas, panel_rect, radius, &fill, backdrop);
 
         draw_popup_border(
             canvas,
             panel_rect,
-            style.border_radius,
+            radius,
             style.border_width,
             style.border,
-            false,
+            surface.chrome.border,
             backdrop,
         );
 
