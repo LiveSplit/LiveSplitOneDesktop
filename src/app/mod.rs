@@ -9,7 +9,6 @@ use crate::{
     auto_splitter_catalog::PreparationGate,
     cleaning_workflow::CleaningPrompt,
     config::{Config, SharedConfig},
-    hotkey,
     localization::{self, AutomaticLanguage, LiveLanguage},
     shared_layout::SharedLayout,
     timer_command_sink::{
@@ -238,7 +237,7 @@ impl LiveSplitOne {
                 app.ui_state
                     .resolve(localization::Label::HotkeysUnavailableTitle)
                     .to_owned(),
-                hotkey::failure_description(&error, app.ui_state.language.get()),
+                localization::hotkeys::failure_description(&error, app.ui_state.language.get()),
                 MessageDialogKind::Info,
             );
         }

@@ -13,6 +13,7 @@ mod dutch;
 mod english;
 mod french;
 mod german;
+pub mod hotkeys;
 mod italian;
 mod japanese;
 mod korean;

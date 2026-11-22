@@ -4,9 +4,9 @@
 //! dependency selects the required native privilege and owns all FFI; this app
 //! neither duplicates that policy nor requests access from startup or drawing.
 
-use crate::{
-    hotkey::{access_help, permission_description},
-    localization::Label,
+use crate::localization::{
+    Label,
+    hotkeys::{access_help, permission_description},
 };
 use livesplit_core::{hotkey::Result, hotkey_system};
 
