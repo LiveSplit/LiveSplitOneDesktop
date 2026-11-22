@@ -130,7 +130,7 @@ impl HotkeyButtonWidget {
     }
 
     fn contains(&self, point: Point) -> bool {
-        rect_contains(self.rect, point)
+        self.rect.contains_point_inclusive(point)
     }
 
     fn button_style(&self) -> ButtonStyle {
@@ -451,10 +451,6 @@ fn draw_recording_dot(canvas: &Canvas, rect: Rect, color: Color) {
         HotkeyButtonWidget::RECORDING_DOT_DIAMETER * 0.5,
         &paint,
     );
-}
-
-fn rect_contains(rect: Rect, point: Point) -> bool {
-    point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom
 }
 
 #[cfg(test)]

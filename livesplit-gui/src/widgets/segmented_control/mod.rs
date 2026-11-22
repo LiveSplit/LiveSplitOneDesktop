@@ -242,10 +242,7 @@ impl SegmentedControl {
         let count = self.handle.0.borrow().items.len();
         (0..count).find(|&index| {
             let rect = self.segment_rect(index, count);
-            point.x >= rect.left
-                && point.x <= rect.right
-                && point.y >= rect.top
-                && point.y <= rect.bottom
+            rect.contains_point_inclusive(point)
         })
     }
 }

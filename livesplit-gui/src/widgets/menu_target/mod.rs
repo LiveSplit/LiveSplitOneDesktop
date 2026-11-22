@@ -14,7 +14,7 @@ use crate::{
     graphics::{Canvas, Point, Rect},
     input::{ElementState, MouseButton},
     platform::input::popup,
-    widgets::{ButtonStyle, ContextMenuTrigger, Event, PopupMenuHandle, containers::geometry},
+    widgets::{ButtonStyle, ContextMenuTrigger, Event, PopupMenuHandle},
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
 use std::time::Instant;
@@ -176,7 +176,7 @@ impl MenuTarget {
         button: MouseButton,
         position: Option<Point>,
     ) -> (bool, Option<ContextMenuTrigger>) {
-        let hit = position.is_some_and(|point| geometry::rect_contains(self.rect, point, 0.0));
+        let hit = position.is_some_and(|point| self.rect.contains_point_inclusive(point));
         let mut changed = false;
 
         if state == ElementState::Pressed {

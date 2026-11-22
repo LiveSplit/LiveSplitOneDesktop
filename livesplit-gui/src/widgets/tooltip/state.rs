@@ -8,7 +8,7 @@
 
 use crate::{
     FontContext, FrameRequest, PopupCommandProducer, Window, diagnostics,
-    graphics::{Point, Rect, text::LayoutFonts},
+    graphics::{Rect, text::LayoutFonts},
     popup_runtime::{PopupSourceId, PopupWindow},
     widgets::{
         Event, TooltipStyle,
@@ -165,7 +165,7 @@ impl State {
                 changed |= self.close_tooltip();
             }
             Event::PointerPosition { position } => {
-                let hovered = point_in_rect(self.rect, position);
+                let hovered = self.rect.contains_point_inclusive(position);
 
                 if hovered && !self.hovered {
                     self.start_hover(Instant::now());
@@ -178,7 +178,7 @@ impl State {
             }
             Event::CursorMoved { position, window } => {
                 let was_hovered = self.hovered;
-                self.hovered = point_in_rect(self.rect, position);
+                self.hovered = self.rect.contains_point_inclusive(position);
 
                 if self.hovered {
                     if !was_hovered {
@@ -269,10 +269,6 @@ impl State {
         self.popup_size = geometry::measure(fonts, &self.text, &self.style);
         self.measurement = Some(Box::new((LayoutFonts::new(fonts), self.style.clone())));
     }
-}
-
-fn point_in_rect(rect: Rect, point: Point) -> bool {
-    point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom
 }
 
 #[cfg(test)]

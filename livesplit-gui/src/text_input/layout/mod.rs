@@ -108,10 +108,7 @@ impl TextInputLayout {
     }
 
     pub fn contains(&self, point: Point) -> bool {
-        point.x >= self.outer_rect.left
-            && point.x <= self.outer_rect.right
-            && point.y >= self.outer_rect.top
-            && point.y <= self.outer_rect.bottom
+        self.outer_rect.contains_point_inclusive(point)
     }
 
     pub fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
@@ -141,19 +138,13 @@ impl TextInputLayout {
         let spin_buttons = self.spin_buttons?;
 
         if spin_buttons.decrement_enabled
-            && point.x >= spin_buttons.decrement_rect.left
-            && point.x <= spin_buttons.decrement_rect.right
-            && point.y >= spin_buttons.decrement_rect.top
-            && point.y <= spin_buttons.decrement_rect.bottom
+            && spin_buttons.decrement_rect.contains_point_inclusive(point)
         {
             return Some(TextInputSpinDirection::Decrement);
         }
 
         if spin_buttons.increment_enabled
-            && point.x >= spin_buttons.increment_rect.left
-            && point.x <= spin_buttons.increment_rect.right
-            && point.y >= spin_buttons.increment_rect.top
-            && point.y <= spin_buttons.increment_rect.bottom
+            && spin_buttons.increment_rect.contains_point_inclusive(point)
         {
             return Some(TextInputSpinDirection::Increment);
         }
@@ -166,10 +157,7 @@ impl TextInputLayout {
             return false;
         };
 
-        point.x >= button.rect.left
-            && point.x <= button.rect.right
-            && point.y >= button.rect.top
-            && point.y <= button.rect.bottom
+        button.rect.contains_point_inclusive(point)
     }
 
     pub(crate) fn spin_button_layout(&self) -> Option<TextInputSpinButtonLayout> {

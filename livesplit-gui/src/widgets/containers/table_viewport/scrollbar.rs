@@ -10,10 +10,7 @@ use crate::{
 
 impl<Message, P> TableViewport<Message, P> {
     pub(crate) fn contains_cursor(&self, position: Point) -> bool {
-        position.x >= self.rect.left
-            && position.x <= self.rect.right
-            && position.y >= self.rect.top
-            && position.y <= self.rect.bottom
+        self.rect.contains_point_inclusive(position)
     }
 
     pub(crate) fn contains_viewport_cursor(&self, position: Point) -> bool {
@@ -26,10 +23,7 @@ impl<Message, P> TableViewport<Message, P> {
     }
 
     pub(crate) fn contains_header_cursor(&self, position: Point) -> bool {
-        position.x >= self.header_rect.left
-            && position.x <= self.header_rect.right
-            && position.y >= self.header_rect.top
-            && position.y <= self.header_rect.bottom
+        self.header_rect.contains_point_inclusive(position)
     }
 
     pub(crate) fn scrollbar(&self, direction: Direction) -> Option<Scrollbar> {

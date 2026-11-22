@@ -213,10 +213,7 @@ impl<Message> SelectableList<Message> {
     fn hit_index(&self, point: Point) -> Option<usize> {
         (0..self.handle.0.borrow().items.len()).find(|&index| {
             let rect = self.row_rect(index);
-            point.x >= rect.left
-                && point.x <= rect.right
-                && point.y >= rect.top
-                && point.y <= rect.bottom
+            rect.contains_point_inclusive(point)
         })
     }
 

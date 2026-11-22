@@ -468,6 +468,15 @@ impl Rect {
         )
     }
 
+    /// Hit-test a point against all four closed edges in the same coordinate space.
+    /// Adjacent controls can both include a shared edge; their owner decides hit order.
+    pub fn contains_point_inclusive(&self, point: Point) -> bool {
+        point.x >= self.left
+            && point.x <= self.right
+            && point.y >= self.top
+            && point.y <= self.bottom
+    }
+
     /// Whether `item` lies inside. Points use half-open edges (the right and
     /// bottom edges are outside); a rectangle must be non-empty and lie within a
     /// non-empty rectangle, touching edges included.
@@ -710,6 +719,8 @@ mod tests {
         let rect = Rect::from_xywh(0.0, 0.0, 10.0, 10.0);
         assert!(rect.contains(Point::new(0.0, 0.0)));
         assert!(!rect.contains(Point::new(10.0, 5.0)));
+        assert!(rect.contains_point_inclusive(Point::new(10.0, 10.0)));
+        assert!(!rect.contains_point_inclusive(Point::new(10.0, 10.5)));
         assert!(rect.contains(Rect::from_xywh(0.0, 0.0, 10.0, 10.0)));
         assert!(!rect.contains(Rect::new_empty()));
         assert!(Rect::new(0.0, 0.0, f32::NAN, 1.0).is_empty());

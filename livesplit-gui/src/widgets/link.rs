@@ -30,10 +30,7 @@ impl LinkLayout {
     }
 
     fn contains(&self, point: Point) -> bool {
-        point.x >= self.rect.left
-            && point.x <= self.rect.right
-            && point.y >= self.rect.top
-            && point.y <= self.rect.bottom
+        self.rect.contains_point_inclusive(point)
     }
 }
 

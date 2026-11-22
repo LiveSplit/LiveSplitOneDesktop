@@ -266,10 +266,7 @@ impl GameIconCardWidget {
     }
 
     fn hit_test(&self, point: Point) -> bool {
-        point.x >= self.bounds.left
-            && point.x <= self.bounds.right
-            && point.y >= self.bounds.top
-            && point.y <= self.bounds.bottom
+        self.bounds.contains_point_inclusive(point)
     }
 }
 

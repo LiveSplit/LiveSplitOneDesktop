@@ -6,7 +6,7 @@
 //! for checking every other layout input.
 
 use crate::{
-    graphics::{Point, Rect},
+    graphics::Rect,
     widgets::{Insets, Measure},
 };
 
@@ -18,13 +18,6 @@ pub(crate) fn clipped_rect(mut rect: Rect, viewport: Rect) -> Rect {
     }
 
     rect
-}
-
-pub(crate) fn rect_contains(rect: Rect, point: Point, hit_slop: f32) -> bool {
-    point.x >= rect.left - hit_slop
-        && point.x <= rect.right + hit_slop
-        && point.y >= rect.top - hit_slop
-        && point.y <= rect.bottom + hit_slop
 }
 
 pub(crate) fn rect_matches(left: Rect, right: Rect) -> bool {
