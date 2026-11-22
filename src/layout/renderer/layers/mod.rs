@@ -2,6 +2,9 @@
 //! buffer history; this module restores each region and composites live ink.
 //! The caller owns the whole window at device origin with a uniform scale.
 
+#[cfg(test)]
+mod tests;
+
 use crate::layout::renderer::{
     TimerScene,
     damage::{History, Policy, Viewport},

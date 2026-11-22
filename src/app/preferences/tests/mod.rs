@@ -5,92 +5,25 @@
 //! selection directly so unrelated language/paint globals are never mutated.
 
 use crate::{
-    app::preferences::*,
-    layout::shared::SharedLayout,
-    storage::config::SharedConfig,
-    timer::commands::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
-    ui::{
-        editor_controls::EditorControls,
-        windows::{
-            FIRST_DIALOG_WINDOW_KEY_RAW, MAIN_WINDOW_KEY, MessageDialogKind, MessageDialogWindow,
-            SplitsEditorWindowUiInputs,
+    app::{
+        preferences::*,
+        tests::support::{
+            activate,
+            windowless::{add_dialog, application, open_editor},
         },
     },
+    layout::shared::SharedLayout,
+    ui::windows::MessageDialogKind,
 };
 use livesplit_core::Layout;
 use livesplit_gui::{Application, WindowKey};
-use std::{
-    collections::{HashMap, HashSet},
-    rc::Rc,
-};
+use std::rc::Rc;
 
 mod appearance;
 mod automatic_language;
-mod command_workflows;
 mod dialog_appearance;
 mod dialog_language;
 mod editor_appearance;
-mod settings_persistence;
-mod window_commands;
-
-fn application(config: Config) -> LiveSplitOne {
-    let ui_state = AppUiState::from_config(
-        &config,
-        localization::AutomaticLanguage::new(|| Lang::English),
-    );
-
-    let shared_layout = SharedLayout::new(Layout::default(), config.main_window_size());
-    let shared_config = SharedConfig::default();
-    shared_config.update(|stored| *stored = config);
-    LiveSplitOne {
-        menu_bar: Default::default(),
-        dialog_links: Default::default(),
-        background: None,
-        speedrun_com: crate::integrations::speedrun_com::Service::default(),
-        config: shared_config,
-        ui_state,
-        shared_layout,
-        hotkey_blocker: MainWindowCommandBlocker::default(),
-        pending_main_window_commands: PendingMainWindowCommandQueue::default(),
-        window_owner: HashMap::new(),
-        owned_windows: HashMap::new(),
-        main_window: None,
-        splits_editor: None,
-        auto_splitter_settings: None,
-        layout_editor: None,
-        settings_window: None,
-        about_window: None,
-        dialogs: HashMap::new(),
-        modal_hosts: HashMap::new(),
-        file_choice: None,
-        workflow_dialogs: HashSet::new(),
-        pending_quit: None,
-        pending_documents: Default::default(),
-        sum_of_best_cleaning: None,
-        global_redraw_requested: false,
-        next_dialog_key: FIRST_DIALOG_WINDOW_KEY_RAW,
-        fonts: None,
-        controls: EditorControls::for_tests(),
-    }
-}
-
-fn add_dialog(app: &mut LiveSplitOne) -> WindowKey {
-    let key = WindowKey::new(app.next_dialog_key);
-    app.next_dialog_key += 1;
-
-    let dialog = MessageDialogWindow::message(
-        key,
-        MAIN_WINDOW_KEY,
-        String::new(),
-        String::new(),
-        MessageDialogKind::Info,
-        app.ui_state.language.reader(),
-        app.ui_state.appearance.reader(),
-    );
-
-    app.dialogs.insert(key, Box::new(dialog));
-    key
-}
 
 #[test]
 fn runtime_font_delivery_is_instance_owned_and_survives_the_supplied_handle() {
@@ -457,7 +390,7 @@ fn cleaning_continuations_use_the_new_preview_for_descriptions_and_dialogs() {
 
         app.ui_state
             .set_preferences(Some(lang), ThemePreference::Light);
-        window_commands::activate(&mut app, &fonts, first, Label::No);
+        activate(&mut app, &fonts, first, Label::No);
         assert!(!app.dialogs.contains_key(&first));
         assert_eq!(app.dialogs.len(), 1);
         let next = WindowKey::new(app.next_dialog_key - 1);
@@ -496,7 +429,7 @@ fn cleaning_continuations_use_the_new_preview_for_descriptions_and_dialogs() {
                 .any(|(_, node)| node.label() == Some(expected.as_str()))
         );
 
-        window_commands::activate(&mut app, &fonts, next, Label::Cancel);
+        activate(&mut app, &fonts, next, Label::Cancel);
         assert!(app.sum_of_best_cleaning.is_none());
         assert!(app.dialogs.is_empty());
         app.advance_sum_of_best_cleaning(None);
@@ -531,7 +464,7 @@ fn cleaning_keeps_accepted_edits_when_later_skipped_cancelled_or_manually_closed
 
         app.advance_sum_of_best_cleaning(None);
         let first = WindowKey::new(app.next_dialog_key - 1);
-        window_commands::activate(&mut app, &fonts, first, Label::Yes);
+        activate(&mut app, &fonts, first, Label::Yes);
         assert!(!app.has_window(first));
         assert!(app.global_redraw_requested);
         assert!(app.sum_of_best_cleaning.is_some());
@@ -546,7 +479,7 @@ fn cleaning_keeps_accepted_edits_when_later_skipped_cancelled_or_manually_closed
         app.global_redraw_requested = false;
 
         if let Some(response) = response {
-            window_commands::activate(&mut app, &fonts, second, response);
+            activate(&mut app, &fonts, second, response);
         } else {
             assert!(app.on_window_close_requested(second));
         }
@@ -605,30 +538,9 @@ fn empty_cleaning_reports_localized_info_without_retaining_a_question_or_redrawi
                 .any(|(_, node)| node.label() == Some(resolve(Label::NothingToCleanUp, lang)))
         );
 
-        window_commands::activate(&mut app, &fonts, key, Label::Ok);
+        activate(&mut app, &fonts, key, Label::Ok);
         assert!(app.dialogs.is_empty());
         assert!(app.sum_of_best_cleaning.is_none());
         assert!(app.splits_editor.is_some());
     }
-}
-
-#[track_caller]
-fn open_editor(app: &mut LiveSplitOne, run: livesplit_core::Run) {
-    use crate::{
-        integrations::auto_splitter_catalog::PreparationGate, ui::windows::SplitsEditorWindow,
-    };
-    use livesplit_core::auto_splitting;
-    use std::sync::Arc;
-
-    app.splits_editor = Some(SplitsEditorWindow::new(
-        run.into(),
-        Arc::new(auto_splitting::Runtime::new()),
-        app.config.clone(),
-        PreparationGate::new(),
-        SplitsEditorWindowUiInputs {
-            controls: EditorControls::for_tests(),
-            language: app.ui_state.language.reader(),
-            appearance: app.ui_state.appearance.reader(),
-        },
-    ));
 }

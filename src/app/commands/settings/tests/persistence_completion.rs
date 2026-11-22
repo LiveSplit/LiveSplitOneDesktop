@@ -5,7 +5,7 @@
 //! matching the completion method's contract and keeping Cancel semantics explicit.
 
 use crate::{
-    app::preferences::tests::application,
+    app::tests::support::windowless::application,
     localization::{Label, SUPPORTED_LANGUAGES, get_locale_opt, locale, resolve},
     storage::config::{Config, appearance::ThemePreference},
     ui::{

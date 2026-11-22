@@ -4,6 +4,8 @@
 //! preferences. Callers that exercise successful file activation must inject a
 //! configuration whose persistence is disabled before starting their workflow.
 
+pub mod windowless;
+
 use crate::{
     app::{AppBootstrap, AppUiState, LiveSplitOne},
     integrations::auto_splitter_catalog::PreparationGate,
@@ -25,8 +27,10 @@ use std::path::PathBuf;
 
 // Logical test bounds fit the real confirmation footer in every language; no
 // surface or native size negotiation participates in these decision tests.
-const WIDTH: f32 = 520.0;
-const HEIGHT: f32 = 360.0;
+pub const WIDTH: f32 = 520.0;
+const DIALOG_HEIGHT: f32 = 360.0;
+/// Logical height used by editor scenarios that expose a full footer.
+pub const EDITOR_HEIGHT: f32 = 700.0;
 
 #[track_caller]
 pub fn bootstrap(lang: Lang, config_recovery_path: Option<PathBuf>) -> AppBootstrap {
@@ -87,29 +91,46 @@ pub fn question(app: &LiveSplitOne) -> WindowKey {
 
 #[track_caller]
 pub fn respond(app: &mut LiveSplitOne, fonts: &FontContext, label: Label) {
-    let dialog = question(app);
-    let lang = app.ui_state.effective_language();
+    activate_at_height(app, fonts, question(app), label, DIALOG_HEIGHT);
+}
+
+#[track_caller]
+pub fn activate(app: &mut LiveSplitOne, fonts: &FontContext, key: WindowKey, label: Label) {
+    activate_at_height(app, fonts, key, label, EDITOR_HEIGHT);
+}
+
+#[track_caller]
+fn activate_at_height(
+    app: &mut LiveSplitOne,
+    fonts: &FontContext,
+    key: WindowKey,
+    label: Label,
+    height: f32,
+) {
+    let language = app.ui_state.effective_language();
     let (tree, paths) = app
-        .window_mut(dialog)
-        .unwrap()
-        .accessibility_tree("fixture", fonts, WIDTH, HEIGHT)
-        .unwrap()
+        .window_mut(key)
+        .expect("the test opened the requested window")
+        .accessibility_tree("fixture", fonts, WIDTH, height)
+        .expect("the real window lays out without a native surface")
         .into_parts();
     let button = tree
         .nodes
         .iter()
-        .find(|(_, node)| node.role() == Role::Button && node.label() == Some(resolve(label, lang)))
-        .unwrap()
+        .find(|(_, node)| {
+            node.role() == Role::Button && node.label() == Some(resolve(label, language))
+        })
+        .expect("the window contains the localized footer action")
         .0;
     assert!(dispatch_accessibility_action(
         app,
-        dialog,
+        key,
         &paths[&button],
         &ActionRequest {
             action: Action::Click,
             target_tree: TreeId::ROOT,
             target_node: button,
-            data: None
+            data: None,
         },
     ));
 }

@@ -5,8 +5,15 @@
 //! The absent main window makes save actions fail before reaching any file dialog.
 
 use crate::{
-    app::preferences::tests::{window_commands::activate, *},
-    localization::Label,
+    app::{
+        LiveSplitOne,
+        tests::support::{
+            activate,
+            windowless::{add_dialog, application, open_editor},
+        },
+    },
+    localization::{self, Label},
+    storage::config::Config,
     timer::commands::ResetRequestCompletion,
     ui::{
         commands::{
@@ -23,7 +30,7 @@ use crate::{
 };
 use livesplit_core::{Run, Segment, TimeSpan, event};
 use livesplit_gui::{
-    FontContext,
+    FontContext, WindowKey,
     accesskit::{Action, ActionData, ActionRequest, Role, TreeId},
     graphics::text::FontMgr,
     widgets::Update,

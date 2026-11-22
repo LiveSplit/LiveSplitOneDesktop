@@ -9,8 +9,6 @@
 mod background_sample;
 mod damage;
 mod labels;
-#[cfg(test)]
-mod layer_tests;
 mod layers;
 mod resources;
 mod scene;

@@ -3,6 +3,9 @@
 //! their existing success/error ordering. A failed apply leaves Settings open,
 //! and closing it restores persisted inputs through the common lifetime path.
 
+#[cfg(test)]
+pub mod tests;
+
 use crate::{
     app::{LiveSplitOne, windows::links::DialogLink},
     integrations::the_run,

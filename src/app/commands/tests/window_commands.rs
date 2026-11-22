@@ -5,61 +5,34 @@
 //! windows and the timer command sink, while retaining logical ownership cleanup.
 
 use crate::{
-    app::preferences::tests::*,
+    app::{
+        LiveSplitOne,
+        tests::support::{EDITOR_HEIGHT, WIDTH, activate, windowless::application},
+    },
+    layout::shared::SharedLayout,
     localization::{Label, get_locale_opt, resolve},
+    storage::config::{Config, appearance::ThemePreference},
     ui::{
         commands::{AuxiliaryWindow, MainWindowCommand, SettingsWindowCommand},
         windows::{
-            ABOUT_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY, LayoutEditorWindow, SETTINGS_WINDOW_KEY,
+            ABOUT_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY, LayoutEditorWindow, MessageDialogKind,
+            SETTINGS_WINDOW_KEY,
         },
     },
 };
-use livesplit_core::{Run, Segment, Timer};
+use livesplit_core::{Lang, Layout, Run, Segment, Timer};
 use livesplit_gui::{
-    FontContext,
+    Application, FontContext, WindowKey,
     accesskit::{Action, ActionData, ActionRequest, Role, TreeId},
     graphics::text::FontMgr,
     widgets::Update,
 };
 
-// The common logical test bounds fit each real footer without a native surface.
-const WIDTH: f32 = 520.0;
-const HEIGHT: f32 = 700.0;
-
-pub fn activate(app: &mut LiveSplitOne, fonts: &FontContext, key: WindowKey, label: Label) {
-    let language = app.ui_state.effective_language();
-    let (tree, paths) = app
-        .window_mut(key)
-        .expect("the test opened the requested window")
-        .accessibility_tree("fixture", fonts, WIDTH, HEIGHT)
-        .expect("the real window lays out without a native surface")
-        .into_parts();
-    let button = tree
-        .nodes
-        .iter()
-        .find(|(_, node)| {
-            node.role() == Role::Button && node.label() == Some(resolve(label, language))
-        })
-        .expect("the window contains the localized footer action")
-        .0;
-    assert!(livesplit_gui::dispatch_accessibility_action(
-        app,
-        key,
-        &paths[&button],
-        &ActionRequest {
-            action: Action::Click,
-            target_tree: TreeId::ROOT,
-            target_node: button,
-            data: None,
-        },
-    ));
-}
-
 fn set_settings_value(app: &mut LiveSplitOne, fonts: &FontContext, old: &str, new: &str) {
     let (tree, paths) = app
         .window_mut(SETTINGS_WINDOW_KEY)
         .expect("the test opened Settings")
-        .accessibility_tree("fixture", fonts, WIDTH, HEIGHT)
+        .accessibility_tree("fixture", fonts, WIDTH, EDITOR_HEIGHT)
         .expect("the real Settings controls lay out without a native surface")
         .into_parts();
     let dropdown = tree

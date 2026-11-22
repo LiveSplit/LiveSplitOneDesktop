@@ -3,6 +3,9 @@
 //! retain workflow ordering, failure returns and per-window effects; this router
 //! only selects their typed vocabulary and preserves widget redraw metadata.
 
+#[cfg(test)]
+pub mod tests;
+
 use crate::{
     app::{
         LiveSplitOne,
