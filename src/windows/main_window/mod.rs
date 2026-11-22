@@ -5,7 +5,7 @@
 //! field order determines implicit resource teardown.
 
 use crate::{
-    auto_splitter_catalog::{CatalogError, CatalogService, PreparationGate, PreparedAutoSplitter},
+    auto_splitter_catalog::{CatalogError, CatalogService, Installation, PreparationGate},
     config::{Config, SharedConfig},
     localization,
     platform::input::HotkeyFocus,
@@ -40,8 +40,7 @@ mod menu;
 mod scroll;
 mod window;
 
-type AutoSplitterLoad =
-    livesplit_gui::BackgroundTask<Result<Option<PreparedAutoSplitter>, CatalogError>>;
+type AutoSplitterLoad = livesplit_gui::BackgroundTask<Result<Option<Installation>, CatalogError>>;
 
 /// Presentation follows live previews; saved rendering/default choices resolve
 /// Automatic through the same application's independent observation cache.

@@ -3,7 +3,7 @@
 //! belongs to this draft and its command sink stays gated until adoption.
 
 use crate::{
-    auto_splitter_catalog::PreparedAutoSplitter, timer_command_sink::MainWindowCommandSink,
+    timer::auto_splitter::prepared::PreparedAutoSplitter, timer_command_sink::MainWindowCommandSink,
 };
 use livesplit_core::auto_splitting::{
     Runtime,

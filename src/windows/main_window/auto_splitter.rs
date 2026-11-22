@@ -5,8 +5,9 @@
 //! this order. Editor candidates stay gated until their edited run is accepted.
 
 use crate::{
-    auto_splitter_catalog::{self, CatalogService, PreparationGate, PreparedAutoSplitter},
+    auto_splitter_catalog::{self, CatalogService, PreparationGate},
     localization::{Label, resolve},
+    timer::auto_splitter::prepared::PreparedAutoSplitter,
     timer_command_sink::MainWindowCommandSink,
     window_commands::{MainWindowCommand, MessageDialogKind},
     windows::{catalog_error_text::catalog_error_text, main_window::MainWindow},
@@ -141,7 +142,7 @@ impl MainWindow {
             .and_then(|result| {
                 result.map_err(|error| catalog_error_text(&error, self.language.get()).to_owned())
             }) {
-            Ok(Some(prepared)) => self.adopt_auto_splitter(prepared),
+            Ok(Some(prepared)) => self.adopt_auto_splitter(prepared.module),
             Ok(None) => {
                 self.sync_live_auto_splitter_settings_into_timer();
             }

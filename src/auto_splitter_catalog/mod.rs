@@ -8,11 +8,10 @@ use livesplit_gui::diagnostics;
 mod preparation;
 #[cfg(test)]
 pub mod test_support;
-use crate::timer_command_sink::{MainWindowCommandBlocker, MainWindowCommandSink};
-use livesplit_core::auto_splitting::{
-    Runtime,
-    list::{DEFAULT_LIST_URL, Downloader, List},
+use crate::{
+    timer::auto_splitter::prepared::PreparedAutoSplitter, timer_command_sink::MainWindowCommandSink,
 };
+use livesplit_core::auto_splitting::list::{DEFAULT_LIST_URL, Downloader, List};
 pub use preparation::PreparationGate;
 use quick_xml::{Reader, events::Event};
 use std::{
@@ -259,33 +258,18 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-/// Candidate runtimes cannot issue timer commands before the UI adopts them.
-/// Cancelling a job discards this value; non-interruptible compilation can then
-/// finish harmlessly on the blocking worker.
-pub struct PreparedAutoSplitter {
-    runtime: Arc<Runtime<MainWindowCommandSink>>,
-    activation: MainWindowCommandBlocker,
+/// A usable candidate with any warning about falling back to a cached file.
+pub struct Installation {
+    pub module: PreparedAutoSplitter,
     pub warning: Option<CatalogError>,
 }
-impl PreparedAutoSplitter {
-    fn with_settings(self, settings: &livesplit_core::StoredAutoSplitterSettings) -> Self {
-        // The selected run/settings snapshot is captured when the job starts.
-        // A module update can change its cache path, so Core's path-based restore
-        // alone is insufficient. Publish the explicit map before command
-        // admission is enabled; no candidate can drive the timer while loading.
-        self.runtime
-            .set_settings_map(settings.settings_map().clone());
-        self
-    }
 
-    /// Inspect or configure the candidate while its timer commands are gated.
-    pub fn runtime(&self) -> &Runtime<MainWindowCommandSink> {
-        &self.runtime
-    }
-
-    pub fn activate(self) -> Arc<Runtime<MainWindowCommandSink>> {
-        self.activation.set_blocked(false);
-        self.runtime
+impl From<PreparedAutoSplitter> for Installation {
+    fn from(module: PreparedAutoSplitter) -> Self {
+        Self {
+            module,
+            warning: None,
+        }
     }
 }
 
@@ -294,7 +278,7 @@ pub async fn download_and_prepare(
     sink: MainWindowCommandSink,
     settings: livesplit_core::StoredAutoSplitterSettings,
     preparation: PreparationGate,
-) -> Result<PreparedAutoSplitter, CatalogError> {
+) -> Result<Installation, CatalogError> {
     let download = time::timeout(Duration::from_secs(120), async {
         Downloader::new()?.download_file(&entry.url).await
     })
@@ -308,7 +292,8 @@ pub async fn download_and_prepare(
     preparation
         .run(move || {
             let path = managed_path(&data_directory()?, &entry.canonical_game);
-            update_and_prepare(&path, bytes, sink).map(|prepared| prepared.with_settings(&settings))
+            update_and_prepare(&path, bytes, sink)
+                .inspect(|prepared| prepared.module.restore_settings(&settings))
         })
         .await
         .map_err(CatalogError::from_box)?
@@ -318,7 +303,7 @@ fn update_and_prepare(
     path: &Path,
     download: Result<Vec<u8>, CatalogError>,
     sink: MainWindowCommandSink,
-) -> Result<PreparedAutoSplitter, CatalogError> {
+) -> Result<Installation, CatalogError> {
     let previous = fs::read(path).ok();
     let update = (|| -> Result<PreparedAutoSplitter, Error> {
         let bytes = download?;
@@ -329,7 +314,7 @@ fn update_and_prepare(
 
         atomic_write(path, &bytes)?;
 
-        match prepare(path.to_owned(), sink.clone()) {
+        match PreparedAutoSplitter::load(path.to_owned(), sink.clone()) {
             Ok(prepared) => Ok(prepared),
             Err(error) => {
                 // Do not replace the last working module with a corrupt or
@@ -347,7 +332,7 @@ fn update_and_prepare(
     })();
 
     match update {
-        Ok(prepared) => Ok(prepared),
+        Ok(module) => Ok(module.into()),
         Err(error) => {
             let error = CatalogError::from_box(error);
 
@@ -355,10 +340,12 @@ fn update_and_prepare(
                 diagnostics::report(format_args!(
                     "Auto splitter update failed; using installed module: {error}"
                 ));
-                let mut prepared =
-                    prepare(path.to_owned(), sink).map_err(CatalogError::from_box)?;
-                prepared.warning = Some(error);
-                Ok(prepared)
+                let module = PreparedAutoSplitter::load(path.to_owned(), sink)
+                    .map_err(CatalogError::from_box)?;
+                Ok(Installation {
+                    module,
+                    warning: Some(error),
+                })
             } else {
                 Err(error)
             }
@@ -375,7 +362,7 @@ pub async fn prepare_configured(
     sink: MainWindowCommandSink,
     catalog: CatalogService,
     preparation: PreparationGate,
-) -> Result<Option<PreparedAutoSplitter>, CatalogError> {
+) -> Result<Option<Installation>, CatalogError> {
     let Some(path) = settings
         .script_path()
         .filter(|path| !path.is_empty())
@@ -395,7 +382,7 @@ pub async fn prepare_configured(
             Ok(_) => {
                 return prepare_local(path, sink, settings, preparation)
                     .await
-                    .map(Some);
+                    .map(|module| Some(module.into()));
             }
             Err(error) => Err(error),
         };
@@ -406,16 +393,18 @@ pub async fn prepare_configured(
                 diagnostics::report(format_args!(
                     "Auto splitter discovery/update failed; trying stored module: {error}"
                 ));
-                let mut prepared = prepare_local(path, sink, settings, preparation).await?;
-                prepared.warning = Some(error);
-                Ok(Some(prepared))
+                let module = prepare_local(path, sink, settings, preparation).await?;
+                Ok(Some(Installation {
+                    module,
+                    warning: Some(error),
+                }))
             }
         };
     }
 
     prepare_local(path, sink, settings, preparation)
         .await
-        .map(Some)
+        .map(|module| Some(module.into()))
 }
 
 pub async fn prepare_local(
@@ -425,21 +414,13 @@ pub async fn prepare_local(
     preparation: PreparationGate,
 ) -> Result<PreparedAutoSplitter, CatalogError> {
     preparation
-        .run(move || prepare(path, sink).map(|prepared| prepared.with_settings(&settings)))
+        .run(move || {
+            PreparedAutoSplitter::load(path, sink)
+                .inspect(|module| module.restore_settings(&settings))
+        })
         .await
         .map_err(CatalogError::from_box)?
         .map_err(CatalogError::from_box)
-}
-
-fn prepare(path: PathBuf, sink: MainWindowCommandSink) -> Result<PreparedAutoSplitter, Error> {
-    let (sink, activation) = sink.deferred();
-    let runtime = Arc::new(Runtime::new());
-    runtime.load_from_path(sink, path)?;
-    Ok(PreparedAutoSplitter {
-        runtime,
-        activation,
-        warning: None,
-    })
 }
 
 #[cfg(test)]
@@ -624,11 +605,12 @@ mod tests {
         updated.extend_from_slice(b"\0\x02\x01x");
         let prepared = update_and_prepare(&path, Ok(updated.clone()), sink.clone()).unwrap();
         assert!(prepared.warning.is_none());
-        assert_eq!(prepared.runtime.loaded_path(), Some(path.clone()));
+        assert_eq!(prepared.module.runtime().loaded_path(), Some(path.clone()));
 
         assert_eq!(
             prepared
-                .runtime
+                .module
+                .runtime()
                 .settings_map()
                 .unwrap()
                 .get("custom")
@@ -649,7 +631,7 @@ mod tests {
         ] {
             let cached = update_and_prepare(&path, failure, sink.clone()).unwrap();
             assert!(cached.warning.is_some());
-            assert_eq!(cached.runtime.loaded_path(), Some(path.clone()));
+            assert_eq!(cached.module.runtime().loaded_path(), Some(path.clone()));
             assert_eq!(fs::read(&path).unwrap(), updated);
         }
 
@@ -673,7 +655,7 @@ mod tests {
                 PreparationGate::new(),
             ))
             .unwrap();
-        assert_eq!(prepared.runtime.loaded_path(), Some(path.clone()));
+        assert_eq!(prepared.runtime().loaded_path(), Some(path.clone()));
         thread::sleep(Duration::from_millis(50));
 
         assert_eq!(
@@ -750,7 +732,8 @@ mod tests {
 
         assert_eq!(
             prepared
-                .runtime
+                .module
+                .runtime()
                 .settings_map()
                 .unwrap()
                 .get("custom")
@@ -759,7 +742,7 @@ mod tests {
             Some(false)
         );
 
-        assert_eq!(prepared.runtime.loaded_path(), Some(path.clone()));
+        assert_eq!(prepared.module.runtime().loaded_path(), Some(path.clone()));
 
         assert!(
             catalog.0.get().is_none(),

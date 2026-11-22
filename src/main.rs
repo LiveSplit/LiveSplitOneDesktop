@@ -24,6 +24,7 @@ mod shared_layout;
 mod speedrun_com;
 mod storage;
 mod the_run;
+mod timer;
 mod timer_command_sink;
 mod window_commands;
 mod windows;

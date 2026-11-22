@@ -11,10 +11,11 @@
 
 use crate::{
     auto_splitter_catalog::{
-        self, CatalogEntry, CatalogError, CatalogService, PreparationGate, PreparedAutoSplitter,
+        self, CatalogEntry, CatalogError, CatalogService, Installation, PreparationGate,
     },
     browser,
     localization::{Label, resolve},
+    timer::auto_splitter::prepared::PreparedAutoSplitter,
     timer_command_sink::MainWindowCommandSink,
     windows::{
         catalog_error_text::catalog_error_text,
@@ -37,7 +38,7 @@ use livesplit_gui::{
 use std::path::{Path, PathBuf};
 
 type LookupTask = BackgroundTask<Result<Option<CatalogEntry>, CatalogError>>;
-type InstallTask = BackgroundTask<Result<PreparedAutoSplitter, CatalogError>>;
+type InstallTask = BackgroundTask<Result<Installation, CatalogError>>;
 
 #[derive(PartialEq, Eq)]
 pub struct CatalogActions {
@@ -306,7 +307,9 @@ impl AutoSplitterEdit<'_> {
         self.state.catalog.was_local = true;
         let preparation = self.state.catalog.preparation.clone();
         self.state.catalog.install = Some(executor.spawn(async move {
-            auto_splitter_catalog::prepare_local(path, sink, settings, preparation).await
+            auto_splitter_catalog::prepare_local(path, sink, settings, preparation)
+                .await
+                .map(Installation::from)
         }));
         self.state.catalog.status = Some(Label::InstallingAutoSplitter);
         self.state.catalog.error = None;
@@ -429,8 +432,8 @@ impl AutoSplitterEdit<'_> {
                 .map_err(|error| CatalogError::Diagnostic(error.to_string()))
                 .and_then(|result| result)
             {
-                Ok(mut module) => {
-                    if let Some(warning) = module.warning.take() {
+                Ok(Installation { module, warning }) => {
+                    if let Some(warning) = warning {
                         self.state.catalog.status = Some(Label::AutoSplitterUsingCached);
                         self.state.catalog.error = Some(warning);
                     }
