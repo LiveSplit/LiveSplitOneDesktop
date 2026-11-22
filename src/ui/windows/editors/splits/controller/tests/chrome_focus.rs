@@ -6,16 +6,18 @@
 
 use crate::{
     localization::LiveLanguage,
-    ui::windows::editors::splits::{
-        SplitsEditorWindow,
-        action::SplitsEditorCommand,
-        auto_splitter::{AutoSplitterSettingBinding, auto_splitter_compact_text_input_handle},
-        controller::tests::{
-            appearance::{paint, tree},
-            window_with_appearance_reader,
+    ui::{
+        auto_splitter_form::{AutoSplitterSettingBinding, auto_splitter_compact_text_input_handle},
+        windows::editors::splits::{
+            SplitsEditorWindow,
+            action::SplitsEditorCommand,
+            controller::tests::{
+                appearance::{paint, tree},
+                window_with_appearance_reader,
+            },
+            segments::SegmentCommand,
+            variables::variable_row_input_handles_from_values,
         },
-        segments::SegmentCommand,
-        variables::variable_row_input_handles_from_values,
     },
 };
 use livesplit_core::Lang;

@@ -1,5 +1,6 @@
 //! Application windows, their presentation models and the typed requests they return to the application.
 
+pub mod auto_splitter_form;
 pub mod catalog_errors;
 pub mod editor_controls;
 pub mod settings_table;

@@ -4,17 +4,17 @@
 
 use crate::{
     localization::{Label, LanguageHandle, resolve},
-    timer::commands::MainWindowCommandSink,
+    timer::{auto_splitter::draft::ModuleDraft, commands::MainWindowCommandSink},
     ui::{
+        auto_splitter_form::{
+            AUTO_SPLITTER_SETTINGS_POLL_INTERVAL, AutoSplitterSettingsEditor,
+            panel::SettingsButtons,
+        },
         commands::AutoSplitterWindowCommand,
         editor_controls::EditorControls,
         windows::{
-            AUTO_SPLITTER_WINDOW_KEY, WindowContent, WindowWidget,
-            editors::splits::{
-                AUTO_SPLITTER_SETTINGS_POLL_INTERVAL,
-                auto_splitter::{AutoSplitterSettingsEditor, ModuleDraft, panel::SettingsButtons},
-            },
-            main_window_icon, widget_accessibility_tree,
+            AUTO_SPLITTER_WINDOW_KEY, WindowContent, WindowWidget, main_window_icon,
+            widget_accessibility_tree,
         },
     },
 };

@@ -2,7 +2,7 @@
 //! runtime. Empty and whitespace values are intentional fixture data; the authored
 //! test name, loop and assertions stay at the same qualified module path.
 
-use crate::ui::windows::editors::splits::auto_splitter::values::explicit_auto_splitter_text_setting_change;
+use crate::ui::auto_splitter_form::values::explicit_auto_splitter_text_setting_change;
 use livesplit_core::{
     StoredAutoSplitterSettings,
     auto_splitting::settings::{Map as AutoSplitterSettingsMap, Value as AutoSplitterSettingValue},

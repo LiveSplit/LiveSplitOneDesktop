@@ -5,9 +5,12 @@
 //! and panel replacement; explicit appearance refreshes update their styles in place.
 //! Constructors do not select preferences or write settings.
 
+#[cfg(test)]
+mod tests;
+
 use crate::{
     localization::{Label, resolve},
-    ui::windows::editors::splits::style::auto_splitter_path_input_style,
+    ui::auto_splitter_form::style::auto_splitter_path_input_style,
 };
 use livesplit_core::Lang;
 use livesplit_gui::{

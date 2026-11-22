@@ -5,9 +5,9 @@
 
 use crate::{
     localization::{Label, LanguageHandle, resolve},
-    ui::windows::editors::splits::{
-        action::{SplitsEditorAction, SplitsEditorCommand},
-        auto_splitter::panel::SettingsButtons,
+    ui::{
+        auto_splitter_form::panel::SettingsButtons,
+        windows::editors::splits::action::{SplitsEditorAction, SplitsEditorCommand},
     },
 };
 use livesplit_core::Lang;

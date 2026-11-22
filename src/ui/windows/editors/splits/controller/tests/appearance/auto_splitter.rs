@@ -7,14 +7,16 @@
 use crate::{
     localization::{Label, LanguageHandle, LiveLanguage, resolve},
     ui::{
+        auto_splitter_form::{
+            AutoSplitterSettingBinding, AutoSplitterSettingTextChrome,
+            auto_splitter_compact_text_input_handle, auto_splitter_setting_text_input_handle,
+            style::auto_splitter_path_input_style,
+        },
         editor_controls::{fixed_size::FixedSize, sync_text_input},
         windows::editors::splits::{
             SplitsEditorWindow,
             action::{SplitsEditorAction, SplitsEditorCommand, SplitsEditorTab},
-            auto_splitter::{
-                AutoSplitterCommand, AutoSplitterSettingBinding, AutoSplitterSettingTextChrome,
-                auto_splitter_compact_text_input_handle, auto_splitter_setting_text_input_handle,
-            },
+            auto_splitter::AutoSplitterCommand,
             controller::tests::{
                 appearance::{
                     ButtonReference, HEIGHT, PIXEL_BYTES, WIDTH, assert_button_paint, paint,
@@ -22,7 +24,7 @@ use crate::{
                 },
                 window_with_appearance, window_with_appearance_reader,
             },
-            style::{auto_splitter_path_input_style, splits_editor_body_style},
+            style::splits_editor_body_style,
         },
     },
 };

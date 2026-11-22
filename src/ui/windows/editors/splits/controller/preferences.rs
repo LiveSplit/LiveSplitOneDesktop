@@ -4,11 +4,11 @@
 //! This runs only at explicit chrome invalidation, including inactive tabs, and
 //! preserves the controller, drafts and composition of every mounted field.
 
-use crate::ui::windows::editors::splits::{
-    SplitsEditorWindow,
-    style::{
-        auto_splitter_path_input_style, metadata_text_input_style, segment_cell_input_style,
-        variable_value_input_style,
+use crate::ui::{
+    auto_splitter_form::style::auto_splitter_path_input_style,
+    windows::editors::splits::{
+        SplitsEditorWindow,
+        style::{metadata_text_input_style, segment_cell_input_style, variable_value_input_style},
     },
 };
 

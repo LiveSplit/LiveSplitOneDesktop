@@ -6,7 +6,8 @@ use crate::{
         PreparationGate, prepare_local,
         test_support::{START_TIMER_WASM, sink},
     },
-    ui::windows::editors::splits::auto_splitter::{AcceptedAutoSplitter, catalog::tests::window},
+    timer::auto_splitter::draft::AcceptedAutoSplitter,
+    ui::windows::editors::splits::auto_splitter::catalog::tests::window,
 };
 use livesplit_core::{StoredAutoSplitterSettings, auto_splitting::settings::Value};
 use std::{fs, path::Path};

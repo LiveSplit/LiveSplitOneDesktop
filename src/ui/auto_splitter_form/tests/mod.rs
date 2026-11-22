@@ -2,7 +2,9 @@
 //! It performs no native dialog or runtime activation. Fixtures exercise pure helper
 //! behavior and serialization; the module path and assertions are shared.
 
-use crate::ui::windows::editors::splits::auto_splitter::{
+mod presentation;
+
+use crate::ui::auto_splitter_form::{
     file_dialogs::{
         auto_splitter_filter_extensions, auto_splitter_mime_description,
         auto_splitter_name_filter_description,
@@ -17,6 +19,32 @@ use livesplit_core::{
     },
 };
 use std::assert_matches;
+
+/// Only the labels are observable in the windowless form fixtures.
+#[derive(Clone)]
+pub struct FormAction(&'static str);
+
+impl livesplit_gui::widgets::ButtonData for FormAction {
+    fn label(&self) -> &str {
+        self.0
+    }
+}
+
+impl crate::ui::auto_splitter_form::panel::SettingsButtons for FormAction {
+    fn reset(language: &crate::localization::LanguageHandle) -> Self {
+        Self(crate::localization::resolve(
+            crate::localization::Label::ResetToDefaults,
+            language.get(),
+        ))
+    }
+
+    fn choose_file(_: String, language: &crate::localization::LanguageHandle) -> Self {
+        Self(crate::localization::resolve(
+            crate::localization::Label::Open,
+            language.get(),
+        ))
+    }
+}
 
 #[test]
 fn file_filter_descriptions_use_the_requested_language() {

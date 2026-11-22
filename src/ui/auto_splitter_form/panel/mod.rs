@@ -10,10 +10,10 @@
 use crate::{
     localization::{Label, LanguageHandle, resolve},
     ui::{
-        editor_controls::{EditorControls, fixed_size::FixedSize},
-        windows::editors::splits::auto_splitter::{
+        auto_splitter_form::{
             AutoSplitterSettingBinding, AutoSplitterSettingTextChrome, AutoSplitterSettingsEditor,
         },
+        editor_controls::{EditorControls, fixed_size::FixedSize},
     },
 };
 use livesplit_gui::{

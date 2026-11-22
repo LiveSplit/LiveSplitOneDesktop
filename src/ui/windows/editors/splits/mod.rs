@@ -11,16 +11,18 @@ use crate::{
     integrations::auto_splitter_catalog::{CatalogService, PreparationGate},
     localization::{Label, LanguageHandle, resolve},
     storage::config::SharedConfig,
-    timer::commands::{AttemptStartGuard, MainWindowCommandSink, SplitsEditSession},
+    timer::{
+        auto_splitter::draft::{AcceptedAutoSplitter, ModuleDraft},
+        commands::{AttemptStartGuard, MainWindowCommandSink, SplitsEditSession},
+    },
     ui::{
+        auto_splitter_form::{AutoSplitterSettingsEditor, auto_splitter_compact_text_input_handle},
         commands::SplitsEditorWindowCommand,
         editor_controls::EditorControls,
         windows::editors::splits::{
             action::SplitsEditorTab,
             auto_splitter::{
-                AutoSplitterEdit, AutoSplitterEditor, AutoSplitterSettingsEditor, ModuleDraft,
-                auto_splitter_compact_text_input_handle, build_auto_splitter_editor_content,
-                catalog,
+                AutoSplitterEdit, AutoSplitterEditor, build_auto_splitter_editor_content, catalog,
             },
             comparisons::{
                 ComparisonsEditor, build_cleaning_menu_entries, build_comparisons_menu_entries,
@@ -65,7 +67,6 @@ use std::{
 
 mod action;
 mod auto_splitter;
-pub use auto_splitter::{AcceptedAutoSplitter, AutoSplitterWindow};
 mod comparisons;
 mod controller;
 pub use controller::SplitsEditorFile;
@@ -112,7 +113,6 @@ pub struct SplitsEditorWindow {
     appearance: AppearanceHandle,
 }
 
-const AUTO_SPLITTER_SETTINGS_POLL_INTERVAL: Duration = Duration::from_millis(100);
 const AUTO_SPLITTER_PATH_EDIT_DEBOUNCE: Duration = Duration::from_millis(350);
 
 impl SplitsEditorWindow {

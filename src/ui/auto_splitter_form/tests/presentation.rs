@@ -7,13 +7,13 @@
 use crate::{
     localization::{Label, LiveLanguage, SUPPORTED_LANGUAGES, resolve},
     ui::{
-        editor_controls::EditorControls,
-        windows::editors::splits::auto_splitter::{
+        auto_splitter_form::{
             AutoSplitterSettingBinding, AutoSplitterSettingsEditor,
             auto_splitter_compact_text_input_handle, auto_splitter_setting_text_input_handle,
             build_auto_splitter_settings_panel_content,
             file_dialogs::auto_splitter_filter_extensions,
         },
+        editor_controls::EditorControls,
     },
 };
 use livesplit_core::{
@@ -168,7 +168,7 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
         Appearance::Dark,
     );
 
-    let mut settings: AutoSplitterSettingsEditor =
+    let mut settings: AutoSplitterSettingsEditor<super::FormAction> =
         AutoSplitterSettingsEditor::new(Some("fixture.wasm".into()));
     settings.bindings = vec![
         AutoSplitterSettingBinding::Title {
@@ -236,7 +236,7 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
             LiveLanguage::new(lang).reader(),
             Appearance::Dark,
             &EditorControls::for_tests(),
-            &crate::ui::windows::editors::splits::style::auto_splitter_setting_section_style(
+            &crate::ui::auto_splitter_form::style::auto_splitter_setting_section_style(
                 Appearance::Dark,
             ),
         );
@@ -304,7 +304,7 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
         LiveLanguage::new(Lang::German).reader(),
         Appearance::Dark,
         &EditorControls::for_tests(),
-        &crate::ui::windows::editors::splits::style::auto_splitter_setting_section_style(
+        &crate::ui::auto_splitter_form::style::auto_splitter_setting_section_style(
             Appearance::Dark,
         ),
     );

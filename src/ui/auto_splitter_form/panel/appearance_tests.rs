@@ -5,13 +5,15 @@
 //! hierarchy and top inset; no process preference is published.
 //! Disclosure chrome inherits ordinary button focus metrics, pinned by theme tests.
 
-use crate::ui::windows::editors::splits::{
-    action::SplitsEditorAction,
-    auto_splitter::panel::{
-        auto_splitter_setting_collapsible_body_indent, build_auto_splitter_setting_label,
-        build_auto_splitter_setting_title_header,
+use crate::ui::{
+    auto_splitter_form::tests::FormAction,
+    auto_splitter_form::{
+        panel::{
+            auto_splitter_setting_collapsible_body_indent, build_auto_splitter_setting_label,
+            build_auto_splitter_setting_title_header,
+        },
+        style::auto_splitter_setting_section_style,
     },
-    style::auto_splitter_setting_section_style,
 };
 use livesplit_gui::{
     FontContext, PopupCommandQueue,
@@ -25,7 +27,7 @@ const WIDTH: i32 = 600;
 const HEIGHT: i32 = 100;
 const ROW_BYTES: usize = WIDTH as usize * 4;
 
-fn paint(widget: &mut impl Widget<SplitsEditorAction>, fonts: &FontContext) -> Vec<u8> {
+fn paint(widget: &mut impl Widget<FormAction>, fonts: &FontContext) -> Vec<u8> {
     let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT))
         .expect("the bounded label CPU surface allocates");
     surface.canvas().clear(Color::TRANSPARENT);

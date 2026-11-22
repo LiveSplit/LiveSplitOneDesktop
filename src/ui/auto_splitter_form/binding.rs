@@ -7,11 +7,11 @@
 //! synchronization retains existing models and their editing history.
 
 use crate::ui::{
-    editor_controls::sync_text_input,
-    windows::editors::splits::auto_splitter::{
+    auto_splitter_form::{
         AutoSplitterSettingTextChrome, auto_splitter_compact_text_input_handle,
         auto_splitter_setting_text_input_handle, values::auto_splitter_file_setting_display_value,
     },
+    editor_controls::sync_text_input,
 };
 use livesplit_core::{
     Lang,

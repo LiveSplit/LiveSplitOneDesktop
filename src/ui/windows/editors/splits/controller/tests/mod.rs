@@ -9,6 +9,7 @@ use crate::{
     localization::{self, Label, LiveLanguage, resolve},
     storage::config::SharedConfig,
     ui::{
+        auto_splitter_form::AutoSplitterSettingBinding,
         commands::{PromptDialogConfig, SplitsEditorWindowCommand},
         editor_controls::{EditorControls, sync_text_input},
         windows::{
@@ -16,7 +17,6 @@ use crate::{
             editors::splits::{
                 SplitsEditorWindow, SplitsEditorWindowUiInputs,
                 action::{SplitsEditorCommand, SplitsEditorTab},
-                auto_splitter::AutoSplitterSettingBinding,
                 comparisons::{ComparisonHeaderMenuAction, ComparisonsMenuAction},
                 controller::{IconTarget, SplitsEditorFile},
                 segments::{EditorRowTarget, SegmentCellChrome, SegmentCommand},

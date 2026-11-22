@@ -7,6 +7,7 @@
 pub mod dialogs;
 pub mod editors;
 pub mod main;
+pub mod running_auto_splitter;
 pub mod settings;
 
 pub mod about;
@@ -18,6 +19,7 @@ use livesplit_gui::{
 
 pub use crate::{
     platform::window_icon::main_window_icon,
+    timer::auto_splitter::draft::AcceptedAutoSplitter,
     ui::{
         commands::{
             DialogButtonConfig, DialogButtonLabel, MainWindowAction, MainWindowDialogState,
@@ -29,14 +31,12 @@ pub use crate::{
             dialogs::{message::MessageDialogWindow, text_prompt::TextPromptDialogWindow},
             editors::{
                 layout::LayoutEditorWindow,
-                splits::{
-                    AcceptedAutoSplitter, AutoSplitterWindow, SplitsEditorFile, SplitsEditorWindow,
-                    SplitsEditorWindowUiInputs,
-                },
+                splits::{SplitsEditorFile, SplitsEditorWindow, SplitsEditorWindowUiInputs},
             },
             main::{
                 FileStep, MainWindow, MainWindowFile, MainWindowLanguageInputs, finish_file_action,
             },
+            running_auto_splitter::AutoSplitterWindow,
             settings::{SettingsWindow, SettingsWindowLanguageInputs, SettingsWindowThemeInputs},
         },
     },

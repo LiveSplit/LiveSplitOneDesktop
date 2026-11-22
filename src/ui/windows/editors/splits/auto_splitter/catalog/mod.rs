@@ -14,14 +14,17 @@ use crate::{
         self, CatalogEntry, CatalogError, CatalogService, Installation, PreparationGate,
     },
     localization::{Label, resolve},
-    timer::{auto_splitter::prepared::PreparedAutoSplitter, commands::MainWindowCommandSink},
+    timer::{
+        auto_splitter::{draft::ModuleDraft, prepared::PreparedAutoSplitter},
+        commands::MainWindowCommandSink,
+    },
     ui::{
         catalog_errors::catalog_error_text,
         editor_controls::{fixed_size::FixedSize, sync_text_input},
         links as browser,
         windows::editors::splits::{
             action::{SplitsEditorAction, SplitsEditorCommand},
-            auto_splitter::{AutoSplitterCommand, AutoSplitterEdit, ModuleDraft},
+            auto_splitter::{AutoSplitterCommand, AutoSplitterEdit},
             layout::{SPLITS_EDITOR_SIDE_BUTTON_WIDTH, side_button},
         },
     },

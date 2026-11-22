@@ -3,23 +3,21 @@
 
 use crate::{
     localization::{Label, LanguageHandle, resolve},
+    timer::auto_splitter::draft::ModuleDraft,
     ui::{
-        editor_controls::{EditorControls, sync_text_input},
-        windows::editors::splits::{
-            auto_splitter::{
-                AutoSplitterSettingBinding, AutoSplitterSettingsEditor,
-                AutoSplitterSettingsSyncResult, ModuleDraft,
-                build_auto_splitter_settings_panel_content,
-                file_dialogs::file_chooser_for_auto_splitter_filters,
-                panel::SettingsButtons,
-                values::{
-                    auto_splitter_file_setting_display_value, auto_splitter_file_setting_value,
-                    explicit_auto_splitter_bool_setting_change,
-                    explicit_auto_splitter_text_setting_change,
-                },
-            },
+        auto_splitter_form::{
+            AutoSplitterSettingBinding, AutoSplitterSettingsEditor, AutoSplitterSettingsSyncResult,
+            build_auto_splitter_settings_panel_content,
+            file_dialogs::file_chooser_for_auto_splitter_filters,
+            panel::SettingsButtons,
             style::{auto_splitter_path_input_style, auto_splitter_setting_section_style},
+            values::{
+                auto_splitter_file_setting_display_value, auto_splitter_file_setting_value,
+                explicit_auto_splitter_bool_setting_change,
+                explicit_auto_splitter_text_setting_change,
+            },
         },
+        editor_controls::{EditorControls, sync_text_input},
     },
 };
 use livesplit_core::{Lang, auto_splitting::settings::Value as AutoSplitterSettingValue};

@@ -9,14 +9,17 @@
 use crate::{
     integrations::auto_splitter_catalog::{CatalogEntry, CatalogError},
     localization::{Label, resolve},
-    ui::windows::editors::splits::{
-        SplitsEditorWindow,
-        action::{SplitsEditorAction, SplitsEditorCommand},
-        auto_splitter::{
-            AutoSplitterCommand, AutoSplitterSettingTextChrome,
-            catalog::{CatalogActions, tests::window_with_appearance},
+    ui::{
+        auto_splitter_form::AutoSplitterSettingTextChrome,
+        windows::editors::splits::{
+            SplitsEditorWindow,
+            action::{SplitsEditorAction, SplitsEditorCommand},
+            auto_splitter::{
+                AutoSplitterCommand,
+                catalog::{CatalogActions, tests::window_with_appearance},
+            },
+            layout::SPLITS_EDITOR_SIDE_BUTTON_WIDTH,
         },
-        layout::SPLITS_EDITOR_SIDE_BUTTON_WIDTH,
     },
 };
 use livesplit_core::Lang;
