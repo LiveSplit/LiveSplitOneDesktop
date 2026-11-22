@@ -7,12 +7,15 @@
 //! appearance at view reconstruction. System caret width refreshes in place;
 //! editing state and the remaining captured field style stay with the models.
 
+pub mod fields;
+
 use crate::{
     localization::{Label, resolve, text_input_action_labels},
     ui::{
         editor_controls::{EditorControls, fixed_size::FixedSize},
         windows::editors::splits::{
             action::SplitsEditorAction,
+            metadata::fields::sync_metadata_text_input,
             shell::{
                 layout::{SPLITS_EDITOR_COLUMN_GAP, SPLITS_EDITOR_COLUMN_WIDTH},
                 style::{
@@ -20,7 +23,6 @@ use crate::{
                     metadata_text_input_style, no_game_icon_text_style,
                 },
             },
-            util::sync_metadata_text_input,
         },
     },
 };

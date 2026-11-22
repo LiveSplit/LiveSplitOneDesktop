@@ -20,7 +20,7 @@ use crate::{
     ui::{
         auto_splitter_form::{AutoSplitterSettingsEditor, auto_splitter_compact_text_input_handle},
         commands::SplitsEditorWindowCommand,
-        editor_controls::EditorControls,
+        editor_controls::{EditorControls, images::decode_cached_icon},
         windows::editors::splits::{
             action::SplitsEditorTab,
             auto_splitter::{
@@ -31,19 +31,21 @@ use crate::{
             },
             metadata::{
                 MetadataEditor, MetadataInputHandles, build_game_icon_menu_entries,
-                build_splits_editor_metadata_section, metadata_text_input_handle,
+                build_splits_editor_metadata_section,
+                fields::{default_category_suggestions, set_metadata_input_suggestions},
+                metadata_text_input_handle,
             },
             segments::{
                 SegmentActionHandles, SegmentsEdit, SegmentsEditor, SelectedSegmentHandle,
                 segment_row_input_handles_from_values,
+                selection::RunEditorStateExt,
                 table::{SegmentsTableHandles, build_segments_table},
             },
             shell::layout::{EditorShell, build_active_side_panel, splits_editor_root},
-            util::{
-                RunEditorStateExt, decode_cached_icon, default_category_suggestions,
-                permanent_custom_variables, set_metadata_input_suggestions,
+            variables::{
+                VariablesEditor, VariablesTable, permanent_custom_variables,
+                variable_row_input_handles_from_values,
             },
-            variables::{VariablesEditor, VariablesTable, variable_row_input_handles_from_values},
         },
     },
 };
@@ -75,7 +77,6 @@ pub use controller::SplitsEditorFile;
 mod metadata;
 mod segments;
 mod speedrun_com;
-mod util;
 mod variables;
 
 /// The editor reads its own application's language and appearance when

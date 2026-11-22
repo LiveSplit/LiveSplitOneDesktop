@@ -4,6 +4,8 @@
 //! this module owns composition, not commands or preference selection. Callers keep
 //! widget handles on the UI thread; buttons clone actions when reporting activation.
 
+pub mod images;
+
 use crate::ui::windows::dialogs::buttons::confirmation_row;
 pub mod fixed_size;
 

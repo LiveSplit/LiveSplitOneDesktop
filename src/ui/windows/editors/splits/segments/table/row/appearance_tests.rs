@@ -13,13 +13,13 @@ use crate::{
             segments::{
                 EditorRowTarget, SegmentCellChrome, SegmentCommand, SelectedSegmentHandle,
                 segment_row_input_handles_from_values,
+                selection::RunEditorStateExt,
                 table::{
                     SegmentRowControls, SegmentsTableRowData, TableRowInputs,
                     appearance_tests::{assert_color, draw, layout, rasterize},
                     row::SegmentsTableRowWidget,
                 },
             },
-            util::RunEditorStateExt,
         },
     },
 };

@@ -7,6 +7,10 @@
 //! originating read-only appearance reader at the existing style callback.
 //! Explicit chrome refreshes also update system caret width in retained models.
 
+pub mod selection;
+
+pub mod validation;
+
 pub mod table;
 
 mod command;

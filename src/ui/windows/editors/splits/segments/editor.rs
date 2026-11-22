@@ -4,15 +4,11 @@
 //! drafts before dispatching selection-changing input and end the borrow before
 //! rebuilding widgets, keeping row identities valid throughout a commit.
 
-use crate::ui::windows::editors::splits::{
-    segments::{
-        EditorRowTarget, PendingSegmentCellCommit, SegmentCellChrome, SegmentCellKind,
-        SegmentsEdit, segment_cell_input_handle, segment_row_input_handles_from_values,
-    },
-    util::{
-        RunEditorStateExt, active_segment_index, parse_segment_time,
-        sync_segment_cell_invalid_state,
-    },
+use crate::ui::windows::editors::splits::segments::{
+    EditorRowTarget, PendingSegmentCellCommit, SegmentCellChrome, SegmentCellKind, SegmentsEdit,
+    segment_cell_input_handle, segment_row_input_handles_from_values,
+    selection::{RunEditorStateExt, active_segment_index},
+    validation::{parse_segment_time, sync_segment_cell_invalid_state},
 };
 use livesplit_core::{
     Lang, TimeSpan,

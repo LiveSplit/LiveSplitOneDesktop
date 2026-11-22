@@ -16,9 +16,10 @@ use crate::{
                 appearance::{paint, tree},
                 window_with_appearance, window_with_appearance_reader,
             },
-            segments::{SegmentCellChrome, SegmentCellKind, SegmentCommand},
+            segments::{
+                SegmentCellChrome, SegmentCellKind, SegmentCommand, selection::RunEditorStateExt,
+            },
             shell::style::{PANEL_SCROLLBAR_LANE_WIDTH, segment_cell_input_style},
-            util::RunEditorStateExt,
         },
     },
 };

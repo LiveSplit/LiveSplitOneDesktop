@@ -23,7 +23,6 @@ use crate::{
                     variable_value_input_style, variables_scroll_style, variables_table_style,
                 },
                 speedrun_com::Fields,
-                util::permanent_custom_variables,
             },
         },
     },
@@ -305,4 +304,12 @@ impl VariablesEditor {
         }
         changed
     }
+}
+
+pub fn permanent_custom_variables(state: &RunEditorState) -> impl Iterator<Item = (&str, &str)> {
+    state
+        .metadata
+        .custom_variables()
+        .filter(|(_, variable)| variable.is_permanent)
+        .map(|(name, variable)| (name, variable.value.as_str()))
 }

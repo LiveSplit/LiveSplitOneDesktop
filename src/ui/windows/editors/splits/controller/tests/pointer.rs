@@ -8,8 +8,9 @@ use crate::{
         windows::{
             WindowContent, WindowWidget,
             editors::splits::{
-                SplitsEditorWindow, controller::tests::window_with_controls,
-                segments::EditorRowTarget, util::active_segment_index,
+                SplitsEditorWindow,
+                controller::tests::window_with_controls,
+                segments::{EditorRowTarget, selection::active_segment_index},
             },
         },
     },

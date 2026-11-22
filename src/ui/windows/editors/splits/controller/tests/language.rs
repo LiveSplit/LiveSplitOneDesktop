@@ -15,8 +15,10 @@ use crate::{
                 comparisons::{build_cleaning_menu_entries, build_comparisons_menu_entries},
                 controller::tests::{draft, window_with_language},
                 metadata::build_game_icon_menu_entries,
-                segments::SegmentCommand,
-                util::{RunEditorStateExt, active_segment_index},
+                segments::{
+                    SegmentCommand,
+                    selection::{RunEditorStateExt, active_segment_index},
+                },
             },
         },
     },

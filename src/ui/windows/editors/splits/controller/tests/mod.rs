@@ -19,8 +19,10 @@ use crate::{
                 action::{SplitsEditorCommand, SplitsEditorTab},
                 comparisons::{ComparisonHeaderMenuAction, ComparisonsMenuAction},
                 controller::{IconTarget, SplitsEditorFile},
-                segments::{EditorRowTarget, SegmentCellChrome, SegmentCommand},
-                util::RunEditorStateExt,
+                segments::{
+                    EditorRowTarget, SegmentCellChrome, SegmentCommand,
+                    selection::RunEditorStateExt,
+                },
             },
         },
     },

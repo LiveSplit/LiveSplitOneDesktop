@@ -15,7 +15,7 @@ use crate::{
                 action::{SplitsEditorCommand, SplitsEditorTab},
                 comparisons::ComparisonHeaderMenuAction,
                 controller::tests::{draft, window, window_with_run_and_appearance_reader},
-                util::{RunEditorStateExt, active_segment_index},
+                segments::selection::{RunEditorStateExt, active_segment_index},
             },
         },
     },

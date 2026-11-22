@@ -11,7 +11,7 @@
 use crate::{
     localization::{Label, LanguageHandle, resolve},
     ui::{
-        editor_controls::EditorControls,
+        editor_controls::{EditorControls, images::decode_cached_icon},
         windows::editors::splits::{
             action::SplitsEditorAction,
             segments::{
@@ -19,7 +19,6 @@ use crate::{
                 table::header::segments_table_header,
             },
             shell::style::{PANEL_SCROLLBAR_LANE_WIDTH, editor_panel_scroll_style},
-            util::decode_cached_icon,
         },
     },
 };
