@@ -6,12 +6,15 @@
 
 use crate::{
     localization::{Label, LanguageHandle, resolve},
-    ui::windows::editors::splits::{
-        auto_splitter::AutoSplitterCommand,
-        comparisons::ComparisonsCommand,
-        segments::{EditorRowTarget, SegmentCommand},
-        speedrun_com::Command as SpeedrunComCommand,
-        variables::VariablesCommand,
+    ui::{
+        auto_splitter_form::panel::SettingsButtons,
+        windows::editors::splits::{
+            auto_splitter::AutoSplitterCommand,
+            comparisons::ComparisonsCommand,
+            segments::{EditorRowTarget, SegmentCommand},
+            speedrun_com::Command as SpeedrunComCommand,
+            variables::VariablesCommand,
+        },
     },
 };
 use livesplit_core::TimingMethod;
@@ -42,6 +45,18 @@ impl SplitsEditorCommand {
             command: self,
             language: language.clone(),
         }
+    }
+}
+
+impl SettingsButtons for SplitsEditorAction {
+    fn reset(language: &LanguageHandle) -> Self {
+        SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::ResetAutoSplitterSettings)
+            .with_language(language)
+    }
+
+    fn choose_file(key: String, language: &LanguageHandle) -> Self {
+        SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::ChooseAutoSplitterSettingFile(key))
+            .with_language(language)
     }
 }
 
