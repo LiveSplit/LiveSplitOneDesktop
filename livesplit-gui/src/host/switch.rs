@@ -12,7 +12,7 @@
 //! native views, and native callbacks must never borrow the widget tree; they
 //! only write to a slot and request a redraw.
 
-use crate::{graphics::Rect, widgets::Event};
+use crate::graphics::Rect;
 use std::{
     cell::{Cell, RefCell},
     fmt, ptr,
@@ -43,13 +43,6 @@ impl Frame {
 #[derive(Clone, Copy)]
 pub struct NativeSwitches<'a>(pub(crate) &'a Frame);
 
-impl<'a> NativeSwitches<'a> {
-    /// The event that lets each painted toggle publish its track.
-    pub fn event(self) -> crate::widgets::Event<'a> {
-        crate::widgets::Event::PresentNativeSwitches(self.0)
-    }
-}
-
 /// Which toggle a native switch click belongs to, by its slot's identity.
 ///
 /// Only compared, never dereferenced: a toggle checks whether the click is its
@@ -79,23 +72,6 @@ impl NativeSwitch {
 impl fmt::Debug for NativeSwitch {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("NativeSwitch")
-    }
-}
-
-/// Deliver every pending native click, one event per click, oldest slot
-/// first as `next` yields them.
-///
-/// Delivering them one at a time lets the caller run the application's whole
-/// synchronization after each, so two switches changed before delivery are
-/// both committed. A click its toggle did not take (the toggle dropped or left
-/// the tree meanwhile) is discarded, so every slot is visited once.
-pub(crate) fn deliver_activations(
-    mut next: impl FnMut() -> Option<Rc<Slot>>,
-    mut dispatch: impl FnMut(Event<'_>),
-) {
-    while let Some(slot) = next() {
-        dispatch(Event::NativeSwitchActivated(NativeSwitch::for_slot(&slot)));
-        slot.take_activation();
     }
 }
 
@@ -173,50 +149,5 @@ impl Slot {
 
     pub(crate) fn take_activation(&self) -> Option<bool> {
         self.activation.take()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::{
-        switch::{NativeSwitch, Slot, deliver_activations},
-        widgets::Event,
-    };
-    use std::rc::Rc;
-
-    #[test]
-    fn pending_clicks_are_delivered_one_event_each_and_never_twice() {
-        let first = Rc::new(Slot::default());
-        let second = Rc::new(Slot::default());
-        // A toggle that left the tree: nobody takes its click.
-        let orphan = Rc::new(Slot::default());
-        first.activate(true);
-        second.activate(false);
-        orphan.activate(true);
-
-        let slots = [first.clone(), second.clone(), orphan.clone()];
-        let mut delivered = Vec::new();
-        deliver_activations(
-            || slots.iter().find(|slot| slot.has_activation()).cloned(),
-            |event| {
-                let Event::NativeSwitchActivated(switch) = event else {
-                    panic!("only activations are delivered");
-                };
-                // Each event addresses exactly one slot, so the application
-                // can synchronize after every single change.
-                let owners = [&first, &second]
-                    .into_iter()
-                    .filter(|slot| switch.is(slot))
-                    .collect::<Vec<_>>();
-                assert!(owners.len() <= 1);
-                if let Some(owner) = owners.first() {
-                    delivered.push(owner.take_activation());
-                }
-            },
-        );
-
-        assert_eq!(delivered, [Some(true), Some(false)]);
-        assert!(slots.iter().all(|slot| !slot.has_activation()));
-        assert!(!NativeSwitch::unowned().is(&first));
     }
 }

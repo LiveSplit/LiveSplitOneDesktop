@@ -4,7 +4,7 @@
 //! remain valid for minimized windows; this helper neither allocates nor decides
 //! whether a particular backend can present a validated size.
 
-use crate::error::GuiResult;
+use crate::diagnostics::GuiResult;
 use std::io;
 
 pub(crate) fn validate_size(width: u32, height: u32) -> GuiResult<()> {

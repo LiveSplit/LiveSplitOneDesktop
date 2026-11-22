@@ -7,7 +7,7 @@
 //! the canvas ends its drawing session.
 
 use crate::{
-    error::GuiResult,
+    diagnostics::GuiResult,
     graphics::{
         AlphaType, Canvas, Color, ColorType, Image, ImageInfo,
         direct2d::{self, factories, image},

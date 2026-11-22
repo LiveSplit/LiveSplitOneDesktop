@@ -1,4 +1,4 @@
-//! Shared technical diagnostics for the application and GUI facilities.
+//! Shared error vocabulary and technical diagnostics for the application and GUI facilities.
 //!
 //! User-facing errors and localization remain with the operation's caller. This
 //! module has no mutable global configuration and never panics if stderr is
@@ -6,9 +6,16 @@
 //! and supply enough operation context to make a diagnostic useful.
 
 use std::{
+    error::Error,
     fmt,
     io::{self, Write},
 };
+
+/// A GUI operation's value or original error, without requiring thread-safe errors.
+///
+/// UI-thread operations may return errors that cannot be sent between threads.
+/// Keeping the boxed error unrestricted preserves that existing public contract.
+pub type GuiResult<T> = Result<T, Box<dyn Error>>;
 
 /// Write a technical diagnostic followed by a newline. Formatting is deferred
 /// until the output is locked; no intermediate String or background task is used.

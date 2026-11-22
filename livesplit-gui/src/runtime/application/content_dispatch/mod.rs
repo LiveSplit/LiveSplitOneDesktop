@@ -35,7 +35,7 @@ pub fn dispatch_window_event<A: Application>(
 pub(crate) fn present_native_switches<A: Application>(
     app: &mut A,
     key: WindowKey,
-    frame: &crate::switch::Frame,
+    frame: &crate::host::switch::Frame,
 ) {
     if let Some(mut content) = app.content_mut(key) {
         content.present_native_switches(crate::NativeSwitches(frame));

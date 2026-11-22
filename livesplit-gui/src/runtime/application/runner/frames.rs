@@ -6,16 +6,17 @@
 
 use crate::{
     WindowId, WindowKey,
+    host::switch::{NativeSwitch, Slot},
     platform::windowing::NativeWindowOps,
     popup::PopupPaintInputs,
     runtime::application::{
         Application, GuiResult, PopupState, Runner, content_dispatch, frame_clock::FrameClock,
     },
-    scroll, switch,
+    scroll,
     widgets::{Event, RenderState},
 };
 use dpi::LogicalSize;
-use std::time::Instant;
+use std::{rc::Rc, time::Instant};
 
 impl<A: Application> Runner<A> {
     pub(crate) fn request_window_redraw(&self, key: WindowKey) {
@@ -218,7 +219,7 @@ impl<A: Application> Runner<A> {
         for key in keys {
             let windows = &self.windows;
             let app = &mut self.app;
-            switch::deliver_activations(
+            deliver_activations(
                 || {
                     windows
                         .get(&key)
@@ -390,5 +391,64 @@ impl<A: Application> Runner<A> {
         // event. Publish the geometry just painted, including scale changes.
         self.sync_popup_accessibility(window_id);
         Ok(())
+    }
+}
+
+/// Deliver every pending native click, one event per click, oldest slot
+/// first as `next` yields them.
+///
+/// Delivering them one at a time lets the caller run the application's whole
+/// synchronization after each, so two switches changed before delivery are
+/// both committed. A click its toggle did not take (the toggle dropped or left
+/// the tree meanwhile) is discarded, so every slot is visited once.
+pub(crate) fn deliver_activations(
+    mut next: impl FnMut() -> Option<Rc<Slot>>,
+    mut dispatch: impl FnMut(Event<'_>),
+) {
+    while let Some(slot) = next() {
+        dispatch(Event::NativeSwitchActivated(NativeSwitch::for_slot(&slot)));
+        slot.take_activation();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Event, NativeSwitch, Slot, deliver_activations};
+    use std::rc::Rc;
+
+    #[test]
+    fn pending_clicks_are_delivered_one_event_each_and_never_twice() {
+        let first = Rc::new(Slot::default());
+        let second = Rc::new(Slot::default());
+        // A toggle that left the tree: nobody takes its click.
+        let orphan = Rc::new(Slot::default());
+        first.activate(true);
+        second.activate(false);
+        orphan.activate(true);
+
+        let slots = [first.clone(), second.clone(), orphan.clone()];
+        let mut delivered = Vec::new();
+        deliver_activations(
+            || slots.iter().find(|slot| slot.has_activation()).cloned(),
+            |event| {
+                let Event::NativeSwitchActivated(switch) = event else {
+                    panic!("only activations are delivered");
+                };
+                // Each event addresses exactly one slot, so the application
+                // can synchronize after every single change.
+                let owners = [&first, &second]
+                    .into_iter()
+                    .filter(|slot| switch.is(slot))
+                    .collect::<Vec<_>>();
+                assert!(owners.len() <= 1);
+                if let Some(owner) = owners.first() {
+                    delivered.push(owner.take_activation());
+                }
+            },
+        );
+
+        assert_eq!(delivered, [Some(true), Some(false)]);
+        assert!(slots.iter().all(|slot| !slot.has_activation()));
+        assert!(!NativeSwitch::unowned().is(&first));
     }
 }

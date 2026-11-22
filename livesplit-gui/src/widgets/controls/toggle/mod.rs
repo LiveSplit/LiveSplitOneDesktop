@@ -18,8 +18,8 @@ use crate::{
     AccessibilityBuilder, FontContext, FrameRequest,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     graphics::{Canvas, Color, Paint, Point, Rect, drawing::draw_control_outline},
+    host::switch::{Candidate, Frame as SwitchFrame, Geometry as SwitchGeometry, Slot},
     interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
-    switch::{Candidate, Frame as SwitchFrame, Geometry as SwitchGeometry, Slot},
     widgets::{
         Event, FlexProperties, Measure, Update, Widget,
         containers::layout::geometry::clipped_rect,

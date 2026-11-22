@@ -3,5 +3,6 @@
 pub mod file_chooser;
 pub(crate) mod frame;
 pub mod menu;
+pub(crate) mod switch;
 pub(crate) mod tasks;
 pub(crate) mod wake;

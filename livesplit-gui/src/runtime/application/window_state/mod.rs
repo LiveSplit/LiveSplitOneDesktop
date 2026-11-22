@@ -10,7 +10,7 @@
 use crate::{
     NativeModalHost, Window, WindowId, WindowKey, WindowLevel, WindowTheme,
     graphics::{Point, WindowFrame, text::TextAntialiasing},
-    host::{file_chooser::ModalState, wake::WakeHandle},
+    host::{file_chooser::ModalState, switch::Frame as NativeSwitchFrame, wake::WakeHandle},
     interaction::events::{
         CursorIcon, ElementState, ImeCursorArea, ImeHint, ImeSurrounding, ModifiersState,
         MouseButton,
@@ -29,7 +29,6 @@ use crate::{
         GuiResult, accessibility_bridge::AccessibilityWindowState, frame_clock::WindowFrameClock,
         window_registry::RegisteredWindow,
     },
-    switch::Frame as NativeSwitchFrame,
     text::editor::native::Frame as NativeTextFrame,
     widgets::overlays::tooltip::label::Hover,
 };

@@ -22,6 +22,13 @@ use std::time::Instant;
 // retained while the geometry depends only on the lower scrolling vocabulary.
 pub use crate::scroll::Request as ScrollRequest;
 
+impl<'a> crate::NativeSwitches<'a> {
+    /// The event that lets each painted toggle publish its track.
+    pub fn event(self) -> Event<'a> {
+        Event::PresentNativeSwitches(self.0)
+    }
+}
+
 #[derive(Clone)]
 pub enum Event<'a> {
     /// Presentation-only hit test for the full value of a clipped label.
@@ -91,7 +98,7 @@ pub enum Event<'a> {
     /// rather than ordinary input dispatch; widgets other than toggles ignore
     /// it.
     #[doc(hidden)]
-    PresentNativeSwitches(&'a crate::switch::Frame),
+    PresentNativeSwitches(&'a crate::host::switch::Frame),
     /// The user changed the native switch drawn over one toggle. That toggle
     /// applies the chosen value as its own state change, with its message;
     /// every other widget ignores it. This is input: applications synchronize

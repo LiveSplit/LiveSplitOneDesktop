@@ -3,8 +3,8 @@
 use crate::{
     GuiResult,
     graphics::Size,
+    host::switch::{Candidate, Slot},
     platform::backend::NativeWindow,
-    switch::{Candidate, Slot},
 };
 use std::rc::Rc;
 

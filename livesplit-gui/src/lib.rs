@@ -18,9 +18,8 @@ pub use interaction::clipboard::{RichClipboard, TextClipboard};
 #[cfg(all(target_os = "windows", any(test, feature = "test-support")))]
 pub use platform::windows::present::gpu::with_test_gpu_canvas;
 pub mod diagnostics;
+pub use diagnostics::GuiResult;
 pub use graphics::drawing;
-mod error;
-pub use error::GuiResult;
 pub use host::file_chooser;
 pub use host::frame::FrameRequest;
 #[doc(hidden)]
@@ -35,10 +34,9 @@ mod popup;
 pub use widgets::overlays::protocol::result::{PopupResult, PopupValue};
 mod presentation;
 mod scroll;
-mod switch;
 pub use appearance::theme;
+pub use host::switch::{NativeSwitch, NativeSwitches};
 pub use host::wake::WakeHandle;
-pub use switch::{NativeSwitch, NativeSwitches};
 pub use text::editor as text_input;
 pub use text::editor::editing::Context as EditingContext;
 pub use text::editor::native::NativeTextBodies;

@@ -23,12 +23,12 @@
 use crate::{
     GuiResult,
     graphics::{Rect, Size},
+    host::switch::{Candidate, Geometry, Slot},
     platform::{
         backend::{NativeWindow, WeakNativeWindow},
         macos::view::frame_in,
         windowing::NativeWindowOps,
     },
-    switch::{Candidate, Geometry, Slot},
 };
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained, sel,

@@ -2,7 +2,7 @@
 //! into a presenter's borrowed pixel buffer.
 
 use crate::{
-    error::GuiResult,
+    diagnostics::GuiResult,
     graphics::{
         Canvas, Color, Image, ImageInfo,
         skia::{self, canvas::from_skia_canvas, image::native_info},
