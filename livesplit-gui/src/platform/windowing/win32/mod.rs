@@ -38,43 +38,13 @@ pub(crate) use handle::{WindowHandle, borrowed_window_handle};
 #[cfg(win32_backend)]
 pub(crate) mod accessibility;
 #[cfg(win32_backend)]
-mod class;
-#[cfg(win32_backend)]
-mod cursor;
-#[cfg(win32_backend)]
 pub(crate) mod desktop_test;
-#[cfg(win32_backend)]
-mod dpi_change;
 #[cfg(win32_backend)]
 mod event_loop;
 #[cfg(win32_backend)]
-mod failure_run;
-#[cfg(win32_backend)]
-mod icon;
-#[cfg(win32_backend)]
-mod ime;
-#[cfg(win32_backend)]
 mod keyboard;
 #[cfg(win32_backend)]
-mod modifiers;
-#[cfg(win32_backend)]
-mod placement;
-#[cfg(win32_backend)]
 mod pointer;
-#[cfg(win32_backend)]
-mod procedure;
-#[cfg(win32_backend)]
-mod style;
-#[cfg(win32_backend)]
-mod theme;
-#[cfg(win32_backend)]
-mod touchpad;
-#[cfg(win32_backend)]
-mod wait;
-#[cfg(win32_backend)]
-mod wake;
-#[cfg(win32_backend)]
-mod wheel;
 #[cfg(win32_backend)]
 mod window;
 

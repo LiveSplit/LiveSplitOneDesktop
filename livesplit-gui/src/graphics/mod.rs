@@ -31,26 +31,24 @@
 //! Callers keep resources on the UI thread that created them; the backends make
 //! no thread-safety promises beyond what their native objects provide.
 
+pub(crate) mod backends;
+
 pub(crate) mod buffers;
 pub mod canvas;
 pub(crate) mod color;
-#[cfg(direct2d_backend)]
-mod direct2d;
 pub mod drawing;
 mod geometry;
 pub mod icons;
 pub mod paint;
 mod pixels;
-#[cfg(skia_backend)]
-mod skia;
 pub mod text;
 
 // The rest of the module names the selected backend as `backend`, so only
 // these two lines differ between targets.
 #[cfg(direct2d_backend)]
-use direct2d as backend;
+use backends::direct2d as backend;
 #[cfg(skia_backend)]
-use skia as backend;
+use backends::skia as backend;
 
 pub use backend::{CachedLayer, Image, Path, PathBuilder, Pixmap, Surface, surfaces};
 pub use canvas::{AutoCanvasRestore, Canvas, WindowFrame};
@@ -82,13 +80,15 @@ pub const BACKEND: Backend = Backend::Direct2D;
 #[cfg(skia_backend)]
 pub const BACKEND: Backend = Backend::Skia;
 
-pub(crate) use backend::draw_pixels;
 #[cfg(direct2d_backend)]
-pub(crate) use direct2d::{draw_opaque_pixels, factories};
+pub(crate) use crate::graphics::backends::direct2d::{draw_opaque_pixels, factories};
 #[cfg(all(target_os = "windows", skia_backend))]
 // Skia's raster text is grayscale. Its premultiplied pixels can also go
 // straight to an opaque GDI bitmap, which ignores their alpha byte.
-pub(crate) use skia::{draw_pixels as draw_opaque_pixels, from_skia_canvas};
+pub(crate) use crate::graphics::backends::skia::{
+    draw_pixels as draw_opaque_pixels, from_skia_canvas,
+};
+pub(crate) use backend::draw_pixels;
 
 #[cfg(test)]
 mod tests {

@@ -33,7 +33,7 @@ use crate::{
 };
 #[cfg(not(native_text))]
 use crate::{
-    popup::text_input_context_menu::TextInputContextMenuPopup,
+    popup::content::text_input_context_menu::TextInputContextMenuPopup,
     widgets::overlays::text_menu::TextInputContextMenuPopupRequest,
 };
 use std::{

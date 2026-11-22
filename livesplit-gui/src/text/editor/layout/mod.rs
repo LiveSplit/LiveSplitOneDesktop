@@ -9,6 +9,8 @@
 //! portable editing engine alone and lives in `navigation`, which platforms
 //! with a native text editor do not compile.
 
+pub(crate) mod paragraph;
+
 pub(crate) mod geometry;
 #[cfg(not(native_text))]
 mod navigation;

@@ -811,7 +811,7 @@ fn color_picker_keyboard_focus_and_ime_commit_report_ordered_updates() {
 
 #[test]
 fn child_replacement_closes_only_the_matching_menu_source_slot() {
-    use crate::{popup::menu::MenuTooltipTarget, widgets::PopupMenuEntry};
+    use crate::{popup::content::menu::MenuTooltipTarget, widgets::PopupMenuEntry};
 
     // The seeded submenu and tooltip both refer to this actual request entry.
     // Source assignment models an already-requested replacement; calling the

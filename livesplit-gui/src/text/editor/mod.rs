@@ -8,21 +8,21 @@
 #[cfg(not(native_text))]
 mod backspace;
 pub(crate) mod body;
-mod command;
-mod context_menu_labels;
 mod controller;
 pub mod editing;
 mod field;
 mod layout;
 pub(crate) mod native;
-mod paragraph;
 pub(crate) mod render;
 pub(crate) mod suggestions;
 
-pub use command::{Boundary, Deletion, EditCommand, KillBuffer, Movement, ScrollTarget};
-pub use context_menu_labels::TextInputContextMenuLabelsHandle;
+pub use crate::text::editing::commands::{
+    Boundary, Deletion, EditCommand, KillBuffer, Movement, ScrollTarget,
+};
+pub use crate::text::editor::controller::context_menu_labels::TextInputContextMenuLabelsHandle;
 #[cfg(test)]
-pub(crate) use context_menu_labels::test_context_menu_labels;
+pub(crate) use crate::text::editor::controller::context_menu_labels::test_context_menu_labels;
+pub use crate::text::editor::layout::paragraph::measure_text_input_height;
 #[cfg(test)]
 pub(crate) use controller::fixtures::{controller_without_clipboard, layout as test_layout};
 pub use controller::{
@@ -39,7 +39,6 @@ pub use field::{
 #[cfg(not(native_text))]
 pub use layout::TextInputHit;
 pub use layout::TextInputLayout;
-pub use paragraph::measure_text_input_height;
 pub use render::draw_text_input;
 
 /// Whether the platform's own text system edits every text box (see

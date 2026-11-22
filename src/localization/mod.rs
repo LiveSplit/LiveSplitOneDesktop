@@ -5,23 +5,11 @@
 //! selection owners resolve Automatic before calling them, without UI side effects.
 //! Application preference propagation owns publication to GUI label contexts.
 
+pub mod languages;
+
 mod automatic_language;
-mod brazilian_portuguese;
-mod chinese_simplified;
-mod chinese_traditional;
-mod dutch;
-mod english;
-mod french;
-mod german;
 pub mod hotkeys;
-mod italian;
-mod japanese;
-mod korean;
 mod live_language;
-mod polish;
-mod portuguese;
-mod russian;
-mod spanish;
 
 use livesplit_core::Lang;
 use livesplit_gui::{
@@ -91,20 +79,20 @@ pub fn from_locale_opt(locale: Option<&str>) -> Option<Lang> {
 /// Format a valid Gregorian date supplied by the build metadata.
 pub fn long_date(lang: Lang, (year, month, day): (i32, u8, u8)) -> String {
     match lang {
-        Lang::ChineseSimplified => chinese_simplified::long_date(year, month, day),
-        Lang::ChineseTraditional => chinese_traditional::long_date(year, month, day),
-        Lang::BrazilianPortuguese => brazilian_portuguese::long_date(year, month, day),
-        Lang::English => english::long_date(year, month, day),
-        Lang::Dutch => dutch::long_date(year, month, day),
-        Lang::French => french::long_date(year, month, day),
-        Lang::German => german::long_date(year, month, day),
-        Lang::Italian => italian::long_date(year, month, day),
-        Lang::Japanese => japanese::long_date(year, month, day),
-        Lang::Korean => korean::long_date(year, month, day),
-        Lang::Polish => polish::long_date(year, month, day),
-        Lang::Portuguese => portuguese::long_date(year, month, day),
-        Lang::Russian => russian::long_date(year, month, day),
-        Lang::Spanish => spanish::long_date(year, month, day),
+        Lang::ChineseSimplified => languages::chinese_simplified::long_date(year, month, day),
+        Lang::ChineseTraditional => languages::chinese_traditional::long_date(year, month, day),
+        Lang::BrazilianPortuguese => languages::brazilian_portuguese::long_date(year, month, day),
+        Lang::English => languages::english::long_date(year, month, day),
+        Lang::Dutch => languages::dutch::long_date(year, month, day),
+        Lang::French => languages::french::long_date(year, month, day),
+        Lang::German => languages::german::long_date(year, month, day),
+        Lang::Italian => languages::italian::long_date(year, month, day),
+        Lang::Japanese => languages::japanese::long_date(year, month, day),
+        Lang::Korean => languages::korean::long_date(year, month, day),
+        Lang::Polish => languages::polish::long_date(year, month, day),
+        Lang::Portuguese => languages::portuguese::long_date(year, month, day),
+        Lang::Russian => languages::russian::long_date(year, month, day),
+        Lang::Spanish => languages::spanish::long_date(year, month, day),
     }
 }
 
@@ -551,20 +539,20 @@ pub enum Label {
 /// Look up a label in exactly the supplied table, without observing UI or OS state.
 pub fn resolve(label: Label, lang: Lang) -> &'static str {
     match lang {
-        Lang::BrazilianPortuguese => brazilian_portuguese::resolve(label),
-        Lang::ChineseSimplified => chinese_simplified::resolve(label),
-        Lang::ChineseTraditional => chinese_traditional::resolve(label),
-        Lang::Dutch => dutch::resolve(label),
-        Lang::French => french::resolve(label),
-        Lang::German => german::resolve(label),
-        Lang::Italian => italian::resolve(label),
-        Lang::Japanese => japanese::resolve(label),
-        Lang::Korean => korean::resolve(label),
-        Lang::Polish => polish::resolve(label),
-        Lang::Portuguese => portuguese::resolve(label),
-        Lang::Russian => russian::resolve(label),
-        Lang::Spanish => spanish::resolve(label),
-        Lang::English => english::resolve(label),
+        Lang::BrazilianPortuguese => languages::brazilian_portuguese::resolve(label),
+        Lang::ChineseSimplified => languages::chinese_simplified::resolve(label),
+        Lang::ChineseTraditional => languages::chinese_traditional::resolve(label),
+        Lang::Dutch => languages::dutch::resolve(label),
+        Lang::French => languages::french::resolve(label),
+        Lang::German => languages::german::resolve(label),
+        Lang::Italian => languages::italian::resolve(label),
+        Lang::Japanese => languages::japanese::resolve(label),
+        Lang::Korean => languages::korean::resolve(label),
+        Lang::Polish => languages::polish::resolve(label),
+        Lang::Portuguese => languages::portuguese::resolve(label),
+        Lang::Russian => languages::russian::resolve(label),
+        Lang::Spanish => languages::spanish::resolve(label),
+        Lang::English => languages::english::resolve(label),
     }
 }
 

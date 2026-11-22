@@ -26,6 +26,9 @@
 //!
 //! The Apache 2.0 license text is in `LICENSE-APACHE`.
 
+pub(crate) mod ime;
+pub(crate) mod modifiers;
+
 mod layout;
 mod pending;
 mod scancode;
@@ -34,7 +37,7 @@ pub(crate) use layout::LayoutCache;
 
 use crate::{
     interaction::events::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
-    platform::windowing::win32::ime::ImeSession,
+    platform::windowing::win32::keyboard::ime::ImeSession,
     text::boundaries::graphemes,
 };
 use layout::{KEY_TOGGLED, Layout, WindowsModifiers, scancode_of};

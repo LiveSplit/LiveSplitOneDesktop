@@ -8,9 +8,9 @@
 use crate::{
     appearance::theme::{Contrast, ContrastColors},
     graphics::{Pixmap, Surface, surfaces},
-    popup::{
-        drawing::*,
+    popup::drawing::{
         material::{self, Backdrop},
+        *,
     },
 };
 use std::io;

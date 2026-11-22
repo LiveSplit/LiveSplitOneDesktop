@@ -11,6 +11,8 @@
 //! matched colors need their own opaque panel (see `material`). Row and
 //! control colors over the panel come from `material` as well.
 
+pub(crate) mod material;
+
 use crate::{
     FontContext,
     appearance::theme::{Appearance, RowHighlight},
@@ -22,7 +24,7 @@ use crate::{
         text::{Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
     },
     platform::window::popup::{popup_border_enabled, popup_panel_radius, popup_shadow_enabled},
-    popup::material::{Backdrop, PopupSurface},
+    popup::drawing::material::{Backdrop, PopupSurface},
 };
 
 #[cfg(test)]

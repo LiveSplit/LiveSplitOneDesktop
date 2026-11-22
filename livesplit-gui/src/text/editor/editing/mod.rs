@@ -4,50 +4,11 @@
 //! A native menu may retain the weak token, never the controller or its text.
 //! Losing focus invalidates queued work even if the same field regains focus.
 
-use crate::text::editor::EditCommand;
+pub use crate::text::editing::action::Action;
 use std::{
     cell::OnceCell,
     rc::{Rc, Weak},
 };
-
-/// Standard Edit-menu actions. Keyboard navigation uses the wider EditCommand
-/// vocabulary; menu descriptions never need to expose caret/layout operations.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Action {
-    Undo,
-    Redo,
-    Cut,
-    Copy,
-    Paste,
-    Delete,
-    SelectAll,
-}
-
-impl Action {
-    /// Complete supported vocabulary; menu grouping/order remains caller-owned.
-    pub const ALL: [Self; 7] = [
-        Self::Undo,
-        Self::Redo,
-        Self::Cut,
-        Self::Copy,
-        Self::Paste,
-        Self::Delete,
-        Self::SelectAll,
-    ];
-
-    /// Translate once at the editing boundary, sharing keyboard execution.
-    pub fn command(self) -> EditCommand {
-        match self {
-            Self::Undo => EditCommand::Undo,
-            Self::Redo => EditCommand::Redo,
-            Self::Cut => EditCommand::Cut,
-            Self::Copy => EditCommand::Copy,
-            Self::Paste => EditCommand::Paste,
-            Self::Delete => EditCommand::DeleteSelection,
-            Self::SelectAll => EditCommand::SelectAll,
-        }
-    }
-}
 
 /// Pure field/controller admission. Paste additionally requires a supported
 /// native pasteboard format; the backend checks that when validating the menu,

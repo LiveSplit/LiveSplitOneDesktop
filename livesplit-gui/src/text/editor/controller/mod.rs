@@ -23,6 +23,8 @@
 //! live in `impl TextInputController` blocks inside the engine's module, so a
 //! caller that uses one only compiles where that engine exists.
 
+pub(crate) mod context_menu_labels;
+
 #[cfg(native_text)]
 mod native;
 #[cfg(native_text)]

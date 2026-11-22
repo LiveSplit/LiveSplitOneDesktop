@@ -22,13 +22,13 @@ use crate::{
     },
     popup::{
         PopupCommandProducer, PopupUpdate,
-        content::{KeyboardReturn, PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
-        dropdown::DropdownPopup,
+        content::{
+            KeyboardReturn, PopupAccessibilityInputs, PopupContent, PopupPaintInputs,
+            dropdown::DropdownPopup, menu::MenuPopup,
+            text_input_context_menu::TextInputContextMenuPopup, tooltip::TooltipPopup,
+        },
+        drawing::material,
         focus::{OwnerInput, PopupFocus, PopupFocusPolicy},
-        material,
-        menu::MenuPopup,
-        text_input_context_menu::TextInputContextMenuPopup,
-        tooltip::TooltipPopup,
     },
     text::editor::{
         EditCommand, KillBuffer,
