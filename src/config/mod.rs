@@ -15,7 +15,7 @@ mod tests;
 
 use crate::{
     appearance::ThemePreference,
-    constants, document,
+    document,
     file_replacement::{self, Contents},
     localization,
     storage::config::the_run::TheRunSettings,
@@ -309,11 +309,15 @@ struct WindowSize {
 
 impl Default for WindowSize {
     fn default() -> Self {
-        Self::new(constants::WIDTH as f64, constants::HEIGHT as f64)
+        // Initial logical size of a newly created timer window, before its
+        // user-selected dimensions have been saved.
+        Self::DEFAULT
     }
 }
 
 impl WindowSize {
+    const DEFAULT: Self = Self::new(300.0, 500.0);
+
     const fn new(width: f64, height: f64) -> Self {
         Self { width, height }
     }

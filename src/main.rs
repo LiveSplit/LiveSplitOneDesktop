@@ -9,7 +9,6 @@ mod auto_splitter_catalog;
 mod browser;
 mod cleaning_workflow;
 mod config;
-mod constants;
 mod document;
 mod document_images;
 mod file_dialog;
