@@ -7,7 +7,10 @@
 
 use crate::{
     host::menu::{Command as MenuCommand, Definition, Group, Item, Role, Shortcut, SystemAction},
-    platform::desktop::application::{macos::editing, menu_tracking::Tracking, queue::Producer},
+    platform::{
+        desktop::application::{menu_tracking::Tracking, queue::Producer},
+        os::macos::application::editing,
+    },
 };
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,

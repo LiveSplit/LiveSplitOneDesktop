@@ -8,7 +8,7 @@
 use crate::{
     WakeHandle,
     graphics::{Color, Rect},
-    platform::controls::text_editor::macos::{
+    platform::os::macos::text_editor::{
         field::{Field, LineExtent},
         secure::SecureField,
     },

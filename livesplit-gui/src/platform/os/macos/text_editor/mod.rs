@@ -14,12 +14,14 @@ use crate::{
     GuiResult, WakeHandle,
     platform::{
         backend::NativeWindow,
-        controls::text_editor::macos::{
-            clip::Clip,
-            editor::Editor,
-            font::{Face, with_tabular_numbers},
+        os::macos::{
+            text_editor::{
+                clip::Clip,
+                editor::Editor,
+                font::{Face, with_tabular_numbers},
+            },
+            view::frame_in,
         },
-        os::macos::view::frame_in,
     },
     text::editor::{
         NumberSpacing,

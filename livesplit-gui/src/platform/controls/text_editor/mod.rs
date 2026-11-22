@@ -7,11 +7,7 @@
 //! the build script's `native_text` capability must match this selection.
 
 #[cfg(target_os = "macos")]
-mod macos;
-#[cfg(target_os = "macos")]
-pub(crate) use macos::{Host, SUPPORTED};
+pub(crate) use crate::platform::os::macos::text_editor::{Host, SUPPORTED};
 
 #[cfg(not(target_os = "macos"))]
-mod portable;
-#[cfg(not(target_os = "macos"))]
-pub(crate) use portable::{Host, SUPPORTED};
+pub(crate) use crate::platform::os::portable::text_editor::{Host, SUPPORTED};

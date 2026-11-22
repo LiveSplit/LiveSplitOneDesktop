@@ -258,7 +258,7 @@ fn action(selector: Sel) -> Option<Action> {
 #[cfg(test)]
 mod tests {
     use crate::{
-        platform::desktop::application::macos::editing::{action, binding},
+        platform::os::macos::application::editing::{action, binding},
         text::editor::editing::Action,
     };
 

@@ -5,11 +5,7 @@
 //! native switch keep the toggle's own painted track.
 
 #[cfg(target_os = "macos")]
-mod macos;
-#[cfg(target_os = "macos")]
-pub(crate) use macos::{Host, SUPPORTED, track_size};
+pub(crate) use crate::platform::os::macos::switch::{Host, SUPPORTED, track_size};
 
 #[cfg(not(target_os = "macos"))]
-mod portable;
-#[cfg(not(target_os = "macos"))]
-pub(crate) use portable::{Host, SUPPORTED, track_size};
+pub(crate) use crate::platform::os::portable::switch::{Host, SUPPORTED, track_size};

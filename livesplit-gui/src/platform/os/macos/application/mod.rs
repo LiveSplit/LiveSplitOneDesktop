@@ -15,9 +15,9 @@ use crate::{
             Requests,
             activity::Lease,
             editing as edit_state,
-            macos::activity::Activity,
             queue::{Producer, Queue},
         },
+        os::macos::application::activity::Activity,
         windowing::NativeWindowOps,
     },
 };

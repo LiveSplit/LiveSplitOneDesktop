@@ -12,20 +12,16 @@ pub mod closing;
 pub mod editing;
 
 #[cfg(any(target_os = "macos", test))]
-mod activity;
-#[cfg(target_os = "macos")]
-mod macos;
+pub(crate) mod activity;
 #[cfg(any(target_os = "macos", test))]
-mod menu_tracking;
-#[cfg(not(target_os = "macos"))]
-mod portable;
+pub(crate) mod menu_tracking;
 #[cfg(any(target_os = "macos", test))]
-mod queue;
+pub(crate) mod queue;
 
 #[cfg(target_os = "macos")]
-pub use macos::{Session, WindowObserver};
+pub use crate::platform::os::macos::application::{Session, WindowObserver};
 #[cfg(not(target_os = "macos"))]
-pub use portable::{Session, WindowObserver};
+pub use crate::platform::os::portable::application::{Session, WindowObserver};
 
 /// Owned work delivered outside the native callback and any content borrow.
 #[derive(Debug, PartialEq, Eq)]

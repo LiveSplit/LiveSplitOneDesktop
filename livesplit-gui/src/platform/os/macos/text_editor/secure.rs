@@ -12,7 +12,7 @@
 
 use crate::{
     WakeHandle,
-    platform::controls::text_editor::macos::field::{Binding, value_of},
+    platform::os::macos::text_editor::field::{Binding, value_of},
     text::editor::{
         editing::Token,
         native::{Edit, Keys},

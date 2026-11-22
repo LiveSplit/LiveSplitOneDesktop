@@ -15,3 +15,7 @@ pub(crate) mod window;
 pub(crate) use crate::platform::{
     os::portable::frame_scheduler, presentation::softbuffer as present,
 };
+pub(crate) mod application;
+pub(crate) mod scroll_regions;
+pub(crate) mod switch;
+pub(crate) mod text_editor;
