@@ -7,9 +7,11 @@
 use crate::{
     app::preferences::tests::*,
     localization::{Label, get_locale_opt, resolve},
-    window_commands::{AuxiliaryWindow, MainWindowCommand, SettingsWindowCommand},
-    windows::{
-        ABOUT_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY, LayoutEditorWindow, SETTINGS_WINDOW_KEY,
+    ui::{
+        commands::{AuxiliaryWindow, MainWindowCommand, SettingsWindowCommand},
+        windows::{
+            ABOUT_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY, LayoutEditorWindow, SETTINGS_WINDOW_KEY,
+        },
     },
 };
 use livesplit_core::{Run, Segment, Timer};

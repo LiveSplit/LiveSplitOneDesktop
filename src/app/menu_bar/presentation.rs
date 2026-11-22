@@ -7,8 +7,8 @@
 
 use crate::{
     app::menu_bar::admits,
-    application_menu::{Command, FileOperation, FileTarget, KnownFile, KnownRow, State},
     localization::{Label, resolve},
+    ui::menu::model::{Command, FileOperation, FileTarget, KnownFile, KnownRow, State},
 };
 use livesplit_core::{Lang, TimerPhase, TimingMethod};
 use livesplit_gui::{

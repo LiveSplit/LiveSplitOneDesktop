@@ -7,9 +7,8 @@
 
 use crate::{
     app::{AppUiState, LiveSplitOne},
-    appearance::ThemePreference,
-    config::Config,
     localization::{self, get_locale_opt, text_input_context_menu_labels},
+    storage::config::{Config, appearance::ThemePreference},
 };
 use livesplit_core::Lang;
 use livesplit_gui::{

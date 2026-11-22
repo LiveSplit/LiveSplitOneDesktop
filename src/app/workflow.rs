@@ -10,18 +10,22 @@ use crate::{
         LiveSplitOne,
         file_choices::{FileFollowUp, FilePurpose},
     },
-    config::Config,
-    document::{Kind, OpenRequest, Prepared},
     localization,
-    run_workflow::{
-        SaveTarget, WorkflowAnswer, WorkflowQuestion, WorkflowReset, WorkflowSave, WorkflowStep,
+    storage::{
+        config::Config,
+        documents::{Kind, OpenRequest, Prepared},
     },
-    timer_command_sink::ResetRequestCompletion,
-    window_commands::{DialogContinuation, MainWindowWorkflowResponse, WorkflowCompletion},
-    windows::{
-        DialogButtonConfig, DialogButtonLabel, FileStep, MAIN_WINDOW_KEY, MainWindow,
-        MainWindowAction, MainWindowDialogState, MainWindowFile, MainWindowWorkflow,
-        QuestionDialogConfig,
+    timer::commands::ResetRequestCompletion,
+    ui::{
+        commands::{DialogContinuation, MainWindowWorkflowResponse, WorkflowCompletion},
+        windows::{
+            DialogButtonConfig, DialogButtonLabel, FileStep, MAIN_WINDOW_KEY, MainWindow,
+            MainWindowAction, MainWindowDialogState, MainWindowFile, MainWindowWorkflow,
+            QuestionDialogConfig,
+        },
+    },
+    workflows::save_before_action::{
+        SaveTarget, WorkflowAnswer, WorkflowQuestion, WorkflowReset, WorkflowSave, WorkflowStep,
     },
 };
 use livesplit_core::event;

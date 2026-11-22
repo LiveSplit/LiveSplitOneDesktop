@@ -5,20 +5,19 @@
 //! determine startup, close ordering and propagation between live windows.
 
 use crate::{
-    appearance::ThemePreference,
-    auto_splitter_catalog::PreparationGate,
-    cleaning_workflow::CleaningPrompt,
-    config::{Config, SharedConfig},
+    integrations::auto_splitter_catalog::PreparationGate,
+    layout::shared::SharedLayout,
     localization::{self, AutomaticLanguage, LiveLanguage},
-    shared_layout::SharedLayout,
-    timer_command_sink::{
+    storage::config::{Config, SharedConfig, appearance::ThemePreference},
+    timer::commands::{
         MainWindowCommandBlocker, MainWindowCommandSink, PendingMainWindowCommandQueue,
     },
-    windows::{
+    ui::windows::{
         AboutWindow, AutoSplitterWindow, EditorControls, FIRST_DIALOG_WINDOW_KEY_RAW,
         LayoutEditorWindow, MAIN_WINDOW_KEY, MainWindow, MainWindowLanguageInputs,
         MessageDialogKind, SettingsWindow, SplitsEditorWindow,
     },
+    workflows::cleaning::CleaningPrompt,
 };
 use livesplit_core::{HotkeySystem, Lang, Timer, hotkey::Result as HotkeyResult};
 use livesplit_gui::{
@@ -106,7 +105,7 @@ struct LiveSplitOne {
     menu_bar: menu_bar::Cache,
     dialog_links: dialogs::links::Pending,
     background: Option<livesplit_gui::BackgroundExecutor>,
-    speedrun_com: crate::speedrun_com::Service,
+    speedrun_com: crate::integrations::speedrun_com::Service,
     config: SharedConfig,
     ui_state: AppUiState,
     shared_layout: SharedLayout,
@@ -176,7 +175,7 @@ impl LiveSplitOne {
 
         let mut app = Self {
             background: None,
-            speedrun_com: crate::speedrun_com::Service::default(),
+            speedrun_com: crate::integrations::speedrun_com::Service::default(),
             menu_bar: menu_bar::Cache::default(),
             dialog_links: dialogs::links::Pending::default(),
             config: bootstrap.config.clone(),

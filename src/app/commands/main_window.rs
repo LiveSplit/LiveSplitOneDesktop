@@ -9,12 +9,14 @@ use crate::{
         LiveSplitOne,
         file_choices::{FileFollowUp, FilePurpose},
     },
-    config::Config,
-    window_commands::{AuxiliaryWindow, MainWindowCommand},
-    windows::{
-        AboutWindow, AutoSplitterWindow, LayoutEditorWindow, MAIN_WINDOW_KEY, MainWindow,
-        SettingsWindow, SettingsWindowLanguageInputs, SettingsWindowThemeInputs,
-        SplitsEditorWindow, SplitsEditorWindowUiInputs,
+    storage::config::Config,
+    ui::{
+        commands::{AuxiliaryWindow, MainWindowCommand},
+        windows::{
+            AboutWindow, AutoSplitterWindow, LayoutEditorWindow, MAIN_WINDOW_KEY, MainWindow,
+            SettingsWindow, SettingsWindowLanguageInputs, SettingsWindowThemeInputs,
+            SplitsEditorWindow, SplitsEditorWindowUiInputs,
+        },
     },
 };
 

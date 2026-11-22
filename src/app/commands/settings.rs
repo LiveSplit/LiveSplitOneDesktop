@@ -5,10 +5,13 @@
 
 use crate::{
     app::{LiveSplitOne, dialogs::links::DialogLink},
-    config::SettingsPreferences,
-    localization, the_run,
-    window_commands::{MessageDialogKind, SettingsWindowCommand},
-    windows::SETTINGS_WINDOW_KEY,
+    integrations::the_run,
+    localization,
+    storage::config::SettingsPreferences,
+    ui::{
+        commands::{MessageDialogKind, SettingsWindowCommand},
+        windows::SETTINGS_WINDOW_KEY,
+    },
 };
 
 impl LiveSplitOne {

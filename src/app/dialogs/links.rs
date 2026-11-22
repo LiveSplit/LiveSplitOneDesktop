@@ -4,10 +4,12 @@
 
 use crate::{
     app::LiveSplitOne,
-    browser,
     localization::Label,
-    window_commands::MessageDialogKind,
-    windows::{ABOUT_WINDOW_KEY, SETTINGS_WINDOW_KEY},
+    ui::{
+        commands::MessageDialogKind,
+        links as browser,
+        windows::{ABOUT_WINDOW_KEY, SETTINGS_WINDOW_KEY},
+    },
 };
 use livesplit_gui::WindowKey;
 use std::io;
@@ -101,7 +103,7 @@ mod tests {
     use crate::{
         app::{dialogs::links::*, tests::support},
         localization::{Label, SUPPORTED_LANGUAGES, resolve},
-        window_commands::{AuxiliaryWindow, MainWindowCommand},
+        ui::commands::{AuxiliaryWindow, MainWindowCommand},
     };
     use livesplit_gui::{BackgroundExecutor, FontContext, graphics::text::FontMgr};
     use std::future;

@@ -6,10 +6,12 @@
 
 use crate::{
     app::{preferences::tests::*, window_dispatch::RoutedWindow},
-    window_commands::{AuxiliaryWindow, MainWindowCommand, PromptDialogConfig},
-    windows::{
-        ABOUT_WINDOW_KEY, DialogButtonConfig, DialogButtonLabel, QuestionDialogConfig,
-        TextPromptDialogConfig, TextPromptSubmit, WindowContent,
+    ui::{
+        commands::{AuxiliaryWindow, MainWindowCommand, PromptDialogConfig},
+        windows::{
+            ABOUT_WINDOW_KEY, DialogButtonConfig, DialogButtonLabel, QuestionDialogConfig,
+            TextPromptDialogConfig, TextPromptSubmit, WindowContent,
+        },
     },
 };
 use livesplit_gui::{

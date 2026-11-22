@@ -7,10 +7,10 @@
 use crate::platform::locale;
 use crate::{
     app::{AppBootstrap, AppUiState},
-    config::{Config, SharedConfig},
+    layout::shared::SharedLayout,
     localization,
-    shared_layout::SharedLayout,
-    timer_command_sink::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
+    storage::config::{Config, SharedConfig},
+    timer::commands::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
 };
 use livesplit_core::Timer;
 

@@ -11,13 +11,15 @@ use crate::{
     },
     localization::{AutomaticLanguage, Label, SUPPORTED_LANGUAGES, locale, resolve},
     platform::dialog::BUTTON_ORDER,
-    window_commands::{
-        AboutWindowCommand, DialogContinuation, MessageDialogCommand, PromptDialogConfig,
-        SumOfBestCleaningDecision, TextPromptCommand,
-    },
-    windows::{
-        AboutWindow, DialogButtonConfig, DialogButtonLabel, QuestionDialogConfig,
-        TextPromptDialogConfig, TextPromptSubmit, WindowContent, WindowWidget,
+    ui::{
+        commands::{
+            AboutWindowCommand, DialogContinuation, MessageDialogCommand, PromptDialogConfig,
+            SumOfBestCleaningDecision, TextPromptCommand,
+        },
+        windows::{
+            AboutWindow, DialogButtonConfig, DialogButtonLabel, QuestionDialogConfig,
+            TextPromptDialogConfig, TextPromptSubmit, WindowContent, WindowWidget,
+        },
     },
 };
 use livesplit_gui::{
@@ -334,14 +336,14 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
             Role::Link,
             resolve(Label::AboutViewSource, lang),
         );
-        if crate::about::HEAD.is_some() {
+        if crate::ui::windows::about::project::HEAD.is_some() {
             node(
                 &about_tree.0,
                 Role::Link,
                 &format!(
                     "{} {}",
                     resolve(Label::AboutVersionPrefix, lang),
-                    crate::about::BUILD_DATE
+                    crate::ui::windows::about::project::BUILD_DATE
                 ),
             );
         }

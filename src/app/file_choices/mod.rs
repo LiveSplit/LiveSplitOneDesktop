@@ -15,14 +15,16 @@
 use crate::{
     app::LiveSplitOne,
     localization::Label,
-    run_workflow::WorkflowSave,
     storage::images,
-    window_commands::{MainWindowWorkflowResponse, MessageDialogKind, WorkflowCompletion},
-    windows::{
-        FileStep, ImageRow, LAYOUT_EDITOR_WINDOW_KEY, LayoutBackgroundBinding, MAIN_WINDOW_KEY,
-        MainWindowFile, SETTINGS_WINDOW_KEY, SplitsEditorFile, background_image_chooser,
-        finish_file_action,
+    ui::{
+        commands::{MainWindowWorkflowResponse, MessageDialogKind, WorkflowCompletion},
+        windows::{
+            FileStep, ImageRow, LAYOUT_EDITOR_WINDOW_KEY, LayoutBackgroundBinding, MAIN_WINDOW_KEY,
+            MainWindowFile, SETTINGS_WINDOW_KEY, SplitsEditorFile, background_image_chooser,
+            finish_file_action,
+        },
     },
+    workflows::save_before_action::WorkflowSave,
 };
 use livesplit_gui::{
     WindowKey, diagnostics,

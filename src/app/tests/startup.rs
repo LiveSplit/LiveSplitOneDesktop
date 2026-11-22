@@ -4,10 +4,9 @@
 
 use crate::{
     app::{LiveSplitOne, tests::support::bootstrap},
-    auto_splitter_catalog::PreparationGate,
+    integrations::auto_splitter_catalog::PreparationGate,
     localization::{Label, SUPPORTED_LANGUAGES, resolve},
-    window_commands::SettingsWindowCommand,
-    windows::MAIN_WINDOW_KEY,
+    ui::{commands::SettingsWindowCommand, windows::MAIN_WINDOW_KEY},
 };
 use livesplit_core::{
     TimerPhase,

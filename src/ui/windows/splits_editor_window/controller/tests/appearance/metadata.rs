@@ -1,0 +1,295 @@
+//! Metadata model snapshots and reconstructed card paint from explicit owners.
+//!
+//! The parent owns CPU editor fixtures. These cases retain real models and shell
+//! routing without native windows, global publication, configuration I/O or menus;
+//! appearance changes must not become edits, validation resets or history resets.
+
+use crate::{
+    localization::{Label, LiveLanguage, resolve},
+    ui::{
+        commands::SplitsEditorWindowCommand,
+        windows::{
+            EditorControls, WindowWidget,
+            splits_editor_window::{
+                SplitsEditorWindow,
+                controller::tests::{
+                    appearance::{
+                        PIXEL_BYTES, WIDTH, assert_only_slot_paint_changed, paint, paint_slot, tree,
+                    },
+                    window_with_appearance_reader,
+                },
+                metadata::{
+                    MetadataInputHandles, build_splits_editor_metadata_section,
+                    metadata_text_input_handle,
+                },
+                style::{metadata_text_input_style, splits_editor_body_style},
+            },
+        },
+    },
+};
+use livesplit_core::Lang;
+use livesplit_gui::{
+    FontContext, PopupSourceId, WindowPresentation,
+    accesskit::{Action, ActionRequest, Role, TreeId, TreeUpdate},
+    graphics::{Color, surfaces, text::FontMgr},
+    text_input::TextInputContent,
+    theme::{Appearance, LiveAppearance},
+    widgets::{PopupMenuEntry, PopupMenuHandle, TextInputChrome, Widget},
+};
+
+fn inputs() -> MetadataInputHandles {
+    let field = |label, content| {
+        metadata_text_input_handle(label, "fixture.value".into(), content, Appearance::Dark)
+    };
+
+    MetadataInputHandles {
+        game_name: field("fixture.game", TextInputContent::Text),
+        category_name: field("fixture.category", TextInputContent::Text),
+        offset: field("fixture.offset", TextInputContent::Number),
+        attempts: field("fixture.attempts", TextInputContent::Number),
+    }
+}
+
+#[track_caller]
+fn assert_card_fill(pixels: &[u8], appearance: Appearance, origin: (usize, usize)) {
+    // Inside the card's twelve-pixel padding, away from border/text/image.
+    const INSET: usize = 6;
+    let offset = ((origin.1 + INSET) * WIDTH as usize + origin.0 + INSET) * PIXEL_BYTES;
+    let fill = appearance.card_style().fill;
+
+    assert_eq!(
+        &pixels[offset..offset + PIXEL_BYTES],
+        &[fill.r(), fill.g(), fill.b(), fill.a()]
+    );
+}
+
+#[track_caller]
+fn assert_fields(editor: &SplitsEditorWindow, appearance: Appearance) {
+    for (handle, content) in [
+        (&editor.metadata.game_name, TextInputContent::Text),
+        (&editor.metadata.category_name, TextInputContent::Text),
+        (&editor.metadata.offset, TextInputContent::Number),
+        (&editor.metadata.attempts, TextInputContent::Number),
+    ] {
+        let (actual, invalid) =
+            handle.with_field_mut(|field| (field.data.style(&field.input), field.data.invalid));
+        let mut expected = metadata_text_input_style(content, appearance);
+        expected.invalid = invalid;
+        assert_eq!(actual, expected);
+    }
+}
+
+#[test]
+fn metadata_cards_capture_each_palette_for_images_and_placeholders_without_restyling_models() {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut surface = surfaces::raster_n32_premul((2, 2)).expect("the tiny CPU icon allocates");
+    surface.canvas().clear(Color::RED);
+    let image = surface.image_snapshot();
+
+    for has_icon in [false, true] {
+        let inputs = inputs();
+
+        let build = |appearance| {
+            build_splits_editor_metadata_section(
+                has_icon.then(|| image.clone()),
+                PopupMenuHandle::new(Vec::<PopupMenuEntry>::new()),
+                PopupSourceId::new(),
+                inputs.clone(),
+                Lang::Japanese,
+                appearance,
+                &EditorControls::for_tests(),
+            )
+        };
+
+        let mut owner = LiveAppearance::new(Appearance::Dark);
+        let mut retained = build(owner.get());
+        let dark = paint(&mut retained, &fonts);
+        assert_card_fill(&dark, Appearance::Dark, (0, 0));
+        let initial = tree(&retained).into_parts().0;
+
+        for appearance in [Appearance::Light, Appearance::Dark, Appearance::Light] {
+            owner.set(appearance);
+            assert!(paint(&mut retained, &fonts) == dark);
+            let mut refreshed = build(owner.get());
+            let pixels = paint(&mut refreshed, &fonts);
+            assert_card_fill(&pixels, appearance, (0, 0));
+
+            if appearance == Appearance::Dark {
+                assert!(pixels == dark);
+            } else {
+                assert!(pixels != dark);
+            }
+
+            let current = tree(&refreshed).into_parts().0;
+
+            for label in [
+                "fixture.game",
+                "fixture.category",
+                "fixture.offset",
+                "fixture.attempts",
+            ] {
+                let bounds = |tree: &TreeUpdate| {
+                    tree.nodes
+                        .iter()
+                        .find(|(_, node)| node.label() == Some(label))
+                        .and_then(|(_, node)| node.bounds())
+                        .expect("metadata fields expose bounds")
+                };
+
+                assert_eq!(bounds(&current), bounds(&initial));
+            }
+
+            inputs.game_name.with_field_mut(|field| {
+                assert_eq!(
+                    field.data.style.colors.fill,
+                    Appearance::Dark.input_fill_color()
+                );
+
+                assert_eq!(field.input.text(), "fixture.value");
+            });
+        }
+
+        drop(owner);
+        assert!(paint(&mut retained, &fonts) == dark);
+    }
+}
+
+#[test]
+fn editor_metadata_refresh_restyles_fields_without_losing_drafts() {
+    let fonts = FontContext::new(FontMgr::new());
+    let language = LiveLanguage::new(Lang::Japanese);
+    let mut owner = LiveAppearance::new(Appearance::Dark);
+    let mut other = LiveAppearance::new(Appearance::Light);
+    let mut editor = window_with_appearance_reader(&language, owner.reader());
+    let mut independent = window_with_appearance_reader(&language, other.reader());
+    assert_fields(&editor, Appearance::Dark);
+    assert_fields(&independent, Appearance::Light);
+    paint(&mut editor.shell.root, &fonts);
+    let (initial, paths) = tree(&editor.shell.root).into_parts();
+
+    let find = |label| {
+        initial
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some(resolve(label, language.get())))
+            .expect("the real editor exposes localized metadata/footer nodes")
+    };
+
+    let (cancel, _) = find(Label::Cancel);
+    let cancel = *cancel;
+    let request = |action| ActionRequest {
+        action,
+        target_tree: TreeId::ROOT,
+        target_node: cancel,
+        data: None,
+    };
+
+    editor
+        .shell
+        .root
+        .handle_accessibility_action(&paths[&cancel], &request(Action::Focus));
+    let original = editor.metadata.game_name.text();
+    const DRAFT: &str = "  metadata.ゲーム 🔒  ";
+    editor.metadata.game_name.with_field_mut(|field| {
+        field.input.select_all();
+        field.input.insert_text(DRAFT);
+    });
+    editor.metadata.offset.with_field_mut(|field| {
+        field
+            .input
+            .set_text_and_reset_history("invalid.fixture".into());
+        field.data.invalid = true;
+    });
+    let suggestions = editor
+        .metadata
+        .category_name
+        .with_field_mut(|field| field.data.suggestions.borrow().clone());
+    let captured = paint(&mut editor.shell.root, &fonts);
+    let captured_table = paint_slot(&editor.shell.editor_panel, &fonts);
+    let independent_pixels = paint(&mut independent.shell.root, &fonts);
+    owner.set(Appearance::Light);
+
+    assert_only_slot_paint_changed(
+        &captured,
+        &paint(&mut editor.shell.root, &fonts),
+        &captured_table,
+        &paint_slot(&editor.shell.editor_panel, &fonts),
+    );
+
+    editor.theme_changed();
+    let refreshed = paint(&mut editor.shell.root, &fonts);
+    assert!(refreshed != captured);
+    let padding = splits_editor_body_style(Appearance::Dark).padding;
+
+    assert_card_fill(
+        &refreshed,
+        Appearance::Light,
+        (padding.left as usize, padding.top as usize),
+    );
+
+    assert_fields(&editor, Appearance::Light);
+    assert!(paint(&mut independent.shell.root, &fonts) == independent_pixels);
+    let (current, current_paths) = tree(&editor.shell.root).into_parts();
+    assert_eq!(current.focus, cancel);
+    assert_eq!(current_paths[&cancel], paths[&cancel]);
+
+    assert_eq!(
+        current
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == cancel)
+            .and_then(|(_, node)| node.bounds()),
+        initial
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == cancel)
+            .and_then(|(_, node)| node.bounds())
+    );
+
+    owner.set(Appearance::Dark);
+    editor.theme_changed();
+    assert!(paint(&mut editor.shell.root, &fonts) == captured);
+    editor.metadata.game_name.with_field_mut(|field| {
+        assert_eq!(field.input.text(), DRAFT);
+        assert_eq!(field.data.stored_value.borrow().as_str(), original);
+        // The model's undo history belongs to the portable editing engine; macOS
+        // edits text natively (`livesplit_gui::text_input::NATIVE_EDITING`).
+        #[cfg(not(target_os = "macos"))]
+        {
+            assert!(field.input.undo());
+            assert_eq!(field.input.text(), original);
+            assert!(field.input.redo());
+            assert_eq!(field.input.text(), DRAFT);
+        }
+    });
+    editor.metadata.offset.with_field_mut(|field| {
+        assert!(field.data.invalid);
+        assert_eq!(field.input.text(), "invalid.fixture");
+    });
+    editor
+        .metadata
+        .category_name
+        .with_field_mut(|field| assert_eq!(*field.data.suggestions.borrow(), suggestions));
+    let mut fresh = window_with_appearance_reader(&language, other.reader());
+    assert!(paint(&mut fresh.shell.root, &fonts) == independent_pixels);
+    drop(owner);
+    other.set(Appearance::Dark);
+    independent.theme_changed();
+    assert!(paint(&mut independent.shell.root, &fonts) != independent_pixels);
+    assert!(paint(&mut editor.shell.root, &fonts) == captured);
+    assert!(matches!(
+        editor
+            .handle_accessibility_action(&current_paths[&cancel], &request(Action::Click))
+            .message,
+        Some(SplitsEditorWindowCommand::Cancel)
+    ));
+
+    // Password and other field semantics are not imported into ordinary metadata.
+    assert!(
+        current
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.label() == Some(resolve(Label::Game, language.get())))
+            .all(|(_, node)| node.role() == Role::TextInput)
+    );
+}

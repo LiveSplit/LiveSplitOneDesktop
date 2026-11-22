@@ -6,7 +6,7 @@
 use crate::{
     app::LiveSplitOne,
     localization,
-    window_commands::{
+    ui::commands::{
         DialogContinuation, MessageDialogCommand, MessageDialogKind, TextPromptCommand,
         TextPromptSubmit,
     },

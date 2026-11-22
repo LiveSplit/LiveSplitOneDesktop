@@ -6,10 +6,8 @@
 
 use crate::{
     app::{LiveSplitOne, tests::support::application},
-    application_menu::Command,
-    config::Config,
-    document::Kind,
-    window_commands::MainWindowCommand,
+    storage::{config::Config, documents::Kind},
+    ui::{commands::MainWindowCommand, menu::model::Command},
 };
 use livesplit_core::Lang;
 use livesplit_gui::Application;

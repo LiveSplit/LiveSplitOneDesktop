@@ -7,13 +7,15 @@
 
 use crate::{
     app::LiveSplitOne,
-    cleaning_workflow::CleaningStep,
     localization,
-    window_commands::DialogContinuation,
-    windows::{
-        DialogButtonConfig, DialogButtonLabel, MessageDialogKind, QuestionDialogConfig,
-        SPLITS_EDITOR_WINDOW_KEY, SumOfBestCleaningDecision,
+    ui::{
+        commands::DialogContinuation,
+        windows::{
+            DialogButtonConfig, DialogButtonLabel, MessageDialogKind, QuestionDialogConfig,
+            SPLITS_EDITOR_WINDOW_KEY, SumOfBestCleaningDecision,
+        },
     },
+    workflows::cleaning::CleaningStep,
 };
 
 impl LiveSplitOne {

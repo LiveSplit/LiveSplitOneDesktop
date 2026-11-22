@@ -7,14 +7,16 @@
 
 use crate::{
     app::{LiveSplitOne, tests::support::bootstrap},
-    application_menu::{Command as MenuCommand, TimerControl},
-    auto_splitter_catalog::PreparationGate,
-    config::Config,
-    timer_command_sink::MainWindowCommandSink,
-    window_commands::{AuxiliaryWindow, MainWindowCommand, MainWindowWorkflow, MessageDialogKind},
-    windows::{
-        ABOUT_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY,
-        SPLITS_EDITOR_WINDOW_KEY, WindowWidget,
+    integrations::auto_splitter_catalog::PreparationGate,
+    storage::config::Config,
+    timer::commands::MainWindowCommandSink,
+    ui::{
+        commands::{AuxiliaryWindow, MainWindowCommand, MainWindowWorkflow, MessageDialogKind},
+        menu::model::{Command as MenuCommand, TimerControl},
+        windows::{
+            ABOUT_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY,
+            SPLITS_EDITOR_WINDOW_KEY, WindowWidget,
+        },
     },
 };
 use livesplit_core::{

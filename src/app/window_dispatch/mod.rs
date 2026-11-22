@@ -6,8 +6,8 @@
 //! The caller must release this borrow before applying a returned command, which
 //! may remove the content or replace another window.
 
-use crate::{
-    window_commands::{
+use crate::ui::{
+    commands::{
         AboutWindowCommand, AutoSplitterWindowCommand, LayoutEditorWindowCommand,
         MainWindowCommand, MessageDialogCommand, SettingsWindowCommand, SplitsEditorWindowCommand,
         TextPromptCommand,

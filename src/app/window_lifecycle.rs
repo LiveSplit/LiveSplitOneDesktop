@@ -5,7 +5,7 @@
 
 use crate::{
     app::{LiveSplitOne, window_dispatch::RoutedWindow},
-    windows::{
+    ui::windows::{
         ABOUT_WINDOW_KEY, AUTO_SPLITTER_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY,
         SETTINGS_WINDOW_KEY, SPLITS_EDITOR_WINDOW_KEY,
     },

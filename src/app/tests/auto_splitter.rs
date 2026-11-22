@@ -3,12 +3,14 @@
 
 use crate::{
     app::{LiveSplitOne, tests::support},
-    application_menu::Command,
-    auto_splitter_catalog::prepare_local,
-    config::Config,
+    integrations::auto_splitter_catalog::prepare_local,
     localization::{Label, resolve},
-    window_commands::{AuxiliaryWindow, MainWindowCommand, SplitsEditorWindowCommand},
-    windows::{AUTO_SPLITTER_WINDOW_KEY, SPLITS_EDITOR_WINDOW_KEY, WindowContent},
+    storage::config::Config,
+    ui::{
+        commands::{AuxiliaryWindow, MainWindowCommand, SplitsEditorWindowCommand},
+        menu::model::Command,
+        windows::{AUTO_SPLITTER_WINDOW_KEY, SPLITS_EDITOR_WINDOW_KEY, WindowContent},
+    },
 };
 use livesplit_core::{
     Lang, Run, SharedTimer, StoredAutoSplitterSettings, TimerPhase,
@@ -131,8 +133,8 @@ fn quit_saves_runtime_settings_changed_before_or_during_confirmation() {
             documents::tests::modify_layout,
             tests::support::{question, respond},
         },
-        document::RunFile,
-        run_workflow::SplitsSave,
+        storage::documents::RunFile,
+        workflows::save_before_action::SplitsSave,
     };
     use livesplit_gui::{QuitDecision, QuitReason, QuitResponse};
 

@@ -7,8 +7,7 @@
 use crate::{
     app::tests::support::{application, dirty_splits, question, respond},
     localization::{Label, SUPPORTED_LANGUAGES, resolve},
-    window_commands::MainWindowWorkflow,
-    windows::MAIN_WINDOW_KEY,
+    ui::{commands::MainWindowWorkflow, windows::MAIN_WINDOW_KEY},
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
@@ -44,8 +43,8 @@ fn clean_quit_and_main_window_close_keep_existing_owner_cleanup() {
 
 #[test]
 fn cancelling_a_split_row_preview_restores_the_timer_size_and_allows_quit() {
-    use crate::{
-        window_commands::{AuxiliaryWindow, MainWindowCommand},
+    use crate::ui::{
+        commands::{AuxiliaryWindow, MainWindowCommand},
         windows::MainWindow,
     };
     use livesplit_core::settings::Value;
@@ -271,7 +270,7 @@ fn a_finish_while_quit_waits_for_a_layout_decision_keeps_the_attempt() {
 fn quit_rechecks_a_pause_after_saving_but_allows_live_clock_updates() {
     use crate::{
         app::documents::tests::{application, modify_layout, write_run},
-        document::Kind,
+        storage::documents::Kind,
     };
     use livesplit_core::{TimeSpan, event::CommandSink};
 
@@ -318,7 +317,7 @@ fn quit_rechecks_a_pause_after_saving_but_allows_live_clock_updates() {
 fn quit_offers_to_save_new_auto_splitter_data_without_accepting_a_declined_pb() {
     use crate::{
         app::documents::tests::{application, modify_layout, write_layout},
-        document::{Kind, RunFile, default_run},
+        storage::documents::{Kind, RunFile, default_run},
     };
     use livesplit_core::{StoredAutoSplitterSettings, event::CommandSink, run::saver::livesplit};
     use std::fs;
@@ -389,7 +388,7 @@ fn quit_offers_to_save_new_auto_splitter_data_without_accepting_a_declined_pb() 
 fn a_splits_confirmation_acknowledges_only_the_settings_in_its_write() {
     use crate::{
         app::documents::tests::{application, write_run},
-        document::{Kind, RunFile},
+        storage::documents::{Kind, RunFile},
     };
     use livesplit_core::{StoredAutoSplitterSettings, event::CommandSink};
 

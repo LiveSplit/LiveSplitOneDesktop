@@ -3,12 +3,14 @@
 
 use crate::{
     app::{LiveSplitOne, menu_bar::presentation::build, tests::support::bootstrap},
-    application_menu::{Command, tests::snapshot},
-    auto_splitter_catalog::PreparationGate,
-    config::Config,
+    integrations::auto_splitter_catalog::PreparationGate,
     localization::{Label, SUPPORTED_LANGUAGES, resolve},
-    window_commands::{AuxiliaryWindow, MainWindowCommand},
-    windows::ABOUT_WINDOW_KEY,
+    storage::config::Config,
+    ui::{
+        commands::{AuxiliaryWindow, MainWindowCommand},
+        menu::model::{Command, tests::snapshot},
+        windows::ABOUT_WINDOW_KEY,
+    },
 };
 use livesplit_core::{Lang, TimerPhase, TimingMethod, hotkey};
 use livesplit_gui::{
@@ -386,7 +388,7 @@ fn changed_comparison_order_cannot_retarget_an_old_native_item() {
 #[test]
 fn known_splits_open_from_a_submenu_that_keeps_open_s_shortcut() {
     let mut state = snapshot(TimerPhase::NotRunning, None, 1);
-    state.known_splits = crate::application_menu::tests::known(&[
+    state.known_splits = crate::ui::menu::model::tests::known(&[
         ("Celeste", "Any%", "/runs/celeste.lss"),
         ("Hollow Knight", "112%", "/runs/hk-112.lss"),
         ("Hollow Knight", "Any%", "/runs/hk-any.lss"),

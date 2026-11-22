@@ -9,12 +9,16 @@ use crate::{
         LiveSplitOne,
         tests::support::{self, dirty_splits, question, respond},
     },
-    config::Config,
-    document::{self, Kind, Prepared, default_run},
     localization::{Label, SUPPORTED_LANGUAGES, resolve},
-    run_workflow::SplitsSave,
-    window_commands::{AuxiliaryWindow, MainWindowCommand, MessageDialogKind},
-    windows::{MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY},
+    storage::{
+        config::Config,
+        documents::{self as document, Kind, Prepared, default_run},
+    },
+    ui::{
+        commands::{AuxiliaryWindow, MainWindowCommand, MessageDialogKind},
+        windows::{MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY},
+    },
+    workflows::save_before_action::SplitsSave,
 };
 use livesplit_core::{
     Lang, Layout, LayoutEditor, Run, TimerPhase,
@@ -482,7 +486,7 @@ fn known_splits_open_through_the_replacement_questions() {
         app.on_open_files(vec![known.clone()]);
         app.on_lifecycle_work();
         app.handle_main_window_command(MainWindowCommand::BeginWorkflow(
-            crate::run_workflow::MainWindowWorkflow::NewSplits,
+            crate::workflows::save_before_action::MainWindowWorkflow::NewSplits,
         ));
         dirty_splits(&app);
         assert_ne!(game(&app), "fixture.known");
@@ -491,7 +495,7 @@ fn known_splits_open_through_the_replacement_questions() {
             .main_window
             .as_mut()
             .unwrap()
-            .apply_menu_command(crate::application_menu::Command::OpenKnownSplits(0));
+            .apply_menu_command(crate::ui::menu::model::Command::OpenKnownSplits(0));
         let Some(MainWindowCommand::OpenKnown(Kind::Splits, path)) = update.message else {
             panic!("a known file opens through the application");
         };
@@ -543,9 +547,10 @@ fn saving_before_open_records_only_the_attempt_times_the_runner_accepts() {
         respond(&mut app, &fonts, Label::Yes);
         assert_eq!(game(&app), "Incoming");
 
-        let (run, _, _, _) = crate::document::RunFile::read(current.clone(), Lang::English)
-            .unwrap()
-            .into_parts();
+        let (run, _, _, _) =
+            crate::storage::documents::RunFile::read(current.clone(), Lang::English)
+                .unwrap()
+                .into_parts();
         assert_eq!(run.game_name(), "fixture.unsaved-game");
         assert_eq!(
             run.segment(0)
@@ -639,7 +644,7 @@ fn a_forgotten_known_index_opens_nothing() {
         .main_window
         .as_mut()
         .unwrap()
-        .apply_menu_command(crate::application_menu::Command::OpenKnownSplits(0));
+        .apply_menu_command(crate::ui::menu::model::Command::OpenKnownSplits(0));
     assert!(update.message.is_none());
 }
 
@@ -669,7 +674,7 @@ fn known_layouts_open_through_the_replacement_questions() {
             Some(known.clone())
         );
         app.handle_main_window_command(MainWindowCommand::BeginWorkflow(
-            crate::run_workflow::MainWindowWorkflow::NewLayout,
+            crate::workflows::save_before_action::MainWindowWorkflow::NewLayout,
         ));
         assert_eq!(app.config.read(Config::current_layout_path), None);
         modify_layout(&app);
@@ -678,7 +683,7 @@ fn known_layouts_open_through_the_replacement_questions() {
             .main_window
             .as_mut()
             .unwrap()
-            .apply_menu_command(crate::application_menu::Command::OpenKnownLayout(0));
+            .apply_menu_command(crate::ui::menu::model::Command::OpenKnownLayout(0));
         let Some(MainWindowCommand::OpenKnown(Kind::Layout, path)) = update.message else {
             panic!("a known layout opens through the application");
         };
@@ -923,7 +928,7 @@ fn a_failed_splits_save_preserves_the_file_and_live_edits_for_retry() {
     app.open_document(Kind::Splits, incoming);
     respond(&mut app, &fonts, Label::Yes);
     assert_eq!(game(&app), "Incoming");
-    let (run, _, _, _) = crate::document::RunFile::read(current, Lang::English)
+    let (run, _, _, _) = crate::storage::documents::RunFile::read(current, Lang::English)
         .unwrap()
         .into_parts();
     assert_eq!(run.game_name(), "fixture.unsaved-game");

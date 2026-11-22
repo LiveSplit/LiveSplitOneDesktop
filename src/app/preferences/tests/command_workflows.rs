@@ -7,14 +7,19 @@
 use crate::{
     app::preferences::tests::{window_commands::activate, *},
     localization::Label,
-    run_workflow::{MainWindowDialogState, WorkflowAnswer, WorkflowQuestion, WorkflowStep},
-    timer_command_sink::ResetRequestCompletion,
-    window_commands::{
-        DialogButtonConfig, DialogButtonLabel, DialogContinuation, MainWindowWorkflow,
-        MainWindowWorkflowResponse, PromptDialogConfig, QuestionDialogConfig,
-        SplitsEditorWindowCommand, TextPromptDialogConfig, TextPromptSubmit, WorkflowCompletion,
+    timer::commands::ResetRequestCompletion,
+    ui::{
+        commands::{
+            DialogButtonConfig, DialogButtonLabel, DialogContinuation, MainWindowWorkflow,
+            MainWindowWorkflowResponse, PromptDialogConfig, QuestionDialogConfig,
+            SplitsEditorWindowCommand, TextPromptDialogConfig, TextPromptSubmit,
+            WorkflowCompletion,
+        },
+        windows::SPLITS_EDITOR_WINDOW_KEY,
     },
-    windows::SPLITS_EDITOR_WINDOW_KEY,
+    workflows::save_before_action::{
+        MainWindowDialogState, WorkflowAnswer, WorkflowQuestion, WorkflowStep,
+    },
 };
 use livesplit_core::{Run, Segment, TimeSpan, event};
 use livesplit_gui::{

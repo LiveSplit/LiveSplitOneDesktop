@@ -6,11 +6,12 @@
 
 use crate::{
     app::preferences::tests::application,
-    appearance::ThemePreference,
-    config::Config,
     localization::{Label, SUPPORTED_LANGUAGES, get_locale_opt, locale, resolve},
-    window_commands::{AuxiliaryWindow, MainWindowCommand},
-    windows::SETTINGS_WINDOW_KEY,
+    storage::config::{Config, appearance::ThemePreference},
+    ui::{
+        commands::{AuxiliaryWindow, MainWindowCommand},
+        windows::SETTINGS_WINDOW_KEY,
+    },
 };
 use livesplit_gui::{FontContext, graphics::text::FontMgr};
 

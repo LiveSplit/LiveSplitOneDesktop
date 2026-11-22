@@ -8,8 +8,10 @@ use crate::{
         LiveSplitOne, dialogs::links::DialogLink, file_choices::FilePurpose,
         window_dispatch::WindowCommand,
     },
-    window_commands::{AboutWindowCommand, AutoSplitterWindowCommand, LayoutEditorWindowCommand},
-    windows::{ABOUT_WINDOW_KEY, AUTO_SPLITTER_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY},
+    ui::{
+        commands::{AboutWindowCommand, AutoSplitterWindowCommand, LayoutEditorWindowCommand},
+        windows::{ABOUT_WINDOW_KEY, AUTO_SPLITTER_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY},
+    },
 };
 use livesplit_gui::widgets::Update;
 

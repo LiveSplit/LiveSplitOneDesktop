@@ -11,10 +11,12 @@ use crate::{
         *,
     },
     localization::{Label, LanguageHandle, resolve},
-    window_commands::{
-        AuxiliaryWindow, LayoutEditorWindowCommand, MainWindowCommand, SettingsWindowCommand,
+    ui::{
+        commands::{
+            AuxiliaryWindow, LayoutEditorWindowCommand, MainWindowCommand, SettingsWindowCommand,
+        },
+        windows::{EditorControls, LayoutEditorWindow, WindowContent, WindowWidget},
     },
-    windows::{EditorControls, LayoutEditorWindow, WindowContent, WindowWidget},
 };
 use livesplit_core::{Run, Segment, Timer};
 use livesplit_gui::{

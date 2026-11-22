@@ -9,9 +9,11 @@
 
 use crate::{
     app::{LiveSplitOne, menu_bar::presentation::build},
-    application_menu::{Command, State},
     localization::locale,
-    windows::MainWindow,
+    ui::{
+        menu::model::{Command, State},
+        windows::MainWindow,
+    },
 };
 use livesplit_core::Lang;
 use livesplit_gui::menu_bar::{Command as Selection, Definition};

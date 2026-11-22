@@ -5,8 +5,10 @@
 use crate::{
     app::{LiveSplitOne, file_choices::FilePurpose},
     localization,
-    window_commands::{MessageDialogKind, SplitsEditorWindowCommand},
-    windows::{AcceptedAutoSplitter, SPLITS_EDITOR_WINDOW_KEY},
+    ui::{
+        commands::{MessageDialogKind, SplitsEditorWindowCommand},
+        windows::{AcceptedAutoSplitter, SPLITS_EDITOR_WINDOW_KEY},
+    },
 };
 
 impl LiveSplitOne {

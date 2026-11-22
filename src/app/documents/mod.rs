@@ -7,9 +7,11 @@
 
 use crate::{
     app::LiveSplitOne,
-    document::{Kind, OpenRequest, Prepared},
-    window_commands::MessageDialogKind,
-    windows::{MAIN_WINDOW_KEY, finish_file_action},
+    storage::documents::{Kind, OpenRequest, Prepared},
+    ui::{
+        commands::MessageDialogKind,
+        windows::{MAIN_WINDOW_KEY, finish_file_action},
+    },
 };
 use livesplit_gui::{WindowKey, widgets::Update};
 use std::{

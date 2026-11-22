@@ -6,10 +6,10 @@
 
 use crate::{
     app::preferences::*,
-    config::SharedConfig,
-    shared_layout::SharedLayout,
-    timer_command_sink::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
-    windows::{
+    layout::shared::SharedLayout,
+    storage::config::SharedConfig,
+    timer::commands::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
+    ui::windows::{
         EditorControls, FIRST_DIALOG_WINDOW_KEY_RAW, MAIN_WINDOW_KEY, MessageDialogKind,
         MessageDialogWindow, SplitsEditorWindowUiInputs,
     },
@@ -43,7 +43,7 @@ fn application(config: Config) -> LiveSplitOne {
         menu_bar: Default::default(),
         dialog_links: Default::default(),
         background: None,
-        speedrun_com: crate::speedrun_com::Service::default(),
+        speedrun_com: crate::integrations::speedrun_com::Service::default(),
         config: shared_config,
         ui_state,
         shared_layout,
@@ -420,7 +420,7 @@ fn run_with_cleaning_candidates() -> livesplit_core::Run {
 fn cleaning_continuations_use_the_new_preview_for_descriptions_and_dialogs() {
     use crate::{
         localization::{Label, SUPPORTED_LANGUAGES, locale, resolve},
-        windows::SPLITS_EDITOR_WINDOW_KEY,
+        ui::windows::SPLITS_EDITOR_WINDOW_KEY,
     };
 
     use livesplit_core::run::editor::cleaning::SumOfBestCleaner;
@@ -507,7 +507,7 @@ fn cleaning_continuations_use_the_new_preview_for_descriptions_and_dialogs() {
 
 #[test]
 fn cleaning_keeps_accepted_edits_when_later_skipped_cancelled_or_manually_closed() {
-    use crate::{localization::Label, windows::SPLITS_EDITOR_WINDOW_KEY};
+    use crate::{localization::Label, ui::windows::SPLITS_EDITOR_WINDOW_KEY};
     use livesplit_core::run::editor::cleaning::SumOfBestCleaner;
     use livesplit_gui::{FontContext, graphics::text::FontMgr};
 
@@ -611,7 +611,9 @@ fn empty_cleaning_reports_localized_info_without_retaining_a_question_or_redrawi
 
 #[track_caller]
 fn open_editor(app: &mut LiveSplitOne, run: livesplit_core::Run) {
-    use crate::{auto_splitter_catalog::PreparationGate, windows::SplitsEditorWindow};
+    use crate::{
+        integrations::auto_splitter_catalog::PreparationGate, ui::windows::SplitsEditorWindow,
+    };
     use livesplit_core::auto_splitting;
     use std::sync::Arc;
 

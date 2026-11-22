@@ -9,8 +9,8 @@ use crate::{
         LiveSplitOne,
         window_dispatch::{RoutedContent, WindowCommand},
     },
-    timer_command_sink::PendingMainWindowCommand,
-    windows::{LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, MainWindowAction, WindowContent},
+    timer::commands::PendingMainWindowCommand,
+    ui::windows::{LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, MainWindowAction, WindowContent},
 };
 use livesplit_core::event;
 use livesplit_gui::{

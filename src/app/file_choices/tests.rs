@@ -12,14 +12,18 @@ use crate::{
         file_choices::{FileChoiceInProgress, FileFollowUp, FilePurpose},
         tests::support::{dirty_splits, question, respond},
     },
-    document::{self, AttemptTimes, Kind, SplitsSnapshot, default_run},
     localization::{Label, SUPPORTED_LANGUAGES, resolve},
-    run_workflow::{SaveTarget, SplitsSave, WorkflowAnswer, WorkflowSave, WorkflowStep},
-    timer_command_sink::ResetRequestCompletion,
-    window_commands::{MainWindowWorkflow, MainWindowWorkflowResponse, WorkflowCompletion},
-    windows::{
-        FileStep, ImageRow, LAYOUT_EDITOR_WINDOW_KEY, LayoutEditorWindow, MAIN_WINDOW_KEY,
-        MainWindowFile, WindowContent,
+    storage::documents::{self as document, AttemptTimes, Kind, SplitsSnapshot, default_run},
+    timer::commands::ResetRequestCompletion,
+    ui::{
+        commands::{MainWindowWorkflow, MainWindowWorkflowResponse, WorkflowCompletion},
+        windows::{
+            FileStep, ImageRow, LAYOUT_EDITOR_WINDOW_KEY, LayoutEditorWindow, MAIN_WINDOW_KEY,
+            MainWindowFile, WindowContent,
+        },
+    },
+    workflows::save_before_action::{
+        SaveTarget, SplitsSave, WorkflowAnswer, WorkflowSave, WorkflowStep,
     },
 };
 use livesplit_core::{
@@ -184,7 +188,7 @@ fn a_chosen_save_path_resumes_the_waiting_workflow() {
 fn layout_save_as_during_quit_offers_to_save_the_new_run_link() {
     use crate::{
         app::documents::tests::{modify_layout, write_linked_run},
-        document::RunFile,
+        storage::documents::RunFile,
     };
     use livesplit_core::run::LinkedLayout;
 
@@ -385,8 +389,8 @@ fn a_finish_before_selecting_a_splits_destination_leaves_the_file_alone() {
 fn chooser_resumed_saves_refresh_prepared_splits_and_layouts() {
     use crate::{
         app::documents::tests::game,
-        document::{Kind, OpenRequest, Prepared},
-        run_workflow::MainWindowDialogState,
+        storage::documents::{Kind, OpenRequest, Prepared},
+        workflows::save_before_action::MainWindowDialogState,
     };
     for kind in [Kind::Splits, Kind::Layout] {
         let directory = tempfile::tempdir().unwrap();
@@ -460,7 +464,7 @@ fn chooser_resumed_saves_refresh_prepared_splits_and_layouts() {
 
 #[test]
 fn an_invalid_saved_snapshot_drops_the_open_batch_and_reports_failure() {
-    use crate::document::{Kind, OpenRequest, Prepared, Saved};
+    use crate::storage::documents::{Kind, OpenRequest, Prepared, Saved};
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("saved.lss");
     write_run(&path, "fixture.old");

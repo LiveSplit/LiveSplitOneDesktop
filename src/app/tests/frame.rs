@@ -6,9 +6,9 @@
 
 use crate::{
     app::{LiveSplitOne, tests::support::bootstrap},
-    auto_splitter_catalog::PreparationGate,
-    timer_command_sink::MainWindowCommandSink,
-    windows::MAIN_WINDOW_KEY,
+    integrations::auto_splitter_catalog::PreparationGate,
+    timer::commands::MainWindowCommandSink,
+    ui::windows::MAIN_WINDOW_KEY,
 };
 use livesplit_core::{
     Lang, Layout, Run, Segment, Timer,

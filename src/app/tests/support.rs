@@ -6,12 +6,14 @@
 
 use crate::{
     app::{AppBootstrap, AppUiState, LiveSplitOne},
-    auto_splitter_catalog::PreparationGate,
-    config::{Config, SharedConfig},
-    document::default_run,
+    integrations::auto_splitter_catalog::PreparationGate,
+    layout::shared::SharedLayout,
     localization::{AutomaticLanguage, Label, resolve},
-    shared_layout::SharedLayout,
-    timer_command_sink::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
+    storage::{
+        config::{Config, SharedConfig},
+        documents::default_run,
+    },
+    timer::commands::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
 };
 use livesplit_core::{Lang, Layout, Timer, hotkey};
 use livesplit_gui::{

@@ -32,7 +32,7 @@ jobs:
             artifact: windows-direct2d
             toolchain: stable
             features: ''
-            acl_test: file_replacement::windows::tests::protected_preferences_keep_their_explicit_acl_on_replacement
+            acl_test: storage::replacement::windows::tests::protected_preferences_keep_their_explicit_acl_on_replacement
           - name: Windows Skia
             os: windows-2025
             artifact: windows-skia
@@ -44,13 +44,13 @@ jobs:
             # Keep this together with workspace.package.rust-version.
             toolchain: '1.100.0'
             features: ''
-            acl_test: file_replacement::linux::tests::replacement_preserves_explicit_acl_and_excludes_unwanted_inherited_acl
+            acl_test: storage::replacement::linux::tests::replacement_preserves_explicit_acl_and_excludes_unwanted_inherited_acl
           - name: macOS
             os: macos-15
             artifact: macos
             toolchain: stable
             features: ''
-            acl_test: file_replacement::macos::tests::replacement_preserves_explicit_acl_and_excludes_unwanted_inherited_acl
+            acl_test: storage::replacement::macos::tests::replacement_preserves_explicit_acl_and_excludes_unwanted_inherited_acl
     env:
       RUSTUP_TOOLCHAIN: ${{ matrix.toolchain }}
       CARGO_INCREMENTAL: '0'

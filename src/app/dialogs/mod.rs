@@ -7,10 +7,12 @@ pub mod links;
 
 use crate::{
     app::LiveSplitOne,
-    window_commands::PromptDialogConfig,
-    windows::{
-        MAIN_WINDOW_KEY, MessageDialogKind, MessageDialogWindow, QuestionDialogConfig,
-        TextPromptDialogWindow,
+    ui::{
+        commands::PromptDialogConfig,
+        windows::{
+            MAIN_WINDOW_KEY, MessageDialogKind, MessageDialogWindow, QuestionDialogConfig,
+            TextPromptDialogWindow,
+        },
     },
 };
 use livesplit_gui::WindowKey;

@@ -1,7 +1,7 @@
 //! Owns gated runtime preparation and adoption. The caller resolves the
 //! selected path and settings before activation and reports catalogue errors.
 
-use crate::timer_command_sink::{MainWindowCommandBlocker, MainWindowCommandSink};
+use crate::timer::commands::{MainWindowCommandBlocker, MainWindowCommandSink};
 use livesplit_core::{StoredAutoSplitterSettings, auto_splitting::Runtime};
 use std::{error::Error, path::PathBuf, sync::Arc};
 
