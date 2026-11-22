@@ -41,7 +41,7 @@
 
 use crate::{
     diagnostics,
-    input::{MouseScrollDelta, ScrollSource, TouchPhase},
+    interaction::events::{MouseScrollDelta, ScrollSource, TouchPhase},
     platform::{win32::event_loop::ComApartment, windowing::WindowEvent},
 };
 use dpi::PhysicalPosition;

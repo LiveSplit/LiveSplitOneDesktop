@@ -7,9 +7,9 @@
 use crate::{
     ClickSettings, PopupValue, Window,
     graphics::{Point, Rect},
-    input::{ElementState, KeyEvent, MouseButton},
+    interaction::events::{ElementState, KeyEvent, MouseButton},
     platform::input,
-    text_input::{EditCommand, KillBuffer, Movement},
+    text::editor::{EditCommand, KillBuffer, Movement},
     widgets::{
         Event, ScrollRequest, Update,
         text_input::{TextInput, TextInputChrome, pointer_geometry},

@@ -4,8 +4,7 @@
 use crate::{
     AccessibilityBuilder, PopupValue,
     accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role, Toggled, TreeId},
-    graphics::Rect,
-    icons::PLUS_ICON,
+    graphics::{Rect, icons::PLUS_ICON},
     popup_runtime::menu::tests::*,
     widgets::PopupMenuButton,
 };

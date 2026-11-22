@@ -4,9 +4,9 @@
 //! other modifiers do not change whether the primary command modifier is active.
 
 use crate::{
-    input::{ElementState, Key, KeyEvent, ModifiersState, NamedKey},
+    interaction::events::{ElementState, Key, KeyEvent, ModifiersState, NamedKey},
     platform::input::{self, DialogKeyAction, editing},
-    text_input::{EditCommand, Movement, ScrollTarget},
+    text::editor::{EditCommand, Movement, ScrollTarget},
 };
 
 /// Read-only documents share the fields' bindings, except that plain Page keys

@@ -6,8 +6,8 @@
 
 use crate::{
     diagnostics,
+    host::wake::WakeHandle,
     platform::{backend::NativeWindow, windows::handle::window_hwnd},
-    wake::WakeHandle,
 };
 use std::{cell::Cell, rc::Rc};
 use windows_sys::Win32::{

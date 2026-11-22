@@ -12,16 +12,20 @@ use crate::{
     AccessibilityBuilder, ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea,
     PopupValue, Window, WindowId,
     accesskit::{ActionRequest, NodeId},
-    color_model::{ColorValue, PickedColor},
-    graphics::{Canvas, Color, Point},
-    input::{CursorIcon, ElementState, Ime, Key, KeyEvent, ModifiersState, MouseButton, NamedKey},
+    graphics::{
+        Canvas, Color, Point,
+        color::editing::{ColorValue, PickedColor},
+    },
+    interaction::events::{
+        CursorIcon, ElementState, Ime, Key, KeyEvent, ModifiersState, MouseButton, NamedKey,
+    },
     platform::input,
     popup_runtime::{
         PopupClose, PopupCommandProducer, PopupUpdate,
         content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
         material::PopupSurface,
     },
-    text_input::{
+    text::editor::{
         EditCommand, KillBuffer,
         native::{Edit as NativeTextEdit, Frame as NativeTextFrame},
     },

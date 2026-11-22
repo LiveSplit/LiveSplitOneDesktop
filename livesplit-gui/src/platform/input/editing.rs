@@ -12,8 +12,8 @@
 //! preedit, clipboard and redraw admission remain with the controller.
 
 use crate::{
-    input::{Key, ModifiersState, NamedKey},
-    text_input::{Boundary, Deletion, EditCommand, Movement},
+    interaction::events::{Key, ModifiersState, NamedKey},
+    text::editor::{Boundary, Deletion, EditCommand, Movement},
 };
 
 /// The deletion bindings that differ between Windows and Linux.

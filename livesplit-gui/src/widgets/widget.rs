@@ -8,11 +8,11 @@ use crate::{
     AccessibilityBuilder, ClickSettings, EditingContext, FontContext, FrameRequest, GuiResult,
     ImeCursorArea, Window,
     graphics::{Canvas, Point, Rect},
-    input::{
+    interaction::events::{
         CursorIcon, ElementState, Ime, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta,
         ScrollSource, TouchPhase,
     },
-    text_input::{EditCommand, KillBuffer, ScrollTarget},
+    text::editor::{EditCommand, KillBuffer, ScrollTarget},
     widgets::Measure,
 };
 use accesskit::{Action, ActionRequest, NodeId, TreeId};
@@ -78,13 +78,13 @@ pub enum Event<'a> {
     /// whose focus token it carries applies it; every other widget ignores it.
     /// This is input: applications synchronize control-bound state after it.
     #[doc(hidden)]
-    NativeText(&'a crate::text_input::native::Edit),
+    NativeText(&'a crate::text::editor::native::Edit),
     /// Collect painted text field bodies for the window's native text editor,
     /// after a frame painted successfully, through
     /// [`crate::WindowPresentation::present_native_text`] rather than
     /// ordinary input dispatch. It carries no input.
     #[doc(hidden)]
-    PresentNativeText(&'a crate::text_input::native::Frame),
+    PresentNativeText(&'a crate::text::editor::native::Frame),
     /// Collect painted toggle tracks for the window's native switch host.
     /// Sent after a frame painted successfully, on backends with native
     /// switches, through [`crate::WindowPresentation::present_native_switches`]

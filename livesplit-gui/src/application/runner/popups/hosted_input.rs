@@ -10,7 +10,7 @@ use crate::{
         Application, PopupState, Runner, WindowState, content_dispatch, window_state::HostedPopup,
     },
     graphics::Point,
-    input::ImeHint,
+    interaction::events::ImeHint,
     platform::{popup::OWNER_HOSTS_POPUP_INPUT, windowing::NativeWindowOps},
     widgets::Event,
 };

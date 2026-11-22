@@ -21,7 +21,7 @@ use crate::{
     ClickSettings, FrameRequest, PopupCommandQueue, Window, WindowLevel,
     application::{frame_clock::SOFTWARE_FRAME_INTERVAL, *},
     graphics::{Color, Paint, Point, Rect, surfaces, text::FontMgr},
-    input::{CursorIcon, ElementState, MouseButton},
+    interaction::events::{CursorIcon, ElementState, MouseButton},
     platform::{
         application::Session as NativeApplication,
         backend::{self, EventLoop as RunnerEventLoop},
@@ -34,7 +34,7 @@ use crate::{
         },
         windows::present::window_hwnd,
     },
-    text_input,
+    text::editor as text_input,
     theme::{Appearance, LiveAppearance},
     widgets::{self, DropdownHandle, Update},
 };

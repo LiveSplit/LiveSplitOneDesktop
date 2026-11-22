@@ -190,9 +190,9 @@ fn selection_pixels(widget: &mut Markdown<()>, fonts: &FontContext, caret: bool)
 
 #[test]
 fn focused_read_only_content_paints_selection_but_never_an_insertion_caret() {
-    use crate::{
+    use crate::text::{
+        editor::{EditCommand, Movement},
         markdown::selection::Position,
-        text_input::{EditCommand, Movement},
     };
 
     let fonts = FontContext::new(FontMgr::new());
@@ -303,7 +303,9 @@ fn native_markdown_exposes_headings_and_activatable_links() {
 
     // Link activation must reach the embedded control rather than be swallowed
     // as the document's read-only InsertNewline editing intention.
-    use crate::input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey};
+    use crate::interaction::events::{
+        ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey,
+    };
 
     for logical_key in [Key::Named(NamedKey::Enter), Key::Character(" ".into())] {
         let key = KeyEvent {
@@ -510,7 +512,7 @@ fn markdown_tables_have_compact_rows_and_keep_columns_side_by_side() {
 
 #[test]
 fn accessible_document_is_read_only_and_selection_uses_grapheme_positions() {
-    use crate::markdown::selection::Position;
+    use crate::text::markdown::selection::Position;
     use accesskit::{ActionData, TextPosition, TextSelection};
 
     let fonts = FontContext::new(FontMgr::new());

@@ -1,6 +1,6 @@
 //! Windows word-editing policy.
 
-use crate::words::Policy;
+use crate::text::words::Policy;
 
 /// Ctrl+Right moves to the next word's start and double-click selects a word
 /// with the spaces after it, as in Windows edit controls and Chromium's Windows

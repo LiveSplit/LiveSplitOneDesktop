@@ -6,9 +6,9 @@
 //! Each native window owns this state, so teardown also discards queued commands.
 
 use crate::{
-    input::{ElementState, KeyEvent},
+    interaction::events::{ElementState, KeyEvent},
     platform::input::macos::standard_edit_command,
-    text_input::EditCommand,
+    text::editor::EditCommand,
 };
 use std::{collections::VecDeque, ops::ControlFlow};
 
@@ -67,13 +67,13 @@ impl KeyInterpretation {
 #[cfg(test)]
 mod tests {
     use crate::{
-        input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
+        interaction::events::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
         platform::input::macos::interpretation::KeyInterpretation,
-        text_input::{Deletion, EditCommand},
+        text::editor::{Deletion, EditCommand},
     };
     // The repeat case observes the portable engine's editing.
     #[cfg(not(native_text))]
-    use crate::text_input::{TextInputField, controller_without_clipboard};
+    use crate::text::editor::{TextInputField, controller_without_clipboard};
     use std::ops::ControlFlow;
 
     #[test]

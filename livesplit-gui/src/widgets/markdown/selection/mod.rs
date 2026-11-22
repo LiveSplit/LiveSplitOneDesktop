@@ -15,13 +15,15 @@ mod tests;
 use crate::{
     RichClipboard,
     graphics::{Point, Rect, text::Affinity},
-    input::ModifiersState,
-    markdown::{
-        Document,
-        selection::{Index, Position, Selection},
+    interaction::events::ModifiersState,
+    text::{
+        editor::editing::Focus,
+        markdown::{
+            Document,
+            selection::{Index, Position, Selection},
+        },
+        selection::{Click, Gesture},
     },
-    pointer_selection::{Click, Gesture},
-    text_input::editing::Focus,
     widgets::{Column, LinkMenuLabels, link_menu::DocumentActions},
 };
 use std::{

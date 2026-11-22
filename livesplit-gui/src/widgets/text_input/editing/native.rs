@@ -11,8 +11,8 @@
 use crate::{
     ClickSettings, PopupResult, Window,
     graphics::{Point, Rect},
-    input::{ElementState, Ime, KeyEvent, MouseButton},
-    text_input::{EditCommand, KillBuffer},
+    interaction::events::{ElementState, Ime, KeyEvent, MouseButton},
+    text::editor::{EditCommand, KillBuffer},
     widgets::{
         Update,
         text_input::{TextInput, TextInputChrome, pointer_geometry},

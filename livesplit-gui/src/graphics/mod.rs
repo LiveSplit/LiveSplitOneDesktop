@@ -31,11 +31,14 @@
 //! Callers keep resources on the UI thread that created them; the backends make
 //! no thread-safety promises beyond what their native objects provide.
 
+pub(crate) mod buffers;
 pub mod canvas;
-mod color;
+pub(crate) mod color;
 #[cfg(direct2d_backend)]
 mod direct2d;
+pub mod drawing;
 mod geometry;
+pub mod icons;
 pub mod paint;
 mod pixels;
 #[cfg(skia_backend)]

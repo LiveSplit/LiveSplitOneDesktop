@@ -22,7 +22,7 @@ use crate::{
         windowing::{EventHandler, EventLoopOps, NativeWindowOps, WindowEvent},
     },
     rendering::RenderContext,
-    text_input,
+    text::editor as text_input,
     theme::{Appearance, LiveAppearance},
 };
 use app::TraceApp;

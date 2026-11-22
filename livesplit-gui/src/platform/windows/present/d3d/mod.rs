@@ -8,7 +8,8 @@ mod buffer_history;
 
 use crate::{
     GuiResult, diagnostics,
-    graphics::{Canvas, from_skia_canvas},
+    graphics::{Canvas, buffers::size::validate_size, from_skia_canvas},
+    host::wake::WakeHandle,
     platform::{
         backend::NativeWindow,
         windowing::NativeWindowOps,
@@ -21,8 +22,6 @@ use crate::{
         },
     },
     presentation::SurfaceOptions,
-    render_primitives::size::validate_size,
-    wake::WakeHandle,
 };
 use ::windows::{
     Win32::{

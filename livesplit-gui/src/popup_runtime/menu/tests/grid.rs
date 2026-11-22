@@ -3,7 +3,7 @@
 //! Fixtures supply enabled states and action IDs; timer policy and native focus
 //! belong to their callers. No fonts, display or live timer participates here.
 
-use crate::{PopupValue, icons::PLUS_ICON, popup_runtime::menu::tests::*};
+use crate::{PopupValue, graphics::icons::PLUS_ICON, popup_runtime::menu::tests::*};
 
 #[test]
 fn arrows_follow_grid_geometry_then_return_to_surrounding_menu_rows() {

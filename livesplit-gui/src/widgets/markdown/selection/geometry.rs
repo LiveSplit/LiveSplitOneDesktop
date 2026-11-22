@@ -4,10 +4,12 @@
 
 use crate::{
     graphics::{Point, Rect, text::Affinity},
-    markdown::selection::Position,
-    pointer_selection::Hit,
-    text_input::{
-        CaretPosition, WrapSpace, caret_rect_for_display, hit_offsets, line_at, line_edge,
+    text::{
+        editor::{
+            CaretPosition, WrapSpace, caret_rect_for_display, hit_offsets, line_at, line_edge,
+        },
+        markdown::selection::Position,
+        selection::Hit,
     },
     widgets::markdown::{selection::State, shape::Shape},
 };

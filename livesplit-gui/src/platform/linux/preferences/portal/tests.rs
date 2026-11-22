@@ -54,9 +54,9 @@ fn only_supported_keys_and_new_service_owners_invalidate_the_snapshot() {
 fn private_bus_preferences_follow_changes_provider_replacement_and_drop() {
     use crate::{
         BackgroundExecutor,
+        host::wake::WakeHandle,
         platform::linux::preferences::Changes,
         theme::{Contrast, Motion},
-        wake::WakeHandle,
     };
 
     use std::{collections::HashMap, env, sync::Mutex};

@@ -9,7 +9,7 @@ use crate::{
         Canvas, Paint as SkPaint, Point, Rect,
         text::{RectHeightStyle, RectWidthStyle},
     },
-    text_input::utf8_to_utf16,
+    text::editor::utf8_to_utf16,
     widgets::{
         MarkdownStyle,
         markdown::{selection::BlockSelection, shape::Shape},

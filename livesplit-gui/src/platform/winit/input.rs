@@ -7,7 +7,7 @@
 //! source and the wheel policy keeps judging the delta itself.
 
 use crate::{
-    input::{
+    interaction::events::{
         ElementState, Ime, ImeHint, ImeSurrounding, Key, KeyEvent, ModifiersState, MouseButton,
         MouseScrollDelta, PhysicalKey, ScrollSource, TouchPhase,
     },
@@ -212,7 +212,7 @@ pub(crate) fn ime_request_error(error: window::ImeRequestError) -> ImeRequestErr
 #[cfg(test)]
 mod tests {
     use crate::{
-        input::{KeyCode, KeyLocation, NamedKey},
+        interaction::events::{KeyCode, KeyLocation, NamedKey},
         platform::winit::input::*,
     };
     use winit::keyboard::{NativeKey, NativeKeyCode};

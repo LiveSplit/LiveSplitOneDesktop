@@ -149,7 +149,7 @@ fn translate(event: event::WindowEvent) -> Option<WindowEvent> {
 #[cfg(test)]
 mod tests {
     use crate::{
-        input::{self as gui_input, Key, KeyLocation, NamedKey},
+        interaction::events::{self as gui_input, Key, KeyLocation, NamedKey},
         platform::winit::handler::*,
     };
     use std::assert_matches;
@@ -184,7 +184,7 @@ mod tests {
     #[cfg(not(native_text))]
     #[test]
     fn popup_focus_return_inserts_each_character_once_and_preserves_real_repeats() {
-        use crate::text_input::{TextInputField, controller_without_clipboard};
+        use crate::text::editor::{TextInputField, controller_without_clipboard};
 
         for text in ["t", "r", " ", "é", "👩‍💻"] {
             let mut controller = controller_without_clipboard();

@@ -6,9 +6,9 @@ use crate::{
         QuitDecision, QuitResponse, defer_quit,
         runner::native_lifecycle::{QuitFlow, close_target, deliver_in_order},
     },
-    menu_bar,
+    host::menu as menu_bar,
     platform::application::{Request, closing, editing},
-    text_input::editing::{Action, Focus},
+    text::editor::editing::{Action, Focus},
 };
 
 #[test]

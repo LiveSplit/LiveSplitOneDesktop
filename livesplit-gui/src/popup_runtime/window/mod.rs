@@ -15,7 +15,7 @@ use crate::{
     ImeCursorArea, Window, WindowId, WindowTheme,
     accesskit::ActionRequest,
     graphics::{Canvas, Rect},
-    input::{
+    interaction::events::{
         CursorIcon, ElementState, Ime, KeyEvent, ModifiersState, MouseScrollDelta, ScrollSource,
         TouchPhase,
     },
@@ -37,7 +37,7 @@ use crate::{
         text_input_context_menu::TextInputContextMenuPopup,
         tooltip::TooltipPopup,
     },
-    text_input::{
+    text::editor::{
         EditCommand, KillBuffer,
         native::{Edit as NativeTextEdit, Frame as NativeTextFrame},
     },

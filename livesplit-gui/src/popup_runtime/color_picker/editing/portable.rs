@@ -2,13 +2,13 @@
 
 use crate::{
     ClickSettings, PopupResult, PopupSourceId, PopupValue, WindowId, diagnostics,
-    input::{ElementState, KeyEvent, MouseButton},
+    interaction::events::{ElementState, KeyEvent, MouseButton},
     popup_runtime::{
         PopupCommandProducer, PopupUpdate, PopupWindow,
         color_picker::ColorPickerPopup,
         text_input_context_menu::{TextInputContextMenuPopup, TextInputContextMenuPopupRequest},
     },
-    text_input::TextInputContextMenuAction,
+    text::editor::TextInputContextMenuAction,
     widgets::ContextMenuTrigger,
 };
 

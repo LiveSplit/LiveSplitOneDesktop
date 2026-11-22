@@ -6,7 +6,7 @@
 
 use crate::{
     WindowId,
-    text_input::editing::{Action, Context, Token},
+    text::editor::editing::{Action, Context, Token},
 };
 
 #[cfg(any(target_os = "macos", test))]
@@ -114,7 +114,7 @@ mod tests {
     use crate::{
         WindowId,
         platform::application::editing::{Publication, State, select},
-        text_input::editing::{Action, Availability, Context, Focus},
+        text::editor::editing::{Action, Availability, Context, Focus},
     };
     use std::cell::RefCell;
 

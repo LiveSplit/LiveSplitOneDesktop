@@ -12,8 +12,8 @@
 
 use crate::{
     FontContext, GuiResult,
+    appearance::styles::{TableColumn, TableStyle},
     graphics::Rect,
-    style_model::{TableColumn, TableStyle},
     widgets::{
         Insets, Widget,
         containers::{

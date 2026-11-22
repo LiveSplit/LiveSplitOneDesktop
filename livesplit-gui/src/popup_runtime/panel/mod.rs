@@ -12,14 +12,14 @@ use crate::{
     accesskit::{ActionRequest, NodeId},
     dpi::LogicalSize,
     graphics::{Canvas, Color, Paint, Point, Rect},
-    input::{CursorIcon, ElementState, Key, KeyEvent, ModifiersState, NamedKey},
+    interaction::events::{CursorIcon, ElementState, Key, KeyEvent, ModifiersState, NamedKey},
     platform::input,
     popup_runtime::{
         PopupAccessibilityInputs, PopupContent, PopupPaintInputs, PopupUpdate,
         drawing::{clip_to_popup_panel, draw_popup_border, draw_popup_panel_fill},
         material::PopupSurface,
     },
-    text_input::EditCommand,
+    text::editor::EditCommand,
     theme::Appearance,
     widgets::{DropdownStyle, Event, RenderState, Update, Widget},
 };
@@ -317,7 +317,7 @@ impl<M> PopupPanel<M> {
         fonts: &FontContext,
         appearance: Appearance,
         material: bool,
-        labels: &crate::text_input::TextInputContextMenuLabelsHandle,
+        labels: &crate::text::editor::TextInputContextMenuLabelsHandle,
     ) -> GuiResult<()> {
         self.prepare(fonts)?;
         self.render(
@@ -358,7 +358,7 @@ mod tests {
         FontContext, PopupPanel, PopupUpdate,
         graphics::text::FontMgr,
         popup_runtime::PopupContent,
-        text_input::EditCommand,
+        text::editor::EditCommand,
         theme::Appearance,
         widgets::{Column, Event, PercentageHandle, PercentageSlider},
     };

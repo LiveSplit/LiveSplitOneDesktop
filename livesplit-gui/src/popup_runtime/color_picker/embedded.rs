@@ -8,10 +8,12 @@ use crate::{
     PopupCommandProducer, PopupStyles, TextClipboard,
     accessibility::is_accessible_rect,
     accesskit::{Action, ActionRequest, NodeId},
-    color_model::{ColorValue, PickedColor},
-    drawing::draw_control_outline,
-    graphics::{Canvas, Point, Rect},
-    input::{CursorIcon, ElementState, Key, NamedKey},
+    graphics::{
+        Canvas, Point, Rect,
+        color::editing::{ColorValue, PickedColor},
+        drawing::draw_control_outline,
+    },
+    interaction::events::{CursorIcon, ElementState, Key, NamedKey},
     popup_runtime::{
         PopupContent, PopupUpdate,
         color_picker::{
@@ -411,9 +413,11 @@ impl<M> Widget<M> for ColorEditor {
 mod tests {
     use crate::{
         ColorEditor, ColorEditorHandle, PopupCommandQueue, PopupStyles,
-        color_model::{ColorValue, PREDEFINED_COLORS},
-        graphics::Rect,
-        input::{Key, NamedKey},
+        graphics::{
+            Rect,
+            color::editing::{ColorValue, PREDEFINED_COLORS},
+        },
+        interaction::events::{Key, NamedKey},
         popup_runtime::color_picker::navigation::{Channel, Target},
         theme::Appearance,
         widgets::{ColorPickerLabels, Widget},

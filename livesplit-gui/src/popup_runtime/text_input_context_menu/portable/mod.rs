@@ -12,7 +12,7 @@ use crate::{
     accessibility::rect_to_accesskit,
     accesskit::{Action, ActionRequest, Node, NodeId, Role},
     graphics::{Canvas, Color, Point, Rect},
-    input::{CursorIcon, ElementState, KeyEvent, MouseButton},
+    interaction::events::{CursorIcon, ElementState, KeyEvent, MouseButton},
     platform::{input::popup, windowing::PopupAnchor},
     popup_runtime::{
         PopupUpdate,
@@ -20,7 +20,7 @@ use crate::{
         drawing::{build_paragraph, draw_menu_highlight, draw_menu_panel, menu_entry_text_color},
         material::PopupSurface,
     },
-    text_input::{
+    text::editor::{
         TextInputContextMenuAction, TextInputContextMenuLabels, TextInputContextMenuState,
     },
     theme::{self, RowHighlight},
@@ -167,7 +167,7 @@ impl PopupContent for TextInputContextMenuPopup {
         }
 
         let items = self.items();
-        use crate::list_navigation::{RowDirection, wrapping_matching_row};
+        use crate::interaction::list_navigation::{RowDirection, wrapping_matching_row};
 
         let edge = |direction| match direction {
             RowDirection::Next => items.iter().position(|item| item.enabled),

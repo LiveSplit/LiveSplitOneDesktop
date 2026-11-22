@@ -6,7 +6,7 @@
 use crate::{
     WakeHandle,
     platform::input::standard_edit_command,
-    text_input::{
+    text::editor::{
         EditCommand,
         editing::Token,
         native::{Command, Edit, Keys, Value, completion_movement},

@@ -3,9 +3,11 @@
 
 use crate::{
     graphics::text::Affinity,
-    markdown::selection::Position,
     platform::{input, words::POLICY},
-    text_input::{EditCommand, Movement},
+    text::{
+        editor::{EditCommand, Movement},
+        markdown::selection::Position,
+    },
     widgets::{Column, ScrollRequest, Update, Widget, markdown::selection::State},
 };
 

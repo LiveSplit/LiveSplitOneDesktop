@@ -13,7 +13,7 @@ use crate::{
     PopupCommandProducer, TextClipboard,
     graphics::{Point, Rect},
     popup_runtime::{AnchoredPopup, PopupSourceId},
-    text_input::{
+    text::editor::{
         KillBuffer, TextInputController, TextInputField, TextInputLayout, body::NativeBody,
     },
     widgets::{PopupMenuActionMap, PopupMenuHandle, TooltipStyle, Widget},
@@ -38,7 +38,7 @@ mod tests;
 mod trailing_button;
 mod widget;
 
-pub use crate::text_input::SuggestionOrder;
+pub use crate::text::editor::SuggestionOrder;
 pub use actions::TextInputActionLabels;
 pub use chrome::TextInputChrome;
 pub use retained::RetainedTextInput;

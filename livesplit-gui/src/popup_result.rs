@@ -5,7 +5,9 @@
 //! owner. Live color previews keep their picker open. Widgets match their source
 //! even if native focus has already moved.
 
-use crate::{PopupSourceId, color_model::ColorValue, text_input::TextInputContextMenuAction};
+use crate::{
+    PopupSourceId, graphics::color::editing::ColorValue, text::editor::TextInputContextMenuAction,
+};
 
 /// A committed value, independent of popup lifetime and redraw requests.
 /// Menu IDs are local to the mapping captured by the opener when building entries.

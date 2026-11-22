@@ -10,12 +10,12 @@ use crate::{
     Window,
     accesskit::{ActionRequest, NodeId},
     graphics::{Canvas, Color, Point},
-    input::{
+    interaction::events::{
         CursorIcon, ElementState, Ime, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta,
         ScrollSource, TouchPhase,
     },
     popup_runtime::PopupUpdate,
-    text_input::{
+    text::editor::{
         EditCommand, KillBuffer, TextInputContextMenuLabelsHandle,
         native::{Edit as NativeTextEdit, Frame as NativeTextFrame},
     },

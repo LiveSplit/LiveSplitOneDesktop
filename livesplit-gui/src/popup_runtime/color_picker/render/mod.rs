@@ -6,17 +6,17 @@
 
 use crate::{
     FontContext, GuiResult,
-    color_model::ColorValue,
-    drawing::{
-        self,
-        color::{
-            draw_alpha_color_slider, draw_checkerboard_rounded, draw_hue_slider,
-            draw_saturation_value,
-        },
-        slider::{draw_slider_knob, slider_value_to_x},
-    },
     graphics::{
         Canvas, Color, Paint, Point, RRect, Rect, Size,
+        color::editing::ColorValue,
+        drawing::{
+            self,
+            color::{
+                draw_alpha_color_slider, draw_checkerboard_rounded, draw_hue_slider,
+                draw_saturation_value,
+            },
+            slider::{draw_slider_knob, slider_value_to_x},
+        },
         paint::{Cap, Join, Style},
     },
     popup_runtime::{
@@ -29,7 +29,7 @@ use crate::{
         },
         material::PopupSurface,
     },
-    text_input::TextInputStyle,
+    text::editor::TextInputStyle,
     theme::FONT_FAMILIES,
     widgets::ColorPickerStyle,
 };

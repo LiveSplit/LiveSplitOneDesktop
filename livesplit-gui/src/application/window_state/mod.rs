@@ -13,9 +13,11 @@ use crate::{
         GuiResult, ImeCursorArea, accessibility_bridge::AccessibilityWindowState,
         frame_clock::WindowFrameClock, window_registry::RegisteredWindow,
     },
-    file_chooser::ModalState,
     graphics::{Point, WindowFrame, text::TextAntialiasing},
-    input::{CursorIcon, ElementState, ImeHint, ImeSurrounding, ModifiersState, MouseButton},
+    host::{file_chooser::ModalState, wake::WakeHandle},
+    interaction::events::{
+        CursorIcon, ElementState, ImeHint, ImeSurrounding, ModifiersState, MouseButton,
+    },
     platform::{
         application::{Session as NativeApplication, WindowObserver as EditingObserver},
         backend::NativeWindow,
@@ -27,8 +29,7 @@ use crate::{
     presentation::SurfaceOptions,
     rendering::{Presenter, RenderContext},
     switch::Frame as NativeSwitchFrame,
-    text_input::native::Frame as NativeTextFrame,
-    wake::WakeHandle,
+    text::editor::native::Frame as NativeTextFrame,
     widgets::tooltip::label::Hover,
 };
 use dpi::{LogicalPosition, LogicalSize};

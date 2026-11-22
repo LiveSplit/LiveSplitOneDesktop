@@ -4,7 +4,7 @@
 
 use crate::{
     graphics::text::FontMgr,
-    input::{MouseScrollDelta, ScrollSource, TouchPhase},
+    interaction::events::{MouseScrollDelta, ScrollSource, TouchPhase},
     scroll::scrollbar::Direction,
     theme::Appearance,
     widgets::{Button, ButtonData, containers::table_viewport::*},

@@ -4,12 +4,12 @@
 //! builds. These tests certify no native mouse or keyboard event delivery.
 
 use crate::{
-    input::{
+    interaction::events::{
         ElementState, Key, KeyEvent, KeyLocation, ModifiersState, MouseButton, NamedKey,
         PhysicalKey,
     },
     platform::input::{self, DialogKeyAction, control, editing, linux, macos, windows},
-    text_input::{EditCommand, Movement},
+    text::editor::{EditCommand, Movement},
 };
 #[test]
 fn macos_control_click_uses_the_secondary_button_and_preserves_other_buttons() {
@@ -300,7 +300,7 @@ fn dialog_cancel_chords_require_exact_native_modifiers() {
 
 #[test]
 fn backspace_and_delete_match_their_modifiers_exactly() {
-    use crate::text_input::{Boundary, Deletion};
+    use crate::text::editor::{Boundary, Deletion};
 
     const NONE: ModifiersState = ModifiersState::empty();
     const CTRL: ModifiersState = ModifiersState::CONTROL;
@@ -465,7 +465,7 @@ fn navigation_keys_match_chromiums_bindings_exactly() {
         ] {
             let command = editing::named(key, modifiers, policy).expect("a bound chord");
             assert!(
-                crate::text_input::native::completion_movement(command).is_some(),
+                crate::text::editor::native::completion_movement(command).is_some(),
                 "{modifiers:?}+{key:?}"
             );
         }
@@ -645,7 +645,7 @@ fn secondary_click_opening_matches_each_platform_transition() {
 
 #[test]
 fn documents_scroll_with_plain_page_keys_where_fields_move_the_caret() {
-    use crate::text_input::ScrollTarget;
+    use crate::text::editor::ScrollTarget;
 
     let mut event = KeyEvent {
         physical_key: PhysicalKey::Unidentified,

@@ -308,11 +308,11 @@ impl Presenter {
 #[test]
 fn gpu_frames_wait_for_a_compositor_tick_and_then_skip_the_refresh_wait() {
     use crate::{
+        host::wake::WakeHandle,
         platform::windows::present::{
             compositor_clock::CompositorClock,
             context::{gpu_sync_interval, gpu_tick_ready},
         },
-        wake::WakeHandle,
     };
     use std::{
         sync::{

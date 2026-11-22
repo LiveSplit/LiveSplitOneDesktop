@@ -17,7 +17,7 @@ use accesskit::{Node, NodeId, Role};
 use std::{error::Error, fmt};
 use svgtypes::{PointsParser, SimplePathSegment, SimplifyingPathParser};
 
-pub use crate::icon_model::{IconDefinition, IconElement, IconPaintStyle, IconViewBox};
+pub use crate::graphics::icons::model::{IconDefinition, IconElement, IconPaintStyle, IconViewBox};
 
 #[derive(Clone)]
 struct CompiledIconElement {
@@ -580,8 +580,12 @@ mod tests {
 
     use crate::{
         FontContext,
-        graphics::{Color, Point, Rect, surfaces, text::FontMgr},
-        icons::{EXTERNAL_LINK_ICON, PLUS_ICON},
+        graphics::{
+            Color, Point, Rect,
+            icons::{EXTERNAL_LINK_ICON, PLUS_ICON},
+            surfaces,
+            text::FontMgr,
+        },
         widgets::{Icon, IconDefinition, IconElement, IconFit, IconStyle, Widget},
     };
 

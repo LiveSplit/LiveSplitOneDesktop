@@ -8,11 +8,13 @@
 
 use crate::{
     FontContext, GuiResult,
-    drawing::draw_control_outline,
-    graphics::{Canvas, Color, Point, Rect},
-    icons::{EYE_ICON, EYE_OFF_ICON},
-    input::{ElementState, MouseButton},
-    text_input::TextInputStyle,
+    graphics::{
+        Canvas, Color, Point, Rect,
+        drawing::draw_control_outline,
+        icons::{EYE_ICON, EYE_OFF_ICON},
+    },
+    interaction::events::{ElementState, MouseButton},
+    text::editor::TextInputStyle,
     widgets::{
         Button, ButtonColors, ButtonData, ButtonStyle, Event, Icon, IconStyle, Update, Widget,
         text_input::{TextInput, TextInputChrome},

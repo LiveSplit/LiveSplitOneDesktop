@@ -24,9 +24,7 @@ mod live;
 mod motion;
 
 use crate::{
-    graphics::{Color, Point, Size},
-    platform,
-    style_model::{
+    appearance::styles::{
         ButtonColors, ButtonStyle, CardStyle, ColorPickerColors, ColorPickerStyle, DropdownColors,
         DropdownStyle, Insets, LinkColors, LinkStyle, MarkdownStyle, PanelStyle,
         SegmentedControlColors, SegmentedControlStyle, SelectableListColors, SelectableListStyle,
@@ -34,6 +32,8 @@ use crate::{
         TextInputColors, TextInputContent, TextInputStyle, ToggleColors, ToggleStyle, TooltipDelay,
         TooltipStyle,
     },
+    graphics::{Color, Point, Size},
+    platform,
 };
 pub use caret::CaretWidth;
 pub use contrast::{Contrast, ContrastColors};

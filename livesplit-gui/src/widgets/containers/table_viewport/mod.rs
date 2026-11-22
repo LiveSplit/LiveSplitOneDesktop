@@ -23,9 +23,8 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
     accesskit::{Action, ActionRequest, NodeId},
     context_menu_mouse_requested,
-    drawing::draw_rect_stroke,
-    graphics::{Canvas, Color, Paint, Point, Rect, paint},
-    input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+    graphics::{Canvas, Color, Paint, Point, Rect, drawing::draw_rect_stroke, paint},
+    interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     scroll::{Binding, Glide, scrollbar::Direction},
     widgets::{
         Event, Measure, PanelStyle, Update, Widget,

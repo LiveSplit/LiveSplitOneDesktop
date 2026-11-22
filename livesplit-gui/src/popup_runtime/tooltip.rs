@@ -8,7 +8,7 @@ use crate::{
     accessibility::rect_to_accesskit,
     accesskit::{Node, NodeId, Role},
     graphics::{Canvas, Color, Paint, Point, Rect},
-    input::{CursorIcon, ElementState, KeyEvent, MouseButton},
+    interaction::events::{CursorIcon, ElementState, KeyEvent, MouseButton},
     popup_runtime::{
         PopupUpdate,
         content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs},

@@ -13,13 +13,12 @@
 //! delivers them as input. Keyboard operation, accessibility and messages stay
 //! with the widget.
 
-pub use crate::style_model::{ToggleColors, ToggleStyle};
+pub use crate::appearance::styles::{ToggleColors, ToggleStyle};
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest,
     accessibility::{is_accessible_rect, rect_to_accesskit},
-    drawing::draw_control_outline,
-    graphics::{Canvas, Color, Paint, Point, Rect},
-    input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+    graphics::{Canvas, Color, Paint, Point, Rect, drawing::draw_control_outline},
+    interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     switch::{Candidate, Frame as SwitchFrame, Geometry as SwitchGeometry, Slot},
     widgets::{
         Event, FlexProperties, Measure, Update, Widget,

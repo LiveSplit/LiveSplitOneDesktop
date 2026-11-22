@@ -7,7 +7,7 @@
 
 use crate::{
     diagnostics,
-    input::{ImeHint, ImeSurrounding},
+    interaction::events::{ImeHint, ImeSurrounding},
     platform::windowing::{ImeArea as Area, ImeRequest, ImeRequestError},
 };
 #[cfg(test)]

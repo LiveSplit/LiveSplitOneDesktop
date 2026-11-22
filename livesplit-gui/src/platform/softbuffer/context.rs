@@ -8,14 +8,13 @@
 use super as software;
 use crate::{
     GuiResult,
-    graphics::Canvas,
+    graphics::{Canvas, buffers::size::validate_size},
+    host::wake::WakeHandle,
     platform::{
         backend::{NativeWindow, OwnedDisplay},
         windowing::SurfaceRequirements,
     },
     presentation::{ContextBackend, PresenterBackend, SurfaceOptions, backend_replacement},
-    render_primitives::size::validate_size,
-    wake::WakeHandle,
 };
 use softbuffer::Context;
 use std::{cell::RefCell, rc::Rc};

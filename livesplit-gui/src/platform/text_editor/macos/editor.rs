@@ -12,7 +12,7 @@ use crate::{
         field::{Field, LineExtent},
         secure::SecureField,
     },
-    text_input::{
+    text::editor::{
         TextInputCaret, TextInputSingleLineAlign,
         editing::Token,
         native::{Edit, Geometry, Keys},

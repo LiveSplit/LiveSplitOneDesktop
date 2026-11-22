@@ -27,7 +27,7 @@ use crate::{
         window_state::sanitize_ime_cursor_area,
     },
     diagnostics,
-    input::{Ime, ImeHint, KeyEvent, ModifiersState},
+    interaction::events::{Ime, ImeHint, KeyEvent, ModifiersState},
     platform::{
         application::Session as NativeApplication,
         backend::{EventLoop, NativeWindow},

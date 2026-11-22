@@ -2,9 +2,8 @@
 
 use crate::{
     FontContext, FrameRequest, PopupCommandQueue, PopupSourceId,
-    graphics::{Point, Rect, text::FontMgr},
-    icons::PLUS_ICON,
-    input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
+    graphics::{Point, Rect, icons::PLUS_ICON, text::FontMgr},
+    interaction::events::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     theme::Appearance,
     widgets::{
         ActionButton, Button, ButtonData, ButtonEnabledHandle, Event, IconStyle, PanelReturn,
@@ -239,7 +238,7 @@ fn accessibility_menu_activation_keeps_focus_and_names_the_control() {
 fn action_menu_uses_the_click_or_the_center_of_the_focused_button() {
     use crate::{
         ClickSettings, ScrollFrame,
-        input::MouseButton,
+        interaction::events::MouseButton,
         platform::{scroll, windowing::PopupAnchor},
         popup_runtime::PopupCommand,
         run_with_hidden_window,

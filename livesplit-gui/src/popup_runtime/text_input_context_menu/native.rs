@@ -3,7 +3,7 @@
 use crate::{
     ClickSettings, FontContext, GuiResult,
     graphics::{Canvas, Color, Point},
-    input::{CursorIcon, ElementState, MouseButton},
+    interaction::events::{CursorIcon, ElementState, MouseButton},
     platform::windowing::PopupAnchor,
     popup_runtime::{
         PopupUpdate,

@@ -10,9 +10,9 @@ mod context_menu;
 use crate::{
     ClickSettings, PopupResult, PopupSourceId, PopupValue, Window,
     graphics::{Point, Rect},
-    input::{ElementState, Ime, KeyEvent, MouseButton},
+    interaction::events::{ElementState, Ime, KeyEvent, MouseButton},
     popup_runtime::text_input_context_menu::TextInputContextMenuPopupRequest,
-    text_input::{EditCommand, KillBuffer},
+    text::editor::{EditCommand, KillBuffer},
     widgets::{
         ContextMenuTrigger, Update,
         text_input::{TextInput, TextInputChrome, pointer_geometry},

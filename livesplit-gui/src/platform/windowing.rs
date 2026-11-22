@@ -18,7 +18,7 @@
 use crate::{
     GuiResult, WakeHandle, WindowDefinition, WindowId, WindowLevel, WindowTheme,
     graphics::{Point, Rect},
-    input::{
+    interaction::events::{
         CursorIcon, ElementState, Ime, ImeHint, ImeSurrounding, KeyEvent, ModifiersState,
         MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
     },

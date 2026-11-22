@@ -6,8 +6,8 @@ use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupCommandProducer,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     graphics::{Canvas, Paint, Point, Rect, Sampling, paint, text::LayoutFonts},
-    input::CursorIcon,
-    markdown::{Content, Document, Kind},
+    interaction::events::CursorIcon,
+    text::markdown::{Content, Document, Kind},
     widgets::{
         Event, Insets, MarkdownImageHandle, MarkdownImages, MarkdownStyle, Measure, Update, Widget,
         containers::child_dispatch::{self, ChildEventRouter},

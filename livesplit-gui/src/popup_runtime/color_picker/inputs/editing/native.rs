@@ -4,9 +4,9 @@
 use crate::{
     ClickSettings,
     graphics::Point,
-    input::{ElementState, Ime, KeyEvent, MouseButton},
+    interaction::events::{ElementState, Ime, KeyEvent, MouseButton},
     popup_runtime::color_picker::inputs::ColorPickerInputs,
-    text_input::{EditCommand, KillBuffer},
+    text::editor::{EditCommand, KillBuffer},
 };
 
 impl ColorPickerInputs {

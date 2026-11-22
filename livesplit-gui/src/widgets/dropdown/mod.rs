@@ -6,18 +6,19 @@
 
 mod label;
 
-pub use crate::style_model::{DropdownColors, DropdownStyle};
+pub use crate::appearance::styles::{DropdownColors, DropdownStyle};
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, PopupCommandProducer, PopupValue, Window,
     accessibility::{is_accessible_rect, rect_to_accesskit},
+    appearance::styles::SurfaceStyle,
     diagnostics,
-    drawing::draw_control_outline,
-    graphics::{Canvas, Color, Paint, Point, Rect, paint},
-    input::{CursorIcon, ElementState, MouseButton},
-    list_navigation::{RowBoundary, RowDirection, adjacent_row},
+    graphics::{Canvas, Color, Paint, Point, Rect, drawing::draw_control_outline, paint},
+    interaction::{
+        events::{CursorIcon, ElementState, MouseButton},
+        list_navigation::{RowBoundary, RowDirection, adjacent_row},
+    },
     platform::input::popup,
     popup_runtime::{AnchoredPopup, PopupSourceId, RectAnchor},
-    style_model::SurfaceStyle,
     widgets::{ButtonVisualState, Event, Measure, Update, Widget},
 };
 use accesskit::{Action, ActionData, ActionRequest, HasPopup, Node, NodeId, Role};

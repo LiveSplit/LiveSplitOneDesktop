@@ -7,7 +7,7 @@
 use crate::{
     AccessibilityBuilder, NativeSwitch,
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
-    input::{KeyEvent, KeyLocation, PhysicalKey},
+    interaction::events::{KeyEvent, KeyLocation, PhysicalKey},
     theme::{Appearance, Motion},
     widgets::toggle::*,
 };

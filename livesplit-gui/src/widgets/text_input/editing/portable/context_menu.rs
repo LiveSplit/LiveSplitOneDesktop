@@ -11,7 +11,7 @@ use crate::{
         PopupWindow,
         text_input_context_menu::{TextInputContextMenuPopup, TextInputContextMenuPopupRequest},
     },
-    text_input::TextInputContextMenuAction,
+    text::editor::TextInputContextMenuAction,
     widgets::{
         ContextMenuTrigger,
         text_input::{TextInput, TextInputChrome},

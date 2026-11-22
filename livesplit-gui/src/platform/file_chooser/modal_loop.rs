@@ -13,7 +13,7 @@
 
 use crate::{
     BackgroundExecutor, BackgroundTask,
-    file_chooser::{FileChoice, FileChooser, Mode},
+    host::file_chooser::{FileChoice, FileChooser, Mode},
     platform::backend::NativeWindow,
 };
 use rfd::FileDialog;

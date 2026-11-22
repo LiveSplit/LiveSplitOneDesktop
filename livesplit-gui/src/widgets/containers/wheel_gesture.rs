@@ -7,7 +7,7 @@
 //! keep using current hit testing instead of acquiring an indefinite capture.
 
 use crate::{
-    input::{MouseScrollDelta, TouchPhase},
+    interaction::events::{MouseScrollDelta, TouchPhase},
     widgets::Update,
 };
 

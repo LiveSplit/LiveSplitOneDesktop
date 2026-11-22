@@ -5,8 +5,9 @@
 //! popup placement and text layout remain outside these fixtures.
 
 use crate::{
-    drawing::color::draw_linear_gradient_rect,
-    graphics::{AlphaType, ColorType, ImageInfo, surfaces},
+    graphics::{
+        AlphaType, ColorType, ImageInfo, drawing::color::draw_linear_gradient_rect, surfaces,
+    },
     popup_runtime::color_picker::render::*,
     theme::Appearance,
 };

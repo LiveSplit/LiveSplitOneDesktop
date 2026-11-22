@@ -3,7 +3,7 @@
 //! bindings; focus, grabs and native placement remain with their popup backends.
 
 use crate::{
-    input::{ElementState, KeyEvent, ModifiersState},
+    interaction::events::{ElementState, KeyEvent, ModifiersState},
     platform::input::{control, editing, popup::Policy},
 };
 

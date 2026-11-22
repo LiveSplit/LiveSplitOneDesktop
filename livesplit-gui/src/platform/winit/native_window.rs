@@ -11,7 +11,7 @@
 
 use crate::{
     GuiResult, WindowId, WindowLevel, WindowTheme,
-    input::CursorIcon,
+    interaction::events::CursorIcon,
     platform::{
         windowing::{ImeRequest, ImeRequestError, MonitorBounds, NativeWindowOps},
         winit::{definition, input, window::window_id},

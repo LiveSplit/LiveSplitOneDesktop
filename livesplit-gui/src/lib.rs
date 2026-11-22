@@ -4,56 +4,49 @@
 //! public handle's UI-thread and ownership contract rather than accessing internals.
 
 pub mod accessibility;
+pub mod appearance;
 mod application;
 mod background;
+pub mod host;
+pub mod interaction;
+pub mod text;
 // Test support for dependents' tests; see the `test-support` feature.
 #[cfg(any(test, feature = "test-support"))]
 pub use background::IdleRuntime;
 pub use background::{BackgroundExecutor, BackgroundTask};
+pub use interaction::click::ClickSettings;
+pub use interaction::clipboard::{RichClipboard, TextClipboard};
 #[cfg(all(target_os = "windows", any(test, feature = "test-support")))]
 pub use platform::windows::present::gpu::with_test_gpu_canvas;
-mod click;
-mod clipboard;
-pub use clipboard::{RichClipboard, TextClipboard};
-mod color_model;
-pub use click::ClickSettings;
 pub mod diagnostics;
-pub mod drawing;
+pub use graphics::drawing;
 mod error;
-pub mod file_chooser;
 pub use error::GuiResult;
-mod frame;
-pub use frame::FrameRequest;
+pub use host::file_chooser;
+pub use host::frame::FrameRequest;
 #[doc(hidden)]
 pub use scroll::Frame as ScrollFrame;
 pub mod graphics;
-mod icon_model;
-pub mod icons;
-pub mod input;
-mod list_navigation;
-pub mod markdown;
-pub mod menu_bar;
+pub use graphics::icons;
+pub use host::menu as menu_bar;
+pub use interaction::events as input;
+pub use text::markdown;
 mod platform;
-mod pointer_selection;
 mod popup_result;
 mod popup_runtime;
 pub use popup_result::{PopupResult, PopupValue};
 mod presentation;
-mod render_primitives;
 mod rendering;
 mod scroll;
-mod style_model;
 mod switch;
 pub use switch::{NativeSwitch, NativeSwitches};
-pub use text_input::native::NativeTextBodies;
-pub mod text_input;
-pub use text_input::editing::Context as EditingContext;
+pub use text::editor as text_input;
+pub use text::editor::editing::Context as EditingContext;
+pub use text::editor::native::NativeTextBodies;
 pub mod theme;
-mod wake;
-pub use wake::WakeHandle;
+pub use host::wake::WakeHandle;
 pub mod widgets;
 mod window;
-mod words;
 #[cfg(target_os = "windows")]
 #[doc(hidden)]
 pub use platform::backend::desktop_test::run_with_hidden_window;

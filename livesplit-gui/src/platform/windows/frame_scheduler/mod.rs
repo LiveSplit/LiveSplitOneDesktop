@@ -5,7 +5,7 @@
 //! loop. Drop signals shutdown, notifies the worker and joins it. Callers preserve
 //! originating-wake ownership and drop/join ordering on the UI thread.
 
-use crate::wake::WakeHandle;
+use crate::host::wake::WakeHandle;
 use std::{
     sync::{Arc, Condvar, Mutex},
     thread::{self, JoinHandle},

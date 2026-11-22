@@ -9,7 +9,7 @@ use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, PopupCommandProducer,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     graphics::{Point, Rect},
-    text_input::{TextInputSpinDirection, TextInputStatus},
+    text::editor::{TextInputSpinDirection, TextInputStatus},
     widgets::{
         Event, TooltipStyle, Update,
         text_input::{TextInput, TextInputChrome, trailing_button::TrailingButtonKind},
@@ -315,7 +315,7 @@ mod tests {
     use crate::{
         PopupCommandQueue,
         graphics::{surfaces, text::FontMgr},
-        text_input::{
+        text::editor::{
             TextInput as Model, TextInputCaption, TextInputSpinButtons, TextInputStyle,
             TextInputSuggestion,
         },

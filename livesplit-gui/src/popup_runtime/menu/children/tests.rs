@@ -7,7 +7,7 @@
 use crate::{
     FontContext, WindowId,
     graphics::text::FontMgr,
-    input::NamedKey,
+    interaction::events::NamedKey,
     popup_runtime::{
         PopupCommandProducer,
         commands::{PopupCommand, PopupCommandQueue, PopupOpen},

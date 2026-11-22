@@ -13,10 +13,13 @@ use crate::{
     AccessibilityBuilder, ClickSettings, FontContext, GuiResult, PopupValue, Window,
     accesskit::{ActionRequest, NodeId},
     graphics::{Canvas, Color, Paint, Point, Rect},
-    input::{
-        CursorIcon, ElementState, KeyEvent, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
+    interaction::{
+        events::{
+            CursorIcon, ElementState, KeyEvent, MouseButton, MouseScrollDelta, ScrollSource,
+            TouchPhase,
+        },
+        list_navigation::{RowBoundary, RowDirection, adjacent_row},
     },
-    list_navigation::{RowBoundary, RowDirection, adjacent_row},
     platform::input::{popup, wheel},
     popup_runtime::{
         PopupUpdate, RectAnchor,
@@ -32,7 +35,7 @@ use crate::{
         Glide,
         scrollbar::{HitArea, Press, Scrollbar},
     },
-    text_input::{EditCommand, KillBuffer},
+    text::editor::{EditCommand, KillBuffer},
     theme::{Appearance, AppearanceHandle},
     widgets::DropdownPopupRequest,
 };

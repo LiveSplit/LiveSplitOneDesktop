@@ -34,7 +34,7 @@ mod wrap;
 #[cfg(test)]
 mod tests;
 
-pub use crate::style_model::{TableColumn, TableStyle};
+pub use crate::appearance::styles::{TableColumn, TableStyle};
 pub use align::{Align, HorizontalAlign, VerticalAlign};
 pub use card::{Card, CardStyle};
 pub use column::Column;

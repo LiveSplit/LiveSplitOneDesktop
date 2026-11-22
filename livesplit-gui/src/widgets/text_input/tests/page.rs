@@ -7,7 +7,7 @@
 use crate::{
     FontContext, PopupCommandQueue,
     graphics::{Color, Rect, Surface, surfaces, text::FontMgr},
-    text_input::{
+    text::editor::{
         EditCommand, KillBuffer, Movement, TextInput as Model, TextInputStyle,
         controller_without_clipboard,
     },
@@ -171,7 +171,9 @@ fn caret_page_commands_reveal_the_new_position_and_keep_the_selection_anchor() {
 #[cfg(not(target_os = "macos"))]
 #[test]
 fn raw_page_keys_reveal_the_caret_like_page_commands() {
-    use crate::input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey};
+    use crate::interaction::events::{
+        ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey,
+    };
 
     let key = |named| {
         let logical_key = Key::Named(named);
@@ -230,7 +232,7 @@ fn raw_page_keys_reveal_the_caret_like_page_commands() {
 #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
 #[test]
 fn raw_page_keys_keep_the_shared_kill_buffer() {
-    use crate::input::{
+    use crate::interaction::events::{
         ElementState, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey,
     };
 

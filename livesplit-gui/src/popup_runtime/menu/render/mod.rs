@@ -7,11 +7,15 @@
 
 use crate::{
     FontContext, GuiResult,
-    drawing::{
-        draw_control_outline, draw_vertical_gradient_rect,
-        draw_vertical_gradient_rect_with_anti_alias,
+    graphics::{
+        Canvas, Color, Paint, Point, RRect, Rect,
+        drawing::{
+            draw_control_outline, draw_vertical_gradient_rect,
+            draw_vertical_gradient_rect_with_anti_alias,
+        },
+        paint::Style,
+        text::Paragraph,
     },
-    graphics::{Canvas, Color, Paint, Point, RRect, Rect, paint::Style, text::Paragraph},
     popup_runtime::{
         drawing::{build_paragraph, draw_menu_highlight, draw_menu_panel, menu_entry_text_color},
         material::PopupSurface,
@@ -549,7 +553,7 @@ fn draw_menu_button_grid(
 #[cfg(test)]
 mod drawing_tests {
     //! Raster baselines for ordinary rows and the explicit toggle antialias policy.
-    use crate::{drawing::tests, popup_runtime::menu::render};
+    use crate::{graphics::drawing::tests, popup_runtime::menu::render};
     use std::io;
 
     #[test]

@@ -12,10 +12,11 @@
 //! control colors over the panel come from `material` as well.
 
 use crate::{
-    FontContext, drawing,
+    FontContext,
     graphics::{
         AutoCanvasRestore, Canvas, Color, Paint, RRect, Rect,
         canvas::AutoRestoredCanvas,
+        drawing,
         paint::Style,
         text::{Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
     },

@@ -8,8 +8,8 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     graphics::{Canvas, Point, Rect},
-    input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
-    text_input::EditCommand,
+    interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+    text::editor::EditCommand,
     widgets::{
         Event, FlexProperties, Measure, PanelStyle, ScrollState, Update, Widget,
         containers::{geometry, wheel_gesture::WheelGesture},

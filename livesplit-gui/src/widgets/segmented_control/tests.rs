@@ -7,7 +7,7 @@
 use crate::{
     FrameRequest,
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
-    input::{KeyEvent, KeyLocation, PhysicalKey},
+    interaction::events::{KeyEvent, KeyLocation, PhysicalKey},
     theme::Appearance,
     widgets::{LabelHit, segmented_control::*},
 };

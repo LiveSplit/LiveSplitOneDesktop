@@ -5,8 +5,8 @@
 //! suggestion popup before the runner redispatches that same key to its owner.
 
 use crate::{
-    input::{ElementState, Key, KeyEvent, MouseButton, NamedKey},
-    text_input::{EditCommand, Movement},
+    interaction::events::{ElementState, Key, KeyEvent, MouseButton, NamedKey},
+    text::editor::{EditCommand, Movement},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -237,13 +237,15 @@ mod tests {
     //! Keys describe intent only; widget selection and editing are tested above.
 
     use crate::{
-        input::{ElementState, Key, KeyEvent, KeyLocation, MouseButton, NamedKey, PhysicalKey},
+        interaction::events::{
+            ElementState, Key, KeyEvent, KeyLocation, MouseButton, NamedKey, PhysicalKey,
+        },
         platform::input::{
             linux, macos,
             popup::{KeyAction, Kind, Pointer, PointerAction, opens_suggestions},
             windows,
         },
-        text_input::{EditCommand, Movement},
+        text::editor::{EditCommand, Movement},
     };
 
     fn key(logical_key: Key) -> KeyEvent {

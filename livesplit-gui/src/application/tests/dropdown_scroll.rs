@@ -7,7 +7,7 @@ use crate::{
     AccessibilityBuilder, AccessibilityTreeState, PopupCommandProducer, WindowKey,
     application::{Runner, tests::MenuApp},
     graphics::Rect,
-    input::{ElementState, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase},
+    interaction::events::{ElementState, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase},
     platform::{
         backend::EventLoop,
         windowing::{EventHandler, WindowEvent},

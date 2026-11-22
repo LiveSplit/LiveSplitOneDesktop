@@ -5,13 +5,12 @@
 //! keeping content, identity, dimensions and restore behavior.
 
 use crate::{
-    graphics::{AlphaType, ColorType, ImageInfo, Point, surfaces, text::FontMgr},
-    icons::PLUS_ICON,
+    graphics::{AlphaType, ColorType, ImageInfo, Point, icons::PLUS_ICON, surfaces, text::FontMgr},
     popup_runtime::{
         commands::{PopupCommandQueue, PopupOpen},
         window::*,
     },
-    text_input::{TextInputContextMenuLabelsHandle, test_context_menu_labels},
+    text::editor::{TextInputContextMenuLabelsHandle, test_context_menu_labels},
     theme::{Appearance, AppearanceHandle, LiveAppearance},
     widgets::{PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection},
 };
@@ -20,7 +19,7 @@ use std::io;
 #[cfg(not(native_text))]
 use crate::{
     popup_runtime::text_input_context_menu::TextInputContextMenuPopupRequest,
-    text_input::{TextInputContextMenuLabels, TextInputContextMenuState},
+    text::editor::{TextInputContextMenuLabels, TextInputContextMenuState},
 };
 
 // Logical pixels: enough width for a two-button grid and the usual text gutter.

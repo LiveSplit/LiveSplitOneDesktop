@@ -3,11 +3,11 @@
 //! actually visible. The opener supplies styles with the desired geometry.
 
 use crate::{
-    graphics::Color,
-    popup_runtime::material::{Backdrop, theme_of},
-    style_model::{
+    appearance::styles::{
         ButtonStyle, CardStyle, DropdownStyle, SegmentedControlStyle, SliderStyle, SurfaceStyle,
     },
+    graphics::Color,
+    popup_runtime::material::{Backdrop, theme_of},
 };
 use std::{cell::Cell, rc::Rc};
 

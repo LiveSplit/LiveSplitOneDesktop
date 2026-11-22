@@ -8,7 +8,7 @@ use crate::{
     Window, WindowKey,
     accesskit::ActionRequest,
     application::{Application, WindowContent, WindowPresentation},
-    input::CursorIcon,
+    interaction::events::CursorIcon,
     widgets::{Event, RenderState, Update},
 };
 use dpi::LogicalSize;
@@ -47,7 +47,7 @@ pub(crate) fn present_native_switches<A: Application>(
 pub(crate) fn present_native_text<A: Application>(
     app: &mut A,
     key: WindowKey,
-    frame: &crate::text_input::native::Frame,
+    frame: &crate::text::editor::native::Frame,
 ) {
     if let Some(mut content) = app.content_mut(key) {
         content.present_native_text(crate::NativeTextBodies(frame));

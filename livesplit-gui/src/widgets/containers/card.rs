@@ -8,13 +8,12 @@
 //! Callers supply the child and style; the shared style data and palette policy
 //! live elsewhere. The child and its forwarded operations remain on the UI thread.
 
-pub use crate::style_model::CardStyle;
+pub use crate::appearance::styles::CardStyle;
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
-    drawing::draw_round_rect_stroke,
-    graphics::{Canvas, Paint, Point, Rect, paint},
-    input::CursorIcon,
-    style_model::SurfaceStyle,
+    appearance::styles::SurfaceStyle,
+    graphics::{Canvas, Paint, Point, Rect, drawing::draw_round_rect_stroke, paint},
+    interaction::events::CursorIcon,
     widgets::{Event, Measure, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};

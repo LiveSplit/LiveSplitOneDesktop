@@ -7,9 +7,8 @@
 
 use crate::{
     PopupCommandQueue,
-    color_model::ColorValue,
-    graphics::{Color, Point},
-    input::{ElementState, Ime, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
+    graphics::{Color, Point, color::editing::ColorValue},
+    interaction::events::{ElementState, Ime, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     platform::windowing::PopupAnchor,
     popup_runtime::{
         PopupClose,
@@ -17,7 +16,7 @@ use crate::{
         content::PopupContent,
         text_input_context_menu::{TextInputContextMenuPopup, TextInputContextMenuPopupRequest},
     },
-    text_input::{EditCommand, TextInputContextMenuAction, TextInputContextMenuState},
+    text::editor::{EditCommand, TextInputContextMenuAction, TextInputContextMenuState},
     theme::{Appearance, FONT_SIZE_BODY},
     widgets::{ColorPickerLabels, ColorPickerPopupRequest, PopupMenuInitialSelection},
 };
@@ -528,7 +527,7 @@ fn controls_are_named_by_the_callers_labels_and_set_colors() {
     use crate::{
         PopupValue,
         accesskit::{Action, ActionData, Role},
-        color_model::{PREDEFINED_COLORS, format_hex, rgb_to_hsv},
+        graphics::color::editing::{PREDEFINED_COLORS, format_hex, rgb_to_hsv},
     };
 
     let (mut picker, _queue) = picker();
@@ -600,8 +599,8 @@ fn controls_are_named_by_the_callers_labels_and_set_colors() {
 fn accessibility_field_edits_preserve_the_draft_and_repaint_focus_changes() {
     use crate::{
         accesskit::{Action, ActionData},
-        color_model::format_hex,
-        text_input::KillBuffer,
+        graphics::color::editing::format_hex,
+        text::editor::KillBuffer,
     };
     let (mut picker, _queue) = picker();
     act(&mut picker, "fixture.format", Action::Click, None);
@@ -626,7 +625,7 @@ fn accessibility_field_edits_preserve_the_draft_and_repaint_focus_changes() {
         Action::SetValue,
         Some(ActionData::Value("invalid".into())),
     );
-    let swatch = crate::color_model::PREDEFINED_COLORS[0];
+    let swatch = crate::graphics::color::editing::PREDEFINED_COLORS[0];
     picker.draft = picker.draft.with_color(swatch);
     let update = act(&mut picker, &format_hex(swatch), Action::Click, None);
     assert!(update.redraw_popup);

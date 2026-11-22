@@ -4,8 +4,8 @@
 //! backends. It neither registers native callbacks nor changes raw-key ownership.
 
 use crate::{
-    input::{ElementState, KeyEvent, ModifiersState, MouseButton},
-    text_input::EditCommand,
+    interaction::events::{ElementState, KeyEvent, ModifiersState, MouseButton},
+    text::editor::EditCommand,
 };
 use std::ops::ControlFlow;
 

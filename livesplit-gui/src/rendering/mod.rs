@@ -9,12 +9,12 @@
 use crate::{
     GuiResult,
     graphics::Canvas,
+    host::wake::WakeHandle,
     platform::{
         backend::{NativeWindow, OwnedDisplay},
         windowing::SurfaceRequirements,
     },
     presentation::{ContextBackend, PresenterBackend, SurfaceOptions},
-    wake::WakeHandle,
 };
 
 pub(crate) use crate::platform::{Presenter, RenderContext};

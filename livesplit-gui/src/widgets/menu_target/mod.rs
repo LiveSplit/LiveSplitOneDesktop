@@ -10,9 +10,8 @@
 use crate::{
     AccessibilityBuilder, FrameRequest, PopupCommandProducer, PopupSourceId, Window,
     accessibility::{is_accessible_rect, rect_to_accesskit},
-    drawing::draw_control_outline,
-    graphics::{Canvas, Point, Rect},
-    input::{ElementState, MouseButton},
+    graphics::{Canvas, Point, Rect, drawing::draw_control_outline},
+    interaction::events::{ElementState, MouseButton},
     platform::input::popup,
     widgets::{ButtonStyle, ContextMenuTrigger, Event, PopupMenuHandle},
 };

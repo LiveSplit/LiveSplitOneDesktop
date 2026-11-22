@@ -13,11 +13,11 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     context_menu_mouse_requested,
     graphics::{Canvas, Point, Rect},
-    input::{
+    interaction::events::{
         CursorIcon, ElementState, Key, ModifiersState, MouseButton, MouseScrollDelta, NamedKey,
         ScrollSource, TouchPhase,
     },
-    text_input::EditCommand,
+    text::editor::EditCommand,
     widgets::{Event, Update, Widget, merge_updates},
 };
 use accesskit::{ActionRequest, NodeId};

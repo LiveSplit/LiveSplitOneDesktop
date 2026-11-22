@@ -7,7 +7,7 @@
 //! is armed until more work is requested. The UI thread never blocks on the
 //! display. Older Windows keeps the timer fallback because this API is resolved
 //! dynamically from Windows 11.
-use crate::{GuiResult, diagnostics, wake::WakeHandle};
+use crate::{GuiResult, diagnostics, host::wake::WakeHandle};
 use std::{
     io, mem, ptr,
     sync::{Arc, Condvar, Mutex},

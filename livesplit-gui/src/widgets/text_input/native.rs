@@ -6,10 +6,10 @@
 //! only after the root IME lease has stopped. AppKit never borrows a widget or
 //! calls the model from its responder stack.
 //!
-//! [`NativeBody`]: crate::text_input::body::NativeBody
+//! [`NativeBody`]: crate::text::editor::body::NativeBody
 
 use crate::{
-    text_input::{
+    text::editor::{
         TextInputLayout, TextInputStyle, body,
         native::{Edit, Frame, Keys},
     },

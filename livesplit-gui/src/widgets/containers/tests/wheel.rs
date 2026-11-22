@@ -8,7 +8,7 @@
 use crate::{
     FontContext, GuiResult,
     graphics::{Point, Rect, text::FontMgr},
-    input::{MouseScrollDelta, ScrollSource, TouchPhase},
+    interaction::events::{MouseScrollDelta, ScrollSource, TouchPhase},
     theme::Appearance,
     widgets::{
         Event, Insets, Measure, Update, Widget,

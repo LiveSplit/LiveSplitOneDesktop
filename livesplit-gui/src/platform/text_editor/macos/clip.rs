@@ -33,7 +33,7 @@
 //! be a direct subview of the retained (Winit) view, which receives the
 //! forwarded events, and the pointer area must be in that view's coordinates.
 
-use crate::{diagnostics, text_input::native::Activity};
+use crate::{diagnostics, text::editor::native::Activity};
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send,
     rc::{Retained, Weak},

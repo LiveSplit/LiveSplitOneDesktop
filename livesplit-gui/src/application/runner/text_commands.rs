@@ -8,12 +8,12 @@
 use crate::{
     WindowId, WindowKey,
     application::{Application, GuiResult, PopupState, PopupUpdate, Runner, content_dispatch},
-    input::KeyEvent,
+    interaction::events::KeyEvent,
     platform::{
         application::editing, backend::EventLoop, input::KeyInterpretation,
         windowing::NativeWindowOps,
     },
-    text_input::EditCommand,
+    text::editor::EditCommand,
     widgets::Event,
 };
 

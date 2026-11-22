@@ -5,10 +5,12 @@
 use crate::{
     EditingContext, FrameRequest,
     graphics::{Rect, text::Affinity},
-    input::{CursorIcon, ElementState, MouseButton},
-    markdown::selection::{Position, Selection},
+    interaction::events::{CursorIcon, ElementState, MouseButton},
     platform::input,
-    text_input::editing::Availability,
+    text::{
+        editor::editing::Availability,
+        markdown::selection::{Position, Selection},
+    },
     widgets::{
         Column, Event, ScrollRequest, Update, Widget,
         markdown::selection::{Drag, State},

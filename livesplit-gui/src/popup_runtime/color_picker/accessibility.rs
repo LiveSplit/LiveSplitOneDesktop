@@ -14,8 +14,10 @@ use crate::{
     AccessibilityBuilder, PopupValue,
     accessibility::rect_to_accesskit,
     accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Role},
-    color_model::{ColorValue, PickedColor, format_hex},
-    graphics::Rect,
+    graphics::{
+        Rect,
+        color::editing::{ColorValue, PickedColor, format_hex},
+    },
     popup_runtime::{
         PopupClose, PopupUpdate,
         color_picker::{

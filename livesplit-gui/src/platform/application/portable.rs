@@ -5,7 +5,8 @@
 //! the same lifecycle boundary without introducing wakes or idle work.
 
 use crate::{
-    GuiResult, WakeHandle, menu_bar,
+    GuiResult, WakeHandle,
+    host::menu as menu_bar,
     platform::{
         application::{Requests, editing},
         backend::NativeWindow,

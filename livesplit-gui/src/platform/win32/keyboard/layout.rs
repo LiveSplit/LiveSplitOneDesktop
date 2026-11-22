@@ -19,7 +19,7 @@
 
 use crate::{
     diagnostics,
-    input::{Key, KeyCode, NamedKey, PhysicalKey},
+    interaction::events::{Key, KeyCode, NamedKey, PhysicalKey},
     platform::win32::keyboard::scancode::physical_key,
 };
 use smol_str::SmolStr;

@@ -20,8 +20,8 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
     PopupCommandProducer, RichClipboard,
     graphics::{Canvas, Image, Rect},
-    input::CursorIcon,
-    markdown::{Document, Kind},
+    interaction::events::CursorIcon,
+    text::markdown::{Document, Kind},
     widgets::{
         Column, ContextMenuTrigger, Event, Flexible, Insets, Measure, Padding, Row, Update,
         VerticalAlign, Widget,
@@ -30,7 +30,7 @@ use crate::{
     },
 };
 pub use crate::{
-    style_model::MarkdownStyle,
+    appearance::styles::MarkdownStyle,
     widgets::markdown::{resources::MarkdownImageHandle, selection::Labels as MarkdownLabels},
 };
 use accesskit::{Action, ActionRequest, NodeId};

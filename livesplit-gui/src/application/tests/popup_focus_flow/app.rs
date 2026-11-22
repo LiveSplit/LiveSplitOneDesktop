@@ -9,7 +9,7 @@ use crate::{
     WindowTheme,
     application::Application,
     graphics::Color,
-    input::{Ime, Key, ModifiersState},
+    interaction::events::{Ime, Key, ModifiersState},
     widgets::{ColorPickerHandle, Event, RenderState, Row, Update, Widget},
 };
 use dpi::{LogicalSize, PhysicalSize};

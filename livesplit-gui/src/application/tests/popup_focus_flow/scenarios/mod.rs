@@ -23,9 +23,10 @@ use crate::{
             window_hwnd,
         },
     },
-    graphics::{Point, Rect},
-    icons::PLUS_ICON,
-    input::{ElementState, Ime, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey},
+    graphics::{Point, Rect, icons::PLUS_ICON},
+    interaction::events::{
+        ElementState, Ime, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey,
+    },
     platform::{
         backend::{EventLoop, NativeWindow, WeakNativeWindow},
         windowing::{

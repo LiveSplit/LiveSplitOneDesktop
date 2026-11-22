@@ -29,12 +29,14 @@ fn picker_fields_keep_the_ordinary_text_field_focus_outline() {
 #[cfg(not(native_text))]
 mod kills {
     use crate::{
-        color_model::{ColorValue, PickedColor},
+        graphics::color::editing::{ColorValue, PickedColor},
         popup_runtime::color_picker::{
             input_model::{ColorInputFields, ColorPickerMode},
             inputs::{ColorPickerInputs, bodies_for},
         },
-        text_input::{Boundary, EditCommand, KillBuffer, TextInput, controller_without_clipboard},
+        text::editor::{
+            Boundary, EditCommand, KillBuffer, TextInput, controller_without_clipboard,
+        },
     };
 
     fn inputs() -> ColorPickerInputs {

@@ -24,10 +24,13 @@ use crate::{
     AccessibilityBuilder, ClickSettings, FontContext, PopupValue, Window, WindowId,
     accesskit::{ActionRequest, NodeId},
     graphics::{Color, Point, Rect},
-    input::{
-        CursorIcon, ElementState, KeyEvent, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
+    interaction::{
+        events::{
+            CursorIcon, ElementState, KeyEvent, MouseButton, MouseScrollDelta, ScrollSource,
+            TouchPhase,
+        },
+        list_navigation::{RowDirection, wrapping_matching_row},
     },
-    list_navigation::{RowDirection, wrapping_matching_row},
     platform::input::popup,
     popup_runtime::{
         PopupCommandProducer, PopupSourceId, PopupUpdate,

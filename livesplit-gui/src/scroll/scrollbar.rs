@@ -10,8 +10,8 @@
 //! platforms clamp their offsets, so they never see a compressed thumb.
 
 use crate::{
+    appearance::styles::PanelStyle,
     graphics::{Canvas, Paint, Point, Rect},
-    style_model::PanelStyle,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

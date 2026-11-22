@@ -14,7 +14,7 @@ use crate::{
         runner::{popups::caret_in_host, window_removal},
         window_state::{WindowStateOptions, sanitize_ime_cursor_area},
     },
-    input::ImeHint,
+    interaction::events::ImeHint,
     platform::{
         application::Session as NativeApplication,
         backend::{EventLoop, NativeWindow},
@@ -661,7 +661,7 @@ fn should_block_for_modal_dialog(event: &WindowEvent) -> bool {
 mod tests {
     use crate::{
         application::runner::windows::*,
-        input::{ElementState, MouseButton},
+        interaction::events::{ElementState, MouseButton},
     };
     use dpi::PhysicalPosition;
 

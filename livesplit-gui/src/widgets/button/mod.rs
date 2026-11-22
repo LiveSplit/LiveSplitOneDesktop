@@ -3,15 +3,17 @@
 //! Callers supply content and style data. Palette policy and the shared style
 //! vocabulary live elsewhere; callers keep mutable control state on the UI thread.
 
-pub use crate::style_model::{ButtonColors, ButtonStyle};
+pub use crate::appearance::styles::{ButtonColors, ButtonStyle};
 use crate::{
     AccessibilityBuilder, FontContext,
     accessibility::{is_accessible_rect, rect_to_accesskit},
-    drawing::{draw_control_outline, draw_vertical_gradient_rect},
-    graphics::{Canvas, Color, Point, RRect, Rect},
-    input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+    appearance::styles::SurfaceStyle,
+    graphics::{
+        Canvas, Color, Point, RRect, Rect,
+        drawing::{draw_control_outline, draw_vertical_gradient_rect},
+    },
+    interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     platform::input::popup,
-    style_model::SurfaceStyle,
     widgets::{
         Event, IconDefinition, IconParseError, IconStyle, Measure, Update, Widget,
         button::{content::Content, label::LabelLayout},
@@ -845,7 +847,7 @@ mod wrapping_tests;
 mod tests {
     use crate::{
         graphics::{surfaces, text::FontMgr},
-        input::CursorIcon,
+        interaction::events::CursorIcon,
         platform::input,
         theme::Appearance,
         widgets::{RenderState, button::*},
@@ -941,7 +943,7 @@ mod tests {
 #[cfg(test)]
 mod drawing_tests {
     //! Golden-pixel check for this control's gradient painting.
-    use crate::{drawing::tests, widgets::button};
+    use crate::{graphics::drawing::tests, widgets::button};
     use std::io;
 
     #[test]

@@ -10,7 +10,7 @@
 
 use crate::{
     GuiResult, WindowId,
-    menu_bar::Shortcut,
+    host::menu::Shortcut,
     platform::{
         application::{
             closing,
@@ -21,7 +21,7 @@ use crate::{
         macos::window::configure_view,
         windowing::NativeWindowOps,
     },
-    text_input::editing::Action,
+    text::editor::editing::Action,
 };
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
@@ -259,7 +259,7 @@ fn action(selector: Sel) -> Option<Action> {
 mod tests {
     use crate::{
         platform::application::macos::editing::{action, binding},
-        text_input::editing::Action,
+        text::editor::editing::Action,
     };
 
     use objc2::sel;

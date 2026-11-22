@@ -33,9 +33,9 @@ mod scancode;
 pub(crate) use layout::LayoutCache;
 
 use crate::{
-    input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
+    interaction::events::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     platform::win32::ime::ImeSession,
-    text_input::graphemes,
+    text::editor::graphemes,
 };
 use layout::{KEY_TOGGLED, Layout, WindowsModifiers, scancode_of};
 use pending::PendingEvents;
@@ -391,10 +391,10 @@ impl PartialKey {
         // https://devblogs.microsoft.com/oldnewthing/20080211-00/?p=23503
         let own_meaning = if mods.contains(WindowsModifiers::CONTROL) {
             match physical {
-                PhysicalKey::Code(crate::input::KeyCode::NumLock) => {
+                PhysicalKey::Code(crate::interaction::events::KeyCode::NumLock) => {
                     Some(Key::Named(NamedKey::NumLock))
                 }
-                PhysicalKey::Code(crate::input::KeyCode::Pause) => {
+                PhysicalKey::Code(crate::interaction::events::KeyCode::Pause) => {
                     Some(Key::Named(NamedKey::Pause))
                 }
                 _ => None,

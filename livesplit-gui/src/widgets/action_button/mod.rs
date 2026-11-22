@@ -9,7 +9,7 @@ use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupCommandProducer,
     PopupQueueClosed, PopupSourceId, Window, diagnostics,
     graphics::{Canvas, Rect},
-    input::CursorIcon,
+    interaction::events::CursorIcon,
     popup_runtime::AnchoredPopup,
     widgets::{
         Button, ButtonData, ButtonEnabledHandle, ButtonStyle, ButtonVisualState,

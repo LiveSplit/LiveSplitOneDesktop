@@ -10,15 +10,17 @@ use crate::{
     Window, diagnostics,
     platform::{input::popup, words::POLICY},
     popup_runtime::SuggestionRequest,
-    text_input::{
-        EditCommand, Movement, TextInputSuggestion, inline_completion, native::completion_movement,
-        next_grapheme_boundary, order_suggestions,
+    text::{
+        editor::{
+            EditCommand, Movement, TextInputSuggestion, inline_completion,
+            native::completion_movement, next_grapheme_boundary, order_suggestions,
+        },
+        words::Words,
     },
     widgets::{
         Event, PopupMenuActionMap, PopupMenuEntry,
         text_input::{DismissedInlineSuggestion, TextInput, TextInputChrome},
     },
-    words::Words,
 };
 use std::time::Instant;
 
@@ -330,7 +332,7 @@ mod tests {
         FontContext, PopupCommandQueue,
         graphics::{Rect, text::FontMgr},
         platform::words::POLICY,
-        text_input::{
+        text::editor::{
             KillBuffer, SuggestionOrder, TextInput as Model, TextInputCaption, TextInputStyle,
             controller_without_clipboard, test_layout,
         },
@@ -596,7 +598,9 @@ mod tests {
 
     #[test]
     fn raw_down_schedules_the_combo_and_native_deactivation_cancels_only_its_opening() {
-        use crate::input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey};
+        use crate::interaction::events::{
+            ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey,
+        };
 
         let (mut input, handle) = widget("the", &["The Legend of Zelda"]);
 

@@ -9,7 +9,7 @@ use crate::{
     AccessibilityTreeState, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     NativeSwitches, NativeTextBodies,
     graphics::{Canvas, WindowFrame},
-    input::CursorIcon,
+    interaction::events::CursorIcon,
     widgets::{Event, LabelHit, RenderState, Update},
 };
 use accesskit::ActionRequest;

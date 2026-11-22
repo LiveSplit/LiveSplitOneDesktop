@@ -3,20 +3,20 @@
 //! assistive edits choose whole percentages. Callers supply all labels and
 //! style; real motion alone advances a drag, never paint-time hit testing.
 
-pub use crate::style_model::SliderStyle;
+pub use crate::appearance::styles::SliderStyle;
 use crate::{
     AccessibilityBuilder, FontContext, GuiResult,
     accessibility::{is_accessible_rect, rect_to_accesskit},
-    drawing::{
-        draw_control_outline,
-        slider::{draw_slider_knob, slider_value_to_x, slider_x_to_value},
-    },
+    appearance::styles::SurfaceStyle,
     graphics::{
         Canvas, Paint, Point, Rect,
+        drawing::{
+            draw_control_outline,
+            slider::{draw_slider_knob, slider_value_to_x, slider_x_to_value},
+        },
         text::{LayoutFonts, Paragraph},
     },
-    input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
-    style_model::SurfaceStyle,
+    interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     widgets::{Event, Measure, Update, Widget, text::numeric_readout},
 };
 use accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Orientation, Role};

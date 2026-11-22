@@ -4,7 +4,7 @@
 //! font style, hit-test results, line metrics) are defined here; fonts, styles
 //! and paragraphs are backend resources re-exported from the selected backend.
 //! Word boundaries are not a paragraph query: editing finds them in the text
-//! itself with the shared ICU4X analysis in `crate::words`, under each
+//! itself with the shared ICU4X analysis in `crate::text::words`, under each
 //! platform's movement policy, independently of the renderer.
 //!
 //! Paragraph offsets follow the Skia paragraph API the GUI was written against,

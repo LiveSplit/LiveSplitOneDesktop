@@ -26,7 +26,7 @@
 
 use crate::{
     BackgroundExecutor, BackgroundTask,
-    file_chooser::{ChooserFailure, FailureReason, FileChoice, FileChooser, Mode},
+    host::file_chooser::{ChooserFailure, FailureReason, FileChoice, FileChooser, Mode},
     platform::backend::NativeWindow,
 };
 use futures_lite::{

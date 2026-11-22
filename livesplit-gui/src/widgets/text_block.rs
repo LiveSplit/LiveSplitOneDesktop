@@ -3,7 +3,7 @@
 //! Callers supply content and style data. Palette policy and the shared style
 //! vocabulary live elsewhere; callers keep mutable control state on the UI thread.
 
-pub use crate::style_model::{TextBlockAlign, TextBlockStyle};
+pub use crate::appearance::styles::{TextBlockAlign, TextBlockStyle};
 use crate::{
     AccessibilityBuilder, FontContext,
     accessibility::{is_accessible_rect, rect_to_accesskit},
@@ -11,7 +11,7 @@ use crate::{
         Canvas, Color, Point, Rect,
         text::{LayoutFonts, TextAlign},
     },
-    text_input::graphemes,
+    text::editor::graphemes,
     widgets::{
         Event, Measure, Update, Widget,
         text::{build_paragraph, build_paragraph_aligned, measure_text},

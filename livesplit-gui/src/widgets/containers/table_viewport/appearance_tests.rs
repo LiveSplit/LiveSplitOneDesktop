@@ -6,7 +6,7 @@
 
 use crate::{
     graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
-    input::{MouseScrollDelta, ScrollSource, TouchPhase},
+    interaction::events::{MouseScrollDelta, ScrollSource, TouchPhase},
     scroll::scrollbar::Direction,
     theme::{Appearance, AppearanceHandle, LiveAppearance},
     widgets::{Insets, SCROLL_LINE_DISTANCE, containers::table_viewport::*},

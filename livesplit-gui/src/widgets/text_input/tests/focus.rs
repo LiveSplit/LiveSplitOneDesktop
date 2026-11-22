@@ -6,9 +6,11 @@
 use crate::{
     AccessibilityBuilder, FontContext, PopupCommandQueue, PopupResult, PopupValue,
     graphics::{Point, Rect, surfaces, text::FontMgr},
-    input::{ElementState, Key, KeyCode, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
+    interaction::events::{
+        ElementState, Key, KeyCode, KeyEvent, KeyLocation, NamedKey, PhysicalKey,
+    },
     popup_runtime::PopupCommand,
-    text_input::{
+    text::editor::{
         TextInput as Model, TextInputCaption, TextInputStyle, TextInputSuggestion,
         controller_without_clipboard,
     },
@@ -55,7 +57,7 @@ fn letter() -> KeyEvent {
 #[cfg(not(native_text))]
 #[test]
 fn palette_commit_retains_target_selection_and_subsequent_typing_through_containers() {
-    use crate::input::{Ime, ModifiersState};
+    use crate::interaction::events::{Ime, ModifiersState};
 
     let queue = PopupCommandQueue::new();
     let model = TextInputHandle::new(Chrome, "é old 中".into(), false);
@@ -112,7 +114,7 @@ fn palette_commit_retains_target_selection_and_subsequent_typing_through_contain
 #[cfg(not(native_text))]
 #[test]
 fn context_menu_handoff_preserves_selection_and_explicit_blur_still_ends_focus() {
-    use crate::text_input::TextInputContextMenuAction;
+    use crate::text::editor::TextInputContextMenuAction;
 
     let queue = PopupCommandQueue::new();
     let model = TextInputHandle::new(Chrome, "é old 中".into(), false);
@@ -424,7 +426,7 @@ fn accessible_suggestion_action_transfers_keyboard_and_ime_focus_through_contain
         // receives its keys itself, so only the portable engine can probe it.
         #[cfg(not(native_text))]
         {
-            use crate::input::Ime;
+            use crate::interaction::events::Ime;
 
             root.handle_event(Event::KeyboardInput(&letter()));
             root.handle_event(Event::Ime(Ime::Commit("한".into())));
@@ -520,7 +522,7 @@ fn accessible_section_content_focus_stops_header_keyboard_activation() {
     // As above, only the portable engine commits the composition here.
     #[cfg(not(native_text))]
     {
-        use crate::input::Ime;
+        use crate::interaction::events::Ime;
 
         section.handle_event(Event::Ime(Ime::Commit("한".into())));
         assert_eq!(model.text(), " 한");

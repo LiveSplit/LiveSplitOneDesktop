@@ -13,7 +13,7 @@
 use crate::{
     WakeHandle,
     platform::text_editor::macos::field::{Binding, value_of},
-    text_input::{
+    text::editor::{
         editing::Token,
         native::{Edit, Keys},
     },

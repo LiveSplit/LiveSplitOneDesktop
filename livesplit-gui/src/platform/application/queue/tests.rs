@@ -1,13 +1,14 @@
 //! Windowless coverage of request ownership, termination replies and teardown.
 
 use crate::{
-    WakeHandle, menu_bar,
+    WakeHandle,
+    host::menu as menu_bar,
     platform::application::{
         Request, closing,
         editing::{Publication, State},
         queue::Queue,
     },
-    text_input::editing::{Action, Availability, Context, Focus},
+    text::editor::editing::{Action, Availability, Context, Focus},
 };
 use std::{
     path::PathBuf,

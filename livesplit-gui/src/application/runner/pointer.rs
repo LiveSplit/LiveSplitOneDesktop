@@ -9,7 +9,7 @@ use crate::{
     WindowId, WindowKey,
     application::{Application, PopupUpdate, Runner, WindowPresentation, content_dispatch},
     graphics::Point,
-    input::{ElementState, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase},
+    interaction::events::{ElementState, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase},
     widgets::Event,
 };
 use dpi::PhysicalPosition;

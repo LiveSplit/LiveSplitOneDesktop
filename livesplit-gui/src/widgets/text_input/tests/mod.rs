@@ -15,8 +15,8 @@ mod status;
 use crate::{
     AccessibilityBuilder, FontContext, PopupCommandQueue, PopupResult, PopupValue,
     graphics::{surfaces, text::FontMgr},
-    input::{CursorIcon, NamedKey},
-    text_input::{
+    interaction::events::{CursorIcon, NamedKey},
+    text::editor::{
         EditCommand, ScrollTarget, TextInput as TextInputModel, TextInputCaption, TextInputStyle,
         TextInputSuggestion, controller_without_clipboard, native,
     },
@@ -25,7 +25,7 @@ use crate::{
 };
 // The kill buffer holds text only for the portable engine's kills.
 #[cfg(not(native_text))]
-use crate::text_input::KillBuffer;
+use crate::text::editor::KillBuffer;
 use accesskit::{Action, ActionData, ActionRequest, NodeId, Role, TreeId};
 use std::ptr;
 
@@ -156,7 +156,7 @@ fn scroll_intentions_preserve_selection_and_history_and_respect_composition() {
 #[cfg(not(native_text))]
 #[test]
 fn interpreted_kill_and_yank_share_the_session_without_exporting_secret_text() {
-    use crate::text_input::Boundary;
+    use crate::text::editor::Boundary;
 
     let queue = PopupCommandQueue::new();
     let kill_buffer = KillBuffer::default();
@@ -459,7 +459,7 @@ fn suggestion_result_applies_in_the_owner_callback_without_a_frame() {
 #[cfg(not(native_text))]
 #[test]
 fn context_result_edits_retained_unicode_selection_before_any_paint() {
-    use crate::{PopupSourceId, text_input::TextInputContextMenuAction};
+    use crate::{PopupSourceId, text::editor::TextInputContextMenuAction};
 
     let (mut widget, model) = secret_widget();
     Widget::<()>::focus_first(&mut widget);
@@ -724,7 +724,7 @@ fn keyboard_focus_reaches_the_toggle_without_losing_selection() {
 #[test]
 fn secret_button_layout_retains_state_without_sampling_input_style() {
     use crate::{
-        input::{ElementState, Key, KeyEvent, KeyLocation, PhysicalKey},
+        interaction::events::{ElementState, Key, KeyEvent, KeyLocation, PhysicalKey},
         theme::{Appearance, AppearanceHandle, LiveAppearance},
         widgets::Event,
     };
@@ -878,7 +878,7 @@ fn secret_toggle_pointer_clicks() {
     use crate::{
         ClickSettings,
         application::tests::{helper_window, with_event_loop},
-        input::{ElementState, MouseButton},
+        interaction::events::{ElementState, MouseButton},
         platform::windowing::SurfaceRequirements,
         widgets::{Column, Event},
     };

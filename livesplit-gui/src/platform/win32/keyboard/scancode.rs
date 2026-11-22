@@ -14,7 +14,7 @@
 //!
 //! The Apache 2.0 license text is in `LICENSE-APACHE`.
 
-use crate::input::{KeyCode, KeyLocation, PhysicalKey};
+use crate::interaction::events::{KeyCode, KeyLocation, PhysicalKey};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     HKL, MAPVK_VSC_TO_VK_EX, MapVirtualKeyExW, VIRTUAL_KEY, VK_ABNT_C2, VK_ADD, VK_CLEAR,
     VK_DECIMAL, VK_DELETE, VK_DIVIDE, VK_DOWN, VK_END, VK_HOME, VK_INSERT, VK_LCONTROL, VK_LEFT,

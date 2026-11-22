@@ -12,13 +12,15 @@ mod appearance;
 use crate::{
     WindowTheme,
     graphics::Point,
-    input::{ElementState, Ime, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey},
+    interaction::events::{
+        ElementState, Ime, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey,
+    },
     platform::{
         popup::{PopupHandle, PopupRole as Role, x11_popup_role},
         windowing::WindowEvent,
     },
     popup_runtime::{ColorPickerPopup, PopupClose, commands::PopupCommandQueue, window::*},
-    text_input::EditCommand,
+    text::editor::EditCommand,
     theme::{Appearance, LiveAppearance},
     widgets::{
         ColorPickerLabels, ColorPickerPopupRequest, ColorValue, DropdownStyle,
@@ -29,7 +31,7 @@ use crate::{
 #[cfg(not(native_text))]
 use crate::{
     popup_runtime::text_input_context_menu::TextInputContextMenuPopupRequest,
-    text_input::TextInputContextMenuState,
+    text::editor::TextInputContextMenuState,
 };
 // Placement is translated into winit's attributes, so only the winit backend
 // can inspect it here; the Win32 backend places popups itself.
@@ -950,7 +952,7 @@ fn every_popup_publishes_a_window_with_its_content_under_the_document() {
         accessibility::{DOCUMENT_NODE_ID, ROOT_NODE_ID},
         accesskit::Role as AccessRole,
         popup_runtime::PopupAccessibilityInputs,
-        text_input::test_context_menu_labels,
+        text::editor::test_context_menu_labels,
     };
 
     let labels = test_context_menu_labels();

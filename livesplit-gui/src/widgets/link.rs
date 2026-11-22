@@ -3,13 +3,14 @@
 //! Callers supply content and style data. Palette policy and the shared style
 //! vocabulary live elsewhere; callers keep mutable control state on the UI thread.
 
-pub use crate::style_model::{LinkColors, LinkStyle};
+pub use crate::appearance::styles::{LinkColors, LinkStyle};
 use crate::{
     AccessibilityBuilder, FontContext, PopupCommandProducer, RichClipboard,
     accessibility::{is_accessible_rect, rect_to_accesskit},
-    drawing::draw_control_outline,
-    graphics::{Canvas, Image, Paint, Point, RRect, Rect, Sampling, paint},
-    input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+    graphics::{
+        Canvas, Image, Paint, Point, RRect, Rect, Sampling, drawing::draw_control_outline, paint,
+    },
+    interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     widgets::{
         ButtonData, ContextMenuTrigger, Event, Icon, LinkMenuLabels, Measure, Update, Widget,
         link_menu::{self, Choice, Destination, Menu},

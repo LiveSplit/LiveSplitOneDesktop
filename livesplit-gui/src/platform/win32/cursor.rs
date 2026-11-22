@@ -13,7 +13,7 @@
 //!
 //! The Apache 2.0 license text is in `LICENSE-APACHE`.
 
-use crate::input::CursorIcon;
+use crate::interaction::events::CursorIcon;
 use std::ptr;
 use windows_sys::{
     Win32::UI::WindowsAndMessaging::{

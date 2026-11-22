@@ -7,7 +7,8 @@
 //! Producers and delayed replies hold weak session references, never UI state.
 
 use crate::{
-    GuiResult, WakeHandle, diagnostics, menu_bar,
+    GuiResult, WakeHandle, diagnostics,
+    host::menu as menu_bar,
     platform::{
         application::{
             Requests,

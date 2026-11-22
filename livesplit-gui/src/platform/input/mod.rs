@@ -6,8 +6,8 @@
 //! own editing and focus. No process-wide input state or native window is retained.
 
 use crate::{
-    input::{ElementState, Key, KeyEvent, ModifiersState, MouseButton},
-    text_input::EditCommand,
+    interaction::events::{ElementState, Key, KeyEvent, ModifiersState, MouseButton},
+    text::editor::EditCommand,
 };
 
 /// The backend's secondary-click transition for opening a context menu. Logical
@@ -108,7 +108,7 @@ cfg_select! {
 /// Translate a named key through the backend's editing bindings.
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn named_edit_command(
-    key: crate::input::NamedKey,
+    key: crate::interaction::events::NamedKey,
     modifiers: ModifiersState,
 ) -> Option<EditCommand> {
     cfg_select! {

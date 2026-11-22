@@ -8,7 +8,8 @@
 
 use crate::{
     GuiResult, diagnostics,
-    graphics::Canvas,
+    graphics::{Canvas, buffers::size::validate_size},
+    host::wake::WakeHandle,
     platform::{
         backend::{NativeWindow, OwnedDisplay},
         windowing::{NativeWindowOps, SurfaceRequirements},
@@ -17,8 +18,6 @@ use crate::{
     presentation::{
         ContextBackend, PresenterBackend, SurfaceOptions, backend_replacement, gpu_recovery,
     },
-    render_primitives::size::validate_size,
-    wake::WakeHandle,
 };
 use std::{
     cell::{OnceCell, RefCell},

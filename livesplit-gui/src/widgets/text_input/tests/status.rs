@@ -6,8 +6,10 @@
 use crate::{
     AccessibilityBuilder, FontContext, PopupCommandQueue,
     graphics::{Point, Rect, surfaces, text::FontMgr},
-    input::{CursorIcon, ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
-    text_input::{
+    interaction::events::{
+        CursorIcon, ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey,
+    },
+    text::editor::{
         TextInput as TextInputModel, TextInputSpinButtons, TextInputStatus, TextInputStyle,
     },
     theme::{Appearance, FONT_SIZE_TEXT_BOX},

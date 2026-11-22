@@ -15,10 +15,9 @@ mod window_content;
 use crate::{
     FontContext, GuiResult, NativeModalHost, WindowDefinition, WindowId, WindowKey, WindowTheme,
     background::BackgroundRuntime,
-    file_chooser::ModalState,
     graphics::Point,
-    input::{ImeHint, ImeSurrounding},
-    menu_bar,
+    host::{file_chooser::ModalState, menu as menu_bar, wake::WakeHandle},
+    interaction::events::{ImeHint, ImeSurrounding},
     platform::{
         application::Session as NativeApplication,
         backend::{self, NativeWindow},
@@ -28,9 +27,8 @@ use crate::{
     },
     popup_runtime::{PopupCommandQueue, PopupUpdate, PopupWindow},
     rendering::RenderContext,
-    text_input::{KillBuffer, TextInputContextMenuLabelsHandle},
+    text::editor::{KillBuffer, TextInputContextMenuLabelsHandle},
     theme::{AppearanceHandle, CaretWidth},
-    wake::WakeHandle,
     widgets::Update,
 };
 use accessibility_bridge::AccessibilityEventQueue;

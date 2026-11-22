@@ -1,7 +1,7 @@
 //! The winit windowing backend.
 //!
 //! This module owns the conversion of winit's event types into the types in
-//! [`crate::input`], the [`NativeWindow`] implementing the backend contract in
+//! [`crate::interaction::events`], the [`NativeWindow`] implementing the backend contract in
 //! `platform::windowing`, and the hidden test window applications' desktop
 //! tests use. Everything outside the backend receives only the GUI's types, so a native
 //! backend can produce the same events and handles without winit. It

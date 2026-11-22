@@ -7,14 +7,19 @@
 //! their parent at greater indentation. A placeholder is an insertion slot in
 //! an empty container. The caller owns the actual move.
 
-pub use crate::style_model::{SelectableListColors, SelectableListStyle};
+pub use crate::appearance::styles::{SelectableListColors, SelectableListStyle};
 use crate::{
     AccessibilityBuilder, FontContext, GuiResult,
     accessibility::{is_accessible_rect, rect_to_accesskit},
-    drawing::{draw_control_outline, draw_rect_stroke, draw_vertical_gradient_rect},
-    graphics::{Canvas, Color, Paint, Point, Rect, paint},
-    input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
-    list_navigation::{RowBoundary, RowDirection, adjacent_row},
+    graphics::{
+        Canvas, Color, Paint, Point, Rect,
+        drawing::{draw_control_outline, draw_rect_stroke, draw_vertical_gradient_rect},
+        paint,
+    },
+    interaction::{
+        events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+        list_navigation::{RowBoundary, RowDirection, adjacent_row},
+    },
     widgets::{
         Event, Measure, Update, Widget,
         text::{build_paragraph, measure_text},
@@ -732,7 +737,7 @@ mod pointer_tests {
 #[cfg(test)]
 mod drawing_tests {
     //! Golden-pixel check for this control's gradient painting.
-    use crate::{drawing::tests, widgets::selectable_list};
+    use crate::{graphics::drawing::tests, widgets::selectable_list};
     use std::io;
 
     #[test]

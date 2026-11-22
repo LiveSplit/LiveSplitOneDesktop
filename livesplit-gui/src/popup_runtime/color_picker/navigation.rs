@@ -3,8 +3,7 @@
 //! The picker owns the draft; navigation only proposes a changed value.
 
 use crate::{
-    color_model::PickedColor,
-    graphics::{Point, Rect},
+    graphics::{Point, Rect, color::editing::PickedColor},
     popup_runtime::color_picker::{ColorPickerPopup, geometry::ColorPickerDragTarget},
 };
 

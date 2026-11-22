@@ -31,8 +31,8 @@
 
 use crate::{
     WindowTheme,
+    appearance::styles::{ButtonColors, SegmentedControlColors},
     graphics::Color,
-    style_model::{ButtonColors, SegmentedControlColors},
     theme::Appearance,
 };
 

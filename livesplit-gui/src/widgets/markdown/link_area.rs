@@ -6,7 +6,7 @@
 use crate::{
     AccessibilityBuilder, FontContext, GuiResult,
     graphics::{Canvas, Color, Paint, Point, Rect},
-    input::CursorIcon,
+    interaction::events::CursorIcon,
     widgets::{
         ButtonData, ContextMenuTrigger, Event, Link, LinkStyle, Update, Widget,
         link_menu::{self, Destination},

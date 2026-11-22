@@ -4,7 +4,7 @@
 //! another enabled button using the same effective column count as painting. They
 //! allocate nothing and never wrap across a row or past the grid's vertical edge.
 
-use crate::{list_navigation::RowDirection, widgets::PopupMenuButton};
+use crate::{interaction::list_navigation::RowDirection, widgets::PopupMenuButton};
 
 pub(crate) fn enabled_edge(buttons: &[PopupMenuButton], direction: RowDirection) -> Option<usize> {
     match direction {

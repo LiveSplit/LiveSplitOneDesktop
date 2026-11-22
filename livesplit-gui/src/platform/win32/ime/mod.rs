@@ -25,7 +25,7 @@ mod ownership;
 
 use crate::{
     diagnostics,
-    input::{ElementState, Ime},
+    interaction::events::{ElementState, Ime},
     platform::{
         win32::failure_run::FailureRun,
         windowing::{ImeArea, ImeRequest, ImeRequestError, WindowEvent},
@@ -369,7 +369,7 @@ fn association_failed(error: AssociationRefused) -> ImeRequestError {
 
 #[cfg(test)]
 mod tests {
-    use crate::{input::ImeHint, platform::win32::ime::*};
+    use crate::{interaction::events::ImeHint, platform::win32::ime::*};
     use dpi::{LogicalPosition, LogicalSize};
     use std::{assert_matches, ptr};
 

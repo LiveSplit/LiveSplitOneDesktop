@@ -1,7 +1,7 @@
 //! Portal request encoding and answer decoding, without a session bus.
 
 use crate::{
-    file_chooser::{FailureReason, FileChoice, FileChooser},
+    host::file_chooser::{FailureReason, FileChoice, FileChooser},
     platform::file_chooser::portal::*,
 };
 use std::{collections::HashMap, path::Path};

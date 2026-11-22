@@ -10,14 +10,18 @@
 //! vocabulary live elsewhere; callers keep mutable control state on the UI thread.
 //! Construction captures caller-supplied styles and does not own preference policy.
 
-pub use crate::style_model::{SegmentedControlColors, SegmentedControlStyle};
+pub use crate::appearance::styles::{SegmentedControlColors, SegmentedControlStyle};
 use crate::{
     AccessibilityBuilder, FontContext, GuiResult,
     accessibility::{is_accessible_rect, rect_to_accesskit},
-    drawing::{draw_round_rect_stroke, draw_vertical_gradient_rect, inset_rect},
-    graphics::{Canvas, Color, Paint, Point, RRect, Rect, paint, text::LayoutFonts},
-    input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
-    style_model::SurfaceStyle,
+    appearance::styles::SurfaceStyle,
+    graphics::{
+        Canvas, Color, Paint, Point, RRect, Rect,
+        drawing::{draw_round_rect_stroke, draw_vertical_gradient_rect, inset_rect},
+        paint,
+        text::LayoutFonts,
+    },
+    interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     widgets::{
         Event, Measure, Update, Widget,
         button::label::{draw_single_line, measure_single_line},
@@ -710,7 +714,7 @@ mod tests;
 #[cfg(test)]
 mod drawing_tests {
     //! Golden-pixel check for this control's gradient painting.
-    use crate::{drawing::tests, widgets::segmented_control};
+    use crate::{graphics::drawing::tests, widgets::segmented_control};
     use std::io;
 
     #[test]

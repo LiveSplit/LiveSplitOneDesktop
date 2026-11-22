@@ -3,7 +3,7 @@
 //! Fields contain editing models only. No controller, clipboard, native window,
 //! font manager or global preference is constructed by these fixtures.
 
-use crate::{color_model::ColorValue, popup_runtime::color_picker::input_model::*};
+use crate::{graphics::color::editing::ColorValue, popup_runtime::color_picker::input_model::*};
 
 const ORIGINAL: ColorValue = ColorValue::new(0.25, 0.5, 0.75, 0.4);
 // Single-precision conversion tolerance, well below a displayed byte-channel step.

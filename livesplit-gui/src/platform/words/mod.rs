@@ -1,7 +1,7 @@
 //! The platform's word-editing policy.
 //!
 //! Each backend chooses how its text controls move and select by words
-//! (`POLICY`); `crate::words` finds the words the same way everywhere and
+//! (`POLICY`); `crate::text::words` finds the words the same way everywhere and
 //! applies the policy. This module holds no state.
 
 cfg_select! {

@@ -3,13 +3,15 @@
 
 use crate::{
     ClickSettings, FontContext, PopupCommandQueue, PopupResult, PopupValue, RichClipboard, Window,
-    clipboard::RichText,
     graphics::{Point, Rect, text::FontMgr},
-    input::{ElementState, MouseButton},
-    markdown::Document,
+    interaction::{
+        clipboard::RichText,
+        events::{ElementState, MouseButton},
+    },
     platform::windowing::PopupAnchor,
     popup_runtime::PopupCommand,
     run_with_hidden_window,
+    text::markdown::Document,
     theme::{Appearance, LiveAppearance},
     widgets::{
         ButtonData, Event, Link, LinkMenuLabels, Markdown, MarkdownImageHandle, MarkdownLabels,

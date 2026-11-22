@@ -6,9 +6,9 @@
 //! the event bridge owns arbitration so one press is never executed twice.
 
 use crate::{
-    input::{ElementState, Key, KeyEvent, ModifiersState, NamedKey},
+    interaction::events::{ElementState, Key, KeyEvent, ModifiersState, NamedKey},
     platform::input::{DialogKeyAction, popup::Policy},
-    text_input::{Boundary, Deletion, EditCommand, Movement, ScrollTarget},
+    text::editor::{Boundary, Deletion, EditCommand, Movement, ScrollTarget},
 };
 
 mod interpretation;
@@ -282,9 +282,9 @@ mod tests {
     //! explicitly share kill buffers so cross-field behavior has no ambient state.
 
     use crate::{
-        input::{Key, ModifiersState, NamedKey},
+        interaction::events::{Key, ModifiersState, NamedKey},
         platform::input::macos::{edit_shortcut, named_edit_command, standard_edit_command},
-        text_input::{
+        text::editor::{
             Boundary, Deletion, EditCommand, KillBuffer, Movement, ScrollTarget, TextInput,
             TextInputController, TextInputField, controller_without_clipboard, test_layout,
         },

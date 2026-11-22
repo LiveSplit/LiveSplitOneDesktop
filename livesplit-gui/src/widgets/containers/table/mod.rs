@@ -10,10 +10,9 @@ pub(crate) mod layout;
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
-    drawing::draw_rect_stroke,
-    graphics::{Canvas, Paint, Point, Rect, paint},
-    input::CursorIcon,
-    style_model::TableStyle,
+    appearance::styles::TableStyle,
+    graphics::{Canvas, Paint, Point, Rect, drawing::draw_rect_stroke, paint},
+    interaction::events::CursorIcon,
     widgets::{
         Event, Measure, Update, Widget,
         containers::{

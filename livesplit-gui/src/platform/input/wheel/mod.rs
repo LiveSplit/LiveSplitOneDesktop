@@ -23,7 +23,7 @@
 //! notch scrolls as far as a browser page does; macOS keeps the application's
 //! own row-based distance for the consumers outside its AppKit scroll areas.
 
-use crate::input::{MouseScrollDelta, ScrollSource};
+use crate::interaction::events::{MouseScrollDelta, ScrollSource};
 
 // Linux and every other target share the Linux policy (Chrome's).
 cfg_select! {
@@ -74,7 +74,7 @@ const NOTCH_EPSILON: f64 = 1e-3;
 #[cfg(test)]
 mod tests {
     use crate::{
-        input::{MouseScrollDelta, ScrollSource},
+        interaction::events::{MouseScrollDelta, ScrollSource},
         platform::input::wheel::{GLIDES, glides},
     };
     use dpi::PhysicalPosition;

@@ -12,9 +12,9 @@
 
 use crate::{
     BackgroundExecutor, GuiResult,
-    file_chooser::{FileChooser, ModalGuard, ModalState, PendingFile},
     graphics::text::TextAntialiasing,
-    input::CursorIcon,
+    host::file_chooser::{FileChooser, ModalGuard, ModalState, PendingFile},
+    interaction::events::CursorIcon,
     platform::{
         backend::{NativeWindow, WeakNativeWindow},
         file_chooser,

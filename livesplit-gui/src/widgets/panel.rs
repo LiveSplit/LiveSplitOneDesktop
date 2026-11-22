@@ -3,7 +3,7 @@
 //! Callers supply content and style data. Palette policy and the shared style
 //! vocabulary live elsewhere; callers keep mutable control state on the UI thread.
 
-pub use crate::style_model::{Insets, PanelStyle};
+pub use crate::appearance::styles::{Insets, PanelStyle};
 
 use crate::{
     graphics::{Canvas, Paint, Point, Rect},

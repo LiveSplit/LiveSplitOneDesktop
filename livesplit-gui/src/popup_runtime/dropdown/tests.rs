@@ -5,7 +5,7 @@
 
 use crate::{
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
-    input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
+    interaction::events::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     popup_runtime::dropdown::*,
     theme::{Appearance, LiveAppearance},
     widgets::DropdownStyle,
@@ -51,7 +51,7 @@ fn pointer_opened_suggestions_start_at_the_nearest_boundary_on_first_navigation(
 
 #[test]
 fn interpreted_list_navigation_stays_in_the_popup_while_editing_and_tab_return() {
-    use crate::text_input::Movement;
+    use crate::text::editor::Movement;
 
     let mut popup = DropdownPopup::suggestions(
         request("fixture.row"),

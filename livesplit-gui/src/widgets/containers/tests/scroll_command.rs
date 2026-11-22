@@ -7,7 +7,7 @@
 use crate::{
     FontContext, GuiResult,
     graphics::{Color, Rect, text::FontMgr},
-    text_input::{EditCommand, Movement, ScrollTarget},
+    text::editor::{EditCommand, Movement, ScrollTarget},
     theme::Appearance,
     widgets::{
         Event, Insets, Measure, ScrollRequest, Update, Widget,

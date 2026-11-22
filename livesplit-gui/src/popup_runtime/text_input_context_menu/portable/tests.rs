@@ -7,7 +7,7 @@ use crate::{
     PopupValue,
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
     popup_runtime::{PopupClose, text_input_context_menu::portable::*},
-    text_input::{
+    text::editor::{
         TextInputContextMenuAction as Action, TextInputContextMenuLabelsHandle,
         TextInputContextMenuState, test_context_menu_labels,
     },
@@ -21,7 +21,7 @@ const MENU_WIDTH: i32 = 188;
 
 #[test]
 fn keyboard_menu_navigation_skips_disabled_actions_and_commits_only_with_enter() {
-    use crate::input::{Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey};
+    use crate::interaction::events::{Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey};
 
     let key = |named| KeyEvent {
         physical_key: PhysicalKey::Unidentified,

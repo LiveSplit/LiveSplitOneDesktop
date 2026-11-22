@@ -5,9 +5,9 @@
 //! before waking, and close publication before cancelling the subscription.
 
 use crate::{
+    host::wake::WakeHandle,
     platform::linux::preferences::DEFAULT_MOTION,
     theme::{Contrast, Motion},
-    wake::WakeHandle,
 };
 use std::sync::{
     Mutex,
@@ -104,7 +104,7 @@ impl Cache {
 
 #[cfg(test)]
 mod tests {
-    use crate::{platform::linux::preferences::cache::*, wake::WakeHandle};
+    use crate::{host::wake::WakeHandle, platform::linux::preferences::cache::*};
     use std::sync::{Arc, OnceLock, Weak, mpsc};
 
     #[test]

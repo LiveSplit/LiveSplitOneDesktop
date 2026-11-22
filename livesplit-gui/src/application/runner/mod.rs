@@ -13,9 +13,9 @@ use crate::{
         window_registry::WindowRegistry,
     },
     diagnostics,
-    file_chooser::ModalState,
     graphics::text::{FontMgr, FontStyle},
-    input::ElementState,
+    host::file_chooser::ModalState,
+    interaction::events::ElementState,
     platform::{
         application::Session as NativeApplication,
         backend::EventLoop,
@@ -24,7 +24,7 @@ use crate::{
         windowing::{EventHandler, EventLoopOps, WindowEvent},
     },
     rendering::RenderContext,
-    text_input::{KillBuffer, TextInputContextMenuLabelsHandle},
+    text::editor::{KillBuffer, TextInputContextMenuLabelsHandle},
     theme::AppearanceHandle,
 };
 use accesskit_xplat::WindowEvent as AccessKitWindowEvent;

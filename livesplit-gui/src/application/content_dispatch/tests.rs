@@ -6,7 +6,7 @@
 use crate::{
     FontContext, FrameRequest, GuiResult, ImeCursorArea, NativeModalHost, PopupResult,
     PopupSourceId, PopupValue, WindowDefinition, WindowTheme, application::content_dispatch::*,
-    graphics::Canvas, input::CursorIcon, widgets::RenderState,
+    graphics::Canvas, interaction::events::CursorIcon, widgets::RenderState,
 };
 use accesskit::{Action, NodeId, TreeId};
 use dpi::LogicalSize;

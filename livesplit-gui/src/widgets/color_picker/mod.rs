@@ -11,18 +11,20 @@ use crate::{
     TextClipboard, Window,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     diagnostics,
-    drawing::{draw_checkerboard, draw_control_outline},
-    graphics::{Canvas, Paint, Point, RRect, Rect},
-    input::{CursorIcon, ElementState, MouseButton},
+    graphics::{
+        Canvas, Paint, Point, RRect, Rect,
+        drawing::{draw_checkerboard, draw_control_outline},
+    },
+    interaction::events::{CursorIcon, ElementState, MouseButton},
     platform::input::popup,
     popup_runtime::{AnchoredPopup, ColorPickerPopup, PopupSourceId},
     widgets::{ButtonVisualState, Event, Measure, Update, Widget},
 };
 pub use crate::{
-    color_model::{
+    appearance::styles::{ColorPickerColors, ColorPickerStyle},
+    graphics::color::editing::{
         ColorValue, PREDEFINED_COLORS, PickedColor, format_hex, hsv_to_rgb, parse_hex, rgb_to_hsv,
     },
-    style_model::{ColorPickerColors, ColorPickerStyle},
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
 use std::{cell::RefCell, rc::Rc, time::Instant};

@@ -3,7 +3,7 @@
 //! belong to the runner and focused content. No OS query or state is retained.
 
 use crate::{
-    input::{ElementState, Key, KeyEvent, ModifiersState, NamedKey},
+    interaction::events::{ElementState, Key, KeyEvent, ModifiersState, NamedKey},
     platform::input::{control, editing, popup::Policy},
 };
 

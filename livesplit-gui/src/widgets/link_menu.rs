@@ -182,7 +182,7 @@ impl<T> Drop for Menu<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{PopupCommandQueue, clipboard::RichText};
+    use crate::{PopupCommandQueue, interaction::clipboard::RichText};
     use std::cell::RefCell;
 
     const LABELS: LinkMenuLabels = LinkMenuLabels {

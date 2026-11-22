@@ -7,7 +7,7 @@ use crate::{
     application::tests::popup_focus_flow::scenarios::*,
     graphics::{Rect, surfaces},
     platform::backend::EventLoop,
-    text_input::{TextInput as TextInputModel, TextInputCaption, TextInputStyle},
+    text::editor::{TextInput as TextInputModel, TextInputCaption, TextInputStyle},
     theme::{Appearance, FONT_SIZE_TEXT_BOX},
     widgets::{
         Button, ButtonData, Event, MenuTarget, Row, TextInput, TextInputChrome, TextInputHandle,

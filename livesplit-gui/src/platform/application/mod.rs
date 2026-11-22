@@ -5,7 +5,7 @@
 //! wake the originating loop; only the runner invokes application callbacks.
 //! Replies must follow window teardown, and shutdown detaches native callbacks.
 
-use crate::menu_bar;
+use crate::host::menu as menu_bar;
 use std::{collections::VecDeque, path::PathBuf};
 
 pub mod closing;

@@ -4,7 +4,7 @@
 //! type owns no resources or callbacks; callers keep winit's control flow
 //! and fallback timing rather than adding a second wake source.
 
-use crate::wake::WakeHandle;
+use crate::host::wake::WakeHandle;
 use std::time::Instant;
 
 #[derive(Default)]

@@ -4,7 +4,7 @@
 //! [`Paragraph::layout`] creates the `IDWriteTextLayout` for a width. Queries
 //! translate between the API's offsets (UTF-16 for ranges, hit tests and line
 //! metrics; UTF-8 for line lookups) and DirectWrite's UTF-16 positions. Word
-//! boundaries are not a paragraph query: `crate::words` finds them in the text
+//! boundaries are not a paragraph query: `crate::text::words` finds them in the text
 //! itself, in UTF-8 offsets, for every backend alike.
 //!
 //! # Matching SkParagraph's metrics

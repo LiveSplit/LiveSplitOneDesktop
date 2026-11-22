@@ -21,7 +21,7 @@ use crate::{
             font::{Face, with_tabular_numbers},
         },
     },
-    text_input::{
+    text::editor::{
         NumberSpacing,
         editing::Token,
         native::{Activity, Candidate, Edit, Geometry, Value},

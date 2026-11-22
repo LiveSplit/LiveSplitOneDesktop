@@ -6,8 +6,8 @@
 //! and pass current color explicitly when parsing or synchronizing a draft.
 
 use crate::{
-    color_model::{PickedColor, format_hex, parse_hex},
-    text_input::TextInputField,
+    graphics::color::editing::{PickedColor, format_hex, parse_hex},
+    text::editor::TextInputField,
     widgets::ColorPickerLabels,
 };
 

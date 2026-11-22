@@ -5,8 +5,8 @@
 
 use crate::{
     PopupCommandQueue, PopupValue,
-    icons::PLUS_ICON,
-    input::{Key, KeyLocation, NamedKey, PhysicalKey},
+    graphics::icons::PLUS_ICON,
+    interaction::events::{Key, KeyLocation, NamedKey, PhysicalKey},
     platform::windowing::PopupAnchor,
     popup_runtime::{
         PopupClose,

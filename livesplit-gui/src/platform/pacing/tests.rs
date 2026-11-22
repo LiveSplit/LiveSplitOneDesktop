@@ -5,8 +5,8 @@
 //! state. Callback destruction observes ownership; native pacing remains separate.
 
 use crate::{
+    host::wake::WakeHandle,
     platform::pacing::{frame_wait_deadline, start_frame_wake_scheduler},
-    wake::WakeHandle,
 };
 use std::{
     sync::{

@@ -7,7 +7,7 @@
 //! events trigger a check is the message translation's choice.
 
 use crate::{
-    input::ModifiersState,
+    interaction::events::ModifiersState,
     platform::{win32::keyboard::LayoutCache, windowing::WindowEvent},
 };
 use std::cell::{Cell, RefCell};

@@ -5,7 +5,7 @@
 //! Callers supply localized application text and keep the usual edit/undo
 //! semantics when overriding hooks. No ambient defaults or services are introduced.
 
-use crate::text_input::{
+use crate::text::editor::{
     SuggestionOrder, TextInput, TextInputCaption, TextInputSpinButtons, TextInputSpinDirection,
     TextInputStatus, TextInputStyle, TextInputSuggestion,
 };

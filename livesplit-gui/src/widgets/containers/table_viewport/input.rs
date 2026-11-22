@@ -6,10 +6,10 @@
 
 use crate::{
     graphics::Point,
-    input::{ElementState, MouseScrollDelta, ScrollSource, TouchPhase},
+    interaction::events::{ElementState, MouseScrollDelta, ScrollSource, TouchPhase},
     platform::input::wheel,
     scroll::scrollbar::{Direction, Press},
-    text_input::{EditCommand, Movement},
+    text::editor::{EditCommand, Movement},
     widgets::{
         Event, SCROLL_LINE_DISTANCE, Update, containers::table_viewport::TableViewport,
         merge_updates,

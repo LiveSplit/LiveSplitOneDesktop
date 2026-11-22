@@ -11,9 +11,9 @@ pub(crate) use crate::platform::preferences_backend::{
 };
 use crate::{
     BackgroundExecutor, ClickSettings,
+    host::wake::WakeHandle,
     platform::{backend::NativeWindow, preferences_backend},
     theme::{CaretWidth, Contrast, Motion},
-    wake::WakeHandle,
 };
 pub(crate) use caret::CaretBlink;
 use std::time::Duration;

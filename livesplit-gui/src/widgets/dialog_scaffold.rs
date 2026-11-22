@@ -7,7 +7,7 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     graphics::{Canvas, Point, Rect},
-    input::{CursorIcon, ElementState, Key, NamedKey},
+    interaction::events::{CursorIcon, ElementState, Key, NamedKey},
     widgets::{
         Card, CardStyle, Column, Event, FlexProperties, Flexible, Measure, PanelStyle, ScrollPanel,
         Slot, SlotHandle, Update, Widget,

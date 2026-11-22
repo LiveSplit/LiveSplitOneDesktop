@@ -4,7 +4,8 @@
 //! publication stay outside; all returned rectangles use popup-local logical units.
 
 use crate::{
-    drawing::slider::slider_value_to_x, popup_runtime::color_picker::geometry::*, theme::Appearance,
+    graphics::drawing::slider::slider_value_to_x, popup_runtime::color_picker::geometry::*,
+    theme::Appearance,
 };
 
 #[test]
@@ -43,7 +44,9 @@ fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {
                 );
             }
 
-            let color = PickedColor::new(crate::color_model::ColorValue::new(1.0, 0.0, 0.0, 0.5));
+            let color = PickedColor::new(crate::graphics::color::editing::ColorValue::new(
+                1.0, 0.0, 0.0, 0.5,
+            ));
 
             for (target, rect) in [
                 (

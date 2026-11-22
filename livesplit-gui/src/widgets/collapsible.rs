@@ -6,9 +6,11 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     accessibility::{is_accessible_rect, rect_to_accesskit},
-    graphics::{Canvas, Point, Rect},
-    icons::{CHEVRON_DOWN_ICON, CHEVRON_RIGHT_ICON},
-    input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+    graphics::{
+        Canvas, Point, Rect,
+        icons::{CHEVRON_DOWN_ICON, CHEVRON_RIGHT_ICON},
+    },
+    interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     widgets::{
         ButtonProps, ButtonStyle, ButtonVisualState, Event, Icon, IconDefinition, IconStyle,
         Insets, Measure, Update, Widget, draw_button, merge_updates,
@@ -661,7 +663,7 @@ mod tests {
     use crate::{
         AccessibilityBuilder, FontContext, FrameRequest,
         graphics::{Rect, text::FontMgr},
-        input::CursorIcon,
+        interaction::events::CursorIcon,
         theme::Appearance,
         widgets::{
             CollapsibleHandle, CollapsibleSection, CollapsibleSectionStyle, Event, IconStyle,

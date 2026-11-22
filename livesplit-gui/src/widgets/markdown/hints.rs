@@ -3,7 +3,7 @@
 //! its enclosing link so a linked image retains its title and destination. Alt
 //! text remains fallback/accessibility content, never an implicit hover title.
 
-use crate::markdown::{Block, Content};
+use crate::text::markdown::{Block, Content};
 use std::ops::Range;
 
 pub struct Anchor {
@@ -142,7 +142,7 @@ pub fn project(block: &Block) -> Interactions {
 
 #[cfg(test)]
 mod tests {
-    use crate::{markdown::Document, widgets::markdown::hints::*};
+    use crate::{text::markdown::Document, widgets::markdown::hints::*};
 
     #[test]
     fn image_help_uses_titles_and_link_destination_without_promoting_alt_text() {

@@ -5,7 +5,7 @@
 use crate::{
     ClickSettings,
     graphics::Point,
-    pointer_selection::{Click, ClickCount, Gesture},
+    text::selection::{Click, ClickCount, Gesture},
     widgets::{
         Column, Event, ScrollRequest, Update, Widget,
         markdown::selection::{Drag, State},

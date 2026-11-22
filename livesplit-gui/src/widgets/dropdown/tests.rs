@@ -8,7 +8,7 @@
 use crate::{
     PopupResult, PopupSourceId, PopupValue,
     graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
-    input::{Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
+    interaction::events::{Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     popup_runtime,
     theme::Appearance,
     widgets::dropdown::*,

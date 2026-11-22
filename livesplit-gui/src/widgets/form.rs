@@ -7,7 +7,7 @@
 use crate::{
     FrameRequest, ScrollFrame,
     graphics::{Point, Rect},
-    input::{ElementState, MouseButton, MouseScrollDelta, ScrollSource},
+    interaction::events::{ElementState, MouseButton, MouseScrollDelta, ScrollSource},
     platform::input::wheel,
     scroll::{Axis, Binding, Glide, scrollbar::Press, visible_offset},
     widgets::{ScrollRequest, ScrollablePanelLayout},
@@ -261,7 +261,7 @@ mod tests {
     //! Pure axis tests alone cannot detect a caller choosing the wrong operation.
 
     use crate::{
-        input::{MouseScrollDelta, ScrollSource},
+        interaction::events::{MouseScrollDelta, ScrollSource},
         scroll::scrollbar::Press,
         widgets::form::ScrollState,
     };

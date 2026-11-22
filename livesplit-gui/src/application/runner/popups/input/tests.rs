@@ -8,7 +8,9 @@
 
 use crate::{
     application::runner::popups::input::*,
-    input::{ElementState, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey},
+    interaction::events::{
+        ElementState, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey,
+    },
     popup_runtime::PopupClose,
     theme::Appearance,
     widgets::{Button, ButtonData, Event, Row, Widget},

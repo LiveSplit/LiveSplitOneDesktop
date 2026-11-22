@@ -3,7 +3,7 @@
 //! Each swap chain has at most one outstanding wait. Idle windows do not wait
 //! or send wakeups. The waiter carries only kernel handles and a tiny mailbox;
 //! all renderer, DXGI and window operations stay on the event-loop thread.
-use crate::{GuiResult, diagnostics, wake::WakeHandle};
+use crate::{GuiResult, diagnostics, host::wake::WakeHandle};
 use std::{
     io, mem,
     sync::{Arc, Condvar, Mutex},

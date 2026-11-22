@@ -6,9 +6,9 @@
 use crate::{
     ClickSettings,
     graphics::{surfaces, text::FontMgr},
-    input::{ElementState, Ime, MouseButton},
+    interaction::events::{ElementState, Ime, MouseButton},
     popup_runtime::color_picker::inputs::*,
-    text_input::TextInputContextMenuAction,
+    text::editor::TextInputContextMenuAction,
 };
 use std::{io, time::Duration};
 

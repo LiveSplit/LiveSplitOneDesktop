@@ -9,12 +9,14 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     PopupCommandQueue, RichClipboard,
     graphics::{Point, Rect, surfaces, text::FontMgr},
-    input::{
+    interaction::events::{
         CursorIcon, ElementState, Ime, ImeHint, Key, KeyEvent, KeyLocation, ModifiersState,
         NamedKey, PhysicalKey,
     },
-    markdown::Document,
-    text_input::{EditCommand, ScrollTarget, editing},
+    text::{
+        editor::{EditCommand, ScrollTarget, editing},
+        markdown::Document,
+    },
     theme::Appearance,
     widgets::{
         Event, Markdown, MarkdownImageHandle, MarkdownLabels, Measure, RenderState, ScrollRequest,

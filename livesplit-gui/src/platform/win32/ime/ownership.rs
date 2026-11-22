@@ -17,7 +17,7 @@
 //!
 //! The Apache 2.0 license text is in `LICENSE-APACHE`.
 
-use crate::input::ElementState;
+use crate::interaction::events::ElementState;
 use std::io;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyboardState, VK_ESCAPE, VK_PROCESSKEY};
 
@@ -186,7 +186,7 @@ impl ImeKeyState {
 #[cfg(test)]
 mod tests {
     use crate::{
-        input::ElementState::{Pressed, Released},
+        interaction::events::ElementState::{Pressed, Released},
         platform::win32::ime::ownership::{IME_KEY_RANGE, ImeKeyState, PressedKeys},
     };
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{

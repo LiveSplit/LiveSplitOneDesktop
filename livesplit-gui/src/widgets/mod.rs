@@ -22,7 +22,7 @@ mod menu_target;
 mod panel;
 mod popup_menu;
 mod segmented_control;
-pub use crate::style_model::SurfaceStyle;
+pub use crate::appearance::styles::SurfaceStyle;
 mod selectable_list;
 mod slider;
 mod slot;

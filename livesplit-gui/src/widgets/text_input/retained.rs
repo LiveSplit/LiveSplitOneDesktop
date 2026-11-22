@@ -10,8 +10,8 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     accesskit::{ActionRequest, NodeId},
     graphics::{Canvas, Point, Rect},
-    input::CursorIcon,
-    text_input::KillBuffer,
+    interaction::events::CursorIcon,
+    text::editor::KillBuffer,
     widgets::{
         Event, FlexProperties, Measure, TooltipStyle, Update, Widget,
         text_input::{TextInput, TextInputActionLabels, TextInputChrome},

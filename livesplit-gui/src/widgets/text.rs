@@ -5,11 +5,11 @@
 
 use crate::{
     FontContext,
+    appearance::styles::NumberSpacing,
     graphics::{
         Color,
         text::{FontStyle, Paragraph, ParagraphBuilder, ParagraphStyle, TextAlign, TextStyle},
     },
-    style_model::NumberSpacing,
     widgets::Measure,
 };
 

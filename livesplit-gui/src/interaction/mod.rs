@@ -1,0 +1,6 @@
+//! Portable pointer, keyboard and clipboard vocabulary used by controls and native adapters.
+
+pub(crate) mod click;
+pub(crate) mod clipboard;
+pub mod events;
+pub(crate) mod list_navigation;

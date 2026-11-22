@@ -7,9 +7,9 @@
 
 use crate::{
     BackgroundExecutor,
+    host::wake::WakeHandle,
     platform::{backend::NativeWindow, macos::preferences},
     theme::{Contrast, Motion},
-    wake::WakeHandle,
 };
 use block2::RcBlock;
 use objc2::{rc::Retained, runtime::ProtocolObject};

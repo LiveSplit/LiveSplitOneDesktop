@@ -12,7 +12,8 @@
 
 use crate::{
     GuiResult, diagnostics,
-    graphics::{Canvas, factories},
+    graphics::{Canvas, buffers::size::validate_size, factories},
+    host::wake::WakeHandle,
     platform::{
         backend::NativeWindow,
         windowing::NativeWindowOps,
@@ -22,8 +23,6 @@ use crate::{
         },
     },
     presentation::SurfaceOptions,
-    render_primitives::size::validate_size,
-    wake::WakeHandle,
 };
 use ::windows::{
     Win32::{

@@ -6,7 +6,7 @@
 //! before releasing their Rust owners because AppKit does not retain them.
 
 use crate::{
-    menu_bar::{Command as MenuCommand, Definition, Group, Item, Role, Shortcut, SystemAction},
+    host::menu::{Command as MenuCommand, Definition, Group, Item, Role, Shortcut, SystemAction},
     platform::application::{macos::editing, menu_tracking::Tracking, queue::Producer},
 };
 use objc2::{

@@ -5,7 +5,8 @@
 //! allocated only for delivered requests; an empty drain does no allocation.
 
 use crate::{
-    WakeHandle, menu_bar,
+    WakeHandle,
+    host::menu as menu_bar,
     platform::application::{Request, Requests, closing, editing},
 };
 use std::{

@@ -5,9 +5,7 @@
 //! dimensions for rendering and event routing, including the requested preview width.
 
 use crate::{
-    color_model::PickedColor,
-    drawing::slider::slider_x_to_value,
-    graphics::{Point, Rect},
+    graphics::{Point, Rect, color::editing::PickedColor, drawing::slider::slider_x_to_value},
     popup_runtime::color_picker::{
         input_model::{ColorPickerMode, HUE_DEGREES},
         palette::Palette,

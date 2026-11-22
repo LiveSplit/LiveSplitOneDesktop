@@ -9,8 +9,8 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
     accesskit::{ActionRequest, NodeId},
     graphics::{Canvas, Point, Rect},
-    input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
-    text_input::{EditCommand, Movement},
+    interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+    text::editor::{EditCommand, Movement},
     widgets::{Column, Event, Measure, Slot, SlotHandle, Update, Widget},
 };
 

@@ -5,12 +5,12 @@
 //! Construction captures caller-supplied styles. The injected popup producer also
 //! supplies cached system timing; widgets never observe the OS or choose defaults.
 
-pub use crate::style_model::{TooltipDelay, TooltipStyle};
+pub use crate::appearance::styles::{TooltipDelay, TooltipStyle};
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, PopupCommandProducer,
     graphics::{Point, Rect},
-    input::CursorIcon,
+    interaction::events::CursorIcon,
     popup_runtime::RectAnchor,
     widgets::{Event, Measure, Update, Widget},
 };

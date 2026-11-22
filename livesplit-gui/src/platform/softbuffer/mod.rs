@@ -7,12 +7,14 @@
 
 use crate::{
     GuiResult, diagnostics,
-    graphics::{self, Canvas},
+    graphics::{
+        self, Canvas,
+        buffers::pixels::{PixelAlpha, prepare_pixels},
+    },
     platform::{
         backend::{NativeWindow, OwnedDisplay},
         windowing::NativeWindowOps,
     },
-    render_primitives::pixels::{PixelAlpha, prepare_pixels},
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use softbuffer::{Context, Surface};

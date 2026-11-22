@@ -3,7 +3,7 @@
 //! fade can be reversed simply by raising opacity again.
 
 use crate::{
-    color_model::{ColorValue, PREDEFINED_COLORS},
+    graphics::color::editing::{ColorValue, PREDEFINED_COLORS},
     widgets::ColorPickerStyle,
 };
 

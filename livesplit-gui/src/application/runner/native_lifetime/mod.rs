@@ -16,6 +16,7 @@ use crate::{
     PopupCommandQueue, WindowId,
     application::{GuiResult, PopupUpdate, Runner},
     graphics::Rect,
+    host::wake::WakeHandle,
     platform::{
         application::Session as NativeApplication,
         backend::EventLoop as RunnerEventLoop,
@@ -26,9 +27,8 @@ use crate::{
     },
     popup_runtime::{PopupSourceId, PopupWindow},
     rendering::RenderContext,
-    text_input,
+    text::editor as text_input,
     theme::{Appearance, LiveAppearance},
-    wake::WakeHandle,
     widgets::TooltipPopupRequest,
 };
 use app::{OWNER_KEY, TraceApp};

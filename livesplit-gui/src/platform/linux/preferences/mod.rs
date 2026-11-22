@@ -13,9 +13,9 @@ pub(crate) use crate::platform::portable::preferences::{
 };
 use crate::{
     BackgroundExecutor, BackgroundTask, diagnostics,
+    host::wake::WakeHandle,
     platform::{backend::NativeWindow, linux::preferences::cache::Cache},
     theme::{Contrast, Motion},
-    wake::WakeHandle,
 };
 use std::sync::Arc;
 use tokio::sync::mpsc::{self, error::TrySendError};

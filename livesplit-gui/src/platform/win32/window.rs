@@ -16,7 +16,7 @@
 
 use crate::{
     GuiResult, WindowButtons, WindowId, WindowLevel, WindowTheme, diagnostics,
-    input::{CursorIcon, ModifiersState},
+    interaction::events::{CursorIcon, ModifiersState},
     platform::{
         win32::{
             EventLoop,

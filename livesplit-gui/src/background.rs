@@ -7,7 +7,7 @@
 //! that task cancels it and discards any undelivered result, so closing a window
 //! cannot deliver a stale result to another window with the same key.
 
-use crate::wake::WakeHandle;
+use crate::host::wake::WakeHandle;
 use std::{future::Future, io};
 use tokio::{
     runtime::{Builder, Handle, Runtime},

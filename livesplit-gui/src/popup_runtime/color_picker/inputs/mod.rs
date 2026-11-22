@@ -10,14 +10,16 @@
 
 use crate::{
     EditingContext, FontContext, ImeCursorArea, TextClipboard,
-    color_model::{ColorValue, PickedColor},
-    graphics::{Canvas, Color, Point, Size},
-    input::ModifiersState,
+    graphics::{
+        Canvas, Color, Point, Size,
+        color::editing::{ColorValue, PickedColor},
+    },
+    interaction::events::ModifiersState,
     popup_runtime::color_picker::{
         geometry::ColorPickerGeometry,
         input_model::{ColorInputFields, ColorPickerMode},
     },
-    text_input::{
+    text::editor::{
         SelectionAppearance, TextInputCaption, TextInputColors, TextInputContent,
         TextInputController, TextInputLayout, TextInputProps, TextInputStyle,
         body::{self, NativeBody},
@@ -71,7 +73,7 @@ impl ColorPickerInputs {
         Self::with_controller(
             mode,
             color,
-            crate::text_input::controller_without_clipboard(),
+            crate::text::editor::controller_without_clipboard(),
         )
     }
 
@@ -334,7 +336,7 @@ pub(crate) fn color_picker_text_input_style(
 #[cfg(test)]
 mod style_tests {
     use crate::{
-        popup_runtime::color_picker::inputs::*, text_input::TextInputSingleLineAlign,
+        popup_runtime::color_picker::inputs::*, text::editor::TextInputSingleLineAlign,
         theme::CaretWidth,
     };
 

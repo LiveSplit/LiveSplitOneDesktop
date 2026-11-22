@@ -7,7 +7,7 @@
 use crate::{
     FontContext, PopupCommandQueue,
     graphics::{AlphaType, Canvas, Color, ColorType, ImageInfo, Rect, surfaces, text::FontMgr},
-    markdown::Document,
+    text::markdown::Document,
     theme::Appearance,
     widgets::{
         Event, Link, LinkStyle, MarkdownImageHandle, Widget,

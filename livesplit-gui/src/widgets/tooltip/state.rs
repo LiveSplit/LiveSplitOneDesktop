@@ -314,7 +314,7 @@ mod tests {
 
     #[test]
     fn scrolling_retargets_passive_hover_without_requiring_mouse_motion() {
-        use crate::input::{MouseScrollDelta, ScrollSource, TouchPhase};
+        use crate::interaction::events::{MouseScrollDelta, ScrollSource, TouchPhase};
 
         let fonts = FontContext::new(FontMgr::new());
         let commands = PopupCommandQueue::new();
@@ -363,7 +363,7 @@ mod tests {
 
     #[test]
     fn wheel_without_geometry_change_preserves_pending_and_visible_help() {
-        use crate::input::{MouseScrollDelta, ScrollSource, TouchPhase};
+        use crate::interaction::events::{MouseScrollDelta, ScrollSource, TouchPhase};
 
         let fonts = FontContext::new(FontMgr::new());
         let commands = PopupCommandQueue::new();

@@ -8,7 +8,7 @@
 use crate::{
     FrameRequest, PopupCommandQueue, PopupResult, PopupSourceId, PopupValue,
     graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
-    input::{Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
+    interaction::events::{Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     theme::Appearance,
     widgets::color_picker::*,
 };

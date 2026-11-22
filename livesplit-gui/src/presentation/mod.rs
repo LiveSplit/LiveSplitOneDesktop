@@ -9,11 +9,11 @@
 use crate::{
     GuiResult,
     graphics::{Canvas, text::TextAntialiasing},
+    host::wake::WakeHandle,
     platform::{
         backend::{NativeWindow, OwnedDisplay},
         windowing::SurfaceRequirements,
     },
-    wake::WakeHandle,
 };
 
 pub(crate) mod backend_replacement;

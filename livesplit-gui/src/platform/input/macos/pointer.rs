@@ -5,7 +5,7 @@
 //! focus nor popups. Keep it alive through focus loss: opening a context menu
 //! can move focus before AppKit delivers mouse-up to the original view.
 
-use crate::input::{ElementState, ModifiersState, MouseButton};
+use crate::interaction::events::{ElementState, ModifiersState, MouseButton};
 
 /// Retain the primary button's meaning for one press/release pair. AppKit sends
 /// mouse-up to the view that received mouse-down, even after a focus handoff.

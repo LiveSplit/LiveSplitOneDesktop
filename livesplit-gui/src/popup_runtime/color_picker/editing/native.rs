@@ -3,7 +3,7 @@
 
 use crate::{
     ClickSettings, PopupResult,
-    input::{ElementState, KeyEvent, MouseButton},
+    interaction::events::{ElementState, KeyEvent, MouseButton},
     popup_runtime::{PopupCommandProducer, PopupUpdate, color_picker::ColorPickerPopup},
 };
 

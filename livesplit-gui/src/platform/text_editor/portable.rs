@@ -3,7 +3,7 @@
 use crate::{
     GuiResult, WakeHandle,
     platform::backend::NativeWindow,
-    text_input::{
+    text::editor::{
         editing::Token,
         native::{Candidate, Edit},
     },

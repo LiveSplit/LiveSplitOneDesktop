@@ -11,7 +11,7 @@ use crate::{
             TextStyle,
         },
     },
-    markdown::{Block, Content, Kind},
+    text::markdown::{Block, Content, Kind},
     widgets::{
         MarkdownImages, MarkdownStyle,
         markdown::hints::{Anchor, Hint},
@@ -145,7 +145,7 @@ pub fn shape(
                     image,
                     alternative,
                 });
-                text_offset += crate::markdown::selection::OBJECT.len();
+                text_offset += crate::text::markdown::selection::OBJECT.len();
             }
         }
 

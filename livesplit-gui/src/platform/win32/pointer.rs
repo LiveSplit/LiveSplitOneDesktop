@@ -17,7 +17,7 @@
 
 use crate::{
     GuiResult, diagnostics,
-    input::{
+    interaction::events::{
         ElementState, ModifiersState, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
     },
     platform::{

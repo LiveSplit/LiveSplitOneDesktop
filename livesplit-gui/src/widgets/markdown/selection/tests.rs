@@ -2,13 +2,15 @@
 
 use crate::{
     PopupCommandQueue, RichClipboard,
-    clipboard::RichText,
-    markdown::{
-        Document,
-        selection::{Position, Selection},
-    },
+    interaction::clipboard::RichText,
     platform::words::POLICY,
-    text_input::EditCommand,
+    text::{
+        editor::EditCommand,
+        markdown::{
+            Document,
+            selection::{Position, Selection},
+        },
+    },
     widgets::{
         Column, Widget,
         markdown::selection::{Labels, State},
@@ -348,7 +350,7 @@ fn native_context_menu_handoff_preserves_copy_but_logical_blur_discards_the_rang
 
 #[test]
 fn shift_click_retains_its_origin_across_ancestor_pointer_focus_reconciliation() {
-    use crate::{ClickSettings, input::ModifiersState};
+    use crate::{ClickSettings, interaction::events::ModifiersState};
     use std::time::Instant;
 
     let mut state = laid_out("first second third");
@@ -436,7 +438,7 @@ fn read_only_commands_offer_rich_copy_but_cannot_change_the_document() {
 /// Move the document's focus by `movement` from a collapsed selection at
 /// `from`, returning the new focus.
 #[track_caller]
-fn moved(state: &mut State, from: Position, movement: crate::text_input::Movement) -> Position {
+fn moved(state: &mut State, from: Position, movement: crate::text::editor::Movement) -> Position {
     let mut content = Column::<()>::new();
     state.select(from, from);
     state.command(
@@ -451,7 +453,7 @@ fn moved(state: &mut State, from: Position, movement: crate::text_input::Movemen
 
 #[test]
 fn up_and_down_follow_laid_out_lines_across_blocks_and_reach_the_ends() {
-    use crate::text_input::Movement;
+    use crate::text::editor::Movement;
 
     let mut state = laid_out("abcdef\n\nabcdef");
     let in_first = Position {
@@ -480,7 +482,7 @@ fn up_and_down_follow_laid_out_lines_across_blocks_and_reach_the_ends() {
 
 #[test]
 fn the_end_of_a_wrapped_line_stays_on_it_for_the_next_vertical_move() {
-    use crate::text_input::Movement;
+    use crate::text::editor::Movement;
 
     // One long word wraps mid-word in the 300-pixel column.
     let source = format!("{}\n\nafter", "x".repeat(200));
@@ -511,7 +513,7 @@ fn the_end_of_a_wrapped_line_stays_on_it_for_the_next_vertical_move() {
 
 #[test]
 fn a_line_wrapped_at_a_space_ends_before_it_in_read_only_text() {
-    use crate::text_input::Movement;
+    use crate::text::editor::Movement;
 
     // Read-only text collapses the space a line wraps at, so the line ends
     // at its last word, unlike an editable field.
@@ -524,7 +526,7 @@ fn a_line_wrapped_at_a_space_ends_before_it_in_read_only_text() {
 
 #[test]
 fn moving_down_leaves_a_code_block_ending_in_a_line_break() {
-    use crate::text_input::Movement;
+    use crate::text::editor::Movement;
 
     // The code block's text ends in a line break, which opens an empty last
     // line: Down reaches it, then the paragraph after the block.
@@ -551,7 +553,7 @@ fn moving_down_leaves_a_code_block_ending_in_a_line_break() {
 
 #[test]
 fn paragraph_movement_lands_where_line_steps_through_the_block_would() {
-    use crate::text_input::Movement;
+    use crate::text::editor::Movement;
 
     // A paragraph wrapped over many lines: Ctrl+Down walks its lines without
     // placing the caret on each and lands where Down repeated until leaving
@@ -587,7 +589,7 @@ fn paragraph_movement_lands_where_line_steps_through_the_block_would() {
 
 #[test]
 fn a_line_separator_ending_a_paragraph_opens_a_line_of_its_own() {
-    use crate::text_input::Movement;
+    use crate::text::editor::Movement;
 
     // A paragraph ending in a line separator has an empty last line, as one
     // ending in LF does: Down reaches it, then the next paragraph, and
@@ -620,7 +622,7 @@ fn a_line_separator_ending_a_paragraph_opens_a_line_of_its_own() {
 
 #[test]
 fn vertical_movement_passes_a_block_without_lines() {
-    use crate::text_input::Movement;
+    use crate::text::editor::Movement;
 
     // Skia lays a thematic break out without lines (Direct2D gives it one
     // empty line, which movement visits like any other). Down, PageDown and
@@ -663,7 +665,7 @@ fn vertical_movement_passes_a_block_without_lines() {
 
 #[test]
 fn upward_movement_passes_blocks_without_lines_to_the_line_above() {
-    use crate::{graphics::Rect, text_input::Movement};
+    use crate::{graphics::Rect, text::editor::Movement};
 
     // Two thematic breaks between "a" and the paragraph below, under more
     // paragraphs, so movement that gave up and fell back to the document's
@@ -715,7 +717,7 @@ fn upward_movement_passes_blocks_without_lines_to_the_line_above() {
 
 #[test]
 fn vertical_movement_starts_from_a_block_without_lines() {
-    use crate::{graphics::Rect, text_input::Movement};
+    use crate::{graphics::Rect, text::editor::Movement};
 
     // The caret can be in a thematic break, as at the document's start or
     // end here. On Skia the break has no line to start from; movement
@@ -754,7 +756,7 @@ fn vertical_movement_starts_from_a_block_without_lines() {
 
 #[test]
 fn a_page_moves_whole_lines_within_seven_eighths_of_the_view() {
-    use crate::{graphics::Rect, text_input::Movement};
+    use crate::{graphics::Rect, text::editor::Movement};
 
     let source = (0..20)
         .map(|line| format!("line {line}"))
@@ -783,7 +785,7 @@ fn a_page_moves_whole_lines_within_seven_eighths_of_the_view() {
 
 #[test]
 fn a_selection_from_outside_starts_a_new_column() {
-    use crate::text_input::Movement;
+    use crate::text::editor::Movement;
 
     let mut state = laid_out("abcdef\n\nabcdef");
 
