@@ -6,7 +6,7 @@
 
 use crate::graphics::{Color, text::TextStyle};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TextInputColors {
     pub fill: Color,
     pub border: Color,
@@ -38,7 +38,7 @@ pub enum TextInputSingleLineAlign {
 /// The color of the caret a platform text editor draws over the field. The
 /// retained renderer always draws its caret in the text color, so this only
 /// matters where the platform edits the text (macOS).
-#[derive(Clone, Copy, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum TextInputCaret {
     /// The platform's own caret, as in every other field of the platform
     /// (on macOS the caret tinted with the system accent color).
@@ -115,7 +115,7 @@ impl NumberSpacing {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TextInputStyle {
     pub label_font_size: f32,
     pub text_font_size: f32,

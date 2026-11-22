@@ -15,7 +15,6 @@ use crate::{
                 appearance::{
                     PIXEL_BYTES, WIDTH, assert_only_slot_paint_changed, paint, paint_slot, tree,
                 },
-                input_style::assert_text_input_style,
                 window_with_appearance_reader,
             },
             metadata::{
@@ -74,7 +73,7 @@ fn assert_fields(editor: &SplitsEditorWindow, appearance: Appearance) {
             handle.with_field_mut(|field| (field.data.style(&field.input), field.data.invalid));
         let mut expected = metadata_text_input_style(content, appearance);
         expected.invalid = invalid;
-        assert_text_input_style(&actual, &expected);
+        assert_eq!(actual, expected);
     }
 }
 

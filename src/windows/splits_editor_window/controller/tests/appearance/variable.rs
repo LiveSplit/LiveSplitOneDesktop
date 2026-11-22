@@ -13,7 +13,6 @@ use crate::{
             action::SplitsEditorTab,
             controller::tests::{
                 appearance::{PIXEL_BYTES, WIDTH, paint, tree},
-                input_style::assert_text_input_style,
                 window_with_appearance_reader, window_with_run_and_appearance_reader,
             },
             speedrun_com::Fields,
@@ -54,7 +53,7 @@ fn assert_models(editor: &SplitsEditorWindow, appearance: Appearance) {
         let actual = row
             .value
             .with_field_mut(|field| field.data.style(&field.input));
-        assert_text_input_style(&actual, &expected);
+        assert_eq!(actual, expected);
     }
 }
 

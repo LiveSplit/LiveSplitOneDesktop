@@ -40,7 +40,6 @@ mod action_layout;
 mod appearance;
 mod chrome_focus;
 mod draft_commit;
-mod input_style;
 mod language;
 mod metadata_edit;
 #[cfg(target_os = "windows")]

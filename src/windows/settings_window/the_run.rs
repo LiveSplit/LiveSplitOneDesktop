@@ -391,59 +391,6 @@ mod tests {
         assert_table_palette(&current, Appearance::Light);
     }
 
-    fn assert_key_style(actual: &TextInputStyle, appearance: Appearance) {
-        // Compare the full factory contract, not only the visible fill:
-        // secret selection, focused/invalid colors and every layout field matter.
-        let expected = appearance.text_input_style(FONT_SIZE_CONTROL);
-
-        let metrics = |style: &TextInputStyle| {
-            [
-                style.label_font_size,
-                style.text_font_size,
-                style.padding_x,
-                style.padding_y,
-                style.border_radius,
-                style.border_width,
-                style.focused_border_width,
-                style.line_height_factor,
-                style.caret_width,
-                style.single_line_layout_width,
-                style.single_line_scroll_padding,
-                style.trailing_text_gap,
-            ]
-        };
-
-        let colors = |style: &TextInputStyle| {
-            let colors = style.colors;
-            [
-                colors.fill,
-                colors.border,
-                colors.focused_border,
-                colors.invalid_border,
-                colors.label,
-                colors.text,
-                colors.invalid_text,
-                colors.placeholder,
-                colors.selection,
-                colors.unfocused_selection,
-                colors.preedit_text,
-                colors.preedit_background,
-            ]
-        };
-
-        assert_eq!(metrics(actual), metrics(&expected));
-        assert_eq!(colors(actual), colors(&expected));
-        assert_eq!(actual.font_families, expected.font_families);
-        assert_eq!(actual.content, expected.content);
-
-        assert_eq!(
-            actual.reserve_trailing_text_space,
-            expected.reserve_trailing_text_space
-        );
-
-        assert_eq!(actual.invalid, expected.invalid);
-    }
-
     #[test]
     fn retained_key_paints_live_owner_without_changing_secret_selection_or_history() {
         use crate::windows::settings_window::tests::appearance::paint;
@@ -489,7 +436,10 @@ mod tests {
             ] {
                 owner.set(appearance);
                 controls.key.with_field_mut(|field| {
-                    assert_key_style(&field.data.style(&field.input), appearance);
+                    assert_eq!(
+                        field.data.style(&field.input),
+                        appearance.text_input_style(FONT_SIZE_CONTROL)
+                    );
 
                     assert_eq!(
                         field.data.accessibility_label(),

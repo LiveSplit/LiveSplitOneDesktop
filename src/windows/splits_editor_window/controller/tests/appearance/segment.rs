@@ -12,7 +12,6 @@ use crate::{
         action::{SplitsEditorAction, SplitsEditorCommand},
         controller::tests::{
             appearance::{paint, tree},
-            input_style::assert_text_input_style,
             window_with_appearance, window_with_appearance_reader,
         },
         layout::FixedSize,
@@ -300,7 +299,7 @@ fn assert_bases(editor: &SplitsEditorWindow, captured: Appearance) {
     for cell in cells(editor) {
         let (actual, kind) =
             cell.with_field_mut(|field| (field.data.style.clone(), field.data.kind));
-        assert_text_input_style(&actual, &reference_style(kind, captured));
+        assert_eq!(actual, reference_style(kind, captured));
     }
 }
 
@@ -444,7 +443,7 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
                                     };
                                 }
 
-                                assert_text_input_style(&field.data.style(&field.input), &expected);
+                                assert_eq!(field.data.style(&field.input), expected);
                             }
                         }
                     });
@@ -642,16 +641,16 @@ fn segment_and_group_models_capture_owner_only_at_existing_creation_and_replacem
     group(&mut editor);
 
     // Appending group models captures the current owner without replacing rows.
-    assert_text_input_style(
-        &editor.segments.group_names[0].with_field_mut(|field| field.data.style.clone()),
-        &reference_style(SegmentCellKind::GroupName, Appearance::Light),
+    assert_eq!(
+        editor.segments.group_names[0].with_field_mut(|field| field.data.style.clone()),
+        reference_style(SegmentCellKind::GroupName, Appearance::Light),
     );
 
     for row in &editor.segments.segment_rows {
         row.name.with_field_mut(|field| {
-            assert_text_input_style(
-                &field.data.style,
-                &reference_style(SegmentCellKind::Name, Appearance::Dark),
+            assert_eq!(
+                field.data.style,
+                reference_style(SegmentCellKind::Name, Appearance::Dark),
             )
         });
     }
@@ -695,16 +694,16 @@ fn segment_and_group_models_capture_owner_only_at_existing_creation_and_replacem
 
     for row in &editor.segments.segment_rows {
         row.name.with_field_mut(|field| {
-            assert_text_input_style(
-                &field.data.style,
-                &reference_style(SegmentCellKind::Name, Appearance::Dark),
+            assert_eq!(
+                field.data.style,
+                reference_style(SegmentCellKind::Name, Appearance::Dark),
             )
         });
     }
 
-    assert_text_input_style(
-        &group_name.with_field_mut(|field| field.data.style.clone()),
-        &reference_style(SegmentCellKind::GroupName, Appearance::Light),
+    assert_eq!(
+        group_name.with_field_mut(|field| field.data.style.clone()),
+        reference_style(SegmentCellKind::GroupName, Appearance::Light),
     );
 
     drop(owner);
@@ -724,9 +723,9 @@ fn segment_and_group_models_capture_owner_only_at_existing_creation_and_replacem
         .skip(editor.segments.group_names.len())
     {
         cell.with_field_mut(|field| {
-            assert_text_input_style(
-                &field.data.style,
-                &reference_style(field.data.kind, Appearance::Dark),
+            assert_eq!(
+                field.data.style,
+                reference_style(field.data.kind, Appearance::Dark),
             )
         });
     }

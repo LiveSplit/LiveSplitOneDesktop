@@ -18,7 +18,6 @@ use crate::{
                 ButtonReference, HEIGHT, PIXEL_BYTES, WIDTH, assert_button_paint, paint,
                 paint_slot, rasterize, tree,
             },
-            input_style::assert_text_input_style,
             window_with_appearance, window_with_appearance_reader,
         },
         layout::FixedSize,
@@ -391,7 +390,7 @@ fn assert_compact_style(
     captured: Appearance,
 ) {
     let actual = model.with_field_mut(|field| field.data.style(&field.input));
-    assert_text_input_style(&actual, &auto_splitter_path_input_style(captured));
+    assert_eq!(actual, auto_splitter_path_input_style(captured));
 }
 
 #[track_caller]
