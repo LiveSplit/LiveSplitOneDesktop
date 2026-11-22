@@ -59,7 +59,7 @@ fn bodies_for(fields: &ColorInputFields) -> Vec<NativeBody> {
     fields
         .fields()
         .iter()
-        .map(|_| NativeBody::default())
+        .map(|_| NativeBody::bind(crate::text::editor::NATIVE_EDITING))
         .collect()
 }
 

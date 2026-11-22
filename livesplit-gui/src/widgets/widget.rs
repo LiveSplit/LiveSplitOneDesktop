@@ -22,6 +22,13 @@ use std::time::Instant;
 // retained while the geometry depends only on the lower scrolling vocabulary.
 pub use crate::interaction::scroll::Request as ScrollRequest;
 
+impl<'a> crate::NativeTextBodies<'a> {
+    /// The event that lets each painted text field publish its body.
+    pub fn event(self) -> Event<'a> {
+        Event::PresentNativeText(self.0)
+    }
+}
+
 impl<'a> crate::NativeSwitches<'a> {
     /// The event that lets each painted toggle publish its track.
     pub fn event(self) -> Event<'a> {

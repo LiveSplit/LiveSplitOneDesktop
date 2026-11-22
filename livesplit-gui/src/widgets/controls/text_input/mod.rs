@@ -233,7 +233,7 @@ where
             model,
             controller,
             layouts: Vec::new(),
-            native: NativeBody::default(),
+            native: NativeBody::bind(crate::text::editor::NATIVE_EDITING),
             rect: Rect::new_empty(),
             cursor_position: Point::new(0.0, 0.0),
             editing: editing::State::new(),

@@ -12,7 +12,6 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     graphics::{Canvas, Point, Rect},
     interaction::events::CursorIcon,
-    platform::controls::text_editor,
     text::editor::{
         SelectionAppearance, TextInputCaption, TextInputField, TextInputProps, TextInputStatus,
         TextInputStatusMark, draw_text_input, measure_text_input_height,
@@ -496,7 +495,7 @@ where
             };
             let layout = draw_text_input(canvas, fonts, &mut field.input, &style, props);
             // Only a platform with a native text editor publishes the body.
-            let publication = text_editor::SUPPORTED.then(|| {
+            let publication = self.native.enabled().then(|| {
                 (
                     style.clone(),
                     props.inline_preview.is_some(),

@@ -26,13 +26,6 @@ use std::{
 #[derive(Clone, Copy)]
 pub struct NativeTextBodies<'a>(pub(crate) &'a Frame);
 
-impl<'a> NativeTextBodies<'a> {
-    /// The event that lets each painted text field publish its body.
-    pub fn event(self) -> crate::widgets::Event<'a> {
-        crate::widgets::Event::PresentNativeText(self.0)
-    }
-}
-
 /// Visible textbox bodies collected from one successfully rendered widget tree.
 /// The runtime owns the scratch buffer and applies it after the tree traversal.
 #[derive(Default)]

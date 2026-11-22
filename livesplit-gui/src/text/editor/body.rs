@@ -17,7 +17,6 @@
 use crate::{
     FontContext,
     graphics::{Canvas, Rect},
-    platform::controls::text_editor,
     text::{
         boundaries::{utf8_to_utf16, utf16_to_utf8},
         editor::{
@@ -29,8 +28,8 @@ use crate::{
 };
 use std::cell::{Cell, RefCell};
 
-#[derive(Default)]
 pub(crate) struct NativeBody {
+    enabled: bool,
     viewport: Option<Rect>,
     candidate: RefCell<Option<Candidate>>,
     seed_revision: Cell<Option<u64>>,
@@ -38,6 +37,22 @@ pub(crate) struct NativeBody {
 }
 
 impl NativeBody {
+    /// Bind the editor selected by the control before its first paint. A
+    /// retained-only field skips publication and never creates a native seed.
+    pub(crate) fn bind(enabled: bool) -> Self {
+        Self {
+            enabled,
+            viewport: None,
+            candidate: RefCell::default(),
+            seed_revision: Cell::default(),
+            painted: Cell::default(),
+        }
+    }
+
+    pub(crate) fn enabled(&self) -> bool {
+        self.enabled
+    }
+
     /// The final visible window-space clip; the native body never extends
     /// beyond it. Without one, the field's own bounds are the visible area.
     pub(crate) fn set_viewport(&mut self, viewport: Rect) {
@@ -97,7 +112,7 @@ impl NativeBody {
         bounds: Rect,
         keys: Keys,
     ) {
-        if !text_editor::SUPPORTED {
+        if !self.enabled {
             self.candidate.get_mut().take();
             return;
         }
