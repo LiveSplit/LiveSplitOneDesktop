@@ -21,16 +21,17 @@ use crate::{
             SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext,
             build_settings_panel, image_row,
         },
+        widget_accessibility_tree,
     },
 };
 use livesplit_core::{HotkeyConfig, Lang, hotkey::Hotkey, settings::SettingsDescription};
 use livesplit_gui::{
-    AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
-    GuiResult, NativeSwitches, NativeTextBodies, WindowDefinition, WindowTheme,
+    AccessibilityTreeState, EditingContext, FontContext, FrameRequest, GuiResult, NativeSwitches,
+    NativeTextBodies, WindowDefinition, WindowTheme,
     accesskit::ActionRequest,
     diagnostics,
     dpi::LogicalSize,
-    graphics::{Canvas, Rect},
+    graphics::Canvas,
     input::{CursorIcon, ModifiersState},
     theme::AppearanceHandle,
     widgets::{
@@ -463,15 +464,7 @@ impl WindowContent for SettingsWindow {
         width: f32,
         height: f32,
     ) -> GuiResult<AccessibilityTreeState> {
-        self.root
-            .layout(fonts, Rect::from_xywh(0.0, 0.0, width, height))?;
-        let mut builder =
-            AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
-        let mut path = Vec::new();
-        let mut nodes = Vec::new();
-        self.root
-            .append_accessibility(&mut builder, &mut path, &mut nodes);
-        Ok(builder.finish(nodes))
+        widget_accessibility_tree(&mut self.root, window_title, fonts, width, height)
     }
 }
 

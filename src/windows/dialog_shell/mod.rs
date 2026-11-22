@@ -6,14 +6,14 @@
 //! and activation policy explicitly. Keyboard/button activation is guarded where
 //! requested, while accessibility actions retain their immediate response path.
 
-use crate::windows::{WindowContent, WindowWidget, main_window_icon};
+use crate::windows::{WindowContent, WindowWidget, main_window_icon, widget_accessibility_tree};
 use livesplit_gui::{
-    AccessibilityBuilder, AccessibilityTreeState, DialogKeyAction, EditingContext, FontContext,
-    FrameRequest, GuiResult, NativeTextBodies, WindowDefinition, WindowKey, WindowTheme,
+    AccessibilityTreeState, DialogKeyAction, EditingContext, FontContext, FrameRequest, GuiResult,
+    NativeTextBodies, WindowDefinition, WindowKey, WindowTheme,
     accesskit::ActionRequest,
     dialog_key_action,
     dpi::LogicalSize,
-    graphics::{Canvas, Rect},
+    graphics::Canvas,
     input::{CursorIcon, ElementState, Key, ModifiersState, NamedKey},
     text_input::EditCommand,
     theme::{Appearance, AppearanceHandle},
@@ -280,13 +280,7 @@ impl<C: DialogContent> WindowContent for DialogWindow<C> {
         width: f32,
         height: f32,
     ) -> GuiResult<AccessibilityTreeState> {
-        let bounds = Rect::from_xywh(0.0, 0.0, width, height);
-        self.root.layout(fonts, bounds)?;
-        let mut builder = AccessibilityBuilder::new(title, bounds);
-        let mut nodes = Vec::new();
-        self.root
-            .append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
-        Ok(builder.finish(nodes))
+        widget_accessibility_tree(&mut self.root, title, fonts, width, height)
     }
 }
 

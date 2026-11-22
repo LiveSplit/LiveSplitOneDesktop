@@ -27,18 +27,19 @@ use crate::{
             segments::{EditorRowTarget, SegmentCommand, SegmentIconMenuAction},
             variables::{VariablesCommand, custom_variable_prompt_config},
         },
+        widget_accessibility_tree,
     },
 };
 use livesplit_core::{
     Run, run::editor::cleaning::CleanUp as SumOfBestCleanUp, settings::Image as RunImage,
 };
 use livesplit_gui::{
-    AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
-    GuiResult, NativeSwitches, NativeTextBodies, PopupResult, WindowDefinition, WindowTheme,
+    AccessibilityTreeState, EditingContext, FontContext, FrameRequest, GuiResult, NativeSwitches,
+    NativeTextBodies, PopupResult, WindowDefinition, WindowTheme,
     accesskit::ActionRequest,
     diagnostics,
     dpi::LogicalSize,
-    graphics::{Canvas, Rect},
+    graphics::Canvas,
     input::{CursorIcon, ElementState, MouseButton},
     widgets::{Event, LabelHit, RenderState, Update, Widget},
 };
@@ -660,17 +661,7 @@ impl WindowContent for SplitsEditorWindow {
         width: f32,
         height: f32,
     ) -> GuiResult<AccessibilityTreeState> {
-        self.shell
-            .root
-            .layout(fonts, Rect::from_xywh(0.0, 0.0, width, height))?;
-        let mut builder =
-            AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
-        let mut path = Vec::new();
-        let mut nodes = Vec::new();
-        self.shell
-            .root
-            .append_accessibility(&mut builder, &mut path, &mut nodes);
-        Ok(builder.finish(nodes))
+        widget_accessibility_tree(&mut self.shell.root, window_title, fonts, width, height)
     }
 }
 

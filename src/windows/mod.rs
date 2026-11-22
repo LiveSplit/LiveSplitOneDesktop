@@ -18,9 +18,10 @@ mod splits_editor_window;
 mod text_prompt_dialog_window;
 
 use livesplit_gui::{
-    AccessibilityTreeState, FontContext, GuiResult, PopupCommandProducer, RichClipboard,
-    TextClipboard, WindowDefinition, WindowKey, WindowTheme,
-    widgets::{RetainedTextInput, TextInput, TextInputChrome, TextInputHandle},
+    AccessibilityBuilder, AccessibilityTreeState, FontContext, GuiResult, PopupCommandProducer,
+    RichClipboard, TextClipboard, WindowDefinition, WindowKey, WindowTheme,
+    graphics::Rect,
+    widgets::{RetainedTextInput, TextInput, TextInputChrome, TextInputHandle, Widget},
 };
 
 pub use crate::{
@@ -114,6 +115,23 @@ pub trait WindowContent: livesplit_gui::WindowPresentation {
         _width: f32,
         _height: f32,
     ) -> GuiResult<AccessibilityTreeState>;
+}
+
+/// Lay out the root before collecting nodes so their bounds and action paths
+/// describe the same widget tree, including on a query before the first paint.
+fn widget_accessibility_tree<M>(
+    root: &mut impl Widget<M>,
+    title: &str,
+    fonts: &FontContext,
+    width: f32,
+    height: f32,
+) -> GuiResult<AccessibilityTreeState> {
+    let bounds = Rect::from_xywh(0.0, 0.0, width, height);
+    root.layout(fonts, bounds)?;
+    let mut builder = AccessibilityBuilder::new(title, bounds);
+    let mut nodes = Vec::new();
+    root.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
+    Ok(builder.finish(nodes))
 }
 
 pub use livesplit_gui::WindowContent as WindowWidget;

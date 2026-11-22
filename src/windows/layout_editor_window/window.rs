@@ -10,15 +10,15 @@ use crate::{
     windows::{
         LAYOUT_EDITOR_WINDOW_KEY, WindowContent, WindowWidget,
         layout_editor_window::{LayoutEditorWindow, view::layout_editor_root},
-        main_window_icon,
+        main_window_icon, widget_accessibility_tree,
     },
 };
 use livesplit_gui::{
-    AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
-    GuiResult, NativeSwitches, NativeTextBodies, WindowDefinition, WindowTheme,
+    AccessibilityTreeState, EditingContext, FontContext, FrameRequest, GuiResult, NativeSwitches,
+    NativeTextBodies, WindowDefinition, WindowTheme,
     accesskit::ActionRequest,
     dpi::LogicalSize,
-    graphics::{Canvas, Rect},
+    graphics::Canvas,
     input::CursorIcon,
     widgets::{Event, LabelHit, RenderState, Update, Widget},
 };
@@ -43,15 +43,7 @@ impl WindowContent for LayoutEditorWindow {
         width: f32,
         height: f32,
     ) -> GuiResult<AccessibilityTreeState> {
-        self.root
-            .layout(fonts, Rect::from_xywh(0.0, 0.0, width, height))?;
-        let mut builder =
-            AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
-        let mut path = Vec::new();
-        let mut nodes = Vec::new();
-        self.root
-            .append_accessibility(&mut builder, &mut path, &mut nodes);
-        Ok(builder.finish(nodes))
+        widget_accessibility_tree(&mut self.root, window_title, fonts, width, height)
     }
 }
 

@@ -6,9 +6,9 @@
 
 use crate::{platform::capabilities, windows::settings_window::*};
 use livesplit_gui::{
-    PopupCommandQueue,
+    AccessibilityBuilder, PopupCommandQueue,
     accesskit::{Rect as AccesskitRect, Role},
-    graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
+    graphics::{AlphaType, Color, ColorType, ImageInfo, Rect, surfaces, text::FontMgr},
     theme::{Appearance, LiveAppearance},
     widgets::{Measure, Table},
 };

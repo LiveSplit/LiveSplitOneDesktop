@@ -12,15 +12,16 @@ use crate::{
             AUTO_SPLITTER_SETTINGS_POLL_INTERVAL,
             auto_splitter::{AutoSplitterSettingsEditor, ModuleDraft, panel::SettingsButtons},
         },
+        widget_accessibility_tree,
     },
 };
 use livesplit_core::auto_splitting::Runtime;
 use livesplit_gui::{
-    AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
-    GuiResult, NativeSwitches, NativeTextBodies, WindowDefinition, WindowPresentation, WindowTheme,
+    AccessibilityTreeState, EditingContext, FontContext, FrameRequest, GuiResult, NativeSwitches,
+    NativeTextBodies, WindowDefinition, WindowPresentation, WindowTheme,
     accesskit::ActionRequest,
     dpi::LogicalSize,
-    graphics::{Canvas, Rect},
+    graphics::Canvas,
     input::CursorIcon,
     theme::AppearanceHandle,
     widgets::{
@@ -242,15 +243,7 @@ impl WindowContent for AutoSplitterWindow {
         width: f32,
         height: f32,
     ) -> GuiResult<AccessibilityTreeState> {
-        self.root
-            .layout(fonts, Rect::from_xywh(0.0, 0.0, width, height))?;
-        let mut builder =
-            AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
-        let mut path = Vec::new();
-        let mut nodes = Vec::new();
-        self.root
-            .append_accessibility(&mut builder, &mut path, &mut nodes);
-        Ok(builder.finish(nodes))
+        widget_accessibility_tree(&mut self.root, window_title, fonts, width, height)
     }
 }
 
