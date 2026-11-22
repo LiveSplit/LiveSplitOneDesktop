@@ -8,8 +8,10 @@ use crate::{
     appearance::theme::{Appearance, AppearanceHandle, LiveAppearance},
     graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
     interaction::events::{MouseScrollDelta, ScrollSource, TouchPhase},
-    scroll::scrollbar::Direction,
-    widgets::{Insets, SCROLL_LINE_DISTANCE, containers::viewports::table::*},
+    widgets::{
+        Insets, SCROLL_LINE_DISTANCE,
+        containers::viewports::{scrollbar::Direction, table::*},
+    },
 };
 use dpi::PhysicalPosition;
 use std::{cell::Cell, rc::Rc};

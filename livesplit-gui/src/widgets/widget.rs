@@ -20,7 +20,7 @@ use std::time::Instant;
 
 // Widget updates carry the shared request unchanged. Its public widget path is
 // retained while the geometry depends only on the lower scrolling vocabulary.
-pub use crate::scroll::Request as ScrollRequest;
+pub use crate::interaction::scroll::Request as ScrollRequest;
 
 impl<'a> crate::NativeSwitches<'a> {
     /// The event that lets each painted toggle publish its track.

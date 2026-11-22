@@ -2,22 +2,36 @@
 //! extend beyond document bounds. Explicit widget requests remain bounded.
 
 use crate::{
-    FrameRequest, diagnostics,
+    FrameRequest, GuiResult, diagnostics,
     graphics::{Point, Rect},
-    platform::controls::scroll_regions::{self as scroll, Host, Region},
 };
+
+/// Native registration for the borrowed frame's window. A region owns its
+/// observation and removes it on drop before the associated window is released.
+pub(crate) trait RegionHost {
+    fn register(&self, depth: usize) -> GuiResult<Option<Box<dyn Region>>>;
+}
+
+/// A mounted region tracks native elastic offsets in logical window coordinates.
+/// Its single allocation lasts for the entire mount. Sampling never allocates.
+pub(crate) trait Region {
+    fn configure(&self, viewport: Rect, extent: (f32, f32));
+    fn set_clip(&self, clip: Rect);
+    fn offset(&self) -> Point;
+    fn move_to(&self, offset: Point);
+}
 
 /// Infrastructure carried by the existing frame event. Depth changes only
 /// when a viewport forwards the event to its own scrollable content.
 #[doc(hidden)]
 #[derive(Clone, Copy)]
 pub struct Frame<'a> {
-    host: &'a Host,
+    host: &'a dyn RegionHost,
     depth: usize,
 }
 
 impl<'a> Frame<'a> {
-    pub(crate) const fn new(host: &'a Host) -> Self {
+    pub(crate) const fn new(host: &'a dyn RegionHost) -> Self {
         Self { host, depth: 0 }
     }
 
@@ -32,14 +46,17 @@ impl<'a> Frame<'a> {
 enum State {
     AwaitingWindow,
     Retained,
-    Native { region: Region, sampled: Point },
+    Native {
+        region: Box<dyn Region>,
+        sampled: Point,
+    },
 }
 
 pub(crate) struct Binding(State);
 
 impl Binding {
     pub(crate) const fn new() -> Self {
-        Self(if scroll::SUPPORTED {
+        Self(if cfg!(native_scroll_regions) {
             State::AwaitingWindow
         } else {
             State::Retained
@@ -110,5 +127,34 @@ impl Binding {
 
         *sampled = region.offset();
         Some(*sampled)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Binding, Frame, GuiResult, Region, RegionHost, State};
+    use std::cell::Cell;
+
+    struct Unavailable(Cell<Vec<usize>>);
+
+    impl RegionHost for Unavailable {
+        fn register(&self, depth: usize) -> GuiResult<Option<Box<dyn Region>>> {
+            let mut calls = self.0.take();
+            calls.push(depth);
+            self.0.set(calls);
+            Ok(None)
+        }
+    }
+
+    #[test]
+    fn a_declined_native_mount_uses_retained_scrolling_without_retrying() {
+        let host = Unavailable(Cell::default());
+        let nested = Frame::new(&host).child().child();
+        let mut binding = Binding(State::AwaitingWindow);
+        binding.bind(nested);
+        binding.bind(nested);
+
+        assert_eq!(host.0.take(), [2]);
+        assert!(matches!(binding.0, State::Retained));
     }
 }

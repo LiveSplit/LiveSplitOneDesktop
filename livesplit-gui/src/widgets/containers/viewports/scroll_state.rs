@@ -7,14 +7,17 @@
 use crate::{
     FrameRequest, ScrollFrame,
     graphics::{Point, Rect},
-    interaction::events::{ElementState, MouseButton, MouseScrollDelta, ScrollSource},
+    host::scroll::Binding,
+    interaction::{
+        events::{ElementState, MouseButton, MouseScrollDelta, ScrollSource},
+        scroll::{Axis, Glide, visible_offset},
+    },
     platform::input::wheel,
-    scroll::{Axis, Binding, Glide, scrollbar::Press, visible_offset},
-    widgets::{ScrollRequest, ScrollablePanelLayout},
+    widgets::{ScrollRequest, ScrollablePanelLayout, containers::viewports::scrollbar::Press},
 };
 use std::time::Instant;
 
-pub(crate) use crate::scroll::request_offset as scroll_request_offset;
+pub(crate) use crate::interaction::scroll::request_offset as scroll_request_offset;
 
 /// Logical pixels represented by one wheel line in continuous scroll areas,
 /// as the platform's wheel policy chooses it (see `platform::input::wheel`).
@@ -262,8 +265,7 @@ mod tests {
 
     use crate::{
         interaction::events::{MouseScrollDelta, ScrollSource},
-        scroll::scrollbar::Press,
-        widgets::containers::viewports::scroll_state::ScrollState,
+        widgets::containers::viewports::{scroll_state::ScrollState, scrollbar::Press},
     };
     use dpi::PhysicalPosition;
     use std::time::{Duration, Instant};

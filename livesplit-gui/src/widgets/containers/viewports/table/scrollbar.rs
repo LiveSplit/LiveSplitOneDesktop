@@ -4,8 +4,10 @@
 
 use crate::{
     graphics::Point,
-    scroll::scrollbar::{Direction, HitArea, Scrollbar},
-    widgets::containers::viewports::table::TableViewport,
+    widgets::containers::viewports::{
+        scrollbar::{Direction, HitArea, Scrollbar},
+        table::TableViewport,
+    },
 };
 
 impl<Message, P> TableViewport<Message, P> {

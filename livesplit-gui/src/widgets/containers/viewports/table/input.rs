@@ -8,10 +8,13 @@ use crate::{
     graphics::Point,
     interaction::events::{ElementState, MouseScrollDelta, ScrollSource, TouchPhase},
     platform::input::wheel,
-    scroll::scrollbar::{Direction, Press},
     text::editor::{EditCommand, Movement},
     widgets::{
-        Event, SCROLL_LINE_DISTANCE, Update, containers::viewports::table::TableViewport,
+        Event, SCROLL_LINE_DISTANCE, Update,
+        containers::viewports::{
+            scrollbar::{Direction, Press},
+            table::TableViewport,
+        },
         merge_updates,
     },
 };

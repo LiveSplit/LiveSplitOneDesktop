@@ -4,3 +4,4 @@ pub(crate) mod click;
 pub(crate) mod clipboard;
 pub mod events;
 pub(crate) mod list_navigation;
+pub(crate) mod scroll;

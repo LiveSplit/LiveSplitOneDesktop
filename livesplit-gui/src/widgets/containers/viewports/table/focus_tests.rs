@@ -6,8 +6,10 @@ use crate::{
     appearance::theme::Appearance,
     graphics::text::FontMgr,
     interaction::events::{MouseScrollDelta, ScrollSource, TouchPhase},
-    scroll::scrollbar::Direction,
-    widgets::{Button, ButtonData, containers::viewports::table::*},
+    widgets::{
+        Button, ButtonData,
+        containers::viewports::{scrollbar::Direction, table::*},
+    },
 };
 use accesskit::{Action, ActionRequest, Role, TreeId};
 use dpi::PhysicalPosition;

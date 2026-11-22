@@ -6,7 +6,7 @@
 
 use crate::{
     graphics::Rect,
-    scroll::{Request, Target},
+    interaction::scroll::{Request, Target},
 };
 
 /// Bounded logical position and the independent origin of retained child layout.
@@ -134,7 +134,7 @@ mod tests {
 
     use crate::{
         graphics::Rect,
-        scroll::{Axis, Request, Target, request_offset},
+        interaction::scroll::{Axis, Request, Target, request_offset},
     };
 
     #[test]

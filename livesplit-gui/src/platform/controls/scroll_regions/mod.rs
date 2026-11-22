@@ -4,7 +4,7 @@
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-pub(crate) use macos::{Host, Input, Region, SUPPORTED};
+pub(crate) use macos::{Host, Input};
 
 #[cfg(not(target_os = "macos"))]
 mod portable;
@@ -12,4 +12,4 @@ mod portable;
 #[cfg(any(target_os = "macos", test))]
 mod routing;
 #[cfg(not(target_os = "macos"))]
-pub(crate) use portable::{Host, Input, Region, SUPPORTED};
+pub(crate) use portable::{Host, Input};

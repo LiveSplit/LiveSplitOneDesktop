@@ -2,11 +2,9 @@
 
 use crate::{
     GuiResult,
-    graphics::{Point, Rect},
+    host::scroll::{Region, RegionHost},
     platform::backend::NativeWindow,
 };
-
-pub(crate) const SUPPORTED: bool = false;
 
 #[derive(Clone)]
 pub(crate) struct Input;
@@ -25,23 +23,11 @@ impl Host {
         Self
     }
 
-    pub(crate) fn register(&self, _: usize) -> GuiResult<Option<Region>> {
-        Ok(None)
-    }
-
     pub(crate) fn set_input_blocked(&self, _: bool) {}
 }
 
-pub(crate) struct Region;
-
-impl Region {
-    pub(crate) fn configure(&self, _: Rect, _: (f32, f32)) {}
-
-    pub(crate) fn set_clip(&self, _: Rect) {}
-
-    pub(crate) fn offset(&self) -> Point {
-        Point::default()
+impl RegionHost for Host {
+    fn register(&self, _: usize) -> GuiResult<Option<Box<dyn Region>>> {
+        Ok(None)
     }
-
-    pub(crate) fn move_to(&self, _: Point) {}
 }

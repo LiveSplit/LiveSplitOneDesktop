@@ -11,7 +11,7 @@ pub(crate) mod overlays;
 pub use crate::popup::ActionButton;
 pub use overlays::requests::OverlayProducer;
 
-mod containers;
+pub(crate) mod containers;
 pub use crate::{
     appearance::styles::SurfaceStyle,
     widgets::{

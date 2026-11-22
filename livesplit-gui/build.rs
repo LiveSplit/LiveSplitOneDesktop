@@ -27,6 +27,7 @@ fn main() {
     // Cargo already tracks, so sources need no rerun.
     println!("cargo::rerun-if-changed=build.rs");
     println!("cargo::rustc-check-cfg=cfg(native_text)");
+    println!("cargo::rustc-check-cfg=cfg(native_scroll_regions)");
     println!("cargo::rustc-check-cfg=cfg(winit_backend)");
     println!("cargo::rustc-check-cfg=cfg(win32_backend)");
     println!("cargo::rustc-check-cfg=cfg(skia_backend)");
@@ -38,6 +39,9 @@ fn main() {
 
     if target_os == "macos" {
         println!("cargo::rustc-cfg=native_text");
+        // Only a compiled native region backend needs one frame to mount a
+        // newly constructed viewport. Actual attachment can still be declined.
+        println!("cargo::rustc-cfg=native_scroll_regions");
     }
 
     // Cargo exposes each enabled feature to the build script as an

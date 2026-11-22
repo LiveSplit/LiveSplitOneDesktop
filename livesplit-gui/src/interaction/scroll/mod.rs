@@ -1,19 +1,9 @@
-//! Shared scrolling intentions and pure bounds/reveal geometry.
-//!
-//! Keyboard interpretation, widget interaction and native resources belong to
-//! their respective owners; `binding` connects a viewport to its window's
-//! native scroll host where the platform has one. Callers supply synchronized
-//! content bounds and the last successful layout origin in the same logical
-//! coordinate space.
+//! Scroll intentions, bounds and momentum in logical coordinates. Viewports own mounting and painting.
 
-mod binding;
 mod geometry;
 mod glide;
-pub(crate) mod scrollbar;
 
 use crate::graphics::Rect;
-pub(crate) use binding::Binding;
-pub use binding::Frame;
 pub(crate) use geometry::{Axis, request_offset, visible_offset};
 pub(crate) use glide::Glide;
 

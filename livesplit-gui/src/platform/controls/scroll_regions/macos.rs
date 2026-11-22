@@ -13,6 +13,7 @@
 use crate::{
     GuiResult,
     graphics::{Point, Rect},
+    host::scroll::{Region as ScrollRegion, RegionHost},
     platform::{
         backend::{NativeWindow, WeakNativeWindow},
         controls::scroll_regions::routing::{Phase, Route, Router, Sample},
@@ -38,8 +39,6 @@ use std::{
     rc::{Rc, Weak},
 };
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-
-pub(crate) const SUPPORTED: bool = true;
 
 /// The application's native wheel input, shared by every window's host. The
 /// runner owns one; hosts keep it alive while they exist, and the monitor is
@@ -86,27 +85,8 @@ impl PartialEq for Target {
     }
 }
 
-impl Host {
-    pub(crate) fn new(input: &Input, window: &NativeWindow) -> Self {
-        Self(Rc::new(Owner {
-            input: input.0.clone(),
-            window: window.downgrade(),
-            number: Cell::new(None),
-            regions: RefCell::default(),
-            blocked: Cell::new(false),
-        }))
-    }
-
-    /// Whether a modal dialog blocks this window's input. A blocked window
-    /// starts no gestures, so its wheel events reach winit. Blocking also
-    /// drops any gesture in progress, which may belong to this window.
-    pub(crate) fn set_input_blocked(&self, blocked: bool) {
-        if self.0.blocked.replace(blocked) != blocked && blocked {
-            self.0.input.router.borrow_mut().reset();
-        }
-    }
-
-    pub(crate) fn register(&self, depth: usize) -> GuiResult<Option<Region>> {
+impl RegionHost for Host {
+    fn register(&self, depth: usize) -> GuiResult<Option<Box<dyn ScrollRegion>>> {
         let Some(window) = self.0.window.upgrade() else {
             return Ok(None);
         };
@@ -148,7 +128,28 @@ impl Host {
         let mut regions = self.0.regions.borrow_mut();
         regions.retain(|entry| entry.strong_count() != 0);
         regions.push(Rc::downgrade(&region.surface));
-        Ok(Some(region))
+        Ok(Some(Box::new(region)))
+    }
+}
+
+impl Host {
+    pub(crate) fn new(input: &Input, window: &NativeWindow) -> Self {
+        Self(Rc::new(Owner {
+            input: input.0.clone(),
+            window: window.downgrade(),
+            number: Cell::new(None),
+            regions: RefCell::default(),
+            blocked: Cell::new(false),
+        }))
+    }
+
+    /// Whether a modal dialog blocks this window's input. A blocked window
+    /// starts no gestures, so its wheel events reach winit. Blocking also
+    /// drops any gesture in progress, which may belong to this window.
+    pub(crate) fn set_input_blocked(&self, blocked: bool) {
+        if self.0.blocked.replace(blocked) != blocked && blocked {
+            self.0.input.router.borrow_mut().reset();
+        }
     }
 }
 
@@ -333,7 +334,7 @@ impl Surface {
     }
 }
 
-pub(crate) struct Region {
+struct Region {
     surface: Rc<Surface>,
     center: Retained<NSNotificationCenter>,
     observer: Retained<ProtocolObject<dyn NSObjectProtocol>>,
@@ -396,8 +397,10 @@ impl Region {
             observer,
         }
     }
+}
 
-    pub(crate) fn configure(&self, viewport: Rect, extent: (f32, f32)) {
+impl ScrollRegion for Region {
+    fn configure(&self, viewport: Rect, extent: (f32, f32)) {
         let surface = &self.surface;
         let next = Some((viewport, extent));
         if surface.geometry.replace(next) == next {
@@ -418,16 +421,16 @@ impl Region {
             .setVerticalScrollElasticity(elasticity(extent.1 > viewport.height()));
     }
 
-    pub(crate) fn set_clip(&self, visible: Rect) {
+    fn set_clip(&self, visible: Rect) {
         self.surface.visible.set(visible);
     }
 
-    pub(crate) fn offset(&self) -> Point {
+    fn offset(&self) -> Point {
         let origin = self.surface.clip.bounds().origin;
         Point::new(origin.x as f32, origin.y as f32)
     }
 
-    pub(crate) fn move_to(&self, offset: Point) {
+    fn move_to(&self, offset: Point) {
         let surface = &self.surface;
         if self.offset() != offset {
             surface

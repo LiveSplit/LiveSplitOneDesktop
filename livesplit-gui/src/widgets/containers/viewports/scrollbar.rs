@@ -369,7 +369,9 @@ mod tests {
     use crate::{
         appearance::theme::Appearance,
         graphics::{Point, Rect},
-        scroll::scrollbar::{Direction, HitArea, Press, Scrollbar, ThumbAxis, ThumbSpan},
+        widgets::containers::viewports::scrollbar::{
+            Direction, HitArea, Press, Scrollbar, ThumbAxis, ThumbSpan,
+        },
     };
 
     const AXIS: ThumbAxis = ThumbAxis {

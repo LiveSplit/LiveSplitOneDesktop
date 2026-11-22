@@ -20,6 +20,7 @@ use crate::{
             TouchPhase,
         },
         list_navigation::{RowBoundary, RowDirection, adjacent_row},
+        scroll::Glide,
     },
     platform::input::{popup, wheel},
     popup::{
@@ -32,12 +33,12 @@ use crate::{
         dropdown::cache::RowMetrics,
         material::Backdrop,
     },
-    scroll::{
-        Glide,
-        scrollbar::{HitArea, Press, Scrollbar},
-    },
     text::editor::{EditCommand, KillBuffer},
-    widgets::{DropdownPopupRequest, controls::text_input::suggestion_request::SuggestionRequest},
+    widgets::{
+        DropdownPopupRequest,
+        containers::viewports::scrollbar::{HitArea, Press, Scrollbar},
+        controls::text_input::suggestion_request::SuggestionRequest,
+    },
 };
 use dpi::LogicalSize;
 #[cfg(test)]

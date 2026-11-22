@@ -24,15 +24,18 @@ use crate::{
     accesskit::{Action, ActionRequest, NodeId},
     context_menu_mouse_requested,
     graphics::{Canvas, Color, Paint, Point, Rect, drawing::draw_rect_stroke, paint},
-    interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
-    scroll::{Binding, Glide, scrollbar::Direction},
+    host::scroll::Binding,
+    interaction::{
+        events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+        scroll::Glide,
+    },
     widgets::{
         Event, Measure, PanelStyle, Update, Widget,
         containers::{
             layout::geometry,
             viewports::{
-                scroll_state::scroll_request_offset, table::input::WheelTarget,
-                wheel_gesture::WheelGesture,
+                scroll_state::scroll_request_offset, scrollbar::Direction,
+                table::input::WheelTarget, wheel_gesture::WheelGesture,
             },
         },
     },

@@ -9,7 +9,7 @@ pub use kill_buffer::KillBuffer;
 
 // Viewport destinations are shared with scrolling geometry rather than owned
 // by the editor's key policy. Preserve the existing public editing vocabulary.
-pub use crate::scroll::Target as ScrollTarget;
+pub use crate::interaction::scroll::Target as ScrollTarget;
 
 /// One editing action. A command contains no native key, event or owner handle.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

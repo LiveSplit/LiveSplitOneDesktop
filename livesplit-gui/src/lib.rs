@@ -23,7 +23,7 @@ pub use graphics::drawing;
 pub use host::file_chooser;
 pub use host::frame::FrameRequest;
 #[doc(hidden)]
-pub use scroll::Frame as ScrollFrame;
+pub use host::scroll::Frame as ScrollFrame;
 pub mod graphics;
 pub use graphics::icons;
 pub use host::menu as menu_bar;
@@ -33,7 +33,6 @@ mod platform;
 mod popup;
 pub use widgets::overlays::protocol::result::{PopupResult, PopupValue};
 mod presentation;
-mod scroll;
 pub use appearance::theme;
 pub use host::switch::{NativeSwitch, NativeSwitches};
 pub use host::wake::WakeHandle;

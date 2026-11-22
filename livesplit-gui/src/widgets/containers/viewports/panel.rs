@@ -7,7 +7,7 @@ pub use crate::appearance::styles::{Insets, PanelStyle};
 
 use crate::{
     graphics::{Canvas, Paint, Point, Rect},
-    scroll::scrollbar::{HitArea, Scrollbar},
+    widgets::containers::viewports::scrollbar::{HitArea, Scrollbar},
 };
 
 /// Ordinary viewports use their trailing padding. An explicit lane is already
