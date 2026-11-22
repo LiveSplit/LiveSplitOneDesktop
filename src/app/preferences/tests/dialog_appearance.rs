@@ -5,7 +5,7 @@
 //! platform focus policy are outside these fixtures; all resources stay UI-thread local.
 
 use crate::{
-    app::{preferences::tests::*, window_dispatch::RoutedWindow},
+    app::{preferences::tests::*, windows::dispatch::RoutedWindow},
     ui::{
         commands::{AuxiliaryWindow, MainWindowCommand, PromptDialogConfig},
         windows::{

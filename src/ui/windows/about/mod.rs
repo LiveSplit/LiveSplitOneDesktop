@@ -14,7 +14,7 @@ use crate::{
         windows::{
             ABOUT_WINDOW_KEY, MAIN_WINDOW_KEY,
             about::project as about,
-            dialog_shell::{
+            dialogs::shell::{
                 ActivationPolicy, DialogContent, DialogGeometry, DialogInteraction, DialogWindow,
                 InitialFocus,
             },

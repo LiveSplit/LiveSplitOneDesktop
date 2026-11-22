@@ -1,0 +1,7 @@
+//! Executes continuations for document replacement, saving, cleaning and quit decisions.
+
+pub mod cleaning;
+pub mod documents;
+pub mod file_choices;
+pub mod quit;
+pub mod run;

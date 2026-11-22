@@ -7,7 +7,7 @@
 use crate::{
     app::{
         preferences::tests::*,
-        window_dispatch::{RoutedWindow, WindowCommand},
+        windows::dispatch::{RoutedWindow, WindowCommand},
     },
     localization::{AutomaticLanguage, Label, SUPPORTED_LANGUAGES, locale, resolve},
     platform::dialog::BUTTON_ORDER,

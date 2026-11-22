@@ -4,6 +4,10 @@
 //! dependency wiring, field/drop order and the explicit logical ownership maps
 //! determine startup, close ordering and propagation between live windows.
 
+mod menu;
+mod windows;
+mod workflows;
+
 use crate::{
     integrations::auto_splitter_catalog::PreparationGate,
     layout::shared::SharedLayout,
@@ -34,17 +38,8 @@ use std::{
 
 mod bootstrap;
 mod callbacks;
-mod cleaning;
 mod commands;
-mod dialogs;
-mod documents;
-mod file_choices;
-mod menu_bar;
 mod preferences;
-mod quit;
-mod window_dispatch;
-mod window_lifecycle;
-mod workflow;
 
 #[cfg(test)]
 mod tests;
@@ -102,8 +97,8 @@ struct AppBootstrap {
 }
 
 struct LiveSplitOne {
-    menu_bar: menu_bar::Cache,
-    dialog_links: dialogs::links::Pending,
+    menu_bar: menu::Cache,
+    dialog_links: windows::links::Pending,
     background: Option<livesplit_gui::BackgroundExecutor>,
     speedrun_com: crate::integrations::speedrun_com::Service,
     config: SharedConfig,
@@ -119,11 +114,11 @@ struct LiveSplitOne {
     layout_editor: Option<LayoutEditorWindow>,
     settings_window: Option<SettingsWindow>,
     about_window: Option<AboutWindow>,
-    dialogs: HashMap<WindowKey, Box<dyn window_dispatch::RoutedWindow>>,
+    dialogs: HashMap<WindowKey, Box<dyn windows::dispatch::RoutedWindow>>,
     // Every open window's host for native modals, such as file choosers.
     modal_hosts: HashMap<WindowKey, livesplit_gui::NativeModalHost>,
     // The file chooser that is open, if any, and what its answer continues.
-    file_choice: Option<file_choices::FileChoiceInProgress>,
+    file_choice: Option<workflows::file_choices::FileChoiceInProgress>,
     // Only run-changing workflow questions conflict with another reset request.
     // Editor dialogs and layout-only workflows do not gate auto splitters.
     workflow_dialogs: HashSet<WindowKey>,
@@ -176,8 +171,8 @@ impl LiveSplitOne {
         let mut app = Self {
             background: None,
             speedrun_com: crate::integrations::speedrun_com::Service::default(),
-            menu_bar: menu_bar::Cache::default(),
-            dialog_links: dialogs::links::Pending::default(),
+            menu_bar: menu::Cache::default(),
+            dialog_links: windows::links::Pending::default(),
             config: bootstrap.config.clone(),
             ui_state: bootstrap.ui_state,
             shared_layout: bootstrap.shared_layout.clone(),

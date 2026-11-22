@@ -7,7 +7,7 @@
 use crate::{
     app::{
         LiveSplitOne,
-        file_choices::{FileFollowUp, FilePurpose},
+        workflows::file_choices::{FileFollowUp, FilePurpose},
     },
     storage::config::Config,
     ui::{

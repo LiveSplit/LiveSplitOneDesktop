@@ -7,7 +7,7 @@
 use crate::{
     app::{
         LiveSplitOne,
-        window_dispatch::{RoutedContent, WindowCommand},
+        windows::dispatch::{RoutedContent, WindowCommand},
     },
     timer::commands::PendingMainWindowCommand,
     ui::windows::{LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, MainWindowAction, WindowContent},

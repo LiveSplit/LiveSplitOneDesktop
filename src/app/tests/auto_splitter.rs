@@ -130,8 +130,8 @@ fn application_with_module(lang: Lang) -> (LiveSplitOne, tempfile::TempDir) {
 fn quit_saves_runtime_settings_changed_before_or_during_confirmation() {
     use crate::{
         app::{
-            documents::tests::modify_layout,
             tests::support::{question, respond},
+            workflows::documents::tests::modify_layout,
         },
         storage::documents::RunFile,
         workflows::save_before_action::SplitsSave,

@@ -4,18 +4,12 @@
 //! native windows and popup lifetimes. Callers use unique window keys and maintain
 //! acyclic owner links while routing these contracts on the UI thread.
 
+pub mod dialogs;
+pub mod editors;
+pub mod main;
+pub mod settings;
+
 pub mod about;
-mod catalog_error_text;
-mod dialog_buttons;
-mod dialog_shell;
-mod editor_common;
-mod layout_editor_window;
-mod main_window;
-mod message_dialog_window;
-mod settings_table;
-mod settings_window;
-mod splits_editor_window;
-mod text_prompt_dialog_window;
 
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, FontContext, GuiResult, PopupCommandProducer,
@@ -26,27 +20,30 @@ use livesplit_gui::{
 
 pub use crate::{
     platform::window_icon::main_window_icon,
-    ui::commands::{
-        DialogButtonConfig, DialogButtonLabel, MainWindowAction, MainWindowDialogState,
-        MainWindowWorkflow, MessageDialogKind, QuestionDialogConfig, SumOfBestCleaningDecision,
-        TextPromptDialogConfig, TextPromptSubmit,
+    ui::{
+        commands::{
+            DialogButtonConfig, DialogButtonLabel, MainWindowAction, MainWindowDialogState,
+            MainWindowWorkflow, MessageDialogKind, QuestionDialogConfig, SumOfBestCleaningDecision,
+            TextPromptDialogConfig, TextPromptSubmit,
+        },
+        settings_table::{ImageRow, LayoutBackgroundBinding, background_image_chooser},
+        windows::{
+            dialogs::{message::MessageDialogWindow, text_prompt::TextPromptDialogWindow},
+            editors::{
+                layout::LayoutEditorWindow,
+                splits::{
+                    AcceptedAutoSplitter, AutoSplitterWindow, SplitsEditorFile, SplitsEditorWindow,
+                    SplitsEditorWindowUiInputs,
+                },
+            },
+            main::{
+                FileStep, MainWindow, MainWindowFile, MainWindowLanguageInputs, finish_file_action,
+            },
+            settings::{SettingsWindow, SettingsWindowLanguageInputs, SettingsWindowThemeInputs},
+        },
     },
 };
 pub use about::AboutWindow;
-pub use layout_editor_window::LayoutEditorWindow;
-pub use main_window::{
-    FileStep, MainWindow, MainWindowFile, MainWindowLanguageInputs, finish_file_action,
-};
-pub use message_dialog_window::MessageDialogWindow;
-pub use settings_table::{ImageRow, LayoutBackgroundBinding, background_image_chooser};
-pub use settings_window::{
-    SettingsWindow, SettingsWindowLanguageInputs, SettingsWindowThemeInputs,
-};
-pub use splits_editor_window::{
-    AcceptedAutoSplitter, AutoSplitterWindow, SplitsEditorFile, SplitsEditorWindow,
-    SplitsEditorWindowUiInputs,
-};
-pub use text_prompt_dialog_window::TextPromptDialogWindow;
 
 /// Application-owned services for constructing editable fields. Windows and
 /// transient popups share the clipboard so the X11 selection still has an owner

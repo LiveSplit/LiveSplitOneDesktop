@@ -5,8 +5,9 @@
 
 use crate::{
     app::{
-        LiveSplitOne, dialogs::links::DialogLink, file_choices::FilePurpose,
-        window_dispatch::WindowCommand,
+        LiveSplitOne,
+        windows::{dispatch::WindowCommand, links::DialogLink},
+        workflows::file_choices::FilePurpose,
     },
     ui::{
         commands::{AboutWindowCommand, AutoSplitterWindowCommand, LayoutEditorWindowCommand},
