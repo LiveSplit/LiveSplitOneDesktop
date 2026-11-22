@@ -17,7 +17,7 @@ use crate::{
                 window_with_appearance, window_with_appearance_reader,
             },
             segments::{SegmentCellChrome, SegmentCellKind, SegmentCommand},
-            style::{PANEL_SCROLLBAR_LANE_WIDTH, segment_cell_input_style},
+            shell::style::{PANEL_SCROLLBAR_LANE_WIDTH, segment_cell_input_style},
             util::RunEditorStateExt,
         },
     },

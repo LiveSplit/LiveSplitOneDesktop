@@ -18,7 +18,7 @@ use crate::{
             window_with_appearance, window_with_appearance_reader,
         },
         segments::SegmentCommand,
-        style::splits_editor_side_button_style,
+        shell::style::splits_editor_side_button_style,
         variables::VariablesCommand,
     },
 };

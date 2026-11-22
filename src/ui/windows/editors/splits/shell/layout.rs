@@ -20,7 +20,7 @@ use crate::{
                 },
                 comparisons::ComparisonsCommand,
                 segments::{SegmentActionHandles, SegmentCommand},
-                style::{
+                shell::style::{
                     auto_splitter_tab_panel_style, splits_editor_action_scroll_style,
                     splits_editor_body_style, splits_editor_side_button_style,
                     splits_editor_tab_scroll_style,
@@ -369,7 +369,7 @@ mod tests {
         ui::windows::editors::splits::{
             action::SplitsEditorCommand,
             comparisons::ComparisonsCommand,
-            layout::{SPLITS_EDITOR_COLUMN_WIDTH, popup_side_button},
+            shell::layout::{SPLITS_EDITOR_COLUMN_WIDTH, popup_side_button},
         },
     };
 

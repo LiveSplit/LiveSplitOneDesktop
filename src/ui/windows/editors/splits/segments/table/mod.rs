@@ -16,9 +16,9 @@ use crate::{
             action::SplitsEditorAction,
             segments::{
                 EditorRowTarget, SegmentCellChrome, SegmentRowInputHandles, SelectedSegmentHandle,
+                table::header::segments_table_header,
             },
-            segments_table::header::segments_table_header,
-            style::{PANEL_SCROLLBAR_LANE_WIDTH, editor_panel_scroll_style},
+            shell::style::{PANEL_SCROLLBAR_LANE_WIDTH, editor_panel_scroll_style},
             util::decode_cached_icon,
         },
     },

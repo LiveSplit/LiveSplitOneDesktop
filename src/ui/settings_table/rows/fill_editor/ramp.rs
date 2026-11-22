@@ -5,7 +5,7 @@
 
 use crate::ui::settings_table::{
     Appearance, Label, Lang,
-    gradient::{Axis, Fill, GradientControls},
+    fills::gradient::{Axis, Fill, GradientControls},
     rows::fill_editor::{
         Command, FillEditor,
         fields::Stop,
@@ -349,7 +349,7 @@ impl Widget<Command> for Ramp {
 mod tests {
     use crate::ui::settings_table::{
         Appearance, Lang, SettingsGradient,
-        gradient::{Axis, Family, Fill, GradientControls},
+        fills::gradient::{Axis, Family, Fill, GradientControls},
         rows::fill_editor::{FillEditor, fields::Stop, ramp::Ramp},
     };
     use livesplit_gui::{

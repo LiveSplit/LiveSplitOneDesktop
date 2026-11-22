@@ -11,8 +11,8 @@ use crate::{
         windows::editors::splits::{
             SplitsEditorWindow,
             action::{SplitsEditorAction, SplitsEditorCommand, SplitsEditorTab},
-            layout::build_scrollable_splits_editor_tab,
             metadata::MetadataFieldStatus,
+            shell::layout::build_scrollable_splits_editor_tab,
             speedrun_com::Command,
         },
     },

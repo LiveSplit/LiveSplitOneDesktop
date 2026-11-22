@@ -2,7 +2,7 @@
 //! through the shared picker. Stop selection controls its undo history and
 //! never publishes an edit to the other stop.
 
-use crate::ui::settings_table::{ColorPickerHandle, gradient::GradientControls};
+use crate::ui::settings_table::{ColorPickerHandle, fills::gradient::GradientControls};
 use livesplit_gui::{ColorEditorHandle, widgets::PickedColor};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

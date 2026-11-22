@@ -283,7 +283,7 @@ const fn font_stretch_from_index(index: usize) -> Option<SettingsFontStretch> {
 mod tests {
     //! Host-independent family-choice contracts; no discovery, widgets or runtime.
 
-    use crate::ui::settings_table::font::font_family_dropdown_items;
+    use crate::ui::settings_table::bindings::font::font_family_dropdown_items;
 
     #[test]
     fn supplied_families_are_sorted_and_deduplicated_with_existing_current_in_place() {

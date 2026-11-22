@@ -7,6 +7,8 @@
 //! The shell and its fields share one appearance. On a preference change the
 //! window updates their styles while keeping the active tab and editing models.
 
+pub mod shell;
+
 use crate::{
     integrations::auto_splitter_catalog::{CatalogService, PreparationGate},
     localization::{Label, LanguageHandle, resolve},
@@ -27,7 +29,6 @@ use crate::{
             comparisons::{
                 ComparisonsEditor, build_cleaning_menu_entries, build_comparisons_menu_entries,
             },
-            layout::{EditorShell, build_active_side_panel, splits_editor_root},
             metadata::{
                 MetadataEditor, MetadataInputHandles, build_game_icon_menu_entries,
                 build_splits_editor_metadata_section, metadata_text_input_handle,
@@ -35,8 +36,9 @@ use crate::{
             segments::{
                 SegmentActionHandles, SegmentsEdit, SegmentsEditor, SelectedSegmentHandle,
                 segment_row_input_handles_from_values,
+                table::{SegmentsTableHandles, build_segments_table},
             },
-            segments_table::{SegmentsTableHandles, build_segments_table},
+            shell::layout::{EditorShell, build_active_side_panel, splits_editor_root},
             util::{
                 RunEditorStateExt, decode_cached_icon, default_category_suggestions,
                 permanent_custom_variables, set_metadata_input_suggestions,
@@ -70,14 +72,9 @@ mod auto_splitter;
 mod comparisons;
 mod controller;
 pub use controller::SplitsEditorFile;
-mod layout;
 mod metadata;
-#[cfg(test)]
-mod presentation_tests;
 mod segments;
-mod segments_table;
 mod speedrun_com;
-mod style;
 mod util;
 mod variables;
 

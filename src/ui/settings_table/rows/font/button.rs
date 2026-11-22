@@ -4,7 +4,7 @@
 
 use crate::{
     layout::fonts as layout_fonts,
-    ui::settings_table::{Appearance, Lang, font::FontBinding},
+    ui::settings_table::{Appearance, Lang, bindings::font::FontBinding},
 };
 use livesplit_core::rendering::FontKind;
 use livesplit_gui::{

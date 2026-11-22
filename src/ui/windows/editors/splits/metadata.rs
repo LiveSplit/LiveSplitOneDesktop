@@ -13,10 +13,12 @@ use crate::{
         editor_controls::{EditorControls, fixed_size::FixedSize},
         windows::editors::splits::{
             action::SplitsEditorAction,
-            layout::{SPLITS_EDITOR_COLUMN_GAP, SPLITS_EDITOR_COLUMN_WIDTH},
-            style::{
-                metadata_icon_card_style, metadata_input_row_table_style,
-                metadata_text_input_style, no_game_icon_text_style,
+            shell::{
+                layout::{SPLITS_EDITOR_COLUMN_GAP, SPLITS_EDITOR_COLUMN_WIDTH},
+                style::{
+                    metadata_icon_card_style, metadata_input_row_table_style,
+                    metadata_text_input_style, no_game_icon_text_style,
+                },
             },
             util::sync_metadata_text_input,
         },

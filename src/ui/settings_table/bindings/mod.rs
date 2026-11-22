@@ -5,15 +5,23 @@
 //! surface localized errors; this module owns no window workflow. Background-image
 //! extraction may populate the optional image cache.
 
+pub mod dropdown;
+pub mod font;
+pub mod optional_text;
+pub mod text;
+
 use crate::{
     timer::hotkeys::HotkeyDisplayResolver,
     ui::settings_table::{
         ColorPickerHandle, DropdownHandle, DropdownSettingKind, HotkeyButtonHandle, ImageCache,
         ImageSelectButtonHandle, ModifiersState, SettingTextChrome, SettingsDescription,
         TextInputHandle, TextSettingKind, ToggleHandle, Value,
-        background::settings_color_from_color_value, font::FontBinding, gradient::GradientBinding,
-        hotkey_from_key_event, layout_background::LayoutBackgroundBinding,
-        optional_color::OptionalColorBinding, optional_text::OptionalTextBinding,
+        bindings::{font::FontBinding, optional_text::OptionalTextBinding},
+        fills::{
+            color_conversion::settings_color_from_color_value, gradient::GradientBinding,
+            layout_background::LayoutBackgroundBinding, optional_color::OptionalColorBinding,
+        },
+        hotkey_from_key_event,
     },
 };
 use livesplit_gui::input::KeyEvent;

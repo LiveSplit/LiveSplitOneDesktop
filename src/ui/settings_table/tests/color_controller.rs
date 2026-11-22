@@ -9,7 +9,7 @@ use crate::{
     ui::{
         editor_controls::EditorControls,
         settings_table::{
-            gradient::{Axis, Fill},
+            fills::gradient::{self, Axis, Fill},
             *,
         },
     },

@@ -460,7 +460,7 @@ mod tests {
 
     use crate::{
         localization::{Label, SUPPORTED_LANGUAGES, resolve},
-        ui::settings_table::hotkey_button::*,
+        ui::settings_table::controls::hotkey_button::*,
     };
 
     use livesplit_core::SharedTimer;

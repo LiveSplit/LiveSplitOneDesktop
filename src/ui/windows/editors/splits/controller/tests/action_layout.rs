@@ -14,12 +14,14 @@ use crate::{
             auto_splitter::AutoSplitterCommand,
             comparisons::ComparisonsCommand,
             controller::tests::window_with_appearance,
-            layout::{
-                SPLITS_EDITOR_COLUMN_GAP, SPLITS_EDITOR_COLUMN_WIDTH, SPLITS_EDITOR_MIN_HEIGHT,
-                SPLITS_EDITOR_MIN_WIDTH, side_button,
-            },
             segments::SegmentCommand,
-            style::{splits_editor_body_style, splits_editor_side_button_style},
+            shell::{
+                layout::{
+                    SPLITS_EDITOR_COLUMN_GAP, SPLITS_EDITOR_COLUMN_WIDTH, SPLITS_EDITOR_MIN_HEIGHT,
+                    SPLITS_EDITOR_MIN_WIDTH, side_button,
+                },
+                style::{splits_editor_body_style, splits_editor_side_button_style},
+            },
             variables::VariablesCommand,
         },
     },

@@ -18,11 +18,11 @@ use crate::{
             TextPromptDialogConfig, TextPromptSubmit,
             editors::splits::{
                 action::{SplitsEditorAction, SplitsEditorCommand},
-                speedrun_com::Fields,
-                style::{
+                shell::style::{
                     TAB_CONTENT_PADDING, TAB_SCROLLBAR_INSET, auto_splitter_tab_panel_style,
                     variable_value_input_style, variables_scroll_style, variables_table_style,
                 },
+                speedrun_com::Fields,
                 util::permanent_custom_variables,
             },
         },

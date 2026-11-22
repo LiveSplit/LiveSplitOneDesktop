@@ -4,9 +4,10 @@
 use crate::ui::settings_table::{
     AppearanceHandle, ColorPickerHandle, ImageCache, ImageId, SettingBinding, SettingsColor,
     SettingsLayoutBackground, SettingsPanelMessages,
-    background::color_value_from_settings_color,
-    gradient::GradientBinding,
-    layout_background::LayoutBackgroundBinding,
+    fills::{
+        color_conversion::color_value_from_settings_color, gradient::GradientBinding,
+        layout_background::LayoutBackgroundBinding,
+    },
     rows::{
         SettingRow, SettingRowWidgets, editor_popup,
         fill_editor::{self, FillEditor},

@@ -9,10 +9,12 @@ use crate::{
         Appearance, Label, SettingsBackgroundImage, SettingsColor, SettingsDeltaGradient,
         SettingsFont, SettingsGradient, SettingsImage, SettingsLayoutBackground,
         SettingsListGradient, Value,
-        font::FontBinding,
-        gradient::{Axis, Fill, GradientBinding},
-        layout_background::LayoutBackgroundBinding,
-        optional_color::OptionalColorBinding,
+        bindings::font::FontBinding,
+        fills::{
+            gradient::{Axis, Fill, GradientBinding},
+            layout_background::LayoutBackgroundBinding,
+            optional_color::OptionalColorBinding,
+        },
         rows::{
             editor_popup::{BROWSE, EDITED},
             fill_editor::{self, Command, FillEditor},

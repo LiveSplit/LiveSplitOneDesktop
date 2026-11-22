@@ -10,7 +10,7 @@ use crate::{
     ui::{
         auto_splitter_form::{AutoSplitterSettingTextChrome, AutoSplitterSettingsEditor},
         editor_controls::EditorControls,
-        windows::editors::splits::{action::SplitsEditorAction, layout},
+        windows::editors::splits::{action::SplitsEditorAction, shell::layout},
     },
 };
 pub use command::AutoSplitterCommand;

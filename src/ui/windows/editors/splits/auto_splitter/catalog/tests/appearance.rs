@@ -18,7 +18,7 @@ use crate::{
                 AutoSplitterCommand,
                 catalog::{CatalogActions, tests::window_with_appearance},
             },
-            layout::SPLITS_EDITOR_SIDE_BUTTON_WIDTH,
+            shell::layout::SPLITS_EDITOR_SIDE_BUTTON_WIDTH,
         },
     },
 };

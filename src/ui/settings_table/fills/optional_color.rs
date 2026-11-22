@@ -3,7 +3,7 @@
 
 use crate::ui::settings_table::{
     ColorPickerHandle, ColorValue, Label, Lang, SettingsColor, Value,
-    background::{color_value_from_settings_color, settings_color_from_color_value},
+    fills::color_conversion::{color_value_from_settings_color, settings_color_from_color_value},
     tr,
 };
 use livesplit_gui::widgets::SegmentedControlHandle;

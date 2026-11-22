@@ -4,7 +4,7 @@
 //! Callers supply resolved appearance at each control's existing construction
 //! boundary. These factories neither resolve preferences nor own editing state.
 
-use crate::ui::windows::editors::splits::layout::SPLITS_EDITOR_SIDE_BUTTON_WIDTH;
+use crate::ui::windows::editors::splits::shell::layout::SPLITS_EDITOR_SIDE_BUTTON_WIDTH;
 use livesplit_gui::{
     graphics::{Color, Point},
     text_input::{TextInputContent, TextInputStyle},

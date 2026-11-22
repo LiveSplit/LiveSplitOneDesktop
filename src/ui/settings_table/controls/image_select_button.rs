@@ -81,7 +81,7 @@ mod tests {
     //! Explicit row-language and selected-image transport checks. No chooser,
     //! image decoding, desktop resources or global preference changes are used.
 
-    use crate::ui::settings_table::image_select_button::*;
+    use crate::ui::settings_table::controls::image_select_button::*;
 
     #[test]
     fn selecting_encoded_bytes_preserves_their_image_identity() {
@@ -99,7 +99,7 @@ mod tests {
 
     #[test]
     fn background_extraction_publishes_the_selected_image_with_its_identity() {
-        use crate::ui::settings_table::layout_background::LayoutBackgroundBinding;
+        use crate::ui::settings_table::fills::layout_background::LayoutBackgroundBinding;
 
         let current = Value::LayoutBackground(SettingsLayoutBackground::Image(
             SettingsBackgroundImage::default(),

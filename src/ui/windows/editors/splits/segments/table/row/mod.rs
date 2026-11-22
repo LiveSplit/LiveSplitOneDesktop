@@ -11,12 +11,14 @@ use crate::{
         editor_controls::{EditorControls, fixed_size::FixedSize},
         windows::editors::splits::{
             action::{SplitsEditorAction, SplitsEditorCommand},
-            segments::{EditorRowTarget, SegmentCellChrome, SegmentCommand, SelectedSegmentHandle},
-            segments_table::{
-                SEGMENT_TABLE_COMPARISON_CELL_WIDTH, SEGMENT_TABLE_ICON_CELL_WIDTH,
-                SEGMENT_TABLE_NAME_MIN_WIDTH, SEGMENT_TABLE_ROW_HEIGHT,
-                SEGMENT_TABLE_TIME_CELL_WIDTH, SegmentRowControls, SegmentsTableRowData,
-                TableRowInputs, icon::segments_table_icon_cell, segments_table_columns_rect,
+            segments::{
+                EditorRowTarget, SegmentCellChrome, SegmentCommand, SelectedSegmentHandle,
+                table::{
+                    SEGMENT_TABLE_COMPARISON_CELL_WIDTH, SEGMENT_TABLE_ICON_CELL_WIDTH,
+                    SEGMENT_TABLE_NAME_MIN_WIDTH, SEGMENT_TABLE_ROW_HEIGHT,
+                    SEGMENT_TABLE_TIME_CELL_WIDTH, SegmentRowControls, SegmentsTableRowData,
+                    TableRowInputs, icon::segments_table_icon_cell, segments_table_columns_rect,
+                },
             },
         },
     },

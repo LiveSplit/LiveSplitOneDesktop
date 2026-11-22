@@ -13,8 +13,10 @@ use crate::{
         settings_table::{
             Appearance, AppearanceHandle, Column, Label, Lang, Row, SettingsImage, TextBlock,
             VerticalAlign,
-            gradient::{Axis, Fill, GradientControls, Mode, QuarterTurn},
-            layout_background::LayoutBackgroundBinding,
+            fills::{
+                gradient::{Axis, Fill, GradientControls, Mode, QuarterTurn},
+                layout_background::LayoutBackgroundBinding,
+            },
             rows::{
                 SettingRow,
                 editor_popup::{self, EditorButton},

@@ -24,7 +24,7 @@ use crate::{
                 },
                 window_with_appearance, window_with_appearance_reader,
             },
-            style::splits_editor_body_style,
+            shell::style::splits_editor_body_style,
         },
     },
 };

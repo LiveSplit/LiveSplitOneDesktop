@@ -7,10 +7,12 @@
 //! originating read-only appearance reader at the existing style callback.
 //! Explicit chrome refreshes also update system caret width in retained models.
 
+pub mod table;
+
 mod command;
 use crate::{
     localization::{Label, LanguageHandle, resolve},
-    ui::windows::editors::splits::style::segment_cell_input_style,
+    ui::windows::editors::splits::shell::style::segment_cell_input_style,
 };
 pub use command::{EditorRowTarget, SegmentCommand};
 use livesplit_core::{

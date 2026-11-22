@@ -9,32 +9,28 @@
 //! Custom hotkey/image buttons retain the caller's appearance reader for live
 //! painting; ordinary row styles capture the caller's resolved appearance.
 
-mod background;
-mod binding;
-mod dropdown;
-mod font;
-mod gradient;
-mod hotkey_button;
-mod image_select_button;
-mod layout_background;
-mod optional_color;
-mod optional_text;
+pub mod bindings;
+pub mod controls;
+pub mod fills;
+
 mod rows;
 mod signature;
-mod text;
-mod toggle_visibility;
-mod tooltip_label;
 
 #[cfg(test)]
 mod tests;
 
+use crate::ui::settings_table::controls::hotkey_button::{
+    HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget,
+};
+pub use crate::ui::settings_table::controls::image_select_button::{
+    ImageSelectButtonHandle, background_image_chooser,
+};
+use crate::ui::settings_table::controls::tooltip_label::TooltipLabel;
 use crate::{
     localization::{Label, resolve},
     timer::hotkeys::{HotkeyDisplayResolver, hotkey_from_key_event},
     ui::editor_controls::EditorControls,
 };
-use hotkey_button::{HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget};
-pub use image_select_button::{ImageSelectButtonHandle, background_image_chooser};
 use livesplit_core::{
     Lang, TimingMethod,
     component::{
@@ -70,15 +66,14 @@ use livesplit_gui::{
 };
 use rows::{build_setting_row, empty_setting_value_cell, value_text_style};
 use std::rc::Rc;
-use tooltip_label::TooltipLabel;
 
-pub use toggle_visibility::ToggleVisibility;
+pub use crate::ui::settings_table::controls::toggle_visibility::ToggleVisibility;
 
-pub use binding::{ImageRow, SettingBinding, image_row};
-pub use dropdown::DropdownSettingKind;
-pub use layout_background::LayoutBackgroundBinding;
+pub use crate::ui::settings_table::bindings::dropdown::DropdownSettingKind;
+pub use crate::ui::settings_table::bindings::text::{SettingTextChrome, TextSettingKind};
+pub use crate::ui::settings_table::bindings::{ImageRow, SettingBinding, image_row};
+pub use crate::ui::settings_table::fills::layout_background::LayoutBackgroundBinding;
 pub use signature::{SettingsPanelSignature, settings_panel_signature};
-pub use text::{SettingTextChrome, TextSettingKind};
 
 /// Explicit outputs of controls that either apply a value or report a chooser
 /// error. The owner supplies the translation into its own command vocabulary.

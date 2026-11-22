@@ -7,7 +7,7 @@ use crate::{
         editor_controls::EditorControls,
         settings_table::{
             Appearance, AppearanceHandle, Column, Label, Lang, SettingBinding, SettingsColor,
-            optional_color::OptionalColorBinding,
+            fills::optional_color::OptionalColorBinding,
             rows::{
                 SettingRow, SettingRowWidgets,
                 editor_popup::{self, EditorButton},

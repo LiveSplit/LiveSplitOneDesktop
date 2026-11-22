@@ -7,7 +7,7 @@
 
 use crate::ui::settings_table::{
     Appearance, SettingTextChrome, TextInputHandle, TextSettingKind, ToggleHandle, Value,
-    text::setting_text_input_handle,
+    bindings::text::setting_text_input_handle,
 };
 
 enum OptionalTextKind {

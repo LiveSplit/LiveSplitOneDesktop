@@ -4,7 +4,7 @@
 
 use crate::{
     layout::fonts as layout_fonts,
-    ui::settings_table::{Appearance, Label, Lang, font::FontBinding, tr},
+    ui::settings_table::{Appearance, Label, Lang, bindings::font::FontBinding, tr},
 };
 use livesplit_core::{
     TimeSpan,

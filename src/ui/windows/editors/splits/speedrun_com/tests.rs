@@ -3,7 +3,7 @@
 use crate::{
     integrations::speedrun_com::tests::info,
     localization::SUPPORTED_LANGUAGES,
-    ui::windows::editors::splits::{speedrun_com::*, style::variables_table_style},
+    ui::windows::editors::splits::{shell::style::variables_table_style, speedrun_com::*},
 };
 use livesplit_core::{Run, Segment};
 use livesplit_gui::{

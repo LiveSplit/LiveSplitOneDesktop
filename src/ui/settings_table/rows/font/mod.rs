@@ -8,7 +8,7 @@ use crate::{
     layout::fonts as layout_fonts,
     ui::settings_table::{
         Appearance, AppearanceHandle, Column, Dropdown, Label, Lang, SettingBinding, SettingsFont,
-        font::FontBinding,
+        bindings::font::FontBinding,
         rows::{
             SettingRow, SettingRowWidgets,
             editor_popup::{self, EditorButton},

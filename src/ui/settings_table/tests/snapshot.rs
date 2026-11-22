@@ -7,6 +7,7 @@
 use crate::ui::{
     editor_controls::EditorControls,
     settings_table::{
+        bindings::text,
         tests::appearance::{HEIGHT, WIDTH, paint},
         *,
     },

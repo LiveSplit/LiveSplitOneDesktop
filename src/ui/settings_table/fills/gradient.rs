@@ -5,7 +5,7 @@
 use crate::ui::settings_table::{
     ColorPickerHandle, ColorValue, Label, SettingsColor, SettingsDeltaGradient, SettingsGradient,
     SettingsListGradient, Value,
-    background::{color_value_from_settings_color, settings_color_from_color_value},
+    fills::color_conversion::{color_value_from_settings_color, settings_color_from_color_value},
 };
 use std::{cell::Cell, rc::Rc};
 

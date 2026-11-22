@@ -23,7 +23,7 @@ use crate::{
                     MetadataInputHandles, build_splits_editor_metadata_section,
                     metadata_text_input_handle,
                 },
-                style::{metadata_text_input_style, splits_editor_body_style},
+                shell::style::{metadata_text_input_style, splits_editor_body_style},
             },
         },
     },

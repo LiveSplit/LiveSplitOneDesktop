@@ -15,10 +15,9 @@ use crate::{
             appearance::{PIXEL_BYTES, WIDTH, paint, tree},
             *,
         },
-        layout::SPLITS_EDITOR_MIN_WIDTH,
         metadata::GameIconMenuAction,
+        shell::{layout::SPLITS_EDITOR_MIN_WIDTH, style::variables_table_style},
         speedrun_com::Command,
-        style::variables_table_style,
     },
 };
 use livesplit_core::run::RunMetadata;

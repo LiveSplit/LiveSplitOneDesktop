@@ -5,7 +5,7 @@
 use crate::ui::settings_table::{
     ImageCache, ImageId, ImageSelectButtonHandle, SettingsBackgroundImage, SettingsGradient,
     SettingsLayoutBackground, Value,
-    gradient::{Family, Fill, GradientControls},
+    fills::gradient::{Family, Fill, GradientControls},
 };
 use livesplit_gui::widgets::{PanelReturn, PercentageHandle};
 

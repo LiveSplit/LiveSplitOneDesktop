@@ -23,9 +23,11 @@ use crate::{
                     CleaningMenuAction, ComparisonHeaderMenuAction, ComparisonsCommand,
                     ComparisonsEditor, ComparisonsMenuAction, comparison_name_prompt_config,
                 },
-                layout::{SPLITS_EDITOR_MIN_HEIGHT, SPLITS_EDITOR_MIN_WIDTH, splits_editor_root},
                 metadata::GameIconMenuAction,
                 segments::{EditorRowTarget, SegmentCommand, SegmentIconMenuAction},
+                shell::layout::{
+                    SPLITS_EDITOR_MIN_HEIGHT, SPLITS_EDITOR_MIN_WIDTH, splits_editor_root,
+                },
                 variables::{VariablesCommand, custom_variable_prompt_config},
             },
             main_window_icon, widget_accessibility_tree,

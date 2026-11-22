@@ -10,9 +10,8 @@ use crate::ui::settings_table::{
     HorizontalAlign, Hotkey, HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget,
     HotkeyDisplayResolver, Label, Lang, Row, SettingBinding, TextBlock, TextBlockAlign,
     TextBlockStyle, TextSettingKind, Toggle, ToggleVisibility, Tooltip, Value, VerticalAlign,
-    optional_text::OptionalTextBinding,
+    bindings::{optional_text::OptionalTextBinding, text::setting_text_input_handle},
     rows::{SettingRow, SettingRowWidgets, setting_value_cell, value_text_style},
-    text::setting_text_input_handle,
     tr,
 };
 

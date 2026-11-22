@@ -10,11 +10,11 @@ use crate::{
         editor_controls::EditorControls,
         windows::editors::splits::{
             action::SplitsEditorAction,
-            layout::SPLITS_EDITOR_COLUMN_WIDTH,
             metadata::{
                 MetadataInputHandles, build_splits_editor_metadata_section,
                 metadata_text_input_handle,
             },
+            shell::layout::SPLITS_EDITOR_COLUMN_WIDTH,
             speedrun_com::Fields,
             variables::{VariablesTable, variable_row_input_handles_from_values},
         },

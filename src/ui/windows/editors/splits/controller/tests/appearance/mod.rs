@@ -20,7 +20,7 @@ use crate::{
             editors::splits::{
                 action::{SplitsEditorAction, SplitsEditorCommand},
                 controller::tests::{window_with_appearance, window_with_appearance_reader},
-                layout::splits_editor_root,
+                shell::layout::splits_editor_root,
             },
         },
     },

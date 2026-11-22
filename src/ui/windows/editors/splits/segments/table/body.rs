@@ -9,10 +9,13 @@ use crate::{
     localization::{Label, LanguageHandle, resolve},
     ui::windows::editors::splits::{
         action::SplitsEditorAction,
-        segments::{EditorRowTarget, SelectedSegmentHandle},
-        segments_table::{
-            SEGMENT_TABLE_ROW_HEIGHT, SegmentRowControls, SegmentsTableData, SegmentsTableInputs,
-            TableRowInputs, comparison_accessibility_label, row::SegmentsTableRowWidget,
+        segments::{
+            EditorRowTarget, SelectedSegmentHandle,
+            table::{
+                SEGMENT_TABLE_ROW_HEIGHT, SegmentRowControls, SegmentsTableData,
+                SegmentsTableInputs, TableRowInputs, comparison_accessibility_label,
+                row::SegmentsTableRowWidget,
+            },
         },
     },
 };

@@ -25,7 +25,7 @@ use crate::{
         windows::editors::splits::{
             action::{SplitsEditorAction, SplitsEditorCommand},
             auto_splitter::{AutoSplitterCommand, AutoSplitterEdit},
-            layout::{SPLITS_EDITOR_SIDE_BUTTON_WIDTH, side_button},
+            shell::layout::{SPLITS_EDITOR_SIDE_BUTTON_WIDTH, side_button},
         },
     },
 };

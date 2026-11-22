@@ -26,7 +26,7 @@ use crate::{
             FieldHint, HorizontalAlign, HotkeyDisplayResolver, Lang, SettingBinding,
             SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext, TextBlock,
             TextBlockStyle, TextSettingKind, Toggle, ToggleHandle, Tooltip, TooltipLabel, Value,
-            VerticalAlign, Widget, gradient::GradientBinding,
+            VerticalAlign, Widget, fills::gradient::GradientBinding,
         },
     },
 };

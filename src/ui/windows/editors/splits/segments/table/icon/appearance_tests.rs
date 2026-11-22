@@ -8,9 +8,9 @@ use crate::{
     localization::LiveLanguage,
     ui::{
         editor_controls::EditorControls,
-        windows::editors::splits::{
-            segments::{EditorRowTarget, build_segment_icon_menu_entries},
-            segments_table::{
+        windows::editors::splits::segments::{
+            EditorRowTarget, build_segment_icon_menu_entries,
+            table::{
                 SegmentRowControls,
                 appearance_tests::{draw, layout, pixel},
                 icon::icon_cell,
