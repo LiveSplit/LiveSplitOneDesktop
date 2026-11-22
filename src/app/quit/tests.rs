@@ -5,7 +5,7 @@
 //! declined, or made unavailable by removing the main content before its reply.
 
 use crate::{
-    app::test_support::{application, dirty_splits, question, respond},
+    app::tests::support::{application, dirty_splits, question, respond},
     localization::{Label, SUPPORTED_LANGUAGES, resolve},
     window_commands::MainWindowWorkflow,
     windows::MAIN_WINDOW_KEY,

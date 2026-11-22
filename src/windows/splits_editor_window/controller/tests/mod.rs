@@ -36,21 +36,16 @@ use livesplit_gui::{
 };
 use std::{env, fs, path::PathBuf, sync::Arc, time::Duration};
 
-mod action_appearance_tests;
-mod action_layout_tests;
-mod auto_splitter_appearance_tests;
-mod chrome_focus_tests;
-mod draft_commit_tests;
+mod action_layout;
+mod appearance;
+mod chrome_focus;
+mod draft_commit;
 mod input_style;
-mod language_tests;
-mod metadata_appearance_tests;
-mod metadata_edit_tests;
+mod language;
+mod metadata_edit;
 #[cfg(target_os = "windows")]
-mod pointer_tests;
-mod segment_appearance_tests;
-mod shell_appearance_tests;
-mod speedrun_com_tests;
-mod variable_appearance_tests;
+mod pointer;
+mod speedrun_com;
 
 #[track_caller]
 fn window() -> SplitsEditorWindow {

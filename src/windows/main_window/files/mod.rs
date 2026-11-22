@@ -5,6 +5,10 @@
 //! thread; preserve lock scopes, live-settings capture, saved flags and resize
 //! publication order.
 
+mod action;
+
+pub use action::finish_file_action;
+
 use crate::{
     config::Config,
     document::{self, AutoSplitterData, Kind, Prepared, SplitsSnapshot},
@@ -12,7 +16,7 @@ use crate::{
     run_workflow::SplitsSave,
     windows::main_window::{
         MainWindow,
-        file_action::{FileAction, FileActionError, FileActionResult, SaveEffect},
+        files::action::{FileAction, FileActionError, FileActionResult, SaveEffect},
     },
 };
 use livesplit_core::Layout;

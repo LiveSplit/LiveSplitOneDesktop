@@ -10,7 +10,7 @@ use crate::{
         LiveSplitOne,
         documents::tests::{application, write_layout, write_run},
         file_choices::{FileChoiceInProgress, FileFollowUp, FilePurpose},
-        test_support::{dirty_splits, question, respond},
+        tests::support::{dirty_splits, question, respond},
     },
     document::{self, AttemptTimes, Kind, SplitsSnapshot, default_run},
     localization::{Label, SUPPORTED_LANGUAGES, resolve},

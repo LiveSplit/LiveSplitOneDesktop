@@ -26,15 +26,7 @@ mod toggle_visibility;
 mod tooltip_label;
 
 #[cfg(test)]
-mod appearance_tests;
-#[cfg(test)]
-mod color_controller_tests;
-#[cfg(test)]
-mod optional_font_tests;
-#[cfg(test)]
-mod snapshot_tests;
-#[cfg(test)]
-mod widget_contract_tests;
+mod tests;
 
 use crate::{
     hotkey::{HotkeyDisplayResolver, hotkey_from_key_event},

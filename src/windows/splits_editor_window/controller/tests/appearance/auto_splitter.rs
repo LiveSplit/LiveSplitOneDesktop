@@ -14,11 +14,11 @@ use crate::{
             auto_splitter_compact_text_input_handle, auto_splitter_setting_text_input_handle,
         },
         controller::tests::{
-            input_style::assert_text_input_style,
-            shell_appearance_tests::{
+            appearance::{
                 ButtonReference, HEIGHT, PIXEL_BYTES, WIDTH, assert_button_paint, paint,
                 paint_slot, rasterize, tree,
             },
+            input_style::assert_text_input_style,
             window_with_appearance, window_with_appearance_reader,
         },
         layout::FixedSize,

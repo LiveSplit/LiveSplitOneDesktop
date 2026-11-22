@@ -2,7 +2,7 @@
 //! native windows, registered hotkeys or saved preference access.
 
 use crate::{
-    app::{LiveSplitOne, menu_bar::presentation::build, tests::bootstrap},
+    app::{LiveSplitOne, menu_bar::presentation::build, tests::support::bootstrap},
     application_menu::{Command, tests::snapshot},
     auto_splitter_catalog::PreparationGate,
     config::Config,

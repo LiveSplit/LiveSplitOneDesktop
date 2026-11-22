@@ -4,6 +4,12 @@
 //! own fonts and local publishers, never create native windows or publish global
 //! preferences, and keep inner feature appearance separate from the outer shell.
 
+mod action;
+mod auto_splitter;
+mod metadata;
+mod segment;
+mod variable;
+
 use crate::{
     localization::{Label, LiveLanguage, resolve},
     platform::dialog::BUTTON_ORDER,

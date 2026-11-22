@@ -10,8 +10,6 @@ mod colors;
 mod editor_popup;
 mod fill_editor;
 mod font;
-mod font_button;
-mod font_preview;
 mod image_preview;
 mod optional_color;
 mod pages;

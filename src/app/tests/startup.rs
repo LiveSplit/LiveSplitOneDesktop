@@ -3,42 +3,19 @@
 //! files, creating hooks or opening native windows.
 
 use crate::{
-    app::{AppBootstrap, AppUiState, LiveSplitOne},
+    app::{LiveSplitOne, tests::support::bootstrap},
     auto_splitter_catalog::PreparationGate,
-    config::{Config, SharedConfig},
-    document::default_run,
-    localization::{AutomaticLanguage, Label, SUPPORTED_LANGUAGES, resolve},
-    shared_layout::SharedLayout,
-    timer_command_sink::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
+    localization::{Label, SUPPORTED_LANGUAGES, resolve},
     window_commands::SettingsWindowCommand,
     windows::MAIN_WINDOW_KEY,
 };
 use livesplit_core::{
-    Lang, Layout, Timer, TimerPhase,
+    TimerPhase,
     event::{CommandSink, TimerQuery},
     hotkey::{Error, Hotkey, KeyCode, Modifiers, Permission, display::Binding},
 };
 use livesplit_gui::{Application, FontContext, PopupCommandQueue, graphics::text::FontMgr};
 use std::path::PathBuf;
-
-#[track_caller]
-pub fn bootstrap(lang: Lang, config_recovery_path: Option<PathBuf>) -> AppBootstrap {
-    let config = SharedConfig::default();
-    let ui_state =
-        config.read(|config| AppUiState::from_config(config, AutomaticLanguage::new(move || lang)));
-    AppBootstrap {
-        shared_layout: SharedLayout::new(
-            Layout::default_layout(lang),
-            config.read(Config::main_window_size),
-        ),
-        config,
-        config_recovery_path,
-        ui_state,
-        timer: Timer::new(default_run(lang)).unwrap(),
-        hotkey_blocker: MainWindowCommandBlocker::default(),
-        pending_main_window_commands: PendingMainWindowCommandQueue::default(),
-    }
-}
 
 #[test]
 fn config_recovery_warning_is_owned_localized_and_independent_of_hotkey_failure() {

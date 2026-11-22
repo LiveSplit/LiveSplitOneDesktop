@@ -1,6 +1,9 @@
 //! Assemble the font value button and its chooser. The binding owns both
 //! the active mode and the custom draft for the lifetime of the row.
 
+mod button;
+pub mod preview;
+
 use crate::{
     layout_fonts,
     windows::settings_table::{
@@ -9,8 +12,10 @@ use crate::{
         rows::{
             SettingRow, SettingRowWidgets,
             editor_popup::{self, EditorButton},
-            font_button::{Face, FontValue},
-            font_preview::FontPreview,
+            font::{
+                button::{Face, FontValue},
+                preview::FontPreview,
+            },
             setting_value_cell,
         },
         tr,

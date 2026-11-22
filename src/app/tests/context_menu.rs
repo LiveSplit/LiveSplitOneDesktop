@@ -5,7 +5,7 @@
 //! command, so no documents are read or written.
 
 use crate::{
-    app::{LiveSplitOne, test_support::application},
+    app::{LiveSplitOne, tests::support::application},
     application_menu::Command,
     config::Config,
     document::Kind,

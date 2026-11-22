@@ -2,7 +2,7 @@
 //! Only the test timer receives commands. Catalog and network tasks stay idle.
 
 use crate::{
-    app::{LiveSplitOne, test_support},
+    app::{LiveSplitOne, tests::support},
     application_menu::Command,
     auto_splitter_catalog::prepare_local,
     config::Config,
@@ -92,7 +92,7 @@ fn stored_settings(timer: &SharedTimer) -> StoredAutoSplitterSettings {
 
 #[track_caller]
 fn application_with_module(lang: Lang) -> (LiveSplitOne, tempfile::TempDir) {
-    let mut app = test_support::application(lang);
+    let mut app = support::application(lang);
     app.config
         .update(|config| *config = Config::session_defaults_for_test());
     let files = tempfile::tempdir().unwrap();
@@ -129,7 +129,7 @@ fn quit_saves_runtime_settings_changed_before_or_during_confirmation() {
     use crate::{
         app::{
             documents::tests::modify_layout,
-            test_support::{question, respond},
+            tests::support::{question, respond},
         },
         document::RunFile,
         run_workflow::SplitsSave,
@@ -241,7 +241,7 @@ fn cancel_close_and_ok_own_settings_reset_and_module_deactivation() {
     });
     assert!(app.splits_editor.is_some());
     assert_eq!(runtime.settings_map().unwrap(), map);
-    let error = test_support::question(&app);
+    let error = support::question(&app);
     app.close_window(error);
     click(&mut app, &fonts, Role::Button, resolve(Label::Ok, lang));
     map.insert("Route".into(), Value::Bool(false));
@@ -281,7 +281,7 @@ fn cancel_close_and_ok_own_settings_reset_and_module_deactivation() {
 #[test]
 fn accepting_an_unrelated_edit_preserves_unloaded_module_data_verbatim() {
     let lang = Lang::German;
-    let mut app = test_support::application(lang);
+    let mut app = support::application(lang);
     let main = app.main_window.as_mut().unwrap();
     let mut run = main.current_run();
     // Other frontends can store XML that the ASR settings schema does not own.
@@ -396,7 +396,7 @@ fn settings_apply_and_cancel_preserve_the_attempt_and_module() {
 #[test]
 fn menu_opens_setup_only_while_idle_when_no_module_is_loaded() {
     let lang = Lang::French;
-    let mut app = test_support::application(lang);
+    let mut app = support::application(lang);
     let fonts = FontContext::new(FontMgr::new());
     let update = app
         .main_window

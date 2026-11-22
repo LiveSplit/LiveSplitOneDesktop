@@ -5,21 +5,45 @@
 //! configuration whose persistence is disabled before starting their workflow.
 
 use crate::{
-    app::{LiveSplitOne, tests::bootstrap},
+    app::{AppBootstrap, AppUiState, LiveSplitOne},
     auto_splitter_catalog::PreparationGate,
-    localization::{Label, resolve},
+    config::{Config, SharedConfig},
+    document::default_run,
+    localization::{AutomaticLanguage, Label, resolve},
+    shared_layout::SharedLayout,
+    timer_command_sink::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
 };
-use livesplit_core::{Lang, hotkey};
+use livesplit_core::{Lang, Layout, Timer, hotkey};
 use livesplit_gui::{
     FontContext, PopupCommandQueue, WindowKey,
     accesskit::{Action, ActionRequest, Role, TreeId},
     dispatch_accessibility_action,
 };
+use std::path::PathBuf;
 
 // Logical test bounds fit the real confirmation footer in every language; no
 // surface or native size negotiation participates in these decision tests.
 const WIDTH: f32 = 520.0;
 const HEIGHT: f32 = 360.0;
+
+#[track_caller]
+pub fn bootstrap(lang: Lang, config_recovery_path: Option<PathBuf>) -> AppBootstrap {
+    let config = SharedConfig::default();
+    let ui_state =
+        config.read(|config| AppUiState::from_config(config, AutomaticLanguage::new(move || lang)));
+    AppBootstrap {
+        shared_layout: SharedLayout::new(
+            Layout::default_layout(lang),
+            config.read(Config::main_window_size),
+        ),
+        config,
+        config_recovery_path,
+        ui_state,
+        timer: Timer::new(default_run(lang)).unwrap(),
+        hotkey_blocker: MainWindowCommandBlocker::default(),
+        pending_main_window_commands: PendingMainWindowCommandQueue::default(),
+    }
+}
 
 #[track_caller]
 pub fn application(lang: Lang) -> LiveSplitOne {

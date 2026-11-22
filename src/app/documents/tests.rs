@@ -7,7 +7,7 @@
 use crate::{
     app::{
         LiveSplitOne,
-        test_support::{self, dirty_splits, question, respond},
+        tests::support::{self, dirty_splits, question, respond},
     },
     config::Config,
     document::{self, Kind, Prepared, default_run},
@@ -30,7 +30,7 @@ use std::{
 
 #[track_caller]
 pub fn application(lang: Lang) -> LiveSplitOne {
-    let app = test_support::application(lang);
+    let app = support::application(lang);
     app.config
         .update(|config| *config = Config::session_defaults_for_test());
     app

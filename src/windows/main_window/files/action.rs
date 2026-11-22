@@ -99,7 +99,7 @@ mod tests {
 
     use crate::{
         localization::{self, Label, SUPPORTED_LANGUAGES},
-        windows::main_window::file_action::*,
+        windows::main_window::files::action::*,
     };
 
     use std::{env, fs};

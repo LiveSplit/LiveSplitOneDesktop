@@ -5,7 +5,7 @@
 //! the runtime's independent caret and presentation clocks remain GUI concerns.
 
 use crate::{
-    app::{LiveSplitOne, tests::bootstrap},
+    app::{LiveSplitOne, tests::support::bootstrap},
     auto_splitter_catalog::PreparationGate,
     timer_command_sink::MainWindowCommandSink,
     windows::MAIN_WINDOW_KEY,

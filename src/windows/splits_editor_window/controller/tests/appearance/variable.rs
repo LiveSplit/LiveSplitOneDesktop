@@ -12,8 +12,8 @@ use crate::{
             SplitsEditorWindow,
             action::SplitsEditorTab,
             controller::tests::{
+                appearance::{PIXEL_BYTES, WIDTH, paint, tree},
                 input_style::assert_text_input_style,
-                shell_appearance_tests::{PIXEL_BYTES, WIDTH, paint, tree},
                 window_with_appearance_reader, window_with_run_and_appearance_reader,
             },
             speedrun_com::Fields,

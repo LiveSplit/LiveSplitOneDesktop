@@ -4,7 +4,7 @@
 //! and closing it restores persisted inputs through the common lifetime path.
 
 use crate::{
-    app::{LiveSplitOne, dialog_links::DialogLink},
+    app::{LiveSplitOne, dialogs::links::DialogLink},
     config::SettingsPreferences,
     localization, the_run,
     window_commands::{MessageDialogKind, SettingsWindowCommand},

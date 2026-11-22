@@ -242,7 +242,7 @@ mod tests {
 
     #[test]
     fn initial_empty_table_captures_owner_before_panel_population() {
-        use crate::windows::settings_window::appearance_tests::paint;
+        use crate::windows::settings_window::tests::appearance::paint;
         use livesplit_gui::theme::LiveAppearance;
         let fonts = FontContext::new(FontMgr::new());
         let mut owner = LiveAppearance::new(Appearance::Dark);
@@ -305,7 +305,7 @@ mod tests {
 
     #[test]
     fn cached_table_rebuilds_follow_owner_without_replacing_key_selection_or_history() {
-        use crate::windows::settings_window::appearance_tests::{
+        use crate::windows::settings_window::tests::appearance::{
             assert_changed_only_within, assert_table_palette, input_bounds, paint,
         };
         use livesplit_gui::theme::LiveAppearance;
@@ -446,7 +446,7 @@ mod tests {
 
     #[test]
     fn retained_key_paints_live_owner_without_changing_secret_selection_or_history() {
-        use crate::windows::settings_window::appearance_tests::paint;
+        use crate::windows::settings_window::tests::appearance::paint;
         use livesplit_gui::theme::LiveAppearance;
         let fonts = FontContext::new(FontMgr::new());
         let lang = Lang::Japanese;

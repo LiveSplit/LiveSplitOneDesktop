@@ -12,7 +12,7 @@ use crate::{
     windows::splits_editor_window::{
         action::SplitsEditorAction,
         controller::tests::{
-            shell_appearance_tests::{PIXEL_BYTES, WIDTH, paint, tree},
+            appearance::{PIXEL_BYTES, WIDTH, paint, tree},
             *,
         },
         layout::SPLITS_EDITOR_MIN_WIDTH,

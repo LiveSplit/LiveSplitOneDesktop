@@ -11,7 +11,7 @@ use crate::{
         action::SplitsEditorCommand,
         auto_splitter::{AutoSplitterSettingBinding, auto_splitter_compact_text_input_handle},
         controller::tests::{
-            shell_appearance_tests::{paint, tree},
+            appearance::{paint, tree},
             window_with_appearance_reader,
         },
         segments::SegmentCommand,

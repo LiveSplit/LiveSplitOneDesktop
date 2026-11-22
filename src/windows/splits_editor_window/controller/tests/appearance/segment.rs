@@ -11,8 +11,8 @@ use crate::{
         SplitsEditorWindow,
         action::{SplitsEditorAction, SplitsEditorCommand},
         controller::tests::{
+            appearance::{paint, tree},
             input_style::assert_text_input_style,
-            shell_appearance_tests::{paint, tree},
             window_with_appearance, window_with_appearance_reader,
         },
         layout::FixedSize,
@@ -68,7 +68,7 @@ fn group(editor: &mut SplitsEditorWindow) {
 
 #[test]
 fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_inputs() {
-    use crate::windows::splits_editor_window::controller::tests::shell_appearance_tests::{
+    use crate::windows::splits_editor_window::controller::tests::appearance::{
         PIXEL_BYTES, WIDTH, paint_slot,
     };
 

@@ -3,6 +3,10 @@
 //! These use real controls and instance-local inputs without native windows or
 //! persistence. Desktop event delivery has a separate ignored fixture.
 
+pub mod appearance;
+#[cfg(target_os = "windows")]
+mod desktop;
+
 mod automatic_language;
 mod hotkeys;
 mod permission;

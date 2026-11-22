@@ -11,7 +11,7 @@ use crate::{
         action::{SplitsEditorCommand, SplitsEditorSidePanelKind, SplitsEditorTab},
         comparisons::ComparisonsCommand,
         controller::tests::{
-            shell_appearance_tests::{
+            appearance::{
                 ButtonReference, assert_button_paint, assert_only_slot_paint_changed, paint,
                 paint_slot, tree,
             },

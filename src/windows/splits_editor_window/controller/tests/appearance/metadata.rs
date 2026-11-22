@@ -12,10 +12,10 @@ use crate::{
         splits_editor_window::{
             SplitsEditorWindow,
             controller::tests::{
-                input_style::assert_text_input_style,
-                shell_appearance_tests::{
+                appearance::{
                     PIXEL_BYTES, WIDTH, assert_only_slot_paint_changed, paint, paint_slot, tree,
                 },
+                input_style::assert_text_input_style,
                 window_with_appearance_reader,
             },
             metadata::{

@@ -44,10 +44,6 @@ use view::{
     theme_dropdown_value,
 };
 #[cfg(test)]
-mod appearance_tests;
-#[cfg(all(test, target_os = "windows"))]
-mod desktop_tests;
-#[cfg(test)]
 mod tests;
 mod the_run;
 mod view;

@@ -218,9 +218,9 @@ fn solid(canvas: &Canvas, rect: Rect, color: Color) {
 mod tests {
     use crate::windows::settings_table::{
         Appearance, SettingsColor, SettingsGradient,
-        appearance_tests::{WIDTH, paint},
         gradient::{Axis, Family, Fill, GradientControls},
         rows::fill_editor::{FillEditor, preview::Sample},
+        tests::appearance::{WIDTH, paint},
     };
     use livesplit_gui::{
         FontContext,

@@ -30,11 +30,9 @@ use std::{
 mod actions;
 mod activity;
 mod auto_splitter;
-mod file_action;
 mod files;
 
-pub use file_action::finish_file_action;
-pub use files::{FileStep, MainWindowFile};
+pub use files::{FileStep, MainWindowFile, finish_file_action};
 mod geometry;
 mod hotkeys;
 mod menu;

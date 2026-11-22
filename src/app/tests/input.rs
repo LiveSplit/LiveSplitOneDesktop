@@ -6,7 +6,7 @@
 //! non-hotkey reset; ordinary editor/dialog lifetimes never gate other producers.
 
 use crate::{
-    app::{LiveSplitOne, tests::bootstrap},
+    app::{LiveSplitOne, tests::support::bootstrap},
     application_menu::{Command as MenuCommand, TimerControl},
     auto_splitter_catalog::PreparationGate,
     config::Config,

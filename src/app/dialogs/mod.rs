@@ -3,6 +3,8 @@
 //! owned content/configuration; owner fallback, key allocation, ownership-map insertion
 //! and final blocker/topmost synchronization happen in this order.
 
+pub mod links;
+
 use crate::{
     app::LiveSplitOne,
     window_commands::PromptDialogConfig,

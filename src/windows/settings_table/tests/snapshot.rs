@@ -7,7 +7,7 @@
 use crate::windows::{
     EditorControls,
     settings_table::{
-        appearance_tests::{HEIGHT, WIDTH, paint},
+        tests::appearance::{HEIGHT, WIDTH, paint},
         *,
     },
 };

@@ -38,7 +38,6 @@ mod bootstrap;
 mod callbacks;
 mod cleaning;
 mod commands;
-mod dialog_links;
 mod dialogs;
 mod documents;
 mod file_choices;
@@ -49,16 +48,6 @@ mod window_dispatch;
 mod window_lifecycle;
 mod workflow;
 
-#[cfg(test)]
-mod auto_splitter_tests;
-#[cfg(test)]
-mod context_menu_tests;
-#[cfg(test)]
-mod frame_tests;
-#[cfg(test)]
-mod input_tests;
-#[cfg(test)]
-mod test_support;
 #[cfg(test)]
 mod tests;
 
@@ -116,7 +105,7 @@ struct AppBootstrap {
 
 struct LiveSplitOne {
     menu_bar: menu_bar::Cache,
-    dialog_links: dialog_links::Pending,
+    dialog_links: dialogs::links::Pending,
     background: Option<livesplit_gui::BackgroundExecutor>,
     speedrun_com: crate::speedrun_com::Service,
     config: SharedConfig,
@@ -190,7 +179,7 @@ impl LiveSplitOne {
             background: None,
             speedrun_com: crate::speedrun_com::Service::default(),
             menu_bar: menu_bar::Cache::default(),
-            dialog_links: dialog_links::Pending::default(),
+            dialog_links: dialogs::links::Pending::default(),
             config: bootstrap.config.clone(),
             ui_state: bootstrap.ui_state,
             shared_layout: bootstrap.shared_layout.clone(),

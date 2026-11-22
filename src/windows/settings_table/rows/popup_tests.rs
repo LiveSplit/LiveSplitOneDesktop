@@ -9,7 +9,6 @@ use crate::{
         Appearance, Label, SettingsBackgroundImage, SettingsColor, SettingsDeltaGradient,
         SettingsFont, SettingsGradient, SettingsImage, SettingsLayoutBackground,
         SettingsListGradient, Value,
-        appearance_tests::paint,
         font::FontBinding,
         gradient::{Axis, Fill, GradientBinding},
         layout_background::LayoutBackgroundBinding,
@@ -17,10 +16,10 @@ use crate::{
         rows::{
             editor_popup::{BROWSE, EDITED},
             fill_editor::{self, Command, FillEditor},
-            font::font_form,
-            font_preview::FontPreview,
+            font::{font_form, preview::FontPreview},
             optional_color,
         },
+        tests::appearance::paint,
         tr,
     },
 };

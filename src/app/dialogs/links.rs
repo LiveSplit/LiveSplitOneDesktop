@@ -99,7 +99,7 @@ impl LiveSplitOne {
 #[cfg(test)]
 mod tests {
     use crate::{
-        app::{dialog_links::*, test_support},
+        app::{dialogs::links::*, tests::support},
         localization::{Label, SUPPORTED_LANGUAGES, resolve},
         window_commands::{AuxiliaryWindow, MainWindowCommand},
     };
@@ -110,7 +110,7 @@ mod tests {
     fn dialog_links_deliver_localized_failures_and_leave_the_origin_open() {
         let fonts = FontContext::new(FontMgr::new());
         for &lang in SUPPORTED_LANGUAGES {
-            let mut app = test_support::application(lang);
+            let mut app = support::application(lang);
             for (link, window, title, description) in [
                 (
                     DialogLink::About,
@@ -129,7 +129,7 @@ mod tests {
                 app.accept_dialog_launch(link, Ok(None));
                 assert!(app.dialogs.is_empty());
                 app.accept_dialog_launch(link, Err(io::Error::other("fixture.launcher")));
-                let dialog = test_support::question(&app);
+                let dialog = support::question(&app);
                 assert_eq!(app.window_owner.get(&dialog), Some(&link.owner()));
                 let content = app.window_mut(dialog).unwrap();
                 let definition = content.definition(None);
@@ -152,7 +152,7 @@ mod tests {
 
     #[test]
     fn closing_one_origin_discards_only_its_pending_results_before_the_key_is_reused() {
-        let mut app = test_support::application(livesplit_core::Lang::French);
+        let mut app = support::application(livesplit_core::Lang::French);
         let (executor, _runtime) = BackgroundExecutor::idle_for_tests().unwrap();
         for (link, window) in [
             (DialogLink::TheRunSetup, AuxiliaryWindow::Settings),
