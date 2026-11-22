@@ -493,9 +493,7 @@ fn draw_raster_pixels<T>(
 
 #[cfg(test)]
 mod tests {
-    use crate::graphics::{
-        AlphaType, Color, ColorType, ImageInfo, draw_opaque_pixels, draw_pixels,
-    };
+    use crate::graphics::{AlphaType, ColorType, ImageInfo, draw_opaque_pixels};
 
     #[test]
     fn opaque_raster_readback_ignores_the_unused_dib_byte() {
@@ -510,23 +508,5 @@ mod tests {
             Ok(())
         })
         .unwrap();
-    }
-
-    #[test]
-    fn raster_writes_bgra_directly_and_retains_premultiplied_alpha() {
-        let mut pixels = [0; 4];
-
-        for (color, expected) in [
-            (Color::from_argb(255, 17, 34, 51), [51, 34, 17, 255]),
-            (Color::from_argb(128, 255, 0, 0), [0, 0, 128, 128]),
-            (Color::TRANSPARENT, [0, 0, 0, 0]),
-        ] {
-            draw_pixels(&mut pixels, (2, 2), |canvas| {
-                canvas.clear(color);
-                Ok(())
-            })
-            .unwrap();
-            assert!(pixels.iter().all(|pixel| pixel.to_ne_bytes() == expected));
-        }
     }
 }

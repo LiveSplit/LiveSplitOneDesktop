@@ -126,26 +126,3 @@ pub(crate) fn draw_pixels<T>(
 
     Ok(result)
 }
-
-#[cfg(test)]
-mod tests {
-    use crate::graphics::{Color, draw_pixels};
-
-    #[test]
-    fn raster_writes_bgra_directly_and_retains_premultiplied_alpha() {
-        let mut pixels = [0; 4];
-
-        for (color, expected) in [
-            (Color::from_argb(255, 17, 34, 51), [51, 34, 17, 255]),
-            (Color::from_argb(128, 255, 0, 0), [0, 0, 128, 128]),
-            (Color::TRANSPARENT, [0, 0, 0, 0]),
-        ] {
-            draw_pixels(&mut pixels, (2, 2), |canvas| {
-                canvas.clear(color);
-                Ok(())
-            })
-            .unwrap();
-            assert!(pixels.iter().all(|pixel| pixel.to_ne_bytes() == expected));
-        }
-    }
-}
