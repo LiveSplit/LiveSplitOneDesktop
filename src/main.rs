@@ -15,6 +15,7 @@ mod document_images;
 mod file_dialog;
 mod file_replacement;
 mod hotkey;
+mod integrations;
 mod layout_fonts;
 mod localization;
 mod platform;

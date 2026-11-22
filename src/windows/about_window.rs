@@ -4,7 +4,8 @@
 
 use crate::{
     about, app_icon,
-    document_images::{self, DOCUMENT_LIMIT, PageImages, Progress},
+    document_images::{DOCUMENT_LIMIT, PageImages, Progress},
+    integrations::web_images,
     localization::{Label, LanguageHandle, link_menu_labels, locale, resolve},
     window_commands::AboutWindowCommand,
     windows::{
@@ -147,7 +148,7 @@ impl AboutContent {
                     .iter()
                     .map(|p| p.avatar.as_ref())
                     .chain(self.document.images()),
-                |url| Some(document_images::download(client, executor, url)),
+                |url| Some(web_images::download(client, executor, url)),
             );
         }
     }

@@ -4,8 +4,7 @@
 
 mod requests;
 
-use crate::document_images::requests::Images;
-use livesplit_core::networking::speedrun_com::{Client, Error};
+use crate::{document_images::requests::Images, integrations::web_images::Download};
 use livesplit_gui::{
     BackgroundExecutor, BackgroundTask, diagnostics,
     graphics::{AlphaType, ColorType, Image, ImageInfo},
@@ -13,15 +12,6 @@ use livesplit_gui::{
 };
 use std::{collections::VecDeque, io::Cursor, sync::Arc};
 use tokio::task;
-
-/// Core's HTTPS transport enforces its timeout and encoded response size cap
-/// for both rules artwork and avatars. Window owners cancel by dropping jobs.
-pub type Download = BackgroundTask<Result<Vec<u8>, Error>>;
-
-pub fn download(client: &Client, executor: &BackgroundExecutor, url: String) -> Download {
-    let client = client.clone();
-    executor.spawn(async move { client.image(&url).await })
-}
 
 /// Limit images introduced by authored Markdown independently of known avatars.
 pub const DOCUMENT_LIMIT: usize = 32;

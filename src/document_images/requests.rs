@@ -2,7 +2,7 @@
 //! This owns request lifetimes and URL deduplication, not decoding or widgets.
 //! Callers supply the consent-checked starter and consume each body only once.
 
-use crate::document_images::Download;
+use crate::integrations::web_images::Download;
 use livesplit_gui::diagnostics;
 use std::collections::{HashMap, HashSet};
 

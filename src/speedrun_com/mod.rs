@@ -294,7 +294,9 @@ impl Integration {
         let (Some(client), Some(executor)) = (&self.client, &self.executor) else {
             return None;
         };
-        Some(crate::document_images::download(client, executor, url))
+        Some(crate::integrations::web_images::download(
+            client, executor, url,
+        ))
     }
 
     /// Last completed candidates remain available while a replacement is ranked.
