@@ -122,7 +122,15 @@ fn x11_argb_and_xrgb_native_pixels() {
             // or a pre-conversion buffer. Readback is test-only.
             let pixels = case.presenter.surface.fetch().unwrap();
             let row = 2 * size.width as usize;
-            let samples = [pixels[row + 2], pixels[row + 10], pixels[row + 18]];
+            let mut samples = [pixels[row + 2], pixels[row + 10], pixels[row + 18]];
+            if !case.presenter.surface.uses_alpha() {
+                // X11's ZPixmap format leaves bits above the drawable depth
+                // undefined. A depth-24 window can read back 0xff in the
+                // padding byte on XWayland. Depth-32 visuals own all four
+                // bytes, including alpha when the renderer forces opacity.
+                const RGB_CHANNELS: u32 = 0x00ff_ffff;
+                samples = samples.map(|pixel| pixel & RGB_CHANNELS);
+            }
 
             assert_eq!(
                 samples, case.expected,
