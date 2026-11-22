@@ -6,9 +6,9 @@
 
 use crate::{
     FontContext, PopupCommandQueue,
+    appearance::theme::Appearance,
     graphics::{AlphaType, Canvas, Color, ColorType, ImageInfo, Rect, surfaces, text::FontMgr},
     text::markdown::Document,
-    theme::Appearance,
     widgets::{
         Event, Link, LinkStyle, MarkdownImageHandle, Widget,
         content::markdown::{link_area::Action, paragraph::ParagraphView},

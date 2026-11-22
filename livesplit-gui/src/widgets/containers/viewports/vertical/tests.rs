@@ -4,8 +4,8 @@
 //! application state participates; external chrome must stay in caller-owned space.
 
 use crate::{
+    appearance::theme::Appearance,
     graphics::{AlphaType, Color, ColorType, ImageInfo, Paint, surfaces, text::FontMgr},
-    theme::Appearance,
     widgets::{Insets, containers::viewports::vertical::*},
 };
 use std::{cell::Cell, rc::Rc};

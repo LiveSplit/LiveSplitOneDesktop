@@ -242,7 +242,7 @@ impl<M> Widget<M> for PercentageSlider {
                 canvas,
                 track,
                 RAIL_HEIGHT,
-                crate::theme::FOCUS_BORDER_WIDTH,
+                crate::appearance::theme::FOCUS_BORDER_WIDTH,
                 self.style.focus,
             );
         }
@@ -367,8 +367,8 @@ impl<M> Widget<M> for PercentageSlider {
 mod tests {
     use super::*;
     use crate::{
+        appearance::theme::Appearance,
         graphics::{surfaces, text::FontMgr},
-        theme::Appearance,
     };
 
     fn slider() -> PercentageSlider {

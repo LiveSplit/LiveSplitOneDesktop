@@ -163,7 +163,7 @@ impl Hover {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{PopupCommandQueue, graphics::text::FontMgr, theme::Appearance};
+    use crate::{PopupCommandQueue, appearance::theme::Appearance, graphics::text::FontMgr};
 
     #[test]
     fn a_hover_keeps_its_deadline_and_cancels_when_the_text_fits_or_the_target_leaves() {

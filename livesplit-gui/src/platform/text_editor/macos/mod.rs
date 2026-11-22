@@ -114,7 +114,7 @@ impl Host {
         let size = f64::from(geometry.font_size);
         let mut font = None;
         for family in geometry.fonts {
-            font = if *family == crate::theme::FONT_FAMILIES[0] {
+            font = if *family == crate::appearance::theme::FONT_FAMILIES[0] {
                 if self.face.is_none() {
                     self.face = Some(Face::new()?);
                 }

@@ -278,8 +278,8 @@ mod tests {
 
     use crate::{
         FrameRequest,
+        appearance::theme::{Appearance, FONT_SIZE_CONTROL},
         graphics::{surfaces, text::FontMgr},
-        theme::{Appearance, FONT_SIZE_CONTROL},
         widgets::controls::text_input::trailing_button::*,
     };
 

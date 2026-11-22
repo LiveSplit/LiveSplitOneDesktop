@@ -10,7 +10,7 @@ use crate::{
     PopupQueueClosed, PopupSourceId, Window, diagnostics,
     graphics::{Canvas, Rect},
     interaction::events::CursorIcon,
-    popup_runtime::AnchoredPopup,
+    popup::AnchoredPopup,
     widgets::{
         Button, ButtonData, ButtonEnabledHandle, ButtonStyle, ButtonVisualState,
         ContextMenuTrigger, Event, IconDefinition, IconParseError, IconStyle, Measure,

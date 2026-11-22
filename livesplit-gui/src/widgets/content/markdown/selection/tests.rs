@@ -22,8 +22,8 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 fn laid_out(source: &str) -> State {
     use crate::{
         FontContext,
+        appearance::theme::Appearance,
         graphics::{Rect, text::FontMgr},
-        theme::Appearance,
         widgets::{MarkdownImageHandle, content::markdown::paragraph::ParagraphView},
     };
 

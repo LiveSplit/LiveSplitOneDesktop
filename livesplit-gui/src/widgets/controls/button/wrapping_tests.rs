@@ -4,8 +4,8 @@
 //! sizing, while wrapped buttons follow their current label and available width.
 
 use crate::{
+    appearance::theme::Appearance,
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
-    theme::Appearance,
     widgets::{content::typography::build_ellipsized_line, controls::button::*},
 };
 

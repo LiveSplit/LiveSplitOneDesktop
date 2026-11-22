@@ -317,13 +317,13 @@ impl TextInputController {
 pub(crate) mod fixtures {
     use crate::{
         FontContext,
+        appearance::theme::{Appearance, FONT_SIZE_TEXT_BOX},
         graphics::{Rect, text::FontMgr},
         text::editor::{
             SelectionAppearance, TextInput, TextInputCaption, TextInputLayout, TextInputProps,
             controller::{Engine, TextInputController},
             render::prepare,
         },
-        theme::{Appearance, FONT_SIZE_TEXT_BOX},
     };
 
     /// A hermetic controller: no clipboard constructor or native service.

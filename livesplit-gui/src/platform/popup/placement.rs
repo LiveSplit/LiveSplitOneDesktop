@@ -91,13 +91,13 @@ fn fit(origin: i64, flipped: i64, extent: i64, low: i32, high: i32) -> i64 {
 mod tests {
     use crate::{
         WindowId,
+        appearance::theme::Appearance,
         graphics::Rect,
         platform::{
             popup::placement::{Area, position},
             windowing::{PopupAnchor, SurfaceRequirements},
         },
-        popup_runtime::{PopupSourceId, PopupWindow},
-        theme::Appearance,
+        popup::{PopupSourceId, PopupWindow},
         widgets::TooltipPopupRequest,
     };
     use dpi::{PhysicalPosition, PhysicalSize};

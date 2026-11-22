@@ -11,9 +11,9 @@ pub(crate) use crate::platform::preferences_backend::{
 };
 use crate::{
     BackgroundExecutor, ClickSettings,
+    appearance::theme::{CaretWidth, Contrast, Motion},
     host::wake::WakeHandle,
     platform::{backend::NativeWindow, preferences_backend},
-    theme::{CaretWidth, Contrast, Motion},
 };
 pub(crate) use caret::CaretBlink;
 use std::time::Duration;
@@ -167,7 +167,7 @@ fn accept_observation<T: Copy + Eq>(current: &mut T, observed: Option<T>) -> Opt
 
 #[cfg(test)]
 mod tests {
-    use crate::{graphics::Color, platform::preferences::*, theme::ContrastColors};
+    use crate::{appearance::theme::ContrastColors, graphics::Color, platform::preferences::*};
 
     fn monitor() -> Monitor {
         Monitor {

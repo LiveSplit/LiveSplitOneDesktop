@@ -5,6 +5,7 @@
 
 use crate::{
     FontContext,
+    appearance::theme::{Appearance, FONT_SIZE_TEXT_BOX},
     graphics::{Rect, surfaces, text::FontMgr},
     interaction::events::ModifiersState,
     platform::words::POLICY,
@@ -16,7 +17,6 @@ use crate::{
         },
         draw_text_input,
     },
-    theme::{Appearance, FONT_SIZE_TEXT_BOX},
 };
 use std::{slice, time::Duration};
 

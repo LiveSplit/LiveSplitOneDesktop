@@ -12,7 +12,7 @@
 use crate::{
     PopupCommandProducer, TextClipboard,
     graphics::{Point, Rect},
-    popup_runtime::{AnchoredPopup, PopupSourceId},
+    popup::{AnchoredPopup, PopupSourceId},
     text::editor::{
         KillBuffer, TextInputController, TextInputField, TextInputLayout, body::NativeBody,
     },

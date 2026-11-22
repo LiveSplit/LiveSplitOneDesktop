@@ -195,8 +195,8 @@ mod tests {
     #[ignore = "requires a Windows desktop; creates hidden native windows in its own process"]
     fn native_subscription_observes_sent_broadcasts_and_detaches() {
         use crate::{
-            application::tests::{helper_window, with_event_loop},
             platform::windowing::SurfaceRequirements,
+            runtime::application::tests::{helper_window, with_event_loop},
         };
         use dpi::PhysicalSize;
         use windows_sys::Win32::UI::WindowsAndMessaging::SendMessageW;

@@ -5,7 +5,6 @@
 
 pub mod accessibility;
 pub mod appearance;
-mod application;
 pub mod host;
 pub mod interaction;
 mod runtime;
@@ -32,18 +31,17 @@ pub use host::menu as menu_bar;
 pub use interaction::events as input;
 pub use text::markdown;
 mod platform;
-mod popup_result;
-mod popup_runtime;
-pub use popup_result::{PopupResult, PopupValue};
+mod popup;
+pub use widgets::overlays::protocol::result::{PopupResult, PopupValue};
 mod presentation;
 mod scroll;
 mod switch;
+pub use appearance::theme;
+pub use host::wake::WakeHandle;
 pub use switch::{NativeSwitch, NativeSwitches};
 pub use text::editor as text_input;
 pub use text::editor::editing::Context as EditingContext;
 pub use text::editor::native::NativeTextBodies;
-pub mod theme;
-pub use host::wake::WakeHandle;
 pub mod widgets;
 mod window;
 #[cfg(target_os = "windows")]
@@ -56,17 +54,17 @@ pub use window::{
 
 pub use accessibility::{AccessibilityBuilder, AccessibilityTreeState};
 pub use accesskit;
-pub use application::{
+pub use interaction::events::ImeCursorArea;
+pub use runtime::application::{
     Application, PendingQuit, QuitCompletion, QuitDecision, QuitReason, QuitResponse,
     WindowContent, WindowPresentation, defer_quit, dispatch_accessibility_action,
     dispatch_popup_result, dispatch_window_event, run_application,
 };
-pub use interaction::events::ImeCursorArea;
 // Re-exported so applications name sizes and positions through the GUI rather
 // than depending on the exact `dpi` source the GUI and its backends share.
 pub use dpi;
 pub use graphics::text::FontContext;
-pub use popup_runtime::{
+pub use popup::{
     ColorEditor, ColorEditorHandle, PopupClose, PopupCommandProducer, PopupCommandQueue,
     PopupPanel, PopupQueueClosed, PopupSourceId, PopupStyles, PopupUpdate,
 };

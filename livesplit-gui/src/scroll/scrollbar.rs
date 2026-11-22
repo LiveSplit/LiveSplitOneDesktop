@@ -367,9 +367,9 @@ impl ThumbAxis {
 #[cfg(test)]
 mod tests {
     use crate::{
+        appearance::theme::Appearance,
         graphics::{Point, Rect},
         scroll::scrollbar::{Direction, HitArea, Press, Scrollbar, ThumbAxis, ThumbSpan},
-        theme::Appearance,
     };
 
     const AXIS: ThumbAxis = ThumbAxis {

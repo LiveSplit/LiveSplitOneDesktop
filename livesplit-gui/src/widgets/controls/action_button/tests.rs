@@ -2,9 +2,9 @@
 
 use crate::{
     FontContext, FrameRequest, PopupCommandQueue, PopupSourceId,
+    appearance::theme::Appearance,
     graphics::{Point, Rect, icons::PLUS_ICON, text::FontMgr},
     interaction::events::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
-    theme::Appearance,
     widgets::{
         ActionButton, Button, ButtonData, ButtonEnabledHandle, Event, IconStyle, PanelReturn,
         PopupMenuEntry, PopupMenuHandle, Widget,
@@ -238,11 +238,11 @@ fn accessibility_menu_activation_keeps_focus_and_names_the_control() {
 fn action_menu_uses_the_click_or_the_center_of_the_focused_button() {
     use crate::{
         ClickSettings, ScrollFrame,
+        appearance::theme::{AppearanceHandle, LiveAppearance},
         interaction::events::MouseButton,
         platform::{scroll, windowing::PopupAnchor},
-        popup_runtime::PopupCommand,
+        popup::PopupCommand,
         run_with_hidden_window,
-        theme::{AppearanceHandle, LiveAppearance},
     };
 
     #[track_caller]

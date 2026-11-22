@@ -5,9 +5,9 @@
 //! application theme. Call only at notification/focus/resume boundaries.
 
 use crate::{
+    appearance::theme::{Contrast, ContrastColors},
     diagnostics,
     graphics::Color,
-    theme::{Contrast, ContrastColors},
 };
 use std::{io, mem::size_of};
 use windows_sys::Win32::{

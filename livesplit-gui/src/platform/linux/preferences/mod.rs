@@ -12,10 +12,11 @@ pub(crate) use crate::platform::portable::preferences::{
     caret_blink, caret_width, clicks, tooltip_delay,
 };
 use crate::{
-    BackgroundExecutor, BackgroundTask, diagnostics,
+    BackgroundExecutor, BackgroundTask,
+    appearance::theme::{Contrast, Motion},
+    diagnostics,
     host::wake::WakeHandle,
     platform::{backend::NativeWindow, linux::preferences::cache::Cache},
-    theme::{Contrast, Motion},
 };
 use std::sync::Arc;
 use tokio::sync::mpsc::{self, error::TrySendError};

@@ -17,7 +17,7 @@ use crate::{
     },
     interaction::events::{CursorIcon, ElementState, MouseButton},
     platform::input::popup,
-    popup_runtime::{AnchoredPopup, ColorPickerPopup, PopupSourceId},
+    popup::{AnchoredPopup, ColorPickerPopup, PopupSourceId},
     widgets::{ButtonVisualState, Event, Measure, Update, Widget},
 };
 pub use crate::{

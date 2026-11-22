@@ -6,9 +6,9 @@
 
 use crate::{
     AccessibilityBuilder, NativeSwitch,
+    appearance::theme::{Appearance, Motion},
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
     interaction::events::{KeyEvent, KeyLocation, PhysicalKey},
-    theme::{Appearance, Motion},
     widgets::controls::toggle::*,
 };
 use accesskit::TreeId;

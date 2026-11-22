@@ -2,9 +2,11 @@
 //! follows the same thread-aware backend policy as a style made for a window.
 
 use crate::{
-    appearance::styles::{DropdownStyle, PanelStyle, ToggleStyle},
+    appearance::{
+        styles::{DropdownStyle, PanelStyle, ToggleStyle},
+        theme::Appearance,
+    },
     platform::{input::wheel, switch},
-    theme::Appearance,
 };
 
 impl Appearance {

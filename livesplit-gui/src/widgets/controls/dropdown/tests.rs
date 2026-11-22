@@ -7,10 +7,10 @@
 
 use crate::{
     PopupResult, PopupSourceId, PopupValue,
+    appearance::theme::Appearance,
     graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
     interaction::events::{Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
-    popup_runtime,
-    theme::Appearance,
+    popup as popup_runtime,
     widgets::controls::dropdown::*,
 };
 use accesskit::TreeId;
@@ -251,7 +251,7 @@ fn row_navigation_wraps_from_selection_or_directional_edge_and_ignores_releases(
 
 #[test]
 fn accessibility_blur_routes_close_to_the_supplied_queue_and_survives_consumer_drop() {
-    use crate::popup_runtime::{PopupCommand, PopupCommandQueue};
+    use crate::popup::{PopupCommand, PopupCommandQueue};
 
     let commands = PopupCommandQueue::new();
     let independent = PopupCommandQueue::new();

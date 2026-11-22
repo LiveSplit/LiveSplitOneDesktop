@@ -5,16 +5,16 @@
 
 use crate::{
     AccessibilityBuilder, FontContext, PopupCommandQueue, PopupResult, PopupValue,
+    appearance::theme::{Appearance, FONT_SIZE_TEXT_BOX},
     graphics::{Point, Rect, surfaces, text::FontMgr},
     interaction::events::{
         ElementState, Key, KeyCode, KeyEvent, KeyLocation, NamedKey, PhysicalKey,
     },
-    popup_runtime::PopupCommand,
+    popup::PopupCommand,
     text::editor::{
         TextInput as Model, TextInputCaption, TextInputStyle, TextInputSuggestion,
         controller_without_clipboard,
     },
-    theme::{Appearance, FONT_SIZE_TEXT_BOX},
     widgets::{
         CollapsibleHandle, CollapsibleSection, CollapsibleSectionStyle, Column, Event, IconStyle,
         Insets, Row, TableViewport, TableViewportColors, TextBlock, TextInputActionLabels, Widget,

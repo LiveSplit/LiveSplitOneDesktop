@@ -125,9 +125,9 @@ pub(crate) fn make_text_style(font_size: f32, color: Color, style: &TextInputSty
 mod tests {
     use crate::{
         FontContext,
+        appearance::theme::{Appearance, FONT_SIZE_TEXT_BOX},
         graphics::{Color, text::FontMgr},
         text::editor::{TextInputContent, TextInputStyle, paragraph::build_paragraph},
-        theme::{Appearance, FONT_SIZE_TEXT_BOX},
     };
 
     #[test]

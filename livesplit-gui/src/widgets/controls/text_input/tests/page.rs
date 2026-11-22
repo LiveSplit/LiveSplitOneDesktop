@@ -6,12 +6,12 @@
 
 use crate::{
     FontContext, PopupCommandQueue,
+    appearance::theme::{Appearance, FONT_SIZE_TEXT_BOX},
     graphics::{Color, Rect, Surface, surfaces, text::FontMgr},
     text::editor::{
         EditCommand, KillBuffer, Movement, TextInput as Model, TextInputStyle,
         controller_without_clipboard,
     },
-    theme::{Appearance, FONT_SIZE_TEXT_BOX},
     widgets::{
         Event, Insets, ScrollPanel, ScrollViewport, Spacer, TableViewport, TableViewportColors,
         Widget,

@@ -5,10 +5,10 @@
 //! queues; paint fixtures need no live consumer. Native focus belongs to the runtime.
 
 use crate::{
+    appearance::theme::Appearance,
     graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
     interaction::events::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
-    popup_runtime,
-    theme::Appearance,
+    popup as popup_runtime,
     widgets::{Spacer, Toggle, ToggleHandle, overlays::tooltip::*},
 };
 use accesskit::{Action, ActionRequest, Role, TreeId};
@@ -82,7 +82,7 @@ fn a_tooltip_keeps_its_help_when_its_child_caption_is_clipped() {
 
 #[test]
 fn tooltip_close_uses_its_supplied_queue_and_clears_visibility_after_consumer_drop() {
-    use crate::popup_runtime::{PopupCommand, PopupCommandQueue};
+    use crate::popup::{PopupCommand, PopupCommandQueue};
 
     let commands = PopupCommandQueue::new();
     let independent = PopupCommandQueue::new();

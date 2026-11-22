@@ -9,7 +9,7 @@
 use crate::{
     Window, diagnostics,
     platform::{input::popup, words::POLICY},
-    popup_runtime::SuggestionRequest,
+    popup::SuggestionRequest,
     text::{
         editor::{
             EditCommand, Movement, TextInputSuggestion, inline_completion,
@@ -330,13 +330,13 @@ mod tests {
 
     use crate::{
         FontContext, PopupCommandQueue,
+        appearance::theme::{Appearance, FONT_SIZE_TEXT_BOX},
         graphics::{Rect, text::FontMgr},
         platform::words::POLICY,
         text::editor::{
             KillBuffer, SuggestionOrder, TextInput as Model, TextInputCaption, TextInputStyle,
             controller_without_clipboard, test_layout,
         },
-        theme::{Appearance, FONT_SIZE_TEXT_BOX},
         widgets::{Event, TextInputHandle, Widget, controls::text_input::suggestions::*},
     };
 

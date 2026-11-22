@@ -5,9 +5,9 @@
 //! module performs no native calls and does not inspect vendor-private settings.
 
 use crate::{
+    appearance::theme::{Contrast, Motion},
     diagnostics,
     platform::linux::preferences::cache::Observation,
-    theme::{Contrast, Motion},
 };
 use std::collections::HashMap;
 use zbus::zvariant::OwnedValue;

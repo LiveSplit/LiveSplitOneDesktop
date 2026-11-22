@@ -6,9 +6,9 @@
 
 use crate::{
     FrameRequest,
+    appearance::theme::Appearance,
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
     interaction::events::{KeyEvent, KeyLocation, PhysicalKey},
-    theme::Appearance,
     widgets::{LabelHit, controls::segmented_control::*},
 };
 

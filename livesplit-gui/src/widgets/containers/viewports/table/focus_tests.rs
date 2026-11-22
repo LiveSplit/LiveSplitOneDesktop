@@ -3,10 +3,10 @@
 //! policy; real editor action/IME behavior is covered by the text-input tests.
 
 use crate::{
+    appearance::theme::Appearance,
     graphics::text::FontMgr,
     interaction::events::{MouseScrollDelta, ScrollSource, TouchPhase},
     scroll::scrollbar::Direction,
-    theme::Appearance,
     widgets::{Button, ButtonData, containers::viewports::table::*},
 };
 use accesskit::{Action, ActionRequest, Role, TreeId};

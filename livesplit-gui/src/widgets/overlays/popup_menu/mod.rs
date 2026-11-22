@@ -8,7 +8,7 @@ use crate::{
     PopupCommandProducer, Window, diagnostics,
     graphics::{Point, Rect},
     platform::windowing::PopupAnchor,
-    popup_runtime::{PopupSourceId, menu_height_limit},
+    popup::{PopupSourceId, menu_height_limit},
     widgets::{ButtonData, IconDefinition},
 };
 use dpi::PhysicalPosition;

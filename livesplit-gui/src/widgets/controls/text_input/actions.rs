@@ -314,12 +314,12 @@ mod tests {
 
     use crate::{
         PopupCommandQueue,
+        appearance::theme::{Appearance, FONT_SIZE_CONTROL},
         graphics::{surfaces, text::FontMgr},
         text::editor::{
             TextInput as Model, TextInputCaption, TextInputSpinButtons, TextInputStyle,
             TextInputSuggestion,
         },
-        theme::{Appearance, FONT_SIZE_CONTROL},
         widgets::{RenderState, TextInputHandle, Widget, controls::text_input::actions::*},
     };
 

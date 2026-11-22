@@ -7,7 +7,7 @@
 
 use crate::{
     Window, diagnostics,
-    popup_runtime::{
+    popup::{
         PopupWindow,
         text_input_context_menu::{TextInputContextMenuPopup, TextInputContextMenuPopupRequest},
     },

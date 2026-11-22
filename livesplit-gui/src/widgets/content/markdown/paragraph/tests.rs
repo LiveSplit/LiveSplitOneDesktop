@@ -1,7 +1,7 @@
 //! Windowless paragraph shaping, hover and asset lifetime regressions.
 
 use crate::{
-    PopupCommandQueue, graphics::text::FontMgr, theme::Appearance,
+    PopupCommandQueue, appearance::theme::Appearance, graphics::text::FontMgr,
     widgets::content::markdown::paragraph::*,
 };
 

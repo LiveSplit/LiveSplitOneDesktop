@@ -7,9 +7,9 @@
 
 use crate::{
     FrameRequest, PopupCommandQueue, PopupResult, PopupSourceId, PopupValue,
+    appearance::theme::Appearance,
     graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
     interaction::events::{Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
-    theme::Appearance,
     widgets::controls::color_picker::*,
 };
 use accesskit::TreeId;

@@ -6,12 +6,12 @@
 
 use crate::{
     BackgroundExecutor,
+    appearance::theme::{Contrast, Motion},
     host::wake::WakeHandle,
     platform::{
         backend::NativeWindow,
         portable::preferences::{self, WindowObserver},
     },
-    theme::{Contrast, Motion},
 };
 use std::rc::Rc;
 

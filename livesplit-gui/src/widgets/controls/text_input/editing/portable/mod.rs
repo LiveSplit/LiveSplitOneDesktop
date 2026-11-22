@@ -11,7 +11,7 @@ use crate::{
     ClickSettings, PopupResult, PopupSourceId, PopupValue, Window,
     graphics::{Point, Rect},
     interaction::events::{ElementState, Ime, KeyEvent, MouseButton},
-    popup_runtime::text_input_context_menu::TextInputContextMenuPopupRequest,
+    popup::text_input_context_menu::TextInputContextMenuPopupRequest,
     text::editor::{EditCommand, KillBuffer},
     widgets::{
         ContextMenuTrigger, Update,

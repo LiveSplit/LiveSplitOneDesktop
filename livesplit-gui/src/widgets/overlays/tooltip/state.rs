@@ -9,7 +9,7 @@
 use crate::{
     FontContext, FrameRequest, PopupCommandProducer, Window, diagnostics,
     graphics::{Rect, text::LayoutFonts},
-    popup_runtime::{PopupSourceId, PopupWindow},
+    popup::{PopupSourceId, PopupWindow},
     widgets::{
         Event, TooltipStyle,
         overlays::tooltip::{TooltipPopupRequest, geometry, label::Help},
@@ -278,8 +278,8 @@ mod tests {
 
     use crate::{
         PopupCommandQueue,
+        appearance::theme::Appearance,
         graphics::text::FontMgr,
-        theme::Appearance,
         widgets::{TooltipDelay, overlays::tooltip::state::*},
     };
     use std::time::Duration;

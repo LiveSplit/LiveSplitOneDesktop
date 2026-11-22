@@ -846,10 +846,10 @@ mod wrapping_tests;
 #[cfg(test)]
 mod tests {
     use crate::{
+        appearance::theme::Appearance,
         graphics::{surfaces, text::FontMgr},
         interaction::events::CursorIcon,
         platform::input,
-        theme::Appearance,
         widgets::{RenderState, controls::button::*},
     };
 

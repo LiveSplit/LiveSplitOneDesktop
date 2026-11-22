@@ -700,7 +700,8 @@ mod tests;
 #[cfg(test)]
 mod pointer_tests {
     use crate::{
-        graphics::text::FontMgr, theme::Appearance, widgets::controls::selectable_list::*,
+        appearance::theme::Appearance, graphics::text::FontMgr,
+        widgets::controls::selectable_list::*,
     };
 
     #[test]

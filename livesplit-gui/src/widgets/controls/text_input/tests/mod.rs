@@ -14,13 +14,13 @@ mod status;
 
 use crate::{
     AccessibilityBuilder, FontContext, PopupCommandQueue, PopupResult, PopupValue,
+    appearance::theme::{self, FONT_SIZE_CONTROL, FONT_SIZE_TEXT_BOX},
     graphics::{surfaces, text::FontMgr},
     interaction::events::{CursorIcon, NamedKey},
     text::editor::{
         EditCommand, ScrollTarget, TextInput as TextInputModel, TextInputCaption, TextInputStyle,
         TextInputSuggestion, controller_without_clipboard, native,
     },
-    theme::{self, FONT_SIZE_CONTROL, FONT_SIZE_TEXT_BOX},
     widgets::{Event, RenderState, controls::text_input::*},
 };
 // The kill buffer holds text only for the portable engine's kills.
@@ -724,8 +724,8 @@ fn keyboard_focus_reaches_the_toggle_without_losing_selection() {
 #[test]
 fn secret_button_layout_retains_state_without_sampling_input_style() {
     use crate::{
+        appearance::theme::{Appearance, AppearanceHandle, LiveAppearance},
         interaction::events::{ElementState, Key, KeyEvent, KeyLocation, PhysicalKey},
-        theme::{Appearance, AppearanceHandle, LiveAppearance},
         widgets::Event,
     };
     use std::{cell::Cell, rc::Rc};
@@ -877,9 +877,9 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
 fn secret_toggle_pointer_clicks() {
     use crate::{
         ClickSettings,
-        application::tests::{helper_window, with_event_loop},
         interaction::events::{ElementState, MouseButton},
         platform::windowing::SurfaceRequirements,
+        runtime::application::tests::{helper_window, with_event_loop},
         widgets::{Column, Event},
     };
     use dpi::PhysicalSize;

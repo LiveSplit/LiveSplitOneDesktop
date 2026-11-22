@@ -11,7 +11,7 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, PopupCommandProducer,
     graphics::{Point, Rect},
     interaction::events::CursorIcon,
-    popup_runtime::RectAnchor,
+    popup::RectAnchor,
     widgets::{Event, Measure, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};

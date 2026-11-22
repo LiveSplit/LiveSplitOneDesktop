@@ -7,8 +7,8 @@
 
 use crate::{
     FontContext, GuiResult,
+    appearance::theme::Appearance,
     graphics::{AlphaType, Canvas, Color, ColorType, ImageInfo, Rect, surfaces, text::FontMgr},
-    theme::Appearance,
     widgets::{
         Event, FlexProperties, Measure, Update, Widget, WrapLayoutStyle,
         containers::{

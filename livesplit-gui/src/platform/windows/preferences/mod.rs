@@ -10,10 +10,11 @@ mod observer;
 pub(crate) use contrast::read as contrast;
 
 use crate::{
-    BackgroundExecutor, ClickSettings, diagnostics,
+    BackgroundExecutor, ClickSettings,
+    appearance::theme::{CaretWidth, Contrast, Motion},
+    diagnostics,
     graphics::Rect,
     platform::preferences::CaretBlink,
-    theme::{CaretWidth, Contrast, Motion},
 };
 pub(crate) use observer::{Changes, WindowObserver};
 use std::{io, time::Duration};

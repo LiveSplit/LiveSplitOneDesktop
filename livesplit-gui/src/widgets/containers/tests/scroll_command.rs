@@ -6,9 +6,9 @@
 
 use crate::{
     FontContext, GuiResult,
+    appearance::theme::Appearance,
     graphics::{Color, Rect, text::FontMgr},
     text::editor::{EditCommand, Movement, ScrollTarget},
-    theme::Appearance,
     widgets::{
         Event, Insets, Measure, ScrollRequest, Update, Widget,
         containers::{ScrollPanel, ScrollViewport, TableViewport, TableViewportColors},

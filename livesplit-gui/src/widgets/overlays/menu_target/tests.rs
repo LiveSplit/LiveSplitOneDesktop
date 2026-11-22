@@ -3,9 +3,9 @@
 
 use crate::{
     FrameRequest,
+    appearance::theme::Appearance,
     graphics::{Color, surfaces},
     platform::input,
-    theme::Appearance,
     widgets::overlays::menu_target::*,
 };
 use accesskit::TreeId;

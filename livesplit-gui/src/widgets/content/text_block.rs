@@ -234,7 +234,9 @@ fn character_lengths(text: &str) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{graphics::text::FontMgr, theme::Appearance, widgets::content::text_block::*};
+    use crate::{
+        appearance::theme::Appearance, graphics::text::FontMgr, widgets::content::text_block::*,
+    };
 
     #[test]
     fn heading_navigation_is_independent_of_text_size() {

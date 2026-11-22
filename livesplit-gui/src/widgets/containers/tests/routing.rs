@@ -8,6 +8,7 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     PopupCommandQueue, RichClipboard,
+    appearance::theme::Appearance,
     graphics::{Point, Rect, surfaces, text::FontMgr},
     interaction::events::{
         CursorIcon, ElementState, Ime, ImeHint, Key, KeyEvent, KeyLocation, ModifiersState,
@@ -17,7 +18,6 @@ use crate::{
         editor::{EditCommand, ScrollTarget, editing},
         markdown::Document,
     },
-    theme::Appearance,
     widgets::{
         Event, Markdown, MarkdownImageHandle, MarkdownLabels, Measure, RenderState, ScrollRequest,
         Slot, SlotHandle, Update, Widget, WrapLayoutStyle,

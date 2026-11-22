@@ -12,9 +12,9 @@ pub(crate) use crate::platform::portable::preferences::{
     caret_blink, caret_width, tooltip_delay,
 };
 use crate::{
+    appearance::theme::{Contrast, Motion},
     diagnostics,
     platform::portable,
-    theme::{Contrast, Motion},
 };
 use objc2_app_kit::{NSEvent, NSWorkspace};
 pub(crate) use observer::Changes;

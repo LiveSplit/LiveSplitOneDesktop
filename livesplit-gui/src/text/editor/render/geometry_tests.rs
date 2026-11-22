@@ -5,12 +5,12 @@
 //! hit targets or the matching IME anchor. Canvas clip/save state must survive.
 
 use crate::{
+    appearance::theme::Appearance,
     graphics::{surfaces, text::FontMgr},
     text::editor::{
         SelectionAppearance, TextInputCaption, TextInputContent, TextInputSpinButtons,
         TextInputSpinDirection, TextInputStatusMark, render::*,
     },
-    theme::Appearance,
 };
 
 // Logical pixels; fractional origins exercise independent control-edge snapping.
@@ -77,7 +77,7 @@ fn rasterize(
 #[cfg(not(native_text))]
 #[test]
 fn preferred_caret_width_paints_at_the_receiving_canvases_scale() {
-    use crate::theme::CaretWidth;
+    use crate::appearance::theme::CaretWidth;
 
     let fonts = FontContext::new(FontMgr::new());
     // A CPU surface large enough for the existing fixture at twice its logical

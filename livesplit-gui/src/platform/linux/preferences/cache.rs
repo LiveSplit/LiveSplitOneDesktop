@@ -5,9 +5,9 @@
 //! before waking, and close publication before cancelling the subscription.
 
 use crate::{
+    appearance::theme::{Contrast, Motion},
     host::wake::WakeHandle,
     platform::linux::preferences::DEFAULT_MOTION,
-    theme::{Contrast, Motion},
 };
 use std::sync::{
     Mutex,

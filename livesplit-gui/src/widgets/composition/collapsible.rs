@@ -662,9 +662,9 @@ mod tests {
 
     use crate::{
         AccessibilityBuilder, FontContext, FrameRequest,
+        appearance::theme::Appearance,
         graphics::{Rect, text::FontMgr},
         interaction::events::CursorIcon,
-        theme::Appearance,
         widgets::{
             CollapsibleHandle, CollapsibleSection, CollapsibleSectionStyle, Event, IconStyle,
             Insets, TextBlock, Toggle, ToggleHandle, Update, Widget,

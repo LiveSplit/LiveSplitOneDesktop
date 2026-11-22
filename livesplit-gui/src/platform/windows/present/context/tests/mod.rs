@@ -33,12 +33,12 @@ fn surface_options(transparent: bool) -> SurfaceOptions {
 fn windows_presentation_lifecycle() {
     use crate::{
         WindowDefinition, WindowId, WindowKey, WindowLevel,
-        application::tests,
         graphics::{AlphaType, Color, ColorType, ImageInfo, Paint, Rect},
         platform::{
             backend::{self, EventLoop, OwnedDisplay},
             windowing::{EventHandler, EventLoopOps, WindowEvent, WindowSpec},
         },
+        runtime::application::tests,
     };
     use dpi::PhysicalSize;
 

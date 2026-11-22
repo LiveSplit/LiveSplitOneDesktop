@@ -1,0 +1,461 @@
+//! Runner initialization and the event-loop callbacks the windowing backend drives.
+//!
+//! Window, popup and frame methods are grouped in child modules, while storage
+//! stays in application. Callbacks coordinate wake publication and event dispatch.
+//! Bulk teardown releases popup descendants before ordinary-window storage, using
+//! the same resource-only operation as implicit runner destruction.
+
+use crate::{
+    FontContext, WindowId,
+    appearance::theme::AppearanceHandle,
+    diagnostics,
+    graphics::text::{FontMgr, FontStyle},
+    host::file_chooser::ModalState,
+    interaction::events::ElementState,
+    platform::{
+        application::Session as NativeApplication,
+        backend::EventLoop,
+        preferences::Monitor as PreferencesMonitor,
+        presentation::selected::RenderContext,
+        scroll,
+        windowing::{EventHandler, EventLoopOps, WindowEvent},
+    },
+    runtime::application::{
+        Application, FrameClock, FrameWakeScheduler, GuiResult, PopupState, PopupUpdate, Runner,
+        accessibility_bridge::AccessibilityTarget, content_dispatch,
+        window_registry::WindowRegistry,
+    },
+    text::editor::{KillBuffer, TextInputContextMenuLabelsHandle},
+};
+use accesskit_xplat::WindowEvent as AccessKitWindowEvent;
+use std::{error::Error, io, sync::Arc, time::Instant};
+
+mod frames;
+pub mod native_lifecycle;
+mod pointer;
+mod popups;
+mod scheduling;
+mod surface_storage;
+mod text_commands;
+mod window_removal;
+mod windows;
+
+// The harness observes winit's window destruction notifications, which the
+// windowing contract does not carry. The Win32 backend destroys a window
+// synchronously when its last owner drops, so native destruction follows the
+// runner's release order, which the runner's own tests cover. Of winit's
+// platforms, only Linux runs it; macOS keeps its event loop on the main thread.
+#[cfg(all(test, winit_backend, target_os = "linux"))]
+mod native_lifetime;
+
+pub(crate) use popups::PopupHierarchy;
+
+impl<A: Application> Runner<A> {
+    // Keep the independently owned service lifetimes explicit, instead of hiding
+    // callbacks and teardown ordering inside a general runtime context.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn new(
+        context: RenderContext,
+        app: A,
+        frame_wake_scheduler: FrameWakeScheduler,
+        text_input_menu_labels: TextInputContextMenuLabelsHandle,
+        appearance: AppearanceHandle,
+        popups: crate::PopupCommandQueue,
+        native_application: NativeApplication,
+        preferences: PreferencesMonitor,
+    ) -> GuiResult<Self> {
+        // Fonts can fail before Runner owns the fields. Preserve the same
+        // application-before-consumer destruction order on this error path.
+        let popup_commands = popups;
+        popup_commands.set_tooltip_delay(preferences.tooltip_delay());
+        let mut app = app;
+        // Publish before on_fonts_ready builds the first tree. A notification
+        // later uses the same callback, so new and mounted controls agree.
+        app.on_motion_changed(preferences.motion());
+        app.on_contrast_changed(preferences.contrast());
+        app.on_caret_width_changed(preferences.caret_width());
+        let manager = FontMgr::new();
+        let _typeface = manager
+            .default_typeface(FontStyle::default())
+            .ok_or_else(|| io::Error::other("failed to load a default typeface"))?;
+        let fonts = FontContext::new(manager);
+        // Warm the lazy font collection before callbacks; no collection borrow is retained.
+        let _ = fonts.collection();
+        app.on_fonts_ready(&fonts);
+
+        Ok(Self {
+            kill_buffer: KillBuffer::default(),
+            focused_window: None,
+            native_modal: ModalState::default(),
+            context,
+            accessibility_events: Arc::default(),
+            frame_clock: FrameClock::new(frame_wake_scheduler),
+            preferences,
+            scroll_input: scroll::Input::new(),
+            native_application,
+            native_quit: native_lifecycle::QuitFlow::default(),
+            app,
+            windows: WindowRegistry::default(),
+            popups: PopupHierarchy::new(),
+            fonts,
+            text_input_menu_labels,
+            appearance,
+            popup_commands,
+        })
+    }
+
+    fn handle_error(&self, event_loop: &EventLoop, error: Box<dyn Error>) {
+        diagnostics::report(format_args!("{error}"));
+        event_loop.exit();
+    }
+
+    fn refresh_preferences(&mut self, force: bool) {
+        // A preference change can rebuild the widget tree, dropping toggles
+        // and any native switch click they have not applied yet. Those clicks
+        // happened first, so they are delivered before every refresh.
+        self.deliver_native_input();
+
+        let Some(update) = self.preferences.refresh(force) else {
+            return;
+        };
+
+        if let Some(delay) = update.tooltip_delay {
+            self.popup_commands.set_tooltip_delay(delay);
+        }
+
+        if let Some(motion) = update.motion {
+            self.app.on_motion_changed(motion);
+        }
+
+        if let Some(width) = update.caret_width {
+            // Popups read the live appearance on paint too. Their fields and
+            // composition stay mounted; no popup must close for a wider caret.
+            self.app.on_caret_width_changed(width);
+            self.request_all_window_redraws();
+        }
+
+        if let Some(contrast) = update.contrast {
+            // Open popups capture caller styles, which can contain arbitrary
+            // application colors. Dismiss them through the normal child-first
+            // close protocol rather than leaving an unreadable old palette on
+            // screen. A fresh opening captures the newly published appearance.
+            // Discard earlier queued opens too; their owners are being refreshed.
+            drop(self.popup_commands.drain());
+            self.popups.dismiss_all();
+            self.app.on_contrast_changed(contrast);
+        }
+
+        let Some(caret_blink) = update.caret_blink else {
+            return;
+        };
+
+        let now = Instant::now();
+
+        for (&key, window) in self.windows.iter_mut() {
+            window.frame_clock.set_caret_blink(caret_blink, now);
+
+            if content_dispatch::ime_allowed(&self.app, key)
+                && window.frame_clock.caret_changed_at(now)
+            {
+                window.request_redraw();
+            }
+        }
+
+        for popup in self.popups.iter_mut() {
+            popup
+                .window_state
+                .frame_clock
+                .set_caret_blink(caret_blink, now);
+
+            if popup.popup.ime_allowed() && popup.window_state.frame_clock.caret_changed_at(now) {
+                popup.window_state.request_redraw();
+            }
+        }
+    }
+}
+
+impl<A: Application + 'static> EventHandler for Runner<A> {
+    fn activation_changed(&mut self, active: bool) {
+        self.app.on_activation_changed(active);
+    }
+
+    fn resumed(&mut self, event_loop: &EventLoop) {
+        self.refresh_preferences(true);
+        self.app.on_system_theme_changed(event_loop.system_theme());
+    }
+
+    fn surfaces_ready(&mut self, event_loop: &EventLoop) {
+        if let Err(error) = self.sync_windows(event_loop) {
+            self.handle_error(event_loop, error);
+            return;
+        }
+
+        self.apply_global_redraw_requests();
+        self.request_all_window_redraws();
+        self.sync_control_flow(event_loop, Instant::now());
+    }
+
+    fn surfaces_lost(&mut self) {
+        self.release_surfaces();
+    }
+
+    fn about_to_wait(&mut self, event_loop: &EventLoop) {
+        self.refresh_preferences(false);
+
+        if let Err(error) = self.sync_windows(event_loop) {
+            self.handle_error(event_loop, error);
+            return;
+        }
+
+        self.apply_global_redraw_requests();
+
+        // Presentation consumes the current frame permit. Before sleeping,
+        // rearm readiness for any ongoing animation, including the Windows
+        // compositor/DXGI paths. Proxy wakes alone cannot do this: the last
+        // proxy wake preceded the redraw that consumed the permit.
+        if let Err(error) = self.process_due_updates(event_loop) {
+            self.handle_error(event_loop, error);
+            return;
+        }
+
+        self.sync_control_flow(event_loop, Instant::now());
+    }
+
+    fn window_event(&mut self, event_loop: &EventLoop, window_id: WindowId, event: WindowEvent) {
+        // A native modal, such as a file chooser, belongs to the whole
+        // application: its answer continues a workflow that input to any
+        // window could otherwise overtake. Where the chooser does not run a
+        // nested event loop of its own, the event loop keeps delivering
+        // input, so it is withheld here, before popups or content see it.
+        if self.native_modal.is_open() && windows::withheld_during_native_modal(&event) {
+            return;
+        }
+
+        // A press or a close commits an input method composition first, so its
+        // text applies before the event. Native switch clicks and text edits
+        // happened before this event, so they apply first too.
+        if matches!(
+            event,
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                ..
+            } | WindowEvent::OtherPointerButton {
+                state: ElementState::Pressed
+            } | WindowEvent::CloseRequested
+        ) {
+            self.finish_native_composition(window_id);
+        }
+        self.deliver_native_input();
+
+        let key_event = match &event {
+            WindowEvent::Keyboard(event) => Some(event),
+            _ => None,
+        };
+        let window_id = if let Some(event) = key_event {
+            self.return_popup_key_to_owner(window_id, event)
+                .unwrap_or(window_id)
+        } else {
+            window_id
+        };
+
+        if let WindowEvent::Focused(focused) = &event {
+            if *focused {
+                self.focused_window = Some(window_id);
+            } else if self.focused_window == Some(window_id) {
+                self.focused_window = None;
+            }
+
+            // An owned popup may gain/lose focus without a matching event for
+            // its owner. Repaint retained selections after any native handoff;
+            // these infrequent transitions never request continuous idle frames.
+            for window in self.windows.values() {
+                window.request_redraw();
+            }
+        }
+
+        if let Some(event) = key_event {
+            match self.dispatch_interpreted_key(event_loop, window_id, event) {
+                Ok(true) => return,
+                Ok(false) => {}
+                Err(error) => {
+                    self.handle_error(event_loop, error);
+                    return;
+                }
+            }
+        }
+
+        if matches!(event, WindowEvent::Focused(true)) {
+            self.refresh_preferences(true);
+        }
+
+        if let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id) {
+            if let Some(accessibility) = popup.window_state.accessibility.as_mut() {
+                accessibility.process_window_event(popup.window_state.window.native(), &event);
+            }
+
+            if let Err(error) = self.handle_popup_event(event_loop, window_id, event) {
+                self.handle_error(event_loop, error);
+            }
+
+            return;
+        }
+
+        let owner_popup_ids = self
+            .popups
+            .iter()
+            .filter(|popup| popup.popup.owner_window_id() == window_id)
+            .map(PopupState::id)
+            .collect::<Vec<_>>();
+
+        for popup_window_id in owner_popup_ids {
+            let update = self
+                .popups
+                .iter_mut()
+                .find(|popup| popup.id() == popup_window_id)
+                .map(|popup| popup.popup.handle_owner_event(&event))
+                .unwrap_or_else(PopupUpdate::none);
+
+            if matches!(event, WindowEvent::Focused(false)) && update.should_close() {
+                // Backends may transfer native focus within the hierarchy.
+                // Wait until its native focus observations have settled.
+                self.defer_popup_focus_update(popup_window_id, update);
+            } else {
+                self.apply_popup_update(popup_window_id, update);
+            }
+        }
+
+        let Some(key) = self.windows.key_for_native(window_id) else {
+            return;
+        };
+
+        if let Some(window) = self.windows.get_mut(&key)
+            && let Some(accessibility) = window.accessibility.as_mut()
+        {
+            if let (Some(target), WindowEvent::Focused(focused)) = (window.hosted_popup, &event) {
+                // A real application switch changes logical accessibility focus
+                // even though the popup itself never gets native focus messages.
+                if let Some(adapter) = self
+                    .popups
+                    .iter_mut()
+                    .find(|p| p.id() == target.id)
+                    .and_then(|p| p.window_state.accessibility.as_mut())
+                {
+                    adapter.adapter.set_focus(*focused);
+                }
+            } else {
+                accessibility.process_window_event(window.window.native(), &event);
+            }
+        }
+
+        if let Err(error) = self.handle_window_event(event_loop, key, event) {
+            self.handle_error(event_loop, error);
+        }
+    }
+
+    fn wake(&mut self, event_loop: &EventLoop) {
+        // Delivers pending native switch clicks first, so neither a
+        // preference rebuild nor the accessibility actions below overtake them.
+        self.refresh_preferences(false);
+
+        for pending in self.accessibility_events.drain() {
+            let key = match pending.target {
+                AccessibilityTarget::Window(key) => key,
+                AccessibilityTarget::Popup(opening) => {
+                    self.handle_popup_accessibility_event(
+                        pending.window_id,
+                        &opening,
+                        pending.event,
+                    );
+                    continue;
+                }
+            };
+
+            // An editor can close and reopen with the same logical key while
+            // a callback is queued. Never deliver the old window's action to
+            // its replacement, whose node IDs may now describe other controls.
+            if !self.windows.is_current(key, pending.window_id) {
+                continue;
+            }
+
+            match pending.event {
+                AccessKitWindowEvent::InitialTreeRequested => {
+                    if let Some(accessibility) = self
+                        .windows
+                        .get_mut(&key)
+                        .and_then(|window| window.accessibility.as_mut())
+                    {
+                        accessibility.active = true;
+                    }
+
+                    self.sync_accessibility_for(key);
+                }
+                // Assistive technology acts for the user, so its actions
+                // wait for a native modal like any other input. Queued ones
+                // are dropped rather than replayed after the modal closed.
+                AccessKitWindowEvent::ActionRequested(_) if self.native_modal.is_open() => {}
+                AccessKitWindowEvent::ActionRequested(request) => {
+                    let path = self
+                        .windows
+                        .get(&key)
+                        .and_then(|window| window.accessibility.as_ref())
+                        .and_then(|accessibility| {
+                            accessibility.node_paths.get(&request.target_node).cloned()
+                        });
+
+                    if let Some(path) = path
+                        && content_dispatch::dispatch_accessibility_action(
+                            &mut self.app,
+                            key,
+                            &path,
+                            &request,
+                        )
+                    {
+                        self.request_window_redraw(key);
+                    }
+
+                    if let Err(error) = self.sync_windows(event_loop) {
+                        self.handle_error(event_loop, error);
+                        return;
+                    }
+
+                    self.apply_global_redraw_requests();
+                    self.sync_accessibility_for(key);
+                }
+                AccessKitWindowEvent::AccessibilityDeactivated => {
+                    if let Some(accessibility) = self
+                        .windows
+                        .get_mut(&key)
+                        .and_then(|window| window.accessibility.as_mut())
+                    {
+                        accessibility.active = false;
+                        accessibility.node_paths.clear();
+                    }
+                }
+            }
+        }
+
+        // Wakes carry no payload, and the backend coalesces them (winit 0.31
+        // has no typed user events). Results are published before the wake, so drain ready work
+        // here before syncing windows/redraws, including while input is idle.
+        // take_result is nonblocking; frame-only wakes simply find no result.
+        self.app.on_background_work();
+
+        if let Err(error) = self.sync_windows(event_loop) {
+            self.handle_error(event_loop, error);
+            return;
+        }
+
+        self.apply_global_redraw_requests();
+
+        if let Err(error) = self.process_due_updates(event_loop) {
+            self.handle_error(event_loop, error);
+            return;
+        }
+
+        self.sync_control_flow(event_loop, Instant::now());
+    }
+
+    fn key_binding(&mut self, _event_loop: &EventLoop, window_id: WindowId, action: &str) {
+        self.record_key_binding(window_id, action);
+    }
+}

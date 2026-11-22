@@ -159,8 +159,8 @@ impl TextInputStyle {
 
 #[cfg(test)]
 mod tests {
-    use crate::{
-        appearance::styles::text_input::{
+    use crate::appearance::{
+        styles::text_input::{
             NumberSpacing, TextInputCaret, TextInputContent, TextInputSingleLineAlign,
             TextInputStyle,
         },

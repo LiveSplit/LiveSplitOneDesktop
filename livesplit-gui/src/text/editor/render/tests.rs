@@ -5,9 +5,9 @@
 //! participate in selection, hit-testing and IME assertions.
 
 use crate::{
+    appearance::theme::{Appearance, FONT_SIZE_CONTROL, FONT_SIZE_TEXT_BOX},
     graphics::{surfaces, text::FontMgr},
     text::editor::{SelectionAppearance, TextInputCaption, render::*},
-    theme::{Appearance, FONT_SIZE_CONTROL, FONT_SIZE_TEXT_BOX},
 };
 
 #[track_caller]

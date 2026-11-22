@@ -5,10 +5,10 @@
 //! participate. Drawing must not change focus, offsets, pending work or drag state.
 
 use crate::{
+    appearance::theme::{Appearance, AppearanceHandle, LiveAppearance},
     graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
     interaction::events::{MouseScrollDelta, ScrollSource, TouchPhase},
     scroll::scrollbar::Direction,
-    theme::{Appearance, AppearanceHandle, LiveAppearance},
     widgets::{Insets, SCROLL_LINE_DISTANCE, containers::viewports::table::*},
 };
 use dpi::PhysicalPosition;

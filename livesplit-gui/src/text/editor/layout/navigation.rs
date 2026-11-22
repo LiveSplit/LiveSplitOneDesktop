@@ -486,12 +486,12 @@ mod tests {
 
     use crate::{
         FontContext,
+        appearance::theme::{Appearance, FONT_SIZE_TEXT_BOX},
         graphics::{Rect, surfaces, text::FontMgr},
         text::editor::{
             EditCommand, Movement, SelectionAppearance, TextInputCaption, TextInputField,
             TextInputLayout, TextInputProps, controller_without_clipboard, draw_text_input,
         },
-        theme::{Appearance, FONT_SIZE_TEXT_BOX},
     };
     use std::slice;
 

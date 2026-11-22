@@ -6,8 +6,8 @@
 
 use crate::{
     ClickSettings,
+    appearance::theme::{CaretWidth, Motion},
     platform::preferences::CaretBlink,
-    theme::{CaretWidth, Motion},
 };
 use std::time::Duration;
 
