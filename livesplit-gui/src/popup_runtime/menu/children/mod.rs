@@ -20,7 +20,7 @@ use crate::{
     widgets::{
         PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest, TooltipPopupRequest,
         TooltipStyle, build_ellipsized_line,
-        tooltip::{geometry, label::Help},
+        overlays::tooltip::{geometry, label::Help},
     },
 };
 use dpi::{LogicalPosition, PhysicalPosition, PhysicalSize};

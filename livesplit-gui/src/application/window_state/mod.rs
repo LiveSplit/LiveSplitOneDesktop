@@ -30,7 +30,7 @@ use crate::{
     rendering::{Presenter, RenderContext},
     switch::Frame as NativeSwitchFrame,
     text::editor::native::Frame as NativeTextFrame,
-    widgets::tooltip::label::Hover,
+    widgets::overlays::tooltip::label::Hover,
 };
 use dpi::{LogicalPosition, LogicalSize};
 use std::{cell::Cell, rc::Rc, time::Instant};

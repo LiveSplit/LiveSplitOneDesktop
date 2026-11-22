@@ -6,44 +6,40 @@
 //! * [`child_dispatch`]: event, focus and accessibility routing for multi-child containers.
 //! * [`child_measurement`]: borrowed validation of cached child measurement inputs.
 //! * [`layout_cache`]: shared validity, bounds and measurement-input publication.
-//! * [`flex_layout`] and [`table::layout`]: the two Taffy-based layout engines and their caches.
+//! * [`flex_layout`] and [`crate::widgets::containers::form_table::layout`]: the two Taffy-based layout engines and their caches.
 //! * [`geometry`]: tiny rectangle and measurement helpers used by both engines.
 //!
 //! Only widgets, their style types and alignment enums are publicly re-exported. The
 //! shared modules are implementation details of the widget layer.
 
+pub(crate) mod editable_rows;
+pub(crate) mod flex;
+pub(crate) mod form_table;
+pub(crate) mod layout;
+pub(crate) mod viewports;
+
 mod align;
 mod card;
 pub(crate) mod child_dispatch;
-mod child_measurement;
-mod column;
-mod editable_table_body;
-mod flex_layout;
-mod flexible;
-pub(crate) mod geometry;
-mod layout_cache;
 mod padding;
-mod row;
-mod scroll_viewport;
 mod spacer;
-mod table;
-mod table_viewport;
-mod wheel_gesture;
-mod wrap;
 
 #[cfg(test)]
 mod tests;
 
-pub use crate::appearance::styles::{TableColumn, TableStyle};
+pub use crate::{
+    appearance::styles::{TableColumn, TableStyle},
+    widgets::containers::{
+        editable_rows::{EditableTableBody, EditableTableRow, TableBodyInteraction},
+        flex::{column::Column, flexible::Flexible, row::Row, wrap::Wrap},
+        form_table::Table,
+        viewports::{
+            table::{TableViewport, TableViewportColors},
+            vertical::{ScrollPanel, ScrollViewport},
+        },
+    },
+};
 pub use align::{Align, HorizontalAlign, VerticalAlign};
 pub use card::{Card, CardStyle};
-pub use column::Column;
-pub use editable_table_body::{EditableTableBody, EditableTableRow, TableBodyInteraction};
-pub use flexible::Flexible;
 pub use padding::Padding;
-pub use row::Row;
-pub use scroll_viewport::{ScrollPanel, ScrollViewport};
 pub use spacer::Spacer;
-pub use table::Table;
-pub use table_viewport::{TableViewport, TableViewportColors};
-pub use wrap::Wrap;

@@ -1,7 +1,7 @@
 //! Alignment enums and the [`Align`] wrapper that positions a single child inside its
 //! rectangle.
 //!
-//! [`VerticalAlign`] is also used by [`super::row::Row`] and the shared flex layout
+//! [`VerticalAlign`] is also used by [`crate::widgets::containers::flex::row::Row`] and the shared flex layout
 //! engine; [`HorizontalAlign`] configures [`Align`].
 
 use crate::{

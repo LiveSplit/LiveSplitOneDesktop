@@ -13,10 +13,12 @@ use crate::{
         Event, FlexProperties, Measure, Update, Widget, WrapLayoutStyle,
         containers::{
             Column, Row, ScrollViewport, Table, TableColumn, VerticalAlign, Wrap,
-            child_measurement::{ChildMeasurement, child_measurements_match},
-            flex_layout::{FlexKind, FlexLayoutCache, compute_flex_child_rects},
-            geometry::inset_rect,
-            table::layout::{TableLayoutCache, compute_table_layout},
+            flex::layout::{FlexKind, FlexLayoutCache, compute_flex_child_rects},
+            form_table::layout::{TableLayoutCache, compute_table_layout},
+            layout::{
+                child_measurement::{ChildMeasurement, child_measurements_match},
+                geometry::inset_rect,
+            },
         },
     },
 };

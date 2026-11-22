@@ -1,6 +1,6 @@
 //! Event, focus and accessibility routing shared by the multi-child containers
-//! ([`super::column::Column`], [`super::row::Row`], [`super::table::Table`],
-//! [`super::wrap::Wrap`]).
+//! ([`crate::widgets::containers::flex::column::Column`], [`crate::widgets::containers::flex::row::Row`], [`crate::widgets::containers::form_table::Table`],
+//! [`crate::widgets::containers::flex::wrap::Wrap`]).
 //!
 //! Each container retains its children and placement; its event router owns only
 //! modifier state and borrows the slice for each dispatch. Collection queries

@@ -1,0 +1,644 @@
+//! A single-child vertical viewport, with optional dialog panel chrome.
+//!
+//! Content width stays fixed across overflow. The track fits in the viewport
+//! padding or overlays padding supplied by the child itself.
+//! Fixed-width sidebars may place overflow chrome in a caller-reserved gap.
+//! Wheel ownership and native scrolling are independent of that choice.
+
+use crate::{
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    graphics::{Canvas, Point, Rect},
+    interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+    text::editor::EditCommand,
+    widgets::{
+        Event, FlexProperties, Measure, PanelStyle, ScrollState, Update, Widget,
+        containers::{
+            layout::geometry,
+            viewports::{
+                panel::{self, Lane, ScrollablePanelLayout},
+                wheel_gesture::WheelGesture,
+            },
+        },
+    },
+};
+use accesskit::{Action, ActionRequest, NodeId};
+
+// Dialog controls can paint focus rings two logical pixels past the panel.
+const PANEL_FOCUS_BLEED: f32 = 2.0;
+
+#[cfg(test)]
+mod tests;
+
+#[derive(Clone, Copy)]
+enum ViewportSizing {
+    Fill,
+    Overlay { width: f32 },
+    ExternalScrollbar { width: f32, gap: f32 },
+}
+
+/// A viewport without panel decoration, including fixed-width button rails.
+pub type ScrollViewport<Message> = VerticalViewport<Message, false>;
+/// A dialog viewport that paints its background and leaves room for focus rings.
+pub type ScrollPanel<Message> = VerticalViewport<Message, true>;
+
+/// Both surfaces have identical scrolling, event routing and layout. Only the
+/// backdrop and focus-ring clip depend on the decoration.
+pub struct VerticalViewport<Message, const PANEL: bool> {
+    style: PanelStyle,
+    child: Box<dyn Widget<Message>>,
+    scroll: ScrollState,
+    wheel_gesture: WheelGesture<bool>,
+    layout: Option<ScrollablePanelLayout>,
+    rect: Rect,
+    cursor_in_bounds: bool,
+    pending_scroll_to_focus: bool,
+    sizing: ViewportSizing,
+}
+
+impl<Message> ScrollViewport<Message> {
+    /// Overlay the scrollbar on the trailing `width` logical pixels of the
+    /// child. Callers keep controls out of this space using their own padding,
+    /// so row backgrounds can reach the frame even while the thumb is visible.
+    pub fn with_scrollbar_over_child_padding(mut self, width: f32) -> Self {
+        self.sizing = ViewportSizing::Overlay {
+            width: width.max(0.0),
+        };
+        self
+    }
+
+    /// Keep exactly `width` logical pixels, drawing overflow chrome in the next
+    /// `gap` pixels instead of subtracting a scrollbar lane from the content.
+    ///
+    /// The parent must reserve that trailing gap (for example with row spacing)
+    /// and permit painting/input there. Measurement excludes the gap; flex growth
+    /// and shrink are disabled. The child retains the same width with or without
+    /// overflow, so scrollbar visibility cannot cause a reflow feedback loop.
+    /// Negative dimensions clamp to zero; the track narrows to fit a small gap.
+    pub fn fixed_width_with_external_scrollbar(mut self, width: f32, gap: f32) -> Self {
+        self.sizing = ViewportSizing::ExternalScrollbar {
+            width: width.max(0.0),
+            gap: gap.max(0.0),
+        };
+
+        self
+    }
+}
+
+impl<Message, const PANEL: bool> VerticalViewport<Message, PANEL> {
+    pub fn new<W>(style: PanelStyle, child: W) -> Self
+    where
+        W: Widget<Message> + 'static,
+    {
+        Self {
+            style,
+            child: Box::new(child),
+            scroll: ScrollState::new(),
+            wheel_gesture: WheelGesture::default(),
+            layout: None,
+            rect: Rect::new_empty(),
+            cursor_in_bounds: false,
+            pending_scroll_to_focus: false,
+            sizing: ViewportSizing::Fill,
+        }
+    }
+
+    fn contains_cursor_position(&self, position: Point) -> bool {
+        position.x >= self.rect.left
+            && position.x
+                <= self.rect.right
+                    + match self.sizing {
+                        ViewportSizing::ExternalScrollbar { gap, .. }
+                            if self
+                                .layout
+                                .as_ref()
+                                .is_some_and(|layout| layout.scrollbar.is_some()) =>
+                        {
+                            gap
+                        }
+
+                        _ => 0.0,
+                    }
+            && position.y >= self.rect.top
+            && position.y <= self.rect.bottom
+    }
+
+    fn lane(&self, panel: Rect) -> Lane {
+        match self.sizing {
+            ViewportSizing::Fill => Lane::Padding,
+            ViewportSizing::Overlay { width } => Lane::Explicit(Rect::new(
+                (panel.right - self.style.content_padding.right - width).max(panel.left),
+                panel.top,
+                (panel.right - self.style.content_padding.right).max(panel.left),
+                panel.bottom,
+            )),
+            ViewportSizing::ExternalScrollbar { gap, .. } => Lane::Explicit(Rect::from_xywh(
+                self.rect.right,
+                panel.top,
+                gap,
+                panel.height(),
+            )),
+        }
+    }
+
+    fn pointer_over_track(&self) -> bool {
+        self.cursor_in_bounds
+            && self.layout.is_some_and(|layout| {
+                layout.scrollbar_track_contains(self.scroll.cursor_position())
+            })
+    }
+
+    fn scrollbar_highlighted(&self) -> bool {
+        self.layout
+            .and_then(|layout| layout.scrollbar)
+            .is_some_and(|bar| {
+                bar.highlighted(
+                    self.cursor_in_bounds.then(|| self.scroll.cursor_position()),
+                    self.scroll.is_dragging(),
+                )
+            })
+    }
+
+    fn sync_scroll_to_focused_area(&mut self) -> bool {
+        let Some(layout) = self.layout.as_ref() else {
+            return false;
+        };
+
+        let Some(focused_rect) = self.child.focused_rect().or_else(|| {
+            self.child.ime_cursor_area().map(|area| {
+                Rect::from_xywh(area.position.x, area.position.y, area.size.0, area.size.1)
+            })
+        }) else {
+            return false;
+        };
+
+        self.scroll.ensure_visible(
+            focused_rect.top,
+            focused_rect.bottom,
+            (layout.content_rect().top, layout.content_rect().bottom),
+        )
+    }
+
+    fn request_scroll_to_focus(&mut self) {
+        self.pending_scroll_to_focus = true;
+    }
+
+    fn flush_pending_scroll_to_focus(&mut self) -> bool {
+        if !self.pending_scroll_to_focus {
+            return false;
+        }
+
+        let changed = self.sync_scroll_to_focused_area();
+
+        if self.layout.is_some() {
+            self.pending_scroll_to_focus = false;
+        }
+
+        changed
+    }
+
+    fn handle_child_event(
+        &mut self,
+        event: Event<'_>,
+        request_scroll_to_focus: bool,
+    ) -> Update<Message> {
+        let event = if let Some(layout) = self.layout.as_ref() {
+            event.with_edit_viewport(layout.content_rect())
+        } else {
+            event
+        };
+        let mut update = self.child.handle_event(event);
+
+        if request_scroll_to_focus {
+            self.request_scroll_to_focus();
+        }
+
+        update.needs_redraw |= self.flush_pending_scroll_to_focus();
+
+        // Apply after pending focus visibility so it cannot undo deliberate
+        // scrolling.
+        self.consume_scroll_request(&mut update);
+        update
+    }
+
+    /// Apply a child's explicit scroll request (a reveal, a page) here, at
+    /// the nearest viewport, even where the offset cannot change, so that no
+    /// outer viewport acts on it too. Keyboard and pointer events and
+    /// accessibility actions both deliver such requests: an assistive
+    /// technology selecting text out of view expects it revealed.
+    fn consume_scroll_request(&mut self, update: &mut Update<Message>) {
+        if let Some(request) = update.scroll_request.take() {
+            let viewport = self
+                .layout
+                .as_ref()
+                .map_or_default(|layout| layout.content_rect());
+            update.needs_redraw |= self.scroll.apply_request(request, viewport);
+        }
+    }
+}
+
+impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, PANEL> {
+    fn flex_properties(&self) -> FlexProperties {
+        match self.sizing {
+            ViewportSizing::Fill | ViewportSizing::Overlay { .. } => FlexProperties::default(),
+            ViewportSizing::ExternalScrollbar { width, .. } => FlexProperties {
+                grow: Some(0.0),
+                shrink: Some(0.0),
+                min_width: Some(width),
+                ..Default::default()
+            },
+        }
+    }
+
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
+        match event {
+            Event::InspectLabel(hit) => {
+                if self.contains_cursor_position(hit.position())
+                    && !self.pointer_over_track()
+                    && !self.scroll.is_dragging()
+                {
+                    self.child.handle_event(event)
+                } else {
+                    Update::none()
+                }
+            }
+            Event::Frame {
+                now,
+                window,
+                scroll,
+            } => {
+                // Introduce this viewport to the window's native scroll host,
+                // then let nested viewports register one level deeper.
+                self.scroll.bind_native(scroll);
+                let glided = self.scroll.advance_glide(now);
+                let mut update = self.handle_child_event(
+                    Event::Frame {
+                        now,
+                        window,
+                        scroll: scroll.child(),
+                    },
+                    false,
+                );
+                update.needs_redraw |= glided;
+                update
+            }
+            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
+                let was_highlighted = self.scrollbar_highlighted();
+                let was_on_track = self.pointer_over_track();
+                let cursor_in_bounds = self.contains_cursor_position(position);
+                let scroll_changed = if matches!(event, Event::CursorMoved { .. }) {
+                    self.scroll
+                        .handle_cursor_moved(self.layout.as_ref(), position)
+                } else {
+                    self.scroll.set_pointer_position(position);
+                    false
+                };
+
+                let crossed_bounds = self.cursor_in_bounds != cursor_in_bounds;
+                self.cursor_in_bounds = cursor_in_bounds;
+                let on_track = self.pointer_over_track();
+                let bounds_changed =
+                    crossed_bounds || was_highlighted != self.scrollbar_highlighted();
+
+                if self.scroll.is_dragging() {
+                    Update::redraw_if(scroll_changed)
+                } else if (cursor_in_bounds && !on_track)
+                    || (matches!(event, Event::CursorMoved { .. }) && self.child.captures_pointer())
+                {
+                    let mut update = self.handle_child_event(event, false);
+                    update.needs_redraw |= scroll_changed || bounds_changed;
+                    update
+                } else {
+                    let mut update = Update::redraw_if(bounds_changed);
+
+                    if bounds_changed
+                        || was_on_track != on_track
+                        || matches!(event, Event::PointerPosition { .. })
+                    {
+                        update.needs_redraw |=
+                            self.child.handle_event(Event::CursorLeft).needs_redraw;
+                    }
+
+                    update
+                }
+            }
+            Event::Focused(false) | Event::WindowFocused(false) => {
+                self.wheel_gesture.clear();
+                let released =
+                    matches!(event, Event::WindowFocused(false)) && self.scroll.end_drag();
+                let mut update = self.handle_child_event(event, false);
+                update.needs_redraw |= released;
+                update
+            }
+            Event::CursorLeft => {
+                let was_highlighted = self.scrollbar_highlighted();
+                self.cursor_in_bounds = false;
+                let mut update = self.handle_child_event(event, false);
+                update.needs_redraw |= was_highlighted != self.scrollbar_highlighted();
+                update
+            }
+            Event::MouseInput {
+                state,
+                button,
+                position,
+                ..
+            } => {
+                let was_highlighted = self.scrollbar_highlighted();
+                if let Some(point) = position {
+                    // A native button event can be the first event at this
+                    // position. Update the hit without advancing a captured drag.
+                    self.scroll.set_pointer_position(point);
+                    self.cursor_in_bounds = self.contains_cursor_position(point);
+                }
+                let on_bar = self.pointer_over_track();
+                let mut update = if button == MouseButton::Left
+                    && (self.scroll.is_dragging() || (state == ElementState::Pressed && on_bar))
+                {
+                    Update::redraw_if(self.scroll.handle_mouse_input(
+                        self.layout.as_ref(),
+                        state,
+                        button,
+                    ))
+                } else if state == ElementState::Released || self.cursor_in_bounds {
+                    self.handle_child_event(event, button == MouseButton::Left)
+                } else {
+                    Update::none()
+                };
+                update.needs_redraw |= was_highlighted != self.scrollbar_highlighted();
+                update
+            }
+            Event::MouseWheel {
+                delta,
+                phase,
+                source,
+            } => {
+                match self.wheel_gesture.route(phase, self.cursor_in_bounds) {
+                    Some(false) => Update::none(),
+                    Some(true) => {
+                        let mut update = self.handle_child_event(event, false);
+                        if self.wheel_gesture.claim(
+                            delta,
+                            0.0,
+                            self.scroll.max_scroll_offset(),
+                            &mut update,
+                        ) {
+                            update.needs_redraw |= self.scroll.handle_mouse_wheel(
+                                delta,
+                                source,
+                                self.style.wheel_glide,
+                            );
+                        }
+                        update
+                    }
+                    // Cancellation must reach nested areas even when this
+                    // wrapper was not a target; no scroll delta is applied.
+                    None => self.handle_child_event(event, false),
+                }
+            }
+
+            Event::KeyboardInput(key_event)
+                if key_event.state == ElementState::Pressed
+                    && matches!(key_event.logical_key.as_ref(), Key::Named(NamedKey::Tab)) =>
+            {
+                self.handle_child_event(event, true)
+            }
+
+            Event::Edit {
+                command: EditCommand::NextField { .. },
+                ..
+            } => self.handle_child_event(event, true),
+            _ => self.handle_child_event(event, false),
+        }
+    }
+
+    fn append_accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        path: &mut Vec<usize>,
+        nodes: &mut Vec<NodeId>,
+    ) {
+        self.child.append_accessibility(builder, path, nodes);
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> Update<Message> {
+        let mut update = self.child.handle_accessibility_action(path, request);
+
+        if request.action == Action::Focus {
+            self.request_scroll_to_focus();
+        }
+
+        update.needs_redraw |= self.flush_pending_scroll_to_focus();
+        self.consume_scroll_request(&mut update);
+        update
+    }
+
+    fn set_viewport(&mut self, viewport: Rect) {
+        // While AppKit scrolls this panel, the content is painted up to the
+        // panel's edges (its padding scrolls with it), so that is the area
+        // where children's native views (text fields, switches) and the native
+        // region's wheel routing apply. The retained path keeps publishing the
+        // padded content area: children also use their viewport for selection
+        // autoscroll and paging, which must stay as it was there.
+        let native = self.scroll.is_native();
+        let visible = self.layout.as_ref().map_or(viewport, |layout| {
+            if native {
+                layout.panel_rect()
+            } else {
+                layout.content_rect()
+            }
+        });
+        let clip = geometry::clipped_rect(visible, viewport);
+        self.scroll.set_visible_clip(clip);
+        self.child.set_viewport(clip);
+    }
+
+    fn captures_pointer(&self) -> bool {
+        self.scroll.is_dragging() || self.child.captures_pointer()
+    }
+
+    fn has_focus(&self) -> bool {
+        self.child.has_focus()
+    }
+
+    fn clear_focus(&mut self) -> bool {
+        self.child.clear_focus()
+    }
+
+    fn focus_first(&mut self) -> bool {
+        let changed = self.child.focus_first();
+
+        if changed {
+            self.request_scroll_to_focus();
+        }
+
+        changed || self.flush_pending_scroll_to_focus()
+    }
+
+    fn focus_last(&mut self) -> bool {
+        let changed = self.child.focus_last();
+
+        if changed {
+            self.request_scroll_to_focus();
+        }
+
+        changed || self.flush_pending_scroll_to_focus()
+    }
+
+    fn advance_focus_within(&mut self, backwards: bool) -> bool {
+        let changed = self.child.advance_focus_within(backwards);
+
+        if changed {
+            self.request_scroll_to_focus();
+        }
+
+        changed || self.flush_pending_scroll_to_focus()
+    }
+
+    fn should_dispatch_tab_to_focused_child(&self, backwards: bool) -> bool {
+        self.child.should_dispatch_tab_to_focused_child(backwards)
+    }
+
+    fn frame_request(&self) -> FrameRequest {
+        self.child
+            .frame_request()
+            .merge(self.scroll.frame_request())
+    }
+
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
+        let width = match self.sizing {
+            ViewportSizing::Fill | ViewportSizing::Overlay { .. } => available_width,
+            ViewportSizing::ExternalScrollbar { width, .. } => width,
+        };
+
+        let panel_rect = panel::panel_rect(Rect::from_xywh(0.0, 0.0, width, 0.0), &self.style);
+        let child = self.child.measure(
+            fonts,
+            panel::content_rect(panel_rect, &self.style, self.lane(panel_rect)).width(),
+        )?;
+        Ok(Measure {
+            width,
+            height: child.height
+                + self.style.viewport_padding * 2.0
+                + self.style.content_padding.top
+                + self.style.content_padding.bottom,
+        })
+    }
+
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
+        self.rect = rect;
+        let panel_rect = panel::panel_rect(rect, &self.style);
+        let lane = self.lane(panel_rect);
+        let content = panel::content_rect(panel_rect, &self.style, lane);
+        let child_measure = self.child.measure(fonts, content.width())?;
+        let mut layout = ScrollablePanelLayout::new(
+            panel_rect,
+            &self.style,
+            self.scroll.scroll_offset(),
+            child_measure.height,
+            lane,
+        );
+
+        self.scroll.sync_layout(
+            layout.content_rect(),
+            child_measure.height,
+            layout.max_scroll_offset(),
+        );
+
+        if layout.scrollbar.is_none() {
+            self.scroll.end_drag();
+        }
+        self.layout = Some(layout);
+
+        if self.flush_pending_scroll_to_focus() {
+            self.scroll.sync_layout(
+                layout.content_rect(),
+                child_measure.height,
+                layout.max_scroll_offset(),
+            );
+        }
+        if let Some(bar) = &mut layout.scrollbar {
+            bar.set_offset(self.scroll.scroll_offset());
+        }
+
+        let child_rect = Rect::from_xywh(
+            layout.content_rect().left,
+            layout.content_rect().top - self.scroll.scroll_offset(),
+            layout.content_rect().width(),
+            child_measure.height,
+        );
+
+        self.child.layout(fonts, child_rect)?;
+        self.scroll.did_layout();
+        self.layout = Some(layout);
+        Ok(())
+    }
+
+    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
+        if let Some(layout) = self.layout.as_ref() {
+            let panel_rect = layout.panel_rect();
+            if PANEL {
+                panel::draw_background(canvas, &self.style, panel_rect);
+            }
+            let save_count = canvas.save();
+
+            // The padding scrolls with the content. An AppKit bounce must not
+            // expose the child in the focus-ring bleed outside a decorated panel.
+            let clip_rect = if PANEL && !self.scroll.is_native() {
+                Rect::from_xywh(
+                    panel_rect.left - PANEL_FOCUS_BLEED,
+                    panel_rect.top - PANEL_FOCUS_BLEED,
+                    panel_rect.width() + PANEL_FOCUS_BLEED * 2.0,
+                    panel_rect.height() + PANEL_FOCUS_BLEED * 2.0,
+                )
+            } else {
+                panel_rect
+            };
+
+            canvas.clip_rect(clip_rect, false);
+            let result = self.child.draw(canvas, fonts, caret_visible);
+            canvas.restore_to_count(save_count);
+            result?;
+
+            if let Some(bar) = layout.scrollbar {
+                bar.draw(canvas, &self.style, self.scrollbar_highlighted());
+            }
+
+            Ok(())
+        } else {
+            self.child.draw(canvas, fonts, caret_visible)
+        }
+    }
+
+    fn ime_allowed(&self) -> bool {
+        self.child.ime_allowed()
+    }
+
+    fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
+        self.child.ime_cursor_area()
+    }
+
+    fn contains_focused_text(&self, position: Point) -> bool {
+        self.layout.as_ref().is_some_and(|layout| {
+            layout.panel_rect().contains(position) && !layout.scrollbar_track_contains(position)
+        }) && self.child.contains_focused_text(position)
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        self.child.editing()
+    }
+
+    fn focused_rect(&self) -> Option<Rect> {
+        self.child.focused_rect()
+    }
+
+    fn cursor_icon(&self) -> CursorIcon {
+        if self.cursor_in_bounds && !self.scroll.is_dragging() && !self.pointer_over_track() {
+            self.child.cursor_icon()
+        } else {
+            CursorIcon::Default
+        }
+    }
+}
