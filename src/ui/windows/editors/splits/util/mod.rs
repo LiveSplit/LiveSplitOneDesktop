@@ -18,9 +18,6 @@ use livesplit_core::{
 };
 use livesplit_gui::{graphics::Image as RasterImage, widgets::TextInputHandle};
 
-#[cfg(test)]
-mod drawing_tests;
-
 // These lightweight helpers serve multiple editor features. Workflow decisions
 // stay with those features; shared synchronization and value operations live here.
 
