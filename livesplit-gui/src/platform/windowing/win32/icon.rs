@@ -25,8 +25,8 @@
 
 use crate::{
     diagnostics,
+    host::window::{IconSource, WindowIcon},
     platform::windowing::win32::class,
-    window::{IconSource, WindowIcon},
 };
 use std::{io, ptr};
 use windows_sys::{

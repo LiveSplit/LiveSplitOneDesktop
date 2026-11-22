@@ -889,7 +889,7 @@ fn secret_toggle_pointer_clicks() {
     let completion = completed.clone();
 
     with_event_loop(move |event_loop| {
-        let window = crate::Window::new(helper_window(
+        let window = crate::platform::windowing::handles::WindowHandle::new(helper_window(
             event_loop,
             PhysicalSize::new(320, 40),
             None,

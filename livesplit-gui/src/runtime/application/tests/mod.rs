@@ -18,7 +18,7 @@ mod size_move;
 mod title_bar;
 
 use crate::{
-    ClickSettings, FrameRequest, PopupCommandQueue, Window, WindowLevel,
+    ClickSettings, FrameRequest, PopupCommandQueue, WindowLevel,
     appearance::theme::{Appearance, LiveAppearance},
     graphics::{Color, Paint, Point, Rect, surfaces, text::FontMgr},
     interaction::events::{CursorIcon, ElementState, MouseButton},
@@ -32,7 +32,7 @@ use crate::{
         window::center_owned_window,
         windowing::{
             EventHandler, EventLoopOps, NativeWindowOps, SurfaceRequirements,
-            WindowEvent as GuiWindowEvent, WindowSpec,
+            WindowEvent as GuiWindowEvent, WindowSpec, handles::WindowHandle,
         },
     },
     runtime::application::{frame_clock::SOFTWARE_FRAME_INTERVAL, *},
@@ -200,7 +200,7 @@ pub(crate) fn assert_frame_pacing(
     let preferences = PreferencesMonitor::new(event_loop.waker());
     let mut state = WindowState::for_popup(
         context,
-        window,
+        WindowHandle::new(window),
         None,
         false,
         &preferences,
@@ -1042,9 +1042,9 @@ impl crate::WindowContent for MenuApp {
         if let widgets::Event::Frame { window, .. } = &event
             && let Some(first) = self.first_frame.take()
         {
-            first
-                .send(window_hwnd(window.native()).unwrap() as isize)
-                .unwrap();
+            // Win32's event identity is its HWND. Send only this live fixture's
+            // token to the worker, which finishes before its event loop exits.
+            first.send(window.id().into_raw() as isize).unwrap();
         }
         // The runner reports the owner window's activation as WindowFocused.
         // Forward it the way containers do (see `child_dispatch`): unchanged,
@@ -1107,7 +1107,7 @@ fn replaced_widgets_accept_stationary_clicks() {
         fn key_binding(&mut self, _: &RunnerEventLoop, _: WindowId, _: &str) {}
 
         fn surfaces_ready(&mut self, event_loop: &RunnerEventLoop) {
-            let window = Window::new(helper_window(
+            let window = WindowHandle::new(helper_window(
                 event_loop,
                 PhysicalSize::new(300, 120),
                 None,

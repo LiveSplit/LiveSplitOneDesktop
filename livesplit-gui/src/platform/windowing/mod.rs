@@ -15,6 +15,7 @@
 //! strong references that keep a window open, and other holders must release
 //! theirs before the runner tears the window down.
 
+pub(crate) mod handles;
 pub(crate) mod win32;
 #[cfg(winit_backend)]
 pub(crate) mod winit;
@@ -22,6 +23,7 @@ pub(crate) mod winit;
 use crate::{
     GuiResult, WakeHandle, WindowDefinition, WindowId, WindowLevel, WindowTheme,
     graphics::{Point, Rect},
+    host::window::ResizeDirection,
     interaction::events::{
         CursorIcon, ElementState, Ime, ImeHint, ImeSurrounding, KeyEvent, ModifiersState,
         MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
@@ -30,7 +32,6 @@ use crate::{
         backend::{EventLoop, NativeWindow},
         window::popup::{PopupHandle, PopupRole},
     },
-    window::ResizeDirection,
 };
 use dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize, Size};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};

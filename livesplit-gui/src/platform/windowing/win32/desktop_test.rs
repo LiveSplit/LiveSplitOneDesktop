@@ -10,12 +10,13 @@ use crate::{
     GuiResult, Window, WindowDefinition, WindowId, WindowKey,
     platform::windowing::{
         EventHandler, EventLoopOps, SurfaceRequirements, WindowEvent, WindowSpec,
+        handles::WindowHandle,
         win32::{EventLoop, event_loop::run},
     },
 };
 use std::{cell::RefCell, rc::Rc};
 
-type Test = Box<dyn FnOnce(&Window)>;
+type Test = Box<dyn FnOnce(&WindowHandle)>;
 
 /// The key of the test's window. Nothing else runs in the private loop, so
 /// any key is unique.
@@ -41,7 +42,7 @@ impl EventHandler for Probe {
             };
 
             match event_loop.create_window(&spec) {
-                Ok(native) => test(&Window::new(native)),
+                Ok(native) => test(&WindowHandle::new(native)),
                 Err(error) => *self.error.borrow_mut() = Some(error.to_string()),
             }
         }
@@ -65,6 +66,13 @@ impl EventHandler for Probe {
 /// thread may run it; the calling thread becomes the loop's UI thread.
 #[doc(hidden)]
 pub fn run_with_hidden_window(test: impl FnOnce(&Window) + 'static) -> GuiResult<()> {
+    with_hidden_native_window(move |window| test(window))
+}
+
+// Internal desktop fixtures may also mount native controls on the test window.
+pub(crate) fn with_hidden_native_window(
+    test: impl FnOnce(&WindowHandle) + 'static,
+) -> GuiResult<()> {
     let error = Rc::new(RefCell::new(None));
     let probe = Probe {
         test: Some(Box::new(test)),

@@ -17,6 +17,7 @@
 
 use crate::{
     GuiResult, diagnostics,
+    host::window::ResizeDirection,
     interaction::events::{
         ElementState, ModifiersState, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
     },
@@ -27,7 +28,6 @@ use crate::{
             win32::{keyboard::LayoutCache, modifiers},
         },
     },
-    window::ResizeDirection,
 };
 use dpi::PhysicalPosition;
 use std::{

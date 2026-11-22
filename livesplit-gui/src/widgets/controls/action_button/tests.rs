@@ -240,9 +240,11 @@ fn action_menu_uses_the_click_or_the_center_of_the_focused_button() {
         ClickSettings, ScrollFrame,
         appearance::theme::{AppearanceHandle, LiveAppearance},
         interaction::events::MouseButton,
-        platform::{controls::scroll_regions as scroll, windowing::PopupAnchor},
+        platform::{
+            controls::scroll_regions as scroll,
+            windowing::{PopupAnchor, win32::desktop_test::with_hidden_native_window},
+        },
         popup::PopupCommand,
-        run_with_hidden_window,
     };
 
     #[track_caller]
@@ -260,7 +262,7 @@ fn action_menu_uses_the_click_or_the_center_of_the_focused_button() {
             .anchor
     }
 
-    run_with_hidden_window(|window| {
+    with_hidden_native_window(|window| {
         let queue = PopupCommandQueue::new();
         let appearance = Appearance::Dark;
         let reader = LiveAppearance::new(appearance).reader();

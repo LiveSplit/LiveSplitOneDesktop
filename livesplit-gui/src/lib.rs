@@ -41,14 +41,14 @@ pub use text::editor as text_input;
 pub use text::editor::editing::Context as EditingContext;
 pub use text::editor::native::NativeTextBodies;
 pub mod widgets;
-mod window;
+pub use host::window::{
+    ResizeDirection, Window, WindowButtons, WindowDefinition, WindowIcon, WindowId, WindowKey,
+    WindowLevel, WindowTheme,
+};
 #[cfg(target_os = "windows")]
 #[doc(hidden)]
 pub use platform::backend::desktop_test::run_with_hidden_window;
-pub use window::{
-    NativeModalHost, ResizeDirection, Window, WindowButtons, WindowDefinition, WindowIcon,
-    WindowId, WindowKey, WindowLevel, WindowTheme,
-};
+pub use platform::desktop::file_chooser::NativeModalHost;
 
 pub use accessibility::{AccessibilityBuilder, AccessibilityTreeState};
 pub use accesskit;

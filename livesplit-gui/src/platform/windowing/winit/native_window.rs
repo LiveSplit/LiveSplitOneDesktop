@@ -11,12 +11,12 @@
 
 use crate::{
     GuiResult, WindowId, WindowLevel, WindowTheme,
+    host::window::ResizeDirection,
     interaction::events::CursorIcon,
     platform::windowing::{
         ImeRequest, ImeRequestError, MonitorBounds, NativeWindowOps,
         winit::{definition, input, window::window_id},
     },
-    window::ResizeDirection,
 };
 use dpi::{LogicalPosition, PhysicalPosition, PhysicalSize, Size};
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};

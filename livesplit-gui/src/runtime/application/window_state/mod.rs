@@ -8,7 +8,7 @@
 //! secret fields share none of their text.
 
 use crate::{
-    NativeModalHost, Window, WindowId, WindowKey, WindowLevel, WindowTheme,
+    NativeModalHost, WindowId, WindowKey, WindowLevel, WindowTheme,
     graphics::{Point, WindowFrame, text::TextAntialiasing},
     host::{file_chooser::ModalState, switch::Frame as NativeSwitchFrame, wake::WakeHandle},
     interaction::events::{
@@ -16,7 +16,6 @@ use crate::{
         MouseButton,
     },
     platform::{
-        backend::NativeWindow,
         controls::{scroll_regions as scroll, switch, text_editor},
         desktop::{
             application::{Session as NativeApplication, WindowObserver as EditingObserver},
@@ -24,7 +23,7 @@ use crate::{
         },
         input::{KeyInterpretation, PointerButtons},
         presentation::selected::{Presenter, RenderContext},
-        windowing::NativeWindowOps,
+        windowing::{NativeWindowOps, handles::WindowHandle},
     },
     presentation::contracts::SurfaceOptions,
     runtime::application::{
@@ -91,7 +90,7 @@ pub(crate) struct WindowState {
     // Lets native text callbacks, which AppKit runs without any winit event,
     // schedule the runner drain that delivers their edits.
     wake: WakeHandle,
-    pub(crate) window: Window,
+    pub(crate) window: WindowHandle,
     pub(crate) presenter: Presenter,
     pub(crate) redraw_pending: Cell<bool>,
     pub(crate) occluded: bool,
@@ -136,7 +135,7 @@ impl WindowState {
 
     pub(crate) fn new(
         context: &RenderContext,
-        window: NativeWindow,
+        window: WindowHandle,
         options: WindowStateOptions,
         accessibility: Option<AccessibilityWindowState>,
         preferences: &PreferencesMonitor,
@@ -144,7 +143,7 @@ impl WindowState {
         wake: WakeHandle,
     ) -> GuiResult<Self> {
         let presenter = context.create_presenter(
-            window.clone(),
+            window.native().clone(),
             SurfaceOptions {
                 transparent: options.transparent,
                 preserve_alpha: options.preserve_alpha,
@@ -154,18 +153,18 @@ impl WindowState {
 
         let mut state = Self {
             accessibility,
-            _preference_observer: preferences.observe_window(window.clone()),
+            _preference_observer: preferences.observe_window(window.native().clone()),
             editing_observer: None,
             owner: options.owner,
             modal: options.modal,
             scale_factor: window.scale_factor(),
-            scroll_host: scroll::Host::new(scroll_input, &window),
-            switch_host: switch::Host::new(&window),
+            scroll_host: scroll::Host::new(scroll_input, window.native()),
+            switch_host: switch::Host::new(window.native()),
             native_switch_frame: NativeSwitchFrame::default(),
             text_editor: text_editor::Host::new(),
             native_text_frame: NativeTextFrame::default(),
             wake,
-            window: Window::new(window),
+            window,
             presenter,
             redraw_pending: Cell::new(false),
             occluded: false,
@@ -193,7 +192,7 @@ impl WindowState {
     /// alpha, so a native material behind the window can show through.
     pub(crate) fn for_popup(
         context: &RenderContext,
-        window: NativeWindow,
+        window: WindowHandle,
         accessibility: Option<AccessibilityWindowState>,
         transparent: bool,
         preferences: &PreferencesMonitor,

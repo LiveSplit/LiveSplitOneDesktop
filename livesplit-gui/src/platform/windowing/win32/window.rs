@@ -16,6 +16,7 @@
 
 use crate::{
     GuiResult, WindowButtons, WindowId, WindowLevel, WindowTheme, diagnostics,
+    host::window::ResizeDirection,
     interaction::events::{CursorIcon, ModifiersState},
     platform::windowing::{
         ImeRequest, ImeRequestError, MonitorBounds, NativeWindowOps, PopupSpec, WindowSpec,
@@ -35,7 +36,6 @@ use crate::{
             touchpad::Touchpad,
         },
     },
-    window::ResizeDirection,
 };
 use dpi::{PhysicalPosition, PhysicalSize, Size};
 use raw_window_handle::{
@@ -887,7 +887,7 @@ fn force_foreground(hwnd: HWND) {
 
 #[cfg(test)]
 mod tests {
-    use crate::{platform::windowing::win32::window::*, window::WindowIcon};
+    use crate::{host::window::WindowIcon, platform::windowing::win32::window::*};
     use windows_sys::Win32::{
         Graphics::Gdi::DeleteObject,
         UI::WindowsAndMessaging::{GetIconInfo, HICON, ICONINFO},

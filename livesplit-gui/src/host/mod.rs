@@ -6,3 +6,4 @@ pub mod menu;
 pub(crate) mod switch;
 pub(crate) mod tasks;
 pub(crate) mod wake;
+pub(crate) mod window;

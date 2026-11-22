@@ -5,25 +5,30 @@
 //! This module owns the backend-neutral window vocabulary. It deliberately
 //! exposes only what widgets and applications need (identity, scale, size and
 //! the start of a move or resize), not window management, which belongs to the
-//! runner and its windowing backend. [`Window`] is selected from the active
-//! backend; callers use it only on the UI thread and only for the duration of
+//! runner and its windowing backend. The runner lends [`Window`] to content
+//! on the UI thread. Callers use it only for the duration of
 //! the event or callback that lent it. Backends translate the descriptive types
 //! (level, buttons, theme, icon) when they create or update a native window.
 
-use crate::{
-    BackgroundExecutor, GuiResult,
-    graphics::text::TextAntialiasing,
-    host::file_chooser::{FileChooser, ModalGuard, ModalState, PendingFile},
-    interaction::events::CursorIcon,
-    platform::{
-        backend::{NativeWindow, WeakNativeWindow},
-        desktop::file_chooser,
-        window::{window_known_surface_screen_position, window_surface_screen_position},
-        windowing::NativeWindowOps,
-    },
-};
+use crate::{GuiResult, graphics::text::TextAntialiasing, interaction::events::CursorIcon};
 use dpi::{LogicalPosition, PhysicalPosition, PhysicalSize, Size};
-use std::{cell::Cell, io, rc::Rc, sync::Arc};
+use std::{io, rc::Rc, sync::Arc};
+
+/// Operations available to content for the duration of a borrowed window event.
+/// Implementations run on the window's UI thread. Coordinate queries preserve
+/// the distinction between an unavailable desktop origin and the fallback origin.
+pub(crate) trait ContentWindowOps {
+    fn title(&self) -> String;
+    fn id(&self) -> WindowId;
+    fn scale_factor(&self) -> f64;
+    fn surface_size(&self) -> PhysicalSize<u32>;
+    fn drag_window(&self) -> GuiResult<()>;
+    fn drag_resize_window(&self, direction: ResizeDirection) -> GuiResult<()>;
+    fn surface_screen_position(&self) -> PhysicalPosition<i32>;
+    fn known_surface_screen_position(&self) -> Option<PhysicalPosition<i32>>;
+    fn popup_parent_position(&self) -> Option<LogicalPosition<f64>>;
+    fn popup_area(&self) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)>;
+}
 
 /// A native window lent to content for one event or callback.
 ///
@@ -39,12 +44,12 @@ use std::{cell::Cell, io, rc::Rc, sync::Arc};
 /// }
 /// ```
 pub struct Window {
-    native: NativeWindow,
+    ops: Rc<dyn ContentWindowOps>,
 }
 
 impl Window {
-    pub(crate) fn new(native: NativeWindow) -> Self {
-        Self { native }
+    pub(crate) fn new(ops: Rc<dyn ContentWindowOps>) -> Self {
+        Self { ops }
     }
 
     /// Another handle to the same window, for the runner, which lends one
@@ -52,117 +57,62 @@ impl Window {
     /// the type's documentation).
     pub(crate) fn duplicate(&self) -> Self {
         Self {
-            native: self.native.clone(),
+            ops: self.ops.clone(),
         }
-    }
-
-    /// The backend's window, for the runner and the platform layer only.
-    /// Content uses the methods below instead.
-    pub(crate) fn native(&self) -> &NativeWindow {
-        &self.native
     }
 
     /// The title, for accessibility. Content sets titles through its window
     /// definition rather than here.
     pub(crate) fn title(&self) -> String {
-        self.native.title()
+        self.ops.title()
     }
 
     pub fn id(&self) -> WindowId {
-        self.native.id()
+        self.ops.id()
     }
 
     /// Physical pixels per logical pixel.
     pub fn scale_factor(&self) -> f64 {
-        self.native.scale_factor()
+        self.ops.scale_factor()
     }
 
     /// The drawable area's size in physical pixels, excluding decorations.
     pub fn surface_size(&self) -> PhysicalSize<u32> {
-        self.native.surface_size()
+        self.ops.surface_size()
     }
 
     /// Let the user move the window with the pointer button that is pressed
     /// right now. Call it only while handling that press.
     pub fn drag_window(&self) -> GuiResult<()> {
-        self.native.drag_window()
+        self.ops.drag_window()
     }
 
     /// Let the user resize the window from `direction` with the pointer button
     /// that is pressed right now. Call it only while handling that press.
     pub fn drag_resize_window(&self, direction: ResizeDirection) -> GuiResult<()> {
-        self.native.drag_resize_window(direction)
+        self.ops.drag_resize_window(direction)
     }
 
     /// The screen position of the drawable area's origin, where popup anchors
     /// are measured from.
     pub(crate) fn surface_screen_position(&self) -> PhysicalPosition<i32> {
-        window_surface_screen_position(&self.native)
+        self.ops.surface_screen_position()
     }
 
     /// Where the surface starts on screen, if the platform tells where its
     /// windows are; Wayland does not.
     pub(crate) fn known_surface_screen_position(&self) -> Option<PhysicalPosition<i32>> {
-        window_known_surface_screen_position(&self.native)
+        self.ops.known_surface_screen_position()
     }
 
     pub(crate) fn popup_parent_position(&self) -> Option<LogicalPosition<f64>> {
-        self.native.popup_parent_position()
+        self.ops.popup_parent_position()
     }
 
     /// The backend's usable popup placement area, if known. Sizing against the
     /// same area as native placement keeps taskbars from hiding scrollable rows.
     pub(crate) fn popup_area(&self) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)> {
-        self.native.popup_area().known()
-    }
-}
-
-/// Shows native modals, such as file choosers, for a window, and can be kept
-/// by content between events.
-///
-/// It holds no strong reference: once the runner removed the window, modals
-/// open without an owner.
-#[derive(Clone)]
-pub struct NativeModalHost {
-    window: WeakNativeWindow,
-    /// The level the runner last applied, which a modal restores.
-    level: Rc<Cell<WindowLevel>>,
-    modal: ModalState,
-}
-
-impl NativeModalHost {
-    pub(crate) fn new(
-        window: &NativeWindow,
-        level: Rc<Cell<WindowLevel>>,
-        modal: ModalState,
-    ) -> Self {
-        Self {
-            window: window.downgrade(),
-            level,
-            modal,
-        }
-    }
-
-    /// Show a file chooser for this window. Its answer arrives through
-    /// `executor`'s wake; drain it in `Application::on_background_work`.
-    ///
-    /// Until the returned handle is dropped, no window of the application
-    /// receives input, and an always-on-top window is a normal one, so it
-    /// covers neither the chooser nor other applications the user may switch
-    /// to. Show one chooser at a time.
-    pub fn choose_file(&self, chooser: FileChooser, executor: &BackgroundExecutor) -> PendingFile {
-        let owner = self.window.clone();
-        let modal = ModalGuard::open(
-            self.modal.clone(),
-            self.level.clone(),
-            Box::new(move |level| {
-                if let Some(window) = owner.upgrade() {
-                    window.set_window_level(level);
-                }
-            }),
-        );
-        let task = file_chooser::show(chooser, self.window.upgrade().as_ref(), executor);
-        PendingFile::new(task, modal)
+        self.ops.popup_area()
     }
 }
 
@@ -326,8 +276,8 @@ impl WindowId {
     }
 
     /// The backend's raw identifier. Only desktop tests need it, to address
-    /// winit's events to a window the runner names by this identifier.
-    #[cfg(all(test, winit_backend))]
+    /// the fixture on its own backend (winit event identity or Win32 HWND).
+    #[cfg(test)]
     pub(crate) const fn into_raw(self) -> usize {
         self.0
     }
@@ -456,6 +406,67 @@ impl WindowIcon {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Probe(std::cell::Cell<usize>);
+
+    impl ContentWindowOps for Probe {
+        fn id(&self) -> WindowId {
+            self.0.set(self.0.get() + 1);
+            WindowId::from_raw(42)
+        }
+
+        fn title(&self) -> String {
+            unreachable!("borrowing a window must not query the backend")
+        }
+
+        fn scale_factor(&self) -> f64 {
+            unreachable!("borrowing a window must not query the backend")
+        }
+
+        fn surface_size(&self) -> PhysicalSize<u32> {
+            unreachable!("borrowing a window must not query the backend")
+        }
+
+        fn drag_window(&self) -> GuiResult<()> {
+            unreachable!("borrowing a window must not query the backend")
+        }
+
+        fn drag_resize_window(&self, _direction: ResizeDirection) -> GuiResult<()> {
+            unreachable!("borrowing a window must not query the backend")
+        }
+
+        fn surface_screen_position(&self) -> PhysicalPosition<i32> {
+            unreachable!("borrowing a window must not query the backend")
+        }
+
+        fn known_surface_screen_position(&self) -> Option<PhysicalPosition<i32>> {
+            unreachable!("borrowing a window must not query the backend")
+        }
+
+        fn popup_parent_position(&self) -> Option<LogicalPosition<f64>> {
+            unreachable!("borrowing a window must not query the backend")
+        }
+
+        fn popup_area(&self) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)> {
+            unreachable!("borrowing a window must not query the backend")
+        }
+    }
+
+    #[test]
+    fn dispatch_reuses_the_registered_view_without_querying_native_state() {
+        let probe = Rc::new(Probe(std::cell::Cell::new(0)));
+        let registered = Window::new(probe.clone());
+
+        for _ in 0..256 {
+            let event_view = registered.duplicate();
+            assert!(Rc::ptr_eq(&registered.ops, &event_view.ops));
+            assert_eq!(Rc::strong_count(&probe), 3);
+        }
+
+        assert_eq!(probe.0.get(), 0);
+        assert_eq!(registered.id(), WindowId::from_raw(42));
+        assert_eq!(probe.0.get(), 1);
+    }
 
     #[test]
     fn rgba_icons_need_exactly_one_pixel_per_position() {

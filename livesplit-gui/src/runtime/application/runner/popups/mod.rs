@@ -27,7 +27,7 @@ use crate::{
             clears_owner_blur_suppression, hide_popup_window, popup_material_needs_transparency,
             popup_owner, popup_window_handle, show_popup_window,
         },
-        windowing::{EventLoopOps, NativeWindowOps, WindowEvent},
+        windowing::{EventLoopOps, NativeWindowOps, WindowEvent, handles::WindowHandle},
     },
     popup::{PopupClose, PopupCommand},
     runtime::application::{
@@ -190,7 +190,9 @@ impl<A: Application> Runner<A> {
                     // A queued open can outlive its owner. Never attach a missing
                     // parent or construct an orphan popup; a missing owner also
                     // resolves to no native owner above.
-                    let Some(parent) = self.parent_window_for_id(popup.owner_window_id()) else {
+                    let Some((parent, parent_view)) =
+                        self.parent_window_for_id(popup.owner_window_id())
+                    else {
                         continue;
                     };
 
@@ -205,7 +207,7 @@ impl<A: Application> Runner<A> {
                     }
 
                     popup.inherit_menu_placement(
-                        &Window::new(parent.window().clone()),
+                        parent_view,
                         self.popups
                             .iter()
                             .find(|entry| entry.id() == popup.owner_window_id())
@@ -230,19 +232,20 @@ impl<A: Application> Runner<A> {
                         apply_popup_window_appearance(&window, popup.border_radius(), theme);
                     let native_handle = popup_window_handle(&window);
                     let owner_for_children = popup.owner_for_children(native_owner, native_handle);
-                    popup.content_opened(&Window::new(window.clone()));
+                    let handle = WindowHandle::new(window);
+                    popup.content_opened(&handle);
                     // Popups publish trees like application windows do, so
                     // assistive technology can read and act on menus and lists.
                     let mut accessibility = AccessibilityWindowState::new(
-                        &window,
+                        handle.native(),
                         AccessibilityTarget::Popup(Arc::new(())),
                         event_loop.waker(),
                         self.accessibility_events.clone(),
                     )?;
-                    accessibility.sync_window_bounds(&window);
+                    accessibility.sync_window_bounds(handle.native());
                     let mut window_state = WindowState::for_popup(
                         &self.context,
-                        window,
+                        handle,
                         Some(accessibility),
                         has_material && popup_material_needs_transparency(),
                         &self.preferences,
@@ -316,16 +319,24 @@ impl<A: Application> Runner<A> {
         }
     }
 
-    fn parent_window_for_id(&self, window_id: WindowId) -> Option<WindowLifetime<NativeWindow>> {
+    fn parent_window_for_id(
+        &self,
+        window_id: WindowId,
+    ) -> Option<(WindowLifetime<NativeWindow>, &Window)> {
         self.windows
             .values()
             .find(|window| window.id() == window_id)
-            .map(|window| WindowLifetime::new(window.window.native().clone(), None))
+            .map(|window| {
+                (
+                    WindowLifetime::new(window.window.native().clone(), None),
+                    &*window.window,
+                )
+            })
             .or_else(|| {
                 self.popups
                     .iter()
                     .find(|popup| popup.id() == window_id)
-                    .map(|popup| popup.lifetime.clone())
+                    .map(|popup| (popup.lifetime.clone(), &*popup.window_state.window))
             })
     }
 

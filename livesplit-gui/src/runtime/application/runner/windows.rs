@@ -17,7 +17,9 @@ use crate::{
             activates_on_show, center_owned_window, presenter_uses_transparency,
             preserve_window_alpha, sync_modal_window_states,
         },
-        windowing::{EventLoopOps, NativeWindowOps, WindowEvent, WindowSpec},
+        windowing::{
+            EventLoopOps, NativeWindowOps, WindowEvent, WindowSpec, handles::WindowHandle,
+        },
     },
     runtime::application::{
         Application, GuiResult, Runner, WindowState,
@@ -128,7 +130,7 @@ impl<A: Application> Runner<A> {
 
             let mut state = WindowState::new(
                 &self.context,
-                window,
+                WindowHandle::new(window),
                 WindowStateOptions {
                     owner: definition.owner,
                     modal: definition.modal,
