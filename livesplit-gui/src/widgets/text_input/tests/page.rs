@@ -43,6 +43,44 @@ enum Kind {
     Table,
 }
 
+/// Start each input path at the same column of the same scrolled field.
+#[track_caller]
+fn focused_input(
+    kind: Kind,
+    queue: &PopupCommandQueue,
+) -> (TextInputHandle<Chrome>, Box<dyn Widget<()>>, usize) {
+    let model = TextInputHandle::new(Chrome, vec![LINE; ROWS].join("\n"), true);
+
+    let mut input = TextInput::with_controller(
+        model.clone(),
+        &queue.producer(),
+        controller_without_clipboard(),
+    );
+
+    assert!(Widget::<()>::focus_first(&mut input));
+    let start = 3 * (LINE.len() + 1) + COLUMN.len();
+    model.with_field_mut(|field| field.input.set_caret(start, false));
+    let mut style = Appearance::Dark.panel_style();
+    style.viewport_padding = 0.0;
+    style.content_padding = Insets::default();
+
+    let widget: Box<dyn Widget<()>> = match kind {
+        Kind::Viewport => Box::new(ScrollViewport::new(style, input)),
+        Kind::Panel => Box::new(ScrollPanel::new(style, input)),
+        Kind::Table => Box::new(TableViewport::new(
+            style,
+            0.0,
+            Spacer::new(HEADER_HEIGHT),
+            input,
+            || TableViewportColors {
+                fill: Color::TRANSPARENT,
+                border: Color::TRANSPARENT,
+            },
+        )),
+    };
+    (model, widget, start)
+}
+
 #[track_caller]
 fn paint(widget: &mut dyn Widget<()>, surface: &mut Surface, fonts: &FontContext, bounds: Rect) {
     widget.layout(fonts, bounds).unwrap();
@@ -58,35 +96,7 @@ fn caret_page_commands_reveal_the_new_position_and_keep_the_selection_anchor() {
 
     for kind in [Kind::Viewport, Kind::Panel, Kind::Table] {
         for extend in [false, true] {
-            let model = TextInputHandle::new(Chrome, vec![LINE; ROWS].join("\n"), true);
-
-            let mut input = TextInput::with_controller(
-                model.clone(),
-                &queue.producer(),
-                controller_without_clipboard(),
-            );
-
-            assert!(Widget::<()>::focus_first(&mut input));
-            let start = 3 * (LINE.len() + 1) + COLUMN.len();
-            model.with_field_mut(|field| field.input.set_caret(start, false));
-            let mut style = Appearance::Dark.panel_style();
-            style.viewport_padding = 0.0;
-            style.content_padding = Insets::default();
-
-            let mut widget: Box<dyn Widget<()>> = match kind {
-                Kind::Viewport => Box::new(ScrollViewport::new(style, input)),
-                Kind::Panel => Box::new(ScrollPanel::new(style, input)),
-                Kind::Table => Box::new(TableViewport::new(
-                    style,
-                    0.0,
-                    Spacer::new(HEADER_HEIGHT),
-                    input,
-                    || TableViewportColors {
-                        fill: Color::TRANSPARENT,
-                        border: Color::TRANSPARENT,
-                    },
-                )),
-            };
+            let (model, mut widget, start) = focused_input(kind, &queue);
 
             let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT)).unwrap();
             paint(&mut *widget, &mut surface, &fonts, bounds);
@@ -181,33 +191,7 @@ fn raw_page_keys_reveal_the_caret_like_page_commands() {
     let queue = PopupCommandQueue::new();
 
     for kind in [Kind::Viewport, Kind::Panel, Kind::Table] {
-        let model = TextInputHandle::new(Chrome, vec![LINE; ROWS].join("\n"), true);
-        let mut input = TextInput::with_controller(
-            model.clone(),
-            &queue.producer(),
-            controller_without_clipboard(),
-        );
-        assert!(Widget::<()>::focus_first(&mut input));
-        let start = 3 * (LINE.len() + 1) + COLUMN.len();
-        model.with_field_mut(|field| field.input.set_caret(start, false));
-        let mut style = Appearance::Dark.panel_style();
-        style.viewport_padding = 0.0;
-        style.content_padding = Insets::default();
-
-        let mut widget: Box<dyn Widget<()>> = match kind {
-            Kind::Viewport => Box::new(ScrollViewport::new(style, input)),
-            Kind::Panel => Box::new(ScrollPanel::new(style, input)),
-            Kind::Table => Box::new(TableViewport::new(
-                style,
-                0.0,
-                Spacer::new(HEADER_HEIGHT),
-                input,
-                || TableViewportColors {
-                    fill: Color::TRANSPARENT,
-                    border: Color::TRANSPARENT,
-                },
-            )),
-        };
+        let (model, mut widget, start) = focused_input(kind, &queue);
 
         // Each frame publishes the visible area through the containers, as
         // the window does, which a raw key press relies on.
