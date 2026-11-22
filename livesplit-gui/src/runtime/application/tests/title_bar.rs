@@ -5,8 +5,8 @@
 use crate::{
     WindowDefinition, WindowLevel, WindowTheme,
     platform::{
+        os::windows::present::WindowBitmap,
         windowing::{EventLoopOps, NativeWindowOps, SurfaceRequirements, WindowSpec},
-        windows::present::WindowBitmap,
     },
     runtime::application::tests::{HELPER_WINDOW, NativeWindow, window_hwnd, with_event_loop},
 };

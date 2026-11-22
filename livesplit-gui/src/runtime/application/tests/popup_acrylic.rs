@@ -6,7 +6,7 @@ use crate::{
     Window, WindowKey,
     appearance::theme::{Appearance, LiveAppearance},
     graphics::{Color, Paint, Rect},
-    platform::windows::present::WindowBitmap,
+    platform::os::windows::present::WindowBitmap,
     runtime::application::{Application, Runner, window_state::WindowState},
 };
 use std::{

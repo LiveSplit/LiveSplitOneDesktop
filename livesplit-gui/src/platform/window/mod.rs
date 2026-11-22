@@ -4,6 +4,8 @@
 //! fallback. These operations own no windows and do not enforce modal lifetimes.
 //! Callers retain windows on their UI thread and preserve creation/visibility order.
 
+pub(crate) mod popup;
+
 mod alpha;
 pub(crate) mod geometry;
 

@@ -21,7 +21,7 @@ use crate::{
         paint::Style,
         text::{Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
     },
-    platform::popup::{popup_border_enabled, popup_panel_radius, popup_shadow_enabled},
+    platform::window::popup::{popup_border_enabled, popup_panel_radius, popup_shadow_enabled},
     popup::material::{Backdrop, PopupSurface},
 };
 

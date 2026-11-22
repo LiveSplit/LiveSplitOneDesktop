@@ -8,7 +8,7 @@ use crate::{
     ImeCursorArea, WindowId, WindowKey,
     graphics::Point,
     interaction::events::ImeHint,
-    platform::{popup::OWNER_HOSTS_POPUP_INPUT, windowing::NativeWindowOps},
+    platform::{window::popup::OWNER_HOSTS_POPUP_INPUT, windowing::NativeWindowOps},
     runtime::application::{
         Application, PopupState, Runner, WindowState, content_dispatch, window_state::HostedPopup,
     },

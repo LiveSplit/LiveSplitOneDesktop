@@ -112,7 +112,7 @@ softbuffer = { git = "https://github.com/CryZe/softbuffer", rev = "189136fc40639
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 # The Windows and AppKit file choosers, which run their own nested event loop
 # on the UI thread. Linux talks to the xdg desktop portal itself instead (see
-# `platform::file_chooser`), so rfd's Linux features stay off there.
+# `platform::desktop::file_chooser`), so rfd's Linux features stay off there.
 rfd = "0.18.0"
 
 [target.'cfg(target_os = "linux")'.dependencies]

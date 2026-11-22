@@ -16,7 +16,7 @@ pub use host::tasks::{BackgroundExecutor, BackgroundTask};
 pub use interaction::click::ClickSettings;
 pub use interaction::clipboard::{RichClipboard, TextClipboard};
 #[cfg(all(target_os = "windows", any(test, feature = "test-support")))]
-pub use platform::windows::present::gpu::with_test_gpu_canvas;
+pub use platform::os::windows::present::gpu::with_test_gpu_canvas;
 pub mod diagnostics;
 pub use diagnostics::GuiResult;
 pub use graphics::drawing;

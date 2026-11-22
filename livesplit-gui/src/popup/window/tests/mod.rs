@@ -17,7 +17,9 @@ use crate::{
         ElementState, Ime, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey,
     },
     platform::{
-        popup::{PopupHandle, PopupRole as Role, clears_owner_blur_suppression, x11_popup_role},
+        window::popup::{
+            PopupHandle, PopupRole as Role, clears_owner_blur_suppression, x11_popup_role,
+        },
         windowing::WindowEvent,
     },
     popup::{ColorPickerPopup, PopupClose, commands::PopupCommandQueue, window::*},
@@ -36,9 +38,8 @@ use crate::{
 // Placement is translated into winit's attributes, so only the winit backend
 // can inspect it here; the Win32 backend places popups itself.
 #[cfg(winit_backend)]
-use crate::platform::{
-    windowing::{MonitorBounds, SurfaceRequirements},
-    winit::definition::popup_placement_attributes,
+use crate::platform::windowing::{
+    MonitorBounds, SurfaceRequirements, winit::definition::popup_placement_attributes,
 };
 #[cfg(winit_backend)]
 use dpi::{LogicalPosition, LogicalSize, Position};

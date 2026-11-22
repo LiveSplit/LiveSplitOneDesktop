@@ -8,8 +8,8 @@
 use crate::{
     WindowId, WindowKey,
     platform::{
-        application::{Request, closing},
         backend::EventLoop,
+        desktop::application::{Request, closing},
         windowing::NativeWindowOps,
     },
     runtime::application::{

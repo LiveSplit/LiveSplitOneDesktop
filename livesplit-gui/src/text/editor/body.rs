@@ -17,7 +17,7 @@
 use crate::{
     FontContext,
     graphics::{Canvas, Rect},
-    platform::text_editor,
+    platform::controls::text_editor,
     text::editor::{
         TextInput, TextInputLayout, TextInputProps, TextInputStyle,
         native::{Activity, Candidate, Frame, Geometry, Keys, Value},

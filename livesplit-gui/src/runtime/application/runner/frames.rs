@@ -7,7 +7,7 @@
 use crate::{
     WindowId, WindowKey,
     host::switch::{NativeSwitch, Slot},
-    platform::{popup::apply_popup_window_theme, windowing::NativeWindowOps},
+    platform::{window::popup::apply_popup_window_theme, windowing::NativeWindowOps},
     popup::PopupPaintInputs,
     runtime::application::{
         Application, GuiResult, PopupState, Runner, content_dispatch, frame_clock::FrameClock,
@@ -125,7 +125,7 @@ impl<A: Application> Runner<A> {
             return Ok(());
         }
 
-        if crate::platform::text_editor::SUPPORTED
+        if crate::platform::controls::text_editor::SUPPORTED
             && let Some(window) = self.windows.get_mut(&key)
         {
             // Publish only after the corresponding drawn frame succeeded; native
@@ -134,7 +134,7 @@ impl<A: Application> Runner<A> {
             window.present_native_text();
         }
 
-        if crate::platform::switch::SUPPORTED
+        if crate::platform::controls::switch::SUPPORTED
             && let Some(window) = self.windows.get_mut(&key)
         {
             // Publish only after the corresponding drawn frame succeeded, so a
@@ -176,7 +176,7 @@ impl<A: Application> Runner<A> {
     }
 
     fn deliver_native_text(&mut self) {
-        if !crate::platform::text_editor::SUPPORTED {
+        if !crate::platform::controls::text_editor::SUPPORTED {
             return;
         }
 
@@ -205,7 +205,7 @@ impl<A: Application> Runner<A> {
     }
 
     fn deliver_native_switch_activations(&mut self) {
-        if !crate::platform::switch::SUPPORTED {
+        if !crate::platform::controls::switch::SUPPORTED {
             return;
         }
 
@@ -364,7 +364,7 @@ impl<A: Application> Runner<A> {
                     .map(|()| None)
             })?;
 
-        if crate::platform::text_editor::SUPPORTED {
+        if crate::platform::controls::text_editor::SUPPORTED {
             // Popup text fields follow the window path: publish only after
             // their drawn frame succeeded, never from a renderer callback.
             popup
@@ -373,7 +373,7 @@ impl<A: Application> Runner<A> {
             popup.window_state.present_native_text();
         }
 
-        if crate::platform::switch::SUPPORTED && popup.popup.hosts_controls() {
+        if crate::platform::controls::switch::SUPPORTED && popup.popup.hosts_controls() {
             popup.popup.event(Event::PresentNativeSwitches(
                 &popup.window_state.native_switch_frame,
             ));

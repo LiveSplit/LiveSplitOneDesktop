@@ -21,7 +21,7 @@ use crate::{
         TouchPhase,
     },
     platform::{
-        popup::{PopupHandle, PopupRole},
+        window::popup::{PopupHandle, PopupRole},
         windowing::{PopupAnchor, PopupSpec, SurfaceRequirements, WindowEvent},
     },
     popup::{

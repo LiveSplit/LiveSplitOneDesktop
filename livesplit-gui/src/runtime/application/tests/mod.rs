@@ -23,16 +23,17 @@ use crate::{
     graphics::{Color, Paint, Point, Rect, surfaces, text::FontMgr},
     interaction::events::{CursorIcon, ElementState, MouseButton},
     platform::{
-        application::Session as NativeApplication,
         backend::{self, EventLoop as RunnerEventLoop},
-        preferences::Monitor as PreferencesMonitor,
-        scroll,
+        controls::scroll_regions as scroll,
+        desktop::{
+            application::Session as NativeApplication, preferences::Monitor as PreferencesMonitor,
+        },
+        os::windows::present::window_hwnd,
         window::center_owned_window,
         windowing::{
             EventHandler, EventLoopOps, NativeWindowOps, SurfaceRequirements,
             WindowEvent as GuiWindowEvent, WindowSpec,
         },
-        windows::present::window_hwnd,
     },
     runtime::application::{frame_clock::SOFTWARE_FRAME_INTERVAL, *},
     text::editor as text_input,

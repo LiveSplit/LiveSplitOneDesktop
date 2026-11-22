@@ -240,7 +240,7 @@ fn action_menu_uses_the_click_or_the_center_of_the_focused_button() {
         ClickSettings, ScrollFrame,
         appearance::theme::{AppearanceHandle, LiveAppearance},
         interaction::events::MouseButton,
-        platform::{scroll, windowing::PopupAnchor},
+        platform::{controls::scroll_regions as scroll, windowing::PopupAnchor},
         popup::PopupCommand,
         run_with_hidden_window,
     };

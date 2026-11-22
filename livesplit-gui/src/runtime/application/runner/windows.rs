@@ -9,9 +9,10 @@ use crate::{
     WindowKey,
     interaction::events::ImeHint,
     platform::{
-        application::Session as NativeApplication,
         backend::{EventLoop, NativeWindow},
-        input, text_editor,
+        controls::text_editor,
+        desktop::application::Session as NativeApplication,
+        input,
         window::{
             activates_on_show, center_owned_window, presenter_uses_transparency,
             preserve_window_alpha, sync_modal_window_states,

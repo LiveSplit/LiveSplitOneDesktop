@@ -9,78 +9,59 @@
 //! named `backend` here, so the rest of the crate never names it directly.
 
 #[cfg(winit_backend)]
-#[path = "portable/accessibility.rs"]
+#[path = "os/portable/accessibility.rs"]
 pub(crate) mod accessibility;
 #[cfg(win32_backend)]
-pub(crate) use win32::accessibility;
-pub mod application;
+pub(crate) use windowing::win32::accessibility;
 pub(crate) mod controls;
-pub(crate) mod file_chooser;
+pub(crate) mod desktop;
 pub(crate) mod input;
-#[cfg(target_os = "linux")]
-pub(crate) mod linux;
-#[cfg(target_os = "macos")]
-pub(crate) mod macos;
-pub(crate) mod pacing;
-pub(crate) mod popup;
-#[cfg(not(target_os = "windows"))]
-mod portable;
-pub(crate) mod preferences;
+pub(crate) mod os;
 pub(crate) mod presentation;
-pub(crate) mod scroll;
-#[cfg(not(target_os = "windows"))]
-pub(crate) mod softbuffer;
-pub(crate) mod switch;
-pub(crate) mod text_editor;
-pub(crate) mod win32;
 pub(crate) mod window;
 pub(crate) mod windowing;
-#[cfg(target_os = "windows")]
-pub(crate) mod windows;
-#[cfg(winit_backend)]
-pub(crate) mod winit;
 pub(crate) mod words;
 
-// The windowing backend, selected at compile time (see `windowing` and the
-// build script).
+// Both backends satisfy the same native runner contract. Win32 also supplies
+// a borrowed popup token that is classified on every target.
 #[cfg(win32_backend)]
-pub(crate) use self::win32 as backend;
+pub(crate) use windowing::win32 as backend;
 #[cfg(winit_backend)]
-pub(crate) use self::winit as backend;
+pub(crate) use windowing::winit as backend;
 
 // One arm applies on every target (the first whose predicate holds), so
 // adding a platform cannot select two backends or none.
 cfg_select! {
     target_os = "windows" => {
-        use windows::{
+        use self::os::windows::{
             frame_scheduler as pacing_backend, popup as popup_backend,
             preferences as preferences_backend, window as window_backend,
         };
-        pub(crate) use windows::present::{RenderContext, WindowPresenter as Presenter};
+        pub(crate) use self::os::windows::present::{RenderContext, WindowPresenter as Presenter};
     }
     target_os = "linux" => {
-        use linux::{
+        use self::os::linux::{
             frame_scheduler as pacing_backend, popup as popup_backend,
             preferences as preferences_backend, window as window_backend,
         };
-        pub(crate) use linux::present::{RenderContext, WindowPresenter as Presenter};
+        pub(crate) use self::os::linux::present::{RenderContext, WindowPresenter as Presenter};
     }
     target_os = "macos" => {
-        use macos::{
+        use self::os::macos::{
             frame_scheduler as pacing_backend, popup as popup_backend,
             preferences as preferences_backend, window as window_backend,
         };
-        pub(crate) use macos::present::{RenderContext, WindowPresenter as Presenter};
+        pub(crate) use self::os::macos::present::{RenderContext, WindowPresenter as Presenter};
     }
     _ => {
-        use portable::{
+        use self::os::portable::{
             frame_scheduler as pacing_backend, preferences as preferences_backend,
             window as window_backend,
         };
         // Keep the previous raw-protocol policy on other targets without
         // duplicating it.
-        #[path = "linux/popup.rs"]
+        #[path = "os/linux/popup.rs"]
         mod popup_backend;
-        pub(crate) use softbuffer::{RenderContext, WindowPresenter as Presenter};
+        pub(crate) use self::presentation::softbuffer::{RenderContext, WindowPresenter as Presenter};
     }
 }

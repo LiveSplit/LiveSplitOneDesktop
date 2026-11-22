@@ -5,7 +5,7 @@
 //! backend worker, with no deadline, display, GPU or process-global callback.
 
 use crate::{
-    host::wake::WakeHandle, platform::pacing::start_frame_wake_scheduler,
+    host::wake::WakeHandle, platform::presentation::pacing::start_frame_wake_scheduler,
     runtime::application::frame_clock::*,
 };
 use std::{

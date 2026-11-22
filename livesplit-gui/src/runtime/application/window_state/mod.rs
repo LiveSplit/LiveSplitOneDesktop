@@ -16,12 +16,14 @@ use crate::{
         MouseButton,
     },
     platform::{
-        application::{Session as NativeApplication, WindowObserver as EditingObserver},
         backend::NativeWindow,
+        controls::{scroll_regions as scroll, switch, text_editor},
+        desktop::{
+            application::{Session as NativeApplication, WindowObserver as EditingObserver},
+            preferences::{Monitor as PreferencesMonitor, WindowObserver},
+        },
         input::{KeyInterpretation, PointerButtons},
-        preferences::{Monitor as PreferencesMonitor, WindowObserver},
         presentation::selected::{Presenter, RenderContext},
-        scroll, switch, text_editor,
         windowing::NativeWindowOps,
     },
     presentation::contracts::SurfaceOptions,

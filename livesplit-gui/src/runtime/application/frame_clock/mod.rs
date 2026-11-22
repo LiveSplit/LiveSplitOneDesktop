@@ -9,8 +9,8 @@
 use crate::{
     FrameRequest,
     platform::{
-        pacing::{FrameWakeScheduler, frame_wait_deadline},
-        preferences::CaretBlink,
+        desktop::preferences::CaretBlink,
+        presentation::pacing::{FrameWakeScheduler, frame_wait_deadline},
     },
 };
 use std::{

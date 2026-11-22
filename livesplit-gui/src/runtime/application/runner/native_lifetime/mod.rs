@@ -18,13 +18,15 @@ use crate::{
     graphics::Rect,
     host::wake::WakeHandle,
     platform::{
-        application::Session as NativeApplication,
         backend::EventLoop as RunnerEventLoop,
-        pacing::start_frame_wake_scheduler,
-        preferences::Monitor as PreferencesMonitor,
-        presentation::selected::RenderContext,
-        windowing::EventHandler,
-        winit::{event_loop::wake_handle, handler as winit_handler, window as winit_window},
+        desktop::{
+            application::Session as NativeApplication, preferences::Monitor as PreferencesMonitor,
+        },
+        presentation::{pacing::start_frame_wake_scheduler, selected::RenderContext},
+        windowing::{
+            EventHandler,
+            winit::{event_loop::wake_handle, handler as winit_handler, window as winit_window},
+        },
     },
     popup::{PopupSourceId, PopupWindow},
     runtime::application::{GuiResult, PopupUpdate, Runner},

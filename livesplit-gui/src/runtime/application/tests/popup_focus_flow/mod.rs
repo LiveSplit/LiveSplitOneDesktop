@@ -16,9 +16,10 @@ use crate::{
     PopupCommandQueue, WindowId,
     appearance::theme::{Appearance, LiveAppearance},
     platform::{
-        application::Session as NativeApplication,
         backend::{self, EventLoop as RunnerEventLoop},
-        preferences::Monitor as PreferencesMonitor,
+        desktop::{
+            application::Session as NativeApplication, preferences::Monitor as PreferencesMonitor,
+        },
         presentation::selected::RenderContext,
         windowing::{EventHandler, EventLoopOps, NativeWindowOps, WindowEvent},
     },

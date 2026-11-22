@@ -6,7 +6,7 @@ use crate::{
         styles::{DropdownStyle, PanelStyle, ToggleStyle},
         theme::Appearance,
     },
-    platform::{input::wheel, switch},
+    platform::{controls::switch, input::wheel},
 };
 
 impl Appearance {

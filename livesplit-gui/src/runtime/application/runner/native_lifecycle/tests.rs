@@ -3,7 +3,7 @@
 use crate::{
     WindowId, WindowKey,
     host::menu as menu_bar,
-    platform::application::{Request, closing, editing},
+    platform::desktop::application::{Request, closing, editing},
     runtime::application::{
         QuitDecision, QuitResponse, defer_quit,
         runner::native_lifecycle::{QuitFlow, close_target, deliver_in_order},

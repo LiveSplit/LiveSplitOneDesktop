@@ -12,7 +12,7 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     graphics::{Canvas, Point, Rect},
     interaction::events::CursorIcon,
-    platform::text_editor,
+    platform::controls::text_editor,
     text::editor::{
         SelectionAppearance, TextInputCaption, TextInputField, TextInputProps, TextInputStatus,
         TextInputStatusMark, draw_text_input, measure_text_input_height,

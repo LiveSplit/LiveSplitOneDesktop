@@ -17,7 +17,7 @@ use crate::{
     interaction::events::CursorIcon,
     platform::{
         backend::{NativeWindow, WeakNativeWindow},
-        file_chooser,
+        desktop::file_chooser,
         window::{window_known_surface_screen_position, window_surface_screen_position},
         windowing::NativeWindowOps,
     },

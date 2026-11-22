@@ -20,9 +20,9 @@ use crate::{
     PopupResult, PopupValue, Window, WindowId, diagnostics,
     interaction::events::{Ime, ImeHint, KeyEvent, ModifiersState},
     platform::{
-        application::Session as NativeApplication,
         backend::{EventLoop, NativeWindow},
-        popup::{
+        desktop::application::Session as NativeApplication,
+        window::popup::{
             OWNER_HOSTS_POPUP_INPUT, PopupHandle, apply_popup_window_appearance,
             clears_owner_blur_suppression, hide_popup_window, popup_material_needs_transparency,
             popup_owner, popup_window_handle, show_popup_window,
@@ -375,7 +375,7 @@ impl<A: Application> Runner<A> {
         // The same lease as for windows: a focused field with a published
         // native body edits in the platform's text view; everything else
         // keeps winit's input method.
-        let editing = if crate::platform::text_editor::SUPPORTED && ime_allowed {
+        let editing = if crate::platform::controls::text_editor::SUPPORTED && ime_allowed {
             popup.popup.editing()
         } else {
             None

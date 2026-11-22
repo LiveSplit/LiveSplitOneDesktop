@@ -17,13 +17,16 @@ use crate::{
     appearance::theme::{AppearanceHandle, CaretWidth},
     host::{file_chooser::ModalState, menu as menu_bar, wake::WakeHandle},
     platform::{
-        application::Session as NativeApplication,
         backend::{self, NativeWindow},
-        pacing::{FrameWakeScheduler, start_frame_wake_scheduler},
-        popup::PopupHandle,
-        preferences::Monitor as PreferencesMonitor,
-        presentation::selected::RenderContext,
-        scroll,
+        controls::scroll_regions as scroll,
+        desktop::{
+            application::Session as NativeApplication, preferences::Monitor as PreferencesMonitor,
+        },
+        presentation::{
+            pacing::{FrameWakeScheduler, start_frame_wake_scheduler},
+            selected::RenderContext,
+        },
+        window::popup::PopupHandle,
     },
     popup::{PopupCommandQueue, PopupUpdate, PopupWindow},
     runtime::background::BackgroundRuntime,

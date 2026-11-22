@@ -13,11 +13,12 @@ use crate::{
     host::file_chooser::ModalState,
     interaction::events::ElementState,
     platform::{
-        application::Session as NativeApplication,
         backend::EventLoop,
-        preferences::Monitor as PreferencesMonitor,
+        controls::scroll_regions as scroll,
+        desktop::{
+            application::Session as NativeApplication, preferences::Monitor as PreferencesMonitor,
+        },
         presentation::selected::RenderContext,
-        scroll,
         windowing::{EventHandler, EventLoopOps, WindowEvent},
     },
     runtime::application::{

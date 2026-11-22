@@ -4,7 +4,7 @@
 use crate::{
     FrameRequest, diagnostics,
     graphics::{Point, Rect},
-    platform::scroll::{self, Host, Region},
+    platform::controls::scroll_regions::{self as scroll, Host, Region},
 };
 
 /// Infrastructure carried by the existing frame event. Depth changes only

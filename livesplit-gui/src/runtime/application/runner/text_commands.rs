@@ -9,7 +9,7 @@ use crate::{
     WindowId, WindowKey,
     interaction::events::KeyEvent,
     platform::{
-        application::editing, backend::EventLoop, input::KeyInterpretation,
+        backend::EventLoop, desktop::application::editing, input::KeyInterpretation,
         windowing::NativeWindowOps,
     },
     runtime::application::{
@@ -165,7 +165,7 @@ impl<A: Application> Runner<A> {
     /// events (menu commands, quit, close requests) run only after this, so
     /// marked text is never lost or applied after them.
     pub(crate) fn commit_native_text(&mut self) {
-        if !crate::platform::text_editor::SUPPORTED {
+        if !crate::platform::controls::text_editor::SUPPORTED {
             return;
         }
 

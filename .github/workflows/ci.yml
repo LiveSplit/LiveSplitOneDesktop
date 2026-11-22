@@ -115,7 +115,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           dbus-run-session -- env LSO_PRIVATE_DBUS_TEST=1 cargo test --locked -p livesplit-gui --lib \
-            platform::linux::preferences::portal::tests::private_bus_preferences_follow_changes_provider_replacement_and_drop -- --exact --ignored | tee "$RUNNER_TEMP/portal-test.log"
+            platform::os::linux::preferences::portal::tests::private_bus_preferences_follow_changes_provider_replacement_and_drop -- --exact --ignored | tee "$RUNNER_TEMP/portal-test.log"
           # Cargo succeeds if a renamed test no longer matches its filter.
           grep -Fq '1 passed; 0 failed;' "$RUNNER_TEMP/portal-test.log"
 

@@ -402,7 +402,7 @@ fn keyboard_focus_marks_its_half_even_when_that_value_is_already_selected() {
 #[test]
 fn edge_rows_and_the_retained_shadow_stay_inside_the_rounded_corners() {
     // Windows draws square popup panels; there is no corner to leak past.
-    if crate::platform::popup::popup_panel_radius(MENU_PANEL_RADIUS) <= 0.0 {
+    if crate::platform::window::popup::popup_panel_radius(MENU_PANEL_RADIUS) <= 0.0 {
         return;
     }
 

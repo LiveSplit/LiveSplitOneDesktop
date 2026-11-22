@@ -19,7 +19,7 @@ use crate::{
     FontContext, Window, WindowId,
     appearance::theme::AppearanceHandle,
     graphics::Rect,
-    platform::preferences::DEFAULT_TOOLTIP_DELAY,
+    platform::desktop::preferences::DEFAULT_TOOLTIP_DELAY,
     popup::{PopupContent, PopupSourceId, PopupWindow, RectAnchor, SuggestionRequest},
     widgets::{DropdownPopupRequest, PopupMenuPopupRequest},
 };

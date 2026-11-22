@@ -6,7 +6,7 @@
 //! lifetime. Fixed clock values check acknowledgment, not native presentation.
 
 use crate::{
-    platform::preferences::CaretBlink,
+    platform::desktop::preferences::CaretBlink,
     runtime::application::window_state::{frame_admission, render_completion::*},
 };
 use dpi::LogicalSize;
