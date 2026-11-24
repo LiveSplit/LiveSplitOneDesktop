@@ -423,6 +423,16 @@ fn color_edits_target_the_selected_stop_in_place() {
         );
         let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
         assert!(tree.nodes.iter().all(|(_, n)| n.has_popup().is_none()));
+        let stops = find(&tree, Role::RadioGroup, tr(Label::Horizontal, lang)).1;
+        assert_eq!(stops.children().len(), 2);
+        for (id, (label, hex)) in stops.children().iter().zip([
+            (Label::StartColor, "#294DD1"),
+            (Label::EndColor, "#ED7599D9"),
+        ]) {
+            let (stop, node) = find(&tree, Role::RadioButton, tr(label, lang));
+            assert_eq!(*id, stop);
+            assert_eq!(node.value(), Some(hex));
+        }
         let edit = |panel: &mut PopupPanel<Command>, role, label, value| {
             activate(panel, &fonts, role, tr(label, lang), value)
         };

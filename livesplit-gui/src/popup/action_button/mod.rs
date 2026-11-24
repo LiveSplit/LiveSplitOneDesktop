@@ -193,6 +193,7 @@ impl<T: ButtonData + Clone> ActionButton<T> {
         ) -> Result<(), PopupQueueClosed>
         + 'static,
     ) -> Self {
+        source.observe_expansion();
         self.button = self.button.opens_dialog();
         self.popup = Some(PopupBinding {
             return_to,
@@ -205,11 +206,11 @@ impl<T: ButtonData + Clone> ActionButton<T> {
         self
     }
 
-    fn menu_source(&self) -> Option<&PopupSourceId> {
-        match &self.popup.as_ref()?.target {
-            PopupTarget::Menu { source, .. } => Some(source),
-            PopupTarget::Panel { .. } => None,
-        }
+    fn popup_source(&self) -> Option<&PopupSourceId> {
+        Some(match &self.popup.as_ref()?.target {
+            PopupTarget::Menu { source, .. } => source,
+            PopupTarget::Panel { anchor, .. } => &anchor.source,
+        })
     }
 
     fn panel_return(&self) -> Option<&PanelReturn> {
@@ -374,7 +375,7 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
             builder,
             path,
             nodes,
-            self.menu_source().and_then(PopupSourceId::expanded),
+            self.popup_source().and_then(PopupSourceId::expanded),
         );
     }
 
@@ -383,9 +384,9 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
         path: &[usize],
         request: &ActionRequest,
     ) -> Update<T> {
-        // UI Automation sends Expand/Collapse to a menu button. Expand can
+        // UI Automation sends Expand/Collapse to popup openers. Expand can
         // arrive repeatedly before the frame that supplies its native owner.
-        let mut update = match (request.action, self.menu_source()) {
+        let mut update = match (request.action, self.popup_source()) {
             (Action::Expand | Action::Collapse, Some(_))
                 if !path.is_empty() || !self.button.is_enabled() =>
             {
@@ -406,9 +407,10 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
                 if source.expanded() == Some(true)
                     && let Err(error) = self.popups.request_popup_close(source)
                 {
-                    diagnostics::report(format_args!("Cannot close popup menu: {error}"));
+                    diagnostics::report(format_args!("Cannot close popup: {error}"));
                 }
-                return Update::redraw_if(self.cancel_pending());
+                let pending = self.cancel_pending();
+                return Update::redraw_if(self.take_panel_return() || pending);
             }
             _ => self.button.handle_accessibility_action(path, request),
         };

@@ -31,7 +31,7 @@ pub struct Ramp {
     sample: Sample,
     colors: GradientControls,
     selected: Rc<Cell<Stop>>,
-    labels: [&'static str; 2],
+    lang: Lang,
     appearance: Appearance,
     bounds: Rect,
     focused: bool,
@@ -52,7 +52,7 @@ impl Ramp {
             sample: Sample::new(editor, appearance, height),
             colors: editor.colors.clone(),
             selected,
-            labels: [Label::StartColor, Label::EndColor].map(|l| tr(l, lang)),
+            lang,
             appearance,
             bounds: Rect::new_empty(),
             focused: false,
@@ -283,9 +283,17 @@ impl Widget<Command> for Ramp {
         if !is_accessible_rect(self.bounds) {
             return;
         }
-        for (i, stop) in [Stop::Start, Stop::End].into_iter().enumerate() {
+        let mut stops = Vec::with_capacity(2);
+        for (i, (stop, label, color)) in [
+            (Stop::Start, Label::StartColor, self.colors.primary.get()),
+            (Stop::End, Label::EndColor, self.colors.secondary.get()),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let mut node = Node::new(Role::RadioButton);
-            node.set_label(self.labels[i]);
+            node.set_label(tr(label, self.lang));
+            node.set_value(color.to_string());
             node.set_bounds(rect_to_accesskit(self.half(i == 1)));
             node.set_toggled((self.selected.get() == stop).into());
             node.add_action(Action::Click);
@@ -296,8 +304,15 @@ impl Widget<Command> for Ramp {
             if self.focused && self.selected.get() == stop {
                 builder.set_focus(id);
             }
-            nodes.push(id);
+            stops.push(id);
         }
+
+        // Both endpoints share one keyboard stop. Keep their existing action
+        // paths while associating the two choices with their painted ramp.
+        let mut group = Node::new(Role::RadioGroup);
+        group.set_label(tr(self.colors.kind().label(), self.lang));
+        group.set_bounds(rect_to_accesskit(self.bounds));
+        nodes.push(builder.push_node(path, group, stops));
     }
 
     fn handle_accessibility_action(

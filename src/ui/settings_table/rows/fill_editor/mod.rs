@@ -94,7 +94,19 @@ impl ButtonData for Swatch {
     }
 
     fn accessibility_value(&self) -> Option<String> {
-        Some(tr(self.colors.kind().label(), self.lang).to_owned())
+        let (fill, first, second) = self.colors.key();
+        let kind = tr(fill.label(), self.lang);
+        Some(match fill {
+            Fill::Plain => format!("{kind} {first}"),
+            Fill::Gradient(_) | Fill::Alternating => {
+                let start = tr(Label::StartColor, self.lang);
+                let end = tr(Label::EndColor, self.lang);
+                format!("{kind}, {start} {first}, {end} {second}")
+            }
+            // The timer supplies delta colors. Hidden draft stops do not
+            // describe the active setting for any of these modes.
+            Fill::Transparent | Fill::Delta(_) | Fill::Image => kind.to_owned(),
+        })
     }
 }
 

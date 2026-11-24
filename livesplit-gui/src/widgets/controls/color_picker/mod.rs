@@ -21,7 +21,7 @@ use crate::{
     },
     widgets::{
         ButtonVisualState, Event, Measure, OverlayProducer, Update, Widget,
-        overlays::{anchored::AnchoredPopup, source::PopupSourceId},
+        overlays::anchored::AnchoredPopup,
     },
 };
 pub use crate::{
@@ -171,7 +171,7 @@ impl ColorPicker {
         Self {
             handle,
             style,
-            popup: AnchoredPopup::new(PopupSourceId::new(), popups),
+            popup: AnchoredPopup::observed(popups),
             layout: None,
             cursor_position: Point::new(0.0, 0.0),
             hovered: false,
@@ -343,8 +343,11 @@ impl<Message> Widget<Message> for ColorPicker {
         let mut node = Node::new(Role::Button);
         node.set_bounds(rect_to_accesskit(layout.rect));
         node.set_has_popup(HasPopup::Dialog);
-        node.set_value(format_hex(self.handle.get()).as_str());
+        node.set_expanded(self.popup.expanded());
+        node.set_value(self.handle.get().to_string());
         node.set_label(self.accessible_label.as_str());
+        node.add_action(Action::Expand);
+        node.add_action(Action::Collapse);
         node.add_action(Action::Click);
         node.add_action(Action::Focus);
 
@@ -367,11 +370,20 @@ impl<Message> Widget<Message> for ColorPicker {
         }
 
         match request.action {
-            Action::Click => {
+            Action::Click | Action::Expand => {
+                if self.popup.expanded() || self.pending_open.is_some() {
+                    return Update::none();
+                }
                 self.focused = true;
                 self.focus_visible = true;
                 self.pending_open.get_or_insert_with(Instant::now);
                 Update::redraw()
+            }
+            Action::Collapse => {
+                // A request can still be waiting for the frame that supplies
+                // the owner window. Cancel it even if no popup exists yet.
+                let pending = self.pending_open.take().is_some();
+                Update::redraw_if(self.popup.close() || pending)
             }
             Action::Focus => {
                 let changed = !self.focused || !self.focus_visible;

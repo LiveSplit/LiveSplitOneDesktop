@@ -337,6 +337,9 @@ fn optional_color_row_exposes_one_full_width_chooser_in_both_modes() {
         let SettingBinding::OptionalColor { control, .. } = &row.bindings[0] else {
             panic!("the optional color row retains its draft");
         };
+        // Unset keeps its localized value even with a translucent custom
+        // draft retained for the next mode switch.
+        control.color.set(control.color.get().with_alpha(0.5));
         for width in [360.0, 800.0] {
             let normal = tree(&mut required.panel, &fonts, width);
             let bounds = normal
@@ -347,7 +350,7 @@ fn optional_color_row_exposes_one_full_width_chooser_in_both_modes() {
                 .1
                 .bounds()
                 .unwrap();
-            for (mode, expected) in [(0, tr(Label::NotSpecified, lang)), (1, "#FFFFFF")] {
+            for (mode, expected) in [(0, tr(Label::NotSpecified, lang)), (1, "#FFFFFF80")] {
                 control.mode.set_selected(mode);
                 row.panel.clear_focus();
                 assert!(row.panel.focus_first());

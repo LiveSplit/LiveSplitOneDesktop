@@ -5,6 +5,7 @@
 //! value operation and does not create a surface, font service or native resource.
 
 use crate::graphics::Color;
+use std::fmt;
 
 #[cfg(test)]
 mod tests;
@@ -49,6 +50,19 @@ impl ColorValue {
             a: clamp_unit(a),
             ..self
         }
+    }
+}
+
+/// CSS hex notation for a complete color, including a trailing alpha byte
+/// when translucent. Quantize for display only; editing retains the floats.
+impl fmt::Display for ColorValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let color = self.to_color();
+        write!(f, "#{:02X}{:02X}{:02X}", color.r(), color.g(), color.b())?;
+        if self.a < 1.0 {
+            write!(f, "{:02X}", color.a())?;
+        }
+        Ok(())
     }
 }
 
@@ -199,13 +213,9 @@ pub fn parse_hex(hex: &str) -> Option<(f32, f32, f32)> {
     }
 }
 
+/// RGB-only notation for a field whose opacity is edited separately.
 pub fn format_hex(color: ColorValue) -> String {
-    format!(
-        "#{:02X}{:02X}{:02X}",
-        (clamp_unit(color.r) * 255.0).round() as u8,
-        (clamp_unit(color.g) * 255.0).round() as u8,
-        (clamp_unit(color.b) * 255.0).round() as u8,
-    )
+    color.with_alpha(1.0).to_string()
 }
 
 pub(crate) fn clamp_unit(value: f32) -> f32 {

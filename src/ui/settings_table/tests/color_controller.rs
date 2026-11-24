@@ -15,7 +15,7 @@ use crate::{
     },
 };
 use livesplit_gui::{
-    accesskit::{Role, TreeUpdate},
+    accesskit::{Action, Role, TreeUpdate},
     graphics::text::FontMgr,
     theme::LiveAppearance,
 };
@@ -204,8 +204,11 @@ fn each_fill_row_has_one_named_focusable_preview_button() {
     for &lang in SUPPORTED_LANGUAGES {
         for family in families() {
             let mut panel = build(&description(family.initial), lang);
+            let controls = colors(&panel.bindings[0]);
+            controls.primary.set(PRIMARY);
+            controls.secondary.set(SECONDARY);
             for kind in family.kinds {
-                colors(&panel.bindings[0]).select(kind);
+                controls.select(kind);
                 for width in WIDTHS {
                     panel.panel.clear_focus();
                     let tree_state = tree(&mut panel.panel, &fonts, width);
@@ -218,7 +221,20 @@ fn each_fill_row_has_one_named_focusable_preview_button() {
                     let (id, button) = buttons[0];
                     assert_eq!(button.role(), Role::Button);
                     assert_eq!(button.label(), Some("fixture.label"));
-                    assert_eq!(button.value(), Some(tr(kind.label(), lang)));
+                    let mode = tr(kind.label(), lang);
+                    let expected = match kind {
+                        Fill::Plain => format!("{mode} #4080BF"),
+                        Fill::Gradient(_) | Fill::Alternating => format!(
+                            "{mode}, {} #4080BF, {} #FFBF4080",
+                            tr(Label::StartColor, lang),
+                            tr(Label::EndColor, lang),
+                        ),
+                        _ => mode.to_owned(),
+                    };
+                    assert_eq!(button.value(), Some(expected.as_str()));
+                    assert_eq!(button.is_expanded(), Some(false));
+                    assert!(button.supports_action(Action::Expand));
+                    assert!(button.supports_action(Action::Collapse));
                     assert_eq!(
                         button.has_popup(),
                         Some(livesplit_gui::accesskit::HasPopup::Dialog)

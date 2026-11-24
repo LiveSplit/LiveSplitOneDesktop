@@ -26,6 +26,9 @@ fn rgb_hsv_roundtrips_and_hex_notation_preserve_rgb_and_separate_alpha() {
     assert_eq!(hsv_to_rgb(360.0, 1.0, 1.0), hsv_to_rgb(0.0, 1.0, 1.0));
     let color = ColorValue::new(1.0, 0.5, 0.0, 0.25);
     assert_eq!(format_hex(color), "#FF8000");
+    assert_eq!(color.to_string(), "#FF800040");
+    assert_eq!(color.with_alpha(0.0).to_string(), "#FF800000");
+    assert_eq!(color.with_alpha(1.0).to_string(), "#FF8000");
     assert_eq!(parse_hex(" #abc "), parse_hex("#AABBCC"));
     assert_eq!(color.with_alpha(2.0).a, 1.0);
     assert_eq!(color.with_alpha(-1.0).a, 0.0);

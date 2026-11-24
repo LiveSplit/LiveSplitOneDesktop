@@ -389,12 +389,13 @@ fn constructors_and_fluent_builders_preserve_model_identity_and_mounted_state() 
 
 #[test]
 fn keyboard_and_accessibility_activation_schedule_one_owner_frame_and_blur_cancels_it() {
+    let queue = PopupCommandQueue::new();
     let mut picker = ColorPicker::with_overlay_style(
         ColorPickerHandle::new(REPLACEMENT),
         "fixture.stop",
         Rc::new(ColorPickerLabels::for_tests()),
         style(Appearance::Dark),
-        &PopupCommandQueue::new().producer(),
+        &queue.producer(),
     );
     Widget::<()>::layout(&mut picker, &FontContext::new(FontMgr::new()), bounds()).unwrap();
     let key = KeyEvent {
@@ -432,4 +433,44 @@ fn keyboard_and_accessibility_activation_schedule_one_owner_frame_and_blur_cance
         Widget::<()>::frame_request(&picker),
         FrameRequest::default()
     );
+    let act = |picker: &mut ColorPicker, action| {
+        Widget::<()>::handle_accessibility_action(
+            picker,
+            &[],
+            &ActionRequest {
+                action,
+                ..request.clone()
+            },
+        )
+    };
+    let button = |picker: &ColorPicker| {
+        tree(picker)
+            .nodes
+            .into_iter()
+            .find(|(_, node)| node.role() == Role::Button)
+            .unwrap()
+            .1
+    };
+    assert_eq!(button(&picker).value(), Some("#D9336640"));
+    assert!(button(&picker).supports_action(Action::Expand));
+    assert!(button(&picker).supports_action(Action::Collapse));
+    assert!(act(&mut picker, Action::Expand).needs_redraw);
+    assert_eq!(button(&picker).is_expanded(), Some(false));
+    assert!(act(&mut picker, Action::Collapse).needs_redraw);
+    assert_eq!(
+        Widget::<()>::frame_request(&picker),
+        FrameRequest::default()
+    );
+    assert!(queue.drain().is_empty());
+
+    picker.popup.open(bounds(), |_, _| true);
+    let opening = picker.popup.source.visible(&Rc::default()).unwrap();
+    assert_eq!(button(&picker).is_expanded(), Some(true));
+    assert!(!act(&mut picker, Action::Expand).needs_redraw);
+    assert!(act(&mut picker, Action::Collapse).needs_redraw);
+    assert!(
+        matches!(queue.drain().as_slice(), [crate::popup::PopupCommand::Close { source_id }] if source_id.matches(&picker.popup.source))
+    );
+    drop(opening);
+    assert_eq!(button(&picker).is_expanded(), Some(false));
 }

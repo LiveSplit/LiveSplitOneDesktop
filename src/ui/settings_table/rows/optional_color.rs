@@ -23,10 +23,10 @@ use livesplit_gui::{
     graphics::{Canvas, Rect},
     widgets::{
         ButtonData, ButtonProps, DropdownLabelCache, DropdownLayout, Event, Insets, Measure,
-        Padding, SegmentedControl, Update, Widget, draw_color_button, format_hex,
+        Padding, SegmentedControl, Update, Widget, draw_color_button,
     },
 };
-use std::{fmt::Write, rc::Rc};
+use std::rc::Rc;
 
 #[derive(Clone)]
 struct Value {
@@ -43,14 +43,7 @@ impl ButtonData for Value {
     fn accessibility_value(&self) -> Option<String> {
         Some(match self.model.selected() {
             None => self.unset.into(),
-            Some(color) => {
-                let mut hex = format_hex(color);
-                if color.a < 1.0 {
-                    write!(hex, "{:02X}", (color.a * 255.0).round() as u8)
-                        .expect("writing into a String is infallible");
-                }
-                hex
-            }
+            Some(color) => color.to_string(),
         })
     }
 }

@@ -23,20 +23,19 @@ impl ButtonData for Action {
 
 #[test]
 fn returning_from_a_modal_waits_for_layout_and_arms_one_frame() {
+    use accesskit::{Action as AccessibleAction, ActionRequest, NodeId, TreeId};
+
     let commands = PopupCommandQueue::new();
     let appearance = Appearance::Light;
     let return_to = PanelReturn::default();
+    let source = PopupSourceId::new();
     let mut button = ActionButton::new(
         Button::with_style(Action, appearance.button_style()),
         ButtonData::label,
         appearance.tooltip_style(),
         &commands.producer(),
     )
-    .with_panel_return(
-        PopupSourceId::new(),
-        Some(return_to.clone()),
-        |_, _, _, _| Ok(()),
-    );
+    .with_panel_return(source.clone(), Some(return_to.clone()), |_, _, _, _| Ok(()));
 
     return_to.request();
     return_to.request();
@@ -52,6 +51,29 @@ fn returning_from_a_modal_waits_for_layout_and_arms_one_frame() {
     assert!(button.take_panel_return());
     assert!(!button.take_panel_return());
     assert_eq!(button.frame_request(), FrameRequest::default());
+
+    // An explicit collapse cancels a requested return, whereas losing focus
+    // to the modal above must leave that return intact.
+    let collapse = ActionRequest {
+        action: AccessibleAction::Collapse,
+        target_node: NodeId(1),
+        target_tree: TreeId::ROOT,
+        data: None,
+    };
+    return_to.request();
+    assert!(
+        button
+            .handle_accessibility_action(&[], &collapse)
+            .needs_redraw
+    );
+    assert_eq!(button.frame_request(), FrameRequest::default());
+    assert!(commands.drain().is_empty());
+
+    let opening = source.visible(&Default::default()).unwrap();
+    button.handle_accessibility_action(&[], &collapse);
+    assert!(matches!(commands.drain().as_slice(),
+        [crate::popup::PopupCommand::Close { source_id }] if source_id.matches(&source)));
+    drop(opening);
 }
 
 #[test]
