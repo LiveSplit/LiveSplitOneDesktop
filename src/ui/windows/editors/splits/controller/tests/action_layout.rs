@@ -7,7 +7,7 @@
 use crate::{
     localization::{Label, LiveLanguage, SUPPORTED_LANGUAGES, resolve},
     ui::windows::{
-        WindowContent,
+        WindowContent, WindowWidget,
         editors::splits::{
             SplitsEditorWindow,
             auto_splitter::AutoSplitterCommand,
@@ -510,21 +510,24 @@ fn menu_buttons_request_a_frame_after_accessible_activation_in_every_language() 
         for label in [Label::ComparisonsMenu, Label::CleaningMenu] {
             let (tree, paths) =
                 tree(&mut editor, &fonts, (800.0, SPLITS_EDITOR_MIN_HEIGHT)).into_parts();
-            let id = tree
+            let (id, node) = tree
                 .nodes
                 .iter()
                 .find(|(_, node)| {
                     node.role() == Role::Button && node.label() == Some(resolve(label, lang))
                 })
-                .unwrap()
-                .0;
+                .unwrap();
 
-            let update = editor.shell.root.handle_accessibility_action(
-                &paths[&id],
+            assert_eq!(node.is_expanded(), Some(false));
+            assert!(node.supports_action(Action::Expand));
+            assert!(node.supports_action(Action::Collapse));
+
+            let update = editor.handle_accessibility_action(
+                &paths[id],
                 &ActionRequest {
-                    action: Action::Click,
+                    action: Action::Expand,
                     target_tree: TreeId::ROOT,
-                    target_node: id,
+                    target_node: *id,
                     data: None,
                 },
             );

@@ -398,22 +398,25 @@ fn add_menu_accessibility_schedules_the_shared_control_without_a_window() {
             .accessibility_tree("fixture", &fonts, 500.0, 700.0)
             .unwrap()
             .into_parts();
-        let id = tree
+        let (id, node) = tree
             .nodes
             .iter()
             .find(|(_, node)| {
                 node.role() == Role::Button
                     && node.label() == Some(resolve(Label::AddComponent, lang))
             })
-            .unwrap()
-            .0;
+            .unwrap();
 
-        let update = editor.root.handle_accessibility_action(
-            &paths[&id],
+        assert_eq!(node.is_expanded(), Some(false));
+        assert!(node.supports_action(Action::Expand));
+        assert!(node.supports_action(Action::Collapse));
+
+        let update = editor.handle_accessibility_action(
+            &paths[id],
             &ActionRequest {
-                action: Action::Click,
+                action: Action::Expand,
                 target_tree: TreeId::ROOT,
-                target_node: id,
+                target_node: *id,
                 data: None,
             },
         );

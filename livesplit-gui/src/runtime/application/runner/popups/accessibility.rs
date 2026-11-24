@@ -12,12 +12,48 @@
 use crate::{
     WindowId,
     popup::PopupAccessibilityInputs,
-    runtime::application::{Application, Runner},
+    runtime::application::{Application, Runner, WindowState},
 };
 use accesskit_xplat::WindowEvent as AccessKitWindowEvent;
 use std::sync::Arc;
 
 impl<A: Application> Runner<A> {
+    /// Publish the final input recipient and expanded state together. Dismissing
+    /// with Escape or replacing a popup can occur without another frame in the
+    /// opener. Idle input takes one flag read.
+    pub(crate) fn sync_popup_membership(&mut self) {
+        if !self.popups.take_membership_change() {
+            return;
+        }
+
+        self.sync_hosted_popup_input();
+        let changed = |state: &WindowState| {
+            state.accessibility.as_ref().is_some_and(|accessibility| {
+                accessibility.popup_changed.replace(false) && accessibility.active
+            })
+        };
+
+        let windows: Vec<_> = self
+            .windows
+            .iter()
+            .filter_map(|(&key, state)| changed(state).then_some(key))
+            .collect();
+
+        for key in windows {
+            self.sync_accessibility_for(key);
+        }
+
+        let popups: Vec<_> = self
+            .popups
+            .iter()
+            .filter_map(|popup| changed(&popup.window_state).then_some(popup.id()))
+            .collect();
+
+        for id in popups {
+            self.sync_popup_accessibility(id);
+        }
+    }
+
     /// Handle an event of the adapter of the popup with `window_id`. Events
     /// queued for a popup that closed meanwhile are dropped, including when
     /// the native backend reused its window ID for a subsequent popup.

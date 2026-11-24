@@ -17,7 +17,7 @@ pub(crate) use hierarchy::PopupHierarchy;
 pub(crate) use hosted_input::caret_in_host;
 
 use crate::{
-    PopupResult, PopupValue, Window, WindowId, diagnostics,
+    PopupResult, PopupValue, WindowId, diagnostics,
     interaction::events::{ElementState, Ime, ImeHint, KeyEvent, ModifiersState},
     platform::{
         backend::{EventLoop, NativeWindow},
@@ -192,7 +192,7 @@ impl<A: Application> Runner<A> {
                     // A queued open can outlive its owner. Never attach a missing
                     // parent or construct an orphan popup; a missing owner also
                     // resolves to no native owner above.
-                    let Some((parent, parent_view)) =
+                    let Some((parent, parent_state)) =
                         self.parent_window_for_id(popup.owner_window_id())
                     else {
                         continue;
@@ -209,7 +209,7 @@ impl<A: Application> Runner<A> {
                     }
 
                     popup.inherit_menu_placement(
-                        parent_view,
+                        &parent_state.window,
                         self.popups
                             .iter()
                             .find(|entry| entry.id() == popup.owner_window_id())
@@ -256,6 +256,11 @@ impl<A: Application> Runner<A> {
                     )?;
                     window_state.observe_editing(&self.native_application)?;
 
+                    let visible = parent_state
+                        .accessibility
+                        .as_ref()
+                        .and_then(|owner| popup.source_id().visible(&owner.popup_changed));
+
                     if NativeApplication::supports_menu_bar()
                         && window_state.window.native().has_focus()
                     {
@@ -273,6 +278,7 @@ impl<A: Application> Runner<A> {
                     // Show immediately; the first frame follows the same redraw
                     // and frame-admission path as every subsequent frame.
                     let popup = self.popups.insert(PopupState {
+                        _visible: visible,
                         popup,
                         native_handle,
                         owner_for_children,
@@ -304,7 +310,7 @@ impl<A: Application> Runner<A> {
             }
         }
 
-        self.sync_hosted_popup_input();
+        self.sync_popup_membership();
         Ok(())
     }
 
@@ -324,21 +330,21 @@ impl<A: Application> Runner<A> {
     fn parent_window_for_id(
         &self,
         window_id: WindowId,
-    ) -> Option<(WindowLifetime<NativeWindow>, &Window)> {
+    ) -> Option<(WindowLifetime<NativeWindow>, &WindowState)> {
         self.windows
             .values()
             .find(|window| window.id() == window_id)
             .map(|window| {
                 (
                     WindowLifetime::new(window.window.native().clone(), None),
-                    &*window.window,
+                    window,
                 )
             })
             .or_else(|| {
                 self.popups
                     .iter()
                     .find(|popup| popup.id() == window_id)
-                    .map(|popup| (popup.lifetime.clone(), &*popup.window_state.window))
+                    .map(|popup| (popup.lifetime.clone(), &popup.window_state))
             })
     }
 
@@ -354,7 +360,7 @@ impl<A: Application> Runner<A> {
             Self::popup_hierarchy_has_interaction,
             Self::apply_popup_update,
         );
-        self.sync_hosted_popup_input();
+        self.sync_popup_membership();
     }
 
     // Queue the replacement before sampling the immediate wake deadline. Both

@@ -182,18 +182,39 @@ fn accessibility_menu_activation_keeps_focus_and_names_the_control() {
         AccessibilityBuilder, FontContext,
         graphics::{Rect, text::FontMgr},
     };
-    use accesskit::{Action as AccessibleAction, ActionRequest, HasPopup, Role, TreeId};
+    use accesskit::{
+        Action as AccessibleAction, ActionRequest, HasPopup, Node, NodeId, Role, TreeId,
+    };
+    use std::{cell::Cell, rc::Rc};
+
+    #[track_caller]
+    fn published(button: &ActionButton<Action>, bounds: Rect) -> (NodeId, Node) {
+        let mut builder = AccessibilityBuilder::new("fixture", bounds);
+        let mut nodes = Vec::new();
+        button.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
+        builder
+            .finish(nodes)
+            .into_parts()
+            .0
+            .nodes
+            .into_iter()
+            .find(|(_, node)| node.role() == Role::Button)
+            .unwrap()
+    }
 
     let commands = PopupCommandQueue::new();
+    let source = PopupSourceId::new();
+    let enabled = ButtonEnabledHandle::new(true);
     let mut button = ActionButton::new(
-        Button::with_style(Action, Appearance::Dark.button_style()),
+        Button::with_style(Action, Appearance::Dark.button_style())
+            .with_enabled_handle(enabled.clone()),
         ButtonData::label,
         Appearance::Dark.tooltip_style(),
         &commands.producer(),
     )
     .with_menu(
         PopupMenuHandle::new([PopupMenuEntry::action(1, "fixture.first")]),
-        crate::PopupSourceId::new(),
+        source.clone(),
         200.0,
     );
 
@@ -201,35 +222,68 @@ fn accessibility_menu_activation_keeps_focus_and_names_the_control() {
     button
         .layout(&FontContext::new(FontMgr::empty()), bounds)
         .unwrap();
-    let mut builder = AccessibilityBuilder::new("fixture", bounds);
-    let mut nodes = Vec::new();
-    button.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
-    let (tree, _) = builder.finish(nodes).into_parts();
-    let (id, node) = tree
-        .nodes
-        .iter()
-        .find(|(_, node)| node.role() == Role::Button)
-        .unwrap();
+    let (id, node) = published(&button, bounds);
     assert_eq!(node.label(), Some("fixture.menu"));
     assert_eq!(node.has_popup(), Some(HasPopup::Menu));
     assert!(node.supports_action(AccessibleAction::ShowContextMenu));
 
-    for action in [AccessibleAction::Click, AccessibleAction::ShowContextMenu] {
-        let update = button.handle_accessibility_action(
-            &[],
-            &ActionRequest {
-                action,
-                target_tree: TreeId::ROOT,
-                target_node: *id,
-                data: None,
-            },
-        );
+    assert_eq!(node.is_expanded(), Some(false));
+    assert!(node.supports_action(AccessibleAction::Expand));
+    assert!(node.supports_action(AccessibleAction::Collapse));
+
+    let request = |action| ActionRequest {
+        action,
+        target_tree: TreeId::ROOT,
+        target_node: id,
+        data: None,
+    };
+
+    for action in [
+        AccessibleAction::Click,
+        AccessibleAction::ShowContextMenu,
+        AccessibleAction::Expand,
+    ] {
+        let update = button.handle_accessibility_action(&[], &request(action));
 
         assert!(update.needs_redraw && update.message.is_none());
         assert!(button.has_focus() && button.frame_request().deadline.is_some());
-        button.clear_focus();
+        let pending = button.frame_request();
+        button.handle_accessibility_action(&[], &request(AccessibleAction::Expand));
+        assert_eq!(button.frame_request(), pending);
+        assert_eq!(published(&button, bounds).1.is_expanded(), Some(false));
+        button.handle_accessibility_action(&[], &request(AccessibleAction::Collapse));
         assert_eq!(button.frame_request(), FrameRequest::default());
+        assert!(commands.drain().is_empty());
     }
+
+    let owner_changed = Rc::new(Cell::new(false));
+    let opening = source.visible(&owner_changed).unwrap();
+    assert!(owner_changed.replace(false));
+    assert_eq!(published(&button, bounds).1.is_expanded(), Some(true));
+    button.handle_accessibility_action(&[], &request(AccessibleAction::Expand));
+    assert_eq!(button.frame_request(), FrameRequest::default());
+    button.handle_accessibility_action(&[], &request(AccessibleAction::Collapse));
+    assert!(matches!(&commands.drain()[..],
+        [crate::popup::PopupCommand::Close { source_id }] if source.matches(source_id)));
+    assert_eq!(published(&button, bounds).1.is_expanded(), Some(true));
+    drop(opening);
+    assert!(owner_changed.get());
+    assert_eq!(published(&button, bounds).1.is_expanded(), Some(false));
+    assert!(button.has_focus());
+
+    enabled.set(false);
+    let (_, disabled) = published(&button, bounds);
+    assert!(disabled.is_disabled());
+    for action in [
+        AccessibleAction::Expand,
+        AccessibleAction::Collapse,
+        AccessibleAction::Click,
+    ] {
+        assert!(!disabled.supports_action(action));
+        button.handle_accessibility_action(&[], &request(action));
+    }
+    assert_eq!(button.frame_request(), FrameRequest::default());
+    assert!(commands.drain().is_empty());
 }
 
 #[cfg(win32_backend)]

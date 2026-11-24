@@ -20,7 +20,7 @@ use crate::{
         },
     },
 };
-use accesskit::{ActionRequest, NodeId};
+use accesskit::{Action, ActionRequest, NodeId};
 use std::{cell::Cell, rc::Rc, time::Instant};
 
 #[cfg(test)]
@@ -148,6 +148,7 @@ impl<T: ButtonData + Clone> ActionButton<T> {
     /// Open at the click position, or at the button center for keyboard and
     /// accessibility activation.
     pub fn with_menu(mut self, handle: PopupMenuHandle, source: PopupSourceId, width: f64) -> Self {
+        source.observe_expansion();
         self.button = self.button.opens_menu();
         self.popup = Some(PopupBinding {
             return_to: None,
@@ -202,6 +203,13 @@ impl<T: ButtonData + Clone> ActionButton<T> {
             pending: None,
         });
         self
+    }
+
+    fn menu_source(&self) -> Option<&PopupSourceId> {
+        match &self.popup.as_ref()?.target {
+            PopupTarget::Menu { source, .. } => Some(source),
+            PopupTarget::Panel { .. } => None,
+        }
     }
 
     fn panel_return(&self) -> Option<&PanelReturn> {
@@ -362,7 +370,12 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
         path: &mut Vec<usize>,
         nodes: &mut Vec<NodeId>,
     ) {
-        self.button.append_accessibility(builder, path, nodes);
+        self.button.append_popup_accessibility(
+            builder,
+            path,
+            nodes,
+            self.menu_source().and_then(PopupSourceId::expanded),
+        );
     }
 
     fn handle_accessibility_action(
@@ -370,7 +383,35 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
         path: &[usize],
         request: &ActionRequest,
     ) -> Update<T> {
-        let mut update = self.button.handle_accessibility_action(path, request);
+        // UI Automation sends Expand/Collapse to a menu button. Expand can
+        // arrive repeatedly before the frame that supplies its native owner.
+        let mut update = match (request.action, self.menu_source()) {
+            (Action::Expand | Action::Collapse, Some(_))
+                if !path.is_empty() || !self.button.is_enabled() =>
+            {
+                return Update::none();
+            }
+            (Action::Expand, Some(source)) => {
+                if source.expanded() == Some(true)
+                    || self
+                        .popup
+                        .as_ref()
+                        .is_some_and(|popup| popup.pending.is_some())
+                {
+                    return Update::none();
+                }
+                Update::redraw_with(self.data().clone())
+            }
+            (Action::Collapse, Some(source)) => {
+                if source.expanded() == Some(true)
+                    && let Err(error) = self.popups.request_popup_close(source)
+                {
+                    diagnostics::report(format_args!("Cannot close popup menu: {error}"));
+                }
+                return Update::redraw_if(self.cancel_pending());
+            }
+            _ => self.button.handle_accessibility_action(path, request),
+        };
 
         if update.message.is_some() {
             update.needs_redraw |= self.tooltip.handle_event(Event::CursorLeft);

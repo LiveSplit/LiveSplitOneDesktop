@@ -378,6 +378,67 @@ impl<T> Button<T> {
     }
 }
 
+impl<T: ButtonData + Clone> Button<T> {
+    /// Popup owners know the lifetime of their native opening. Build one button
+    /// node for both paths so names, bounds, and disabled semantics stay in sync.
+    pub(crate) fn append_popup_accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        path: &[usize],
+        nodes: &mut Vec<NodeId>,
+        expanded: Option<bool>,
+    ) {
+        let Some(layout) = self.layout else {
+            return;
+        };
+
+        if !is_accessible_rect(layout.rect()) {
+            return;
+        }
+
+        let mut node = Node::new(Role::Button);
+        node.set_label(self.data.label());
+        if let Some(selected) = self.data.toggled() {
+            node.set_toggled(accesskit::Toggled::from(selected));
+        }
+        if let Some(value) = self.data.accessibility_value() {
+            node.set_value(value);
+        }
+        node.set_bounds(rect_to_accesskit(layout.rect()));
+
+        if let Some(popup) = self.popup {
+            node.set_has_popup(popup);
+
+            if self.is_enabled() && popup == HasPopup::Menu {
+                node.add_action(Action::ShowContextMenu);
+            }
+        }
+
+        if let Some(expanded) = expanded {
+            node.set_expanded(expanded);
+            if self.is_enabled() {
+                node.add_action(Action::Expand);
+                node.add_action(Action::Collapse);
+            }
+        }
+
+        if self.is_enabled() {
+            node.add_action(Action::Click);
+            node.add_action(Action::Focus);
+        } else {
+            node.set_disabled();
+        }
+
+        let node_id = builder.push_node(path, node, Vec::new());
+
+        if self.is_enabled() && self.focused {
+            builder.set_focus(node_id);
+        }
+
+        nodes.push(node_id);
+    }
+}
+
 impl<T> Widget<T> for Button<T>
 where
     T: ButtonData + Clone,
@@ -496,44 +557,7 @@ where
         path: &mut Vec<usize>,
         nodes: &mut Vec<NodeId>,
     ) {
-        let Some(layout) = self.layout else {
-            return;
-        };
-
-        if !is_accessible_rect(layout.rect()) {
-            return;
-        }
-
-        let mut node = Node::new(Role::Button);
-        node.set_label(self.data.label());
-        if let Some(selected) = self.data.toggled() {
-            node.set_toggled(accesskit::Toggled::from(selected));
-        }
-        if let Some(value) = self.data.accessibility_value() {
-            node.set_value(value);
-        }
-        node.set_bounds(rect_to_accesskit(layout.rect()));
-
-        if let Some(popup) = self.popup {
-            node.set_has_popup(popup);
-
-            if self.is_enabled() && popup == HasPopup::Menu {
-                node.add_action(Action::ShowContextMenu);
-            }
-        }
-
-        if self.is_enabled() {
-            node.add_action(Action::Click);
-            node.add_action(Action::Focus);
-        }
-
-        let node_id = builder.push_node(path, node, Vec::new());
-
-        if self.is_enabled() && self.focused {
-            builder.set_focus(node_id);
-        }
-
-        nodes.push(node_id);
+        self.append_popup_accessibility(builder, path, nodes, None);
     }
 
     fn handle_accessibility_action(

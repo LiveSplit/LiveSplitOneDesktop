@@ -18,8 +18,10 @@ use accesskit::{NodeId, Rect as AccessKitRect};
 use accesskit_xplat::{EventHandler as AccessKitEventHandler, WindowEvent as AccessKitWindowEvent};
 use raw_window_handle::HandleError;
 use std::{
+    cell::Cell,
     collections::HashMap,
     mem,
+    rc::Rc,
     sync::{Arc, Mutex},
 };
 
@@ -27,6 +29,9 @@ pub(crate) struct AccessibilityWindowState {
     pub(crate) adapter: Adapter,
     pub(crate) node_paths: HashMap<NodeId, Vec<usize>>,
     pub(crate) active: bool,
+    /// An observed button's native popup can close without a widget event.
+    /// Its lifetime marks just this owner's tree for publication on the UI thread.
+    pub(crate) popup_changed: Rc<Cell<bool>>,
     /// Native window IDs can be reused; this adapter's target also identifies
     /// its opening so queued callbacks cannot reach a replacement popup.
     pub(crate) target: AccessibilityTarget,
@@ -127,6 +132,7 @@ impl AccessibilityWindowState {
             )?,
             node_paths: HashMap::new(),
             active: false,
+            popup_changed: Rc::default(),
             target,
         })
     }

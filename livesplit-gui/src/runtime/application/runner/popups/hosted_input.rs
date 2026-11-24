@@ -18,10 +18,10 @@ use dpi::PhysicalPosition;
 
 impl<A: Application> Runner<A> {
     /// Publish the final target after any opens, replacements or dismissals.
-    /// The empty check costs one flag read on unchanged Windows frames. The
-    /// temporary keys are bounded by the ordinary windows whose target changed.
+    /// Called once per membership change. The temporary keys are bounded by
+    /// the ordinary windows whose target changed.
     pub(crate) fn sync_hosted_popup_input(&mut self) {
-        if !OWNER_HOSTS_POPUP_INPUT || !self.popups.take_membership_change() {
+        if !OWNER_HOSTS_POPUP_INPUT {
             return;
         }
 

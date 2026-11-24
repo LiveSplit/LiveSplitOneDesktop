@@ -34,7 +34,7 @@ use crate::{
     popup::{PopupCommandQueue, PopupUpdate, PopupWindow},
     runtime::background::BackgroundRuntime,
     text::editor::{KillBuffer, TextInputContextMenuLabelsHandle},
-    widgets::Update,
+    widgets::{Update, overlays::source::VisiblePopup},
 };
 use accessibility_bridge::AccessibilityEventQueue;
 pub use content_dispatch::{
@@ -293,6 +293,7 @@ struct Runner<A> {
 // being hidden behind a general-purpose runtime service/context.
 
 struct PopupState {
+    _visible: Option<VisiblePopup>,
     popup: PopupWindow,
     // Borrowed native tokens are valid only while the retained lifetime below
     // keeps the window and its ancestors alive. Record them once at open.
