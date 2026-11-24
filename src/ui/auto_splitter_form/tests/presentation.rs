@@ -22,7 +22,7 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     AccessibilityBuilder, FontContext,
-    accesskit::{Action, Role},
+    accesskit::{Action, Node, NodeId, Role, TreeUpdate},
     graphics::{Rect, text::FontMgr},
     text_input::TextInputCaption,
     theme::Appearance,
@@ -148,6 +148,36 @@ fn file_input_construction_preserves_text_and_uses_the_supplied_placeholder_lang
     }
 }
 
+#[track_caller]
+fn disclosure_panel<'a>(
+    tree: &'a TreeUpdate,
+    label: &str,
+    level: usize,
+) -> (NodeId, NodeId, &'a Node) {
+    let (heading_id, heading) = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == Role::Heading && node.level() == Some(level))
+        .expect("each module title exposes its authored place in heading navigation");
+    let [button_id] = heading.children() else {
+        panic!("a disclosure heading contains only its button");
+    };
+    assert_eq!(heading.labelled_by(), &[*button_id]);
+    let (_, button) = tree.nodes.iter().find(|(id, _)| id == button_id).unwrap();
+    assert_eq!(button.role(), Role::Button);
+    assert_eq!(button.label(), Some(label));
+    assert_eq!(button.is_expanded(), Some(true));
+    assert!(button.supports_action(Action::Focus));
+    assert!(button.supports_action(Action::Collapse));
+    let [panel_id] = button.controls() else {
+        panic!("the open disclosure identifies its settings panel");
+    };
+    let (_, panel) = tree.nodes.iter().find(|(id, _)| id == panel_id).unwrap();
+    assert_eq!(panel.role(), Role::Group);
+    assert_eq!(panel.labelled_by(), &[*button_id]);
+    (*heading_id, *panel_id, panel)
+}
+
 #[test]
 fn nested_panel_language_preserves_module_content_and_existing_control_state() {
     let fonts = FontContext::new(FontMgr::new());
@@ -259,31 +289,18 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
             Some(resolve(Label::SelectOption, lang))
         );
 
-        for (label, level) in [("module.root", 1), ("module.nested", 2)] {
-            let (_, heading) = tree
-                .nodes
-                .iter()
-                .find(|(_, node)| node.role() == Role::Heading && node.level() == Some(level))
-                .expect("each module title exposes its authored place in heading navigation");
-            let [button_id] = heading.children() else {
-                panic!("a disclosure heading contains only its button");
-            };
-            assert_eq!(heading.labelled_by(), &[*button_id]);
-            let (_, button) = tree.nodes.iter().find(|(id, _)| id == button_id).unwrap();
-            assert_eq!(button.role(), Role::Button);
-            assert_eq!(button.label(), Some(label));
-            assert_eq!(button.is_expanded(), Some(true));
-            assert!(button.supports_action(Action::Focus));
-            assert!(button.supports_action(Action::Collapse));
-        }
+        let (_, _, outer) = disclosure_panel(&tree, "module.root", 1);
+        let (nested_heading_id, nested_id, nested) = disclosure_panel(&tree, "module.nested", 2);
+        assert!(outer.children().contains(&nested_heading_id));
+        assert!(outer.children().contains(&nested_id));
 
         // File text and the adjacent browse action share the field, but the
         // action keeps its own name instead of masquerading as a second input.
-        for (name, role) in [
-            ("module.bool", Role::Switch),
-            ("module.choice", Role::ComboBox),
-            ("module.file", Role::TextInput),
-            ("module.text", Role::TextInput),
+        for (name, role, panel) in [
+            ("module.bool", Role::Switch, outer),
+            ("module.choice", Role::ComboBox, nested),
+            ("module.file", Role::TextInput, nested),
+            ("module.text", Role::TextInput, nested),
         ] {
             let (caption, _) = tree
                 .nodes
@@ -295,12 +312,13 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
                 .iter()
                 .find(|(_, node)| node.role() == role && node.labelled_by() == [*caption])
                 .unwrap();
-            let (_, group) = tree
+            let (group_id, group) = tree
                 .nodes
                 .iter()
                 .find(|(_, node)| node.role() == Role::Group && node.labelled_by() == [*caption])
                 .unwrap();
             assert!(group.children().contains(caption) && group.children().contains(field));
+            assert!(panel.children().contains(group_id));
             if name == "module.file" {
                 let (_, browse) = tree
                     .nodes

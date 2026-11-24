@@ -81,6 +81,28 @@ impl AccessibilityBuilder {
         node_id
     }
 
+    /// Publish a control and the panel it labels. Panel contents keep their
+    /// widget paths; the suffix identifies only the structural panel node.
+    pub(crate) fn push_control_and_panel(
+        &mut self,
+        path: &mut Vec<usize>,
+        control: Node,
+        panel_suffix: usize,
+        mut panel: Node,
+        children: Vec<NodeId>,
+    ) -> (NodeId, NodeId) {
+        // Both nodes refer to each other. Link their assigned IDs directly so
+        // nested panels need neither a tree scan nor a guess at an unused ID.
+        let control_index = self.nodes.len();
+        let control_id = self.push_node(path, control, Vec::new());
+        panel.push_labelled_by(control_id);
+        path.push(panel_suffix);
+        let panel_id = self.push_node(path, panel, children);
+        path.pop();
+        self.nodes[control_index].1.push_controlled(panel_id);
+        (control_id, panel_id)
+    }
+
     /// Associate newly emitted form controls with the preceding visible caption.
     /// A cell may also contain a status or an independently named action such
     /// as Clear. Those keep their own semantics. Existing explicit names equal

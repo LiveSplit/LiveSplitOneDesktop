@@ -331,13 +331,34 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
         let mut node = Node::new(Role::Button);
         node.set_label(&*self.label);
         node.set_bounds(rect_to_accesskit(self.header_rect));
-        node.set_expanded(self.is_expanded());
+        let expanded = self.is_expanded();
+        node.set_expanded(expanded);
         node.add_action(Action::Click);
         node.add_action(Action::Focus);
         node.add_action(Action::Expand);
         node.add_action(Action::Collapse);
 
-        let node_id = builder.push_node(path, node, Vec::new());
+        // The section path addresses the button, 0 its heading, and 1 the
+        // content widget. Give the panel its own structural path so inserting
+        // this reading boundary keeps the focused control and its actions stable.
+        const PANEL_PATH: usize = 2;
+        let mut children = Vec::new();
+        if expanded {
+            path.push(1);
+            self.content
+                .append_accessibility(builder, path, &mut children);
+            path.pop();
+        }
+
+        let (node_id, panel_id) = if children.is_empty() {
+            (builder.push_node(path, node, Vec::new()), None)
+        } else {
+            let mut panel = Node::new(Role::Group);
+            panel.set_bounds(rect_to_accesskit(self.content_rect));
+            let (button, panel) =
+                builder.push_control_and_panel(path, node, PANEL_PATH, panel, children);
+            (button, Some(panel))
+        };
 
         if self.focused {
             builder.set_focus(node_id);
@@ -359,11 +380,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
             nodes.push(node_id);
         }
 
-        if self.is_expanded() {
-            path.push(1);
-            self.content.append_accessibility(builder, path, nodes);
-            path.pop();
-        }
+        nodes.extend(panel_id);
     }
 
     fn handle_accessibility_action(
@@ -662,6 +679,7 @@ mod tests {
 
     use crate::{
         AccessibilityBuilder, FontContext, FrameRequest,
+        accessibility::rect_to_accesskit,
         appearance::theme::Appearance,
         graphics::{Rect, text::FontMgr},
         interaction::events::CursorIcon,
@@ -801,11 +819,14 @@ mod tests {
             builder.finish(nodes).into_parts()
         };
         let (tree, paths) = snapshot(&section);
-        let (button, _) = tree
+        let (button, disclosure) = tree
             .nodes
             .iter()
             .find(|(_, n)| n.role() == Role::Button)
             .unwrap();
+        let [initial_panel] = disclosure.controls() else {
+            panic!("the expanded disclosure controls one panel");
+        };
         let (editor, _) = tree
             .nodes
             .iter()
@@ -835,6 +856,21 @@ mod tests {
             let (_, node) = tree.nodes.iter().find(|(id, _)| id == button).unwrap();
             assert_eq!(node.is_expanded(), Some(expanded));
             assert!(node.supports_action(action));
+            let group = tree.nodes.iter().find(|(_, n)| n.role() == Role::Group);
+            assert_eq!(group.is_some(), expanded);
+            if let Some((id, group)) = group {
+                assert_eq!(id, initial_panel);
+                assert_eq!(group.children(), &[*editor]);
+                assert_eq!(group.labelled_by(), &[*button]);
+                assert_eq!(node.controls(), &[*id]);
+                assert_eq!(
+                    group.bounds(),
+                    Some(rect_to_accesskit(section.content_rect))
+                );
+                assert!(!group.supports_action(Action::Focus));
+            } else {
+                assert!(node.controls().is_empty());
+            }
             assert_eq!(tree.nodes.iter().any(|(id, _)| id == editor), expanded);
         }
     }
