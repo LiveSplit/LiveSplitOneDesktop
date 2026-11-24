@@ -257,7 +257,7 @@ fn emulator_switch_is_centered_in_the_value_column_and_on_its_label() {
         let label = tree
             .nodes
             .iter()
-            .find(|(_, node)| node.role() == Role::Paragraph && node.label() == Some(name))
+            .find(|(_, node)| node.role() == Role::Label && node.value() == Some(name))
             .unwrap()
             .1
             .bounds()

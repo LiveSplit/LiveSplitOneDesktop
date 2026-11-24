@@ -217,12 +217,14 @@ fn metadata_input_row(
     appearance: Appearance,
     controls: &EditorControls,
 ) -> Table<SplitsEditorAction> {
-    Table::with_style(metadata_input_row_table_style()).push_row(
-        controls
-            .retained_input(left)
-            .with_action_tooltips(text_input_action_labels(lang), appearance.tooltip_style()),
-        controls.retained_input(right),
-    )
+    Table::with_style(metadata_input_row_table_style())
+        .for_layout_only()
+        .push_row(
+            controls
+                .retained_input(left)
+                .with_action_tooltips(text_input_action_labels(lang), appearance.tooltip_style()),
+            controls.retained_input(right),
+        )
 }
 
 fn game_icon_card(

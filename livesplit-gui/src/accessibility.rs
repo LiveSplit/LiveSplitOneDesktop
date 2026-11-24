@@ -81,6 +81,50 @@ impl AccessibilityBuilder {
         node_id
     }
 
+    /// Associate newly emitted form controls with the preceding visible caption.
+    /// A cell may also contain a status or an independently named action such
+    /// as Clear. Those keep their own semantics. Existing explicit names equal
+    /// to the caption can retain both their direct name and the relationship.
+    pub(crate) fn with_field_label(
+        &mut self,
+        caption: Option<NodeId>,
+        publish: impl FnOnce(&mut Self),
+    ) -> Option<NodeId> {
+        let start = self.nodes.len();
+        publish(self);
+        let (before, fields) = self.nodes.split_at_mut(start);
+        let caption = caption?;
+        // The caption is a root of the cell emitted immediately before these
+        // controls. Searching backwards visits at most that cell's own nodes.
+        let (_, label) = before.iter().rev().find(|(id, _)| *id == caption)?;
+        if label.role() != Role::Label {
+            return None;
+        }
+        for (_, field) in fields {
+            let is_value_control = match field.role() {
+                Role::TextInput
+                | Role::MultilineTextInput
+                | Role::PasswordInput
+                | Role::ComboBox
+                | Role::EditableComboBox
+                | Role::Switch
+                | Role::CheckBox
+                | Role::Slider => true,
+                // Picker and recorder buttons carry the setting's value.
+                // Browse, Clear and spin buttons are independently named actions.
+                Role::Button => field.value().is_some(),
+                _ => false,
+            };
+            if is_value_control
+                && field.labelled_by().is_empty()
+                && field.label().is_none_or(|name| Some(name) == label.value())
+            {
+                field.push_labelled_by(caption);
+            }
+        }
+        Some(caption)
+    }
+
     /// Publish an editable field and, while its draft is invalid, a related
     /// status. The description can be queried on the field even on adapters
     /// without an invalid-state property. A separate live node announces the

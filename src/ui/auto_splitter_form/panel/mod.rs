@@ -197,6 +197,7 @@ fn build_auto_splitter_settings_group_content<A: SettingsButtons>(
                         ..Insets::default()
                     },
                     Column::new()
+                        .as_form_field()
                         .spacing(8.0)
                         .push(build_auto_splitter_setting_label(
                             description,
@@ -264,7 +265,7 @@ fn build_auto_splitter_setting_label_with_style<A: SettingsButtons>(
     // still exposing the runtime-provided descriptions when the user needs
     // them.
     Tooltip::new_with_style(
-        Column::new().push(TextBlock::new(description, text_style)),
+        Column::new().push(TextBlock::label(description, text_style)),
         tooltip.unwrap_or_default(),
         appearance.tooltip_style(),
         popups,
@@ -338,6 +339,7 @@ fn build_auto_splitter_bool_setting_row<A: SettingsButtons>(
             ..Insets::default()
         },
         Row::new()
+            .as_form_field()
             .spacing(12.0)
             .vertical_align(VerticalAlign::Center)
             .push(
@@ -372,6 +374,7 @@ fn build_auto_splitter_choice_setting_row<A: SettingsButtons>(
             ..Insets::default()
         },
         Column::new()
+            .as_form_field()
             .spacing(8.0)
             .push(build_auto_splitter_setting_label(
                 description,
@@ -412,6 +415,7 @@ fn build_auto_splitter_file_setting_row<A: SettingsButtons>(
             ..Insets::default()
         },
         Column::new()
+            .as_form_field()
             .spacing(8.0)
             .push(build_auto_splitter_setting_label(
                 description,

@@ -8,8 +8,12 @@
 
 pub(crate) mod layout;
 
+#[cfg(test)]
+mod tests;
+
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    accessibility::{is_accessible_rect, rect_to_accesskit},
     appearance::styles::TableStyle,
     graphics::{Canvas, Paint, Point, Rect, drawing::draw_rect_stroke, paint},
     interaction::events::CursorIcon,
@@ -17,6 +21,7 @@ use crate::{
         Event, Measure, Update, Widget,
         containers::{
             child_dispatch::{self, ChildEventRouter},
+            form_field::FieldNodes,
             form_table::layout::{
                 TableLayoutCache, compute_table_layout, measure_table_row_heights,
             },
@@ -24,13 +29,14 @@ use crate::{
         },
     },
 };
-use accesskit::{ActionRequest, NodeId};
+use accesskit::{ActionRequest, Node, NodeId, Role};
 use std::ops::Range;
 
 pub struct Table<Message> {
     style: TableStyle,
     children: Vec<Box<dyn Widget<Message>>>,
     group_ends: Vec<usize>,
+    layout_only: bool,
     rect: Rect,
     layout_cache: TableLayoutCache,
     event_router: ChildEventRouter,
@@ -42,10 +48,18 @@ impl<Message> Table<Message> {
             style,
             children: Vec::new(),
             group_ends: Vec::new(),
+            layout_only: false,
             rect: Rect::new_empty(),
             layout_cache: TableLayoutCache::default(),
             event_router: ChildEventRouter::default(),
         }
+    }
+
+    /// Use the two columns only for layout, for example when each contains
+    /// an independent input. Publish the children in their normal reading order.
+    pub fn for_layout_only(mut self) -> Self {
+        self.layout_only = true;
+        self
     }
 
     /// Start a separately indexed group of rows in the same grid. This keeps
@@ -96,20 +110,77 @@ impl<Message> Widget<Message> for Table<Message> {
         path: &mut Vec<usize>,
         nodes: &mut Vec<NodeId>,
     ) {
-        if self.group_ends.is_empty() {
-            child_dispatch::append_accessibility_children(&self.children, builder, path, nodes);
+        if !is_accessible_rect(self.rect) {
             return;
         }
-
+        let mut rows = Vec::new();
         for (group, range) in self.group_ranges().enumerate() {
-            path.push(group);
-            child_dispatch::append_accessibility_children(
-                &self.children[range],
-                builder,
-                path,
-                nodes,
-            );
-            path.pop();
+            if !self.group_ends.is_empty() {
+                path.push(group);
+            }
+            let children = &self.children[range.clone()];
+            if self.layout_only {
+                child_dispatch::append_accessibility_children(children, builder, path, nodes);
+            } else {
+                for (local_row, (pair, &row_bounds)) in children
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .zip(self.layout_cache.row_rects().iter().skip(range.start / 2))
+                    .enumerate()
+                {
+                    let index = range.start / 2 + local_row;
+                    let FieldNodes {
+                        labels,
+                        values,
+                        caption,
+                    } = FieldNodes::collect(pair, local_row * 2, builder, path);
+                    if labels.is_empty() && values.is_empty() {
+                        continue;
+                    }
+
+                    // Keep concrete widgets' existing paths. Structural nodes
+                    // have a separate, non-actionable branch per row group so
+                    // inserting a site variable cannot retarget a custom row.
+                    path.push(usize::MAX);
+                    path.push(local_row);
+                    let mut cells = Vec::with_capacity(2);
+                    for (column, (role, contents)) in
+                        [(Role::RowHeader, labels), (Role::Cell, values)]
+                            .into_iter()
+                            .enumerate()
+                    {
+                        let mut cell = Node::new(role);
+                        cell.set_row_index(index);
+                        cell.set_column_index(column);
+                        let bounds = self.layout_cache.child_rects()[index * 2 + column];
+                        cell.set_bounds(rect_to_accesskit(bounds));
+                        if column == 0
+                            && let Some(id) = caption
+                        {
+                            cell.push_labelled_by(id);
+                        }
+                        path.push(column);
+                        cells.push(builder.push_node(path, cell, contents));
+                        path.pop();
+                    }
+                    let mut row = Node::new(Role::Row);
+                    row.set_row_index(index);
+                    row.set_bounds(rect_to_accesskit(row_bounds));
+                    rows.push(builder.push_node(path, row, cells));
+                    path.truncate(path.len() - 2);
+                }
+            }
+            if !self.group_ends.is_empty() {
+                path.pop();
+            }
+        }
+        if !rows.is_empty() {
+            let mut table = Node::new(Role::Table);
+            table.set_bounds(rect_to_accesskit(self.rect));
+            table.set_column_count(2);
+            table.set_row_count(self.children.len() / 2);
+            nodes.push(builder.push_node(path, table, rows));
         }
     }
 

@@ -251,7 +251,7 @@ fn setting_label_cell<Message: 'static>(
     appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
 ) -> TooltipLabel<Message> {
-    let label = Align::new(TextBlock::new(label, appearance.body_text_style()))
+    let label = Align::new(TextBlock::label(label, appearance.body_text_style()))
         .vertical(VerticalAlign::Center);
 
     if tooltip.is_empty() {

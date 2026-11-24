@@ -13,6 +13,7 @@ use crate::{
         containers::{
             child_dispatch::{self, ChildEventRouter},
             flex::layout::{FlexKind, FlexLayoutCache, compute_flex_child_rects},
+            form_field,
         },
     },
 };
@@ -22,6 +23,7 @@ pub struct Column<Message> {
     // Placement owns the collection; child_dispatch owns its routing/query policy.
     children: Vec<Box<dyn Widget<Message>>>,
     spacing: f32,
+    form_field: bool,
     rect: Rect,
     layout_cache: FlexLayoutCache,
     event_router: ChildEventRouter,
@@ -38,10 +40,18 @@ impl<Message> Column<Message> {
         Self {
             children: Vec::new(),
             spacing: 0.0,
+            form_field: false,
             rect: Rect::new_empty(),
             layout_cache: FlexLayoutCache::default(),
             event_router: ChildEventRouter::default(),
         }
+    }
+
+    /// Group this form field for assistive technology. Its first child holds
+    /// the visible caption, and subsequent children hold the controls.
+    pub fn as_form_field(mut self) -> Self {
+        self.form_field = true;
+        self
     }
 
     pub fn spacing(mut self, spacing: f32) -> Self {
@@ -70,7 +80,11 @@ impl<Message> Widget<Message> for Column<Message> {
         path: &mut Vec<usize>,
         nodes: &mut Vec<NodeId>,
     ) {
-        child_dispatch::append_accessibility_children(&self.children, builder, path, nodes);
+        if self.form_field {
+            form_field::append_group(&self.children, self.rect, builder, path, nodes);
+        } else {
+            child_dispatch::append_accessibility_children(&self.children, builder, path, nodes);
+        }
     }
 
     fn handle_accessibility_action(

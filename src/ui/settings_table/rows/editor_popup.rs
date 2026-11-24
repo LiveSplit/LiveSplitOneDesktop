@@ -186,7 +186,7 @@ pub fn options<M: 'static, C: Widget<M> + 'static, const N: usize>(
     });
     for (label, field) in rows {
         grid = grid.push_row(
-            setting_value_cell(TextBlock::new(label, appearance.body_text_style())),
+            setting_value_cell(TextBlock::label(label, appearance.body_text_style())),
             setting_value_cell(field),
         );
     }

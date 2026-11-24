@@ -209,7 +209,7 @@ fn build_variable_name_cell(
     // Match the web editor: hovering or focusing the custom variable key explains
     // that this is a permanent custom variable rather than a generic metadata field.
     Tooltip::new_with_style(
-        Align::new(TextBlock::new(
+        Align::new(TextBlock::label(
             name,
             TextBlockStyle {
                 wrap: false,

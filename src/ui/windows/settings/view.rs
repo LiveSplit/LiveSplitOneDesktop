@@ -245,7 +245,7 @@ pub fn general_label_cell<Message: 'static>(
     appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
 ) -> Tooltip<Message> {
-    let label = Align::new(TextBlock::new(label, appearance.body_text_style()))
+    let label = Align::new(TextBlock::label(label, appearance.body_text_style()))
         .vertical(VerticalAlign::Center);
     Tooltip::new_with_style(label, tooltip, appearance.tooltip_style(), popups)
 }

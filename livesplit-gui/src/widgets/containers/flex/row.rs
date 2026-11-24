@@ -14,6 +14,7 @@ use crate::{
             align::VerticalAlign,
             child_dispatch::{self, ChildEventRouter},
             flex::layout::{FlexKind, FlexLayoutCache, compute_flex_child_rects},
+            form_field,
         },
     },
 };
@@ -28,6 +29,7 @@ const MEASURE_CACHE_WIDTHS: usize = 4;
 pub struct Row<Message> {
     children: Vec<Box<dyn Widget<Message>>>,
     spacing: f32,
+    form_field: bool,
     vertical_align: VerticalAlign,
     rect: Rect,
     layout_cache: FlexLayoutCache,
@@ -50,12 +52,20 @@ impl<Message> Row<Message> {
         Self {
             children: Vec::new(),
             spacing: 0.0,
+            form_field: false,
             vertical_align: VerticalAlign::Center,
             rect: Rect::new_empty(),
             layout_cache: FlexLayoutCache::default(),
             measure_caches: Vec::new(),
             event_router: ChildEventRouter::default(),
         }
+    }
+
+    /// Group this form field for assistive technology. Its first child holds
+    /// the visible caption, and subsequent children hold the controls.
+    pub fn as_form_field(mut self) -> Self {
+        self.form_field = true;
+        self
     }
 
     pub fn spacing(mut self, spacing: f32) -> Self {
@@ -89,7 +99,11 @@ impl<Message> Widget<Message> for Row<Message> {
         path: &mut Vec<usize>,
         nodes: &mut Vec<NodeId>,
     ) {
-        child_dispatch::append_accessibility_children(&self.children, builder, path, nodes);
+        if self.form_field {
+            form_field::append_group(&self.children, self.rect, builder, path, nodes);
+        } else {
+            child_dispatch::append_accessibility_children(&self.children, builder, path, nodes);
+        }
     }
 
     fn handle_accessibility_action(

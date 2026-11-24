@@ -227,6 +227,18 @@ fn retained_optional_rows_keep_visible_control_order_and_geometry_in_every_langu
                             .collect();
                         assert_eq!(controls.len(), 1 + usize::from(show));
                         assert_eq!(controls[0].1.role(), Role::Switch);
+                        let (caption, _) = snapshot
+                            .nodes
+                            .iter()
+                            .find(|(_, node)| {
+                                node.role() == Role::Label && node.value() == Some("fixture")
+                            })
+                            .unwrap();
+                        assert!(
+                            controls
+                                .iter()
+                                .all(|(_, node)| node.labelled_by() == [*caption])
+                        );
 
                         for (_, node) in controls.iter().skip(1) {
                             assert_eq!(node.role(), Role::TextInput);

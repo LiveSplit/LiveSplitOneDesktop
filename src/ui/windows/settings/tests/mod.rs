@@ -107,9 +107,28 @@ fn resolved_preview_language_reaches_settings_labels_and_apply_selection() {
             Label::TheRunGgUploadKey,
             Label::TheRunGgLiveTracking,
             Label::TheRunGgStatsUploading,
-            Label::Ok,
-            Label::Cancel,
         ] {
+            let (caption, _) = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.role() == Role::Label && node.value() == Some(resolve(label, lang))
+                })
+                .expect("each setting has a translated visible caption");
+
+            assert!(tree.nodes.iter().any(|(_, node)| {
+                matches!(
+                    node.role(),
+                    Role::ComboBox
+                        | Role::TextInput
+                        | Role::PasswordInput
+                        | Role::Switch
+                        | Role::CheckBox
+                ) && node.labelled_by().contains(caption)
+            }));
+        }
+
+        for label in [Label::Ok, Label::Cancel] {
             assert!(
                 tree.nodes
                     .iter()

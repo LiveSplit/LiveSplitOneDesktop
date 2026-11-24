@@ -35,12 +35,18 @@ impl TextBlockAlign {
 /// before it was asked for again.
 const MEASURE_CACHE_WIDTHS: usize = 4;
 
+enum TextPurpose {
+    Paragraph,
+    Label,
+    Heading(NonZeroUsize),
+}
+
 pub struct TextBlock {
     text: String,
     style: TextBlockStyle,
     rect: Rect,
     live: Option<Live>,
-    heading_level: Option<NonZeroUsize>,
+    purpose: TextPurpose,
     /// Measurements by available width, most recently used last. Layout caches
     /// revalidate by remeasuring every child on each frame, which for a long
     /// settings list meant shaping thousands of paragraphs per scrolled frame.
@@ -57,9 +63,18 @@ impl TextBlock {
             style,
             rect: Rect::new_empty(),
             live: None,
-            heading_level: None,
+            purpose: TextPurpose::Paragraph,
             measures: Vec::new(),
             measure_fonts: None,
+        }
+    }
+
+    /// A visible form caption. Its text supplies the accessible name of
+    /// controls associated with it, including when a layout wraps the label.
+    pub fn label(text: impl Into<String>, style: TextBlockStyle) -> Self {
+        Self {
+            purpose: TextPurpose::Label,
+            ..Self::new(text, style)
         }
     }
 
@@ -73,7 +88,7 @@ impl TextBlock {
     /// Include this text in heading navigation at the given one-based level.
     /// The default is a paragraph, regardless of the font chosen for display.
     pub fn with_heading_level(mut self, level: NonZeroUsize) -> Self {
-        self.heading_level = Some(level);
+        self.purpose = TextPurpose::Heading(level);
         self
     }
 }
@@ -102,15 +117,22 @@ impl<Message> Widget<Message> for TextBlock {
         let text_run_id = builder.push_node(path, text_run, Vec::new());
         path.pop();
 
-        let mut node = if let Some(level) = self.heading_level {
-            let mut heading = Node::new(Role::Heading);
-            heading.set_level(level.get());
-            heading
-        } else {
-            Node::new(Role::Paragraph)
+        let role = match self.purpose {
+            TextPurpose::Paragraph => Role::Paragraph,
+            TextPurpose::Label => Role::Label,
+            TextPurpose::Heading(_) => Role::Heading,
         };
+        let mut node = Node::new(role);
         node.set_bounds(rect_to_accesskit(self.rect));
-        node.set_label(self.text.as_str());
+        if role == Role::Label {
+            // AccessKit obtains the native name of static text from its value.
+            node.set_value(self.text.as_str());
+        } else {
+            node.set_label(self.text.as_str());
+        }
+        if let TextPurpose::Heading(level) = self.purpose {
+            node.set_level(level.get());
+        }
 
         if let Some(live) = self.live {
             node.set_live(live);

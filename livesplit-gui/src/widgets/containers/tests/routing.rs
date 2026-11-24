@@ -584,15 +584,18 @@ fn broadcast_keeps_first_message_and_collects_later_redraw_and_effects() {
 
 #[test]
 fn accessibility_paths_focus_and_actions_survive_container_routing() {
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_wh(VIEWPORT, VIEWPORT);
     for kind in KINDS {
         let controls = array::from_fn(Control::new);
         let mut parent = container(kind, &controls);
+        parent.layout(&fonts, bounds).unwrap();
         assert!(parent.focus_first());
         // A nonempty caller prefix must survive appending the collection.
         let prefix = vec![KINDS.len()];
         let mut path = prefix.clone();
         let mut nodes = Vec::new();
-        let mut builder = AccessibilityBuilder::new("", Rect::from_wh(VIEWPORT, VIEWPORT));
+        let mut builder = AccessibilityBuilder::new("", bounds);
         parent.append_accessibility(&mut builder, &mut path, &mut nodes);
         assert_eq!(path, prefix);
         let (_, paths) = builder.finish(nodes).into_parts();

@@ -277,12 +277,38 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
             assert!(button.supports_action(Action::Collapse));
         }
 
-        for label in ["module.bool", "module.choice", "module.file", "module.text"] {
-            assert!(
-                tree.nodes
+        // File text and the adjacent browse action share the field, but the
+        // action keeps its own name instead of masquerading as a second input.
+        for (name, role) in [
+            ("module.bool", Role::Switch),
+            ("module.choice", Role::ComboBox),
+            ("module.file", Role::TextInput),
+            ("module.text", Role::TextInput),
+        ] {
+            let (caption, _) = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == Role::Label && node.value() == Some(name))
+                .unwrap();
+            let (field, _) = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == role && node.labelled_by() == [*caption])
+                .unwrap();
+            let (_, group) = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == Role::Group && node.labelled_by() == [*caption])
+                .unwrap();
+            assert!(group.children().contains(caption) && group.children().contains(field));
+            if name == "module.file" {
+                let (_, browse) = tree
+                    .nodes
                     .iter()
-                    .any(|(_, node)| node.label() == Some(label))
-            );
+                    .find(|(id, node)| group.children().contains(id) && node.role() == Role::Button)
+                    .unwrap();
+                assert!(browse.label().is_some() && browse.labelled_by().is_empty());
+            }
         }
 
         assert_eq!(choice.items(), ["module.選択A", "module.β"]);

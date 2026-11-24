@@ -163,7 +163,7 @@ pub fn build_settings_panel<Message: Clone + 'static>(
     let mut content = Table::with_style(appearance.captured.table_style());
 
     if description.fields.is_empty() {
-        content = content.push_row(
+        content = content.for_layout_only().push_row(
             Align::new(TextBlock::new(
                 tr(Label::NoSettingsAvailable, lang),
                 value_text_style(appearance.captured),

@@ -252,7 +252,7 @@ impl Fields {
         for field in &self.rows {
             table = table.push_row(
                 Tooltip::new_with_style(
-                    Align::new(TextBlock::new(
+                    Align::new(TextBlock::label(
                         field.label.clone(),
                         appearance.body_text_style(),
                     ))
@@ -274,7 +274,7 @@ impl Fields {
         if let Some(emulator) = &self.emulator {
             table = table.push_row(
                 Tooltip::new_with_style(
-                    Align::new(TextBlock::new(
+                    Align::new(TextBlock::label(
                         resolve(Label::UsesEmulator, lang),
                         appearance.body_text_style(),
                     ))

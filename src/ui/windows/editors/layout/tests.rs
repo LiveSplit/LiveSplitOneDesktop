@@ -231,9 +231,8 @@ fn editor_text_and_shell_actions_follow_live_language_without_replacing_focus() 
 
         for field in &expected.general_settings.fields {
             assert!(
-                tree.nodes
-                    .iter()
-                    .any(|(_, node)| node.label() == Some(field.text.as_ref()))
+                tree.nodes.iter().any(|(_, node)| node.role() == Role::Label
+                    && node.value() == Some(field.text.as_ref()))
             );
         }
 
