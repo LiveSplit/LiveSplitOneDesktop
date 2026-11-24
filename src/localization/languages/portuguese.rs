@@ -320,6 +320,11 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Category => "Categoria",
         Label::StartTimerAt => "Iniciar temporizador em",
         Label::Attempts => "Tentativas",
+        Label::InvalidTimerOffset => "Introduza um tempo inicial, por exemplo -0:05.",
+        Label::InvalidAttemptCount => "Introduza um número inteiro entre 0 e 4294967295.",
+        Label::InvalidSegmentTime => {
+            "Introduza um tempo igual ou superior a zero ou deixe o campo vazio."
+        }
         Label::NewName => "Novo nome",
         Label::ComparisonName => "Nome da comparação",
         Label::NoSettingsAvailable => "Não há definições disponíveis para a seleção atual.",
@@ -349,6 +354,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ColorHue => "Matiz",
         Label::ColorSaturation => "Saturação",
         Label::ColorHexCode => "Código hexadecimal",
+        Label::InvalidHexColor => {
+            "Introduza três ou seis dígitos hexadecimais, por exemplo #F80 ou #FF8800."
+        }
+        Label::ColorChannelRange => "Introduza um número entre 0 e {max}.",
         Label::ColorFormat => "Formato de cor",
         Label::Blur => "Desfoque",
         Label::Normal => "Normal",

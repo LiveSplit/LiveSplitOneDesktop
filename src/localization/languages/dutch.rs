@@ -320,6 +320,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Category => "Categorie",
         Label::StartTimerAt => "Timer starten op",
         Label::Attempts => "Pogingen",
+        Label::InvalidTimerOffset => "Voer een starttijd in, bijvoorbeeld -0:05.",
+        Label::InvalidAttemptCount => "Voer een geheel getal van 0 tot en met 4294967295 in.",
+        Label::InvalidSegmentTime => "Voer een tijd van nul of meer in, of laat het veld leeg.",
         Label::NewName => "Nieuwe naam",
         Label::ComparisonName => "Vergelijkingsnaam",
         Label::NoSettingsAvailable => "Geen instellingen beschikbaar voor de huidige selectie.",
@@ -347,6 +350,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ColorHue => "Tint",
         Label::ColorSaturation => "Verzadiging",
         Label::ColorHexCode => "Hexcode",
+        Label::InvalidHexColor => {
+            "Voer drie of zes hexadecimale cijfers in, bijvoorbeeld #F80 of #FF8800."
+        }
+        Label::ColorChannelRange => "Voer een getal van 0 tot en met {max} in.",
         Label::ColorFormat => "Kleurformaat",
         Label::Blur => "Vervaging",
         Label::Normal => "Normaal",

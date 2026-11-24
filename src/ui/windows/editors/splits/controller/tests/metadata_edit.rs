@@ -3,14 +3,19 @@
 //! in presentation can be distinguished from a change to the run on disk.
 
 use crate::{
-    localization::LiveLanguage,
-    ui::windows::editors::splits::{
-        SplitsEditorWindow, controller::tests::window_with_run_and_appearance_reader,
+    localization::{Label, LiveLanguage, SUPPORTED_LANGUAGES, resolve},
+    ui::windows::{
+        WindowContent, WindowWidget,
+        editors::splits::{
+            SplitsEditorWindow, controller::tests::window_with_run_and_appearance_reader,
+        },
     },
 };
 use livesplit_core::{Lang, Run, Segment, TimeSpan};
 use livesplit_gui::{
-    WindowPresentation,
+    FontContext, WindowPresentation,
+    accesskit::{Action, ActionData, ActionRequest, Invalid, Live, Role, TreeId},
+    graphics::text::FontMgr,
     theme::{Appearance, LiveAppearance},
     widgets::{TextInputChrome, Update},
 };
@@ -27,6 +32,109 @@ fn saved_editor(language: &LiveLanguage, offset: TimeSpan) -> SplitsEditorWindow
         language,
         LiveAppearance::new(Appearance::Dark).reader(),
     )
+}
+
+#[test]
+fn invalid_drafts_publish_a_stable_localized_error_until_corrected() {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut language = LiveLanguage::new(Lang::English);
+    let mut editor = saved_editor(&language, TimeSpan::zero());
+    let tree = |editor: &mut SplitsEditorWindow| {
+        editor
+            .accessibility_tree("fixture", &fonts, 1000.0, 700.0)
+            .unwrap()
+            .into_parts()
+    };
+
+    for (caption, reason, bad, good) in [
+        (Label::StartTimerAt, Label::InvalidTimerOffset, "?", "-0:05"),
+        (
+            Label::Attempts,
+            Label::InvalidAttemptCount,
+            "4294967296",
+            "0",
+        ),
+        (Label::SplitTime, Label::InvalidSegmentTime, "-1", ""),
+    ] {
+        let (initial, paths) = tree(&mut editor);
+        let id = initial
+            .nodes
+            .iter()
+            .find(|(_, node)| {
+                node.role() == Role::TextInput
+                    && node.label() == Some(resolve(caption, language.get()))
+            })
+            .unwrap()
+            .0;
+        let action = |editor: &mut SplitsEditorWindow, action, data| {
+            editor.handle_accessibility_action(
+                &paths[&id],
+                &ActionRequest {
+                    action,
+                    data,
+                    target_tree: TreeId::ROOT,
+                    target_node: id,
+                },
+            )
+        };
+        action(&mut editor, Action::Focus, None);
+        let set = |editor: &mut SplitsEditorWindow, text: &str| {
+            action(
+                editor,
+                Action::SetValue,
+                Some(ActionData::Value(text.into())),
+            );
+        };
+        set(&mut editor, bad);
+        let mut previous_error = None;
+
+        // Changing UI language remounts the field around the same draft.
+        // Further invalid edits must retain the live node and keyboard focus.
+        for &lang in SUPPORTED_LANGUAGES {
+            language.set(lang);
+            editor.theme_changed();
+            set(&mut editor, "??");
+            let (update, _) = tree(&mut editor);
+            assert_eq!(update.focus, id);
+            let field = &update.nodes.iter().find(|(key, _)| *key == id).unwrap().1;
+            let message = resolve(reason, lang);
+            assert_eq!(field.invalid(), Some(Invalid::True));
+            assert_eq!(field.description(), Some(message));
+            assert_eq!(field.value(), Some("??"));
+            let error = field.error_message().unwrap();
+            if let Some(previous) = previous_error.replace(error) {
+                assert_eq!(previous, error);
+            }
+            let status = &update
+                .nodes
+                .iter()
+                .find(|(key, _)| *key == error)
+                .unwrap()
+                .1;
+            assert_eq!(status.role(), Role::Status);
+            assert_eq!(status.label(), Some(message));
+            assert_eq!(status.live(), Some(Live::Polite));
+        }
+        set(&mut editor, good);
+        let (update, _) = tree(&mut editor);
+        let field = &update.nodes.iter().find(|(key, _)| *key == id).unwrap().1;
+        assert_eq!(field.invalid(), None);
+        assert_eq!(field.error_message(), None);
+        assert_eq!(field.description(), None);
+        assert!(
+            update
+                .nodes
+                .iter()
+                .all(|(id, _)| Some(*id) != previous_error)
+        );
+
+        set(&mut editor, bad);
+        action(&mut editor, Action::Blur, None);
+        let (update, _) = tree(&mut editor);
+        let field = &update.nodes.iter().find(|(key, _)| *key == id).unwrap().1;
+        assert_eq!(field.invalid(), None);
+        assert_ne!(field.value(), Some(bad));
+    }
 }
 
 #[test]

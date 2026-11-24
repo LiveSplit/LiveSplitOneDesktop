@@ -6,7 +6,8 @@
 
 use crate::graphics::Rect;
 use accesskit::{
-    Action, Affine, Node, NodeId, Rect as AccessKitRect, Role, TreeId, TreeInfo, TreeUpdate,
+    Action, Affine, Invalid, Live, Node, NodeId, Rect as AccessKitRect, Role, TreeId, TreeInfo,
+    TreeUpdate,
 };
 use std::collections::HashMap;
 
@@ -78,6 +79,40 @@ impl AccessibilityBuilder {
         self.node_paths.insert(node_id, path.to_vec());
         self.nodes.push((node_id, node));
         node_id
+    }
+
+    /// Publish an editable field and, while its draft is invalid, a related
+    /// status. The description can be queried on the field even on adapters
+    /// without an invalid-state property. A separate live node announces the
+    /// reason once on appearance or change, independently of further typing.
+    pub(crate) fn push_text_input(
+        &mut self,
+        path: &mut Vec<usize>,
+        mut field: Node,
+        error: Option<&str>,
+        siblings: &mut Vec<NodeId>,
+    ) -> NodeId {
+        // Field subcontrols use small indices for actions. Reserve a distinct
+        // suffix for the noninteractive error, stable until the draft is valid.
+        const ERROR_PATH: usize = usize::MAX;
+        let error_id = error.map(|reason| {
+            let mut status = Node::new(Role::Status);
+            status.set_label(reason);
+            status.set_live(Live::Polite);
+            path.push(ERROR_PATH);
+            let id = self.push_node(path, status, Vec::new());
+            path.pop();
+
+            field.set_invalid(Invalid::True);
+            field.set_description(reason);
+            field.set_error_message(id);
+            id
+        });
+
+        let field_id = self.push_node(path, field, Vec::new());
+        siblings.push(field_id);
+        siblings.extend(error_id);
+        field_id
     }
 
     /// Publish a single-selection control whose keyboard focus follows its

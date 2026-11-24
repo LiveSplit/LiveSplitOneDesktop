@@ -603,6 +603,65 @@ fn controls_are_named_by_the_callers_labels_and_set_colors() {
 }
 
 #[test]
+fn invalid_color_channels_explain_their_accepted_values_and_clear_on_correction() {
+    use crate::accesskit::{Action, ActionData, Invalid, Live, Role};
+
+    let (mut picker, _queue) = picker();
+    for (field, hint, bad, good) in [
+        ("fixture.hex", "fixture.invalid_hex", "#ABCD", "#F80"),
+        ("fixture.red", "fixture.invalid_rgb", "256", "127.5"),
+        ("fixture.hue", "fixture.invalid_hue", "361", "360"),
+        (
+            "fixture.saturation",
+            "fixture.invalid_percentage",
+            "-1",
+            "100",
+        ),
+    ] {
+        if matches!(field, "fixture.red" | "fixture.hue") {
+            act(&mut picker, "fixture.format", Action::Click, None);
+        }
+        // A slider and text field can have the same name. Route to the edit.
+        let (nodes, paths) = picker_tree(&picker);
+        let id = nodes
+            .iter()
+            .find(|(_, n)| n.role() == Role::TextInput && n.label() == Some(field))
+            .unwrap()
+            .0;
+        let original = picker.current_color();
+        let mut error_id = None;
+        for (text, invalid) in [(bad, true), ("?", true), (good, false)] {
+            picker.handle_accessibility_request(
+                &paths[&id],
+                &crate::accesskit::ActionRequest {
+                    action: Action::SetValue,
+                    target_tree: crate::accesskit::TreeId::ROOT,
+                    target_node: id,
+                    data: Some(ActionData::Value(text.into())),
+                },
+            );
+            let (nodes, _) = picker_tree(&picker);
+            let node = &nodes.iter().find(|(key, _)| *key == id).unwrap().1;
+            assert_eq!(node.invalid(), invalid.then_some(Invalid::True));
+            assert_eq!(node.description(), invalid.then_some(hint));
+            if invalid {
+                assert_eq!(picker.current_color(), original);
+                let error = node.error_message().unwrap();
+                if let Some(old) = error_id.replace(error) {
+                    assert_eq!(old, error);
+                }
+                let status = &nodes.iter().find(|(key, _)| *key == error).unwrap().1;
+                assert_eq!(status.label(), Some(hint));
+                assert_eq!(status.live(), Some(Live::Polite));
+            } else {
+                assert_eq!(node.error_message(), None);
+                assert!(nodes.iter().all(|(key, _)| Some(*key) != error_id));
+            }
+        }
+    }
+}
+
+#[test]
 fn accessibility_field_edits_preserve_the_draft_and_repaint_focus_changes() {
     use crate::{
         accesskit::{Action, ActionData},

@@ -312,6 +312,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Category => "カテゴリー",
         Label::StartTimerAt => "開始タイム",
         Label::Attempts => "試行回数",
+        Label::InvalidTimerOffset => "開始タイムを入力してください（例：-0:05）。",
+        Label::InvalidAttemptCount => "0 から 4294967295 までの整数を入力してください。",
+        Label::InvalidSegmentTime => "0 以上のタイムを入力するか、空欄にしてください。",
         Label::NewName => "新しい名前",
         Label::ComparisonName => "比較対象名",
         Label::NoSettingsAvailable => "現在の選択に利用できる設定はありません。",
@@ -339,6 +342,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ColorHue => "色相",
         Label::ColorSaturation => "彩度",
         Label::ColorHexCode => "16進コード",
+        Label::InvalidHexColor => {
+            "3 桁または 6 桁の 16 進数を入力してください（例：#F80、#FF8800）。"
+        }
+        Label::ColorChannelRange => "0 から {max} までの数値を入力してください。",
         Label::ColorFormat => "カラー形式",
         Label::Blur => "ぼかし",
         Label::Normal => "標準",

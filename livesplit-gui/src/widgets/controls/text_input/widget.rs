@@ -93,13 +93,11 @@ where
         node.add_action(Action::Focus);
         node.add_action(Action::SetValue);
         node.add_action(Action::SetTextSelection);
-        let node_id = builder.push_node(path, node, Vec::new());
+        let node_id = builder.push_text_input(path, node, field.data.validation_error(), nodes);
 
         if self.controller.focused_field().is_some() {
             builder.set_focus(node_id);
         }
-
-        nodes.push(node_id);
 
         self.append_inline_actions(builder, path, nodes);
 
@@ -205,16 +203,11 @@ where
         match (&request.action, &request.data) {
             (Action::Focus, _) => Update::redraw_if(self.focus_text_field()),
             (Action::Blur, _) => {
-                let changed = self.controller.focused_field().is_some();
-
-                if changed {
-                    self.model.with_field_mut(|field| {
-                        self.controller
-                            .set_focused_field(slice::from_mut(field), None);
-                    });
-                }
-
-                Update::redraw_if(changed)
+                // Use the same commit or rollback hook as keyboard traversal.
+                // Ignore stale requests after focus moved to an inline action.
+                Update::redraw_if(
+                    self.controller.focused_field().is_some() && self.clear_focus_state(),
+                )
             }
             (Action::SetValue, Some(ActionData::Value(value))) => {
                 self.focus_for_accessible_edit();

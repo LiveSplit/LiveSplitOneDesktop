@@ -184,6 +184,19 @@ impl ColorInputData {
         self.invalid
     }
 
+    pub(crate) fn validation_error<'a>(&self, labels: &'a ColorPickerLabels) -> Option<&'a str> {
+        self.invalid.then(|| match self.channel {
+            ColorChannel::Red | ColorChannel::Green | ColorChannel::Blue => {
+                labels.invalid_rgb.as_str()
+            }
+            ColorChannel::Hue => &labels.invalid_hue,
+            ColorChannel::Saturation | ColorChannel::Value | ColorChannel::Alpha => {
+                &labels.invalid_percentage
+            }
+            ColorChannel::Hex => &labels.invalid_hex,
+        })
+    }
+
     pub(crate) fn unit(&self) -> &'static str {
         self.channel.unit()
     }
@@ -227,7 +240,8 @@ impl ColorInputFields {
         &mut self.fields
     }
 
-    /// Keep a focused draft, even when invalid; only other fields follow color.
+    /// Preserve the focused draft and its result from `parsed_edit`. Only
+    /// other fields receive the formatted color and reset their validation.
     /// Replacing text follows the field's usual selection/history rules. The slice
     /// cannot be resized by consumers, so mode, channels and validity stay aligned.
     pub(crate) fn synchronize(&mut self, color: PickedColor, focused: Option<usize>) -> bool {
@@ -235,11 +249,6 @@ impl ColorInputFields {
 
         for (index, field) in self.fields.iter_mut().enumerate() {
             if focused == Some(index) {
-                field.data.invalid = field
-                    .data
-                    .channel
-                    .parse(color, field.input.text())
-                    .is_none();
                 continue;
             }
 

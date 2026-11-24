@@ -310,6 +310,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Category => "Kategoria",
         Label::StartTimerAt => "Uruchom timer od",
         Label::Attempts => "Próby",
+        Label::InvalidTimerOffset => "Wpisz czas początkowy, na przykład -0:05.",
+        Label::InvalidAttemptCount => "Wpisz liczbę całkowitą od 0 do 4294967295.",
+        Label::InvalidSegmentTime => "Wpisz czas większy lub równy zeru albo pozostaw pole puste.",
         Label::NewName => "Nowa nazwa",
         Label::ComparisonName => "Nazwa porównania",
         Label::NoSettingsAvailable => "Brak ustawień dla bieżącego zaznaczenia.",
@@ -337,6 +340,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ColorHue => "Odcień",
         Label::ColorSaturation => "Nasycenie",
         Label::ColorHexCode => "Kod szesnastkowy",
+        Label::InvalidHexColor => {
+            "Wpisz trzy lub sześć cyfr szesnastkowych, na przykład #F80 lub #FF8800."
+        }
+        Label::ColorChannelRange => "Wpisz liczbę od 0 do {max}.",
         Label::ColorFormat => "Format koloru",
         Label::Blur => "Rozmycie",
         Label::Normal => "Normalny",

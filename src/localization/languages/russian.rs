@@ -308,6 +308,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Category => "Категория",
         Label::StartTimerAt => "Старт таймера с",
         Label::Attempts => "Попытки",
+        Label::InvalidTimerOffset => "Введите начальное время, например -0:05.",
+        Label::InvalidAttemptCount => "Введите целое число от 0 до 4294967295.",
+        Label::InvalidSegmentTime => "Введите время не меньше нуля или оставьте поле пустым.",
         Label::NewName => "Новое имя",
         Label::ComparisonName => "Название сравнения",
         Label::NoSettingsAvailable => "Для текущего выбора нет доступных настроек.",
@@ -335,6 +338,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ColorHue => "Оттенок",
         Label::ColorSaturation => "Насыщенность",
         Label::ColorHexCode => "Шестнадцатеричный код",
+        Label::InvalidHexColor => {
+            "Введите три или шесть шестнадцатеричных цифр, например #F80 или #FF8800."
+        }
+        Label::ColorChannelRange => "Введите число от 0 до {max}.",
         Label::ColorFormat => "Формат цвета",
         Label::Blur => "Размытие",
         Label::Normal => "Обычный",

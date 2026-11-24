@@ -9,7 +9,7 @@ use crate::{
     localization::{Label, LanguageHandle, resolve},
     ui::windows::editors::splits::{
         segments::{
-            EditorRowTarget, SelectedSegmentHandle,
+            EditorRowTarget, SegmentCellKind, SelectedSegmentHandle,
             table::{
                 SEGMENT_TABLE_ROW_HEIGHT, SegmentRowControls, SegmentsTableData,
                 SegmentsTableInputs, TableRowInputs, comparison_accessibility_label,
@@ -75,12 +75,17 @@ pub fn build(
     .map(Rc::from)
     .collect();
     let group_name: Rc<str> = resolve(Label::GroupName, lang).into();
+    let time_hint = resolve(Label::InvalidSegmentTime, lang);
     let rows = data.rows.iter().enumerate().map(|(row_index, row)| {
         let cells = match row.target {
             EditorRowTarget::Segment(index) => {
                 let row = &inputs.segments[index];
                 for (cell, label) in row.cells().zip(&columns) {
-                    cell.with_field_mut(|field| field.data.column_heading = Some(label.clone()));
+                    cell.with_field_mut(|field| {
+                        field.data.column_heading = Some(label.clone());
+                        field.data.validation_hint =
+                            (field.data.kind != SegmentCellKind::Name).then_some(time_hint);
+                    });
                 }
                 TableRowInputs::Segment(row.clone())
             }

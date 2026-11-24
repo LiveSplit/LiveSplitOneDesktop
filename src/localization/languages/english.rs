@@ -421,6 +421,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Category => "Category",
         Label::StartTimerAt => "Start Timer At",
         Label::Attempts => "Attempts",
+        Label::InvalidTimerOffset => "Enter a start time, for example -0:05.",
+        Label::InvalidAttemptCount => "Enter a whole number from 0 to 4294967295.",
+        Label::InvalidSegmentTime => "Enter a time of zero or greater, or leave the field empty.",
         Label::NewName => "New Name",
         Label::ComparisonName => "Comparison name",
         Label::NoSettingsAvailable => "No settings available for the current selection.",
@@ -455,6 +458,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ColorHue => "Hue",
         Label::ColorSaturation => "Saturation",
         Label::ColorHexCode => "Hex Code",
+        Label::InvalidHexColor => {
+            "Enter three or six hexadecimal digits, for example #F80 or #FF8800."
+        }
+        Label::ColorChannelRange => "Enter a number from 0 to {max}.",
         Label::ColorFormat => "Color Format",
         Label::Blur => "Blur",
         Label::Normal => "Normal",

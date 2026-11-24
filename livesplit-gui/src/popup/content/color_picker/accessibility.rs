@@ -75,27 +75,37 @@ impl ColorPickerPopup {
         // Inline and standalone controls publish the same relative paths. Only
         // the ancestry differs, preserving stable IDs beside the fill controls.
         let geometry = self.geometry();
-        let mut push =
-            |builder: &mut AccessibilityBuilder, suffix: &[usize], mut node: Node, children| {
-                let target = Target::from_path(suffix, self.inputs.count(), geometry.palette);
-                if matches!(focus, Focus::Embedded(_)) && target.is_some() {
-                    node.add_action(Action::Focus);
-                }
-                let depth = path.len();
-                path.extend_from_slice(suffix);
-                let id = builder.push_node(path, node, children);
-                path.truncate(depth);
-                if let Focus::Embedded(Some(focused)) = focus
-                    && target == Some(focused)
-                {
-                    builder.set_focus(id);
-                }
+        let mut nodes = Vec::new();
+        let mut push = |builder: &mut AccessibilityBuilder, suffix: &[usize], mut node: Node| {
+            let target = Target::from_path(suffix, self.inputs.count(), geometry.palette);
+            if matches!(focus, Focus::Embedded(_)) && target.is_some() {
+                node.add_action(Action::Focus);
+            }
+            let depth = path.len();
+            path.extend_from_slice(suffix);
+            let id = if let Some(Target::Field(index)) = target {
+                builder.push_text_input(
+                    path,
+                    node,
+                    self.inputs.validation_error(index, &self.request.labels),
+                    &mut nodes,
+                )
+            } else {
+                let id = builder.push_node(path, node, Vec::new());
+                nodes.push(id);
                 id
             };
+            path.truncate(depth);
+            if let Focus::Embedded(Some(focused)) = focus
+                && target == Some(focused)
+            {
+                builder.set_focus(id);
+            }
+            id
+        };
         let width = self.request.logical_width as f32;
         let height = self.popup_height() as f32;
         let labels = &self.request.labels;
-        let mut nodes = Vec::new();
 
         for (path, label, channel) in [
             (HUE, &labels.hue, Channel::Hue),
@@ -120,7 +130,7 @@ impl ColorPickerPopup {
             node.add_action(Action::Increment);
             node.add_action(Action::Decrement);
             node.add_action(Action::SetValue);
-            nodes.push(push(builder, &[path], node, Vec::new()));
+            push(builder, &[path], node);
         }
 
         let mut format = Node::new(Role::Button);
@@ -132,7 +142,7 @@ impl ColorPickerPopup {
         });
         format.set_bounds(rect_to_accesskit(geometry.mode_button_rect(width, height)));
         format.add_action(Action::Click);
-        nodes.push(push(builder, &[FORMAT], format, Vec::new()));
+        push(builder, &[FORMAT], format);
 
         let mode = self.inputs.mode();
 
@@ -147,13 +157,11 @@ impl ColorPickerPopup {
             node.set_bounds(rect_to_accesskit(geometry.input_rect(index, width, height)));
             node.add_action(Action::Focus);
             node.add_action(Action::SetValue);
-            let id = push(builder, &[INPUTS, index], node, Vec::new());
+            let id = push(builder, &[INPUTS, index], node);
 
             if self.inputs.focused() == Some(index) {
                 builder.set_focus(id);
             }
-
-            nodes.push(id);
         }
 
         for (index, preset) in geometry.palette.iter().enumerate() {
@@ -166,7 +174,7 @@ impl ColorPickerPopup {
                 geometry.swatch_rect(index, width, height),
             ));
             node.add_action(Action::Click);
-            nodes.push(push(builder, &[SWATCHES, index], node, Vec::new()));
+            push(builder, &[SWATCHES, index], node);
         }
 
         // A group keeps the controls together under one bounds.
@@ -177,7 +185,7 @@ impl ColorPickerPopup {
             width,
             height,
         )));
-        vec![push(builder, &[], group, nodes)]
+        vec![builder.push_node(path, group, nodes)]
     }
 
     pub(crate) fn handle_accessibility_request(

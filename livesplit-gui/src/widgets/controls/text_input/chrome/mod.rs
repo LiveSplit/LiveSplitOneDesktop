@@ -24,6 +24,12 @@ pub trait TextInputChrome {
         self.caption().label().unwrap_or_default()
     }
 
+    /// Localized correction for the current invalid draft. Read the same
+    /// validation result used for painting; this query must not edit or parse.
+    fn validation_error(&self) -> Option<&str> {
+        None
+    }
+
     /// Some editors bind selection and deferred commits to the focused field.
     /// For those fields, moving the caret or replacing the value through
     /// accessibility must enter the same editing session as typing.

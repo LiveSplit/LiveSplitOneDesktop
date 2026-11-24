@@ -196,6 +196,8 @@ pub struct SegmentCellChrome {
     pub placeholder: String,
     pub highlight_as_best_segment: bool,
     pub invalid: bool,
+    /// Mounted with the localized heading; shared by all editable time columns.
+    validation_hint: Option<&'static str>,
     pub kind: SegmentCellKind,
     pub row_index: usize,
     pub selected_segment: SelectedSegmentHandle,
@@ -213,6 +215,10 @@ impl TextInputChrome for SegmentCellChrome {
 
     fn accessibility_label(&self) -> &str {
         self.column_heading.as_deref().unwrap_or_default()
+    }
+
+    fn validation_error(&self) -> Option<&str> {
+        self.validation_hint.filter(|_| self.invalid)
     }
 
     fn focus_on_accessible_edit(&self) -> bool {
@@ -353,6 +359,7 @@ fn segment_cell_input_handle(
             style: segment_cell_input_style(kind.content(), appearance.get()),
             highlight_as_best_segment,
             invalid: false,
+            validation_hint: None,
             kind,
             row_index,
             selected_segment,

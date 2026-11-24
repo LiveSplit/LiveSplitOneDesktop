@@ -393,6 +393,11 @@ pub fn resolve(label: Label) -> &'static str {
         Label::Category => "Kategorie",
         Label::StartTimerAt => "Timer starten bei",
         Label::Attempts => "Versuche",
+        Label::InvalidTimerOffset => "Gib eine Startzeit ein, zum Beispiel -0:05.",
+        Label::InvalidAttemptCount => "Gib eine ganze Zahl zwischen 0 und 4294967295 ein.",
+        Label::InvalidSegmentTime => {
+            "Gib eine Zeit größer oder gleich null ein oder lass das Feld leer."
+        }
         Label::NewName => "Neuer Name",
         Label::ComparisonName => "Vergleichsname",
         Label::NoSettingsAvailable => {
@@ -431,6 +436,10 @@ pub fn resolve(label: Label) -> &'static str {
         Label::ColorHue => "Farbton",
         Label::ColorSaturation => "Sättigung",
         Label::ColorHexCode => "Hex-Code",
+        Label::InvalidHexColor => {
+            "Gib drei oder sechs Hexadezimalziffern ein, zum Beispiel #F80 oder #FF8800."
+        }
+        Label::ColorChannelRange => "Gib eine Zahl zwischen 0 und {max} ein.",
         Label::ColorFormat => "Farbformat",
         Label::Blur => "Weichzeichnung",
         Label::Normal => "Normal",

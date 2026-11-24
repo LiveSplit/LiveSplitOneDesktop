@@ -28,7 +28,7 @@ use crate::{
         body::{self, NativeBody},
         native::{Edit as NativeTextEdit, Frame as NativeTextFrame, Keys},
     },
-    widgets::ColorPickerStyle,
+    widgets::{ColorPickerLabels, ColorPickerStyle},
 };
 
 mod editing;
@@ -143,6 +143,14 @@ impl ColorPickerInputs {
 
     pub(crate) fn unit(&self, index: usize) -> &'static str {
         self.fields.fields()[index].data.unit()
+    }
+
+    pub(crate) fn validation_error<'a>(
+        &self,
+        index: usize,
+        labels: &'a ColorPickerLabels,
+    ) -> Option<&'a str> {
+        self.fields.fields()[index].data.validation_error(labels)
     }
 
     pub(crate) fn focused(&self) -> Option<usize> {

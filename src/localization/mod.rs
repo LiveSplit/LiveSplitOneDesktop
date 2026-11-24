@@ -428,6 +428,9 @@ pub enum Label {
     Category,
     StartTimerAt,
     Attempts,
+    InvalidTimerOffset,
+    InvalidAttemptCount,
+    InvalidSegmentTime,
     NewName,
     ComparisonName,
     NoSettingsAvailable,
@@ -460,6 +463,8 @@ pub enum Label {
     ColorHue,
     ColorSaturation,
     ColorHexCode,
+    InvalidHexColor,
+    ColorChannelRange,
     ColorFormat,
     Blur,
     Normal,
@@ -568,6 +573,7 @@ pub fn text_input_action_labels(lang: Lang) -> TextInputActionLabels {
 /// Name a color picker's controls for assistive technology in `lang`.
 pub fn color_picker_labels(lang: Lang) -> ColorPickerLabels {
     let label = |label| resolve(label, lang).to_owned();
+    let range = |max| resolve(Label::ColorChannelRange, lang).replace("{max}", max);
     ColorPickerLabels {
         red: label(Label::ColorRed),
         green: label(Label::ColorGreen),
@@ -577,6 +583,10 @@ pub fn color_picker_labels(lang: Lang) -> ColorPickerLabels {
         brightness: label(Label::Brightness),
         opacity: label(Label::Opacity),
         hex: label(Label::ColorHexCode),
+        invalid_hex: label(Label::InvalidHexColor),
+        invalid_rgb: range("255"),
+        invalid_hue: range("360"),
+        invalid_percentage: range("100"),
         format: label(Label::ColorFormat),
         transparent: label(Label::Transparent),
     }

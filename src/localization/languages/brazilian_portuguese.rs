@@ -320,6 +320,11 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Category => "Categoria",
         Label::StartTimerAt => "Iniciar cronômetro em",
         Label::Attempts => "Tentativas",
+        Label::InvalidTimerOffset => "Digite um tempo inicial, por exemplo -0:05.",
+        Label::InvalidAttemptCount => "Digite um número inteiro entre 0 e 4294967295.",
+        Label::InvalidSegmentTime => {
+            "Digite um tempo maior ou igual a zero ou deixe o campo vazio."
+        }
         Label::NewName => "Novo nome",
         Label::ComparisonName => "Nome da comparação",
         Label::NoSettingsAvailable => "Não há configurações disponíveis para a seleção atual.",
@@ -349,6 +354,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ColorHue => "Matiz",
         Label::ColorSaturation => "Saturação",
         Label::ColorHexCode => "Código hexadecimal",
+        Label::InvalidHexColor => {
+            "Digite três ou seis dígitos hexadecimais, por exemplo #F80 ou #FF8800."
+        }
+        Label::ColorChannelRange => "Digite um número entre 0 e {max}.",
         Label::ColorFormat => "Formato de cor",
         Label::Blur => "Desfoque",
         Label::Normal => "Normal",

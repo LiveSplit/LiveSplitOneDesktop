@@ -51,6 +51,8 @@ pub struct MetadataFieldChrome {
     pub label: &'static str,
     pub style: TextInputStyle,
     pub invalid: bool,
+    /// Localized correction supplied by the metadata view for numeric fields.
+    validation_hint: Option<&'static str>,
     pub stored_value: Rc<RefCell<String>>,
     pub suggestions: Rc<RefCell<Vec<String>>>,
     pub suggestion_order: SuggestionOrder,
@@ -72,6 +74,10 @@ pub enum MetadataFieldStatus {
 impl TextInputChrome for MetadataFieldChrome {
     fn caption(&self) -> TextInputCaption<'_> {
         TextInputCaption::Label(self.label)
+    }
+
+    fn validation_error(&self) -> Option<&str> {
+        self.validation_hint.filter(|_| self.invalid)
     }
 
     fn suggestion_order(&self) -> SuggestionOrder {
@@ -146,6 +152,15 @@ pub fn build_splits_editor_metadata_section(
     appearance: Appearance,
     controls: &EditorControls,
 ) -> Row<SplitsEditorAction> {
+    // Each mount installs the current language's explanations, including
+    // when a language switch keeps the same invalid draft and undo history.
+    for (field, hint) in [
+        (&inputs.offset, Label::InvalidTimerOffset),
+        (&inputs.attempts, Label::InvalidAttemptCount),
+    ] {
+        field.with_field_mut(|field| field.data.validation_hint = Some(resolve(hint, lang)));
+    }
+
     Row::new()
         .spacing(SPLITS_EDITOR_COLUMN_GAP)
         .vertical_align(VerticalAlign::Start)
@@ -416,6 +431,7 @@ pub fn metadata_text_input_handle(
             label,
             style: metadata_text_input_style(content, appearance),
             invalid: false,
+            validation_hint: None,
             stored_value: Rc::new(RefCell::new(text.clone())),
             suggestions: Rc::new(RefCell::new(Vec::new())),
             suggestion_order: SuggestionOrder::Similarity,

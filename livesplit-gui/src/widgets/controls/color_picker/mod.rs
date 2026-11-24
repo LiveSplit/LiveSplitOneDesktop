@@ -91,6 +91,12 @@ pub struct ColorPickerLabels {
     pub brightness: String,
     pub opacity: String,
     pub hex: String,
+    /// Corrections for invalid drafts, resolved by the caller in the same
+    /// language as the channel names. Percentages also cover opacity.
+    pub invalid_hex: String,
+    pub invalid_rgb: String,
+    pub invalid_hue: String,
+    pub invalid_percentage: String,
     /// The button switching between RGB, HSV and hex fields.
     pub format: String,
     /// Clear opacity while keeping the current hue and RGB.
@@ -110,6 +116,10 @@ impl ColorPickerLabels {
             brightness: "fixture.brightness".to_owned(),
             opacity: "fixture.opacity".to_owned(),
             hex: "fixture.hex".to_owned(),
+            invalid_hex: "fixture.invalid_hex".to_owned(),
+            invalid_rgb: "fixture.invalid_rgb".to_owned(),
+            invalid_hue: "fixture.invalid_hue".to_owned(),
+            invalid_percentage: "fixture.invalid_percentage".to_owned(),
             format: "fixture.format".to_owned(),
             transparent: "fixture.transparent".to_owned(),
         }
