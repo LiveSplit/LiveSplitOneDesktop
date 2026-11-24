@@ -26,7 +26,7 @@ use crate::{
     },
 };
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
-use std::{cell::RefCell, rc::Rc};
+use std::{borrow::Cow, cell::RefCell, rc::Rc};
 
 const DRAG_START_DISTANCE_SQUARED: f32 = 16.0;
 
@@ -167,6 +167,7 @@ impl SelectableListHandle {
 
 pub struct SelectableList<Message = ()> {
     handle: SelectableListHandle,
+    accessibility_label: Option<Cow<'static, str>>,
     style: SelectableListStyle,
     rect: Rect,
     cursor_position: Point,
@@ -183,6 +184,7 @@ impl<Message> SelectableList<Message> {
     pub fn new_with_style(handle: SelectableListHandle, style: SelectableListStyle) -> Self {
         Self {
             handle,
+            accessibility_label: None,
             style,
             rect: Rect::new_empty(),
             cursor_position: Point::new(0.0, 0.0),
@@ -191,6 +193,12 @@ impl<Message> SelectableList<Message> {
             focus_visible: false,
             on_drop: None,
         }
+    }
+
+    /// Name the list independently of the currently selected option.
+    pub fn with_accessibility_label(mut self, label: impl Into<Cow<'static, str>>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
     }
 
     pub fn with_style(mut self, style: SelectableListStyle) -> Self {
@@ -435,6 +443,9 @@ impl<Message> Widget<Message> for SelectableList<Message> {
 
         let state = self.handle.0.borrow();
         let mut group = Node::new(Role::ListBox);
+        if let Some(label) = &self.accessibility_label {
+            group.set_label(label.as_ref());
+        }
         group.set_bounds(rect_to_accesskit(self.rect));
         nodes.push(
             builder.push_choices(

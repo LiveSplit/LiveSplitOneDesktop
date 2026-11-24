@@ -81,6 +81,84 @@ fn component_list_focus_survives_restyling() {
 }
 
 #[test]
+fn both_settings_tabs_expose_their_panel_inside_the_main_landmark() {
+    let lang = Lang::English;
+    let fonts = FontContext::new(FontMgr::new());
+    let language = LiveLanguage::new(lang);
+    let mut editor = window(&language, &fonts);
+    let snapshot = |editor: &mut LayoutEditorWindow| {
+        editor
+            .accessibility_tree("fixture", &fonts, 600.0, 850.0)
+            .unwrap()
+            .into_parts()
+    };
+    for label in [Label::Component, Label::Layout] {
+        let (tree, paths) = snapshot(&mut editor);
+        let (tab, _) = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == Role::Tab && n.label() == Some(resolve(label, lang)))
+            .unwrap();
+        editor.handle_accessibility_action(
+            &paths[tab],
+            &ActionRequest {
+                action: Action::Focus,
+                target_tree: TreeId::ROOT,
+                target_node: *tab,
+                data: None,
+            },
+        );
+        let (current, _) = snapshot(&mut editor);
+        assert_eq!(current.focus, *tab);
+        let (_, main) = current
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == Role::Main)
+            .unwrap();
+        let (_, actions) = current
+            .nodes
+            .iter()
+            .find(|(_, n)| {
+                n.role() == Role::Region && n.label() == Some(resolve(Label::EditorActions, lang))
+            })
+            .unwrap();
+        let (panel, content) = current
+            .nodes
+            .iter()
+            .find(|(id, n)| main.children().contains(id) && n.role() == Role::TabPanel)
+            .unwrap();
+        assert_eq!(content.labelled_by(), &[*tab]);
+        assert!(!content.children().is_empty());
+        let (_, selected) = current.nodes.iter().find(|(id, _)| id == tab).unwrap();
+        assert_eq!(selected.controls(), &[*panel]);
+        assert_eq!(selected.is_selected(), Some(true));
+        assert!(
+            current
+                .nodes
+                .iter()
+                .any(|(id, n)| main.children().contains(id)
+                    && n.role() == Role::ListBox
+                    && n.label() == Some(resolve(Label::Component, lang)))
+        );
+        for label in [
+            Label::AddComponent,
+            Label::RemoveComponent,
+            Label::DuplicateComponent,
+            Label::MoveComponentUp,
+            Label::MoveComponentDown,
+        ] {
+            assert!(
+                current
+                    .nodes
+                    .iter()
+                    .any(|(id, n)| actions.children().contains(id)
+                        && n.label() == Some(resolve(label, lang)))
+            );
+        }
+    }
+}
+
+#[test]
 fn tab_colors_capture_the_owner_and_retain_keyboard_selection_and_focus() {
     use crate::ui::editor_controls::tests::{assert_tab_paint, focus_tabs};
     use livesplit_gui::{theme::LiveAppearance, widgets::Update};

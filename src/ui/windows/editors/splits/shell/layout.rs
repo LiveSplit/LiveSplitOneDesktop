@@ -10,7 +10,7 @@
 use crate::{
     localization::{Label, LanguageHandle, resolve},
     ui::{
-        editor_controls::editor_tabs_style,
+        editor_controls::editor_tabbed_panel,
         windows::{
             dialogs::buttons::confirmation_row,
             editors::splits::{
@@ -37,8 +37,8 @@ use livesplit_gui::{
     theme::Appearance,
     widgets::{
         ActionButton, Align, Button, ButtonEnabledHandle, Card, Column, Flexible, HorizontalAlign,
-        Insets, Padding, PopupMenuHandle, Row, ScrollViewport, SegmentedControl,
-        SegmentedControlHandle, Slot, SlotHandle, VerticalAlign, Widget,
+        Insets, Landmark, Padding, PopupMenuHandle, Row, ScrollViewport, SegmentedControlHandle,
+        Slot, SlotHandle, VerticalAlign, Widget,
     },
 };
 
@@ -81,10 +81,10 @@ pub fn splits_editor_root(
             Flexible::new(Card::with_style(
                 Column::new()
                     .spacing(16.0)
-                    .push(
-                        Slot::new(metadata_panel)
-                            .in_accessibility_group(resolve(Label::RunDetails, language.get())),
-                    )
+                    .push(Landmark::form(
+                        resolve(Label::RunDetails, language.get()),
+                        Slot::new(metadata_panel),
+                    ))
                     .push(
                         Flexible::new(splits_editor_main_area(
                             action_panel,
@@ -122,10 +122,10 @@ fn splits_editor_main_area(
             // showing it must never shift the tab panel away from metadata.
             ScrollViewport::new(
                 splits_editor_action_scroll_style(appearance),
-                Align::new(
-                    Slot::new(action_panel)
-                        .in_accessibility_group(resolve(Label::EditorActions, language.get())),
-                ),
+                Align::new(Landmark::region(
+                    resolve(Label::EditorActions, language.get()),
+                    Slot::new(action_panel),
+                )),
             )
             .fixed_width_with_external_scrollbar(
                 SPLITS_EDITOR_COLUMN_WIDTH,
@@ -133,13 +133,14 @@ fn splits_editor_main_area(
             ),
         )
         .push(
-            Flexible::new(Column::tabbed(
-                SegmentedControl::new_with_style(timing_tabs, editor_tabs_style(appearance)),
+            Flexible::new(Landmark::main(editor_tabbed_panel(
+                timing_tabs,
                 Flexible::new(Slot::new(editor_panel))
                     .grow(1.0)
                     .shrink(1.0)
                     .min_height(0.0),
-            ))
+                appearance,
+            )))
             .grow(1.0)
             .shrink(1.0)
             .min_height(0.0),

@@ -172,8 +172,8 @@ fn live_editor_language_preserves_footer_focus_commands_and_instance_independenc
         assert_eq!(tree.focus, cancel);
         assert_eq!(paths[&cancel], initial.1[&cancel]);
 
-        let details = named_node(&tree, Role::Group, Label::RunDetails, lang);
-        let actions = named_node(&tree, Role::Group, Label::EditorActions, lang);
+        let details = named_node(&tree, Role::Form, Label::RunDetails, lang);
+        let actions = named_node(&tree, Role::Region, Label::EditorActions, lang);
         assert!(contains_node(
             &tree,
             &actions.1,
@@ -293,7 +293,7 @@ fn selecting_tabs_relabels_the_panel_and_replaces_only_its_current_actions() {
         target_tree: TreeId::ROOT,
         data: None,
     };
-    let original_details = named_node(&tree, Role::Group, Label::RunDetails, lang).0;
+    let original_details = named_node(&tree, Role::Form, Label::RunDetails, lang).0;
     let original_panel = tree
         .nodes
         .iter()
@@ -316,7 +316,7 @@ fn selecting_tabs_relabels_the_panel_and_replaces_only_its_current_actions() {
             .into_parts();
         assert_eq!(tree.focus, tab);
         assert_eq!(
-            named_node(&tree, Role::Group, Label::RunDetails, lang).0,
+            named_node(&tree, Role::Form, Label::RunDetails, lang).0,
             original_details
         );
         let panels: Vec<_> = tree
@@ -335,9 +335,11 @@ fn selecting_tabs_relabels_the_panel_and_replaces_only_its_current_actions() {
             .find(|(_, node)| node.role() == Role::TabList && node.children().contains(&tab))
             .unwrap();
         assert!(tree.nodes.iter().any(|(_, node)| {
-            node.children()
-                .windows(2)
-                .any(|pair| pair == [*list, *panel_id])
+            node.role() == Role::Main
+                && node
+                    .children()
+                    .windows(2)
+                    .any(|pair| pair == [*list, *panel_id])
         }));
         for (id, node) in tree
             .nodes
@@ -369,7 +371,7 @@ fn selecting_tabs_relabels_the_panel_and_replaces_only_its_current_actions() {
                     .any(|(_, n)| n.label() == Some(resolve(Label::EditorActions, lang)))
             ),
             Label::Variables => {
-                let group = named_node(&tree, Role::Group, Label::EditorActions, lang);
+                let group = named_node(&tree, Role::Region, Label::EditorActions, lang);
                 let add = named_node(&tree, Role::Button, Label::AddVariable, lang).0;
                 assert!(contains_node(&tree, &group.1, add));
                 assert!(!contains_node(&tree, panel, add));

@@ -143,13 +143,11 @@ pub fn editor_tabbed_panel<Message>(
     tabs: SegmentedControlHandle,
     content: impl Widget<Message> + 'static,
     appearance: Appearance,
-) -> Column<Message> {
-    Column::new()
-        .push(SegmentedControl::new_with_style(
-            tabs,
-            editor_tabs_style(appearance),
-        ))
-        .push(content)
+) -> impl Widget<Message> {
+    Column::tabbed(
+        SegmentedControl::new_with_style(tabs, editor_tabs_style(appearance)),
+        content,
+    )
 }
 
 /// Captures tab colors from the same choice as the owner's surrounding chrome.

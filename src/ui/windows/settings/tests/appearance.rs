@@ -256,12 +256,21 @@ fn section_headings_capture_styles_without_changing_labels_or_geometry() {
             Label::HotkeysHeading,
             Label::TheRunGgIntegration,
         ] {
+            let (heading, _) = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.role() == Role::Heading
+                        && node.level() == Some(1)
+                        && node.label() == Some(resolve(label, lang))
+                })
+                .unwrap();
             assert!(
                 tree.nodes
                     .iter()
-                    .any(|(_, node)| node.role() == Role::Heading
-                        && node.level() == Some(1)
-                        && node.label() == Some(resolve(label, lang)))
+                    .any(|(_, node)| node.role() == Role::Region
+                        && node.children().first() == Some(heading)
+                        && node.labelled_by() == [*heading])
             );
         }
     }

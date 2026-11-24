@@ -377,19 +377,26 @@ fn layout_editor_refresh_matches_a_fresh_editor_and_preserves_focus() {
         );
     }
 
-    // The retained shell routes through scroll content, its right column, the
-    // tabbed panel and finally the settings slot. Their paths survive a refresh.
-    const SETTINGS_PATH: &[usize] = &[0, 1, 1, 1];
-    let settings_bounds: Vec<_> = tree
+    // Compare every control within the settings panel across the refresh.
+    // The accessible parent describes membership independently of layout wrappers.
+    let (_, panel) = tree
         .nodes
         .iter()
-        .filter_map(|(id, node)| {
-            paths
-                .get(id)
-                .filter(|path| path.starts_with(SETTINGS_PATH))
-                .and_then(|_| node.bounds().map(|bounds| (*id, bounds)))
-        })
-        .collect();
+        .find(|(_, node)| node.role() == Role::TabPanel)
+        .expect("the editor exposes its active settings panel");
+    let mut pending = panel.children().to_vec();
+    let mut settings_bounds = Vec::new();
+    while let Some(id) = pending.pop() {
+        let (_, node) = tree
+            .nodes
+            .iter()
+            .find(|(child, _)| *child == id)
+            .expect("a full tree includes every referenced child");
+        pending.extend_from_slice(node.children());
+        if let Some(bounds) = node.bounds() {
+            settings_bounds.push((id, bounds));
+        }
+    }
 
     assert!(
         !settings_bounds.is_empty(),

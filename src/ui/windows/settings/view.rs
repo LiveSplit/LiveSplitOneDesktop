@@ -17,8 +17,8 @@ use livesplit_core::Lang;
 use livesplit_gui::{
     theme::{Appearance, FONT_SIZE_HEADING},
     widgets::{
-        Align, Button, Column, Dropdown, DropdownHandle, HorizontalAlign, Slot, SlotHandle, Spacer,
-        Table, TextBlock, Toggle, ToggleHandle, Tooltip, VerticalAlign, Widget,
+        Align, Button, Column, Dropdown, DropdownHandle, HorizontalAlign, Landmark, Slot,
+        SlotHandle, Spacer, Table, TextBlock, Toggle, ToggleHandle, Tooltip, VerticalAlign, Widget,
     },
 };
 use std::num::NonZeroUsize;
@@ -72,15 +72,17 @@ pub fn build_settings_sections(
 fn section<Message: 'static, W>(
     heading: impl Widget<Message> + 'static,
     content: W,
-) -> Column<Message>
+) -> impl Widget<Message>
 where
     W: Widget<Message> + 'static,
 {
-    Column::new()
-        .spacing(0.0)
-        .push(heading)
-        .push(Spacer::new(14.0))
-        .push(content)
+    Landmark::headed_region(
+        Column::new()
+            .spacing(0.0)
+            .push(heading)
+            .push(Spacer::new(14.0))
+            .push(content),
+    )
 }
 
 fn section_heading<Message: 'static>(text: &str, appearance: Appearance) -> Align<Message> {

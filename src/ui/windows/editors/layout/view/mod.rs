@@ -5,7 +5,7 @@
 //! appearance readers and never rebuild controls or publish preferences.
 
 use crate::{
-    localization::LanguageHandle,
+    localization::{Label, LanguageHandle, resolve},
     ui::{
         editor_controls::{TRASH_ICON, editor_shell, editor_tabbed_panel},
         windows::editors::layout::{
@@ -19,8 +19,8 @@ use livesplit_gui::{
     theme::{Appearance, AppearanceHandle},
     widgets::{
         ActionButton, Button, ButtonData, ButtonEnabledHandle, Column, Flexible, IconDefinition,
-        IconStyle, Row, SegmentedControlHandle, SelectableList, SelectableListHandle, Slot,
-        SlotHandle, VerticalAlign,
+        IconStyle, Landmark, Row, SegmentedControlHandle, SelectableList, SelectableListHandle,
+        Slot, SlotHandle, VerticalAlign,
     },
 };
 
@@ -42,22 +42,20 @@ fn action_rail_and_settings(
     popups: &livesplit_gui::PopupCommandProducer,
 ) -> Row<LayoutEditorAction> {
     let appearance = live_appearance.get();
+    let selected_component_label = resolve(Label::Component, language.get());
     let reorder_language = language.clone();
     Row::new()
         .spacing(16.0)
         .vertical_align(VerticalAlign::Start)
         .push(
-            Flexible::new(editor_action_rail(
-                buttons,
-                language,
-                appearance,
-                live_appearance,
-                popups,
+            Flexible::new(Landmark::region(
+                resolve(Label::EditorActions, language.get()),
+                editor_action_rail(buttons, language, appearance, live_appearance, popups),
             ))
             .shrink(0.0),
         )
         .push(
-            Flexible::new(
+            Flexible::new(Landmark::main(
                 Column::new()
                     .spacing(16.0)
                     .push(
@@ -65,6 +63,7 @@ fn action_rail_and_settings(
                             component_list,
                             appearance.selectable_list_style(),
                         )
+                        .with_accessibility_label(selected_component_label)
                         .with_reorder_message(move |index| {
                             LayoutEditorAction::new(
                                 LayoutEditorCommand::MoveComponentTo(index),
@@ -77,7 +76,7 @@ fn action_rail_and_settings(
                         Slot::new(settings_panel),
                         appearance,
                     )),
-            )
+            ))
             .grow(1.0),
         )
 }
