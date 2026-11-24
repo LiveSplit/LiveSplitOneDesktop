@@ -322,6 +322,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Attempts => "Tentatives",
         Label::InvalidTimerOffset => "Saisissez un temps de départ, par exemple -0:05.",
         Label::InvalidAttemptCount => "Saisissez un nombre entier entre 0 et 4294967295.",
+        Label::EnterInteger => "Saisissez un nombre entier.",
+        Label::EnterUnsignedInteger => "Saisissez zéro ou un entier positif.",
+        Label::EnterSmallerInteger => "Saisissez un nombre entier plus petit.",
+        Label::EnterLargerInteger => "Saisissez un nombre entier plus grand.",
         Label::InvalidSegmentTime => {
             "Saisissez un temps supérieur ou égal à zéro, ou laissez le champ vide."
         }

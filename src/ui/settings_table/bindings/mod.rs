@@ -164,7 +164,10 @@ impl SettingBinding {
                 }
                 _ => None,
             },
-            Self::Text { kind, handle, .. } => kind.current_value(&field.value, handle),
+            Self::Text { handle, .. } => {
+                let next = SettingTextChrome::read_value(handle)?;
+                (field.value != next).then_some(next)
+            }
             Self::OptionalText { control, .. } => control.current_value(&field.value),
             Self::Comparison { handle, values, .. } => match &field.value {
                 Value::OptionalString(current) => {

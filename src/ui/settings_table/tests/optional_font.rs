@@ -9,7 +9,7 @@ use crate::{
     ui::{editor_controls::EditorControls, settings_table::*},
 };
 use livesplit_gui::{
-    accesskit::{HasPopup, Role, TreeUpdate},
+    accesskit::{HasPopup, Invalid, Live, Role, TreeUpdate},
     graphics::text::FontMgr,
     theme::LiveAppearance,
 };
@@ -240,6 +240,21 @@ fn retained_optional_rows_keep_visible_control_order_and_geometry_in_every_langu
                                 .all(|(_, node)| node.labelled_by() == [*caption])
                         );
 
+                        let status = snapshot
+                            .nodes
+                            .iter()
+                            .find(|(_, node)| node.role() == Role::Status);
+                        let invalid = show && matches!(initial, Value::OptionalUInt(_));
+                        assert_eq!(status.is_some(), invalid);
+                        if let Some((id, status)) = status {
+                            let error = localization::resolve(Label::EnterUnsignedInteger, lang);
+                            assert_eq!(status.label(), Some(error));
+                            assert_eq!(status.live(), Some(Live::Polite));
+                            let field = &controls[1].1;
+                            assert_eq!(field.invalid(), Some(Invalid::True));
+                            assert_eq!(field.error_message(), Some(*id));
+                            assert_eq!(field.description(), Some(error));
+                        }
                         for (_, node) in controls.iter().skip(1) {
                             assert_eq!(node.role(), Role::TextInput);
                         }

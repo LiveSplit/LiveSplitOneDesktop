@@ -395,6 +395,10 @@ pub fn resolve(label: Label) -> &'static str {
         Label::Attempts => "Versuche",
         Label::InvalidTimerOffset => "Gib eine Startzeit ein, zum Beispiel -0:05.",
         Label::InvalidAttemptCount => "Gib eine ganze Zahl zwischen 0 und 4294967295 ein.",
+        Label::EnterInteger => "Gib eine ganze Zahl ein.",
+        Label::EnterUnsignedInteger => "Gib null oder eine positive ganze Zahl ein.",
+        Label::EnterSmallerInteger => "Gib eine kleinere ganze Zahl ein.",
+        Label::EnterLargerInteger => "Gib eine größere ganze Zahl ein.",
         Label::InvalidSegmentTime => {
             "Gib eine Zeit größer oder gleich null ein oder lass das Feld leer."
         }

@@ -6,17 +6,24 @@
 //! on the UI thread, and integer parsing and spinning respect the
 //! setting's bounds and committed text.
 
-use crate::ui::settings_table::{
-    Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, TextInputChrome, TextInputHandle,
-    TextInputSpinButtons, TextInputSpinDirection, TextInputStyle, Value,
+use crate::{
+    localization::{Label, resolve},
+    ui::settings_table::{
+        Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, TextInputChrome, TextInputHandle,
+        TextInputSpinButtons, TextInputSpinDirection, TextInputStyle, Value,
+    },
 };
+use livesplit_core::Lang;
 use livesplit_gui::text_input::{TextInput, TextInputCaption, TextInputContent};
+use std::num::{IntErrorKind, ParseIntError};
 
 #[derive(Clone)]
 pub struct SettingTextChrome {
     placeholder: String,
     style: TextInputStyle,
     kind: TextSettingKind,
+    lang: Lang,
+    error: Option<&'static str>,
 }
 
 impl TextInputChrome for SettingTextChrome {
@@ -24,8 +31,14 @@ impl TextInputChrome for SettingTextChrome {
         TextInputCaption::Placeholder(&self.placeholder)
     }
 
+    fn validation_error(&self) -> Option<&str> {
+        self.error
+    }
+
     fn style(&self, _input: &TextInput) -> TextInputStyle {
-        self.style.clone()
+        let mut style = self.style.clone();
+        style.invalid = self.error.is_some();
+        style
     }
 
     fn spin_buttons(&self, input: &TextInput) -> Option<TextInputSpinButtons> {
@@ -104,35 +117,58 @@ pub enum TextSettingKind {
     Int,
 }
 
-impl TextSettingKind {
-    pub fn current_value(
-        self,
-        current_value: &Value,
-        handle: &TextInputHandle<SettingTextChrome>,
-    ) -> Option<Value> {
-        let next_value = self.parse_value(&handle.text()).ok()?;
-        (current_value != &next_value).then_some(next_value)
+impl SettingTextChrome {
+    /// The host reads drafts when synchronizing edited controls. Keep the
+    /// correction from that same parse so accessibility and drawing describe
+    /// the draft even when it cannot replace the last committed value.
+    fn read_draft(&mut self, text: &str) -> Option<Value> {
+        match self.kind {
+            TextSettingKind::String => Some(Value::String(text.to_owned())),
+            TextSettingKind::UInt => self.read_unsigned(text).map(Value::UInt),
+            TextSettingKind::Int => self.validate(text.trim().parse::<i64>()).map(Value::Int),
+        }
     }
 
+    /// Validate a mandatory or enabled optional unsigned draft at its binding.
+    pub fn read_unsigned(&mut self, text: &str) -> Option<u64> {
+        self.validate(text.trim().parse::<u64>())
+    }
+
+    fn validate<T>(&mut self, result: Result<T, ParseIntError>) -> Option<T> {
+        self.error = result.as_ref().err().map(|error| self.correction(error));
+        result.ok()
+    }
+
+    fn correction(&self, error: &ParseIntError) -> &'static str {
+        // The settings schema describes integer types, not component-specific
+        // limits. Give an overflow correction without promising that a type's
+        // maximum or minimum would be meaningful for the component.
+        let label = match error.kind() {
+            IntErrorKind::PosOverflow => Label::EnterSmallerInteger,
+            IntErrorKind::NegOverflow => Label::EnterLargerInteger,
+            _ if self.kind == TextSettingKind::UInt => Label::EnterUnsignedInteger,
+            _ => Label::EnterInteger,
+        };
+        resolve(label, self.lang)
+    }
+
+    /// Read the current setting and refresh its field feedback even when the
+    /// draft is invalid or equals the previously committed value.
+    pub fn read_value(handle: &TextInputHandle<Self>) -> Option<Value> {
+        handle.with_field_mut(|field| field.data.read_draft(field.input.text()))
+    }
+}
+
+impl TextSettingKind {
     pub fn has_invalid_input(
         self,
         current_value: &Value,
         handle: &TextInputHandle<SettingTextChrome>,
     ) -> bool {
-        match (self, current_value) {
-            (Self::String, Value::String(_))
-            | (Self::UInt, Value::UInt(_))
-            | (Self::Int, Value::Int(_)) => self.parse_value(&handle.text()).is_err(),
-            _ => false,
-        }
-    }
-
-    fn parse_value(self, text: &str) -> Result<Value, ()> {
-        match self {
-            Self::String => Ok(Value::String(text.to_owned())),
-            Self::UInt => text.trim().parse::<u64>().map(Value::UInt).map_err(|_| ()),
-            Self::Int => text.trim().parse::<i64>().map(Value::Int).map_err(|_| ()),
-        }
+        matches!(
+            (self, current_value),
+            (Self::UInt, Value::UInt(_)) | (Self::Int, Value::Int(_))
+        ) && SettingTextChrome::read_value(handle).is_none()
     }
 }
 
@@ -141,16 +177,21 @@ pub fn setting_text_input_handle(
     placeholder: impl Into<String>,
     kind: TextSettingKind,
     appearance: Appearance,
+    lang: Lang,
 ) -> TextInputHandle<SettingTextChrome> {
-    TextInputHandle::new(
-        SettingTextChrome {
-            placeholder: placeholder.into(),
-            style: setting_text_input_style(kind, appearance),
-            kind,
-        },
-        value,
-        false,
-    )
+    let mut chrome = SettingTextChrome {
+        placeholder: placeholder.into(),
+        style: setting_text_input_style(kind, appearance),
+        kind,
+        lang,
+        error: None,
+    };
+    if kind != TextSettingKind::String {
+        // An optional override can reveal its retained empty draft before the
+        // host next synchronizes it. Initialize its feedback at construction.
+        chrome.read_draft(&value);
+    }
+    TextInputHandle::new(chrome, value, false)
 }
 
 fn setting_text_input_style(kind: TextSettingKind, appearance: Appearance) -> TextInputStyle {
@@ -170,6 +211,59 @@ fn setting_text_input_style(kind: TextSettingKind, appearance: Appearance) -> Te
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numeric_drafts_share_feedback_with_the_value_parser() {
+        use crate::localization::SUPPORTED_LANGUAGES;
+
+        for &lang in SUPPORTED_LANGUAGES {
+            for (kind, format_hint, overflow, original) in [
+                (
+                    TextSettingKind::UInt,
+                    Label::EnterUnsignedInteger,
+                    "18446744073709551616",
+                    Value::UInt(2),
+                ),
+                (
+                    TextSettingKind::Int,
+                    Label::EnterInteger,
+                    "9223372036854775808",
+                    Value::Int(2),
+                ),
+            ] {
+                let handle =
+                    setting_text_input_handle("2".into(), "", kind, Appearance::Light, lang);
+                for (draft, expected) in [
+                    ("", Some(format_hint)),
+                    ("1.5", Some(format_hint)),
+                    (overflow, Some(Label::EnterSmallerInteger)),
+                    (
+                        "-9223372036854775809",
+                        Some(if kind == TextSettingKind::Int {
+                            Label::EnterLargerInteger
+                        } else {
+                            Label::EnterUnsignedInteger
+                        }),
+                    ),
+                    (" 2 ", None),
+                ] {
+                    handle.with_field_mut(|field| field.input.replace_text(draft));
+                    let parsed = SettingTextChrome::read_value(&handle);
+                    assert!(
+                        parsed.as_ref() == expected.is_none().then_some(&original),
+                        "draft {draft}"
+                    );
+                    handle.with_field_mut(|field| {
+                        assert_eq!(
+                            field.data.validation_error(),
+                            expected.map(|label| resolve(label, lang))
+                        );
+                        assert_eq!(field.data.style(&field.input).invalid, expected.is_some());
+                    });
+                }
+            }
+        }
+    }
 
     #[test]
     fn numeric_settings_line_their_digits_up_and_text_settings_do_not() {

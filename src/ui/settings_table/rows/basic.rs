@@ -23,7 +23,7 @@ pub fn build_text_row<Message: 'static>(
     value: String,
     kind: TextSettingKind,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
-    let handle = setting_text_input_handle(value, "", kind, row.appearance);
+    let handle = setting_text_input_handle(value, "", kind, row.appearance, row.lang);
     (
         row.widgets(setting_value_cell(row.text_input(handle.clone()))),
         Some(SettingBinding::Text {
@@ -76,7 +76,7 @@ pub fn build_optional_string_row<Message: Clone + 'static>(
     apply_message: Message,
     lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
-    let control = OptionalTextBinding::string(value, tr(Label::Automatic, lang), row.appearance);
+    let control = OptionalTextBinding::string(value, lang, row.appearance);
     build_optional_text_row(row, control, apply_message)
 }
 
@@ -229,7 +229,7 @@ pub fn build_optional_uint_row<Message: Clone + 'static>(
     apply_message: Message,
     lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
-    let control = OptionalTextBinding::uint(value, tr(Label::Automatic, lang), row.appearance);
+    let control = OptionalTextBinding::uint(value, lang, row.appearance);
     build_optional_text_row(row, control, apply_message)
 }
 

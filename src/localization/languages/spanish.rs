@@ -324,6 +324,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Attempts => "Intentos",
         Label::InvalidTimerOffset => "Introduce un tiempo de inicio, por ejemplo -0:05.",
         Label::InvalidAttemptCount => "Introduce un número entero entre 0 y 4294967295.",
+        Label::EnterInteger => "Introduce un número entero.",
+        Label::EnterUnsignedInteger => "Introduce cero o un número entero positivo.",
+        Label::EnterSmallerInteger => "Introduce un número entero menor.",
+        Label::EnterLargerInteger => "Introduce un número entero mayor.",
         Label::InvalidSegmentTime => {
             "Introduce un tiempo mayor o igual que cero o deja el campo vacío."
         }

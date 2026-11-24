@@ -324,6 +324,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Attempts => "Tentativi",
         Label::InvalidTimerOffset => "Inserisci un tempo di partenza, ad esempio -0:05.",
         Label::InvalidAttemptCount => "Inserisci un numero intero compreso tra 0 e 4294967295.",
+        Label::EnterInteger => "Inserisci un numero intero.",
+        Label::EnterUnsignedInteger => "Inserisci zero o un numero intero positivo.",
+        Label::EnterSmallerInteger => "Inserisci un numero intero più piccolo.",
+        Label::EnterLargerInteger => "Inserisci un numero intero più grande.",
         Label::InvalidSegmentTime => {
             "Inserisci un tempo maggiore o uguale a zero oppure lascia vuoto il campo."
         }

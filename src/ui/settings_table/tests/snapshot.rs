@@ -331,6 +331,7 @@ fn numeric_chrome_keeps_captured_colors_alignment_and_spin_bounds() {
                 "fixture.placeholder",
                 kind,
                 appearance,
+                Lang::German,
             );
 
             handle.with_field_mut(|field| {
