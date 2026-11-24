@@ -206,6 +206,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SettingsWindowTitle => "設定",
         Label::LayoutEditorTitle => "レイアウト編集",
         Label::SplitsEditorTitle => "スプリット編集",
+        Label::RunDetails => "ランの詳細",
+        Label::EditorActions => "エディターの操作",
         Label::EditWhileRunningError => "タイマーが動作中はスプリットを編集できません。",
         Label::StartTimer => "タイマーを開始",
         Label::Split => "スプリット",

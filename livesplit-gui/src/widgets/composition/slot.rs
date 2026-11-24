@@ -5,12 +5,13 @@
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    accessibility::{is_accessible_rect, rect_to_accesskit},
     graphics::{Canvas, Point, Rect},
     interaction::events::CursorIcon,
     widgets::{Event, FlexProperties, Measure, Update, Widget},
 };
-use accesskit::{ActionRequest, NodeId};
-use std::{cell::RefCell, rc::Rc};
+use accesskit::{ActionRequest, Node, NodeId, Role};
+use std::{borrow::Cow, cell::RefCell, rc::Rc};
 
 struct SlotState<Message> {
     child: Option<Box<dyn Widget<Message>>>,
@@ -101,11 +102,22 @@ impl<Message> SlotHandle<Message> {
 
 pub struct Slot<Message> {
     handle: SlotHandle<Message>,
+    group: Option<(Cow<'static, str>, Rect)>,
 }
 
 impl<Message> Slot<Message> {
     pub fn new(handle: SlotHandle<Message>) -> Self {
-        Self { handle }
+        Self {
+            handle,
+            group: None,
+        }
+    }
+
+    /// Expose the mounted child as a named section. An empty child contributes
+    /// no group or focus stop, for example when a tab has no sidebar actions.
+    pub fn in_accessibility_group(mut self, label: impl Into<Cow<'static, str>>) -> Self {
+        self.group = Some((label.into(), Rect::new_empty()));
+        self
     }
 }
 
@@ -124,8 +136,26 @@ impl<Message> Widget<Message> for Slot<Message> {
         path: &mut Vec<usize>,
         nodes: &mut Vec<NodeId>,
     ) {
+        let Some((label, bounds)) = &self.group else {
+            self.handle
+                .with_child(|child| child.append_accessibility(builder, path, nodes));
+            return;
+        };
+        if !is_accessible_rect(*bounds) {
+            return;
+        }
+
+        let mut children = Vec::new();
+        path.push(0);
         self.handle
-            .with_child(|child| child.append_accessibility(builder, path, nodes));
+            .with_child(|child| child.append_accessibility(builder, path, &mut children));
+        path.pop();
+        if !children.is_empty() {
+            let mut group = Node::new(Role::Group);
+            group.set_label(label.as_ref());
+            group.set_bounds(rect_to_accesskit(*bounds));
+            nodes.push(builder.push_node(path, group, children));
+        }
     }
 
     fn handle_accessibility_action(
@@ -133,6 +163,14 @@ impl<Message> Widget<Message> for Slot<Message> {
         path: &[usize],
         request: &ActionRequest,
     ) -> Update<Message> {
+        let path = if self.group.is_some() {
+            let Some((&0, rest)) = path.split_first() else {
+                return Update::none();
+            };
+            rest
+        } else {
+            path
+        };
         self.handle
             .with_child(|child| child.handle_accessibility_action(path, request))
     }
@@ -181,7 +219,11 @@ impl<Message> Widget<Message> for Slot<Message> {
     }
 
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
-        self.handle.with_child(|child| child.layout(fonts, rect))
+        self.handle.with_child(|child| child.layout(fonts, rect))?;
+        if let Some((_, bounds)) = &mut self.group {
+            *bounds = rect;
+        }
+        Ok(())
     }
 
     fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {

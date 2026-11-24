@@ -200,6 +200,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SettingsWindowTitle => "Настройки",
         Label::LayoutEditorTitle => "Редактор макета",
         Label::SplitsEditorTitle => "Редактор сплитов",
+        Label::RunDetails => "Сведения о забеге",
+        Label::EditorActions => "Действия редактора",
         Label::EditWhileRunningError => "Нельзя редактировать сплиты, пока таймер запущен.",
         Label::StartTimer => "Запустить таймер",
         Label::Split => "Сплит",

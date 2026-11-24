@@ -8,7 +8,7 @@
 //! them; ordinary edits retain the widgets and their keyboard focus.
 
 use crate::{
-    localization::LanguageHandle,
+    localization::{Label, LanguageHandle, resolve},
     ui::{
         editor_controls::editor_tabs_style,
         windows::{
@@ -81,12 +81,16 @@ pub fn splits_editor_root(
             Flexible::new(Card::with_style(
                 Column::new()
                     .spacing(16.0)
-                    .push(Slot::new(metadata_panel))
+                    .push(
+                        Slot::new(metadata_panel)
+                            .in_accessibility_group(resolve(Label::RunDetails, language.get())),
+                    )
                     .push(
                         Flexible::new(splits_editor_main_area(
                             action_panel,
                             editor_panel,
                             timing_tabs,
+                            language,
                             appearance,
                         ))
                         .grow(1.0)
@@ -106,6 +110,7 @@ fn splits_editor_main_area(
     action_panel: SlotHandle<SplitsEditorAction>,
     editor_panel: SlotHandle<SplitsEditorAction>,
     timing_tabs: SegmentedControlHandle,
+    language: &LanguageHandle,
     appearance: Appearance,
 ) -> Row<SplitsEditorAction> {
     Row::new()
@@ -117,7 +122,10 @@ fn splits_editor_main_area(
             // showing it must never shift the tab panel away from metadata.
             ScrollViewport::new(
                 splits_editor_action_scroll_style(appearance),
-                Align::new(Slot::new(action_panel)),
+                Align::new(
+                    Slot::new(action_panel)
+                        .in_accessibility_group(resolve(Label::EditorActions, language.get())),
+                ),
             )
             .fixed_width_with_external_scrollbar(
                 SPLITS_EDITOR_COLUMN_WIDTH,
@@ -125,19 +133,13 @@ fn splits_editor_main_area(
             ),
         )
         .push(
-            Flexible::new(
-                Column::new()
-                    .push(SegmentedControl::new_with_style(
-                        timing_tabs,
-                        editor_tabs_style(appearance),
-                    ))
-                    .push(
-                        Flexible::new(Slot::new(editor_panel))
-                            .grow(1.0)
-                            .shrink(1.0)
-                            .min_height(0.0),
-                    ),
-            )
+            Flexible::new(Column::tabbed(
+                SegmentedControl::new_with_style(timing_tabs, editor_tabs_style(appearance)),
+                Flexible::new(Slot::new(editor_panel))
+                    .grow(1.0)
+                    .shrink(1.0)
+                    .min_height(0.0),
+            ))
             .grow(1.0)
             .shrink(1.0)
             .min_height(0.0),

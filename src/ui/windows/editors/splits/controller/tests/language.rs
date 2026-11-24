@@ -26,7 +26,7 @@ use crate::{
 use livesplit_core::{Lang, RunEditor, TimeSpan, settings::ImageCache};
 use livesplit_gui::{
     FontContext, WindowPresentation,
-    accesskit::{Action, ActionRequest, Role, TreeId},
+    accesskit::{Action, ActionRequest, Node, NodeId, Role, TreeId, TreeUpdate},
     graphics::text::FontMgr,
 };
 
@@ -172,6 +172,16 @@ fn live_editor_language_preserves_footer_focus_commands_and_instance_independenc
         assert_eq!(tree.focus, cancel);
         assert_eq!(paths[&cancel], initial.1[&cancel]);
 
+        let details = named_node(&tree, Role::Group, Label::RunDetails, lang);
+        let actions = named_node(&tree, Role::Group, Label::EditorActions, lang);
+        assert!(contains_node(
+            &tree,
+            &actions.1,
+            named_node(&tree, Role::Button, Label::InsertAbove, lang).0
+        ));
+        assert!(!contains_node(&tree, &actions.1, cancel));
+        assert!(!contains_node(&tree, &details.1, cancel));
+
         // Metadata fields identify themselves even when their value is empty.
         // A language change must refresh the label without adding a second hint.
         for (label, role) in [
@@ -180,11 +190,12 @@ fn live_editor_language_preserves_footer_focus_commands_and_instance_independenc
             (Label::StartTimerAt, Role::TextInput),
             (Label::Attempts, Role::TextInput),
         ] {
-            let (_, input) = tree
+            let (id, input) = tree
                 .nodes
                 .iter()
                 .find(|(_, node)| node.role() == role && node.label() == Some(resolve(label, lang)))
                 .expect("each metadata field exposes its visible label");
+            assert!(contains_node(&tree, &details.1, *id));
             assert_eq!(input.placeholder(), None);
         }
 
@@ -237,6 +248,146 @@ fn live_editor_language_preserves_footer_focus_commands_and_instance_independenc
             editor.comparisons.comparisons_menu.entries() == build_comparisons_menu_entries(lang)
         );
         assert!(editor.comparisons.cleaning_menu.entries() == build_cleaning_menu_entries(lang));
+    }
+}
+
+#[track_caller]
+fn named_node(tree: &TreeUpdate, role: Role, label: Label, lang: Lang) -> &(NodeId, Node) {
+    tree.nodes
+        .iter()
+        .find(|(_, node)| node.role() == role && node.label() == Some(resolve(label, lang)))
+        .expect("the editor publishes this named control")
+}
+
+#[track_caller]
+fn contains_node(tree: &TreeUpdate, parent: &Node, target: NodeId) -> bool {
+    parent.children().iter().any(|child| {
+        *child == target
+            || contains_node(
+                tree,
+                &tree
+                    .nodes
+                    .iter()
+                    .find(|(id, _)| id == child)
+                    .expect("all child IDs resolve in this full tree")
+                    .1,
+                target,
+            )
+    })
+}
+
+#[test]
+fn selecting_tabs_relabels_the_panel_and_replaces_only_its_current_actions() {
+    let lang = Lang::English;
+    let language = LiveLanguage::new(lang);
+    let mut editor = window_with_language(&language);
+    editor.configure_speedrun_com(true);
+    let fonts = FontContext::new(FontMgr::new());
+    let (mut tree, mut paths) = editor
+        .accessibility_tree("fixture", &fonts, 1200.0, 700.0)
+        .unwrap()
+        .into_parts();
+    let request = |action, target_node| ActionRequest {
+        action,
+        target_node,
+        target_tree: TreeId::ROOT,
+        data: None,
+    };
+    let original_details = named_node(&tree, Role::Group, Label::RunDetails, lang).0;
+    let original_panel = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == Role::TabPanel)
+        .unwrap()
+        .0;
+
+    for label in [
+        Label::RealTime,
+        Label::GameTime,
+        Label::Rules,
+        Label::AutoSplitter,
+        Label::Variables,
+    ] {
+        let tab = named_node(&tree, Role::Tab, label, lang).0;
+        editor.handle_accessibility_action(&paths[&tab], &request(Action::Focus, tab));
+        (tree, paths) = editor
+            .accessibility_tree("fixture", &fonts, 1200.0, 700.0)
+            .unwrap()
+            .into_parts();
+        assert_eq!(tree.focus, tab);
+        assert_eq!(
+            named_node(&tree, Role::Group, Label::RunDetails, lang).0,
+            original_details
+        );
+        let panels: Vec<_> = tree
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.role() == Role::TabPanel)
+            .collect();
+        let [(panel_id, panel)] = panels[..] else {
+            panic!("the active tab owns exactly one panel")
+        };
+        assert_eq!(*panel_id, original_panel);
+        assert_eq!(panel.labelled_by(), &[tab]);
+        let (list, _) = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == Role::TabList && node.children().contains(&tab))
+            .unwrap();
+        assert!(tree.nodes.iter().any(|(_, node)| {
+            node.children()
+                .windows(2)
+                .any(|pair| pair == [*list, *panel_id])
+        }));
+        for (id, node) in tree
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.role() == Role::Tab)
+        {
+            assert_eq!(node.is_selected(), Some(*id == tab));
+            if *id == tab {
+                assert_eq!(node.controls(), &[*panel_id]);
+            } else {
+                assert!(node.controls().is_empty());
+            }
+        }
+
+        match label {
+            Label::RealTime | Label::GameTime => {
+                let segment = tree
+                    .nodes
+                    .iter()
+                    .find(|(_, n)| n.value() == Some("Start") && n.role() == Role::TextInput)
+                    .unwrap()
+                    .0;
+                assert!(contains_node(&tree, panel, segment));
+            }
+            Label::Rules => assert!(
+                !tree
+                    .nodes
+                    .iter()
+                    .any(|(_, n)| n.label() == Some(resolve(Label::EditorActions, lang)))
+            ),
+            Label::Variables => {
+                let group = named_node(&tree, Role::Group, Label::EditorActions, lang);
+                let add = named_node(&tree, Role::Button, Label::AddVariable, lang).0;
+                assert!(contains_node(&tree, &group.1, add));
+                assert!(!contains_node(&tree, panel, add));
+                assert!(
+                    !tree
+                        .nodes
+                        .iter()
+                        .any(|(_, n)| n.role() == Role::TextInput && n.value() == Some("Start"))
+                );
+                let update =
+                    editor.handle_accessibility_action(&paths[&add], &request(Action::Click, add));
+                assert!(matches!(
+                    update.message,
+                    Some(SplitsEditorWindowCommand::OpenPromptDialog(_))
+                ));
+            }
+            _ => {}
+        }
     }
 }
 

@@ -218,6 +218,39 @@ impl AccessibilityBuilder {
         id
     }
 
+    /// Publish one tab list and its shared active panel. Only the selected
+    /// tab controls the panel. A tab list with no selection leaves any
+    /// independently accessible content in its normal reading order.
+    pub(crate) fn append_tab_panel(
+        &mut self,
+        path: &mut Vec<usize>,
+        roots: &mut Vec<NodeId>,
+        bounds: Rect,
+        tabs: impl FnOnce(&mut Self, &mut Vec<usize>, &mut Vec<NodeId>),
+        content: impl FnOnce(&mut Self, &mut Vec<usize>, &mut Vec<NodeId>),
+    ) {
+        let start = self.nodes.len();
+        tabs(self, path, roots);
+        // Only inspect the tab strip just emitted. The panel can itself
+        // contain tabs, and a large splits table must not be scanned here.
+        let selected = self.nodes[start..]
+            .iter()
+            .position(|(_, n)| n.role() == Role::Tab && n.is_selected() == Some(true));
+        let Some(index) = selected.map(|offset| start + offset) else {
+            content(self, path, roots);
+            return;
+        };
+
+        let mut children = Vec::new();
+        content(self, path, &mut children);
+        let mut panel = Node::new(Role::TabPanel);
+        panel.set_bounds(rect_to_accesskit(bounds));
+        panel.push_labelled_by(self.nodes[index].0);
+        let id = self.push_node(path, panel, children);
+        self.nodes[index].1.push_controlled(id);
+        roots.push(id);
+    }
+
     pub fn set_focus(&mut self, node_id: NodeId) {
         if self.focus.is_none() {
             self.focus = Some(node_id);

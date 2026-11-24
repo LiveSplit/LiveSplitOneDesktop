@@ -9,7 +9,7 @@ use crate::{
     graphics::{Canvas, Point, Rect},
     interaction::events::CursorIcon,
     widgets::{
-        Event, Measure, Update, Widget,
+        Event, Measure, SegmentedControl, Update, Widget,
         containers::{
             child_dispatch::{self, ChildEventRouter},
             flex::layout::{FlexKind, FlexLayoutCache, compute_flex_child_rects},
@@ -19,11 +19,17 @@ use crate::{
 };
 use accesskit::{ActionRequest, NodeId};
 
+enum Contents {
+    Children,
+    FormField,
+    Tabs,
+}
+
 pub struct Column<Message> {
     // Placement owns the collection; child_dispatch owns its routing/query policy.
     children: Vec<Box<dyn Widget<Message>>>,
     spacing: f32,
-    form_field: bool,
+    contents: Contents,
     rect: Rect,
     layout_cache: FlexLayoutCache,
     event_router: ChildEventRouter,
@@ -40,7 +46,7 @@ impl<Message> Column<Message> {
         Self {
             children: Vec::new(),
             spacing: 0.0,
-            form_field: false,
+            contents: Contents::Children,
             rect: Rect::new_empty(),
             layout_cache: FlexLayoutCache::default(),
             event_router: ChildEventRouter::default(),
@@ -50,8 +56,20 @@ impl<Message> Column<Message> {
     /// Group this form field for assistive technology. Its first child holds
     /// the visible caption, and subsequent children hold the controls.
     pub fn as_form_field(mut self) -> Self {
-        self.form_field = true;
+        self.contents = Contents::FormField;
         self
+    }
+
+    /// Stack a tab strip above the panel supplied by its owner. The owner
+    /// swaps the panel contents when selection changes. The two widgets keep
+    /// ordinary column layout, keyboard order and action paths.
+    pub fn tabbed(
+        tabs: SegmentedControl,
+        panel: impl Widget<Message> + 'static,
+    ) -> impl Widget<Message> {
+        let mut column = Self::new().push(tabs).push(panel);
+        column.contents = Contents::Tabs;
+        column
     }
 
     pub fn spacing(mut self, spacing: f32) -> Self {
@@ -80,10 +98,35 @@ impl<Message> Widget<Message> for Column<Message> {
         path: &mut Vec<usize>,
         nodes: &mut Vec<NodeId>,
     ) {
-        if self.form_field {
-            form_field::append_group(&self.children, self.rect, builder, path, nodes);
-        } else {
-            child_dispatch::append_accessibility_children(&self.children, builder, path, nodes);
+        match self.contents {
+            Contents::Children => {
+                child_dispatch::append_accessibility_children(&self.children, builder, path, nodes)
+            }
+            Contents::FormField => {
+                form_field::append_group(&self.children, self.rect, builder, path, nodes)
+            }
+            Contents::Tabs => {
+                // A tabbed column has exactly these two children and layout
+                // supplies the panel's own bounds, excluding the tab strip.
+                let [_, bounds] = self.layout_cache.child_rects() else {
+                    return;
+                };
+                builder.append_tab_panel(
+                    path,
+                    nodes,
+                    *bounds,
+                    |builder, path, roots| {
+                        path.push(0);
+                        self.children[0].append_accessibility(builder, path, roots);
+                        path.pop();
+                    },
+                    |builder, path, roots| {
+                        path.push(1);
+                        self.children[1].append_accessibility(builder, path, roots);
+                        path.pop();
+                    },
+                );
+            }
         }
     }
 

@@ -275,6 +275,8 @@ pub enum Label {
     SettingsWindowTitle,
     LayoutEditorTitle,
     SplitsEditorTitle,
+    RunDetails,
+    EditorActions,
     EditWhileRunningError,
     StartTimer,
     Split,
