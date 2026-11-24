@@ -481,7 +481,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ShowSuggestions => "Mostrar sugerencias",
         Label::ClearHotkey => "Borrar atajo",
         Label::HotkeyButtonTooltip => {
-            "Haz clic para grabar un atajo. Se admiten atajos globales. La grabación de botones del mando aún no está implementada."
+            "Activa este botón, pulsa la combinación de teclas que quieras usar y suéltala. Se admiten atajos globales. La grabación de botones del mando aún no está implementada."
         }
         Label::Oblique => "Oblicuo",
         Label::Thin => "Fino",

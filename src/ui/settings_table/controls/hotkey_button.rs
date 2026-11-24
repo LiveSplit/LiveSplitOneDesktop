@@ -10,10 +10,11 @@ use crate::ui::{editor_controls::compact_remove_button, settings_table::*};
 use livesplit_core::hotkey::display::Binding;
 use livesplit_gui::{
     FrameRequest, PopupCommandProducer,
-    accesskit::NodeId,
+    accesskit::{Action, NodeId},
     graphics::paint,
+    input::{KeyEvent, PhysicalKey},
     theme::COMPACT_ICON_SIZE,
-    widgets::{ActionButton, ButtonData, ButtonStyle},
+    widgets::{ActionButton, Button, ButtonData, ButtonStyle},
 };
 use std::{cell::RefCell, mem, rc::Rc};
 
@@ -24,7 +25,7 @@ impl HotkeyButtonHandle {
     pub fn new(value: Option<Hotkey>, resolver: Option<HotkeyDisplayResolver>) -> Self {
         Self(Rc::new(RefCell::new(HotkeyButtonState {
             value,
-            recording: false,
+            recording: Recording::Idle,
             resolver,
         })))
     }
@@ -57,52 +58,97 @@ impl HotkeyButtonHandle {
     }
 
     pub fn recording(&self) -> bool {
-        self.0.borrow().recording
+        self.0.borrow().recording != Recording::Idle
     }
 
     pub fn set_recording(&self, recording: bool) -> bool {
         let mut state = self.0.borrow_mut();
-
-        if state.recording == recording {
+        if (state.recording != Recording::Idle) == recording {
             return false;
         }
-
-        state.recording = recording;
+        state.recording = if recording {
+            Recording::Waiting
+        } else {
+            Recording::Idle
+        };
         true
     }
+
+    /// Consume input before a container can interpret Tab as navigation.
+    /// A modifier can be a binding on its own or the beginning of a chord.
+    /// Wait for the last recorded key's release so both remain possible and
+    /// the release of the Enter/Space that armed the recorder is harmless.
+    pub fn record_key(&self, event: &KeyEvent, modifiers: ModifiersState) -> Option<bool> {
+        let mut state = self.0.borrow_mut();
+        if state.recording == Recording::Idle {
+            return None;
+        }
+
+        if let Some(key) = hotkey_from_key_event(event, modifiers) {
+            let changed = state.value != Some(key);
+            state.value = Some(key);
+            state.recording = Recording::Pressed(event.physical_key);
+            return Some(changed);
+        }
+
+        if event.state == ElementState::Released
+            && state.recording == Recording::Pressed(event.physical_key)
+        {
+            state.recording = Recording::Idle;
+            return Some(true);
+        }
+        Some(false)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Recording {
+    Idle,
+    Waiting,
+    Pressed(PhysicalKey),
 }
 
 struct HotkeyButtonState {
     value: Option<Hotkey>,
-    recording: bool,
+    recording: Recording,
     resolver: Option<HotkeyDisplayResolver>,
 }
 
-pub struct HotkeyButtonWidget {
+#[derive(Clone)]
+struct Recorder {
     handle: HotkeyButtonHandle,
-    rect: Rect,
-    cursor_position: Point,
-    modifiers: ModifiersState,
-    appearance: AppearanceHandle,
+    label: Rc<str>,
     lang: Lang,
-    clipped_label: Option<String>,
+    appearance: AppearanceHandle,
 }
 
-impl HotkeyButtonWidget {
+impl ButtonData for Recorder {
+    fn label(&self) -> &str {
+        &self.label
+    }
+
+    fn accessibility_description(&self) -> Option<&str> {
+        Some(tr(Label::HotkeyButtonTooltip, self.lang))
+    }
+
+    fn accessibility_value(&self) -> Option<String> {
+        let binding = self.button_label();
+        Some(if binding.is_empty() {
+            tr(Label::NotSpecified, self.lang).to_owned()
+        } else {
+            binding
+        })
+    }
+
+    fn toggled(&self) -> Option<bool> {
+        Some(self.handle.recording())
+    }
+}
+
+impl Recorder {
+    // Diameter in logical pixels of the recording indicator for an unbound key.
     const RECORDING_DOT_DIAMETER: f32 = 14.0;
     const RECORDING_COLOR: Color = Color::from_rgb(255, 0, 0);
-
-    pub fn new(handle: HotkeyButtonHandle, appearance: AppearanceHandle, lang: Lang) -> Self {
-        Self {
-            handle,
-            rect: Rect::new_empty(),
-            cursor_position: Point::new(0.0, 0.0),
-            modifiers: ModifiersState::default(),
-            appearance,
-            lang,
-            clipped_label: None,
-        }
-    }
 
     fn button_label(&self) -> String {
         let state = self.handle.0.borrow();
@@ -126,11 +172,7 @@ impl HotkeyButtonWidget {
 
     fn shows_recording_dot(&self) -> bool {
         let state = self.handle.0.borrow();
-        state.value.is_none() && state.recording
-    }
-
-    fn contains(&self, point: Point) -> bool {
-        self.rect.contains_point_inclusive(point)
+        state.value.is_none() && state.recording != Recording::Idle
     }
 
     fn button_style(&self) -> ButtonStyle {
@@ -153,145 +195,151 @@ impl HotkeyButtonWidget {
     }
 }
 
-impl<Message> Widget<Message> for HotkeyButtonWidget {
-    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
-        match event {
-            Event::InspectLabel(hit) => {
-                hit.offer(self.rect, self.clipped_label.as_deref());
-                Update::none()
-            }
-            Event::Focused(false) | Event::WindowFocused(false) => {
-                Update::redraw_if(self.handle.set_recording(false))
-            }
-            Event::ModifiersChanged(modifiers) => {
-                self.modifiers = modifiers;
-                Update::none()
-            }
+pub struct HotkeyButtonWidget {
+    button: Button<Recorder>,
+    modifiers: ModifiersState,
+}
 
-            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
-                // Pointer coordinates are needed for clicks, but only entering
-                // or leaving the hover state changes the pixels. Repainting on
-                // every move redraws the whole scroll panel at mouse poll rate.
-                let was_hovered = self.contains(self.cursor_position);
-                self.cursor_position = position;
-                Update::redraw_if(was_hovered != self.contains(position))
-            }
-            Event::CursorLeft => {
-                let was_hovered = self.contains(self.cursor_position);
-                self.cursor_position = Point::new(-1.0, -1.0);
-                Update::redraw_if(was_hovered)
-            }
-
-            Event::MouseInput {
-                state: ElementState::Pressed,
-                button: MouseButton::Left,
-                position,
-                ..
-            } => {
-                if let Some(position) = position {
-                    self.cursor_position = position;
-                }
-
-                if self.handle.recording() {
-                    return Update::redraw_if(
-                        !self.contains(self.cursor_position) && self.handle.set_recording(false),
+impl HotkeyButtonWidget {
+    pub fn new(
+        label: &str,
+        handle: HotkeyButtonHandle,
+        appearance: AppearanceHandle,
+        lang: Lang,
+    ) -> Self {
+        let recorder = Recorder {
+            label: label.into(),
+            handle,
+            appearance,
+            lang,
+        };
+        let style = recorder.button_style();
+        let button = Button::with_style(recorder, style)
+            .activate_on_press()
+            .with_painted_face(|recorder, canvas, fonts, props| {
+                let label = recorder.button_label();
+                let style = recorder.button_style();
+                let layout = draw_button(
+                    canvas,
+                    fonts,
+                    &style,
+                    ButtonProps {
+                        label: &label,
+                        ..props
+                    },
+                );
+                if recorder.shows_recording_dot() {
+                    draw_recording_dot(
+                        canvas,
+                        props.rect,
+                        props.state.text_color(&style.colors, true),
                     );
                 }
+                Ok(layout.label_clipped.then(|| Rc::from(label)))
+            });
+        Self {
+            button,
+            modifiers: ModifiersState::default(),
+        }
+    }
 
-                if self.contains(self.cursor_position) {
-                    return Update::redraw_if(self.handle.set_recording(true));
+    fn apply<Message>(&mut self, update: Update<Recorder>) -> Update<Message> {
+        let mut changed = update.needs_redraw;
+        if let Some(recorder) = update.message {
+            changed |= recorder.handle.set_recording(!recorder.handle.recording());
+        }
+        Update::redraw_if(changed)
+    }
+}
+
+impl<Message> Widget<Message> for HotkeyButtonWidget {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
+        match &event {
+            Event::ModifiersChanged(modifiers) => self.modifiers = *modifiers,
+            Event::KeyboardInput(key) => {
+                if let Some(changed) = self.button.data().handle.record_key(key, self.modifiers) {
+                    return Update::redraw_if(changed);
                 }
-
-                Update::none()
-            }
-            Event::KeyboardInput(event) => {
-                if !self.handle.recording() {
+                if key.repeat {
                     return Update::none();
                 }
-
-                if matches!(event.logical_key, Key::Named(NamedKey::Escape))
-                    && event.state == ElementState::Pressed
-                    && !event.repeat
-                {
-                    return Update::redraw_if(self.handle.set_recording(false));
-                }
-
-                Update::redraw_if(
-                    hotkey_from_key_event(event, self.modifiers)
-                        .is_some_and(|hotkey| self.handle.set_value(Some(hotkey))),
-                )
             }
-            _ => Update::none(),
+            _ => {}
         }
+
+        let lost_window_focus =
+            matches!(event, Event::Focused(false) | Event::WindowFocused(false));
+        let was_focused = self.button.has_focus();
+        let mut update = self.button.handle_event(event);
+        if lost_window_focus || (was_focused && !self.button.has_focus()) {
+            update.needs_redraw |= self.button.data().handle.set_recording(false);
+        }
+        self.apply(update)
+    }
+
+    fn append_accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        path: &mut Vec<usize>,
+        nodes: &mut Vec<NodeId>,
+    ) {
+        self.button.append_accessibility(builder, path, nodes);
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> Update<Message> {
+        let mut update = self.button.handle_accessibility_action(path, request);
+        // A client can toggle directly without first sending a Focus action.
+        // Captured keyboard events must now belong to this row.
+        if update.message.is_some() {
+            update.needs_redraw |= self.button.focus_first();
+        } else if path.is_empty() && request.action == Action::Blur {
+            update.needs_redraw |= self.button.data().handle.set_recording(false);
+        }
+        self.apply(update)
     }
 
     fn has_focus(&self) -> bool {
-        self.handle.recording()
+        self.button.has_focus()
     }
 
     fn clear_focus(&mut self) -> bool {
-        self.handle.set_recording(false)
+        let changed = self.button.clear_focus();
+        self.button.data().handle.set_recording(false) || changed
+    }
+
+    fn focus_first(&mut self) -> bool {
+        self.button.focus_first()
+    }
+
+    fn focused_rect(&self) -> Option<Rect> {
+        self.button.focused_rect()
     }
 
     fn measure(&mut self, fonts: &FontContext, _available_width: f32) -> GuiResult<Measure> {
+        // A generic painted button fills its allocation. This row still sizes
+        // itself to the localized shortcut under the live appearance.
+        let recorder = self.button.data();
         Ok(measure_button(
             fonts,
-            &self.button_style(),
-            &self.button_label(),
+            &recorder.button_style(),
+            &recorder.button_label(),
         ))
     }
 
-    fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> GuiResult<()> {
-        self.rect = rect;
-        Ok(())
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
+        self.button.layout(fonts, rect)
     }
 
-    fn draw(
-        &mut self,
-        canvas: &Canvas,
-        fonts: &FontContext,
-        _caret_visible: bool,
-    ) -> GuiResult<()> {
-        let style = self.button_style();
-
-        let button_state = ButtonVisualState {
-            hovered: self.contains(self.cursor_position),
-            pressed: false,
-        };
-
-        let label = self.button_label();
-
-        let layout = draw_button(
-            canvas,
-            fonts,
-            &style,
-            ButtonProps {
-                label: &label,
-                rect: self.rect,
-                state: button_state,
-                enabled: true,
-                focused: false,
-            },
-        );
-
-        self.clipped_label = layout.label_clipped.then_some(label);
-        if self.shows_recording_dot() {
-            draw_recording_dot(
-                canvas,
-                self.rect,
-                button_state.text_color(&style.colors, true),
-            );
-        }
-
-        Ok(())
+    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
+        self.button.draw(canvas, fonts, caret_visible)
     }
 
     fn cursor_icon(&self) -> CursorIcon {
-        if self.contains(self.cursor_position) {
-            CursorIcon::Pointer
-        } else {
-            CursorIcon::Default
-        }
+        self.button.cursor_icon()
     }
 }
 
@@ -301,11 +349,16 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
 #[derive(Clone)]
 struct ClearHotkey {
     label: &'static str,
+    action_name: Rc<str>,
 }
 
 impl ButtonData for ClearHotkey {
     fn label(&self) -> &str {
         self.label
+    }
+
+    fn accessibility_description(&self) -> Option<&str> {
+        Some(&self.action_name)
     }
 }
 
@@ -323,12 +376,16 @@ impl HotkeyClearWidget {
         handle: HotkeyButtonHandle,
         appearance: AppearanceHandle,
         label: &'static str,
+        action_name: &str,
         popups: &PopupCommandProducer,
     ) -> Self {
         Self {
             handle,
             button: compact_remove_button(
-                ClearHotkey { label },
+                ClearHotkey {
+                    label,
+                    action_name: action_name.into(),
+                },
                 appearance,
                 Self::CLEAR_WIDTH,
                 popups,
@@ -448,7 +505,7 @@ fn draw_recording_dot(canvas: &Canvas, rect: Rect, color: Color) {
 
     canvas.draw_circle(
         (rect.center_x(), rect.center_y()),
-        HotkeyButtonWidget::RECORDING_DOT_DIAMETER * 0.5,
+        Recorder::RECORDING_DOT_DIAMETER * 0.5,
         &paint,
     );
 }
@@ -484,10 +541,15 @@ mod tests {
 
                 for resolver in [None, Some(resolver.clone())] {
                     let handle = HotkeyButtonHandle::new(Some(binding), resolver);
-                    let button = HotkeyButtonWidget::new(handle.clone(), appearance.reader(), lang);
+                    let button = HotkeyButtonWidget::new(
+                        "fixture.action",
+                        handle.clone(),
+                        appearance.reader(),
+                        lang,
+                    );
 
                     assert_eq!(
-                        button.button_label(),
+                        button.button.data().button_label(),
                         Binding::new(binding, lang).to_string()
                     );
 
@@ -502,7 +564,7 @@ mod tests {
                     handle.set_value(Some(changed));
 
                     assert_eq!(
-                        button.button_label(),
+                        button.button.data().button_label(),
                         Binding::new(changed, lang).to_string()
                     );
 
@@ -510,11 +572,11 @@ mod tests {
                     assert_eq!(handle.value(), Some(changed));
 
                     handle.set_value(None);
-                    assert!(button.button_label().is_empty());
-                    assert!(button.shows_recording_dot());
+                    assert!(button.button.data().button_label().is_empty());
+                    assert!(button.button.data().shows_recording_dot());
                     handle.set_recording(false);
-                    assert!(button.button_label().is_empty());
-                    assert!(!button.shows_recording_dot());
+                    assert!(button.button.data().button_label().is_empty());
+                    assert!(!button.button.data().shows_recording_dot());
                 }
             }
         }
@@ -536,6 +598,7 @@ mod tests {
                 handle.clone(),
                 appearance.reader(),
                 label,
+                "fixture.action",
                 &commands.producer(),
             );
 

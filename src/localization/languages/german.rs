@@ -408,7 +408,7 @@ pub fn resolve(label: Label) -> &'static str {
         Label::ShowSuggestions => "Vorschläge anzeigen",
         Label::ClearHotkey => "Hotkey entfernen",
         Label::HotkeyButtonTooltip => {
-            "Klicken, um einen Hotkey aufzuzeichnen. Globale Hotkeys werden unterstützt. Das Aufzeichnen von Gamepad-Tasten ist noch nicht implementiert."
+            "Die Schaltfläche aktivieren, dann die gewünschte Tastenkombination drücken und loslassen. Globale Hotkeys werden unterstützt. Das Aufzeichnen von Gamepad-Tasten ist noch nicht implementiert."
         }
         Label::Automatic => "Automatisch",
         Label::Auto => "Automatisch",

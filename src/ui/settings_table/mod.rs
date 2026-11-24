@@ -53,13 +53,13 @@ use livesplit_core::{
 use livesplit_gui::{
     AccessibilityBuilder, FontContext, GuiResult,
     accesskit::ActionRequest,
-    graphics::{Canvas, Color, Paint, Point, Rect},
-    input::{CursorIcon, ElementState, Key, ModifiersState, MouseButton, NamedKey},
+    graphics::{Canvas, Color, Paint, Rect},
+    input::{CursorIcon, ElementState, ModifiersState},
     text_input::{TextInputSpinButtons, TextInputSpinDirection, TextInputStyle},
     theme::{Appearance, AppearanceHandle, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN},
     widgets::{
-        Align, ButtonProps, ButtonVisualState, ColorPicker, ColorPickerHandle, ColorValue, Column,
-        Dropdown, DropdownHandle, Event, Flexible, HorizontalAlign, Measure, Row, Table, TextBlock,
+        Align, ButtonProps, ColorPicker, ColorPickerHandle, ColorValue, Column, Dropdown,
+        DropdownHandle, Event, Flexible, HorizontalAlign, Measure, Row, Table, TextBlock,
         TextBlockAlign, TextBlockStyle, TextInputChrome, TextInputHandle, Toggle, ToggleHandle,
         Tooltip, Update, VerticalAlign, Widget, draw_button, measure_button,
     },

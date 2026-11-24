@@ -533,17 +533,16 @@ impl WindowWidget for SettingsWindow {
                 self.modifiers = *modifiers;
             }
 
-            Event::KeyboardInput(key_event)
-                if self
+            Event::KeyboardInput(key_event) => {
+                // Capture precedes Tab traversal so navigation keys can also
+                // be assigned. Once the chord is released, normal routing resumes.
+                if let Some(changed) = self
                     .setting_bindings
                     .iter()
-                    .any(SettingBinding::is_recording_hotkey) =>
-            {
-                let changed = self
-                    .setting_bindings
-                    .iter()
-                    .any(|binding| binding.record_hotkey_input(key_event, self.modifiers));
-                return Update::redraw_if(changed);
+                    .find_map(|binding| binding.record_hotkey_input(key_event, self.modifiers))
+                {
+                    return Update::redraw_if(changed);
+                }
             }
 
             _ => {}

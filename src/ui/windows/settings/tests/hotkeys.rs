@@ -1,7 +1,7 @@
 //! Windowless recording and confirmation of the Settings hotkey draft.
 //!
-//! Start recording through the row's retained handle. Key dispatch, preview
-//! rebuilds and Apply use the real window without registering native shortcuts.
+//! Exercise accessible activation, keyboard capture, preview rebuilds and Apply
+//! through the real Settings window without registering native shortcuts.
 
 use crate::{
     localization::{self, Label, resolve},
@@ -9,17 +9,25 @@ use crate::{
         commands::{MessageDialogKind, SettingsWindowCommand},
         settings_table::SettingBinding,
         windows::{
-            WindowWidget,
+            WindowContent, WindowWidget,
             settings::{SettingsWindow, SettingsWindowAction, tests::window},
         },
     },
 };
-use livesplit_core::{HotkeyConfig, Lang, hotkey::KeyCode as HotkeyCode};
+use livesplit_core::{
+    HotkeyConfig, Lang,
+    hotkey::{KeyCode as HotkeyCode, display::Binding},
+};
 use livesplit_gui::{
-    WindowPresentation,
-    input::{ElementState, Key, KeyCode, KeyEvent, KeyLocation, PhysicalKey},
+    FontContext, WindowPresentation,
+    accesskit::{Action, ActionRequest, NodeId, Role, Toggled, TreeId, TreeUpdate},
+    graphics::text::FontMgr,
+    input::{
+        ElementState, Key, KeyCode, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey,
+    },
     widgets::Event,
 };
+use std::collections::HashMap;
 
 #[track_caller]
 fn record(window: &mut SettingsWindow, row: usize, code: KeyCode, digit: &str) {
@@ -113,4 +121,155 @@ fn changing_language_preserves_an_unconfirmed_hotkey() {
         panic!("a language preview preserves a valid shortcut edit");
     };
     assert_eq!(hotkeys.reset, Some(HotkeyCode::Numpad7.into()));
+}
+
+#[track_caller]
+fn recorder_tree(
+    window: &mut SettingsWindow,
+    fonts: &FontContext,
+) -> (TreeUpdate, HashMap<NodeId, Vec<usize>>) {
+    // Include the complete form, independently of host display size.
+    window
+        .accessibility_tree("fixture.settings", fonts, 640.0, 2200.0)
+        .unwrap()
+        .into_parts()
+}
+
+fn key(window: &mut SettingsWindow, code: KeyCode, logical: impl Into<Key>, state: ElementState) {
+    let logical = logical.into();
+    window.handle_event(Event::KeyboardInput(&KeyEvent {
+        physical_key: PhysicalKey::Code(code),
+        key_without_modifiers: logical.clone(),
+        logical_key: logical,
+        text: None,
+        text_with_all_modifiers: None,
+        location: KeyLocation::Standard,
+        state,
+        repeat: false,
+    }));
+}
+
+#[test]
+fn an_unassigned_recorder_can_be_focused_armed_changed_and_left_from_the_keyboard() {
+    use ElementState::{Pressed, Released};
+
+    let mut window = window(true);
+    let fonts = FontContext::new(FontMgr::new());
+    let lang = window.effective_language();
+    let label = window.settings_description().fields[0].text.to_string();
+    let SettingBinding::Hotkey { handle, .. } = &window.setting_bindings[0] else {
+        panic!("expected a hotkey row")
+    };
+    let handle = handle.clone();
+    handle.set_value(None);
+    let (tree, paths) = recorder_tree(&mut window, &fonts);
+    let (id, node) = tree
+        .nodes
+        .iter()
+        .find(|(_, n)| n.role() == Role::Button && n.label() == Some(&label))
+        .unwrap();
+    assert_eq!(node.value(), Some(resolve(Label::NotSpecified, lang)));
+    assert_eq!(
+        node.description(),
+        Some(resolve(Label::HotkeyButtonTooltip, lang))
+    );
+    assert_eq!(node.toggled(), Some(Toggled::False));
+    let id = *id;
+    let act = |window: &mut SettingsWindow, action| {
+        window.handle_accessibility_action(
+            &paths[&id],
+            &ActionRequest {
+                action,
+                target_tree: TreeId::ROOT,
+                target_node: id,
+                data: None,
+            },
+        )
+    };
+    act(&mut window, Action::Focus);
+    assert_eq!(recorder_tree(&mut window, &fonts).0.focus, id);
+    assert!(!handle.recording());
+
+    // Enter's release belongs to activation. The modifier that follows can
+    // become a shortcut on its own, or combine with the next physical key.
+    key(&mut window, KeyCode::Enter, NamedKey::Enter, Pressed);
+    key(&mut window, KeyCode::Enter, NamedKey::Enter, Released);
+    assert!(handle.recording());
+    assert!(handle.value().is_none());
+    key(
+        &mut window,
+        KeyCode::ControlLeft,
+        NamedKey::Control,
+        Pressed,
+    );
+    window.handle_event(Event::ModifiersChanged(ModifiersState::CONTROL));
+    key(
+        &mut window,
+        KeyCode::KeyK,
+        Key::Character("k".into()),
+        Pressed,
+    );
+    key(
+        &mut window,
+        KeyCode::ControlLeft,
+        NamedKey::Control,
+        Released,
+    );
+    window.handle_event(Event::ModifiersChanged(ModifiersState::empty()));
+    assert!(handle.recording());
+    key(
+        &mut window,
+        KeyCode::KeyK,
+        Key::Character("k".into()),
+        Released,
+    );
+    assert!(!handle.recording());
+    let binding = "Ctrl + KeyK".parse().unwrap();
+    assert_eq!(handle.value(), Some(binding));
+    let (tree, _) = recorder_tree(&mut window, &fonts);
+    assert_eq!(tree.focus, id);
+    let node = &tree.nodes.iter().find(|(n, _)| *n == id).unwrap().1;
+    assert_eq!(
+        node.value(),
+        Some(Binding::new(binding, lang).to_string().as_str())
+    );
+    assert_eq!(node.toggled(), Some(Toggled::False));
+
+    key(&mut window, KeyCode::Tab, NamedKey::Tab, Pressed);
+    let (tree, _) = recorder_tree(&mut window, &fonts);
+    let next = &tree.nodes.iter().find(|(n, _)| *n == tree.focus).unwrap().1;
+    assert_eq!(next.label(), Some(resolve(Label::ClearHotkey, lang)));
+    assert_eq!(next.description(), Some(label.as_str()));
+
+    // Direct activation moves focus back from Clear. Both navigation keys
+    // and modifier-only shortcuts remain assignable while the toggle is on.
+    for (code, named, expected) in [
+        (KeyCode::Tab, NamedKey::Tab, HotkeyCode::Tab),
+        (KeyCode::Escape, NamedKey::Escape, HotkeyCode::Escape),
+        (KeyCode::ShiftLeft, NamedKey::Shift, HotkeyCode::ShiftLeft),
+    ] {
+        act(&mut window, Action::Click);
+        let (tree, _) = recorder_tree(&mut window, &fonts);
+        assert_eq!(tree.focus, id);
+        assert_eq!(
+            tree.nodes
+                .iter()
+                .find(|(n, _)| *n == id)
+                .unwrap()
+                .1
+                .toggled(),
+            Some(Toggled::True)
+        );
+        key(&mut window, code, named, Pressed);
+        key(&mut window, code, named, Released);
+        assert_eq!(handle.value(), Some(expected.into()));
+        assert!(!handle.recording());
+    }
+    act(&mut window, Action::Click);
+    act(&mut window, Action::Click);
+    assert!(!handle.recording());
+    act(&mut window, Action::Click);
+    window.handle_event(Event::WindowFocused(false));
+    assert!(!handle.recording());
+    assert_eq!(handle.value(), Some(HotkeyCode::ShiftLeft.into()));
 }

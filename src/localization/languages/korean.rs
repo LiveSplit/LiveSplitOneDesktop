@@ -433,7 +433,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ShowSuggestions => "제안 표시",
         Label::ClearHotkey => "단축키 지우기",
         Label::HotkeyButtonTooltip => {
-            "클릭하여 단축키를 기록합니다. 전역 단축키가 지원됩니다. 게임패드 버튼 기록은 아직 구현되지 않았습니다."
+            "이 버튼을 누른 다음 원하는 키 조합을 눌렀다가 놓으세요. 전역 단축키가 지원됩니다. 게임패드 버튼 기록은 아직 구현되지 않았습니다."
         }
         Label::Oblique => "기울임",
         Label::Thin => "얇게",

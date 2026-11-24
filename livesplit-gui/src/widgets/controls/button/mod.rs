@@ -30,6 +30,11 @@ pub(crate) mod label;
 pub trait ButtonData {
     fn label(&self) -> &str;
 
+    /// Additional instructions read with this button, independently of its name and value.
+    fn accessibility_description(&self) -> Option<&str> {
+        None
+    }
+
     /// Expose the active state of a persistent choice to assistive technology.
     fn toggled(&self) -> Option<bool> {
         None
@@ -398,6 +403,9 @@ impl<T: ButtonData + Clone> Button<T> {
 
         let mut node = Node::new(Role::Button);
         node.set_label(self.data.label());
+        if let Some(help) = self.data.accessibility_description() {
+            node.set_description(help);
+        }
         if let Some(selected) = self.data.toggled() {
             node.set_toggled(accesskit::Toggled::from(selected));
         }

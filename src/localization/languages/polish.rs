@@ -471,7 +471,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ShowSuggestions => "Pokaż sugestie",
         Label::ClearHotkey => "Usuń skrót klawiszowy",
         Label::HotkeyButtonTooltip => {
-            "Kliknij, aby nagrać skrót klawiszowy. Globalne skróty klawiszowe są obsługiwane. Nagrywanie przycisków gamepada nie jest jeszcze zaimplementowane."
+            "Aktywuj ten przycisk, a następnie naciśnij i zwolnij wybraną kombinację klawiszy. Globalne skróty klawiszowe są obsługiwane. Nagrywanie przycisków gamepada nie jest jeszcze zaimplementowane."
         }
         Label::Oblique => "Pochyły",
         Label::Thin => "Cienki",

@@ -473,7 +473,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ShowSuggestions => "Suggesties tonen",
         Label::ClearHotkey => "Sneltoets wissen",
         Label::HotkeyButtonTooltip => {
-            "Klik om een sneltoets op te nemen. Globale sneltoetsen worden ondersteund. Het opnemen van gamepadknoppen is nog niet geïmplementeerd."
+            "Activeer deze knop, druk op de gewenste toetsencombinatie en laat de toetsen los. Globale sneltoetsen worden ondersteund. Het opnemen van gamepadknoppen is nog niet geïmplementeerd."
         }
         Label::Oblique => "Schuin",
         Label::Thin => "Dun",

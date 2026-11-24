@@ -21,7 +21,6 @@ use crate::{
             color_conversion::settings_color_from_color_value, gradient::GradientBinding,
             layout_background::LayoutBackgroundBinding, optional_color::OptionalColorBinding,
         },
-        hotkey_from_key_event,
     },
 };
 use livesplit_gui::input::KeyEvent;
@@ -223,17 +222,11 @@ impl SettingBinding {
         }
     }
 
-    pub fn is_recording_hotkey(&self) -> bool {
-        matches!(self, Self::Hotkey { handle, .. } if handle.recording())
-    }
-
-    pub fn record_hotkey_input(&self, event: &KeyEvent, modifiers: ModifiersState) -> bool {
+    /// Returns a redraw decision when this binding owns keyboard capture.
+    pub fn record_hotkey_input(&self, event: &KeyEvent, modifiers: ModifiersState) -> Option<bool> {
         match self {
-            Self::Hotkey { handle, .. } if handle.recording() => {
-                hotkey_from_key_event(event, modifiers)
-                    .is_some_and(|hotkey| handle.set_value(Some(hotkey)))
-            }
-            _ => false,
+            Self::Hotkey { handle, .. } => handle.record_key(event, modifiers),
+            _ => None,
         }
     }
 }

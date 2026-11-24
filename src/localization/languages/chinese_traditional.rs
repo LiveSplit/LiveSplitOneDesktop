@@ -425,7 +425,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ShowSuggestions => "顯示建議",
         Label::ClearHotkey => "清除快捷鍵",
         Label::HotkeyButtonTooltip => {
-            "點擊以錄製快捷鍵。支援全域快捷鍵。尚未實作遊戲控制器按鈕的錄製。"
+            "啟用此按鈕，然後按下並放開所需的快捷鍵。支援全域快捷鍵。尚未實作遊戲控制器按鈕的錄製。"
         }
         Label::Oblique => "傾斜",
         Label::Thin => "極細",

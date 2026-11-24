@@ -409,7 +409,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ShowSuggestions => "显示建议",
         Label::ClearHotkey => "清除快捷键",
         Label::HotkeyButtonTooltip => {
-            "点击以录制快捷键。支持全局快捷键。尚未实现游戏手柄按钮的录制。"
+            "激活此按钮，然后按下并松开所需的快捷键。支持全局快捷键。尚未实现游戏手柄按钮的录制。"
         }
         Label::Oblique => "倾斜",
         Label::Thin => "极细",

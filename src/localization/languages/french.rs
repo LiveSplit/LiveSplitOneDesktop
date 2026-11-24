@@ -477,7 +477,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ShowSuggestions => "Afficher les suggestions",
         Label::ClearHotkey => "Effacer le raccourci",
         Label::HotkeyButtonTooltip => {
-            "Cliquez pour enregistrer un raccourci. Les raccourcis globaux sont pris en charge. L’enregistrement des boutons de manette n’est pas encore implémenté."
+            "Activez ce bouton, puis appuyez sur la combinaison de touches souhaitée et relâchez-la. Les raccourcis globaux sont pris en charge. L’enregistrement des boutons de manette n’est pas encore implémenté."
         }
         Label::Oblique => "Oblique",
         Label::Thin => "Fin",

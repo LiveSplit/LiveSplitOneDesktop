@@ -11,9 +11,9 @@ use crate::ui::{
 use livesplit_core::hotkey::display::Binding;
 use livesplit_gui::{
     PopupCommandQueue,
-    graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
+    graphics::{AlphaType, ColorType, ImageInfo, Point, surfaces, text::FontMgr},
     theme::{Contrast, LiveAppearance},
-    widgets::{ButtonStyle, DropdownLayout, Icon, IconFit, IconStyle, LabelHit},
+    widgets::{ButtonStyle, ButtonVisualState, DropdownLayout, Icon, IconFit, IconStyle, LabelHit},
 };
 
 // A logical viewport large enough for both table rows, including the compact image editor trigger.
@@ -96,17 +96,28 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
     let handle = HotkeyButtonHandle::new(Some(hotkey), None);
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let mut other = LiveAppearance::new(Appearance::Dark);
-    let mut button = HotkeyButtonWidget::new(handle.clone(), owner.reader(), Lang::English);
+    let mut button = HotkeyButtonWidget::new(
+        "fixture.action",
+        handle.clone(),
+        owner.reader(),
+        Lang::English,
+    );
     let commands = PopupCommandQueue::new();
 
     let mut clear = HotkeyClearWidget::new(
         handle.clone(),
         owner.reader(),
         resolve(Label::ClearHotkey, Lang::English),
+        "fixture.action",
         &commands.producer(),
     );
 
-    let mut independent = HotkeyButtonWidget::new(handle.clone(), other.reader(), Lang::English);
+    let mut independent = HotkeyButtonWidget::new(
+        "fixture.action",
+        handle.clone(),
+        other.reader(),
+        Lang::English,
+    );
     let clear_measure =
         <HotkeyClearWidget as Widget<()>>::measure(&mut clear, &fonts, WIDTH as f32).unwrap();
     assert_eq!((clear_measure.width, clear_measure.height), (20.0, 20.0));
@@ -199,7 +210,12 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
             );
         }
 
-        let mut fresh = HotkeyButtonWidget::new(handle.clone(), owner.reader(), Lang::English);
+        let mut fresh = HotkeyButtonWidget::new(
+            "fixture.action",
+            handle.clone(),
+            owner.reader(),
+            Lang::English,
+        );
 
         assert_eq!(
             paint(&mut fresh, &fonts, BUTTON_RECT),

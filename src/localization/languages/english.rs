@@ -432,7 +432,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ShowSuggestions => "Show suggestions",
         Label::ClearHotkey => "Clear hotkey",
         Label::HotkeyButtonTooltip => {
-            "Click to record a hotkey. Global hotkeys are supported. Gamepad button recording is not implemented yet."
+            "Activate this button, then press and release the desired key combination. Global hotkeys are supported. Gamepad button recording is not implemented yet."
         }
         Label::Automatic => "Automatic",
         Label::Auto => "Auto",

@@ -463,7 +463,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ShowSuggestions => "候補を表示",
         Label::ClearHotkey => "ホットキーを削除",
         Label::HotkeyButtonTooltip => {
-            "クリックしてホットキーを記録します。グローバルホットキーに対応しています。ゲームパッドボタンの記録はまだ実装されていません。"
+            "このボタンを有効にしてから、設定したいキーの組み合わせを押して離します。グローバルホットキーに対応しています。ゲームパッドボタンの記録はまだ実装されていません。"
         }
         Label::Oblique => "オブリーク",
         Label::Thin => "シン",

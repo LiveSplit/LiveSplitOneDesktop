@@ -479,7 +479,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ShowSuggestions => "Mostra suggerimenti",
         Label::ClearHotkey => "Rimuovi tasto rapido",
         Label::HotkeyButtonTooltip => {
-            "Fai clic per registrare un tasto rapido. I tasti rapidi globali sono supportati. La registrazione dei pulsanti del gamepad non è ancora implementata."
+            "Attiva il pulsante, poi premi e rilascia la combinazione di tasti desiderata. I tasti rapidi globali sono supportati. La registrazione dei pulsanti del gamepad non è ancora implementata."
         }
         Label::Oblique => "Obliquo",
         Label::Thin => "Sottile",

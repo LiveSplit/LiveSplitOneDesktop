@@ -475,7 +475,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ShowSuggestions => "Mostrar sugestões",
         Label::ClearHotkey => "Limpar tecla de atalho",
         Label::HotkeyButtonTooltip => {
-            "Clique para gravar uma tecla de atalho. As teclas de atalho globais são suportadas. A gravação de botões de controle ainda não está implementada."
+            "Ative este botão e, em seguida, pressione e solte a combinação de teclas desejada. As teclas de atalho globais são suportadas. A gravação de botões de controle ainda não está implementada."
         }
         Label::Oblique => "Oblíquo",
         Label::Thin => "Fino",
