@@ -18,13 +18,18 @@ use crate::{
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, FontContext, FrameRequest, GuiResult,
     WindowDefinition, WindowLevel, WindowTheme,
-    accesskit::ActionRequest,
+    accessibility::context_menu_button,
+    accesskit::{Action, ActionRequest},
     context_menu_mouse_requested, diagnostics,
     dpi::LogicalSize,
     graphics::{Canvas, Rect, WindowFrame, text::TextAntialiasing},
     input::{CursorIcon, ElementState, MouseButton},
     widgets::{Event, RenderState, Update},
 };
+
+// The timer surface is the sole focus target, including after popup dismissal.
+// Its identity is independent of the layout and of each menu's selection map.
+const MENU_PATH: &[usize] = &[0];
 
 impl WindowContent for MainWindow {
     fn definition(&self, _theme: Option<WindowTheme>) -> WindowDefinition {
@@ -58,15 +63,24 @@ impl WindowContent for MainWindow {
         width: f32,
         height: f32,
     ) -> GuiResult<AccessibilityTreeState> {
-        let builder =
-            AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
-        Ok(builder.finish(Vec::new()))
+        let bounds = Rect::from_xywh(0.0, 0.0, width, height);
+        let mut builder = AccessibilityBuilder::new(window_title, bounds);
+        let Some(mut button) = context_menu_button(self.resolve(Label::TimerMenu), bounds) else {
+            return Ok(builder.finish(Vec::new()));
+        };
+
+        button.set_expanded(self.context_menu_expanded());
+        button.add_action(Action::Expand);
+        button.add_action(Action::Collapse);
+        let id = builder.push_node(MENU_PATH, button, Vec::new());
+        builder.set_focus(id);
+        Ok(builder.finish(vec![id]))
     }
 }
 
 impl livesplit_gui::WindowPresentation for MainWindow {
     fn frame_request(&self) -> FrameRequest {
-        FrameRequest::new(self.layout_animates, None)
+        FrameRequest::new(self.layout_animates, self.menu_open_deadline)
     }
 
     fn render(
@@ -178,6 +192,7 @@ impl WindowWidget for MainWindow {
                 self.apply_popup_result(result).unwrap_or_else(Update::none)
             }
             Event::Focused(false) | Event::WindowFocused(false) => {
+                self.menu_open_deadline = None;
                 self.split_scroll.clear();
                 Update::none()
             }
@@ -185,7 +200,12 @@ impl WindowWidget for MainWindow {
                 self.modifiers = modifiers;
                 Update::none()
             }
-            Event::Frame { .. } => Update::redraw(),
+            Event::Frame { window, .. } => {
+                if self.menu_open_deadline.take().is_some() {
+                    self.open_keyboard_context_menu(window);
+                }
+                Update::redraw()
+            }
             Event::CursorMoved { position, window } => {
                 self.cursor_position = Some(position);
                 self.resize_direction = self.resize_direction_for(window, position);
@@ -250,9 +270,9 @@ impl WindowWidget for MainWindow {
 
     fn handle_accessibility_action(
         &mut self,
-        _path: &[usize],
-        _request: &ActionRequest,
+        path: &[usize],
+        request: &ActionRequest,
     ) -> Update<MainWindowCommand> {
-        Update::none()
+        Update::redraw_if(path == MENU_PATH && self.handle_context_menu_action(request.action))
     }
 }

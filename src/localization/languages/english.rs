@@ -187,6 +187,7 @@ pub const fn resolve(label: Label) -> &'static str {
             "Repair or move the settings file below, then restart the application before saving preferences."
         }
         Label::MainWindowTitle => "LiveSplit One",
+        Label::TimerMenu => "Timer menu",
         Label::About => "About",
         Label::AboutVersionPrefix => "Version:",
         Label::AboutDescription => {

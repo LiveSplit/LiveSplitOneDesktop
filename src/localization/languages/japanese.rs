@@ -194,6 +194,7 @@ pub const fn resolve(label: Label) -> &'static str {
             "以下の設定ファイルを修復または移動し、アプリケーションを再起動してから設定を保存してください。"
         }
         Label::MainWindowTitle => "LiveSplit One",
+        Label::TimerMenu => "タイマーメニュー",
         Label::About => "このアプリについて",
         Label::AboutVersionPrefix => "バージョン：",
         Label::AboutDescription => {

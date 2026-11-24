@@ -265,6 +265,7 @@ pub enum Label {
     HotkeyAccessibilityRequired,
     HotkeyPermissionRetryHelp,
     MainWindowTitle,
+    TimerMenu,
     About,
     AboutVersionPrefix,
     AboutDescription,

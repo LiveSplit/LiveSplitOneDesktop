@@ -22,11 +22,16 @@ use crate::{
 use livesplit_core::event::CommandSink;
 use livesplit_gui::{
     PopupCommandProducer, PopupResult, PopupSourceId, PopupValue, Window,
+    accesskit::Action,
+    diagnostics,
     dpi::PhysicalSize,
     graphics::Point,
     widgets::{ContextMenuTrigger, PopupMenuActionMap, PopupMenuHandle, Update},
 };
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    time::Instant,
+};
 
 mod presentation;
 
@@ -300,6 +305,42 @@ impl MainWindow {
         }
     }
 
+    pub fn context_menu_expanded(&self) -> bool {
+        // The selection map survives Escape. Only the runtime knows whether
+        // the native popup actually opened and when it was dismissed.
+        self.context_menu
+            .as_ref()
+            .and_then(|menu| menu.source.expanded())
+            == Some(true)
+    }
+
+    /// AccessKit actions arrive without the borrowed window needed for placement.
+    /// Defer opening to one owner frame. Closing uses the displayed opening's
+    /// source so a late command cannot dismiss a different popup.
+    pub fn handle_context_menu_action(&mut self, action: Action) -> bool {
+        match action {
+            Action::Click | Action::Expand | Action::ShowContextMenu
+                if self.menu_open_deadline.is_none() && !self.context_menu_expanded() =>
+            {
+                self.menu_open_deadline = Some(Instant::now());
+                true
+            }
+            Action::Collapse => {
+                let pending = self.menu_open_deadline.take().is_some();
+                if let Some(menu) = &self.context_menu
+                    && menu.source.expanded() == Some(true)
+                {
+                    if let Err(error) = self.popups.request_popup_close(&menu.source) {
+                        diagnostics::report(format_args!("Cannot close timer menu: {error}"));
+                    }
+                    return true;
+                }
+                pending
+            }
+            _ => false,
+        }
+    }
+
     pub fn open_context_menu(&mut self, window: &Window, cursor_position: Option<Point>) -> bool {
         let Some(cursor_position) = cursor_position.or(self.cursor_position) else {
             return false;
@@ -339,12 +380,15 @@ impl MainWindow {
         &mut self,
         publish: impl FnOnce(PopupSourceId, PopupMenuHandle, &PopupCommandProducer) -> bool,
     ) -> bool {
+        // A pointer or keyboard opening also satisfies any queued accessibility request.
+        self.menu_open_deadline = None;
         let state = self.menu_state();
         let lang = self
             .config
             .read(|config| Self::configured_language(config, &self.automatic_language));
         let (entries, actions) = build_main_window_menu_entries(&state, lang);
         let source = PopupSourceId::new();
+        source.observe_expansion();
         let opened = publish(source.clone(), PopupMenuHandle::new(entries), &self.popups);
 
         if opened {

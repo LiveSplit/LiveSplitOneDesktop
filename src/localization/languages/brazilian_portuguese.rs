@@ -198,6 +198,7 @@ pub const fn resolve(label: Label) -> &'static str {
             "Corrija ou mova o arquivo de configurações indicado abaixo e reinicie o aplicativo antes de salvar as preferências."
         }
         Label::MainWindowTitle => "LiveSplit One",
+        Label::TimerMenu => "Menu do timer",
         Label::About => "Sobre",
         Label::AboutVersionPrefix => "Versão:",
         Label::AboutDescription => {

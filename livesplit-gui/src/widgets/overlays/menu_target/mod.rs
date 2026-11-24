@@ -9,7 +9,7 @@
 
 use crate::{
     AccessibilityBuilder, FrameRequest, PopupSourceId, Window,
-    accessibility::{is_accessible_rect, rect_to_accesskit},
+    accessibility::context_menu_button,
     graphics::{Canvas, Point, Rect, drawing::draw_control_outline},
     interaction::{
         bindings::popup,
@@ -17,7 +17,7 @@ use crate::{
     },
     widgets::{ButtonStyle, ContextMenuTrigger, Event, OverlayProducer, PopupMenuHandle},
 };
-use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
+use accesskit::{Action, ActionRequest, NodeId};
 use std::time::Instant;
 
 #[cfg(test)]
@@ -220,23 +220,10 @@ impl MenuTarget {
         nodes: &mut Vec<NodeId>,
         children: Vec<NodeId>,
     ) {
-        if !is_accessible_rect(self.rect) {
+        let Some(mut node) = context_menu_button(&self.label, self.rect) else {
             return;
-        }
-
-        let mut node = Node::new(Role::Button);
-        node.set_label(self.label.as_str());
-        node.set_bounds(rect_to_accesskit(self.rect));
-        node.set_has_popup(HasPopup::Menu);
-
-        for action in [
-            Action::Focus,
-            Action::Blur,
-            Action::Click,
-            Action::ShowContextMenu,
-        ] {
-            node.add_action(action);
-        }
+        };
+        node.add_action(Action::Blur);
 
         let node_id = builder.push_node(path, node, children);
 

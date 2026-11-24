@@ -6,8 +6,8 @@
 
 use crate::graphics::Rect;
 use accesskit::{
-    Action, Affine, Invalid, Live, Node, NodeId, Rect as AccessKitRect, Role, TreeId, TreeInfo,
-    TreeUpdate,
+    Action, Affine, HasPopup, Invalid, Live, Node, NodeId, Rect as AccessKitRect, Role, TreeId,
+    TreeInfo, TreeUpdate,
 };
 use std::collections::HashMap;
 
@@ -48,6 +48,24 @@ impl AccessibilityTreeState {
 
         self.into_parts()
     }
+}
+
+/// An activation target for a custom-painted surface's existing context menu.
+/// The caller supplies logical bounds and the localized name, and routes both
+/// activation actions to the same keyboard-accessible menu opening.
+pub fn context_menu_button(label: &str, bounds: Rect) -> Option<Node> {
+    if !is_accessible_rect(bounds) {
+        return None;
+    }
+
+    let mut button = Node::new(Role::Button);
+    button.set_label(label);
+    button.set_bounds(rect_to_accesskit(bounds));
+    button.set_has_popup(HasPopup::Menu);
+    for action in [Action::Focus, Action::Click, Action::ShowContextMenu] {
+        button.add_action(action);
+    }
+    Some(button)
 }
 
 pub struct AccessibilityBuilder {

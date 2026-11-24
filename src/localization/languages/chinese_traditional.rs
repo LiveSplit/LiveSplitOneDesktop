@@ -170,6 +170,7 @@ pub const fn resolve(label: Label) -> &'static str {
             "請修復或移動下方的設定檔，然後重新啟動應用程式，再儲存偏好設定。"
         }
         Label::MainWindowTitle => "LiveSplit One",
+        Label::TimerMenu => "計時器選單",
         Label::About => "關於",
         Label::AboutVersionPrefix => "版本：",
         Label::AboutDescription => {

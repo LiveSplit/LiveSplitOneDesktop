@@ -27,6 +27,7 @@ use livesplit_gui::{
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex, RwLock},
+    time::Instant,
 };
 
 mod actions;
@@ -82,6 +83,9 @@ pub struct MainWindow {
     always_on_top_suspended: bool,
     pub editing_auto_splitter: bool,
     context_menu: Option<menu::ContextMenu>,
+    // Accessibility actions arrive without a native window. A one-shot deadline
+    // lets the same focus-anchored menu open even when the timer is stopped.
+    menu_open_deadline: Option<Instant>,
     initial_resize_sync_pending: bool,
     pending_programmatic_resize: Option<LogicalSize<f64>>,
     // Sizing can run outside drawing, so it retains the same validated font context
@@ -169,6 +173,7 @@ impl MainWindow {
             always_on_top_suspended: false,
             editing_auto_splitter: false,
             context_menu: None,
+            menu_open_deadline: None,
             initial_resize_sync_pending: true,
             pending_programmatic_resize: None,
             fonts: None,

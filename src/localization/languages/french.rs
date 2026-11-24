@@ -198,6 +198,7 @@ pub const fn resolve(label: Label) -> &'static str {
             "Réparez ou déplacez le fichier de paramètres ci-dessous, puis redémarrez l’application avant d’enregistrer vos préférences."
         }
         Label::MainWindowTitle => "LiveSplit One",
+        Label::TimerMenu => "Menu du timer",
         Label::About => "À propos",
         Label::AboutVersionPrefix => "Version\u{a0}:",
         Label::AboutDescription => {

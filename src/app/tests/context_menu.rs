@@ -6,11 +6,22 @@
 
 use crate::{
     app::{LiveSplitOne, tests::support::application},
+    localization::{Label, SUPPORTED_LANGUAGES, resolve},
     storage::{config::Config, documents::Kind},
-    ui::{commands::MainWindowCommand, menu::model::Command},
+    ui::{
+        commands::MainWindowCommand,
+        menu::model::Command,
+        windows::{WindowContent, WindowWidget},
+    },
 };
 use livesplit_core::Lang;
-use livesplit_gui::Application;
+use livesplit_gui::{
+    Application, FontContext, FrameRequest, WindowPresentation,
+    accessibility::DOCUMENT_NODE_ID,
+    accesskit::{Action, ActionRequest, HasPopup, Role, TreeId},
+    graphics::text::FontMgr,
+    widgets::Event,
+};
 use std::path::PathBuf;
 
 #[test]
@@ -103,4 +114,109 @@ fn context_menu_result_belongs_to_one_opening_and_can_be_selected_once() {
     assert!(main.apply_popup_result(&old).is_none());
     assert!(main.apply_popup_result(&current).unwrap().message.is_some());
     assert!(main.apply_popup_result(&current).is_none());
+}
+
+#[test]
+fn timer_surface_exposes_one_focused_context_menu_button() {
+    let fonts = FontContext::new(FontMgr::new());
+    for &lang in SUPPORTED_LANGUAGES {
+        let mut app = application(lang);
+        let main = app.main_window.as_mut().unwrap();
+        let (tree, paths) = main
+            .accessibility_tree("fixture", &fonts, 300.0, 500.0)
+            .unwrap()
+            .into_parts();
+        let doc = &tree
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == DOCUMENT_NODE_ID)
+            .unwrap()
+            .1;
+        assert_eq!(doc.children(), &[tree.focus]);
+        let button = &tree
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == tree.focus)
+            .unwrap()
+            .1;
+        assert_eq!(paths.len(), 1);
+        assert_eq!(button.role(), Role::Button);
+        assert_eq!(button.label(), Some(resolve(Label::TimerMenu, lang)));
+        assert_eq!(button.bounds(), doc.bounds());
+        assert_eq!(button.has_popup(), Some(HasPopup::Menu));
+        assert_eq!(button.is_expanded(), Some(false));
+        assert!(button.children().is_empty());
+        for action in [
+            Action::Focus,
+            Action::Click,
+            Action::ShowContextMenu,
+            Action::Expand,
+            Action::Collapse,
+        ] {
+            assert!(button.supports_action(action));
+        }
+
+        let (resized, _) = main
+            .accessibility_tree("fixture", &fonts, 450.0, 300.0)
+            .unwrap()
+            .into_parts();
+        assert_eq!(resized.focus, tree.focus);
+        assert_eq!(main.frame_request(), FrameRequest::default());
+    }
+}
+
+#[test]
+fn accessible_timer_menu_activation_wakes_once_and_cancels_on_focus_loss() {
+    let mut app = application(Lang::English);
+    let main = app.main_window.as_mut().unwrap();
+    let fonts = FontContext::new(FontMgr::new());
+    let (tree, paths) = main
+        .accessibility_tree("fixture", &fonts, 300.0, 500.0)
+        .unwrap()
+        .into_parts();
+    let path = &paths[&tree.focus];
+    for action in [Action::Click, Action::ShowContextMenu, Action::Expand] {
+        let request = ActionRequest {
+            action,
+            target_tree: TreeId::ROOT,
+            target_node: tree.focus,
+            data: None,
+        };
+        assert!(!main.handle_accessibility_action(&[], &request).needs_redraw);
+        assert!(
+            main.handle_accessibility_action(path, &request)
+                .needs_redraw
+        );
+        let pending = main.frame_request();
+        assert!(pending.deadline.is_some());
+        assert!(!pending.animation);
+        assert!(
+            !main
+                .handle_accessibility_action(path, &request)
+                .needs_redraw
+        );
+        assert_eq!(main.frame_request(), pending);
+
+        let collapse = ActionRequest {
+            action: Action::Collapse,
+            ..request.clone()
+        };
+        assert!(
+            main.handle_accessibility_action(path, &collapse)
+                .needs_redraw
+        );
+        assert_eq!(main.frame_request(), FrameRequest::default());
+        assert!(
+            !main
+                .handle_accessibility_action(path, &collapse)
+                .needs_redraw
+        );
+
+        assert!(
+            main.handle_accessibility_action(path, &request)
+                .needs_redraw
+        );
+        main.handle_event(Event::WindowFocused(false));
+        assert_eq!(main.frame_request(), FrameRequest::default());
+    }
 }

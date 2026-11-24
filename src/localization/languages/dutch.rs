@@ -198,6 +198,7 @@ pub const fn resolve(label: Label) -> &'static str {
             "Herstel of verplaats het onderstaande instellingenbestand en start de applicatie opnieuw voordat je voorkeuren opslaat."
         }
         Label::MainWindowTitle => "LiveSplit One",
+        Label::TimerMenu => "Timermenu",
         Label::About => "Over",
         Label::AboutVersionPrefix => "Versie:",
         Label::AboutDescription => {

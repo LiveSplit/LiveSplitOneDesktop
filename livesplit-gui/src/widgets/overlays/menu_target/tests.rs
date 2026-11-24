@@ -8,7 +8,7 @@ use crate::{
     interaction::bindings,
     widgets::overlays::menu_target::*,
 };
-use accesskit::TreeId;
+use accesskit::{Role, TreeId};
 
 #[test]
 fn releasing_a_sibling_drag_over_a_menu_target_does_not_move_focus() {

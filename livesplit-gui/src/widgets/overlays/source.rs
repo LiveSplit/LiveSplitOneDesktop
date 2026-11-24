@@ -16,13 +16,15 @@ impl PopupSourceId {
 
     /// Opt this opener into expanded-state publication. Rebuilding a widget
     /// around the same source must preserve any currently visible opening.
-    pub(crate) fn observe_expansion(&self) {
+    pub fn observe_expansion(&self) {
         if self.0.get().is_none() {
             self.0.set(Some(0));
         }
     }
 
-    pub(crate) fn expanded(&self) -> Option<bool> {
+    /// Report visibility across opens and dismissals, including Escape. Returns
+    /// `None` for sources that did not opt into owner accessibility updates.
+    pub fn expanded(&self) -> Option<bool> {
         self.0.get().map(|count| count != 0)
     }
 

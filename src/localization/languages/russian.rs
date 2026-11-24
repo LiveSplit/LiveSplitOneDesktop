@@ -188,6 +188,7 @@ pub const fn resolve(label: Label) -> &'static str {
             "Исправьте или переместите указанный ниже файл настроек, затем перезапустите приложение, прежде чем сохранять настройки."
         }
         Label::MainWindowTitle => "LiveSplit One",
+        Label::TimerMenu => "Меню таймера",
         Label::About => "О программе",
         Label::AboutVersionPrefix => "Версия:",
         Label::AboutDescription => {

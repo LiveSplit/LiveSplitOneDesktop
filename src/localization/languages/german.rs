@@ -207,6 +207,7 @@ pub fn resolve(label: Label) -> &'static str {
             "Repariere oder verschiebe die unten angegebene Einstellungsdatei und starte die Anwendung neu, bevor du Einstellungen speicherst."
         }
         Label::MainWindowTitle => "LiveSplit One",
+        Label::TimerMenu => "Timer-Menü",
         Label::About => "Über",
         Label::AboutVersionPrefix => "Version:",
         Label::AboutDescription => {
