@@ -34,6 +34,18 @@ impl AnchoredPopup {
         opened
     }
 
+    /// Observe native lifetime separately from pending requests. A close before
+    /// the owner frame can cancel a pending open without ever publishing it.
+    pub(crate) fn observed(commands: &OverlayProducer) -> Self {
+        let source = PopupSourceId::new();
+        source.observe_expansion();
+        Self::new(source, commands)
+    }
+
+    pub(crate) fn expanded(&self) -> bool {
+        self.source.expanded() == Some(true)
+    }
+
     pub(crate) fn requested(&self) -> bool {
         self.opened_at.is_some()
     }

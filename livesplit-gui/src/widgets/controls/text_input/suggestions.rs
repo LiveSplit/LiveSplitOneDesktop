@@ -12,7 +12,7 @@ use crate::{
         boundaries::next_grapheme_boundary,
         editing::bindings as edit_bindings,
         editor::{
-            EditCommand, Movement, TextInputSuggestion,
+            EditCommand, Movement, TextInputField, TextInputSuggestion,
             native::completion_movement,
             suggestions::{inline_completion, order_suggestions},
         },
@@ -21,12 +21,23 @@ use crate::{
     widgets::{
         Event, PopupMenuActionMap, PopupMenuEntry,
         controls::text_input::{
-            DismissedInlineSuggestion, TextInput, TextInputChrome,
+            DismissedInlineSuggestion, SuggestionPopup, TextInput, TextInputChrome,
             suggestion_request::SuggestionRequest,
         },
     },
 };
 use std::time::Instant;
+
+/// Secret and multiline editors keep their own roles even if their caller
+/// has supplied a completion source.
+pub(crate) fn field_suggestion_popup<T: TextInputChrome>(
+    field: &TextInputField<T>,
+) -> Option<SuggestionPopup> {
+    if field.input.is_secret() || field.input.is_multiline() {
+        return None;
+    }
+    field.data.suggestion_popup(&field.input)
+}
 
 impl<T> TextInput<T>
 where
@@ -58,17 +69,18 @@ where
             return false;
         }
 
+        self.queue_suggestions()
+    }
+
+    /// Key and accessibility events lack the borrowed window needed to open a
+    /// popup. Coalesce them until the owner frame can capture the current list.
+    pub(crate) fn queue_suggestions(&mut self) -> bool {
         let available = self.model.with_field_mut(|field| {
-            !field.input.is_secret()
-                && !field.input.is_multiline()
-                && !field.input.has_active_preedit()
-                && field
-                    .data
-                    .suggestions(&field.input)
-                    .is_some_and(|suggestions| !suggestions.is_empty())
+            !field.input.has_active_preedit()
+                && field_suggestion_popup(field).is_some_and(SuggestionPopup::has_items)
         });
 
-        if !available {
+        if !available || self.suggestion_popup.expanded() {
             return false;
         }
 
@@ -263,10 +275,10 @@ where
             return self.close_suggestion_menu();
         }
 
-        if suggestions
-            .iter()
-            .all(|suggestion| suggestion.tooltip.is_none())
-        {
+        if matches!(
+            SuggestionPopup::from_items(&suggestions),
+            SuggestionPopup::List { .. }
+        ) {
             // Plain completion lists share the font dropdown's capped viewport,
             // scrollbar, wrapped rows and keyboard reveal. Descriptive entries
             // retain the existing menu path so caller-provided help is preserved.
@@ -325,8 +337,8 @@ where
     }
 
     pub(crate) fn close_suggestion_menu(&mut self) -> bool {
-        self.pending_suggestions = None;
-        self.suggestion_popup.close()
+        let pending = self.pending_suggestions.take().is_some();
+        self.suggestion_popup.close() || pending
     }
 }
 
@@ -378,6 +390,69 @@ mod tests {
                     .collect(),
             )
         }
+    }
+
+    #[test]
+    fn editable_combo_keeps_its_draft_and_role_as_suggestions_appear() {
+        use crate::{
+            AccessibilityBuilder,
+            accesskit::{Action, ActionData, ActionRequest, AutoComplete, HasPopup, Role, TreeId},
+        };
+
+        let (mut input, handle) = widget("typed", &[]);
+        let combo = |input: &TextInput<Chrome>| {
+            let mut builder = AccessibilityBuilder::new("", input.rect);
+            let mut nodes = Vec::new();
+            Widget::<()>::append_accessibility(input, &mut builder, &mut Vec::new(), &mut nodes);
+            builder
+                .finish(nodes)
+                .into_parts()
+                .0
+                .nodes
+                .into_iter()
+                .find(|(_, node)| node.role() == Role::EditableComboBox)
+                .unwrap()
+        };
+        let (id, empty) = combo(&input);
+        assert_eq!(empty.auto_complete(), Some(AutoComplete::Both));
+        assert_eq!(empty.has_popup(), Some(HasPopup::Listbox));
+        assert!(empty.supports_action(Action::SetValue));
+        assert!(!empty.supports_action(Action::Expand));
+        let act = |input: &mut TextInput<Chrome>, action, data| {
+            Widget::<()>::handle_accessibility_action(
+                input,
+                &[],
+                &ActionRequest {
+                    action,
+                    data,
+                    target_tree: TreeId::ROOT,
+                    target_node: id,
+                },
+            )
+            .needs_redraw
+        };
+        assert!(!act(&mut input, Action::Expand, None));
+        handle.with_field_mut(|field| field.data.suggestions = &["first", "second"]);
+        assert!(combo(&input).1.supports_action(Action::Expand));
+        assert!(act(&mut input, Action::Expand, None));
+        assert_eq!(combo(&input).1.is_expanded(), Some(false));
+        assert!(act(&mut input, Action::Collapse, None));
+        assert!(input.pending_suggestions.is_none());
+        let visible = input
+            .suggestion_popup
+            .source
+            .visible(&Default::default())
+            .unwrap();
+        assert_eq!(combo(&input).1.is_expanded(), Some(true));
+        assert_eq!(handle.text(), "typed");
+        drop(visible);
+        assert_eq!(combo(&input).1.is_expanded(), Some(false));
+        assert!(act(
+            &mut input,
+            Action::SetValue,
+            Some(ActionData::Value("custom".into()))
+        ));
+        assert_eq!(handle.text(), "custom");
     }
 
     #[test]

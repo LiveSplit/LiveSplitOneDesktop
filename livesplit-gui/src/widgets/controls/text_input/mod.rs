@@ -20,7 +20,7 @@ use crate::{
     },
     widgets::{
         OverlayProducer, PopupMenuActionMap, PopupMenuHandle, TooltipStyle, Widget,
-        overlays::{anchored::AnchoredPopup, source::PopupSourceId},
+        overlays::anchored::AnchoredPopup,
     },
 };
 use std::{
@@ -43,7 +43,7 @@ mod widget;
 
 pub use crate::text::editor::SuggestionOrder;
 pub use crate::widgets::controls::text_input::chrome::actions::TextInputActionLabels;
-pub use chrome::TextInputChrome;
+pub use chrome::{SuggestionPopup, TextInputChrome};
 pub use retained::RetainedTextInput;
 
 // The model does not own its mounted view. A weak link allows an explicit
@@ -240,7 +240,7 @@ where
             rect: Rect::new_empty(),
             cursor_position: Point::new(0.0, 0.0),
             editing: editing::State::new(),
-            suggestion_popup: AnchoredPopup::new(PopupSourceId::new(), popups),
+            suggestion_popup: AnchoredPopup::observed(popups),
             suggestion_menu: PopupMenuHandle::new(Vec::new()),
             suggestion_actions: PopupMenuActionMap::new(),
             pending_suggestions: None,

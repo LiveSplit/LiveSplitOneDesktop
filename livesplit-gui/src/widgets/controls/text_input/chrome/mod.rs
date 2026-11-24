@@ -13,6 +13,33 @@ use crate::text::editor::{
     TextInputStatus, TextInputStyle, TextInputSuggestion,
 };
 
+/// What a field can open. An empty list keeps its editable combo role
+/// while an asynchronous source is loading or has returned no matches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SuggestionPopup {
+    List {
+        has_items: bool,
+    },
+    /// Descriptive completions use menu entries to preserve their hover help.
+    Menu,
+}
+
+impl SuggestionPopup {
+    pub(crate) fn from_items(items: &[TextInputSuggestion]) -> Self {
+        if items.iter().any(|item| item.tooltip.is_some()) {
+            Self::Menu
+        } else {
+            Self::List {
+                has_items: !items.is_empty(),
+            }
+        }
+    }
+
+    pub(crate) fn has_items(self) -> bool {
+        !matches!(self, Self::List { has_items: false })
+    }
+}
+
 pub trait TextInputChrome {
     /// Text drawn inside the field. An external label can name it separately
     /// through `accessibility_label` without taking up an extra line.
@@ -65,6 +92,14 @@ pub trait TextInputChrome {
 
     fn suggestions(&self, _input: &TextInput) -> Option<Vec<TextInputSuggestion>> {
         None
+    }
+
+    /// Describe the popup without changing the draft. A retained catalogue
+    /// should override this query so paint and accessibility can inspect it
+    /// without copying its options. Only the open request needs a snapshot.
+    fn suggestion_popup(&self, input: &TextInput) -> Option<SuggestionPopup> {
+        let items = self.suggestions(input)?;
+        Some(SuggestionPopup::from_items(&items))
     }
 
     /// Background work to show in the suggestion button's place. Only plain

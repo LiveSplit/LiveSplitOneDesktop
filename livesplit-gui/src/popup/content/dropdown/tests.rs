@@ -865,14 +865,13 @@ fn a_glide_moves_hover_to_the_row_under_a_still_pointer() {
     assert_eq!(popup.hovered_index, expected);
     assert_eq!(popup.active_index, expected);
     let after = tree(&popup, 1.0);
-    let selected = |update: &crate::accesskit::TreeUpdate| {
-        update
+    assert_ne!(before.focus, after.focus);
+    assert!(
+        after
             .nodes
             .iter()
-            .find(|(_, node)| node.is_selected() == Some(true))
-            .map(|(id, _)| *id)
-    };
-    assert_ne!(selected(&before), selected(&after));
+            .all(|(_, node)| node.is_selected() != Some(true))
+    );
     let scaled = tree(&popup, 2.0);
     // Publication scales the root transform, preserving local geometry and
     // action identities throughout the option tree.
@@ -885,7 +884,7 @@ fn a_glide_moves_hover_to_the_row_under_a_still_pointer() {
 }
 
 #[test]
-fn rows_are_options_whose_active_one_is_selected_focused_and_chosen_by_click() {
+fn browsing_focuses_an_option_and_only_activation_changes_the_committed_choice() {
     use crate::{
         AccessibilityBuilder, PopupValue,
         accesskit::{Action, ActionRequest, Role, TreeId},
@@ -936,6 +935,29 @@ fn rows_are_options_whose_active_one_is_selected_focused_and_chosen_by_click() {
     );
     assert_eq!(popup.active_index, Some(0));
     assert_eq!(popup.scroll_offset, 0.0);
+
+    let (browsed, _) = tree(&popup);
+    assert_eq!(browsed.focus, request(Action::Focus, 0).target_node);
+    assert_eq!(
+        browsed
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == browsed.focus)
+            .unwrap()
+            .1
+            .is_selected(),
+        Some(false)
+    );
+    assert_eq!(
+        browsed
+            .nodes
+            .iter()
+            .find(|(id, _)| id == active_id)
+            .unwrap()
+            .1
+            .is_selected(),
+        Some(true)
+    );
 
     // Choosing it closes the list with it, as clicking does.
     let update = popup.handle_accessibility_request(&[0], &request(Action::Click, 0));

@@ -1,17 +1,20 @@
 //! A dropdown or suggestion list as assistive technology sees it: a list box
 //! of its rows as options.
 //!
-//! The active row, the one Enter would choose, is the selected option and
-//! the focus, at its painted place, scrolled rows included. Choosing an
-//! option goes through the same result as clicking its row, and focusing one
-//! makes it the active row, scrolled into view, as arrow keys do.
+//! Focus follows browsing. Selection describes the owner's committed value.
+//! Suggestions are draft replacements and have no committed list selection.
+//! Keeping these distinct lets a native selection request accept the focused
+//! option. Choosing an option follows the same result path as clicking it.
 
 use crate::{
     AccessibilityBuilder,
     accessibility::rect_to_accesskit,
     accesskit::{Action, ActionRequest, Node, NodeId, Role},
     graphics::Rect,
-    popup::{PopupUpdate, content::dropdown::DropdownPopup},
+    popup::{
+        PopupUpdate,
+        content::dropdown::{DropdownPopup, Purpose},
+    },
 };
 
 impl DropdownPopup {
@@ -32,7 +35,10 @@ impl DropdownPopup {
                     node.set_bounds(rect_to_accesskit(
                         self.item_rect_with_metrics(index, width, &metrics),
                     ));
-                    node.set_selected(self.active_index == Some(index));
+                    node.set_selected(
+                        matches!(self.purpose, Purpose::Selection)
+                            && self.request.selected == Some(index),
+                    );
                     node.add_action(Action::Click);
                     node.add_action(Action::Focus);
                     let id = builder.push_node(&[index], node, Vec::new());

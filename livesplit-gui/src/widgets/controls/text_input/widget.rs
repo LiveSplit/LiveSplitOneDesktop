@@ -19,12 +19,15 @@ use crate::{
     widgets::{
         Event, Measure, Update, Widget,
         controls::text_input::{
-            TextInput, TextInputChrome, TrailingButton,
+            SuggestionPopup, TextInput, TextInputChrome, TrailingButton,
             chrome::trailing_button::{BUTTON_WIDTH, TrailingButtonKind},
+            suggestions::field_suggestion_popup,
         },
     },
 };
-use accesskit::{Action, ActionData, ActionRequest, Live, Node, NodeId, Role};
+use accesskit::{
+    Action, ActionData, ActionRequest, AutoComplete, HasPopup, Live, Node, NodeId, Role,
+};
 use std::{
     slice,
     time::{Duration, Instant},
@@ -70,10 +73,13 @@ where
         }
 
         let field = self.model.0.field.borrow();
+        let popup = field_suggestion_popup(&field);
         let mut node = Node::new(if field.input.is_secret_masked() {
             Role::PasswordInput
         } else if field.input.is_multiline() {
             Role::MultilineTextInput
+        } else if popup.is_some() {
+            Role::EditableComboBox
         } else {
             Role::TextInput
         });
@@ -93,6 +99,20 @@ where
         node.add_action(Action::Focus);
         node.add_action(Action::SetValue);
         node.add_action(Action::SetTextSelection);
+        if let Some(popup) = popup {
+            node.set_has_popup(match popup {
+                SuggestionPopup::List { .. } => HasPopup::Listbox,
+                SuggestionPopup::Menu => HasPopup::Menu,
+            });
+            node.set_auto_complete(AutoComplete::Both);
+            node.set_expanded(self.suggestion_popup.expanded());
+            if (popup.has_items() && !field.input.has_active_preedit())
+                || self.suggestion_popup.expanded()
+            {
+                node.add_action(Action::Expand);
+                node.add_action(Action::Collapse);
+            }
+        }
         let node_id = builder.push_text_input(path, node, field.data.validation_error(), nodes);
 
         if self.controller.focused_field().is_some() {
@@ -202,6 +222,14 @@ where
 
         match (&request.action, &request.data) {
             (Action::Focus, _) => Update::redraw_if(self.focus_text_field()),
+            (Action::Expand, _) => {
+                if self.pending_suggestions.is_some() || !self.queue_suggestions() {
+                    return Update::none();
+                }
+                self.focus_text_field();
+                Update::redraw()
+            }
+            (Action::Collapse, _) => Update::redraw_if(self.close_suggestion_menu()),
             (Action::Blur, _) => {
                 // Use the same commit or rollback hook as keyboard traversal.
                 // Ignore stale requests after focus moved to an inline action.
@@ -439,11 +467,8 @@ where
         let (layout, publication) = self.model.with_field_mut(|field| {
             let style = field.data.style(&field.input);
             let spin_buttons = field.data.spin_buttons(&field.input);
-            let suggestion_button = !field.input.is_secret()
-                && field
-                    .data
-                    .suggestions(&field.input)
-                    .is_some_and(|suggestions| !suggestions.is_empty());
+            let suggestion_button =
+                field_suggestion_popup(field).is_some_and(SuggestionPopup::has_items);
             let status = match shown_status(field) {
                 Some(TextInputStatus::Busy { .. }) => {
                     // Turn from when the spinner first showed, at the time of

@@ -285,12 +285,12 @@ fn editor_metadata_refresh_restyles_fields_without_losing_drafts() {
         Some(SplitsEditorWindowCommand::Cancel)
     ));
 
-    // Password and other field semantics are not imported into ordinary metadata.
+    // Refreshing the appearance preserves the game field’s completion semantics.
     assert!(
         current
             .nodes
             .iter()
             .filter(|(_, node)| node.label() == Some(resolve(Label::Game, language.get())))
-            .all(|(_, node)| node.role() == Role::TextInput)
+            .all(|(_, node)| node.role() == Role::EditableComboBox)
     );
 }

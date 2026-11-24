@@ -40,8 +40,9 @@ use livesplit_gui::{
     theme::Appearance,
     widgets::{
         Align, Card, Column, Event, FlexProperties, Flexible, HorizontalAlign, Image, ImageStyle,
-        Measure, MenuTarget, PopupMenuEntry, PopupMenuHandle, Row, Spacer, SuggestionOrder, Table,
-        TextBlock, TextInputChrome, TextInputHandle, Update, VerticalAlign, Widget,
+        Measure, MenuTarget, PopupMenuEntry, PopupMenuHandle, Row, Spacer, SuggestionOrder,
+        SuggestionPopup, Table, TextBlock, TextInputChrome, TextInputHandle, Update, VerticalAlign,
+        Widget,
     },
 };
 use std::{cell::RefCell, mem, rc::Rc};
@@ -112,6 +113,14 @@ impl TextInputChrome for MetadataFieldChrome {
     fn retry_status(&mut self, _input: &mut TextInputModel) -> bool {
         self.retry_requested = true;
         false
+    }
+
+    fn suggestion_popup(&self, _: &TextInputModel) -> Option<SuggestionPopup> {
+        // The two name fields retain their role even before catalogue results
+        // arrive. Offset and attempts are numeric inputs with no suggestions.
+        (self.style.content == TextInputContent::Text).then(|| SuggestionPopup::List {
+            has_items: !self.suggestions.borrow().is_empty(),
+        })
     }
 
     fn suggestions(&self, _input: &TextInputModel) -> Option<Vec<TextInputSuggestion>> {

@@ -174,18 +174,16 @@ fn live_editor_language_preserves_footer_focus_commands_and_instance_independenc
 
         // Metadata fields identify themselves even when their value is empty.
         // A language change must refresh the label without adding a second hint.
-        for label in [
-            Label::Game,
-            Label::Category,
-            Label::StartTimerAt,
-            Label::Attempts,
+        for (label, role) in [
+            (Label::Game, Role::EditableComboBox),
+            (Label::Category, Role::EditableComboBox),
+            (Label::StartTimerAt, Role::TextInput),
+            (Label::Attempts, Role::TextInput),
         ] {
             let (_, input) = tree
                 .nodes
                 .iter()
-                .find(|(_, node)| {
-                    node.role() == Role::TextInput && node.label() == Some(resolve(label, lang))
-                })
+                .find(|(_, node)| node.role() == role && node.label() == Some(resolve(label, lang)))
                 .expect("each metadata field exposes its visible label");
             assert_eq!(input.placeholder(), None);
         }

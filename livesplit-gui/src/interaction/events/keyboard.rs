@@ -91,6 +91,23 @@ pub struct KeyEvent {
     pub key_without_modifiers: Key,
 }
 
+#[cfg(any(test, feature = "test-support"))]
+impl KeyEvent {
+    /// A named key pressed without modifiers or platform-specific text.
+    pub fn press_for_tests(key: NamedKey) -> Self {
+        Self {
+            physical_key: PhysicalKey::Unidentified,
+            logical_key: Key::Named(key),
+            key_without_modifiers: Key::Named(key),
+            text: None,
+            text_with_all_modifiers: None,
+            location: KeyLocation::Standard,
+            state: ElementState::Pressed,
+            repeat: false,
+        }
+    }
+}
+
 bitflags::bitflags! {
     /// The modifier keys held down, without distinguishing left from right.
     ///

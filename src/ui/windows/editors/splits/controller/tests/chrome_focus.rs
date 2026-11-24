@@ -92,7 +92,13 @@ fn chrome_refresh_preserves_focused_metadata_segment_and_group_editing() {
                 .nodes
                 .iter()
                 .find(|(_, node)| {
-                    node.role() == Role::TextInput && node.value() == Some("fixture.unique")
+                    node.role()
+                        == (if matches!(target, Field::Game) {
+                            Role::EditableComboBox
+                        } else {
+                            Role::TextInput
+                        })
+                        && node.value() == Some("fixture.unique")
                 })
                 .unwrap()
                 .0;

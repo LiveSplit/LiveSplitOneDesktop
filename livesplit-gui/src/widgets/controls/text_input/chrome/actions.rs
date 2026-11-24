@@ -19,7 +19,7 @@ use crate::{
     },
 };
 use accesskit::{Action as AccessibleAction, ActionRequest, Node, NodeId, Role};
-use std::{slice, time::Instant};
+use std::slice;
 
 /// Caller-localized action names, also used as hover help. No language or palette
 /// is selected by the toolkit; the owning view refreshes these with its labels.
@@ -294,10 +294,7 @@ impl<T: TextInputChrome> TextInput<T> {
                 };
                 field.data.apply_spin(&mut field.input, direction)
             }),
-            Action::Suggestions => {
-                self.pending_suggestions.get_or_insert_with(Instant::now);
-                true
-            }
+            Action::Suggestions => self.queue_suggestions(),
             Action::Visibility | Action::Status => false,
         };
 
@@ -326,6 +323,7 @@ mod tests {
     };
 
     use accesskit::TreeId;
+    use std::time::Instant;
 
     struct Chrome {
         numeric: bool,

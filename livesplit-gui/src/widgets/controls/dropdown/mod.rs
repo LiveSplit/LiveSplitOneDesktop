@@ -21,10 +21,10 @@ use crate::{
     },
     widgets::{
         ButtonVisualState, Event, Measure, OverlayProducer, Update, Widget,
-        overlays::{anchored::AnchoredPopup, source::PopupSourceId},
+        overlays::anchored::AnchoredPopup,
     },
 };
-use accesskit::{Action, ActionData, ActionRequest, HasPopup, Node, NodeId, Role};
+use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
 pub use label::{DropdownLabel, DropdownLabelCache};
 use std::{cell::RefCell, rc::Rc, time::Instant};
 
@@ -321,7 +321,7 @@ impl Dropdown {
             clipped_label: None,
             accessibility_label: None,
             enabled: None,
-            popup: AnchoredPopup::new(PopupSourceId::new(), popups),
+            popup: AnchoredPopup::observed(popups),
             layout: None,
             cursor_position: Point::new(0.0, 0.0),
             hovered: false,
@@ -365,6 +365,11 @@ impl Dropdown {
         let Some(layout) = self.layout else {
             return false;
         };
+
+        // A deferred open may run after the owner replaced the available choices.
+        if self.handle.0.borrow().items.is_empty() {
+            return false;
+        }
 
         let request = DropdownPopupRequest {
             style: self.style.clone(),
@@ -576,10 +581,16 @@ impl<Message> Widget<Message> for Dropdown {
         }
         node.set_bounds(rect_to_accesskit(layout.rect));
         node.set_has_popup(HasPopup::Listbox);
-        node.set_expanded(false);
+        // UI Automation exposes a Value pattern for displayed text. Mark it
+        // read-only so clients use the options to change this selection.
+        node.set_read_only();
+        node.set_expanded(self.popup.expanded());
         if self.is_enabled() {
             node.add_action(Action::Focus);
-            node.add_action(Action::SetValue);
+            if !self.handle.0.borrow().items.is_empty() || self.popup.expanded() {
+                node.add_action(Action::Expand);
+                node.add_action(Action::Collapse);
+            }
         } else {
             node.set_disabled();
         }
@@ -608,15 +619,15 @@ impl<Message> Widget<Message> for Dropdown {
             return Update::none();
         }
 
-        match (&request.action, &request.data) {
-            (Action::Focus, _) => {
+        match request.action {
+            Action::Focus => {
                 let changed = !self.focused || !self.focus_visible || self.pressed;
                 self.focused = true;
                 self.focus_visible = true;
                 self.pressed = false;
                 Update::redraw_if(changed)
             }
-            (Action::Blur, _) => {
+            Action::Blur => {
                 let changed = self.focused || self.focus_visible || self.pressed;
                 self.focused = false;
                 self.focus_visible = false;
@@ -628,15 +639,20 @@ impl<Message> Widget<Message> for Dropdown {
 
                 Update::redraw_if(changed)
             }
-            (Action::SetValue, Some(ActionData::Value(value))) => {
-                let selected = self
-                    .handle
-                    .items()
-                    .iter()
-                    .position(|item| item == value.as_ref());
-                // A select-only control must not turn an unlisted value into
-                // a cleared selection. Empty values can be explicit list items.
-                Update::redraw_if(selected.is_some() && self.handle.set_selected(selected))
+            Action::Expand
+                if !self.popup.expanded() && !self.handle.0.borrow().items.is_empty() =>
+            {
+                if self.pending_open.is_some() {
+                    return Update::none();
+                }
+                self.focused = true;
+                self.focus_visible = true;
+                self.pending_open = Some(Instant::now());
+                Update::redraw()
+            }
+            Action::Collapse => {
+                let pending = self.pending_open.take().is_some();
+                Update::redraw_if(self.popup.close() || pending)
             }
             _ => Update::none(),
         }

@@ -327,6 +327,11 @@ impl<M> PopupPanel<M> {
         Ok(builder.finish(nodes))
     }
 
+    /// Dispatch a widget event through the ordinary edit/result mapping.
+    pub fn event_for_tests(&mut self, event: Event<'_>) -> PopupUpdate {
+        self.handle_event(event)
+    }
+
     pub fn action_for_tests(&mut self, path: &[usize], request: &ActionRequest) -> PopupUpdate {
         self.handle_accessibility_action(path, request)
     }

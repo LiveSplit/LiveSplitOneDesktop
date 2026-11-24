@@ -30,9 +30,10 @@ use livesplit_gui::{
     FontContext, PopupClose, PopupCommandQueue, PopupPanel, PopupUpdate, PopupValue,
     accesskit::{self, Action, ActionData, ActionRequest, Node, NodeId, Role, TreeId, TreeUpdate},
     graphics::{AlphaType, ColorType, ImageInfo, Rect, Surface, surfaces, text::FontMgr},
+    input::{KeyEvent, NamedKey},
     text_input::TextInputContextMenuLabelsHandle,
     theme::Contrast,
-    widgets::{PREDEFINED_COLORS, format_hex, measure_button},
+    widgets::{Event, PREDEFINED_COLORS, format_hex, measure_button},
 };
 
 #[track_caller]
@@ -807,6 +808,49 @@ fn saved_and_replacement_images_preview_live_brightness_opacity_and_blur() {
     );
 }
 
+/// Exercise the mounted chooser through focus and ordinary row navigation.
+/// The initial value may be absent (a font missing from the catalogue).
+#[track_caller]
+fn choose_font(
+    panel: &mut PopupPanel<()>,
+    fonts: &FontContext,
+    label: &str,
+    value: &str,
+) -> PopupUpdate {
+    let (tree, paths) = panel.tree_for_tests(fonts).unwrap().into_parts();
+    let (id, combo) = find(&tree, Role::ComboBox, label);
+    let mut update = panel.action_for_tests(
+        &paths[&id],
+        &ActionRequest {
+            action: Action::Focus,
+            target_node: id,
+            target_tree: TreeId::ROOT,
+            data: None,
+        },
+    );
+    if combo.is_disabled() || combo.value() == Some(value) {
+        return update;
+    }
+
+    let mut first = None;
+    loop {
+        update = panel.event_for_tests(Event::KeyboardInput(&KeyEvent::press_for_tests(
+            NamedKey::ArrowDown,
+        )));
+        let tree = panel.tree_for_tests(fonts).unwrap().into_parts().0;
+        let current = find(&tree, Role::ComboBox, label).1.value().unwrap();
+        if current == value {
+            return update;
+        }
+        assert_ne!(
+            first.as_deref(),
+            Some(current),
+            "requested font option must exist"
+        );
+        first.get_or_insert_with(|| current.to_owned());
+    }
+}
+
 #[track_caller]
 fn select_font_variant(
     panel: &mut PopupPanel<()>,
@@ -816,13 +860,7 @@ fn select_font_variant(
     variant: Label,
 ) -> Option<String> {
     let name = tr(field, lang);
-    let update = activate(
-        panel,
-        fonts,
-        Role::ComboBox,
-        name,
-        Some(ActionData::Value(tr(variant, lang).into())),
-    );
+    let update = choose_font(panel, fonts, name, tr(variant, lang));
     assert_eq!(update.result, Some(PopupValue::Custom(EDITED)));
     let (tree, _) = panel.tree_for_tests(fonts).unwrap().into_parts();
     let node = find(&tree, Role::ComboBox, name).1;
@@ -901,12 +939,11 @@ fn font_chooser_hints_match_the_rendered_variants_and_keep_them_selectable() {
         );
         assert!(select_font_variant(&mut panel, &fonts, lang, field, Label::Normal).is_none());
     }
-    activate(
+    choose_font(
         &mut panel,
         &fonts,
-        Role::ComboBox,
         tr(Label::FontFamilyPlaceholder, lang),
-        Some(ActionData::Value("fixture.missing.family".into())),
+        "fixture.missing.family",
     );
     let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
     for field in [Label::Style, Label::Weight, Label::Stretch] {
@@ -946,25 +983,12 @@ fn font_form_edits_the_retained_selection_and_publishes_each_change_once() {
         for (label, handle, index) in fields {
             let selection = handle.items()[index].clone();
             let label = tr(label, lang);
-            let update = activate(
-                &mut panel,
-                &fonts,
-                Role::ComboBox,
-                label,
-                Some(ActionData::Value(selection.as_str().into())),
-            );
+            let update = choose_font(&mut panel, &fonts, label, selection.as_str());
             assert_eq!(update.close, PopupClose::None);
             assert_eq!(update.result, Some(PopupValue::Custom(EDITED)));
             assert_eq!(handle.selected_index(), Some(index));
             assert_eq!(
-                activate(
-                    &mut panel,
-                    &fonts,
-                    Role::ComboBox,
-                    label,
-                    Some(ActionData::Value(selection.as_str().into()))
-                )
-                .result,
+                choose_font(&mut panel, &fonts, label, selection.as_str()).result,
                 None
             );
         }
@@ -985,12 +1009,11 @@ fn font_form_edits_the_retained_selection_and_publishes_each_change_once() {
             assert!(node.is_disabled());
             assert!(!node.supports_action(Action::Focus));
         }
-        let attempt = activate(
+        let attempt = choose_font(
             &mut panel,
             &fonts,
-            Role::ComboBox,
             tr(Label::Style, lang),
-            Some(ActionData::Value(tr(Label::Normal, lang).into())),
+            tr(Label::Normal, lang),
         );
         assert!(attempt.result.is_none());
         let restored = activate(

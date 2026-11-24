@@ -448,7 +448,7 @@ fn field_bounds(nodes: &[(NodeId, Node)], field: Label, lang: Lang) -> Accessibi
     nodes
         .iter()
         .find(|(_, node)| {
-            node.role() == Role::TextInput && node.label() == Some(resolve(field, lang))
+            node.role() == Role::EditableComboBox && node.label() == Some(resolve(field, lang))
         })
         .and_then(|(_, node)| node.bounds())
         .expect("the metadata field exposes its bounds")

@@ -72,8 +72,8 @@ pub use crate::{
             },
             slider::{PercentageHandle, PercentageSlider, SliderStyle},
             text_input::{
-                RetainedTextInput, SuggestionOrder, TextInput, TextInputActionLabels,
-                TextInputChrome, TextInputHandle,
+                RetainedTextInput, SuggestionOrder, SuggestionPopup, TextInput,
+                TextInputActionLabels, TextInputChrome, TextInputHandle,
             },
             toggle::{Toggle, ToggleColors, ToggleHandle, ToggleStyle},
         },

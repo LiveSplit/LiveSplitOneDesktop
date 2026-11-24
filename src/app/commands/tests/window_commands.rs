@@ -23,12 +23,14 @@ use crate::{
 use livesplit_core::{Lang, Layout, Run, Segment, Timer};
 use livesplit_gui::{
     Application, FontContext, WindowKey,
-    accesskit::{Action, ActionData, ActionRequest, Role, TreeId},
+    accesskit::{Action, ActionRequest, Role, TreeId},
     graphics::text::FontMgr,
-    widgets::Update,
+    input::{KeyEvent, NamedKey},
+    widgets::{Event, Update},
 };
 
-fn set_settings_value(app: &mut LiveSplitOne, fonts: &FontContext, old: &str, new: &str) {
+#[track_caller]
+fn next_settings_choice(app: &mut LiveSplitOne, fonts: &FontContext, old: &str) {
     let (tree, paths) = app
         .window_mut(SETTINGS_WINDOW_KEY)
         .expect("the test opened Settings")
@@ -46,11 +48,16 @@ fn set_settings_value(app: &mut LiveSplitOne, fonts: &FontContext, old: &str, ne
         SETTINGS_WINDOW_KEY,
         &paths[&dropdown],
         &ActionRequest {
-            action: Action::SetValue,
+            action: Action::Focus,
             target_tree: TreeId::ROOT,
             target_node: dropdown,
-            data: Some(ActionData::Value(new.into())),
+            data: None,
         },
+    ));
+    assert!(livesplit_gui::dispatch_window_event(
+        app,
+        SETTINGS_WINDOW_KEY,
+        Event::KeyboardInput(&KeyEvent::press_for_tests(NamedKey::ArrowDown))
     ));
 }
 
@@ -59,7 +66,7 @@ fn settings_cancel_restores_preferences_and_removes_owned_dialogs() {
     let fonts = FontContext::new(FontMgr::new());
     // Explicit selections distinguish the two dropdowns by accessible value;
     // this fixture must not depend on their tree order or an English UI.
-    let initial_language = Lang::Japanese;
+    let initial_language = Lang::French;
     let config = Config::with_ui_preferences(Some(initial_language), ThemePreference::Dark);
     let mut app = application(config);
     let saved_language = get_locale_opt(app.config.read(Config::selected_language));
@@ -68,18 +75,12 @@ fn settings_cancel_restores_preferences_and_removes_owned_dialogs() {
         AuxiliaryWindow::Settings,
     )));
 
-    set_settings_value(
-        &mut app,
-        &fonts,
-        initial_language.name(),
-        Lang::German.name(),
-    );
+    next_settings_choice(&mut app, &fonts, initial_language.name());
 
-    set_settings_value(
+    next_settings_choice(
         &mut app,
         &fonts,
         resolve(Label::ThemeDarkMode, Lang::German),
-        resolve(Label::ThemeLightMode, Lang::German),
     );
 
     assert_eq!(

@@ -9,11 +9,11 @@ use crate::{
     PopupResult, PopupSourceId, PopupValue,
     appearance::theme::Appearance,
     graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
-    interaction::events::{Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
+    interaction::events::{Key, KeyEvent, NamedKey},
     popup as popup_runtime,
     widgets::controls::dropdown::*,
 };
-use accesskit::TreeId;
+use accesskit::{ActionData, TreeId};
 
 #[test]
 fn narrow_picker_fields_keep_the_value_and_chevron_inside_their_bounds() {
@@ -36,7 +36,7 @@ fn narrow_picker_fields_keep_the_value_and_chevron_inside_their_bounds() {
 }
 
 #[test]
-fn accessible_names_do_not_add_caption_space_and_unlisted_values_are_rejected() {
+fn fixed_choices_preserve_caption_geometry_and_open_without_accepting_text() {
     let fonts = FontContext::new(FontMgr::new());
     let queue = popup_runtime::PopupCommandQueue::new();
     let model = DropdownHandle::new(["", "module.first", "module.second"], Some(1));
@@ -73,8 +73,8 @@ fn accessible_names_do_not_add_caption_space_and_unlisted_values_are_rejected() 
         AccessibilityBuilder::new("fixture", Rect::from_wh(300.0, named_measure.height));
     let mut nodes = Vec::new();
     Widget::<()>::append_accessibility(&named, &mut builder, &mut Vec::new(), &mut nodes);
-    let (tree, _) = builder.finish(nodes).into_parts();
-    let (node_id, node) = tree
+    let (initial, _) = builder.finish(nodes).into_parts();
+    let (node_id, node) = initial
         .nodes
         .iter()
         .find(|(_, node)| node.role() == Role::ComboBox)
@@ -82,25 +82,49 @@ fn accessible_names_do_not_add_caption_space_and_unlisted_values_are_rejected() 
     assert_eq!(node.label(), Some("module.field"));
     assert_eq!(node.value(), Some("module.first"));
 
-    for (requested, expected, changed) in [
-        ("module.unlisted", "module.first", false),
-        ("module.second", "module.second", true),
-        ("", "", true),
-    ] {
+    assert!(node.is_read_only());
+    assert!(!node.supports_action(Action::SetValue));
+    assert!(node.supports_action(Action::Expand));
+    assert!(node.supports_action(Action::Collapse));
+    assert_eq!(node.is_expanded(), Some(false));
+    let request = |action, data| ActionRequest {
+        action,
+        target_tree: TreeId::ROOT,
+        target_node: *node_id,
+        data,
+    };
+    for value in ["module.unlisted", "module.second", ""] {
         let update = Widget::<()>::handle_accessibility_action(
             &mut named,
             &[],
-            &ActionRequest {
-                action: Action::SetValue,
-                target_tree: TreeId::ROOT,
-                target_node: *node_id,
-                data: Some(ActionData::Value(requested.into())),
-            },
+            &request(Action::SetValue, Some(ActionData::Value(value.into()))),
         );
-
-        assert_eq!(update.needs_redraw, changed);
-        assert_eq!(model.selected_text().as_deref(), Some(expected));
+        assert!(!update.needs_redraw);
+        assert_eq!(model.selected_index(), Some(1));
     }
+
+    let act = |widget: &mut Dropdown, action| {
+        Widget::<()>::handle_accessibility_action(widget, &[], &request(action, None)).needs_redraw
+    };
+    assert!(act(&mut named, Action::Expand));
+    assert!(!act(&mut named, Action::Expand));
+    assert!(named.pending_open.is_some());
+    assert!(act(&mut named, Action::Collapse));
+    assert!(named.pending_open.is_none());
+    let visible = named.popup.source.visible(&Rc::default()).unwrap();
+    let expanded = |widget: &Dropdown| {
+        tree(widget)
+            .nodes
+            .into_iter()
+            .find(|(_, node)| node.role() == Role::ComboBox)
+            .unwrap()
+            .1
+            .is_expanded()
+    };
+    assert_eq!(expanded(&named), Some(true));
+    assert!(!act(&mut named, Action::Expand));
+    drop(visible);
+    assert_eq!(expanded(&named), Some(false));
 }
 
 #[test]
@@ -134,11 +158,11 @@ fn keyboard_opening_preserves_the_value_and_native_popup_blur_keeps_logical_focu
 
     Widget::<()>::focus_first(&mut dropdown);
 
-    let mut space = key(NamedKey::Enter);
+    let mut space = KeyEvent::press_for_tests(NamedKey::Enter);
     space.logical_key = Key::Character(" ".into());
     space.key_without_modifiers = space.logical_key.clone();
 
-    for event in [key(NamedKey::Enter), space] {
+    for event in [KeyEvent::press_for_tests(NamedKey::Enter), space] {
         assert!(
             Widget::<()>::handle_event(&mut dropdown, Event::KeyboardInput(&event)).needs_redraw
         );
@@ -216,7 +240,7 @@ fn row_navigation_wraps_from_selection_or_directional_edge_and_ignores_releases(
         (Some(0), NamedKey::End, 2),
     ] {
         widget.handle.set_selected(initial);
-        let event = key(named);
+        let event = KeyEvent::press_for_tests(named);
         let update = Widget::<()>::handle_event(&mut widget, Event::KeyboardInput(&event));
         assert_eq!(widget.handle.selected_index(), Some(expected));
         assert_eq!(update.needs_redraw, initial != Some(expected));
@@ -239,7 +263,7 @@ fn row_navigation_wraps_from_selection_or_directional_edge_and_ignores_releases(
             NamedKey::Home,
             NamedKey::End,
         ] {
-            let event = key(named);
+            let event = KeyEvent::press_for_tests(named);
             assert!(
                 !Widget::<()>::handle_event(&mut widget, Event::KeyboardInput(&event)).needs_redraw
             );
@@ -369,19 +393,6 @@ fn assert_same(actual: &mut Dropdown, reference: &mut Dropdown, fonts: &FontCont
     }
 }
 
-fn key(key: NamedKey) -> KeyEvent {
-    KeyEvent {
-        physical_key: PhysicalKey::Unidentified,
-        logical_key: Key::Named(key),
-        text: None,
-        location: KeyLocation::Standard,
-        state: ElementState::Pressed,
-        repeat: false,
-        key_without_modifiers: Key::Named(key),
-        text_with_all_modifiers: None,
-    }
-}
-
 #[test]
 fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
     let fonts = FontContext::new(FontMgr::new());
@@ -441,7 +452,7 @@ fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
                 NamedKey::End,
                 NamedKey::Home,
             ] {
-                let key = key(named);
+                let key = KeyEvent::press_for_tests(named);
                 let actual_update =
                     Widget::<()>::handle_event(&mut actual, Event::KeyboardInput(&key));
                 let expected_update =
@@ -452,23 +463,8 @@ fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
             }
 
             for widget in [&mut actual, &mut reference] {
-                let target_node = tree(widget)
-                    .nodes
-                    .into_iter()
-                    .find(|(_, node)| node.role() == Role::ComboBox)
-                    .map(|(id, _)| id)
-                    .expect("the laid-out dropdown exposes its accessible node");
-
-                let update = Widget::<()>::handle_accessibility_action(
-                    widget,
-                    &[],
-                    &ActionRequest {
-                        action: Action::SetValue,
-                        target_tree: TreeId::ROOT,
-                        target_node,
-                        data: Some(ActionData::Value(ITEMS[1].into())),
-                    },
-                );
+                let result = PopupResult::new(widget.popup.source.clone(), PopupValue::Dropdown(1));
+                let update = Widget::<()>::handle_event(widget, Event::PopupResult(&result));
 
                 assert!(update.message.is_none());
 

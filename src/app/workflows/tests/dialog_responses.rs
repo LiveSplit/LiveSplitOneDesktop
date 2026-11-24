@@ -33,7 +33,8 @@ use livesplit_gui::{
     FontContext, WindowKey,
     accesskit::{Action, ActionData, ActionRequest, Role, TreeId},
     graphics::text::FontMgr,
-    widgets::Update,
+    input::{KeyEvent, NamedKey},
+    widgets::{Event, Update},
 };
 use std::{
     assert_matches,
@@ -186,12 +187,13 @@ fn queued_reset_without_confirmation_completes_without_spurious_redraw() {
 }
 
 #[track_caller]
-fn set_prompt_value(
+fn prompt_action(
     app: &mut LiveSplitOne,
     fonts: &FontContext,
     key: WindowKey,
     role: Role,
-    value: &str,
+    action: Action,
+    data: Option<ActionData>,
 ) {
     let (tree, paths) = app
         .window_mut(key)
@@ -211,10 +213,10 @@ fn set_prompt_value(
         key,
         &paths[&input],
         &ActionRequest {
-            action: Action::SetValue,
+            action,
             target_tree: TreeId::ROOT,
             target_node: input,
-            data: Some(ActionData::Value(value.into())),
+            data,
         },
     );
 }
@@ -265,7 +267,14 @@ fn prompt_validation_retains_its_owner_and_success_commits_the_edited_value() {
     assert!(app.has_window(prompt));
 
     const NEW_COMPARISON: &str = "fixture.new-comparison";
-    set_prompt_value(&mut app, &fonts, prompt, Role::TextInput, NEW_COMPARISON);
+    prompt_action(
+        &mut app,
+        &fonts,
+        prompt,
+        Role::TextInput,
+        Action::SetValue,
+        Some(ActionData::Value(NEW_COMPARISON.into())),
+    );
     activate(&mut app, &fonts, prompt, Label::Add);
     assert!(!app.has_window(prompt));
     assert!(app.dialogs.is_empty());
@@ -303,7 +312,21 @@ fn copy_comparison_uses_only_the_confirmed_dropdown_selection() {
             },
         ));
         let prompt = WindowKey::new(app.next_dialog_key - 1);
-        set_prompt_value(&mut app, &fonts, prompt, Role::ComboBox, SOURCE);
+        prompt_action(
+            &mut app,
+            &fonts,
+            prompt,
+            Role::ComboBox,
+            Action::Focus,
+            None,
+        );
+        for _ in 0..comparisons.iter().position(|name| name == SOURCE).unwrap() {
+            livesplit_gui::dispatch_window_event(
+                &mut app,
+                prompt,
+                Event::KeyboardInput(&KeyEvent::press_for_tests(NamedKey::ArrowDown)),
+            );
+        }
         activate(
             &mut app,
             &fonts,

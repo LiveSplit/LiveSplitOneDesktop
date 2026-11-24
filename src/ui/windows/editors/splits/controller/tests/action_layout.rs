@@ -210,7 +210,7 @@ fn assert_alignment(update: &TreeUpdate, panel: Rect, lang: Lang) {
     let column = side.first().unwrap().1;
 
     for label in [Label::Game, Label::Category] {
-        let field = labeled_bounds(update, Role::TextInput, label, lang);
+        let field = labeled_bounds(update, Role::EditableComboBox, label, lang);
 
         assert_eq!(
             field.x0,
