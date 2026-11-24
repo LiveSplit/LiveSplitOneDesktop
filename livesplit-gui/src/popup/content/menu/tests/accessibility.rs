@@ -17,7 +17,9 @@ fn every_kind(queue: &PopupCommandQueue) -> MenuPopup {
             entries: vec![
                 PopupMenuEntry::header("fixture.header"),
                 PopupMenuEntry::action(10, "fixture.action").with_tooltip("fixture.row.help"),
-                PopupMenuEntry::action(11, "fixture.current").with_active(true),
+                PopupMenuEntry::action(11, "fixture.current")
+                    .with_active(true)
+                    .with_tooltip("fixture.current"),
                 PopupMenuEntry::disabled_action(12, "fixture.disabled"),
                 PopupMenuEntry::Separator,
                 PopupMenuEntry::submenu(
@@ -106,6 +108,7 @@ fn every_row_a_user_can_act_on_is_a_menu_item() {
     let (_, header) = tree.node("fixture.header");
     assert_eq!(header.role(), Role::Label);
 
+    assert_eq!(tree.node("fixture.current").1.description(), None);
     let (_, action) = tree.node("fixture.action");
     assert_eq!(action.role(), Role::MenuItem);
     assert_eq!(action.description(), Some("fixture.row.help"));

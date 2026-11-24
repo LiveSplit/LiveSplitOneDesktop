@@ -156,7 +156,8 @@ fn an_unassigned_recorder_can_be_focused_armed_changed_and_left_from_the_keyboar
     let mut window = window(true);
     let fonts = FontContext::new(FontMgr::new());
     let lang = window.effective_language();
-    let label = window.settings_description().fields[0].text.to_string();
+    let settings = window.settings_description();
+    let label = settings.fields[0].text.to_string();
     let SettingBinding::Hotkey { handle, .. } = &window.setting_bindings[0] else {
         panic!("expected a hotkey row")
     };
@@ -169,10 +170,12 @@ fn an_unassigned_recorder_can_be_focused_armed_changed_and_left_from_the_keyboar
         .find(|(_, n)| n.role() == Role::Button && n.label() == Some(&label))
         .unwrap();
     assert_eq!(node.value(), Some(resolve(Label::NotSpecified, lang)));
-    assert_eq!(
-        node.description(),
-        Some(resolve(Label::HotkeyButtonTooltip, lang))
+    let help = format!(
+        "{}\n\n{}",
+        resolve(Label::HotkeyButtonTooltip, lang),
+        settings.fields[0].tooltip
     );
+    assert_eq!(node.description(), Some(help.as_str()));
     assert_eq!(node.toggled(), Some(Toggled::False));
     let id = *id;
     let act = |window: &mut SettingsWindow, action| {

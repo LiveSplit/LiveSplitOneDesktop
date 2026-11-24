@@ -144,6 +144,7 @@ fn build_auto_splitter_settings_group_content<A: SettingsButtons>(
                         section_content,
                         section_style.clone(),
                     )
+                    .with_accessibility_description(tooltip.as_deref())
                     // Module title levels start at zero. Accessible headings
                     // start at one, including on 32-bit builds.
                     .with_heading_level(NonZeroUsize::MIN.saturating_add(heading_level as usize)),

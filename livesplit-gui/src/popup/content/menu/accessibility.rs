@@ -12,7 +12,7 @@
 
 use crate::{
     AccessibilityBuilder,
-    accessibility::rect_to_accesskit,
+    accessibility::{add_tooltip_description, rect_to_accesskit},
     accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role, Toggled},
     graphics::Rect,
     popup::{
@@ -24,6 +24,16 @@ use crate::{
     },
     widgets::{PopupMenuEntry, PopupMenuInitialSelection},
 };
+
+/// Menu captions also serve as hover help for clipped or icon-only items.
+fn menu_item(role: Role, label: &str, tooltip: Option<&str>) -> Node {
+    let mut node = Node::new(role);
+    node.set_label(label);
+    if let Some(help) = tooltip {
+        add_tooltip_description(&mut node, help);
+    }
+    node
+}
 
 impl MenuPopup {
     pub(crate) fn accessibility_nodes(&self, builder: &mut AccessibilityBuilder) -> Vec<NodeId> {
@@ -45,33 +55,28 @@ impl MenuPopup {
                 } => {
                     // A checked row, such as the open file among known ones,
                     // reads as checked; the others are plain items.
-                    let mut node = Node::new(if *active {
+                    let role = if *active {
                         Role::MenuItemCheckBox
                     } else {
                         Role::MenuItem
-                    });
+                    };
+                    let mut node = menu_item(role, label, entry.tooltip());
 
                     if *active {
                         node.set_toggled(Toggled::True);
                     }
 
-                    if let Some(help) = entry.tooltip() {
-                        node.set_description(help);
-                    }
-                    items.push(self.push_item(builder, &[index], node, label, row, *enabled));
+                    items.push(self.push_item(builder, &[index], node, row, *enabled));
                 }
                 PopupMenuEntry::Submenu { label, enabled, .. } => {
-                    let mut node = Node::new(Role::MenuItem);
+                    let mut node = menu_item(Role::MenuItem, label, entry.tooltip());
                     node.set_has_popup(HasPopup::Menu);
                     node.set_expanded(self.open_submenu_index == Some(index));
                     if *enabled {
                         node.add_action(Action::Expand);
                         node.add_action(Action::Collapse);
                     }
-                    if let Some(help) = entry.tooltip() {
-                        node.set_description(help);
-                    }
-                    items.push(self.push_item(builder, &[index], node, label, row, *enabled));
+                    items.push(self.push_item(builder, &[index], node, row, *enabled));
                 }
                 PopupMenuEntry::Header { label } => {
                     let mut node = Node::new(Role::Label);
@@ -100,7 +105,7 @@ impl MenuPopup {
                             Rect::from_xywh(toggle.left + half, toggle.top, half, toggle.height()),
                         ),
                     ] {
-                        let mut node = Node::new(Role::MenuItemRadio);
+                        let mut node = menu_item(Role::MenuItemRadio, label, None);
                         let selected = *selected_right == (side == MenuToggleSide::Right);
                         node.set_toggled(if selected {
                             Toggled::True
@@ -108,25 +113,18 @@ impl MenuPopup {
                             Toggled::False
                         });
                         let path = [index, side_index(side)];
-                        items.push(self.push_item(builder, &path, node, label, rect, true));
+                        items.push(self.push_item(builder, &path, node, rect, true));
                     }
                 }
                 PopupMenuEntry::ButtonGrid { columns, buttons } => {
                     let rects = action_grid_button_rects(row, *columns, buttons);
 
                     for (button_index, (button, rect)) in buttons.iter().zip(rects).enumerate() {
-                        let mut node = Node::new(Role::MenuItem);
-                        // Keyboard help belongs to the focused button. A
-                        // separate unfocused Tooltip window need not announce
-                        // itself for the same caller-supplied help to be read.
-                        if let Some(help) = button.tooltip {
-                            node.set_description(help);
-                        }
+                        let node = menu_item(Role::MenuItem, button.label, button.tooltip);
                         items.push(self.push_item(
                             builder,
                             &[index, button_index],
                             node,
-                            button.label,
                             rect,
                             button.enabled,
                         ));
@@ -154,11 +152,9 @@ impl MenuPopup {
         builder: &mut AccessibilityBuilder,
         path: &[usize],
         mut node: Node,
-        label: &str,
         rect: Rect,
         enabled: bool,
     ) -> NodeId {
-        node.set_label(label);
         node.set_bounds(rect_to_accesskit(rect));
 
         if enabled {

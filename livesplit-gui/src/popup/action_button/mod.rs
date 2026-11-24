@@ -371,11 +371,17 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
         path: &mut Vec<usize>,
         nodes: &mut Vec<NodeId>,
     ) {
-        self.button.append_popup_accessibility(
-            builder,
-            path,
+        builder.with_tooltip(
             nodes,
-            self.popup_source().and_then(PopupSourceId::expanded),
+            (self.tooltip_text)(self.button.data()),
+            |builder, nodes| {
+                self.button.append_popup_accessibility(
+                    builder,
+                    path,
+                    nodes,
+                    self.popup_source().and_then(PopupSourceId::expanded),
+                );
+            },
         );
     }
 

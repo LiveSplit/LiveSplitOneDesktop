@@ -218,7 +218,7 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
         AutoSplitterSettingBinding::Title {
             key: "nested".into(),
             description: "module.nested".into(),
-            tooltip: None,
+            tooltip: Some("module.heading.help".into()),
             heading_level: 1,
             handle: nested_heading.clone(),
         },
@@ -233,7 +233,7 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
         AutoSplitterSettingBinding::FileSelect {
             key: "file".into(),
             description: "module.file".into(),
-            tooltip: None,
+            tooltip: Some("module.file.help".into()),
             filters: vec![],
             handle: file.clone(),
         },
@@ -291,23 +291,34 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
 
         let (_, _, outer) = disclosure_panel(&tree, "module.root", 1);
         let (nested_heading_id, nested_id, nested) = disclosure_panel(&tree, "module.nested", 2);
+        let (_, disclosure) = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == Role::Button && n.label() == Some("module.nested"))
+            .unwrap();
+        assert_eq!(disclosure.description(), Some("module.heading.help"));
         assert!(outer.children().contains(&nested_heading_id));
         assert!(outer.children().contains(&nested_id));
 
         // File text and the adjacent browse action share the field, but the
         // action keeps its own name instead of masquerading as a second input.
-        for (name, role, panel) in [
-            ("module.bool", Role::Switch, outer),
-            ("module.choice", Role::ComboBox, nested),
-            ("module.file", Role::TextInput, nested),
-            ("module.text", Role::TextInput, nested),
+        for (name, role, panel, help) in [
+            ("module.bool", Role::Switch, outer, Some("module.tooltip")),
+            ("module.choice", Role::ComboBox, nested, None),
+            (
+                "module.file",
+                Role::TextInput,
+                nested,
+                Some("module.file.help"),
+            ),
+            ("module.text", Role::TextInput, nested, None),
         ] {
             let (caption, _) = tree
                 .nodes
                 .iter()
                 .find(|(_, node)| node.role() == Role::Label && node.value() == Some(name))
                 .unwrap();
-            let (field, _) = tree
+            let (field, value) = tree
                 .nodes
                 .iter()
                 .find(|(_, node)| node.role() == role && node.labelled_by() == [*caption])
@@ -317,6 +328,7 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
                 .iter()
                 .find(|(_, node)| node.role() == Role::Group && node.labelled_by() == [*caption])
                 .unwrap();
+            assert_eq!(value.description(), help);
             assert!(group.children().contains(caption) && group.children().contains(field));
             assert!(panel.children().contains(group_id));
             if name == "module.file" {
@@ -326,6 +338,7 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
                     .find(|(id, node)| group.children().contains(id) && node.role() == Role::Button)
                     .unwrap();
                 assert!(browse.label().is_some() && browse.labelled_by().is_empty());
+                assert_eq!(browse.description(), None);
             }
         }
 

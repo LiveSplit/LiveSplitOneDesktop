@@ -101,20 +101,31 @@ fn resolved_preview_language_reaches_settings_labels_and_apply_selection() {
             .expect("the in-memory settings tree lays out using embedded fonts")
             .into_parts();
 
-        for label in [
-            Label::Language,
-            Label::Theme,
-            Label::TheRunGgUploadKey,
-            Label::TheRunGgLiveTracking,
-            Label::TheRunGgStatsUploading,
+        for (label, help) in [
+            (Label::Language, Label::LanguageDescription),
+            (Label::Theme, Label::ThemeDescription),
+            (
+                Label::TheRunGgUploadKey,
+                Label::TheRunGgUploadKeyDescription,
+            ),
+            (
+                Label::TheRunGgLiveTracking,
+                Label::TheRunGgLiveTrackingDescription,
+            ),
+            (
+                Label::TheRunGgStatsUploading,
+                Label::TheRunGgStatsUploadingDescription,
+            ),
         ] {
-            let (caption, _) = tree
+            let (caption, caption_node) = tree
                 .nodes
                 .iter()
                 .find(|(_, node)| {
                     node.role() == Role::Label && node.value() == Some(resolve(label, lang))
                 })
                 .expect("each setting has a translated visible caption");
+            let help = Some(resolve(help, lang));
+            assert_eq!(caption_node.description(), help);
 
             assert!(tree.nodes.iter().any(|(_, node)| {
                 matches!(
@@ -125,6 +136,7 @@ fn resolved_preview_language_reaches_settings_labels_and_apply_selection() {
                         | Role::Switch
                         | Role::CheckBox
                 ) && node.labelled_by().contains(caption)
+                    && node.description() == help
             }));
         }
 

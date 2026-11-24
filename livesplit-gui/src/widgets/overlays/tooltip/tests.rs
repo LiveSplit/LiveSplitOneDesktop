@@ -76,6 +76,20 @@ fn a_tooltip_keeps_its_help_when_its_child_caption_is_clipped() {
         );
         assert!(!reported_to_window);
         assert_eq!(button.state.text, expected);
+        let published = tree(&button);
+        let (_, node) = published
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == Role::Button)
+            .unwrap();
+        assert_eq!(node.label(), Some(caption));
+        assert_eq!(node.description(), Some("fixture.help"));
+        assert!(
+            !published
+                .nodes
+                .iter()
+                .any(|(_, n)| n.role() == Role::Tooltip)
+        );
         assert!(button.frame_request().deadline.is_some());
     }
 }
@@ -149,7 +163,7 @@ fn paint(widget: &mut Tooltip<u8>, fonts: &FontContext) -> Vec<u8> {
     pixels
 }
 
-fn tree(widget: &Tooltip<u8>) -> accesskit::TreeUpdate {
+fn tree<M>(widget: &Tooltip<M>) -> accesskit::TreeUpdate {
     let mut builder =
         AccessibilityBuilder::new("fixture", Rect::from_wh(WIDTH as f32, HEIGHT as f32));
     let mut nodes = Vec::new();

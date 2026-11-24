@@ -103,6 +103,28 @@ impl AccessibilityBuilder {
         (control_id, panel_id)
     }
 
+    /// Describe the wrapped widget's primary accessible root. Other roots may
+    /// be an inline action or a validation status with its own name and help.
+    pub(crate) fn with_tooltip(
+        &mut self,
+        roots: &mut Vec<NodeId>,
+        help: &str,
+        publish: impl FnOnce(&mut Self, &mut Vec<NodeId>),
+    ) {
+        let first_root = roots.len();
+        let start = self.nodes.len();
+        publish(self, roots);
+        if !help.is_empty()
+            && let Some(primary) = roots.get(first_root)
+            && let Some((_, node)) = self.nodes[start..]
+                .iter_mut()
+                .rev()
+                .find(|(id, _)| id == primary)
+        {
+            add_tooltip_description(node, help);
+        }
+    }
+
     /// Associate newly emitted form controls with the preceding visible caption.
     /// A cell may also contain a status or an independently named action such
     /// as Clear. Those keep their own semantics. Existing explicit names equal
@@ -142,6 +164,11 @@ impl AccessibilityBuilder {
                 && field.label().is_none_or(|name| Some(name) == label.value())
             {
                 field.push_labelled_by(caption);
+                // The caption owns the visual tooltip. Expose its help on the
+                // associated value too, where keyboard focus actually lands.
+                if let Some(help) = label.description() {
+                    add_tooltip_description(field, help);
+                }
             }
         }
         Some(caption)
@@ -309,6 +336,30 @@ impl AccessibilityBuilder {
     }
 }
 
+/// Add authored help to the existing accessible control. Clipped captions
+/// and icon names already reach readers in full. A validation correction
+/// takes priority until the draft is valid again.
+pub(crate) fn add_tooltip_description(node: &mut Node, help: &str) {
+    if help.trim().is_empty()
+        || node.label() == Some(help)
+        || (node.role() == Role::Label && node.value() == Some(help))
+        || node.error_message().is_some()
+    {
+        return;
+    }
+
+    match node.description() {
+        Some(existing) if existing == help => {}
+        Some(existing) if !existing.is_empty() => {
+            // An option hint or instructions specific to this control can
+            // coexist with the setting's explanation. Allocate the combined
+            // text only when publishing an accessible node with both.
+            node.set_description(format!("{existing}\n\n{help}"));
+        }
+        _ => node.set_description(help),
+    }
+}
+
 pub fn rect_to_accesskit(rect: Rect) -> AccessKitRect {
     AccessKitRect {
         x0: rect.left as f64,
@@ -329,6 +380,37 @@ mod tests {
         graphics::Rect,
     };
     use accesskit::{Affine, Node, Role};
+
+    #[test]
+    fn field_help_follows_the_input_without_displacing_its_validation_error() {
+        let build = |error| {
+            let mut builder = AccessibilityBuilder::new("fixture", Rect::new_empty());
+            let mut roots = Vec::new();
+            let mut path = vec![0];
+            builder.with_tooltip(&mut roots, "fixture.help", |builder, roots| {
+                builder.push_text_input(&mut path, Node::new(Role::TextInput), error, roots);
+                // A text field can also publish an independently named trailing button.
+                roots.push(builder.push_node(&[0, 0], Node::new(Role::Button), Vec::new()));
+            });
+            builder.finish(roots).into_parts().0
+        };
+        for error in [None, Some("fixture.correction"), None] {
+            let tree = build(error);
+            let (_, input) = tree
+                .nodes
+                .iter()
+                .find(|(_, n)| n.role() == Role::TextInput)
+                .unwrap();
+            assert_eq!(input.description(), error.or(Some("fixture.help")));
+            for (_, node) in tree
+                .nodes
+                .iter()
+                .filter(|(_, n)| matches!(n.role(), Role::Status | Role::Button))
+            {
+                assert_eq!(node.description(), None);
+            }
+        }
+    }
 
     #[test]
     fn native_publication_scales_geometry_without_changing_focus_or_action_paths() {

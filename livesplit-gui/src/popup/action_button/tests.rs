@@ -230,7 +230,7 @@ fn accessibility_menu_activation_keeps_focus_and_names_the_control() {
     let mut button = ActionButton::new(
         Button::with_style(Action, Appearance::Dark.button_style())
             .with_enabled_handle(enabled.clone()),
-        ButtonData::label,
+        |_| "fixture.menu.help",
         Appearance::Dark.tooltip_style(),
         &commands.producer(),
     )
@@ -246,6 +246,7 @@ fn accessibility_menu_activation_keeps_focus_and_names_the_control() {
         .unwrap();
     let (id, node) = published(&button, bounds);
     assert_eq!(node.label(), Some("fixture.menu"));
+    assert_eq!(node.description(), Some("fixture.menu.help"));
     assert_eq!(node.has_popup(), Some(HasPopup::Menu));
     assert!(node.supports_action(AccessibleAction::ShowContextMenu));
 

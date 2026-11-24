@@ -130,7 +130,11 @@ impl<Message> Widget<Message> for Tooltip<Message> {
         path: &mut Vec<usize>,
         nodes: &mut Vec<NodeId>,
     ) {
-        self.child.append_accessibility(builder, path, nodes);
+        // State may contain a clipped caption added for sighted readers. The
+        // accessible child already publishes that caption at its full length.
+        builder.with_tooltip(nodes, &self.description, |builder, nodes| {
+            self.child.append_accessibility(builder, path, nodes);
+        });
     }
 
     fn handle_accessibility_action(

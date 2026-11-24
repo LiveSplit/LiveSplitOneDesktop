@@ -5,7 +5,7 @@
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
-    accessibility::{is_accessible_rect, rect_to_accesskit},
+    accessibility::{add_tooltip_description, is_accessible_rect, rect_to_accesskit},
     graphics::{
         Canvas, Point, Rect,
         icons::{CHEVRON_DOWN_ICON, CHEVRON_RIGHT_ICON},
@@ -57,6 +57,7 @@ pub struct CollapsibleSectionStyle {
 
 pub struct CollapsibleSection<Message> {
     label: String,
+    description: Option<String>,
     heading_level: Option<NonZeroUsize>,
     handle: CollapsibleHandle,
     style: CollapsibleSectionStyle,
@@ -88,6 +89,7 @@ impl<Message> CollapsibleSection<Message> {
     {
         Self {
             label: label.into(),
+            description: None,
             heading_level: None,
             handle,
             style,
@@ -104,6 +106,13 @@ impl<Message> CollapsibleSection<Message> {
             focused: false,
             focus_visible: false,
         }
+    }
+
+    /// Attach the decorative header's help to the disclosure button. Its
+    /// contents are drawn by the caller, while this button owns accessible focus.
+    pub fn with_accessibility_description(mut self, description: Option<&str>) -> Self {
+        self.description = description.map(str::to_owned);
+        self
     }
 
     /// Include the disclosure in heading navigation when it introduces a
@@ -330,6 +339,9 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
 
         let mut node = Node::new(Role::Button);
         node.set_label(&*self.label);
+        if let Some(help) = &self.description {
+            add_tooltip_description(&mut node, help);
+        }
         node.set_bounds(rect_to_accesskit(self.header_rect));
         let expanded = self.is_expanded();
         node.set_expanded(expanded);
