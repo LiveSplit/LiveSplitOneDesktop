@@ -474,6 +474,8 @@ pub enum Label {
     ColorChannelRange,
     ColorFormat,
     PickScreenColor,
+    CopyColor,
+    ColorCopied,
     Blur,
     Normal,
     Italic,
@@ -597,6 +599,8 @@ pub fn color_picker_labels(lang: Lang) -> ColorPickerLabels {
         invalid_percentage: range("100"),
         format: label(Label::ColorFormat),
         eyedropper: label(Label::PickScreenColor),
+        copy_color: label(Label::CopyColor),
+        color_copied: label(Label::ColorCopied),
         transparent: label(Label::Transparent),
     }
 }

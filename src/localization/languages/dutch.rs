@@ -361,6 +361,8 @@ pub const fn resolve(label: Label) -> &'static str {
             "Voer drie of zes hexadecimale cijfers in, bijvoorbeeld #F80 of #FF8800."
         }
         Label::ColorChannelRange => "Voer een getal van 0 tot en met {max} in.",
+        Label::ColorCopied => "Kleur naar het klembord gekopieerd",
+        Label::CopyColor => "Kleur naar het klembord kopiëren",
         Label::PickScreenColor => "Kleur van het scherm kiezen",
         Label::ColorFormat => "Kleurformaat",
         Label::Blur => "Vervaging",

@@ -135,7 +135,7 @@ pub(crate) trait PopupContent {
             } => self.handle_edit_command(command, repeat, kill_buffer),
             Event::Ime(ime) => self.handle_ime(ime),
             Event::NativeText(edit) => self.native_text(edit),
-            Event::Frame { now, .. } => self.handle_update(now),
+            Event::Frame { now, window, .. } => self.handle_frame(now, window),
             Event::PresentNativeText(frame) => {
                 self.present_native_text(frame);
                 PopupUpdate::none()
@@ -150,7 +150,7 @@ pub(crate) trait PopupContent {
         None
     }
 
-    fn handle_update(&mut self, _now: Instant) -> PopupUpdate {
+    fn handle_frame(&mut self, _now: Instant, _window: &Window) -> PopupUpdate {
         PopupUpdate::none()
     }
 

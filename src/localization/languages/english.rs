@@ -469,6 +469,8 @@ pub const fn resolve(label: Label) -> &'static str {
             "Enter three or six hexadecimal digits, for example #F80 or #FF8800."
         }
         Label::ColorChannelRange => "Enter a number from 0 to {max}.",
+        Label::ColorCopied => "Color copied to clipboard",
+        Label::CopyColor => "Copy color to clipboard",
         Label::PickScreenColor => "Pick a color from the screen",
         Label::ColorFormat => "Color Format",
         Label::Blur => "Blur",

@@ -23,6 +23,7 @@ use crate::{
     popup::{
         content::color_picker::{
             ColorPickerPopup, fields::color_picker_text_input_style, geometry::ColorPickerGeometry,
+            navigation::ColorAction,
         },
         drawing::{
             build_paragraph, clip_to_popup_panel, draw_divider, draw_popup_border,
@@ -31,7 +32,7 @@ use crate::{
         },
     },
     text::editor::TextInputStyle,
-    widgets::ColorPickerStyle,
+    widgets::{ColorPickerStyle, Widget},
 };
 
 #[cfg(test)]
@@ -138,10 +139,35 @@ impl ColorPickerPopup {
             colors.popup_border,
         );
 
-        draw_color_preview(canvas, geometry.preview_rect(height), color, style);
+        let preview = geometry.preview_rect(height);
+        draw_color_preview(canvas, preview, color, style);
+        if self.copy_tooltip.hovered || self.focused_action == Some(ColorAction::Copy) {
+            // A white glyph over a half-black wash stays legible even on a
+            // white swatch or a checkerboard. At rest the authored color is exact.
+            let mut wash = Paint::default();
+            wash.set_anti_alias(true);
+            wash.set_color(Color::from_argb(128, 0, 0, 0));
+            canvas.draw_oval(preview, &wash);
+            let icon = if self.copy_confirmed() {
+                &mut self.check_icon
+            } else {
+                &mut self.copy_icon
+            };
+            Widget::<()>::draw(icon, canvas, fonts, false)?;
+        }
+        if self.focused_action == Some(ColorAction::Copy) {
+            // Keep the full swatch visible inside its focus ring.
+            let width = style.focused_border_width;
+            draw_focus_ring(
+                canvas,
+                preview.with_outset((width, width)),
+                preview.width(),
+                style,
+            );
+        }
 
         let sampler = geometry.eyedropper_rect(height);
-        if self.eyedropper_hovered {
+        if self.eyedropper_tooltip.hovered {
             let mut fill = Paint::default();
             fill.set_color(backdrop.hover_row(appearance.hover_row_color()));
             canvas.draw_round_rect(
@@ -151,14 +177,8 @@ impl ColorPickerPopup {
                 &fill,
             );
         }
-        if self.eyedropper_focused {
-            drawing::draw_control_outline(
-                canvas,
-                sampler,
-                style.button_border_radius,
-                1.0,
-                colors.input_focus_border,
-            );
+        if self.focused_action == Some(ColorAction::Sample) {
+            draw_focus_ring(canvas, sampler, style.button_border_radius, style);
         }
         draw_pipette(canvas, sampler, colors.text);
         draw_color_sliders(canvas, &geometry, Size::new(width, height), color, h);
@@ -222,6 +242,18 @@ impl ColorPickerPopup {
 
         Ok(())
     }
+}
+
+/// Custom-painted controls supply their shape. The theme owns the weight and
+/// ink so keyboard focus matches ordinary buttons in both popup hosts.
+pub(crate) fn draw_focus_ring(canvas: &Canvas, rect: Rect, radius: f32, style: &ColorPickerStyle) {
+    drawing::draw_control_outline(
+        canvas,
+        rect,
+        radius,
+        style.focused_border_width,
+        style.colors.input_focus_border,
+    );
 }
 
 /// The pipette is drawn on a 16-unit grid, centered on the same bounds used

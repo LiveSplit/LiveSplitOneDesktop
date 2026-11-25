@@ -349,6 +349,8 @@ pub const fn resolve(label: Label) -> &'static str {
             "Введите три или шесть шестнадцатеричных цифр, например #F80 или #FF8800."
         }
         Label::ColorChannelRange => "Введите число от 0 до {max}.",
+        Label::ColorCopied => "Цвет скопирован в буфер обмена",
+        Label::CopyColor => "Скопировать цвет в буфер обмена",
         Label::PickScreenColor => "Взять цвет с экрана",
         Label::ColorFormat => "Формат цвета",
         Label::Blur => "Размытие",

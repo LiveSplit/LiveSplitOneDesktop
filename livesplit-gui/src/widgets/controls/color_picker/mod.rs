@@ -101,6 +101,10 @@ pub struct ColorPickerLabels {
     pub format: String,
     /// Accessible name of the screen color sampler.
     pub eyedropper: String,
+    /// Tooltip and accessible name of the preview swatch.
+    pub copy_color: String,
+    /// Announced after the clipboard accepts the current swatch.
+    pub color_copied: String,
     /// Clear opacity while keeping the current hue and RGB.
     pub transparent: String,
 }
@@ -124,6 +128,8 @@ impl ColorPickerLabels {
             invalid_percentage: "fixture.invalid_percentage".to_owned(),
             format: "fixture.format".to_owned(),
             eyedropper: "fixture.eyedropper".to_owned(),
+            copy_color: "fixture.copy_color".to_owned(),
+            color_copied: "fixture.color_copied".to_owned(),
             transparent: "fixture.transparent".to_owned(),
         }
     }

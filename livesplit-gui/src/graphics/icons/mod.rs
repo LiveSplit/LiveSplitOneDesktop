@@ -40,6 +40,10 @@ pub const EXTERNAL_LINK_ICON: IconDefinition = IconDefinition::new(&[
 pub const PLUS_ICON: IconDefinition =
     IconDefinition::new(&[IconElement::path("M12 5v14"), IconElement::path("M5 12h14")]);
 
+/// Checkmark for a completed action, on the same 24-unit grid as the copy glyph.
+pub(crate) const CHECK_ICON: IconDefinition =
+    IconDefinition::new(&[IconElement::path("M4 12l5 5L20 6")]);
+
 /// Lucide: `copy`.
 pub const COPY_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::round_rect(8.0, 8.0, 14.0, 14.0, 2.0),

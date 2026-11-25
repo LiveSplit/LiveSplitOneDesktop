@@ -321,6 +321,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ColorHexCode => "十六進位代碼",
         Label::InvalidHexColor => "請輸入三位或六位十六進位數，例如 #F80 或 #FF8800。",
         Label::ColorChannelRange => "請輸入 0 到 {max} 之間的數值。",
+        Label::ColorCopied => "已將顏色複製到剪貼簿",
+        Label::CopyColor => "將顏色複製到剪貼簿",
         Label::PickScreenColor => "從螢幕擷取顏色",
         Label::ColorFormat => "色彩格式",
         Label::Blur => "模糊",

@@ -4,7 +4,10 @@
 //! or interaction. Callers supply these values explicitly; this vocabulary must
 //! remain independent of theme policy and concrete widgets or text fields.
 
-use crate::graphics::{Color, Point};
+use crate::{
+    appearance::styles::TooltipStyle,
+    graphics::{Color, Point},
+};
 
 #[derive(Clone, Copy)]
 pub struct ColorPickerColors {
@@ -35,6 +38,8 @@ pub struct ColorPickerStyle {
     pub button_height: f32,
     pub button_border_radius: f32,
     pub button_border_width: f32,
+    /// Keyboard outline shared by the picker controls in either popup host.
+    pub focused_border_width: f32,
     pub popup_width: f32,
     pub popup_padding: f32,
     pub popup_border_radius: f32,
@@ -44,6 +49,7 @@ pub struct ColorPickerStyle {
     pub gradient_width: f32,
     pub gradient_height: f32,
     pub preview_size: f32,
+    pub preview_tooltip: TooltipStyle,
     pub slider_height: f32,
     pub input_height: f32,
     pub input_gap: f32,

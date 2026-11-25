@@ -122,10 +122,8 @@ impl PopupContent for MenuPopup {
         }
     }
 
-    fn handle_update(&mut self, now: Instant) -> PopupUpdate {
-        let submenu_changed = self.sync_hover_submenu_at(now, None);
-        let tooltip_changed = self.sync_tooltip_at(now);
-        PopupUpdate::from(submenu_changed || tooltip_changed)
+    fn handle_frame(&mut self, now: Instant, _: &Window) -> PopupUpdate {
+        self.handle_update(now)
     }
 
     fn handle_focused(&mut self, focused: bool) -> PopupUpdate {
@@ -277,6 +275,12 @@ struct PendingTooltip {
 }
 
 impl MenuPopup {
+    fn handle_update(&mut self, now: Instant) -> PopupUpdate {
+        let submenu_changed = self.sync_hover_submenu_at(now, None);
+        let tooltip_changed = self.sync_tooltip_at(now);
+        PopupUpdate::from(submenu_changed || tooltip_changed)
+    }
+
     pub(crate) fn new(
         request: PopupMenuPopupRequest,
         fonts: Option<FontContext>,

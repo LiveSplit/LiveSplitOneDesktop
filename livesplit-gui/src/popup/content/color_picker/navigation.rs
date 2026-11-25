@@ -42,6 +42,13 @@ impl Channel {
     }
 }
 
+/// The sampler and copy swatch are adjacent buttons with different effects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ColorAction {
+    Sample,
+    Copy,
+}
+
 /// The two axes of the color plane share a tab stop, as do the preset swatches.
 /// Arrow keys choose the axis or swatch within each group.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -49,7 +56,7 @@ pub(crate) enum Target {
     Channel(Channel),
     Field(usize),
     Format,
-    Eyedropper,
+    Action(ColorAction),
     Swatch(usize),
 }
 
@@ -57,24 +64,26 @@ impl Target {
     pub(crate) fn ordinal(self, fields: usize) -> usize {
         match self {
             Self::Channel(Channel::Saturation | Channel::Brightness) => 0,
-            Self::Eyedropper => 1,
-            Self::Channel(Channel::Hue) => 2,
-            Self::Channel(Channel::Opacity) => 3,
-            Self::Field(index) => 4 + index,
-            Self::Format => 4 + fields,
-            Self::Swatch(_) => 5 + fields,
+            Self::Action(ColorAction::Sample) => 1,
+            Self::Action(ColorAction::Copy) => 2,
+            Self::Channel(Channel::Hue) => 3,
+            Self::Channel(Channel::Opacity) => 4,
+            Self::Field(index) => 5 + index,
+            Self::Format => 5 + fields,
+            Self::Swatch(_) => 6 + fields,
         }
     }
 
     pub(crate) fn from_ordinal(index: usize, fields: usize) -> Option<Self> {
         Some(match index {
             0 => Self::Channel(Channel::Saturation),
-            1 => Self::Eyedropper,
-            2 => Self::Channel(Channel::Hue),
-            3 => Self::Channel(Channel::Opacity),
-            i if i < 4 + fields => Self::Field(i - 4),
-            i if i == 4 + fields => Self::Format,
-            i if i == 5 + fields => Self::Swatch(0),
+            1 => Self::Action(ColorAction::Sample),
+            2 => Self::Action(ColorAction::Copy),
+            3 => Self::Channel(Channel::Hue),
+            4 => Self::Channel(Channel::Opacity),
+            i if i < 5 + fields => Self::Field(i - 5),
+            i if i == 5 + fields => Self::Format,
+            i if i == 6 + fields => Self::Swatch(0),
             _ => return None,
         })
     }
@@ -90,7 +99,8 @@ impl Target {
             Self::Channel(Channel::Hue) => geometry.hue_rect(width, height),
             Self::Channel(Channel::Opacity) => geometry.alpha_rect(width, height),
             Self::Field(i) => geometry.input_rect(i, width, height),
-            Self::Eyedropper => geometry.eyedropper_rect(height),
+            Self::Action(ColorAction::Sample) => geometry.eyedropper_rect(height),
+            Self::Action(ColorAction::Copy) => geometry.preview_rect(height),
             Self::Format => geometry.mode_button_rect(width, height),
             Self::Swatch(i) => geometry.swatch_rect(i, width, height),
         }
@@ -108,7 +118,10 @@ impl Target {
             });
         }
         if geometry.eyedropper_rect(height).contains(point) {
-            return Some(Self::Eyedropper);
+            return Some(Self::Action(ColorAction::Sample));
+        }
+        if geometry.hits_preview(height, point) {
+            return Some(Self::Action(ColorAction::Copy));
         }
         if geometry.mode_button_rect(width, height).contains(point) {
             return Some(Self::Format);

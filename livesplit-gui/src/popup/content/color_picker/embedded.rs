@@ -12,7 +12,6 @@ use crate::{
     graphics::{
         Canvas, Point, Rect, Size,
         color::editing::{ColorValue, PickedColor},
-        drawing::draw_control_outline,
     },
     interaction::{
         bindings,
@@ -24,6 +23,7 @@ use crate::{
             ColorPickerPopup,
             accessibility::Focus,
             navigation::{Channel, Target},
+            render::draw_focus_ring,
         },
         drawing::material::Backdrop,
     },
@@ -74,6 +74,7 @@ impl ColorEditorHandle {
         // A result for the old gradient stop cannot recolor its replacement.
         picker.sample_source = crate::PopupSourceId::new();
         picker.sample_deadline = None;
+        picker.copied_color = None;
         picker.draft = color;
         picker.inputs.reset(mode, color);
         picker.drag_target = None;
@@ -112,6 +113,10 @@ impl ColorEditor {
         }
         self.focus = target;
         self.outline = outline;
+        picker.set_action_focus(match target {
+            Some(Target::Action(action)) if outline => Some(action),
+            _ => None,
+        });
         if let Some(Target::Field(index)) = target {
             picker.inputs.focus(index) || changed
         } else {
@@ -129,8 +134,8 @@ impl ColorEditor {
         let mut picker = self.handle.0.borrow_mut();
         match target {
             Target::Field(_) => None,
-            Target::Eyedropper if key == NamedKey::Enter => {
-                Some(picker.request_sample().redraw_popup)
+            Target::Action(action) if key == NamedKey::Enter => {
+                Some(picker.activate_action(action).redraw_popup)
             }
             Target::Format if key == NamedKey::Enter => {
                 let draft = picker.draft;
@@ -193,12 +198,12 @@ impl<M> Widget<M> for ColorEditor {
         })
     }
 
-    fn layout(&mut self, _: &FontContext, bounds: Rect) -> GuiResult<()> {
+    fn layout(&mut self, fonts: &FontContext, bounds: Rect) -> GuiResult<()> {
         self.bounds = bounds;
         let mut picker = self.handle.0.borrow_mut();
         picker.origin = Point::new(bounds.left, bounds.top);
         picker.request.logical_width = f64::from(bounds.width());
-        Ok(())
+        picker.prepare_preview(fonts)
     }
 
     fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret: bool) -> GuiResult<()> {
@@ -219,14 +224,13 @@ impl<M> Widget<M> for ColorEditor {
         )?;
         if self.outline
             && let Some(target) = self.focus
-            && !matches!(target, Target::Field(_))
+            && !matches!(target, Target::Field(_) | Target::Action(_))
         {
-            draw_control_outline(
+            draw_focus_ring(
                 canvas,
                 target.rect(&picker).with_outset((1.0, 1.0)),
                 2.0,
-                1.0,
-                picker.request.style.colors.input_focus_border,
+                &picker.request.style,
             );
         }
         Ok(())
@@ -246,6 +250,7 @@ impl<M> Widget<M> for ColorEditor {
                 picker.window_id = Some(window.id());
                 picker.request_sample()
             }
+            Event::Frame { window, now, .. } => picker.handle_frame(now, window),
             Event::CursorMoved { position, .. } => picker.handle_cursor_moved(position),
             Event::PointerPosition { position } => {
                 let width = picker.request.logical_width as f32;
@@ -253,12 +258,7 @@ impl<M> Widget<M> for ColorEditor {
                 picker.cursor_position = position;
                 PopupUpdate::from(picker.update_hover_state(width, height))
             }
-            Event::CursorLeft => {
-                picker.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
-                let width = picker.request.logical_width as f32;
-                let height = picker.popup_height() as f32;
-                PopupUpdate::from(picker.update_hover_state(width, height))
-            }
+            Event::CursorLeft => picker.handle_cursor_left(),
             Event::MouseInput {
                 state,
                 button,
@@ -313,7 +313,7 @@ impl<M> Widget<M> for ColorEditor {
             Event::WindowFocused(false) => {
                 self.pressed = false;
                 picker.drag_target = None;
-                PopupUpdate::none()
+                picker.handle_focused(false)
             }
             _ => PopupUpdate::none(),
         };
@@ -367,7 +367,8 @@ impl<M> Widget<M> for ColorEditor {
     }
 
     fn frame_request(&self) -> crate::FrameRequest {
-        crate::FrameRequest::deadline(self.handle.0.borrow().sample_deadline)
+        let picker = self.handle.0.borrow();
+        crate::FrameRequest::deadline(picker.sample_deadline).merge(picker.tooltip_frame_request())
     }
 
     fn has_focus(&self) -> bool {

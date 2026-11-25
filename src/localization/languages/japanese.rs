@@ -353,6 +353,8 @@ pub const fn resolve(label: Label) -> &'static str {
             "3 桁または 6 桁の 16 進数を入力してください（例：#F80、#FF8800）。"
         }
         Label::ColorChannelRange => "0 から {max} までの数値を入力してください。",
+        Label::ColorCopied => "色をクリップボードにコピーしました",
+        Label::CopyColor => "色をクリップボードにコピー",
         Label::PickScreenColor => "画面から色を取得",
         Label::ColorFormat => "カラー形式",
         Label::Blur => "ぼかし",

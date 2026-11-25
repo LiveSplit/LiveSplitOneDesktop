@@ -42,12 +42,11 @@ impl RichClipboard {
 /// Keep a clone on the UI thread for as long as copied text should be available.
 #[derive(Clone, Default)]
 pub struct TextClipboard {
-    // AppKit fields edit the pasteboard directly and need no arboard connection.
-    #[cfg(not(native_text))]
+    // Native fields manage their own edits, but explicit copy buttons use
+    // this lazy connection on every platform.
     system: Rc<RefCell<System>>,
 }
 
-#[cfg(not(native_text))]
 impl TextClipboard {
     pub(crate) fn set_text(&self, text: String) -> bool {
         let mut system = self.system.borrow_mut();
@@ -63,6 +62,7 @@ impl TextClipboard {
             .is_ok()
     }
 
+    #[cfg(not(native_text))]
     pub(crate) fn get_text(&self) -> Option<String> {
         match self.system.borrow_mut().connect()?.get_text() {
             Ok(text) => Some(text),
@@ -75,7 +75,7 @@ impl TextClipboard {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, not(native_text)))]
     pub(crate) fn is_connected(&self) -> bool {
         self.system.borrow().native.is_some()
     }

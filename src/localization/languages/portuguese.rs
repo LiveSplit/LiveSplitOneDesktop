@@ -365,6 +365,8 @@ pub const fn resolve(label: Label) -> &'static str {
             "Introduza três ou seis dígitos hexadecimais, por exemplo #F80 ou #FF8800."
         }
         Label::ColorChannelRange => "Introduza um número entre 0 e {max}.",
+        Label::ColorCopied => "Cor copiada para a área de transferência",
+        Label::CopyColor => "Copiar a cor para a área de transferência",
         Label::PickScreenColor => "Recolher uma cor do ecrã",
         Label::ColorFormat => "Formato de cor",
         Label::Blur => "Desfoque",

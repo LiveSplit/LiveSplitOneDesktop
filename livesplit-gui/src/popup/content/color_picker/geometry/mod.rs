@@ -138,7 +138,7 @@ impl<'a> ColorPickerGeometry<'a> {
         self.divider1_y(width, height) + 1.0 + self.style.section_gap
     }
 
-    pub(crate) fn preview_rect(&self, height: f32) -> Rect {
+    pub(crate) fn eyedropper_rect(&self, height: f32) -> Rect {
         let style = self.style;
         let width = self.requested_width;
         let y = self.control_top_y(width, height);
@@ -150,8 +150,8 @@ impl<'a> ColorPickerGeometry<'a> {
         )
     }
 
-    pub(crate) fn eyedropper_rect(&self, height: f32) -> Rect {
-        let preview = self.preview_rect(height);
+    pub(crate) fn preview_rect(&self, height: f32) -> Rect {
+        let preview = self.eyedropper_rect(height);
         Rect::from_xywh(
             preview.right + self.style.input_gap,
             preview.top,
@@ -160,9 +160,16 @@ impl<'a> ColorPickerGeometry<'a> {
         )
     }
 
+    pub(crate) fn hits_preview(&self, height: f32, point: Point) -> bool {
+        let rect = self.preview_rect(height);
+        let delta = point - rect.center();
+        let radius = rect.width() * 0.5;
+        delta.x * delta.x + delta.y * delta.y <= radius * radius
+    }
+
     pub(crate) fn hue_rect(&self, width: f32, height: f32) -> Rect {
         let style = self.style;
-        let left = self.eyedropper_rect(height).right + style.input_gap;
+        let left = self.preview_rect(height).right + style.input_gap;
         Rect::from_xywh(
             left,
             self.control_top_y(width, height),

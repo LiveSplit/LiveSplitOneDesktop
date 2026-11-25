@@ -13,7 +13,7 @@
 use crate::{
     AccessibilityBuilder, PopupValue,
     accessibility::rect_to_accesskit,
-    accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Role},
+    accesskit::{Action, ActionData, ActionRequest, Live, Node, NodeId, Role},
     graphics::{
         Rect,
         color::editing::{ColorValue, PickedColor, format_hex},
@@ -23,7 +23,7 @@ use crate::{
         content::color_picker::{
             ColorPickerPopup,
             fields::model::ColorPickerMode,
-            navigation::{Channel, Target},
+            navigation::{Channel, ColorAction, Target},
             palette::{Palette, Preset},
         },
     },
@@ -39,6 +39,8 @@ const SWATCHES: usize = 4;
 const SATURATION: usize = 5;
 const BRIGHTNESS: usize = 6;
 const EYEDROPPER: usize = 7;
+const COPY_COLOR: usize = 8;
+const COPY_STATUS: usize = 9;
 
 impl Target {
     pub(crate) fn from_path(path: &[usize], fields: usize, palette: Palette) -> Option<Self> {
@@ -48,7 +50,8 @@ impl Target {
             [SATURATION] => Self::Channel(Channel::Saturation),
             [BRIGHTNESS] => Self::Channel(Channel::Brightness),
             [FORMAT] => Self::Format,
-            [EYEDROPPER] => Self::Eyedropper,
+            [EYEDROPPER] => Self::Action(ColorAction::Sample),
+            [COPY_COLOR] => Self::Action(ColorAction::Copy),
             [INPUTS, i] if i < fields => Self::Field(i),
             [SWATCHES, i] if i < palette.count() => Self::Swatch(i),
             _ => return None,
@@ -146,14 +149,29 @@ impl ColorPickerPopup {
         format.add_action(Action::Click);
         push(builder, &[FORMAT], format);
 
-        let mut sampler = Node::new(Role::Button);
-        sampler.set_label(labels.eyedropper.as_str());
-        sampler.set_bounds(rect_to_accesskit(geometry.eyedropper_rect(height)));
-        sampler.add_action(Action::Focus);
-        sampler.add_action(Action::Click);
-        let id = push(builder, &[EYEDROPPER], sampler);
-        if matches!(focus, Focus::Standalone) && self.eyedropper_focused {
-            builder.set_focus(id);
+        for (path, action, label) in [
+            (EYEDROPPER, ColorAction::Sample, &labels.eyedropper),
+            (COPY_COLOR, ColorAction::Copy, &labels.copy_color),
+        ] {
+            let mut button = Node::new(Role::Button);
+            button.set_label(label.as_str());
+            button.set_bounds(rect_to_accesskit(Target::Action(action).rect(self)));
+            if action == ColorAction::Copy {
+                button.set_value(self.current_color().to_string());
+            }
+            button.add_action(Action::Focus);
+            button.add_action(Action::Click);
+            let id = push(builder, &[path], button);
+            if matches!(focus, Focus::Standalone) && self.focused_action == Some(action) {
+                builder.set_focus(id);
+            }
+        }
+
+        if self.copy_confirmed() {
+            let mut status = Node::new(Role::Status);
+            status.set_label(labels.color_copied.as_str());
+            status.set_live(Live::Polite);
+            push(builder, &[COPY_STATUS], status);
         }
 
         let mode = self.inputs.mode();
@@ -220,19 +238,27 @@ impl ColorPickerPopup {
             return self.publish_draft(channel.write(self.draft, next as f32));
         }
 
+        if let Some(Target::Action(action)) =
+            Target::from_path(path, self.inputs.count(), self.geometry().palette)
+        {
+            return match request.action {
+                Action::Click => self.activate_action(action),
+                Action::Focus => {
+                    self.clear_text_input_focus();
+                    self.set_action_focus(Some(action));
+                    PopupUpdate::redraw_popup()
+                }
+                _ => PopupUpdate::none(),
+            };
+        }
+
         match (path, request.action) {
-            ([EYEDROPPER], Action::Click) => self.request_sample(),
-            ([EYEDROPPER], Action::Focus) => {
-                self.clear_text_input_focus();
-                self.eyedropper_focused = true;
-                PopupUpdate::redraw_popup()
-            }
             ([FORMAT], Action::Click) => {
                 self.inputs.next_mode(self.draft);
                 PopupUpdate::redraw_popup()
             }
             ([INPUTS, index], Action::Focus) if *index < self.inputs.count() => {
-                self.eyedropper_focused = false;
+                self.set_action_focus(None);
                 PopupUpdate::from(self.inputs.focus(*index))
             }
             ([INPUTS, index], Action::SetValue) if *index < self.inputs.count() => {

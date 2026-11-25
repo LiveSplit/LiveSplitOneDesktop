@@ -53,6 +53,7 @@ fn keyboard_outlines_share_theme_metrics_without_flattening_control_shapes() {
             let toggle = appearance.toggle_style();
             let tabs = appearance.segmented_control_style();
             let list = appearance.selectable_list_style();
+            let picker = appearance.color_picker_style();
 
             for (width, color) in [
                 (button.focused_border_width, button.colors.focused_border),
@@ -66,6 +67,10 @@ fn keyboard_outlines_share_theme_metrics_without_flattening_control_shapes() {
                 (toggle.focused_border_width, toggle.colors.focused_border),
                 (tabs.focused_border_width, tabs.colors.focused_border),
                 (list.focused_border_width, list.colors.focused_border),
+                (
+                    picker.focused_border_width,
+                    picker.colors.input_focus_border,
+                ),
             ] {
                 assert_eq!(width, FOCUS_BORDER_WIDTH);
                 assert_eq!(color, appearance.focus_border_color());

@@ -363,6 +363,8 @@ pub const fn resolve(label: Label) -> &'static str {
             "Saisissez trois ou six chiffres hexadécimaux, par exemple #F80 ou #FF8800."
         }
         Label::ColorChannelRange => "Saisissez un nombre entre 0 et {max}.",
+        Label::ColorCopied => "Couleur copiée dans le presse-papiers",
+        Label::CopyColor => "Copier la couleur dans le presse-papiers",
         Label::PickScreenColor => "Prélever une couleur à l’écran",
         Label::ColorFormat => "Format de couleur",
         Label::Blur => "Flou",
