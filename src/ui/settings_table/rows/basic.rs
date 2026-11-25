@@ -176,7 +176,7 @@ pub fn build_custom_variable_row<Message: 'static>(
                         tr(Label::CustomVariableNoneAvailable, lang),
                         TextBlockStyle {
                             align: TextBlockAlign::Center,
-                            ..row.appearance.muted_text_style()
+                            ..row.appearance.small_body_text_style()
                         },
                     ),
                     tr(Label::CustomVariableNoneAvailableTooltip, lang),

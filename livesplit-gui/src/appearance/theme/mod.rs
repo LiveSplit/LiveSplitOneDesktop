@@ -911,15 +911,19 @@ impl Appearance {
         }
     }
 
-    pub fn muted_text_style(self) -> TextBlockStyle {
+    /// Compact notices keep their existing line lengths while using the same
+    /// foreground as the rest of the dialog.
+    pub fn small_body_text_style(self) -> TextBlockStyle {
         TextBlockStyle {
             font_size: FONT_SIZE_MUTED,
-            font_families: FONT_FAMILIES,
+            ..self.body_text_style()
+        }
+    }
+
+    pub fn muted_text_style(self) -> TextBlockStyle {
+        TextBlockStyle {
             color: self.muted_text_color(),
-            italic_hint: false,
-            bold_hint: false,
-            wrap: true,
-            align: TextBlockAlign::Start,
+            ..self.small_body_text_style()
         }
     }
 

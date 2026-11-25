@@ -392,6 +392,10 @@ fn explicit_style_families_and_composition_use_only_the_requested_palette() {
         );
 
         assert_eq!(appearance.body_text_style().color, text);
+        let notice = appearance.small_body_text_style();
+        assert_eq!(notice.color, text);
+        assert_eq!(notice.font_size, FONT_SIZE_MUTED);
+        assert!(notice.wrap);
         assert_eq!(appearance.muted_text_style().color, muted);
         assert_eq!(appearance.segmented_control_style().colors.text, text);
         assert_eq!(appearance.selectable_list_style().colors.border, border);

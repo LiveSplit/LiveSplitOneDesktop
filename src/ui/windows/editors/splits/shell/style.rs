@@ -206,9 +206,8 @@ pub fn metadata_icon_card_style(appearance: Appearance) -> CardStyle {
 
 pub fn no_game_icon_text_style(appearance: Appearance) -> TextBlockStyle {
     TextBlockStyle {
-        wrap: true,
         align: TextBlockAlign::Center,
-        ..appearance.muted_text_style()
+        ..appearance.small_body_text_style()
     }
 }
 

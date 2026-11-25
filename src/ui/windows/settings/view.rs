@@ -269,7 +269,7 @@ pub fn hotkey_permission_controls(
         .push(Spacer::new(GAP))
         .push(TextBlock::new(
             resolve(help, lang),
-            appearance.muted_text_style(),
+            appearance.small_body_text_style(),
         ))
         .push(Spacer::new(GAP))
         .push(
