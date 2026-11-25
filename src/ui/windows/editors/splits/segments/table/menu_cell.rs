@@ -5,7 +5,6 @@
 use crate::ui::windows::editors::splits::shell::action::SplitsEditorAction;
 use livesplit_gui::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
-    PopupCommandProducer, PopupSourceId,
     accesskit::{ActionRequest, NodeId},
     graphics::{Canvas, Point, Rect},
     input::CursorIcon,
@@ -15,8 +14,6 @@ use livesplit_gui::{
 /// The destination and logical width of a menu opened by this cell.
 pub struct Popup {
     pub handle: PopupMenuHandle,
-    pub source: PopupSourceId,
-    pub producer: PopupCommandProducer,
     pub width: f64,
 }
 
@@ -69,12 +66,9 @@ impl<F: Fn(&PopupMenuHandle)> Widget<SplitsEditorAction> for MenuCell<F> {
 
         if let Some(invocation) = invocation {
             self.prepare_menu();
-            update.needs_redraw |= invocation.open(
-                &self.popup.handle,
-                self.popup.source.clone(),
-                self.popup.width,
-                &self.popup.producer,
-            );
+            update.needs_redraw |=
+                self.target
+                    .open(invocation, &self.popup.handle, self.popup.width);
         }
 
         match event {

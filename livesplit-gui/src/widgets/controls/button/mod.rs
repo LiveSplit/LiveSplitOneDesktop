@@ -6,7 +6,7 @@
 pub use crate::appearance::styles::{ButtonColors, ButtonStyle};
 use crate::{
     AccessibilityBuilder, FontContext,
-    accessibility::{action_node, is_accessible_rect, rect_to_accesskit},
+    accessibility::{action_node, is_accessible_rect, rect_to_accesskit, set_popup_expansion},
     appearance::styles::SurfaceStyle,
     graphics::{
         Canvas, Color, Point, RRect, Rect,
@@ -428,11 +428,7 @@ impl<T: ButtonData + Clone> Button<T> {
         }
 
         if let Some(expanded) = expanded {
-            node.set_expanded(expanded);
-            if self.is_enabled() {
-                node.add_action(Action::Expand);
-                node.add_action(Action::Collapse);
-            }
+            set_popup_expansion(&mut node, expanded, self.is_enabled());
         }
 
         if self.is_enabled() {

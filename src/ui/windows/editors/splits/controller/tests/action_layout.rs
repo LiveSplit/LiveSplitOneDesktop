@@ -29,7 +29,9 @@ use crate::{
 use livesplit_core::Lang;
 use livesplit_gui::{
     AccessibilityTreeState, FontContext, GuiResult,
-    accesskit::{Action, ActionRequest, NodeId, Rect as AccesskitRect, Role, TreeId, TreeUpdate},
+    accesskit::{
+        Action, ActionRequest, HasPopup, NodeId, Rect as AccesskitRect, Role, TreeId, TreeUpdate,
+    },
     dpi::PhysicalPosition,
     graphics::{AlphaType, Canvas, ColorType, ImageInfo, Point, Rect, surfaces, text::FontMgr},
     input::{MouseScrollDelta, ScrollSource, TouchPhase},
@@ -509,9 +511,14 @@ fn menu_buttons_request_a_frame_after_accessible_activation_in_every_language() 
     let fonts = FontContext::new(FontMgr::new());
 
     for &lang in SUPPORTED_LANGUAGES {
-        let (mut editor, _) = fixture(lang, Appearance::Dark, SplitsEditorTab::RealTime);
+        let mut editor = window_with_appearance(&LiveLanguage::new(lang), Appearance::Dark);
 
-        for label in [Label::ComparisonsMenu, Label::CleaningMenu] {
+        for label in [
+            Label::ComparisonsMenu,
+            Label::CleaningMenu,
+            Label::ChooseGameIconTitle,
+            Label::SetSegmentIcon,
+        ] {
             let (tree, paths) =
                 tree(&mut editor, &fonts, (800.0, SPLITS_EDITOR_MIN_HEIGHT)).into_parts();
             let (id, node) = tree
@@ -522,6 +529,11 @@ fn menu_buttons_request_a_frame_after_accessible_activation_in_every_language() 
                 })
                 .unwrap();
 
+            assert_eq!(node.has_popup(), Some(HasPopup::Menu));
+            assert!(
+                node.supports_action(Action::Click)
+                    && node.supports_action(Action::ShowContextMenu)
+            );
             assert_eq!(node.is_expanded(), Some(false));
             assert!(node.supports_action(Action::Expand));
             assert!(node.supports_action(Action::Collapse));

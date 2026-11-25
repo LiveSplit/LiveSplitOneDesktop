@@ -385,12 +385,12 @@ fn segments_table_custom_comparison_header_cell(
     let target = MenuTarget::new(
         comparison_accessibility_label(&comparison, language.get()),
         appearance.button_style(),
+        popup_source_id,
+        popups,
     );
     let content = segments_table_header_text(comparison.clone(), HorizontalAlign::End, appearance);
     let popup = Popup {
         handle: popup_menu,
-        source: popup_source_id,
-        producer: popups.clone(),
         width: 220.0,
     };
     let cell = MenuCell::new(target, Box::new(content), popup, move |menu| {

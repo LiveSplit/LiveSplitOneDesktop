@@ -265,10 +265,8 @@ struct GameIconCardWidget {
     target: MenuTarget,
     card: Card<SplitsEditorAction>,
     popup_menu: PopupMenuHandle,
-    popup_source_id: PopupSourceId,
     bounds: Rect,
     hovered: bool,
-    popups: livesplit_gui::PopupCommandProducer,
 }
 
 impl GameIconCardWidget {
@@ -284,14 +282,14 @@ impl GameIconCardWidget {
             target: MenuTarget::new(
                 resolve(Label::ChooseGameIconTitle, lang),
                 appearance.button_style(),
+                popup_source_id,
+                popups,
             )
             .open_on_primary_click(),
             card,
             popup_menu,
-            popup_source_id,
             bounds: Rect::from_xywh(0.0, 0.0, 0.0, 0.0),
             hovered: false,
-            popups: popups.clone(),
         }
     }
 
@@ -307,12 +305,7 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
         update.needs_redraw |= changed;
 
         if let Some(invocation) = invocation {
-            update.needs_redraw |= invocation.open(
-                &self.popup_menu,
-                self.popup_source_id.clone(),
-                180.0,
-                &self.popups,
-            );
+            update.needs_redraw |= self.target.open(invocation, &self.popup_menu, 180.0);
         }
 
         match event {

@@ -14,8 +14,8 @@ use crate::{
         editor_controls::{EditorControls, images::decode_cached_icon},
         windows::editors::splits::{
             segments::{
-                EditorRowTarget, SegmentCellChrome, SegmentRowInputHandles, SelectedSegmentHandle,
-                table::header::segments_table_header,
+                EditorRowTarget, SegmentCellChrome, SegmentIconMenu, SegmentRowInputHandles,
+                SelectedSegmentHandle, table::header::segments_table_header,
             },
             shell::{
                 action::SplitsEditorAction,
@@ -82,9 +82,7 @@ struct SegmentsTableRowData {
 pub struct SegmentsTableHandles {
     pub controls: EditorControls,
     pub selected_segment: SelectedSegmentHandle,
-    pub segment_icon_menu: PopupMenuHandle,
-    pub segment_icon_menu_source: PopupSourceId,
-    pub segment_icon_menu_row: Rc<RefCell<Option<EditorRowTarget>>>,
+    pub segment_icon_menu: SegmentIconMenu,
     pub comparison_header_menu: PopupMenuHandle,
     pub comparison_header_menu_source: PopupSourceId,
     pub comparison_header_menu_name: Rc<RefCell<Option<String>>>,
@@ -96,9 +94,7 @@ pub struct SegmentsTableHandles {
 #[derive(Clone)]
 struct SegmentRowControls {
     controls: EditorControls,
-    menu: PopupMenuHandle,
-    source: PopupSourceId,
-    row: Rc<RefCell<Option<EditorRowTarget>>>,
+    menu: SegmentIconMenu,
 }
 
 pub fn build_segments_table(
@@ -114,8 +110,6 @@ pub fn build_segments_table(
         controls,
         selected_segment,
         segment_icon_menu,
-        segment_icon_menu_source,
-        segment_icon_menu_row,
         comparison_header_menu,
         comparison_header_menu_source,
         comparison_header_menu_name,
@@ -167,8 +161,6 @@ pub fn build_segments_table(
         SegmentRowControls {
             controls,
             menu: segment_icon_menu,
-            source: segment_icon_menu_source,
-            row: segment_icon_menu_row,
         },
         language,
         appearance.clone(),

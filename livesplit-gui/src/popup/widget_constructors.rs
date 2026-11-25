@@ -8,9 +8,8 @@ use crate::{
     widgets::{
         ColorPicker, ColorPickerHandle, ColorPickerLabels, ColorPickerStyle, ContextMenuTrigger,
         Dropdown, DropdownHandle, DropdownStyle, Link, LinkMenuLabels, Markdown,
-        MarkdownImageHandle, MarkdownLabels, MarkdownStyle, MenuInvocation, PopupMenuHandle,
-        RetainedTextInput, SurfaceStyle, TextInput, TextInputChrome, TextInputHandle, Tooltip,
-        TooltipStyle, Widget,
+        MarkdownImageHandle, MarkdownLabels, MarkdownStyle, PopupMenuHandle, RetainedTextInput,
+        SurfaceStyle, TextInput, TextInputChrome, TextInputHandle, Tooltip, TooltipStyle, Widget,
     },
 };
 use std::{rc::Rc, sync::Arc};
@@ -26,19 +25,6 @@ impl<T> Link<T> {
         clipboard: RichClipboard,
     ) -> Self {
         self.with_overlay_destination(address, labels, popups, clipboard)
-    }
-}
-
-impl MenuInvocation<'_> {
-    /// Publish after the enclosing widget prepares its menu model/target identity.
-    pub fn open(
-        self,
-        menu: &PopupMenuHandle,
-        source: PopupSourceId,
-        width: f64,
-        producer: &PopupCommandProducer,
-    ) -> bool {
-        self.open_with_overlays(menu, source, width, producer)
     }
 }
 

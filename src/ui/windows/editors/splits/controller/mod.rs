@@ -93,7 +93,7 @@ impl SplitsEditorWindow {
     fn menu_action(&self, result: &PopupResult) -> Option<MenuAction> {
         if let Some(action) = self.metadata.icon_action(result) {
             Some(MenuAction::GameIcon(action))
-        } else if let Some((action, target)) = self.segments.icon_action(result) {
+        } else if let Some((action, target)) = self.segments.segment_icon_menu.action(result) {
             Some(MenuAction::SegmentIcon(action, target))
         } else if let Some(action) = self.comparisons.menu_action(result) {
             Some(MenuAction::Comparisons(action))

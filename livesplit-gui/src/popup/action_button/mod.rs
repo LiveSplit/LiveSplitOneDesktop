@@ -41,6 +41,15 @@ enum PopupTarget {
     },
 }
 
+impl PopupTarget {
+    fn source(&self) -> &PopupSourceId {
+        match self {
+            Self::Menu { source, .. } => source,
+            Self::Panel { anchor, .. } => &anchor.source,
+        }
+    }
+}
+
 /// One UI-thread return address for an anchored panel. When an owned modal
 /// finishes, request one opening at the button's current laid-out rectangle.
 /// The owner must wake its event loop after requesting the return.
@@ -204,13 +213,6 @@ impl<T: ButtonData + Clone> ActionButton<T> {
             pending: None,
         });
         self
-    }
-
-    fn popup_source(&self) -> Option<&PopupSourceId> {
-        Some(match &self.popup.as_ref()?.target {
-            PopupTarget::Menu { source, .. } => source,
-            PopupTarget::Panel { anchor, .. } => &anchor.source,
-        })
     }
 
     fn panel_return(&self) -> Option<&PanelReturn> {
@@ -379,7 +381,9 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
                     builder,
                     path,
                     nodes,
-                    self.popup_source().and_then(PopupSourceId::expanded),
+                    self.popup
+                        .as_ref()
+                        .and_then(|popup| popup.target.source().expanded()),
                 );
             },
         );
@@ -392,35 +396,27 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
     ) -> Update<T> {
         // UI Automation sends Expand/Collapse to popup openers. Expand can
         // arrive repeatedly before the frame that supplies its native owner.
-        let mut update = match (request.action, self.popup_source()) {
-            (Action::Expand | Action::Collapse, Some(_))
-                if !path.is_empty() || !self.button.is_enabled() =>
-            {
+        if matches!(request.action, Action::Expand | Action::Collapse)
+            && let Some(popup) = &mut self.popup
+        {
+            if !path.is_empty() || !self.button.is_enabled() {
                 return Update::none();
             }
-            (Action::Expand, Some(source)) => {
-                if source.expanded() == Some(true)
-                    || self
-                        .popup
-                        .as_ref()
-                        .is_some_and(|popup| popup.pending.is_some())
-                {
-                    return Update::none();
-                }
-                Update::redraw_with(self.data().clone())
-            }
-            (Action::Collapse, Some(source)) => {
-                if source.expanded() == Some(true)
-                    && let Err(error) = self.popups.request_popup_close(source)
-                {
-                    diagnostics::report(format_args!("Cannot close popup: {error}"));
-                }
-                let pending = self.cancel_pending();
-                return Update::redraw_if(self.take_panel_return() || pending);
-            }
-            _ => self.button.handle_accessibility_action(path, request),
-        };
 
+            let expand = request.action == Action::Expand;
+            let changed = self.popups.as_ref().request_expansion(
+                popup.target.source(),
+                &mut popup.pending,
+                expand,
+            );
+            if expand && changed {
+                self.tooltip.handle_event(Event::CursorLeft);
+                self.button.focus_first();
+            }
+            return Update::redraw_if((!expand && self.take_panel_return()) || changed);
+        }
+
+        let mut update = self.button.handle_accessibility_action(path, request);
         if update.message.is_some() {
             update.needs_redraw |= self.tooltip.handle_event(Event::CursorLeft);
         }

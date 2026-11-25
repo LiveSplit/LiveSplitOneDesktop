@@ -68,6 +68,15 @@ pub fn context_menu_button(label: &str, bounds: Rect) -> Option<Node> {
     Some(button)
 }
 
+/// Use the visible popup lifetime for the state, including dismissal by Escape.
+pub(crate) fn set_popup_expansion(node: &mut Node, expanded: bool, enabled: bool) {
+    node.set_expanded(expanded);
+    if enabled {
+        node.add_action(Action::Expand);
+        node.add_action(Action::Collapse);
+    }
+}
+
 /// A navigable control exposes its destination separately from its visible name.
 pub(crate) fn action_node(label: &str, url: Option<&str>) -> Node {
     let mut node = if let Some(url) = url {

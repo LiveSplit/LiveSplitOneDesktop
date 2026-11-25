@@ -9,7 +9,8 @@ use crate::{
     ui::{
         editor_controls::EditorControls,
         windows::editors::splits::segments::{
-            EditorRowTarget, build_segment_icon_menu_entries,
+            EditorRowTarget, SegmentIconMenu, SegmentIconMenuAction,
+            build_segment_icon_menu_entries,
             table::{
                 SegmentRowControls,
                 appearance_tests::{draw, layout, pixel},
@@ -20,13 +21,12 @@ use crate::{
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
-    FontContext, FrameRequest, PopupSourceId,
+    FontContext, FrameRequest, PopupResult, PopupValue,
     graphics::{Color, Rect, surfaces, text::FontMgr},
     input::CursorIcon,
     theme::{Appearance, LiveAppearance},
-    widgets::{Event, PopupMenuHandle, Widget},
+    widgets::{Event, Widget},
 };
-use std::{cell::RefCell, rc::Rc};
 
 #[test]
 fn icon_cells_keep_empty_explicit_and_inherited_geometry_alpha_and_targets_across_palettes() {
@@ -35,12 +35,13 @@ fn icon_cells_keep_empty_explicit_and_inherited_geometry_alpha_and_targets_acros
     let mut image = surfaces::raster_n32_premul((8, 8)).expect("the tiny CPU icon allocates");
     image.canvas().clear(Color::RED);
     let image = image.image_snapshot();
-    let target = Rc::new(RefCell::new(Some(EditorRowTarget::Segment(3))));
     let mut owner = LiveAppearance::new(Appearance::Dark);
 
     for has_icon in [false, true] {
         for explicit in [false, true] {
-            let menu = PopupMenuHandle::new(Vec::new());
+            let menu = SegmentIconMenu::new();
+            let sibling = EditorRowTarget::Segment(3);
+            let sibling_source = menu.source_for(sibling);
             let build = |captured| {
                 icon_cell(
                     EditorRowTarget::Group(1),
@@ -49,8 +50,6 @@ fn icon_cells_keep_empty_explicit_and_inherited_geometry_alpha_and_targets_acros
                     SegmentRowControls {
                         controls: EditorControls::for_tests(),
                         menu: menu.clone(),
-                        source: PopupSourceId::new(),
-                        row: target.clone(),
                     },
                     language.reader(),
                     captured,
@@ -75,6 +74,7 @@ fn icon_cells_keep_empty_explicit_and_inherited_geometry_alpha_and_targets_acros
             );
 
             for appearance in [Appearance::Light, Appearance::Dark] {
+                menu.prepare(sibling, &sibling_source, true, Lang::Japanese);
                 owner.set(appearance);
                 assert_eq!(draw(&mut cell, &fonts), captured);
                 let mut rebuilt = build(owner.get());
@@ -82,13 +82,27 @@ fn icon_cells_keep_empty_explicit_and_inherited_geometry_alpha_and_targets_acros
                 assert_eq!(draw(&mut rebuilt, &fonts), captured);
                 // Paint must leave the old target alone. An actual opening prepares
                 // entries and publishes this cell's target before the popup is shown.
-                assert!(*target.borrow() == Some(EditorRowTarget::Segment(3)));
+                let result = |source| {
+                    PopupResult::new(
+                        source,
+                        PopupValue::Menu(SegmentIconMenuAction::SetIcon.id()),
+                    )
+                };
+                assert!(matches!(
+                    menu.action(&result(sibling_source.clone())),
+                    Some((_, EditorRowTarget::Segment(3)))
+                ));
                 cell.prepare_menu();
-                assert!(*target.borrow() == Some(EditorRowTarget::Group(1)));
+                let source = menu.source_for(EditorRowTarget::Group(1));
+                assert!(menu.action(&result(sibling_source.clone())).is_none());
+                assert!(matches!(
+                    menu.action(&result(source)),
+                    Some((_, EditorRowTarget::Group(1)))
+                ));
                 assert!(
-                    menu.entries() == build_segment_icon_menu_entries(explicit, Lang::Japanese)
+                    menu.handle.entries()
+                        == build_segment_icon_menu_entries(explicit, Lang::Japanese)
                 );
-                *target.borrow_mut() = Some(EditorRowTarget::Segment(3));
                 assert!(cell.focus_first());
                 let outset = initial.button_style().focus_outset;
                 assert_eq!(

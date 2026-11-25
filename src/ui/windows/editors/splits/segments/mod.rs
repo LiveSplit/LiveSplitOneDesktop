@@ -28,7 +28,7 @@ use livesplit_core::{
     settings::ImageCache,
 };
 use livesplit_gui::{
-    PopupSourceId, PopupValue,
+    PopupResult, PopupSourceId, PopupValue,
     text_input::{TextInput, TextInputCaption, TextInputCaret, TextInputContent, TextInputStyle},
     theme::AppearanceHandle,
     widgets::{
@@ -415,6 +415,58 @@ pub fn build_segment_icon_menu_entries(has_explicit_icon: bool, lang: Lang) -> V
     ]
 }
 
+/// All rows use the same menu entries, but each opener has its own native
+/// lifetime and result address. Keep only the last opening, so a late result
+/// from a different row cannot edit the current row.
+#[derive(Clone)]
+pub struct SegmentIconMenu {
+    pub handle: PopupMenuHandle,
+    opener: Rc<RefCell<Option<(EditorRowTarget, PopupSourceId)>>>,
+}
+
+impl SegmentIconMenu {
+    pub fn new() -> Self {
+        Self {
+            handle: PopupMenuHandle::new(Vec::new()),
+            opener: Rc::default(),
+        }
+    }
+
+    /// Rebuilding the table while a menu is visible must preserve its opener.
+    /// Group and segment indices are distinct even when their numbers match.
+    pub fn source_for(&self, row: EditorRowTarget) -> PopupSourceId {
+        self.opener
+            .borrow()
+            .as_ref()
+            .filter(|(target, _)| *target == row)
+            .map(|(_, source)| source.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn prepare(
+        &self,
+        row: EditorRowTarget,
+        source: &PopupSourceId,
+        explicit: bool,
+        lang: Lang,
+    ) {
+        self.handle
+            .set_entries(build_segment_icon_menu_entries(explicit, lang));
+        *self.opener.borrow_mut() = Some((row, source.clone()));
+    }
+
+    pub fn action(&self, result: &PopupResult) -> Option<(SegmentIconMenuAction, EditorRowTarget)> {
+        let mut opener = self.opener.borrow_mut();
+        let (target, source) = opener.as_ref()?;
+        let PopupValue::Menu(id) = result.for_source(source)? else {
+            return None;
+        };
+        let selection = (SegmentIconMenuAction::from_id(id)?, *target);
+        *opener = None;
+        Some(selection)
+    }
+}
+
 /// Retained segment/group models and popup identities. The table only receives
 /// their explicit handles; it cannot reach another feature or the window.
 pub struct SegmentsEditor {
@@ -422,9 +474,7 @@ pub struct SegmentsEditor {
     pub selected_segment: SelectedSegmentHandle,
     pub segment_rows: Vec<SegmentRowInputHandles>,
     pub group_names: Vec<TextInputHandle<SegmentCellChrome>>,
-    pub segment_icon_menu: PopupMenuHandle,
-    pub segment_icon_menu_source: PopupSourceId,
-    pub segment_icon_menu_row: Rc<RefCell<Option<EditorRowTarget>>>,
+    pub segment_icon_menu: SegmentIconMenu,
 }
 
 /// A stack-only edit session borrowing the core editor and image cache. It owns
@@ -440,19 +490,6 @@ pub struct SegmentsEdit<'a> {
 }
 
 impl SegmentsEditor {
-    pub fn icon_action(
-        &self,
-        result: &livesplit_gui::PopupResult,
-    ) -> Option<(SegmentIconMenuAction, EditorRowTarget)> {
-        let PopupValue::Menu(id) = result.for_source(&self.segment_icon_menu_source)? else {
-            return None;
-        };
-
-        let action = SegmentIconMenuAction::from_id(id)?;
-        let target = self.segment_icon_menu_row.borrow_mut().take()?;
-        Some((action, target))
-    }
-
     pub fn edit<'a>(
         &'a mut self,
         editor: &'a mut RunEditor,

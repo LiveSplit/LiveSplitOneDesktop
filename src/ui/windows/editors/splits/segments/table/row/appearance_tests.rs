@@ -10,8 +10,8 @@ use crate::{
         editor_controls::EditorControls,
         windows::editors::splits::{
             segments::{
-                EditorRowTarget, SegmentCellChrome, SegmentCommand, SelectedSegmentHandle,
-                segment_row_input_handles_from_values,
+                EditorRowTarget, SegmentCellChrome, SegmentCommand, SegmentIconMenu,
+                SelectedSegmentHandle, segment_row_input_handles_from_values,
                 selection::RunEditorStateExt,
                 table::{
                     SegmentRowControls, SegmentsTableRowData, TableRowInputs,
@@ -27,16 +27,13 @@ use livesplit_core::{
     Lang, Run, RunEditor, Segment, run::editor::SelectionState, settings::ImageCache,
 };
 use livesplit_gui::{
-    FontContext, PopupSourceId,
+    FontContext,
     drawing::draw_vertical_gradient_rect,
     graphics::{Color, Paint, Point, Rect, text::FontMgr},
     input::{ElementState, ModifiersState},
     theme::{Appearance, AppearanceHandle, LiveAppearance},
-    widgets::{
-        Card, Event, Flexible, Insets, PopupMenuHandle, Row, Spacer, TextInputHandle, Widget,
-    },
+    widgets::{Card, Event, Flexible, Insets, Row, Spacer, TextInputHandle, Widget},
 };
-use std::{cell::RefCell, rc::Rc};
 
 // Minimum columns plus one comparison, at the 30px row height.
 const BOUNDS: Rect = Rect {
@@ -71,9 +68,7 @@ fn row(reader: AppearanceHandle) -> (SegmentsTableRowWidget, TextInputHandle<Seg
         TableRowInputs::Segment(inputs),
         SegmentRowControls {
             controls: EditorControls::for_tests(),
-            menu: PopupMenuHandle::new(Vec::new()),
-            source: PopupSourceId::new(),
-            row: Rc::new(RefCell::new(None)),
+            menu: SegmentIconMenu::new(),
         },
         LiveLanguage::new(Lang::Japanese).reader(),
         reader,

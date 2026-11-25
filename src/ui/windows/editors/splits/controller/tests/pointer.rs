@@ -10,14 +10,17 @@ use crate::{
             editors::splits::{
                 SplitsEditorWindow,
                 controller::tests::window_with_controls,
-                segments::{EditorRowTarget, selection::active_segment_index},
+                segments::{
+                    EditorRowTarget, SegmentIconMenuAction, selection::active_segment_index,
+                },
             },
         },
     },
 };
 use livesplit_core::{Lang, Run, Segment, TimeSpan};
 use livesplit_gui::{
-    ClickSettings, FontContext, PopupCommandQueue, Window, WindowPresentation,
+    ClickSettings, FontContext, PopupCommandQueue, PopupResult, PopupValue, Window,
+    WindowPresentation,
     accesskit::{Node, Rect, Role, TreeUpdate},
     graphics::{Point, surfaces, text::FontMgr},
     input::{ElementState, Ime, ModifiersState, MouseButton},
@@ -149,8 +152,14 @@ fn both_buttons_open_the_empty_segment_icon_menu_for_its_row() {
                 assert!(update.message.is_none());
             }
             assert!(matches!(
-                editor.segments.segment_icon_menu_row.borrow_mut().take(),
-                Some(EditorRowTarget::Segment(1))
+                editor.segments.segment_icon_menu.action(&PopupResult::new(
+                    editor
+                        .segments
+                        .segment_icon_menu
+                        .source_for(EditorRowTarget::Segment(1)),
+                    PopupValue::Menu(SegmentIconMenuAction::SetIcon.id()),
+                )),
+                Some((SegmentIconMenuAction::SetIcon, EditorRowTarget::Segment(1)))
             ));
         }
     })

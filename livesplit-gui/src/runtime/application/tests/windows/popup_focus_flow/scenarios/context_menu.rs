@@ -102,7 +102,14 @@ pub(crate) fn check(runner: &mut Runner<TraceApp>, event_loop: &EventLoop) -> Gu
         "Menu did not activate a focused menu button",
     )?;
 
-    let mut target = MenuTarget::new("fixture.icon", style);
+    let source = PopupSourceId::new();
+    let mut target = MenuTarget::new(
+        "fixture.icon",
+        style,
+        source.clone(),
+        &runner.popup_commands.producer(),
+    )
+    .open_on_primary_click();
     target.set_bounds(Rect::from_xywh(4.0, 6.0, 100.0, 80.0));
     require(
         target.handle_event(&event).1.is_none(),
@@ -127,14 +134,8 @@ pub(crate) fn check(runner: &mut Runner<TraceApp>, event_loop: &EventLoop) -> Gu
         "direct Menu request retained a duplicate deferred opening",
     )?;
     let handle = PopupMenuHandle::new([PopupMenuEntry::action(FIRST_ACTION, "fixture.action")]);
-    let source = PopupSourceId::new();
     require(
-        invocation.open(
-            &handle,
-            source.clone(),
-            POPUP_WIDTH,
-            &runner.popup_commands.producer(),
-        ),
+        target.open(invocation, &handle, POPUP_WIDTH),
         "icon menu request failed",
     )?;
     runner.sync_popup(event_loop)?;

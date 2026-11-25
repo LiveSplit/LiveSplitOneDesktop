@@ -8,11 +8,21 @@ use crate::{
     interaction::bindings,
     widgets::overlays::menu_target::*,
 };
-use accesskit::{Role, TreeId};
+use accesskit::{HasPopup, Node, Role, TreeId};
+use std::{cell::Cell, rc::Rc};
+
+fn target(style: ButtonStyle) -> MenuTarget {
+    MenuTarget::new(
+        "fixture.icon",
+        style,
+        PopupSourceId::new(),
+        &crate::PopupCommandQueue::new().producer(),
+    )
+}
 
 #[test]
 fn releasing_a_sibling_drag_over_a_menu_target_does_not_move_focus() {
-    let mut target = MenuTarget::new("fixture.icon", Appearance::Dark.button_style());
+    let mut target = target(Appearance::Dark.button_style());
     let rect = Rect::from_xywh(4.0, 6.0, 160.0, 160.0);
     target.set_bounds(rect);
 
@@ -47,8 +57,7 @@ fn releasing_a_sibling_drag_over_a_menu_target_does_not_move_focus() {
 
 #[test]
 fn primary_and_secondary_icon_menus_open_once_at_the_event_position() {
-    let mut target =
-        MenuTarget::new("fixture.icon", Appearance::Dark.button_style()).open_on_primary_click();
+    let mut target = target(Appearance::Dark.button_style()).open_on_primary_click();
     let rect = Rect::from_xywh(4.0, 6.0, 160.0, 160.0);
     target.set_bounds(rect);
     for button in [MouseButton::Left, MouseButton::Right] {
@@ -75,7 +84,7 @@ fn primary_and_secondary_icon_menus_open_once_at_the_event_position() {
 #[test]
 fn custom_menu_target_keeps_bounds_and_exposes_named_focus_and_menu_actions() {
     let rect = Rect::from_xywh(4.0, 6.0, 160.0, 160.0);
-    let mut target = MenuTarget::new("fixture.icon", Appearance::Dark.button_style());
+    let mut target = target(Appearance::Dark.button_style());
     target.set_bounds(rect);
     assert!(!target.has_focus());
     assert!(target.focus());
@@ -122,9 +131,83 @@ fn custom_menu_target_keeps_bounds_and_exposes_named_focus_and_menu_actions() {
 }
 
 #[test]
+fn icon_menu_expansion_follows_its_own_popup_lifetime() {
+    #[track_caller]
+    fn published(target: &MenuTarget) -> (NodeId, Node) {
+        let mut builder = AccessibilityBuilder::new("fixture", target.rect);
+        let mut nodes = Vec::new();
+        target.append_accessibility(&mut builder, &[], &mut nodes);
+        builder
+            .finish(nodes)
+            .into_parts()
+            .0
+            .nodes
+            .into_iter()
+            .find(|(_, node)| node.role() == Role::Button)
+            .unwrap()
+    }
+
+    let queue = crate::PopupCommandQueue::new();
+    let source = PopupSourceId::new();
+    let icon = |source| {
+        let mut target = MenuTarget::new(
+            "fixture.icon",
+            Appearance::Dark.button_style(),
+            source,
+            &queue.producer(),
+        )
+        .open_on_primary_click();
+        target.set_bounds(Rect::from_wh(32.0, 32.0));
+        target
+    };
+    let mut target = icon(source.clone());
+    let mut sibling = icon(PopupSourceId::new());
+    let (id, node) = published(&target);
+    assert_eq!(node.has_popup(), Some(HasPopup::Menu));
+    assert_eq!(node.is_expanded(), Some(false));
+    let request = |action| ActionRequest {
+        action,
+        target_tree: TreeId::ROOT,
+        target_node: id,
+        data: None,
+    };
+    for action in [Action::Click, Action::ShowContextMenu, Action::Expand] {
+        assert!(node.supports_action(action));
+        assert!(target.handle_accessibility_action(&[], &request(action)));
+        let pending = target.frame_request();
+        assert!(pending.deadline.is_some() && target.has_focus());
+        assert!(!target.handle_accessibility_action(&[], &request(Action::Expand)));
+        assert_eq!(target.frame_request(), pending);
+        assert_eq!(published(&target).1.is_expanded(), Some(false));
+        assert!(target.handle_accessibility_action(&[], &request(Action::Collapse)));
+        assert_eq!(target.frame_request(), FrameRequest::default());
+        assert!(queue.drain().is_empty());
+    }
+
+    let dirty = Rc::new(Cell::new(false));
+    let visible = source.visible(&dirty).unwrap();
+    assert_eq!(published(&target).1.is_expanded(), Some(true));
+    assert_eq!(published(&sibling).1.is_expanded(), Some(false));
+    assert!(!sibling.handle_accessibility_action(&[], &request(Action::Collapse)));
+    assert!(!target.handle_accessibility_action(&[], &request(Action::Expand)));
+    assert!(queue.drain().is_empty());
+    assert!(node.supports_action(Action::Collapse));
+    target.handle_accessibility_action(&[], &request(Action::Collapse));
+    assert!(
+        matches!(queue.drain().as_slice(), [crate::popup::PopupCommand::Close { source_id }] if source_id.matches(&source))
+    );
+    assert_eq!(published(&target).1.is_expanded(), Some(true));
+    dirty.set(false);
+    drop(visible);
+    assert!(dirty.get());
+    assert_eq!(published(&target).1.is_expanded(), Some(false));
+    assert!(target.handle_accessibility_action(&[], &request(Action::Expand)));
+}
+
+#[test]
 fn custom_menu_focus_outline_is_visible_in_both_appearances_and_clears_on_blur() {
     for appearance in [Appearance::Dark, Appearance::Light] {
-        let mut target = MenuTarget::new("fixture.header", appearance.button_style());
+        let mut target = target(appearance.button_style());
         target.set_bounds(Rect::from_xywh(2.0, 2.0, 80.0, 28.0));
         let mut surface = surfaces::raster_n32_premul((84, 32)).unwrap();
         surface.canvas().clear(Color::TRANSPARENT);

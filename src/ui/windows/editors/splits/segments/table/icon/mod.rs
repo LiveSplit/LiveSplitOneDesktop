@@ -12,7 +12,7 @@ use crate::{
         editor_controls::fixed_size::FixedSize,
         windows::editors::splits::{
             segments::{
-                EditorRowTarget, build_segment_icon_menu_entries,
+                EditorRowTarget,
                 table::{
                     SEGMENT_TABLE_ICON_CELL_WIDTH, SEGMENT_TABLE_ROW_HEIGHT, SegmentRowControls,
                     menu_cell::{MenuCell, Popup},
@@ -61,12 +61,8 @@ fn icon_cell(
     language: LanguageHandle,
     appearance: Appearance,
 ) -> MenuCell<impl Fn(&PopupMenuHandle)> {
-    let SegmentRowControls {
-        controls,
-        menu: popup_menu,
-        source: popup_source_id,
-        row: popup_row,
-    } = menu;
+    let SegmentRowControls { controls, menu } = menu;
+    let source = menu.source_for(index);
     let content: Box<dyn Widget<SplitsEditorAction>> = if let Some(icon) = icon {
         Box::new(
             Align::new(Image::new(icon).with_style(ImageStyle {
@@ -96,20 +92,16 @@ fn icon_cell(
     let target = MenuTarget::new(
         resolve(Label::SetSegmentIcon, language.get()),
         appearance.button_style(),
+        source.clone(),
+        &controls.popups,
     )
     .open_on_primary_click();
     let popup = Popup {
-        handle: popup_menu,
-        source: popup_source_id,
-        producer: controls.popups,
+        handle: menu.handle.clone(),
         width: 210.0,
     };
-    let cell = MenuCell::new(target, content, popup, move |menu| {
-        menu.set_entries(build_segment_icon_menu_entries(
-            has_explicit_icon,
-            language.get(),
-        ));
-        *popup_row.borrow_mut() = Some(index);
+    let cell = MenuCell::new(target, content, popup, move |_| {
+        menu.prepare(index, &source, has_explicit_icon, language.get());
     });
     if has_explicit_icon {
         cell

@@ -6,7 +6,7 @@
 #[cfg(not(native_text))]
 use crate::widgets::overlays::text_menu::TextInputContextMenuPopupRequest;
 use crate::{
-    WindowId,
+    WindowId, diagnostics,
     host::window::anchor::RectAnchor,
     widgets::{
         ColorPickerPopupRequest, DropdownPopupRequest, PopupMenuPopupRequest, TooltipPopupRequest,
@@ -19,7 +19,7 @@ use std::{
     error,
     fmt::{self, Display, Formatter},
     rc::{Rc, Weak},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// UI-thread publishing capability supplied to a widget by its owning popup queue.
@@ -179,6 +179,30 @@ impl OverlayProducer {
     ) -> Result<(), PopupQueueClosed> {
         self.sink()?.text_menu(source_id, owner_window_id, request);
         Ok(())
+    }
+
+    /// Expand schedules one owner frame. Collapse can cancel that frame before
+    /// the menu exists, or address the visible popup after native creation.
+    /// Only the popup lifetime changes the expanded state reported to clients.
+    pub(crate) fn request_expansion(
+        &self,
+        source: &PopupSourceId,
+        pending: &mut Option<Instant>,
+        expand: bool,
+    ) -> bool {
+        let visible = source.expanded() == Some(true);
+        if expand {
+            if visible || pending.is_some() {
+                return false;
+            }
+            *pending = Some(Instant::now());
+            return true;
+        }
+
+        if visible && let Err(error) = self.request_popup_close(source) {
+            diagnostics::report(format_args!("Cannot close popup: {error}"));
+        }
+        pending.take().is_some() || visible
     }
 
     /// Capture source identity for ordered teardown at the consumer's next drain.

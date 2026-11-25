@@ -35,8 +35,8 @@ use crate::{
                 metadata_text_input_handle,
             },
             segments::{
-                SegmentActionHandles, SegmentsEdit, SegmentsEditor, SelectedSegmentHandle,
-                segment_row_input_handles_from_values,
+                SegmentActionHandles, SegmentIconMenu, SegmentsEdit, SegmentsEditor,
+                SelectedSegmentHandle, segment_row_input_handles_from_values,
                 selection::RunEditorStateExt,
                 table::{SegmentsTableHandles, build_segments_table},
             },
@@ -142,7 +142,6 @@ impl SplitsEditorWindow {
             decode_cached_icon(&image_cache, &initial_state.icon).is_some(),
             language.get(),
         ));
-        let segment_icon_menu = PopupMenuHandle::new(Vec::<PopupMenuEntry>::new());
         let comparisons_menu = PopupMenuHandle::new(build_comparisons_menu_entries(language.get()));
         let cleaning_menu = PopupMenuHandle::new(build_cleaning_menu_entries(language.get()));
         let comparison_header_menu = PopupMenuHandle::new(Vec::<PopupMenuEntry>::new());
@@ -274,9 +273,7 @@ impl SplitsEditorWindow {
                 selected_segment,
                 segment_rows,
                 group_names: Vec::new(),
-                segment_icon_menu,
-                segment_icon_menu_source: PopupSourceId::new(),
-                segment_icon_menu_row: Rc::new(RefCell::new(None)),
+                segment_icon_menu: SegmentIconMenu::new(),
             },
             auto_splitter: AutoSplitterEditor {
                 catalog,
@@ -406,8 +403,6 @@ impl SplitsEditorWindow {
                         controls: self.controls.clone(),
                         selected_segment: self.segments.selected_segment.clone(),
                         segment_icon_menu: self.segments.segment_icon_menu.clone(),
-                        segment_icon_menu_source: self.segments.segment_icon_menu_source.clone(),
-                        segment_icon_menu_row: self.segments.segment_icon_menu_row.clone(),
                         comparison_header_menu: self.comparisons.comparison_header_menu.clone(),
                         comparison_header_menu_source: self
                             .comparisons

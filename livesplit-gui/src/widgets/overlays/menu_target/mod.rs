@@ -9,7 +9,7 @@
 
 use crate::{
     AccessibilityBuilder, FrameRequest, PopupSourceId, Window,
-    accessibility::context_menu_button,
+    accessibility::{context_menu_button, set_popup_expansion},
     graphics::{Canvas, Point, Rect, drawing::draw_control_outline},
     interaction::{
         bindings::popup,
@@ -33,6 +33,8 @@ pub struct MenuTarget {
     focus_visible: bool,
     window_active: bool,
     primary_opens: bool,
+    source: PopupSourceId,
+    popups: OverlayProducer,
     pending_open: Option<Instant>,
 }
 
@@ -43,21 +45,14 @@ pub struct MenuInvocation<'a> {
     trigger: ContextMenuTrigger,
 }
 
-impl MenuInvocation<'_> {
-    /// Publish after the enclosing widget prepares its menu model/target identity.
-    pub(crate) fn open_with_overlays(
-        self,
-        menu: &PopupMenuHandle,
-        source: PopupSourceId,
-        width: f64,
-        producer: &OverlayProducer,
-    ) -> bool {
-        menu.open_overlay_context_menu(self.window, source, self.trigger, width, producer)
-    }
-}
-
 impl MenuTarget {
-    pub fn new(label: impl Into<String>, style: ButtonStyle) -> Self {
+    /// Use the same source for menu results, visibility and close requests.
+    pub fn new(
+        label: impl Into<String>,
+        style: ButtonStyle,
+        source: PopupSourceId,
+        popups: &OverlayProducer,
+    ) -> Self {
         Self {
             rect: Rect::new_empty(),
             label: label.into(),
@@ -66,14 +61,29 @@ impl MenuTarget {
             focus_visible: false,
             window_active: true,
             primary_opens: false,
+            source,
+            popups: popups.clone(),
             pending_open: None,
         }
     }
 
-    /// Use for an icon/card whose primary click already opens the same menu.
+    /// A primary-action menu button exposes its actual menu lifetime. A surface
+    /// with a secondary context menu keeps its existing interaction semantics.
     pub fn open_on_primary_click(mut self) -> Self {
         self.primary_opens = true;
+        self.source.observe_expansion();
         self
+    }
+
+    /// Publish after the enclosing widget prepares its entries and result target.
+    pub fn open(&self, invocation: MenuInvocation<'_>, menu: &PopupMenuHandle, width: f64) -> bool {
+        menu.open_overlay_context_menu(
+            invocation.window,
+            self.source.clone(),
+            invocation.trigger,
+            width,
+            &self.popups,
+        )
     }
 
     pub fn set_bounds(&mut self, rect: Rect) {
@@ -224,6 +234,9 @@ impl MenuTarget {
             return;
         };
         node.add_action(Action::Blur);
+        if let Some(expanded) = self.source.expanded() {
+            set_popup_expansion(&mut node, expanded, true);
+        }
 
         let node_id = builder.push_node(path, node, children);
 
@@ -240,6 +253,16 @@ impl MenuTarget {
         }
 
         match request.action {
+            Action::Expand | Action::Collapse if self.primary_opens => {
+                let expand = request.action == Action::Expand;
+                let changed =
+                    self.popups
+                        .request_expansion(&self.source, &mut self.pending_open, expand);
+                if expand && changed {
+                    self.focus();
+                }
+                changed
+            }
             Action::Focus => self.focus(),
             Action::Blur => self.clear_focus(),
             Action::Click | Action::ShowContextMenu => {
