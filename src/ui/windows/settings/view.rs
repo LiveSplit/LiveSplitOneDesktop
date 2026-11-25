@@ -28,7 +28,9 @@ pub fn settings_window_root(
     appearance: Appearance,
 ) -> Column<SettingsWindowAction> {
     editor_shell(
-        Slot::new(settings_panel),
+        // The three preference sections share one navigation target. The shell
+        // places the window-wide OK and Cancel actions outside that landmark.
+        Landmark::main(Slot::new(settings_panel)),
         SettingsWindowAction::ConfirmClose(lang),
         SettingsWindowAction::CancelClose(lang),
         appearance,

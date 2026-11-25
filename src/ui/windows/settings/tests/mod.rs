@@ -42,7 +42,7 @@ use crate::{
 use livesplit_core::settings::ImageId;
 use livesplit_gui::{
     PopupCommandQueue,
-    accesskit::{self, ActionRequest, Role, Toggled, TreeId},
+    accesskit::{self, ActionRequest, Role, Toggled, TreeId, TreeUpdate},
     graphics::text::FontMgr,
     theme::{Appearance, LiveAppearance},
 };
@@ -52,6 +52,40 @@ fn theme_inputs() -> SettingsWindowThemeInputs {
         selected: ThemePreference::Automatic,
         appearance: LiveAppearance::new(Appearance::Dark).reader(),
     }
+}
+
+#[track_caller]
+fn assert_settings_landmarks(tree: &TreeUpdate, lang: Lang) {
+    let mut mains = tree
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role() == Role::Main);
+    let (_, main) = mains
+        .next()
+        .expect("Settings exposes its primary work area");
+    assert!(mains.next().is_none(), "Settings has one main landmark");
+
+    let sections = [
+        Label::GeneralHeading,
+        Label::HotkeysHeading,
+        Label::TheRunGgIntegration,
+    ]
+    .map(|label| {
+        let (heading, _) = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| {
+                node.role() == Role::Heading && node.label() == Some(resolve(label, lang))
+            })
+            .expect("each settings section has a visible localized heading");
+        let (region, _) = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == Role::Region && node.labelled_by() == [*heading])
+            .expect("the heading names the settings region");
+        *region
+    });
+    assert_eq!(main.children(), sections);
 }
 
 #[test]
@@ -100,6 +134,7 @@ fn resolved_preview_language_reaches_settings_labels_and_apply_selection() {
             .accessibility_tree(title, &fonts, VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
             .expect("the in-memory settings tree lays out using embedded fonts")
             .into_parts();
+        assert_settings_landmarks(&tree, lang);
 
         for (label, help) in [
             (Label::Language, Label::LanguageDescription),
@@ -140,11 +175,19 @@ fn resolved_preview_language_reaches_settings_labels_and_apply_selection() {
             }));
         }
 
+        let (_, document) = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == Role::Document)
+            .unwrap();
         for label in [Label::Ok, Label::Cancel] {
             assert!(
                 tree.nodes
                     .iter()
-                    .any(|(_, node)| node.label() == Some(resolve(label, lang)))
+                    .any(|(id, node)| document.children().contains(id)
+                        && node.role() == Role::Button
+                        && node.label() == Some(resolve(label, lang))),
+                "the window action stays outside the preferences landmark"
             );
         }
 
