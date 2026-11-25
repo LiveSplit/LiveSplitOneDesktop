@@ -122,6 +122,44 @@ fn catalog_content_uses_supplied_language_and_preserves_authored_diagnostics() {
 }
 
 #[test]
+fn website_link_tracks_the_selected_catalog_entry() {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut editor = window();
+    let lang = editor.language.get();
+    let mut actions = Slot::new(editor.auto_splitter.catalog.actions.clone());
+    let bounds = Rect::from_wh(200.0, 300.0);
+
+    // Two games may both have a Website action while navigating to different
+    // pages. A cache keyed only by the presence of the button misses this.
+    for (game, website) in [
+        ("First", Some("https://example.org/first")),
+        ("Second", Some("https://example.org/second")),
+        ("Third", None),
+    ] {
+        editor.auto_splitter.catalog.entry = Some(CatalogEntry {
+            canonical_game: game.into(),
+            description: String::new(),
+            website: website.map(Into::into),
+            url: "https://example.org/module.wasm".into(),
+        });
+        editor.auto_splitter_edit().refresh_catalog(lang);
+        actions.layout(&fonts, bounds).unwrap();
+        let mut builder = AccessibilityBuilder::new("fixture", bounds);
+        let mut nodes = Vec::new();
+        actions.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
+        let tree = builder.finish(nodes).into_parts().0;
+        let link = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some(resolve(Label::AutoSplitterWebsite, lang)));
+        assert_eq!(
+            link.map(|(_, node)| (node.role(), node.url())),
+            website.map(|url| (Role::Link, Some(url)))
+        );
+    }
+}
+
+#[test]
 fn local_catalog_refresh_preserves_control_focus_drafts_and_error_visibility() {
     let fonts = FontContext::new(FontMgr::new());
     let mut editor = window();
@@ -180,7 +218,7 @@ fn local_catalog_refresh_preserves_control_focus_drafts_and_error_visibility() {
                         AutoSplitterCommand::DeactivateAutoSplitter
                     )),
                     enabled: true,
-                    website: false,
+                    website: None,
                 })
             ));
         }

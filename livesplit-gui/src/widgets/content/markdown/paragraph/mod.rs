@@ -94,8 +94,11 @@ impl<T: Clone + 'static> ParagraphView<T> {
             };
 
             children.push(Box::new(LinkArea::new(
-                Action { label, message },
-                Rc::from(anchor.target.as_str()),
+                Action {
+                    label,
+                    message,
+                    address: Rc::from(anchor.target.as_str()),
+                },
                 style.link.clone(),
                 shape.clone(),
             )));

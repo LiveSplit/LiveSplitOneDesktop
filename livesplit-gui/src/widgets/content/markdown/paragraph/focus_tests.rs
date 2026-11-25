@@ -48,6 +48,7 @@ fn reference_link(canvas: &Canvas, fonts: &FontContext, style: &LinkStyle, rect:
     let mut link = Link::with_style(
         Action {
             label: String::new(),
+            address: "https://example.org/".into(),
             message: (),
         },
         style.clone(),

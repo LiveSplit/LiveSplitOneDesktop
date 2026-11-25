@@ -61,6 +61,15 @@ impl SettingsButtons for SplitsEditorAction {
 }
 
 impl ButtonData for SplitsEditorAction {
+    fn link_url(&self) -> Option<&str> {
+        match &self.command {
+            SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::AutoSplitterWebsite(url)) => {
+                Some(url)
+            }
+            _ => None,
+        }
+    }
+
     fn label(&self) -> &str {
         let lang = self.language.get();
 

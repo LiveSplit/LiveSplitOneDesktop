@@ -39,7 +39,10 @@ use livesplit_gui::{
         Toggle, ToggleHandle, VerticalAlign,
     },
 };
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 type LookupTask = BackgroundTask<Result<Option<CatalogEntry>, CatalogError>>;
 type InstallTask = BackgroundTask<Result<Installation, CatalogError>>;
@@ -48,7 +51,7 @@ type InstallTask = BackgroundTask<Result<Installation, CatalogError>>;
 pub struct CatalogActions {
     primary: Option<SplitsEditorCommand>,
     enabled: bool,
-    website: bool,
+    website: Option<Arc<str>>,
 }
 
 /// Discovery follows the existing game field. Lookup and installation have
@@ -346,23 +349,13 @@ impl AutoSplitterEdit<'_> {
         self.refresh_catalog(self.state.language.get());
     }
 
-    pub fn open_auto_splitter_website(&mut self) {
-        let Some(url) = self
-            .state
-            .catalog
-            .entry
-            .as_ref()
-            .and_then(|entry| entry.website.clone())
-        else {
-            return;
-        };
-
+    pub fn open_auto_splitter_website(&mut self, url: &str) {
         let Some(executor) = &self.state.catalog.executor else {
             return;
         };
         // Starting the default browser can wait on the shell or DDE. Keep that
         // operation off the UI thread too, even though it needs no HTTP here.
-        self.state.catalog.website = Some(browser::launch(executor, url));
+        self.state.catalog.website = Some(browser::launch(executor, url.to_owned()));
     }
 
     pub fn take_background_result(&mut self) -> bool {
@@ -546,13 +539,13 @@ impl AutoSplitterEdit<'_> {
                 None
             },
             enabled: installing || self.state.catalog.active || self.state.catalog.entry.is_some(),
-            website: !local
-                && self
-                    .state
-                    .catalog
-                    .entry
-                    .as_ref()
-                    .is_some_and(|entry| entry.website.is_some()),
+            website: self
+                .state
+                .catalog
+                .entry
+                .as_ref()
+                .filter(|_| !local)
+                .and_then(|entry| entry.website.clone()),
         };
 
         // Async discovery can change the available actions while another tab is
@@ -572,9 +565,11 @@ impl AutoSplitterEdit<'_> {
                 );
             }
 
-            if actions.website {
+            if let Some(url) = &actions.website {
                 buttons = buttons.push(side_button(
-                    SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::AutoSplitterWebsite),
+                    SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::AutoSplitterWebsite(
+                        url.clone(),
+                    )),
                     &self.state.language,
                     appearance,
                 ));
@@ -582,7 +577,7 @@ impl AutoSplitterEdit<'_> {
 
             // Even a local, inactive splitter has the same sidebar width as
             // the other tabs; an empty action list must not shift the content.
-            if actions.primary.is_none() && !actions.website {
+            if actions.primary.is_none() && actions.website.is_none() {
                 buttons = buttons.push(FixedSize::new(
                     Spacer::new(0.0),
                     SPLITS_EDITOR_SIDE_BUTTON_WIDTH,

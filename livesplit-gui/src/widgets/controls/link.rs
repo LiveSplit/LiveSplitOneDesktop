@@ -6,7 +6,7 @@
 pub use crate::appearance::styles::{LinkColors, LinkStyle};
 use crate::{
     AccessibilityBuilder, FontContext, RichClipboard,
-    accessibility::{is_accessible_rect, rect_to_accesskit},
+    accessibility::{action_node, is_accessible_rect, rect_to_accesskit},
     graphics::{
         Canvas, Image, Paint, Point, RRect, Rect, Sampling, drawing::draw_control_outline, paint,
     },
@@ -18,7 +18,7 @@ use crate::{
         overlays::link_menu::{Choice, Destination, Menu},
     },
 };
-use accesskit::{Action, ActionRequest, Node, NodeId, Role};
+use accesskit::{Action, ActionRequest, NodeId};
 use std::rc::Rc;
 
 #[derive(Clone, Copy)]
@@ -317,8 +317,14 @@ where
             return;
         }
 
-        let mut node = Node::new(Role::Link);
-        node.set_label(self.data.label());
+        // Standalone links own their Open/Copy destination. Embedded links share
+        // the document's menu and carry the resolved address in their action.
+        let url = self
+            .destination
+            .as_deref()
+            .map(|(url, _)| url.as_ref())
+            .or_else(|| self.data.link_url());
+        let mut node = action_node(self.data.label(), url);
         node.set_bounds(rect_to_accesskit(layout.rect()));
 
         if self.enabled {

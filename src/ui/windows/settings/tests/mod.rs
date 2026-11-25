@@ -372,6 +372,7 @@ fn integration_controls_survive_previews_and_mask_the_accessibility_value() {
         .find(|(_, node)| node.role() == Role::Link && node.label() == Some("Get Upload Key"))
         .unwrap();
     let input_bounds = password.1.bounds().unwrap();
+    assert_eq!(link.url(), Some(crate::integrations::the_run::SETUP_URL));
     let link_bounds = link.bounds().unwrap();
     assert!((link_bounds.x0 - input_bounds.x1 - 6.0).abs() < 1.0);
     assert!(((link_bounds.y0 + link_bounds.y1) - (input_bounds.y0 + input_bounds.y1)).abs() < 1.0);

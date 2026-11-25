@@ -42,6 +42,7 @@ const WIDTH: i32 = 200;
 const HEIGHT: i32 = 100;
 type ButtonSnapshot = (String, AccesskitRect, [u8; 4]);
 
+#[track_caller]
 fn snapshot(editor: &SplitsEditorWindow, fonts: &FontContext) -> Vec<ButtonSnapshot> {
     let mut actions = Slot::new(editor.auto_splitter.catalog.actions.clone());
     let bounds = Rect::from_wh(WIDTH as f32, HEIGHT as f32);
@@ -63,7 +64,7 @@ fn snapshot(editor: &SplitsEditorWindow, fonts: &FontContext) -> Vec<ButtonSnaps
         .0
         .nodes
         .iter()
-        .filter(|(_, node)| node.role() == Role::Button)
+        .filter(|(_, node)| matches!(node.role(), Role::Button | Role::Link))
         .map(|(_, node)| {
             let bounds = node.bounds().expect("catalog buttons expose bounds");
             // Sample the top fill at mid-width, above the label. A small left
@@ -166,7 +167,7 @@ fn catalog_actions_capture_owner_on_state_change_and_preserve_status_only_focus_
         editor.auto_splitter.catalog.actions_state,
         Some(CatalogActions {
             enabled: false,
-            website: false,
+            website: None,
             ..
         })
     ));

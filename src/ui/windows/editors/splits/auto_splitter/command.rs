@@ -5,6 +5,7 @@
 
 use crate::localization::{Label, resolve};
 use livesplit_core::Lang;
+use std::sync::Arc;
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum AutoSplitterCommand {
@@ -12,7 +13,7 @@ pub enum AutoSplitterCommand {
     LoadAutoSplitterCatalog,
     DownloadAutoSplitter,
     DeactivateAutoSplitter,
-    AutoSplitterWebsite,
+    AutoSplitterWebsite(Arc<str>),
     CancelAutoSplitterDownload,
     ChooseAutoSplitterSettingFile(String),
     ResetAutoSplitterSettings,
@@ -25,7 +26,7 @@ impl AutoSplitterCommand {
             Self::LoadAutoSplitterCatalog => resolve(Label::LoadAutoSplitterCatalog, lang),
             Self::DownloadAutoSplitter => resolve(Label::ActivateAutoSplitter, lang),
             Self::DeactivateAutoSplitter => resolve(Label::DeactivateAutoSplitter, lang),
-            Self::AutoSplitterWebsite => resolve(Label::AutoSplitterWebsite, lang),
+            Self::AutoSplitterWebsite(_) => resolve(Label::AutoSplitterWebsite, lang),
             Self::CancelAutoSplitterDownload => resolve(Label::Cancel, lang),
             Self::ChooseAutoSplitterSettingFile(_) => resolve(Label::Open, lang),
             Self::ResetAutoSplitterSettings => resolve(Label::ResetToDefaults, lang),

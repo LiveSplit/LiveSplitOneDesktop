@@ -570,8 +570,8 @@ impl SplitsEditorWindow {
                 self.auto_splitter_edit().deactivate_auto_splitter();
                 Update::redraw()
             }
-            AutoSplitterCommand::AutoSplitterWebsite => {
-                self.auto_splitter_edit().open_auto_splitter_website();
+            AutoSplitterCommand::AutoSplitterWebsite(url) => {
+                self.auto_splitter_edit().open_auto_splitter_website(&url);
                 Update::redraw()
             }
             AutoSplitterCommand::DownloadAutoSplitter => {

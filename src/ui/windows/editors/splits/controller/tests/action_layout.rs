@@ -65,7 +65,9 @@ fn side_commands() -> [SplitsEditorCommand; 14] {
         SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::DownloadAutoSplitter),
         SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::DeactivateAutoSplitter),
         SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::CancelAutoSplitterDownload),
-        SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::AutoSplitterWebsite),
+        SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::AutoSplitterWebsite(
+            "https://example.org/".into(),
+        )),
     ]
 }
 
@@ -193,7 +195,7 @@ fn actions(update: &TreeUpdate, lang: Lang) -> Vec<(NodeId, AccesskitRect)> {
             let bounds = node.bounds()?;
             // The metadata icon shares this column and is now a named button.
             // This fixture measures only actions in the scrolling rail.
-            (node.role() == Role::Button
+            (matches!(node.role(), Role::Button | Role::Link)
                 && bounds.x0 == left
                 && node.label() != Some(resolve(Label::ChooseGameIconTitle, lang)))
             .then_some((*id, bounds))
@@ -349,7 +351,9 @@ fn forced_and_dynamic_overflow_keeps_alignment_and_reveals_every_focused_action(
                     for _ in 0..MANY_ACTIONS {
                         content = content.push(side_button(
                             SplitsEditorCommand::AutoSplitter(
-                                AutoSplitterCommand::AutoSplitterWebsite,
+                                AutoSplitterCommand::AutoSplitterWebsite(
+                                    "https://example.org/".into(),
+                                ),
                             ),
                             &editor.language,
                             appearance,

@@ -6,7 +6,7 @@
 pub use crate::appearance::styles::{ButtonColors, ButtonStyle};
 use crate::{
     AccessibilityBuilder, FontContext,
-    accessibility::{is_accessible_rect, rect_to_accesskit},
+    accessibility::{action_node, is_accessible_rect, rect_to_accesskit},
     appearance::styles::SurfaceStyle,
     graphics::{
         Canvas, Color, Point, RRect, Rect,
@@ -21,7 +21,7 @@ use crate::{
         controls::button::{content::Content, label::LabelLayout},
     },
 };
-use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
+use accesskit::{Action, ActionRequest, HasPopup, NodeId};
 use std::{cell::RefCell, rc::Rc};
 
 mod content;
@@ -29,6 +29,12 @@ pub(crate) mod label;
 
 pub trait ButtonData {
     fn label(&self) -> &str;
+
+    /// The destination opened by activation, when this action navigates to a URL.
+    /// Its presence gives the control hyperlink semantics regardless of how it is painted.
+    fn link_url(&self) -> Option<&str> {
+        None
+    }
 
     /// Additional instructions read with this button, independently of its name and value.
     fn accessibility_description(&self) -> Option<&str> {
@@ -401,8 +407,7 @@ impl<T: ButtonData + Clone> Button<T> {
             return;
         }
 
-        let mut node = Node::new(Role::Button);
-        node.set_label(self.data.label());
+        let mut node = action_node(self.data.label(), self.data.link_url());
         if let Some(help) = self.data.accessibility_description() {
             node.set_description(help);
         }

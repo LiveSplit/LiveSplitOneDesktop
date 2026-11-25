@@ -264,7 +264,7 @@ fn focused_read_only_content_paints_selection_but_never_an_insertion_caret() {
 fn native_markdown_exposes_headings_and_activatable_links() {
     let fonts = FontContext::new(FontMgr::new());
     let mut document = Document::parse(
-        "# Rules\n\nRead **[the full guide](https://example.org/guide)**.\n\n![diagram](https://example.org/image.png)\n\nA **bold** conclusion.\n\n---",
+        "# Rules\n\nRead **[the full guide](guide)**.\n\n![diagram](https://example.org/image.png)\n\nA **bold** conclusion.\n\n---",
     );
     document.resolve_urls("https://example.org/");
 
@@ -346,6 +346,7 @@ fn native_markdown_exposes_headings_and_activatable_links() {
         .find(|(_, node)| node.role() == Role::Link)
         .unwrap();
     assert_eq!(link.label(), Some("the full guide"));
+    assert_eq!(link.url(), Some("https://example.org/guide"));
     assert!(widget.focus_first());
     assert!(widget.focused_rect().is_some());
     assert!(!widget.selection.view.focused.get());
@@ -492,6 +493,7 @@ fn linked_decorative_images_have_destination_names_and_keyboard_actions() {
     widget.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
     let tree = builder.finish(nodes).into_parts().0;
     assert!(tree.nodes.iter().any(|(_, node)| node.role() == Role::Link
+        && node.url() == Some("https://example.org/destination")
         && node.label() == Some("https://example.org/destination")));
     assert!(widget.focus_first());
     assert!(widget.focused_rect().is_some());

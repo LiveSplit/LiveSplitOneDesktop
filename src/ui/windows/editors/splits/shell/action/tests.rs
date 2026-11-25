@@ -57,7 +57,9 @@ fn live_button_data_keeps_command_identity_and_tracks_only_its_own_reader() {
             Label::DeactivateAutoSplitter,
         ),
         (
-            SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::AutoSplitterWebsite),
+            SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::AutoSplitterWebsite(
+                "https://example.org/".into(),
+            )),
             Label::AutoSplitterWebsite,
         ),
         (

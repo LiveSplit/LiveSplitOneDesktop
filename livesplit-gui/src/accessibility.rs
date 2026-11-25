@@ -68,6 +68,19 @@ pub fn context_menu_button(label: &str, bounds: Rect) -> Option<Node> {
     Some(button)
 }
 
+/// A navigable control exposes its destination separately from its visible name.
+pub(crate) fn action_node(label: &str, url: Option<&str>) -> Node {
+    let mut node = if let Some(url) = url {
+        let mut link = Node::new(Role::Link);
+        link.set_url(url);
+        link
+    } else {
+        Node::new(Role::Button)
+    };
+    node.set_label(label);
+    node
+}
+
 /// Static text takes its native name from its value. A heading instead exposes
 /// a name and a navigation level, independent of the font used to draw it.
 pub(crate) fn text_node(text: &str, heading: Option<NonZeroUsize>) -> Node {

@@ -63,7 +63,7 @@ pub struct CatalogEntry {
     // The first game in the XML entry identifies the module for all its aliases.
     pub canonical_game: String,
     pub description: String,
-    pub website: Option<String>,
+    pub website: Option<Arc<str>>,
     pub url: String,
 }
 
@@ -135,8 +135,8 @@ impl Catalog {
             description: splitter.description.into_owned(),
             website: splitter
                 .website
-                .map(|url| url.into_owned())
-                .filter(|url| is_web_url(url)),
+                .filter(|url| is_web_url(url))
+                .map(Arc::from),
             url,
         }))
     }

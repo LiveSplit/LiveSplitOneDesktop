@@ -694,8 +694,13 @@ fn rule_image_failures_report_above_the_rules_with_a_retry() {
         let error = bounds(resolve(Label::RuleImagesError, lang));
         let rules = bounds("Category rules");
         assert!(error.y1 <= rules.y0);
-        assert!(tree.nodes.iter().any(|(_, node)| node.role() == Role::Link
-            && node.label() == Some(resolve(Label::RetrySpeedrunCom, lang))));
+        assert!(
+            tree.nodes
+                .iter()
+                .any(|(_, node)| node.role() == Role::Button
+                    && node.url().is_none()
+                    && node.label() == Some(resolve(Label::RetrySpeedrunCom, lang)))
+        );
         assert!(
             !tree
                 .nodes

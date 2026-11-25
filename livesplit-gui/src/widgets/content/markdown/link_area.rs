@@ -25,12 +25,17 @@ pub struct Geometry {
 #[derive(Clone)]
 pub struct Action<T> {
     pub label: String,
+    pub address: Rc<str>,
     pub message: T,
 }
 
 impl<T> ButtonData for Action<T> {
     fn label(&self) -> &str {
         &self.label
+    }
+
+    fn link_url(&self) -> Option<&str> {
+        Some(&self.address)
     }
 }
 
@@ -40,7 +45,6 @@ pub enum Intent<T> {
 }
 
 pub struct LinkArea<T> {
-    address: Rc<str>,
     link: Link<Action<T>>,
     geometry: Rc<RefCell<Geometry>>,
     hover_color: Color,
@@ -48,14 +52,8 @@ pub struct LinkArea<T> {
 }
 
 impl<T> LinkArea<T> {
-    pub fn new(
-        action: Action<T>,
-        address: Rc<str>,
-        style: LinkStyle,
-        geometry: Rc<RefCell<Geometry>>,
-    ) -> Self {
+    pub fn new(action: Action<T>, style: LinkStyle, geometry: Rc<RefCell<Geometry>>) -> Self {
         Self {
-            address,
             hover_color: style.colors.hover_text,
             padding: Point::new(style.padding_x, style.padding_y),
             link: Link::with_style(action, style),
@@ -101,7 +99,7 @@ impl<T: Clone> Widget<Intent<T>> for LinkArea<T> {
         ) {
             return Update::with_message(Intent::Menu(
                 Destination {
-                    address: self.address.clone(),
+                    address: self.link.data().address.clone(),
                     activation: self.link.data().message.clone(),
                 },
                 trigger,
