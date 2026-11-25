@@ -5,7 +5,10 @@
 //! updates are requests: the runner still defers blur and queries live interaction
 //! before closing anything. Content focus callbacks must run before fallback policy.
 
-use crate::popup::PopupUpdate;
+use crate::{
+    host::window::anchor::PopupOpeningFocus,
+    popup::{PopupClose, PopupUpdate},
+};
 
 #[cfg(test)]
 mod tests;
@@ -44,6 +47,9 @@ pub(crate) enum PopupFocus {
     OwnerKeyboard,
     AwaitingOwnerBlur(PopupFocusPolicy),
     TrackingOwner(PopupFocusPolicy),
+    /// While a native grab is in effect a gap in keyboard focus is expected
+    /// when a submenu is unmapped. Only the compositor can observe its end.
+    NativeGrab(PopupFocusPolicy),
 }
 
 impl PopupFocus {
@@ -52,7 +58,10 @@ impl PopupFocus {
     }
 
     pub(crate) fn wants_focus(self) -> bool {
-        matches!(self, Self::AwaitingOwnerBlur(_) | Self::TrackingOwner(_))
+        matches!(
+            self,
+            Self::AwaitingOwnerBlur(_) | Self::TrackingOwner(_) | Self::NativeGrab(_)
+        )
     }
 
     pub(crate) fn accepts_owner_input(self) -> bool {
@@ -63,24 +72,32 @@ impl PopupFocus {
         matches!(self, Self::OwnerKeyboard)
     }
 
-    /// A backend can bypass the opening handoff. Other/failed observations must
-    /// preserve consumed suppression; restoring a constructor default here would
-    /// swallow a later real blur. No native classification belongs in this state.
-    pub(crate) fn observe_opened(&mut self, clears_owner_blur_suppression: bool) {
-        if clears_owner_blur_suppression && let Self::AwaitingOwnerBlur(policy) = *self {
-            *self = Self::TrackingOwner(policy);
+    /// Only an active popup awaiting its opening handoff can adopt the observed
+    /// policy. Re-observing an already tracked owner must not swallow its next blur.
+    pub(crate) fn observe_opened(&mut self, observation: PopupOpeningFocus) {
+        if let Self::AwaitingOwnerBlur(policy) = *self {
+            *self = match observation {
+                PopupOpeningFocus::AwaitOwnerBlur => return,
+                PopupOpeningFocus::TrackOwner => Self::TrackingOwner(policy),
+                PopupOpeningFocus::NativeGrab => Self::NativeGrab(policy),
+            };
         }
     }
 
     pub(crate) fn handle_owner_input(&mut self, input: OwnerInput) -> PopupUpdate {
         let policy = match *self {
             Self::Passive => return PopupUpdate::none(),
+            Self::NativeGrab(_) if matches!(input, OwnerInput::FocusLost) => {
+                return PopupUpdate::none();
+            }
             Self::OwnerKeyboard => return PopupUpdate::close_hierarchy(),
             Self::AwaitingOwnerBlur(policy) if matches!(input, OwnerInput::FocusLost) => {
                 *self = Self::TrackingOwner(policy);
                 return PopupUpdate::none();
             }
-            Self::AwaitingOwnerBlur(policy) | Self::TrackingOwner(policy) => policy,
+            Self::AwaitingOwnerBlur(policy)
+            | Self::TrackingOwner(policy)
+            | Self::NativeGrab(policy) => policy,
         };
 
         match (policy, input) {
@@ -97,10 +114,18 @@ impl PopupFocus {
         }
     }
 
-    /// Content may already claim closure or perform local side effects. A claimed
-    /// close retains its redraw intent; unclaimed blur uses the existing plain
-    /// close fallback rather than merging redraws. Callers must preserve that order.
+    /// Apply dismissal policy after content has seen the focus change. A native
+    /// grab leaves closure to the compositor while preserving content effects.
     pub(crate) fn after_content_focus(self, focused: bool, update: PopupUpdate) -> PopupUpdate {
+        if !focused && matches!(self, Self::NativeGrab(_)) {
+            // Content still observes the blur (e.g. hiding row help). Preserve
+            // its effects while leaving dismissal to the native close event.
+            return PopupUpdate {
+                close: PopupClose::None,
+                ..update
+            };
+        }
+
         if !focused
             && !update.should_close()
             && matches!(

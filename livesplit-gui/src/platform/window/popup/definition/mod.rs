@@ -6,6 +6,7 @@
 //! synthetic tokens are safe here but must never reach native parent attachment.
 //! This boundary does not establish parent lifetime safety during bulk teardown.
 
+use crate::host::window::anchor::PopupOpeningFocus;
 // Popup attributes are winit's; the Win32 backend creates popups itself and
 // keeps only the backend-neutral focus policy below.
 #[cfg(winit_backend)]
@@ -44,7 +45,6 @@ pub(crate) fn popup_definition_attributes(
     screen_position: impl FnOnce() -> PhysicalPosition<i32>,
     role: impl FnOnce() -> PopupRole,
 ) -> WindowAttributes {
-    let is_wayland_popup = matches!(parent_window_handle, Some(RawWindowHandle::Wayland(_)));
     let is_appkit_popup = matches!(parent_window_handle, Some(RawWindowHandle::AppKit(_)));
 
     let is_anchored_popup = matches!(
@@ -56,14 +56,14 @@ pub(crate) fn popup_definition_attributes(
         .with_title("")
         .with_decorations(false)
         .with_resizable(false)
-        // The previous Wayland fork never requested xdg_popup.grab. New
-        // winit versions interpret `active` as a grab request, so opt out
-        // there to preserve owner-routed keyboard/IME input (forwarded by
-        // Runner) and avoid introducing compositor grab/serial requirements.
+        // On Wayland, winit uses the input seat and serial to request an
+        // xdg_popup grab. This lets the compositor dismiss menus on an
+        // outside click even when keyboard focus stays with the application.
+        // Tooltips and editable suggestions must leave input with the owner.
         // AppKit creates a non-activating child panel, then explicitly gives
         // interactive content native key focus after setup in show(). This
         // keeps editable popup IME sessions on their own native input view.
-        .with_active(wants_focus() && !is_wayland_popup && !is_appkit_popup)
+        .with_active(wants_focus() && !is_appkit_popup)
         .with_transparent(true)
         // Wayland maps popup surfaces through the configure lifecycle.
         .with_visible(popup_initially_visible())
@@ -142,14 +142,21 @@ pub(crate) fn popup_definition_attributes(
     role::apply(attributes, role, parent_window_handle)
 }
 
-/// Decide from the existing observation; errors/other protocols preserve state.
-pub(crate) fn clears_owner_blur_suppression(handle: Result<RawWindowHandle, HandleError>) -> bool {
-    // Win32 deliberately leaves the owner active. X11 may do the same when
-    // mapping a menu. Their very first owner blur can be an application switch.
-    handle.is_ok_and(|handle| {
-        matches!(
-            handle,
-            RawWindowHandle::Win32(_) | RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_)
-        )
-    })
+/// A native grab reports its own dismissal. Otherwise classify the opening
+/// handoff from the handle, preserving suppression for unknown handles.
+pub(crate) fn popup_opening_focus(
+    handle: Result<RawWindowHandle, HandleError>,
+    uses_popup_grab: bool,
+) -> PopupOpeningFocus {
+    if uses_popup_grab {
+        PopupOpeningFocus::NativeGrab
+    } else if matches!(
+        handle,
+        Ok(RawWindowHandle::Win32(_) | RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_))
+    ) {
+        // Win32 leaves the owner active; X11 may do so as well.
+        PopupOpeningFocus::TrackOwner
+    } else {
+        PopupOpeningFocus::AwaitOwnerBlur
+    }
 }

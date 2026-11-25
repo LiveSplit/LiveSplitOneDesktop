@@ -19,7 +19,7 @@ pub(crate) use crate::platform::popup_backend::{
     POPUP_CHROME, apply_popup_window_appearance, apply_popup_window_theme, hide_popup_window,
     popup_material_needs_transparency, popup_window_handle, show_popup_window,
 };
-pub(crate) use definition::clears_owner_blur_suppression;
+pub(crate) use definition::popup_opening_focus;
 pub(crate) use role::PopupRole;
 #[cfg(test)]
 pub(crate) use role::x11_popup_role;

@@ -18,8 +18,8 @@ fn owner_keyboard_popups_are_interactive_without_a_native_focus_handoff() {
         OwnerInput::TextComposition,
     ] {
         let mut focus = PopupFocus::OwnerKeyboard;
-        focus.observe_opened(false);
-        focus.observe_opened(true);
+        focus.observe_opened(PopupOpeningFocus::AwaitOwnerBlur);
+        focus.observe_opened(PopupOpeningFocus::TrackOwner);
 
         assert!(!focus.wants_focus());
         assert!(focus.accepts_owner_input() && focus.retains_owner_focus());
@@ -51,7 +51,7 @@ fn owner_click_and_local_focus_do_not_consume_or_rearm_opening_handoff() {
     ] {
         let mut focus = PopupFocus::active(policy);
         assert!(focus.wants_focus());
-        focus.observe_opened(false);
+        focus.observe_opened(PopupOpeningFocus::AwaitOwnerBlur);
 
         assert_eq!(
             effects(focus.handle_owner_input(OwnerInput::MousePress)),
@@ -82,9 +82,9 @@ fn owner_click_and_local_focus_do_not_consume_or_rearm_opening_handoff() {
         );
 
         assert_eq!(focus, PopupFocus::TrackingOwner(policy));
-        focus.observe_opened(false);
-        focus.observe_opened(true);
-        focus.observe_opened(false);
+        focus.observe_opened(PopupOpeningFocus::AwaitOwnerBlur);
+        focus.observe_opened(PopupOpeningFocus::TrackOwner);
+        focus.observe_opened(PopupOpeningFocus::AwaitOwnerBlur);
         assert_eq!(focus, PopupFocus::TrackingOwner(policy));
 
         assert_eq!(
@@ -154,5 +154,36 @@ fn local_blur_fallback_preserves_claimed_closes_and_their_redraws() {
                 "{focus:?}, {close:?}"
             );
         }
+    }
+}
+
+#[test]
+fn grabbed_menus_survive_submenu_focus_transfers_and_keep_owner_click_policy() {
+    for (policy, on_press) in [
+        (PopupFocusPolicy::ContentManaged, PopupClose::Hierarchy),
+        (PopupFocusPolicy::Submenu, PopupClose::Subtree),
+        (PopupFocusPolicy::CloseOnBlur, PopupClose::Hierarchy),
+    ] {
+        let mut focus = PopupFocus::active(policy);
+        focus.observe_opened(PopupOpeningFocus::NativeGrab);
+        assert!(focus.wants_focus());
+        for _ in 0..2 {
+            assert_eq!(
+                effects(focus.handle_owner_input(OwnerInput::FocusLost)),
+                (false, false, PopupClose::None)
+            );
+            let blur = PopupUpdate {
+                redraw_popup: true,
+                ..PopupUpdate::close_hierarchy()
+            };
+            assert_eq!(
+                effects(focus.after_content_focus(false, blur)),
+                (true, false, PopupClose::None)
+            );
+        }
+        assert_eq!(
+            focus.handle_owner_input(OwnerInput::MousePress).close,
+            on_press
+        );
     }
 }

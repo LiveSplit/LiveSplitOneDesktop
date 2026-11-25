@@ -23,9 +23,9 @@ use crate::{
         backend::{EventLoop, NativeWindow},
         desktop::application::Session as NativeApplication,
         window::popup::{
-            OWNER_HOSTS_POPUP_INPUT, PopupHandle, apply_popup_window_appearance,
-            clears_owner_blur_suppression, hide_popup_window, popup_material_needs_transparency,
-            popup_owner, popup_window_handle, show_popup_window,
+            OWNER_HOSTS_POPUP_INPUT, PopupHandle, apply_popup_window_appearance, hide_popup_window,
+            popup_material_needs_transparency, popup_opening_focus, popup_owner,
+            popup_window_handle, show_popup_window,
         },
         windowing::{
             EventLoopOps, NativeWindowOps, PopupSpec, SurfaceRequirements, WindowEvent,
@@ -216,18 +216,32 @@ impl<A: Application> Runner<A> {
                             .map(|entry| &entry.popup),
                     );
                     popup.prepare(&self.fonts)?;
-                    let window = event_loop.create_popup(
+                    let Some(window) = event_loop.create_popup(
                         &popup.spec(self.context.surface_requirements(), native_owner),
                         parent.window(),
-                    )?;
+                    )?
+                    else {
+                        // A dismissed opening never enters the hierarchy. Release
+                        // its parent's pending submenu so it can be opened again.
+                        if let Some(owner) = self
+                            .popups
+                            .iter_mut()
+                            .find(|entry| entry.id() == popup.owner_window_id())
+                            && owner.popup.child_closed(&popup)
+                        {
+                            owner.window_state.request_redraw();
+                        }
+                        continue;
+                    };
                     // Acquire before presentation can fail. On error/unwind this
                     // guard releases the new window before its retained ancestry.
                     let lifetime = WindowLifetime::new(window.clone(), Some(parent));
                     // Observe focus before applying native styling. Record the actual
                     // token after styling and notify content before accessibility
                     // and presentation are attached to the new native window.
-                    popup.observe_opened_focus(clears_owner_blur_suppression(
+                    popup.observe_opened_focus(popup_opening_focus(
                         window.window_handle().map(|handle| handle.as_raw()),
+                        window.uses_popup_grab(),
                     ));
                     let theme = popup.opening_theme(self.appearance.get());
                     let has_material =

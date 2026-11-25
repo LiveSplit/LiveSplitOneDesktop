@@ -17,9 +17,7 @@ use crate::{
         ElementState, Ime, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey,
     },
     platform::{
-        window::popup::{
-            PopupHandle, PopupRole as Role, clears_owner_blur_suppression, x11_popup_role,
-        },
+        window::popup::{PopupHandle, PopupRole as Role, popup_opening_focus, x11_popup_role},
         windowing::WindowEvent,
     },
     popup::{ColorPickerPopup, PopupClose, commands::PopupCommandQueue, window::*},
@@ -407,7 +405,9 @@ fn completion_lists_keep_owner_focus_and_close_before_composition_delivery() {
     assert!(popup.accepts_owner_input());
     assert!(popup.retains_owner_focus());
     #[cfg(winit_backend)]
-    assert!(!placement(&popup, None).active);
+    for parent in [None, Some(wayland_handle())] {
+        assert!(!placement(&popup, parent).active);
+    }
 
     // No composition has started yet. Empty preedit is also delivered when an
     // input method clears its marked range, so it must not dismiss the list.
@@ -473,11 +473,33 @@ fn a_native_owner_composition_closes_completion_lists_like_a_preedit() {
 }
 
 #[test]
+fn grabbed_menu_waits_for_native_dismissal_during_submenu_handoff() {
+    let mut menu = Fixture::Menu.make();
+    menu.observe_opened_focus(popup_opening_focus(Ok(wayland_handle()), true));
+
+    // The focused child can disappear before the compositor returns focus
+    // to the root. No live popup has keyboard focus during that interval.
+    assert_eq!(
+        effects(menu.handle_owner_event(&WindowEvent::Focused(false))),
+        NO_EFFECT
+    );
+    assert_eq!(effects(menu.handle_focused(false)), NO_EFFECT);
+    assert_eq!(effects(menu.handle_focused(true)), NO_EFFECT);
+    assert_eq!(
+        effects(menu.handle_keyboard_input(&key_event(
+            Key::Named(NamedKey::Escape),
+            ElementState::Pressed,
+        ))),
+        CLOSE
+    );
+}
+
+#[test]
 fn opened_handle_policy_preserves_first_owner_blur_contract() {
     for &fixture in FIXTURES {
         for (handle, clears_suppression) in opened_handles() {
             let mut popup = fixture.make();
-            popup.observe_opened_focus(clears_owner_blur_suppression(handle));
+            popup.observe_opened_focus(popup_opening_focus(handle, false));
 
             assert_eq!(
                 matches!(popup.focus, PopupFocus::AwaitingOwnerBlur(_)),
@@ -529,7 +551,7 @@ fn retained_or_failed_handle_policy_does_not_rearm_consumed_owner_blur_suppressi
                 "{fixture:?}"
             );
 
-            popup.observe_opened_focus(clears_owner_blur_suppression(handle));
+            popup.observe_opened_focus(popup_opening_focus(handle, false));
 
             assert!(
                 !matches!(popup.focus, PopupFocus::AwaitingOwnerBlur(_)),
@@ -589,13 +611,13 @@ fn expected_positioner(fixture: Fixture) -> WindowPositioner {
 
 #[cfg(winit_backend)]
 #[test]
-fn wayland_placement_fits_anchored_popups_without_activation() {
+fn wayland_grabs_focusable_popups_and_fits_them_to_their_anchor() {
     for &fixture in FIXTURES {
         let popup = fixture.make();
         let attributes = placement(&popup, Some(wayland_handle()));
         assert_common_attributes(&attributes);
         assert_eq!(attributes.window_type, WindowType::Popup, "{fixture:?}");
-        assert!(!attributes.active, "{fixture:?}");
+        assert_eq!(attributes.active, fixture.wants_focus(), "{fixture:?}");
 
         assert_eq!(
             attributes.positioner,

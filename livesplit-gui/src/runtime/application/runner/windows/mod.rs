@@ -425,6 +425,14 @@ impl<A: Application> Runner<A> {
 
         match event {
             WindowEvent::CloseRequested => self.request_window_close(key),
+            WindowEvent::ToplevelDeactivated => {
+                // Switching applications with the keyboard can deactivate the
+                // toplevel while the compositor keeps its popup grab alive.
+                if let Some(owner) = self.windows.get(&key) {
+                    self.popups.close_owned(owner.id());
+                    self.sync_popup_membership();
+                }
+            }
             WindowEvent::Focused(focused) => {
                 if !focused && let Some(window) = self.windows.get_mut(&key) {
                     window.modifiers = Default::default();
@@ -635,6 +643,7 @@ pub(crate) fn withheld_during_native_modal(event: &WindowEvent) -> bool {
     matches!(
         event,
         WindowEvent::CloseRequested
+            | WindowEvent::ToplevelDeactivated
             | WindowEvent::FramePressed
             | WindowEvent::PointerMoved(_)
             | WindowEvent::MouseInput { .. }
@@ -701,6 +710,7 @@ mod tests {
     fn a_native_modal_withholds_input_but_not_state_notifications() {
         for event in [
             WindowEvent::CloseRequested,
+            WindowEvent::ToplevelDeactivated,
             WindowEvent::PointerMoved(PhysicalPosition::new(1.0, 2.0)),
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,

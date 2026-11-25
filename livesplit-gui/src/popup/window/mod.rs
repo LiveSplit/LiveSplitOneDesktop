@@ -16,7 +16,7 @@ use crate::{
     accesskit::ActionRequest,
     appearance::theme::{Appearance, AppearanceHandle},
     graphics::{Canvas, Rect},
-    host::window::anchor::{PopupAnchor, PopupPlacement, PopupRole, RectAnchor},
+    host::window::anchor::{PopupAnchor, PopupOpeningFocus, PopupPlacement, PopupRole, RectAnchor},
     interaction::events::{
         CursorIcon, Ime, KeyEvent, ModifiersState, MouseScrollDelta, ScrollSource, TouchPhase,
     },
@@ -217,10 +217,9 @@ impl PopupWindow {
         }
     }
 
-    /// Preserve an already consumed first-blur suppression when the native
-    /// handle could not be classified at open time.
-    pub(crate) fn observe_opened_focus(&mut self, clears_suppression: bool) {
-        self.focus.observe_opened(clears_suppression);
+    /// Record who owns dismissal before the first focus notification arrives.
+    pub(crate) fn observe_opened_focus(&mut self, observation: PopupOpeningFocus) {
+        self.focus.observe_opened(observation);
     }
 
     pub(crate) fn border_radius(&self) -> f32 {

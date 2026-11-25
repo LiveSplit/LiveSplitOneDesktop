@@ -8,7 +8,7 @@
 
 use crate::platform::windowing::{
     EventHandler, WindowEvent,
-    winit::{EventLoop, definition, input, window::window_id},
+    winit::{EventLoop, definition, input, window::window_id, x11_popup_input::PopupPointer},
 };
 use winit::{
     application::{ApplicationHandler, macos::ApplicationHandlerExtMacOS},
@@ -19,7 +19,10 @@ use winit::{
 
 /// winit's application handler for `H`. It owns the handler for the life of
 /// the event loop, as winit requires.
-pub(crate) struct Adapter<H>(pub(crate) H);
+pub(crate) struct Adapter<H> {
+    pub(crate) handler: H,
+    pub(crate) popup_pointer: Option<PopupPointer>,
+}
 
 impl<H: EventHandler> ApplicationHandler for Adapter<H> {
     fn macos_handler(&mut self) -> Option<&mut dyn ApplicationHandlerExtMacOS> {
@@ -28,23 +31,30 @@ impl<H: EventHandler> ApplicationHandler for Adapter<H> {
     }
 
     fn resumed(&mut self, event_loop: &dyn ActiveEventLoop) {
-        self.0.resumed(EventLoop::from_winit(event_loop));
+        self.handler.resumed(EventLoop::from_winit(event_loop));
     }
 
     fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
-        self.0.surfaces_ready(EventLoop::from_winit(event_loop));
+        self.handler
+            .surfaces_ready(EventLoop::from_winit(event_loop));
     }
 
     fn suspended(&mut self, _event_loop: &dyn ActiveEventLoop) {
-        self.0.surfaces_lost();
+        self.handler.surfaces_lost();
     }
 
     fn destroy_surfaces(&mut self, _event_loop: &dyn ActiveEventLoop) {
-        self.0.surfaces_lost();
+        self.handler.surfaces_lost();
     }
 
     fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
-        self.0.about_to_wait(EventLoop::from_winit(event_loop));
+        self.handler
+            .about_to_wait(EventLoop::from_winit(event_loop));
+
+        #[cfg(target_os = "linux")]
+        if let Some(pointer) = &mut self.popup_pointer {
+            pointer.listen(self.handler.has_interactive_popup(), event_loop);
+        }
     }
 
     fn window_event(
@@ -53,11 +63,28 @@ impl<H: EventHandler> ApplicationHandler for Adapter<H> {
         window: WindowId,
         event: event::WindowEvent,
     ) {
-        window_event(&mut self.0, event_loop, window, event);
+        if let Some(pointer) = &mut self.popup_pointer {
+            pointer.observe(window, &event);
+        }
+        window_event(&mut self.handler, event_loop, window, event);
+    }
+
+    fn device_event(
+        &mut self,
+        _event_loop: &dyn ActiveEventLoop,
+        device: Option<event::DeviceId>,
+        event: event::DeviceEvent,
+    ) {
+        if let Some(pointer) = &self.popup_pointer {
+            pointer.on_press(device, &event, |target| {
+                self.handler
+                    .dismiss_popups_if_outside(target.map(window_id));
+            });
+        }
     }
 
     fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
-        self.0.wake(EventLoop::from_winit(event_loop));
+        self.handler.wake(EventLoop::from_winit(event_loop));
     }
 }
 
@@ -68,7 +95,7 @@ impl<H: EventHandler> ApplicationHandlerExtMacOS for Adapter<H> {
         window: WindowId,
         action: &str,
     ) {
-        self.0
+        self.handler
             .key_binding(EventLoop::from_winit(event_loop), window_id(window), action);
     }
 }
@@ -91,6 +118,7 @@ pub(crate) fn window_event<H: EventHandler>(
 fn translate(event: event::WindowEvent) -> Option<WindowEvent> {
     Some(match event {
         event::WindowEvent::CloseRequested => WindowEvent::CloseRequested,
+        event::WindowEvent::ToplevelActivationChanged(false) => WindowEvent::ToplevelDeactivated,
         event::WindowEvent::Focused(focused) => WindowEvent::Focused(focused),
         event::WindowEvent::SurfaceResized(size) => WindowEvent::Resized(size),
         event::WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
@@ -153,6 +181,22 @@ mod tests {
         platform::windowing::winit::handler::*,
     };
     use std::assert_matches;
+
+    #[test]
+    fn toplevel_deactivation_has_a_separate_route_from_keyboard_focus() {
+        assert_matches!(
+            translate(event::WindowEvent::ToplevelActivationChanged(false)),
+            Some(WindowEvent::ToplevelDeactivated)
+        );
+        assert_matches!(
+            translate(event::WindowEvent::ToplevelActivationChanged(true)),
+            None
+        );
+        assert_matches!(
+            translate(event::WindowEvent::Focused(false)),
+            Some(WindowEvent::Focused(false))
+        );
+    }
     use winit::keyboard::{self, NativeKeyCode};
 
     fn character_event(

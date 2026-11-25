@@ -108,6 +108,12 @@ pub(crate) trait NativeWindowOps: HasWindowHandle + Clone {
 
     fn has_focus(&self) -> bool;
 
+    /// Whether this popup opened with an explicit grab whose dismissal the
+    /// backend reports through CloseRequested, independently of keyboard focus.
+    fn uses_popup_grab(&self) -> bool {
+        false
+    }
+
     /// Whether the window accepts user input. Owners of an open modal dialog
     /// are disabled; only Windows has per-window input enabling, so only
     /// Windows backends provide it, and elsewhere the runner's event routing
@@ -288,7 +294,13 @@ pub(crate) struct PopupSpec {
 pub(crate) trait EventLoopOps: HasDisplayHandle {
     fn create_window(&self, spec: &WindowSpec<'_>) -> GuiResult<NativeWindow>;
 
-    fn create_popup(&self, spec: &PopupSpec, parent: &NativeWindow) -> GuiResult<NativeWindow>;
+    /// A compositor may decline a popup before it maps. In that case the owner
+    /// stays live and receives neither a child window nor a close event.
+    fn create_popup(
+        &self,
+        spec: &PopupSpec,
+        parent: &NativeWindow,
+    ) -> GuiResult<Option<NativeWindow>>;
 
     /// End the event loop after the current callback.
     fn exit(&self);
@@ -320,6 +332,13 @@ pub(crate) trait EventLoopOps: HasDisplayHandle {
 pub(crate) enum WindowEvent {
     CloseRequested,
     Focused(bool),
+    /// The whole native window family lost activation, even if one of its
+    /// popups still has keyboard focus.
+    #[cfg_attr(
+        all(win32_backend, not(test)),
+        expect(dead_code, reason = "only Wayland reports toplevel deactivation")
+    )]
+    ToplevelDeactivated,
     /// The drawable area's new size in physical pixels.
     Resized(PhysicalSize<u32>),
     /// The new number of physical pixels per logical pixel.
@@ -393,6 +412,23 @@ pub(crate) trait EventHandler {
         expect(dead_code, reason = "only Win32 publishes application activation")
     )]
     fn activation_changed(&mut self, _active: bool) {}
+
+    /// Whether an interactive popup needs clicks outside an unfocused owner.
+    #[cfg_attr(
+        not(target_os = "linux"),
+        expect(dead_code, reason = "only X11 needs a scoped outside-click listener")
+    )]
+    fn has_interactive_popup(&self) -> bool {
+        false
+    }
+
+    /// An X11 button press can land on the desktop without changing focus.
+    /// The last pointer target may already have closed by the time it is used.
+    #[cfg_attr(
+        not(winit_backend),
+        expect(dead_code, reason = "only X11 observes untargeted presses")
+    )]
+    fn dismiss_popups_if_outside(&mut self, _target: Option<WindowId>) {}
 
     /// Windows and their surfaces may now be created.
     fn surfaces_ready(&mut self, event_loop: &EventLoop);

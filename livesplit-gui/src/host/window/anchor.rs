@@ -1,4 +1,4 @@
-//! Logical and physical anchors shared by popup content.
+//! Shared popup placement, native roles and opening focus behavior.
 //!
 //! Callers must provide the rectangle and point in the same coordinate system;
 //! the backend resolves native coordinates and display work-area constraints.
@@ -12,6 +12,17 @@ pub(crate) enum PopupRole {
     PopupMenu,
     Combo,
     Tooltip,
+}
+
+/// How the native window will report loss of interaction after opening.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum PopupOpeningFocus {
+    /// Opening can move keyboard focus out of the owner.
+    AwaitOwnerBlur,
+    /// The owner may stay focused, so its first blur already matters.
+    TrackOwner,
+    /// The compositor sends a close request when the popup grab ends.
+    NativeGrab,
 }
 
 /// Content's logical geometry and focus request before a backend attaches the

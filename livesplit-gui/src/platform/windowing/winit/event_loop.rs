@@ -13,15 +13,18 @@ use crate::{
         desktop::application::Session as NativeApplication,
         windowing::{
             EventHandler, EventLoopOps, PopupSpec, WindowSpec,
-            winit::{NativeWindow, definition, handler::Adapter},
+            winit::{NativeWindow, definition, handler::Adapter, x11_popup_input::PopupPointer},
         },
     },
 };
 use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle};
 use std::time::Instant;
-use winit::event_loop::{
-    ActiveEventLoop, ControlFlow, EventLoop as WinitEventLoop, EventLoopBuilder, EventLoopProxy,
-    OwnedDisplayHandle,
+use winit::{
+    error::CreateWindowError,
+    event_loop::{
+        ActiveEventLoop, ControlFlow, EventLoop as WinitEventLoop, EventLoopBuilder,
+        EventLoopProxy, OwnedDisplayHandle,
+    },
 };
 
 /// winit's active event loop. Only ever handled by reference.
@@ -50,11 +53,19 @@ impl EventLoopOps for EventLoop {
         Ok(NativeWindow::new(window.into()))
     }
 
-    fn create_popup(&self, spec: &PopupSpec, parent: &NativeWindow) -> GuiResult<NativeWindow> {
-        let window = self
-            .0
-            .create_window(definition::popup_attributes(spec, parent)?)?;
-        Ok(NativeWindow::new(window.into()))
+    fn create_popup(
+        &self,
+        spec: &PopupSpec,
+        parent: &NativeWindow,
+    ) -> GuiResult<Option<NativeWindow>> {
+        let attributes = definition::popup_attributes(spec, parent)?;
+        match self.0.create_window(attributes) {
+            Ok(window) => Ok(Some(NativeWindow::new(window.into()))),
+            // A popup dismissed before configuration never had a native window
+            // to publish. Connection and protocol errors still reach the runner.
+            Err(CreateWindowError::PopupDismissed) => Ok(None),
+            Err(error) => Err(error.into()),
+        }
     }
 
     fn exit(&self) {
@@ -116,7 +127,12 @@ fn run_with<H: EventHandler + 'static>(
         display: event_loop.owned_display_handle(),
     })?;
 
-    event_loop.run_app(Adapter(handler))?;
+    let popup_pointer =
+        PopupPointer::for_display(event_loop.owned_display_handle().display_handle()?.as_raw());
+    event_loop.run_app(Adapter {
+        handler,
+        popup_pointer,
+    })?;
     Ok(())
 }
 

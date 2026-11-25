@@ -24,8 +24,8 @@ pub(crate) fn apply(
         // window (taskbar, Alt-Tab, tiling, or automatic focus activation).
         // Set the EWMH type as well so the compositor recognizes its role.
         // Runner already routes keyboard/IME input from the focused owner
-        // and dismisses the hierarchy on owner blur; no native grab or
-        // focus handoff is needed. Leave Wayland/Windows creation unchanged.
+        // and handles owner blur. The X11 input adapter covers desktop presses
+        // that leave keyboard focus unchanged, without stealing those clicks.
         // Winit's native role fields are private. Keep this translation and
         // the override-redirect literal source-reviewed alongside the pure
         // decision tests; those tests do not inspect native X11 output.

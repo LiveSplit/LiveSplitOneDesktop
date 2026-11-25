@@ -171,6 +171,29 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
         self.app.on_activation_changed(active);
     }
 
+    fn has_interactive_popup(&self) -> bool {
+        !self.native_modal.is_open()
+            && self
+                .popups
+                .iter()
+                .any(|entry| entry.popup.accepts_owner_input())
+    }
+
+    fn dismiss_popups_if_outside(&mut self, target: Option<WindowId>) {
+        if self.popups.is_empty() || self.native_modal.is_open() {
+            return;
+        }
+        // Window-targeted presses already use normal widget and owner routing.
+        // A destroyed popup can still be the last window the pointer entered.
+        if target.is_some_and(|id| {
+            self.windows.contains_native(id) || self.popups.iter().any(|p| p.id() == id)
+        }) {
+            return;
+        }
+        self.popups.dismiss_all();
+        self.sync_popup_membership();
+    }
+
     fn resumed(&mut self, event_loop: &EventLoop) {
         self.refresh_preferences(true);
         self.app.on_system_theme_changed(event_loop.system_theme());

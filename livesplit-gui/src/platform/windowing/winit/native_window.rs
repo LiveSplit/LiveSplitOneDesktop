@@ -155,6 +155,12 @@ impl NativeWindowOps for NativeWindow {
         self.0.has_focus()
     }
 
+    #[cfg(target_os = "linux")]
+    fn uses_popup_grab(&self) -> bool {
+        use winit::platform::wayland::WindowExtWayland;
+        self.0.uses_popup_grab()
+    }
+
     fn focus_window(&self) {
         self.0.focus_window();
     }

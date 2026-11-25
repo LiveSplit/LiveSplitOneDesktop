@@ -373,8 +373,12 @@ impl EventLoopOps for EventLoop {
         window::create_window(self.this.clone(), spec)
     }
 
-    fn create_popup(&self, spec: &PopupSpec, parent: &NativeWindow) -> GuiResult<NativeWindow> {
-        window::create_popup(self.this.clone(), spec, parent)
+    fn create_popup(
+        &self,
+        spec: &PopupSpec,
+        parent: &NativeWindow,
+    ) -> GuiResult<Option<NativeWindow>> {
+        window::create_popup(self.this.clone(), spec, parent).map(Some)
     }
 
     fn exit(&self) {
