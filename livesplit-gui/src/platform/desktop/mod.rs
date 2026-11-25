@@ -3,4 +3,6 @@
 
 pub(crate) mod application;
 pub(crate) mod file_chooser;
+#[cfg(target_os = "linux")]
+pub(crate) mod portal;
 pub(crate) mod preferences;

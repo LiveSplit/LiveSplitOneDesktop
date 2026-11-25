@@ -2,7 +2,7 @@
 
 use crate::{
     host::file_chooser::{FailureReason, FileChoice, FileChooser},
-    platform::desktop::file_chooser::portal::*,
+    platform::desktop::portal::*,
 };
 use std::{collections::HashMap, path::Path};
 use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};

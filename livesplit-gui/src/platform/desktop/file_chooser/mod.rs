@@ -7,8 +7,7 @@
 
 cfg_select! {
     target_os = "linux" => {
-        mod portal;
-        pub(crate) use portal::show;
+        pub(crate) use crate::platform::desktop::portal::show;
     }
     _ => {
         mod modal_loop;
