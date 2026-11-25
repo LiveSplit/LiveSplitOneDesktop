@@ -179,13 +179,9 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
             assert_eq!(buttons(&current.0), question_buttons(lang));
             assert_eq!(dialog.definition(None).title, "fixture.title");
 
-            assert!(
-                current
-                    .0
-                    .nodes
-                    .iter()
-                    .any(|(_, node)| node.label() == Some("fixture.body"))
-            );
+            assert!(current.0.nodes.iter().any(
+                |(_, node)| node.role() == Role::Label && node.value() == Some("fixture.body")
+            ));
 
             if key == existing {
                 assert_eq!(current.0.focus, focused);

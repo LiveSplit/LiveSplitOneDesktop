@@ -3,7 +3,7 @@
 //! its enclosing link so a linked image retains its title and destination. Alt
 //! text remains fallback/accessibility content, never an implicit hover title.
 
-use crate::text::markdown::{Block, Content};
+use crate::text::markdown::{Block, Content, selection::OBJECT};
 use std::ops::Range;
 
 pub struct Anchor {
@@ -20,7 +20,19 @@ pub struct Hint {
     pub image: Option<usize>,
 }
 
+/// One uninterrupted text or link in reading order. The displayed UTF-8 name
+/// includes list markers and image alternatives. Selection counts an image as
+/// one object, and the shaper measures that same object in UTF-16 units.
+#[derive(Default)]
+pub struct Inline {
+    pub link: Option<usize>,
+    pub label: Range<usize>,
+    pub body: Range<usize>,
+    pub shaped: Range<usize>,
+}
+
 pub struct Interactions {
+    pub inlines: Vec<Inline>,
     pub text: String,
     pub anchors: Vec<Anchor>,
     pub hints: Vec<Hint>,
@@ -46,22 +58,28 @@ fn help(parts: &[Option<&str>]) -> String {
 
 pub fn project(block: &Block) -> Interactions {
     let mut result = Interactions {
+        inlines: Vec::new(),
         text: String::new(),
         anchors: Vec::new(),
         hints: Vec::new(),
     };
 
     let mut offset = 0;
+    let mut body_offset = 0;
     let mut image_index = 0;
 
     if let Some(marker) = &block.marker {
         result.text.push_str(marker);
         result.text.push(' ');
+        result.inlines.push(Inline {
+            label: 0..result.text.len(),
+            ..Default::default()
+        });
     }
 
     for span in &block.spans {
-        let (label, length) = match &span.content {
-            Content::Text(value) => (value.as_str(), value.encode_utf16().count()),
+        let (label, length, bytes) = match &span.content {
+            Content::Text(value) => (value.as_str(), value.encode_utf16().count(), value.len()),
             Content::Image { alt, title, .. } => {
                 let text = help(&[
                     title.as_deref(),
@@ -78,13 +96,14 @@ pub fn project(block: &Block) -> Interactions {
                 }
 
                 image_index += 1;
-                (alt.as_str(), 1)
+                (alt.as_str(), 1, OBJECT.len())
             }
         };
 
+        let start = result.text.len();
         result.text.push_str(label);
 
-        if let Some(target) = &span.format.link {
+        let link = if let Some(target) = &span.format.link {
             if let Some(previous) = result.anchors.last_mut()
                 && previous.target == *target
                 && previous.title == span.format.link_title
@@ -111,9 +130,35 @@ pub fn project(block: &Block) -> Interactions {
                     title: span.format.link_title.clone(),
                 });
             }
+            Some(result.anchors.len() - 1)
+        } else {
+            None
+        };
+
+        // Bold, emphasis and other paint changes do not interrupt reading.
+        if let Some(last) = result.inlines.last_mut()
+            && last.link == link
+        {
+            last.label.end = result.text.len();
+            last.body.end = body_offset + bytes;
+            last.shaped.end = offset + length;
+        } else {
+            result.inlines.push(Inline {
+                link,
+                label: start..result.text.len(),
+                body: body_offset..body_offset + bytes,
+                shaped: offset..offset + length,
+            });
         }
 
+        body_offset += bytes;
         offset += length;
+    }
+
+    // Empty cells and thematic breaks still have an addressable document
+    // position, even though they have no words to announce.
+    if result.inlines.is_empty() {
+        result.inlines.push(Inline::default());
     }
 
     // Insert link hints first: reverse hit testing below gives the image's

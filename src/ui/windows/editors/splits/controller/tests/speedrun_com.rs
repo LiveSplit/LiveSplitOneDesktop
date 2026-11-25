@@ -273,9 +273,8 @@ fn the_empty_hint_tracks_the_whole_variables_table() {
         panel.layout(&fonts, Rect::from_wh(700.0, 500.0)).unwrap();
         let (tree, _) = tree(&panel).into_parts();
         assert_eq!(
-            tree.nodes
-                .iter()
-                .any(|(_, node)| node.label() == Some(window.resolve(Label::NoVariables))),
+            tree.nodes.iter().any(|(_, node)| node.role() == Role::Label
+                && node.value() == Some(window.resolve(Label::NoVariables))),
             empty
         );
         assert_eq!(
@@ -474,7 +473,7 @@ fn empty_variables_and_loading_rules_align_when_switching_tabs() {
             .nodes
             .iter()
             .find(|(_, node)| {
-                node.role() == Role::Paragraph && node.label() == Some(editor.resolve(label))
+                node.role() == Role::Label && node.value() == Some(editor.resolve(label))
             })
             .and_then(|(_, node)| node.bounds())
             .expect("the tab exposes its status message");
@@ -685,7 +684,7 @@ fn rule_image_failures_report_above_the_rules_with_a_retry() {
         let bounds = |label| {
             tree.nodes
                 .iter()
-                .find(|(_, node)| node.label() == Some(label))
+                .find(|(_, node)| node.role() == Role::Label && node.value() == Some(label))
                 .and_then(|(_, node)| node.bounds())
                 .unwrap_or_else(|| panic!("{label:?} is laid out"))
         };
@@ -734,7 +733,7 @@ fn cached_rules_are_available_without_requests_and_auto_splitter_keeps_its_ident
     assert!(
         tree.nodes
             .iter()
-            .any(|(_, node)| node.label() == Some("Category rules"))
+            .any(|(_, node)| node.role() == Role::Label && node.value() == Some("Category rules"))
     );
 
     editor

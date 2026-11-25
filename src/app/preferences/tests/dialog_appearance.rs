@@ -166,7 +166,7 @@ fn prompt_instructions_use_the_body_text_color() {
             let bounds = tree
                 .nodes
                 .iter()
-                .find(|(_, node)| node.role() == Role::Paragraph)
+                .find(|(_, node)| node.role() == Role::Label)
                 .and_then(|(_, node)| node.bounds())
                 .expect("the prompt exposes its instruction paragraph");
 

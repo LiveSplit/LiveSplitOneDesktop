@@ -4,12 +4,12 @@
 //! screen coordinates and actions. Publish through the window's current scale
 //! exactly once, after layout, rather than changing individual widget geometry.
 
-use crate::graphics::Rect;
+use crate::{graphics::Rect, text::boundaries::graphemes};
 use accesskit::{
     Action, Affine, HasPopup, Invalid, Live, Node, NodeId, Rect as AccessKitRect, Role, TreeId,
     TreeInfo, TreeUpdate,
 };
-use std::collections::HashMap;
+use std::{collections::HashMap, num::NonZeroUsize};
 
 pub const ROOT_NODE_ID: NodeId = NodeId(0);
 pub const DOCUMENT_NODE_ID: NodeId = NodeId(1);
@@ -66,6 +66,35 @@ pub fn context_menu_button(label: &str, bounds: Rect) -> Option<Node> {
         button.add_action(action);
     }
     Some(button)
+}
+
+/// Static text takes its native name from its value. A heading instead exposes
+/// a name and a navigation level, independent of the font used to draw it.
+pub(crate) fn text_node(text: &str, heading: Option<NonZeroUsize>) -> Node {
+    if let Some(level) = heading {
+        let mut node = Node::new(Role::Heading);
+        node.set_level(level.get());
+        node.set_label(text);
+        node
+    } else {
+        let mut node = Node::new(Role::Label);
+        node.set_value(text);
+        node
+    }
+}
+
+/// UTF-8 lengths of the individual characters exposed in an AccessKit text run.
+pub(crate) fn text_run_lengths(text: &str) -> impl Iterator<Item = u8> + '_ {
+    graphemes(text).flat_map(|grapheme| {
+        // AccessKit stores a unit length in one byte. An unusually long combining
+        // sequence must fall back to scalar boundaries instead of truncating its
+        // length or making arbitrary web text panic during accessibility export.
+        let whole = u8::try_from(grapheme.len()).ok();
+        let split = if whole.is_none() { grapheme } else { "" };
+        whole
+            .into_iter()
+            .chain(split.chars().map(|character| character.len_utf8() as u8))
+    })
 }
 
 pub struct AccessibilityBuilder {

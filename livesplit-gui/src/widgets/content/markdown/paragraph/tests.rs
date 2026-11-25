@@ -160,7 +160,10 @@ fn emotes_keep_natural_web_dimensions_and_shrink_to_available_width() {
     let picture = &widget.cache.as_ref().unwrap().shape.pictures[0];
     assert_eq!(picture.rect.width(), 25.0);
     assert_eq!(picture.rect.height(), 28.0);
-    assert!(widget.hints.is_empty(), "alt text is not an implicit title");
+    assert!(
+        widget.interactions.hints.is_empty(),
+        "alt text is not an implicit title"
+    );
 
     // The host reserves the link-focus gutter in addition to this narrow image
     // content width; the image still shrinks proportionally to the usable width.
@@ -250,7 +253,7 @@ fn list_text_and_markers_have_independent_wrapping_geometry() {
     let shape = &outer.cache.as_ref().unwrap().shape;
     assert!(shape.marker.is_some());
     assert!(shape.paragraph.line_number() > 1);
-    assert!(outer.text.starts_with("• a long"));
+    assert!(outer.interactions.text.starts_with("• a long"));
 
     let mut nested = ParagraphView::new(
         document.clone(),

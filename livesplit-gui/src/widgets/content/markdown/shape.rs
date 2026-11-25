@@ -37,6 +37,24 @@ pub struct Shape {
     pub marker: Option<Paragraph>,
 }
 
+impl Shape {
+    /// The list marker sits outside the line-wrapping body and shares its
+    /// first baseline. Paint and accessibility both use this local rectangle.
+    pub(crate) fn positioned_marker(&self, gap: f32) -> Option<(&Paragraph, Rect)> {
+        let marker = self.marker.as_ref()?;
+        let width = marker.longest_line();
+        Some((
+            marker,
+            Rect::from_xywh(
+                -gap - width,
+                self.paragraph.alphabetic_baseline() - marker.alphabetic_baseline(),
+                width,
+                marker.height(),
+            ),
+        ))
+    }
+}
+
 // Logical pixels, matching ordinary Link's crisp hover decoration.
 const UNDERLINE_THICKNESS: f32 = 1.0;
 

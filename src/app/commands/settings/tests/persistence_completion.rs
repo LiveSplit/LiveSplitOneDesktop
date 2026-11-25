@@ -13,7 +13,7 @@ use crate::{
         windows::SETTINGS_WINDOW_KEY,
     },
 };
-use livesplit_gui::{FontContext, graphics::text::FontMgr};
+use livesplit_gui::{FontContext, accesskit::Role, graphics::text::FontMgr};
 
 #[test]
 fn failed_settings_save_owns_a_localized_error_and_keeps_settings_for_retry() {
@@ -50,7 +50,7 @@ fn failed_settings_save_owns_a_localized_error_and_keeps_settings_for_retry() {
         assert!(
             tree.nodes
                 .iter()
-                .any(|(_, node)| node.label() == Some(&description))
+                .any(|(_, node)| node.role() == Role::Label && node.value() == Some(&description))
         );
 
         app.close_window(dialog_key);

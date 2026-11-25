@@ -4,8 +4,9 @@
 
 use crate::{
     AccessibilityBuilder,
-    accessibility::rect_to_accesskit,
-    text::{boundaries::graphemes, markdown::selection::Position},
+    accessibility::{rect_to_accesskit, text_run_lengths},
+    graphics::Rect,
+    text::markdown::selection::Position,
     widgets::{
         Column, Update, Widget,
         content::markdown::selection::{BlockSelection, State},
@@ -14,69 +15,79 @@ use crate::{
 use accesskit::{
     Action, ActionData, ActionRequest, Node, NodeId, Role, TextPosition, TextSelection,
 };
+use std::ops::Range;
 
-fn units(text: &str) -> impl Iterator<Item = u8> + '_ {
-    graphemes(text).flat_map(|grapheme| {
-        // AccessKit stores a unit length in one byte. An unusually long combining
-        // sequence must fall back to scalar boundaries instead of truncating its
-        // length or making arbitrary web text panic during accessibility export.
-        let whole = u8::try_from(grapheme.len()).ok();
-        whole.into_iter().chain(
-            grapheme
-                .chars()
-                .filter(move |_| whole.is_none())
-                .map(|character| character.len_utf8() as u8),
-        )
-    })
+/// AccessKit positions identify a run and a character within it. The editor
+/// keeps UTF-8 offsets into the whole block, including inline image objects.
+pub(crate) struct PublishedRun {
+    id: NodeId,
+    bytes: Range<usize>,
 }
 
 impl BlockSelection {
-    pub fn append_text(
+    pub(crate) fn publish_run(
         &self,
         block: usize,
+        bytes: Range<usize>,
+        bounds: Rect,
         builder: &mut AccessibilityBuilder,
         path: &[usize],
-        children: &mut Vec<NodeId>,
-    ) {
-        let text = self.index.body(block);
-        let layout = self.layout.borrow();
+    ) -> NodeId {
+        let text = &self.index.body(block)[bytes.clone()];
         let mut node = Node::new(Role::TextRun);
         node.set_value(text);
-        node.set_bounds(rect_to_accesskit(layout.rect));
-        node.set_character_lengths(units(text).collect::<Vec<_>>());
-        drop(layout);
+        node.set_bounds(rect_to_accesskit(bounds));
+        node.set_character_lengths(text_run_lengths(text).collect::<Vec<_>>());
         let id = builder.push_node(path, node, Vec::new());
-        self.layout.borrow_mut().text_node = Some(id);
-        children.push(id);
+        self.layout
+            .borrow_mut()
+            .text_runs
+            .push(PublishedRun { id, bytes });
+        id
     }
 }
 
 impl State {
     fn accessible_position(&self, position: Position) -> Option<TextPosition> {
-        let node = self.layouts.get(position.block)?.borrow().text_node?;
-        let mut offset = 0;
-        let character_index = units(self.index.body(position.block))
+        let layout = self.layouts.get(position.block)?.borrow();
+        // At a shared boundary prefer the next run; the end of the block
+        // belongs to the last run, including the empty run of a blank cell.
+        let run = layout
+            .text_runs
+            .iter()
+            .find(|run| position.offset < run.bytes.end)
+            .or_else(|| layout.text_runs.last())?;
+        let text = &self.index.body(position.block)[run.bytes.clone()];
+        let mut offset = run.bytes.start;
+        let character_index = text_run_lengths(text)
             .take_while(|length| {
                 offset += usize::from(*length);
                 offset <= position.offset
             })
             .count();
         Some(TextPosition {
-            node,
+            node: run.id,
             character_index,
         })
     }
 
     fn document_position(&self, position: TextPosition) -> Option<Position> {
-        let block = self
-            .layouts
-            .iter()
-            .position(|layout| layout.borrow().text_node == Some(position.node))?;
-        let offset = units(self.index.body(block))
-            .take(position.character_index)
-            .map(usize::from)
-            .sum();
-        Some(self.index.clamp(Position { block, offset }))
+        self.layouts.iter().enumerate().find_map(|(block, layout)| {
+            let layout = layout.borrow();
+            let run = layout
+                .text_runs
+                .iter()
+                .find(|run| run.id == position.node)?;
+            let text = &self.index.body(block)[run.bytes.clone()];
+            let bytes: usize = text_run_lengths(text)
+                .take(position.character_index)
+                .map(usize::from)
+                .sum();
+            Some(Position {
+                block,
+                offset: run.bytes.start + bytes,
+            })
+        })
     }
 
     pub fn append_document(

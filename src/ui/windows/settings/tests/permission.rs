@@ -90,11 +90,8 @@ fn explicit_access_action_is_localized_accessible_and_preserves_drafts() {
                     .unwrap()
                     .into_parts();
 
-                assert!(
-                    tree.nodes
-                        .iter()
-                        .any(|(_, node)| node.label() == Some(resolve(help, lang)))
-                );
+                assert!(tree.nodes.iter().any(|(_, node)| node.role() == Role::Label
+                    && node.value() == Some(resolve(help, lang))));
 
                 let (id, button) = tree
                     .nodes

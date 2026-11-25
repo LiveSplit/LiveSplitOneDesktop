@@ -415,6 +415,7 @@ mod tests {
 
     use livesplit_gui::{
         AccessibilityBuilder, FontContext, PopupCommandQueue, PopupSourceId,
+        accesskit::Role,
         graphics::{Rect, text::FontMgr},
         theme::{Appearance, LiveAppearance},
         widgets::{PopupMenuHandle, Widget},
@@ -460,8 +461,14 @@ mod tests {
             let actual: Vec<_> = tree
                 .nodes
                 .iter()
-                .filter_map(|(_, node)| node.label())
-                .filter(|label| *label != "fixture")
+                .filter(|(_, node)| node.role() != Role::Window)
+                .filter_map(|(_, node)| {
+                    if node.role() == Role::Label {
+                        node.value()
+                    } else {
+                        node.label()
+                    }
+                })
                 .collect();
             let expected = [
                 Label::Icon,

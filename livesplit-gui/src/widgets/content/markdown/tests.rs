@@ -47,7 +47,7 @@ fn section_margins_inset_paragraphs_and_whole_table_rows() {
     let rect = |label: &str| {
         tree.nodes
             .iter()
-            .find(|(_, node)| node.role() == Role::Paragraph && node.label() == Some(label))
+            .find(|(_, node)| node.role() == Role::Label && node.value() == Some(label))
             .and_then(|(_, node)| node.bounds())
             .unwrap()
     };
@@ -264,7 +264,7 @@ fn focused_read_only_content_paints_selection_but_never_an_insertion_caret() {
 fn native_markdown_exposes_headings_and_activatable_links() {
     let fonts = FontContext::new(FontMgr::new());
     let mut document = Document::parse(
-        "# Rules\n\nRead **[the full guide](https://example.org/guide)**.\n\n![diagram](https://example.org/image.png)",
+        "# Rules\n\nRead **[the full guide](https://example.org/guide)**.\n\n![diagram](https://example.org/image.png)\n\nA **bold** conclusion.\n\n---",
     );
     document.resolve_urls("https://example.org/");
 
@@ -285,11 +285,60 @@ fn native_markdown_exposes_headings_and_activatable_links() {
     widget.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
     let (tree, paths) = builder.finish(nodes).into_parts();
 
-    assert!(
-        tree.nodes
+    let node = |id| {
+        &tree
+            .nodes
             .iter()
-            .any(|(_, node)| node.role() == Role::Heading)
+            .find(|(candidate, _)| candidate == id)
+            .unwrap()
+            .1
+    };
+    let (_, heading) = tree
+        .nodes
+        .iter()
+        .find(|(_, n)| n.role() == Role::Heading)
+        .unwrap();
+    assert_eq!((heading.label(), heading.level()), (Some("Rules"), Some(1)));
+    let paragraphs: Vec<_> = tree
+        .nodes
+        .iter()
+        .filter(|(_, n)| n.role() == Role::Paragraph)
+        .collect();
+    assert_eq!(paragraphs.len(), 1);
+    let paragraph = &paragraphs[0].1;
+    assert_eq!(paragraph.label(), None);
+    let contents: Vec<_> = paragraph
+        .children()
+        .iter()
+        .map(|id| {
+            let n = node(id);
+            (n.role(), n.value().or_else(|| n.label()))
+        })
+        .collect();
+    assert_eq!(
+        contents,
+        [
+            (Role::Label, Some("Read ")),
+            (Role::Link, Some("the full guide")),
+            (Role::Label, Some(".")),
+        ]
     );
+    for id in paragraph.children() {
+        let n = node(id);
+        let [run] = n.children() else {
+            panic!("each inline owns its selectable text")
+        };
+        assert_eq!(node(run).role(), Role::TextRun);
+        assert_eq!(node(run).value(), n.value().or_else(|| n.label()));
+    }
+    for visible in ["diagram", "A bold conclusion."] {
+        assert!(
+            tree.nodes
+                .iter()
+                .any(|(_, n)| n.role() == Role::Label && n.value() == Some(visible))
+        );
+    }
+    assert!(tree.nodes.iter().any(|(_, n)| n.role() == Role::Splitter));
 
     let (id, link) = tree
         .nodes
@@ -484,7 +533,7 @@ fn markdown_tables_have_compact_rows_and_keep_columns_side_by_side() {
     let first = tree
         .nodes
         .iter()
-        .find(|(_, node)| node.label() == Some("First"))
+        .find(|(_, node)| node.role() == Role::Label && node.value() == Some("First"))
         .unwrap()
         .1
         .bounds()
@@ -492,7 +541,7 @@ fn markdown_tables_have_compact_rows_and_keep_columns_side_by_side() {
     let second = tree
         .nodes
         .iter()
-        .find(|(_, node)| node.label() == Some("Second"))
+        .find(|(_, node)| node.role() == Role::Label && node.value() == Some("Second"))
         .unwrap()
         .1
         .bounds()
@@ -500,7 +549,7 @@ fn markdown_tables_have_compact_rows_and_keep_columns_side_by_side() {
     let value = tree
         .nodes
         .iter()
-        .find(|(_, node)| node.label() == Some("Value"))
+        .find(|(_, node)| node.role() == Role::Label && node.value() == Some("Value"))
         .unwrap()
         .1
         .bounds()
@@ -585,5 +634,83 @@ fn accessible_document_is_read_only_and_selection_uses_grapheme_positions() {
             .fragment(&document, widget.selection.view.selection.get())
             .plain,
         "👩‍💻"
+    );
+}
+
+#[test]
+fn selection_across_link_and_image_uses_the_document_offsets() {
+    use accesskit::{ActionData, TextPosition, TextSelection};
+
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_wh(400.0, 200.0);
+    let document = Arc::new(Document::parse(
+        "- ![picture](icon.png) [**bold** link](https://example.org/) end",
+    ));
+    let mut widget = Markdown::with_overlays(
+        document.clone(),
+        MarkdownImageHandle::default(),
+        Appearance::Dark.markdown_style(),
+        &crate::PopupCommandQueue::new().producer(),
+        LABELS,
+        RichClipboard::default(),
+        |_, _| (),
+    );
+    widget.layout(&fonts, bounds).unwrap();
+    let publish = |widget: &Markdown<()>| {
+        let mut builder = AccessibilityBuilder::new("fixture", bounds);
+        let mut nodes = Vec::new();
+        widget.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
+        builder.finish(nodes).into_parts()
+    };
+    let (tree, paths) = publish(&widget);
+    let run = |value| {
+        tree.nodes
+            .iter()
+            .find(|(_, n)| n.role() == Role::TextRun && n.value() == Some(value))
+            .unwrap()
+            .0
+    };
+    let (doc, _) = tree
+        .nodes
+        .iter()
+        .find(|(_, n)| n.label() == Some(LABELS.document))
+        .unwrap();
+    // Select backwards, starting in the trailing text and ending inside the
+    // link. The list marker and the spelled-out image alt are display content.
+    let selection = TextSelection {
+        anchor: TextPosition {
+            node: run(" end"),
+            character_index: 2,
+        },
+        focus: TextPosition {
+            node: run("bold link"),
+            character_index: 1,
+        },
+    };
+    let request = ActionRequest {
+        action: Action::SetTextSelection,
+        target_tree: TreeId::ROOT,
+        target_node: *doc,
+        data: Some(ActionData::SetTextSelection(selection)),
+    };
+    widget.handle_accessibility_action(&paths[doc], &request);
+    assert_eq!(
+        widget
+            .selection
+            .index
+            .fragment(&document, widget.selection.view.selection.get())
+            .plain,
+        "old link e"
+    );
+    let updated = publish(&widget).0;
+    assert_eq!(
+        updated
+            .nodes
+            .iter()
+            .find(|(id, _)| id == doc)
+            .unwrap()
+            .1
+            .text_selection(),
+        Some(&selection)
     );
 }

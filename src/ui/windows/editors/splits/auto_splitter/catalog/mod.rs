@@ -720,6 +720,7 @@ mod tests {
 
     use livesplit_gui::{
         FontContext, NativeSwitch,
+        accesskit::Role,
         graphics::{surfaces, text::FontMgr},
         theme::{Appearance, AppearanceHandle, LiveAppearance},
         widgets::{Event, Widget},
@@ -803,19 +804,18 @@ mod tests {
             assert!(
                 tree.nodes
                     .iter()
-                    .any(|(_, node)| node.label() == Some(expected))
+                    .any(|(_, node)| node.role() == Role::Label && node.value() == Some(expected))
             );
 
             assert!(tree.nodes.iter().any(|(_, node)| {
-                node.label() == Some(resolve(Label::AutoSplitterUsingCached, lang))
+                node.role() == Role::Label
+                    && node.value() == Some(resolve(Label::AutoSplitterUsingCached, lang))
             }));
 
             if builtin {
                 assert!(
-                    !tree
-                        .nodes
-                        .iter()
-                        .any(|(_, node)| node.label() == Some(diagnostic.as_str()))
+                    !tree.nodes.iter().any(|(_, node)| node.role() == Role::Label
+                        && node.value() == Some(diagnostic.as_str()))
                 );
             }
         }

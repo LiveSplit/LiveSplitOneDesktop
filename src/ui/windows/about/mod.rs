@@ -451,14 +451,19 @@ mod tests {
                 tree.nodes
                     .iter()
                     .find(|(_, node)| {
-                        node.role() == role && node.label() == Some(resolve(label, lang))
+                        node.role() == role
+                            && (if role == Role::Label {
+                                node.value()
+                            } else {
+                                node.label()
+                            }) == Some(resolve(label, lang))
                     })
                     .and_then(|(_, node)| node.bounds())
                     .unwrap()
             };
             let ok = bounds(Role::Button, Label::Ok);
             assert!(ok.x0 >= 0.0 && ok.y0 >= 0.0 && ok.x1 <= size.width && ok.y1 <= size.height);
-            let description = bounds(Role::Paragraph, Label::AboutDescription);
+            let description = bounds(Role::Label, Label::AboutDescription);
             (description.y1 - description.y0, size.height - ok.y1)
         };
         let narrow = layout(GEOMETRY.minimum);

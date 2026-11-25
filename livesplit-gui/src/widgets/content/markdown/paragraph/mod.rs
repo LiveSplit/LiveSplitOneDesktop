@@ -4,7 +4,6 @@
 
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult,
-    accessibility::{is_accessible_rect, rect_to_accesskit},
     graphics::{Canvas, Paint, Point, Rect, Sampling, paint, text::LayoutFonts},
     interaction::events::CursorIcon,
     text::markdown::{Content, Document, Kind},
@@ -13,7 +12,7 @@ use crate::{
         OverlayProducer, Update, Widget,
         containers::child_dispatch::{self, ChildEventRouter},
         content::markdown::{
-            hints::{self, Anchor, Hint},
+            hints::{self, Interactions},
             link_area::{Action, Geometry, Intent, LinkArea},
             selection::{self, BlockSelection},
             shape::{self, Shape},
@@ -21,8 +20,14 @@ use crate::{
         overlays::tooltip::state::State as TooltipState,
     },
 };
-use accesskit::{ActionRequest, Node, NodeId, Role};
-use std::{cell::RefCell, rc::Rc, sync::Arc};
+use accesskit::{ActionRequest, NodeId};
+use std::{
+    cell::{OnceCell, RefCell},
+    rc::Rc,
+    sync::Arc,
+};
+
+mod accessibility;
 
 #[cfg(test)]
 mod focus_tests;
@@ -33,6 +38,9 @@ struct Cache {
     revision: u64,
     images: Arc<MarkdownImages>,
     shape: Rc<Shape>,
+    // Local rectangles for mixed text/link blocks. Native range queries can
+    // allocate, so perform them only when accessibility first needs this shape.
+    accessible_bounds: OnceCell<Vec<Rect>>,
 }
 
 pub struct ParagraphView<T> {
@@ -42,9 +50,7 @@ pub struct ParagraphView<T> {
     style: MarkdownStyle,
     children: Vec<Box<dyn Widget<Intent<T>>>>,
     geometry: Vec<Rc<RefCell<Geometry>>>,
-    anchors: Vec<Anchor>,
-    text: String,
-    hints: Vec<Hint>,
+    interactions: Interactions,
     tooltip: TooltipState,
     hovered_hint: Option<(usize, usize)>,
     router: ChildEventRouter,
@@ -105,9 +111,7 @@ impl<T: Clone + 'static> ParagraphView<T> {
             style,
             children,
             geometry,
-            anchors: interactions.anchors,
-            text: interactions.text,
-            hints: interactions.hints,
+            interactions,
             router: ChildEventRouter::default(),
             cache: None,
             rect: Rect::new_empty(),
@@ -187,8 +191,8 @@ impl<T> ParagraphView<T> {
             &images,
             &self.style,
             width,
-            &self.anchors,
-            &self.hints,
+            &self.interactions.anchors,
+            &self.interactions.hints,
         );
 
         for (index, geometry) in self.geometry.iter().enumerate() {
@@ -203,6 +207,7 @@ impl<T> ParagraphView<T> {
             revision,
             images,
             shape: Rc::new(shape),
+            accessible_bounds: OnceCell::new(),
         });
         #[cfg(test)]
         {
@@ -239,7 +244,7 @@ impl<T> Widget<Intent<T>> for ParagraphView<T> {
                 self.hovered_hint = hit;
 
                 if let Some((index, fragment)) = hit {
-                    changed |= self.tooltip.set_text(&self.hints[index].text);
+                    changed |= self.tooltip.set_text(&self.interactions.hints[index].text);
 
                     if let Some(cache) = &self.cache {
                         self.tooltip.rect = cache.shape.hints[index][fragment].with_offset(origin);
@@ -308,37 +313,7 @@ impl<T> Widget<Intent<T>> for ParagraphView<T> {
         path: &mut Vec<usize>,
         nodes: &mut Vec<NodeId>,
     ) {
-        if !is_accessible_rect(self.rect) {
-            return;
-        }
-
-        let mut children = Vec::new();
-        child_dispatch::append_accessibility_children(&self.children, builder, path, &mut children);
-
-        if let Some(selection) = &self.selection {
-            // The paragraph and its text run reserve paths beyond inline links.
-            path.push(self.children.len() + 1);
-            selection.append_text(self.index, builder, path, &mut children);
-            path.pop();
-        }
-
-        let kind = self.document.blocks[self.index].kind;
-        let mut node = Node::new(if matches!(kind, Kind::Heading(_)) {
-            Role::Heading
-        } else {
-            Role::Paragraph
-        });
-
-        if let Kind::Heading(level) = kind {
-            node.set_level(usize::from(level));
-        }
-
-        node.set_label(self.text.as_str());
-        node.set_bounds(rect_to_accesskit(self.rect));
-        // Reserve a disjoint path from inline children, whose indices start at 0.
-        path.push(self.children.len());
-        nodes.push(builder.push_node(path, node, children));
-        path.pop();
+        self.publish_accessibility(builder, path, nodes);
     }
 
     fn measure(&mut self, fonts: &FontContext, width: f32) -> GuiResult<Measure> {
@@ -482,15 +457,8 @@ impl<T> Widget<Intent<T>> for ParagraphView<T> {
             );
         }
 
-        if let Some(marker) = &cache.shape.marker {
-            marker.paint(
-                canvas,
-                Point::new(
-                    origin.x - self.style.marker_gap - marker.longest_line(),
-                    origin.y + cache.shape.paragraph.alphabetic_baseline()
-                        - marker.alphabetic_baseline(),
-                ),
-            );
+        if let Some((marker, bounds)) = cache.shape.positioned_marker(self.style.marker_gap) {
+            marker.paint(canvas, (origin.x + bounds.left, origin.y + bounds.top));
         }
 
         cache.shape.paragraph.paint(canvas, origin);

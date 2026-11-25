@@ -2,6 +2,7 @@
 //! Positions stay in window coordinates; temporary flex measurements are never
 //! published here. No geometry query allocates or mutates a selection.
 
+use crate::widgets::content::markdown::selection::accessibility::PublishedRun;
 use crate::{
     graphics::{Point, Rect, text::Affinity},
     text::{
@@ -13,12 +14,11 @@ use crate::{
     },
     widgets::content::markdown::{selection::State, shape::Shape},
 };
-use accesskit::NodeId;
 use std::{cell::Cell, rc::Rc};
 
 #[derive(Default)]
 pub(crate) struct BlockLayout {
-    pub text_node: Option<NodeId>,
+    pub text_runs: Vec<PublishedRun>,
     pub shape: Option<Rc<Shape>>,
     pub origin: Point,
     pub rect: Rect,

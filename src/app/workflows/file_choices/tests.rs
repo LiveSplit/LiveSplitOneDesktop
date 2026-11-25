@@ -34,7 +34,9 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     Application, BackgroundExecutor, FontContext, IdleRuntime, QuitDecision, QuitReason,
-    QuitResponse, WindowKey, WindowPresentation, defer_quit,
+    QuitResponse, WindowKey, WindowPresentation,
+    accesskit::Role,
+    defer_quit,
     file_chooser::{ChooserFailure, FailureReason, FileChoice, FileChooser, PendingFile},
     graphics::text::FontMgr,
 };
@@ -112,7 +114,7 @@ fn a_save_that_cannot_show_its_chooser_reports_it_and_cancels_the_quit() {
         assert!(
             tree.nodes
                 .iter()
-                .any(|(_, node)| node.label() == Some(reason))
+                .any(|(_, node)| node.role() == Role::Label && node.value() == Some(reason))
         );
         assert_eq!(pending.decision(), Some(QuitDecision::Cancelled));
         assert!(app.file_choice.is_none());
@@ -143,13 +145,11 @@ fn every_chooser_failure_shows_only_its_localized_reason() {
                 .accessibility_tree("fixture", &fonts, 500.0, 360.0)
                 .unwrap()
                 .into_parts();
-            assert!(
-                tree.nodes
-                    .iter()
-                    .any(|(_, node)| node.label() == Some(resolve(label, lang)))
-            );
+            assert!(tree.nodes.iter().any(|(_, node)| node.role() == Role::Label
+                && node.value() == Some(resolve(label, lang))));
             assert!(!tree.nodes.iter().any(|(_, node)| {
-                node.label()
+                node.value()
+                    .or_else(|| node.label())
                     .is_some_and(|text| text.contains("fixture.technical-detail"))
             }));
         }

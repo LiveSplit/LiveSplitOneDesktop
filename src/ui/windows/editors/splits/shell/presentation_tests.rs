@@ -95,9 +95,8 @@ fn metadata_icon_text_uses_supplied_language_without_changing_field_drafts_or_hi
             let tree = content_tree(&mut content, &fonts);
 
             assert_eq!(
-                tree.nodes
-                    .iter()
-                    .any(|(_, node)| node.label() == Some(resolve(Label::NoGameIcon, lang))),
+                tree.nodes.iter().any(|(_, node)| node.role() == Role::Label
+                    && node.value() == Some(resolve(Label::NoGameIcon, lang))),
                 !has_icon,
             );
 
@@ -188,7 +187,8 @@ fn variable_content_uses_supplied_language_and_retains_authored_models() {
             empty_tree
                 .nodes
                 .iter()
-                .any(|(_, node)| node.label() == Some(resolve(Label::NoVariables, lang)))
+                .any(|(_, node)| node.role() == Role::Label
+                    && node.value() == Some(resolve(Label::NoVariables, lang)))
         );
 
         let (_, mut content) = VariablesTable::mount(
@@ -208,10 +208,8 @@ fn variable_content_uses_supplied_language_and_retains_authored_models() {
         );
 
         assert!(
-            !tree
-                .nodes
-                .iter()
-                .any(|(_, node)| node.label() == Some(resolve(Label::NoVariables, lang)))
+            !tree.nodes.iter().any(|(_, node)| node.role() == Role::Label
+                && node.value() == Some(resolve(Label::NoVariables, lang)))
         );
 
         assert_eq!(rows[0].name.as_ref(), NAME);

@@ -560,7 +560,8 @@ fn image_form_fits_both_captions_and_keeps_adjustments_when_browsing() {
             let label = tr(caption, lang);
             let button = find(&tree, Role::Button, label).1.bounds().unwrap();
             assert_eq!(
-                tree.nodes.iter().any(|(_, node)| node.label() == Some(tr(Label::ImagePreviewUnavailable, lang))),
+                tree.nodes.iter().any(|(_, node)| node.role() == Role::Label
+                    && node.value() == Some(tr(Label::ImagePreviewUnavailable, lang))),
                 matches!(caption, Label::ChangeImage)
             );
             let intrinsic = measure_button(&fonts, &Appearance::Light.dialog_button_style(), label);

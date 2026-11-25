@@ -216,11 +216,8 @@ fn live_editor_language_preserves_footer_focus_commands_and_instance_independenc
             Label::SegmentTime,
             Label::BestSegment,
         ] {
-            assert!(
-                tree.nodes
-                    .iter()
-                    .any(|(_, node)| node.label() == Some(resolve(label, lang)))
-            );
+            assert!(tree.nodes.iter().any(|(_, node)| node.role() == Role::Label
+                && node.value() == Some(resolve(label, lang))));
         }
 
         assert_eq!(

@@ -6,12 +6,11 @@
 pub use crate::appearance::styles::{TextBlockAlign, TextBlockStyle};
 use crate::{
     AccessibilityBuilder, FontContext,
-    accessibility::{is_accessible_rect, rect_to_accesskit},
+    accessibility::{is_accessible_rect, rect_to_accesskit, text_node, text_run_lengths},
     graphics::{
         Canvas, Color, Point, Rect,
         text::{LayoutFonts, TextAlign},
     },
-    text::boundaries::graphemes,
     widgets::{
         Event, Measure, Update, Widget,
         content::typography::{build_paragraph, build_paragraph_aligned, measure_text},
@@ -35,18 +34,12 @@ impl TextBlockAlign {
 /// before it was asked for again.
 const MEASURE_CACHE_WIDTHS: usize = 4;
 
-enum TextPurpose {
-    Paragraph,
-    Label,
-    Heading(NonZeroUsize),
-}
-
 pub struct TextBlock {
     text: String,
     style: TextBlockStyle,
     rect: Rect,
     live: Option<Live>,
-    purpose: TextPurpose,
+    heading: Option<NonZeroUsize>,
     /// Measurements by available width, most recently used last. Layout caches
     /// revalidate by remeasuring every child on each frame, which for a long
     /// settings list meant shaping thousands of paragraphs per scrolled frame.
@@ -63,7 +56,7 @@ impl TextBlock {
             style,
             rect: Rect::new_empty(),
             live: None,
-            purpose: TextPurpose::Paragraph,
+            heading: None,
             measures: Vec::new(),
             measure_fonts: None,
         }
@@ -72,10 +65,7 @@ impl TextBlock {
     /// A visible form caption. Its text supplies the accessible name of
     /// controls associated with it, including when a layout wraps the label.
     pub fn label(text: impl Into<String>, style: TextBlockStyle) -> Self {
-        Self {
-            purpose: TextPurpose::Label,
-            ..Self::new(text, style)
-        }
+        Self::new(text, style)
     }
 
     /// Announce a changing status without moving keyboard focus. Callers choose
@@ -86,9 +76,9 @@ impl TextBlock {
     }
 
     /// Include this text in heading navigation at the given one-based level.
-    /// The default is a paragraph, regardless of the font chosen for display.
+    /// Ordinary text stays static text, regardless of the font chosen for display.
     pub fn with_heading_level(mut self, level: NonZeroUsize) -> Self {
-        self.purpose = TextPurpose::Heading(level);
+        self.heading = Some(level);
         self
     }
 }
@@ -111,28 +101,14 @@ impl<Message> Widget<Message> for TextBlock {
         let mut text_run = Node::new(Role::TextRun);
         text_run.set_value(self.text.as_str());
         text_run.set_bounds(rect_to_accesskit(self.rect));
-        text_run.set_character_lengths(character_lengths(&self.text));
+        text_run.set_character_lengths(text_run_lengths(&self.text).collect::<Vec<_>>());
 
         path.push(0);
         let text_run_id = builder.push_node(path, text_run, Vec::new());
         path.pop();
 
-        let role = match self.purpose {
-            TextPurpose::Paragraph => Role::Paragraph,
-            TextPurpose::Label => Role::Label,
-            TextPurpose::Heading(_) => Role::Heading,
-        };
-        let mut node = Node::new(role);
+        let mut node = text_node(&self.text, self.heading);
         node.set_bounds(rect_to_accesskit(self.rect));
-        if role == Role::Label {
-            // AccessKit obtains the native name of static text from its value.
-            node.set_value(self.text.as_str());
-        } else {
-            node.set_label(self.text.as_str());
-        }
-        if let TextPurpose::Heading(level) = self.purpose {
-            node.set_level(level.get());
-        }
 
         if let Some(live) = self.live {
             node.set_live(live);
@@ -248,12 +224,6 @@ pub fn draw_text_block(
     paragraph.paint(canvas, Point::new(rect.left, rect.top));
 }
 
-fn character_lengths(text: &str) -> Vec<u8> {
-    graphemes(text)
-        .map(|grapheme| grapheme.len().min(u8::MAX as usize) as u8)
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use crate::{
@@ -267,11 +237,11 @@ mod tests {
         let text = "fixture.Überschrift";
         let small_heading = TextBlock::new(text, Appearance::Dark.body_text_style())
             .with_heading_level(NonZeroUsize::new(2).unwrap());
-        let large_paragraph = TextBlock::new(text, Appearance::Dark.heading_text_style(30.0));
+        let large_text = TextBlock::new(text, Appearance::Dark.heading_text_style(30.0));
 
         for (mut block, role, level) in [
             (small_heading, Role::Heading, Some(2)),
-            (large_paragraph, Role::Paragraph, None),
+            (large_text, Role::Label, None),
         ] {
             block = block.with_live_region(Live::Polite);
             Widget::<()>::layout(&mut block, &fonts, bounds).unwrap();
@@ -280,7 +250,12 @@ mod tests {
             Widget::<()>::append_accessibility(&block, &mut builder, &mut Vec::new(), &mut nodes);
             let tree = builder.finish(nodes).into_parts().0;
             let (_, node) = tree.nodes.iter().find(|(_, n)| n.role() == role).unwrap();
-            assert_eq!(node.label(), Some(text));
+            if role == Role::Heading {
+                assert_eq!(node.label(), Some(text));
+            } else {
+                assert_eq!(node.value(), Some(text));
+                assert_eq!(node.label(), None);
+            }
             assert_eq!(node.level(), level);
             assert_eq!(node.live(), Some(Live::Polite));
 

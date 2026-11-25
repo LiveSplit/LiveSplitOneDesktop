@@ -151,11 +151,7 @@ fn assert_variables_outer_insets(tree: &TreeUpdate, populated: bool) {
             .and_then(|(_, node)| node.bounds())
             .unwrap()
     };
-    let label = bounds(if populated {
-        Role::Label
-    } else {
-        Role::Paragraph
-    });
+    let label = bounds(Role::Label);
     // In a populated custom row the remove button is the outermost control.
     // In an empty panel the message itself spans the available width.
     let right = if populated {

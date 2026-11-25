@@ -442,7 +442,7 @@ fn catalog_local_open_keeps_focus_and_draft_across_preference_replacement() {
         !tree
             .nodes
             .iter()
-            .any(|(_, node)| node.role() == Role::Paragraph)
+            .any(|(_, node)| node.role() == Role::Label)
     );
 
     // Unicode fallback can enlarge the input's intrinsic height. Seed the same

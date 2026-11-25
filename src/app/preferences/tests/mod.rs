@@ -16,7 +16,7 @@ use crate::{
     ui::windows::MessageDialogKind,
 };
 use livesplit_core::Layout;
-use livesplit_gui::{Application, WindowKey};
+use livesplit_gui::{Application, WindowKey, accesskit::Role};
 use std::rc::Rc;
 
 mod appearance;
@@ -426,7 +426,8 @@ fn cleaning_continuations_use_the_new_preview_for_descriptions_and_dialogs() {
         assert!(
             tree.nodes
                 .iter()
-                .any(|(_, node)| node.label() == Some(expected.as_str()))
+                .any(|(_, node)| node.role() == Role::Label
+                    && node.value() == Some(expected.as_str()))
         );
 
         activate(&mut app, &fonts, next, Label::Cancel);
@@ -532,11 +533,8 @@ fn empty_cleaning_reports_localized_info_without_retaining_a_question_or_redrawi
             .expect("the info dialog lays out without a native window")
             .into_parts();
 
-        assert!(
-            tree.nodes
-                .iter()
-                .any(|(_, node)| node.label() == Some(resolve(Label::NothingToCleanUp, lang)))
-        );
+        assert!(tree.nodes.iter().any(|(_, node)| node.role() == Role::Label
+            && node.value() == Some(resolve(Label::NothingToCleanUp, lang))));
 
         activate(&mut app, &fonts, key, Label::Ok);
         assert!(app.dialogs.is_empty());

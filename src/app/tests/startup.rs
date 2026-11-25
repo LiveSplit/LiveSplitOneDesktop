@@ -13,7 +13,9 @@ use livesplit_core::{
     event::{CommandSink, TimerQuery},
     hotkey::{Error, Hotkey, KeyCode, Modifiers, Permission, display::Binding},
 };
-use livesplit_gui::{Application, FontContext, PopupCommandQueue, graphics::text::FontMgr};
+use livesplit_gui::{
+    Application, FontContext, PopupCommandQueue, accesskit::Role, graphics::text::FontMgr,
+};
 use std::path::PathBuf;
 
 #[test]
@@ -60,7 +62,7 @@ fn config_recovery_warning_is_owned_localized_and_independent_of_hotkey_failure(
         assert!(
             tree.nodes
                 .iter()
-                .any(|(_, node)| node.label() == Some(&description))
+                .any(|(_, node)| node.role() == Role::Label && node.value() == Some(&description))
         );
 
         app.close_window(warning);
@@ -122,7 +124,7 @@ fn failed_hotkey_initialization_warns_without_preventing_timer_startup() {
         assert!(
             tree.nodes
                 .iter()
-                .any(|(_, node)| node.label() == Some(&description))
+                .any(|(_, node)| node.role() == Role::Label && node.value() == Some(&description))
         );
 
         app.close_window(warning);
@@ -180,14 +182,16 @@ fn missing_permission_keeps_startup_running_with_fully_localized_guidance() {
                 .unwrap()
                 .into_parts();
 
-            assert!(
-                tree.nodes
-                    .iter()
-                    .any(|(_, node)| node.label() == Some(resolve(label, lang)))
-            );
+            assert!(tree.nodes.iter().any(|(_, node)| node.role() == Role::Label
+                && node.value() == Some(resolve(label, lang))));
 
-            assert!(!tree.nodes.iter().any(|(_, node)| node.label()
-                == Some(Error::PermissionRequired(permission).to_string().as_str())));
+            assert!(
+                !tree
+                    .nodes
+                    .iter()
+                    .any(|(_, node)| node.value().or_else(|| node.label())
+                        == Some(Error::PermissionRequired(permission).to_string().as_str()))
+            );
             app.close_window(key);
             assert!(app.has_window(MAIN_WINDOW_KEY));
             assert!(!app.hotkey_blocker.is_blocked());

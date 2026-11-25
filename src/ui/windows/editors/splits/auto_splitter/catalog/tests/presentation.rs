@@ -22,11 +22,13 @@ use crate::{
 use livesplit_core::Lang;
 use livesplit_gui::{
     AccessibilityBuilder, FontContext,
+    accesskit::Role,
     graphics::{Rect, text::FontMgr},
     widgets::{Slot, Widget},
 };
 use std::path::PathBuf;
 
+#[track_caller]
 fn labels(window: &SplitsEditorWindow, fonts: &FontContext) -> Vec<String> {
     let mut panel = window.auto_splitter.catalog.build();
     let bounds = Rect::from_xywh(0.0, 0.0, 800.0, 1000.0);
@@ -42,7 +44,14 @@ fn labels(window: &SplitsEditorWindow, fonts: &FontContext) -> Vec<String> {
         .0
         .nodes
         .into_iter()
-        .filter_map(|(_, node)| node.label().map(str::to_owned))
+        .filter_map(|(_, node)| {
+            (if node.role() == Role::Label {
+                node.value()
+            } else {
+                node.label()
+            })
+            .map(str::to_owned)
+        })
         .collect()
 }
 
