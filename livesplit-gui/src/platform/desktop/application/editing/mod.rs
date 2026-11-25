@@ -33,6 +33,22 @@ pub struct Request {
 }
 
 impl Publication {
+    fn allows(&self, source: WindowId, action: Action) -> bool {
+        self.source == source
+            && self.editor.target.is_live()
+            && self.editor.availability.allows(action)
+    }
+
+    /// Capture one allowed action with this exact window and focus interval.
+    pub fn request(&self, source: WindowId, action: Action) -> Option<Request> {
+        self.allows(source, action).then(|| Request {
+            source,
+            target: self.target,
+            field: self.editor.target.clone(),
+            action,
+        })
+    }
+
     /// Revalidate the complete native envelope before editing. A live field
     /// alone is insufficient after its popup or native window is replaced.
     pub fn admits(&self, request: &Request) -> bool {
@@ -70,20 +86,14 @@ impl State {
 
     /// Cached admission for the native responder, without invoking UI or OS APIs.
     pub fn allows(&self, source: WindowId, action: Action) -> bool {
-        matches!(self, Self::Editor(current) if current.source == source
-            && current.editor.target.is_live() && current.editor.availability.allows(action))
+        matches!(self, Self::Editor(current) if current.allows(source, action))
     }
 
     /// Copy selection identity while borrowed, then release the cache before
     /// publishing/waking. Native APIs and callbacks may reenter the event loop.
     pub fn request(&self, source: WindowId, action: Action) -> Option<Request> {
         match self {
-            Self::Editor(current) if self.allows(source, action) => Some(Request {
-                source,
-                target: current.target,
-                field: current.editor.target.clone(),
-                action,
-            }),
+            Self::Editor(current) => current.request(source, action),
             _ => None,
         }
     }

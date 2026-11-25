@@ -27,6 +27,7 @@ use crate::{
             palette::{Palette, Preset},
         },
     },
+    widgets::ColorButtonEditing,
 };
 
 /// The first path segment of each control.
@@ -158,6 +159,7 @@ impl ColorPickerPopup {
             button.set_bounds(rect_to_accesskit(Target::Action(action).rect(self)));
             if action == ColorAction::Copy {
                 button.set_value(self.current_color().to_string());
+                ColorButtonEditing::describe(&mut button);
             }
             button.add_action(Action::Focus);
             button.add_action(Action::Click);
@@ -241,6 +243,12 @@ impl ColorPickerPopup {
         if let Some(Target::Action(action)) =
             Target::from_path(path, self.inputs.count(), self.geometry().palette)
         {
+            if action == ColorAction::Copy {
+                let rect = Target::Action(action).rect(self);
+                if let Some(edit) = self.swatch_editing.accessibility(request, rect) {
+                    return self.apply_swatch_edit(edit);
+                }
+            }
             return match request.action {
                 Action::Click => self.activate_action(action),
                 Action::Focus => {

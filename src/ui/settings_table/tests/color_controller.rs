@@ -215,11 +215,20 @@ fn each_fill_row_has_one_named_focusable_preview_button() {
                     let buttons: Vec<_> = tree_state
                         .nodes
                         .iter()
-                        .filter(|(_, node)| matches!(node.role(), Role::ComboBox | Role::Button))
+                        .filter(|(_, node)| {
+                            matches!(node.role(), Role::ComboBox | Role::Button | Role::ColorWell)
+                        })
                         .collect();
                     assert_eq!(buttons.len(), 1);
                     let (id, button) = buttons[0];
-                    assert_eq!(button.role(), Role::Button);
+                    assert_eq!(
+                        button.role(),
+                        if kind == Fill::Plain {
+                            Role::ColorWell
+                        } else {
+                            Role::Button
+                        }
+                    );
                     assert_eq!(button.label(), Some("fixture.label"));
                     let mode = tr(kind.label(), lang);
                     let expected = match kind {

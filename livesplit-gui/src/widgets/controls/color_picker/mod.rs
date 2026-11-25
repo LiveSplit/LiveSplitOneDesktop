@@ -7,7 +7,8 @@
 //! re-exports here; shared checkerboard painting belongs to drawing primitives.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, PopupValue, TextClipboard, Window,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, PopupValue, TextClipboard,
+    Window,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     diagnostics,
     graphics::{
@@ -32,6 +33,9 @@ pub use crate::{
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
 use std::{cell::RefCell, rc::Rc, time::Instant};
+
+mod clipboard;
+pub use clipboard::{ColorButtonEdit, ColorButtonEditing, ColorMenuLabels};
 
 struct ColorPickerLayout {
     rect: Rect,
@@ -103,6 +107,7 @@ pub struct ColorPickerLabels {
     pub eyedropper: String,
     /// Tooltip and accessible name of the preview swatch.
     pub copy_color: String,
+    pub clipboard_menu: ColorMenuLabels,
     /// Announced after the clipboard accepts the current swatch.
     pub color_copied: String,
     /// Clear opacity while keeping the current hue and RGB.
@@ -129,6 +134,10 @@ impl ColorPickerLabels {
             format: "fixture.format".to_owned(),
             eyedropper: "fixture.eyedropper".to_owned(),
             copy_color: "fixture.copy_color".to_owned(),
+            clipboard_menu: ColorMenuLabels {
+                copy: "fixture.copy",
+                paste: "fixture.paste",
+            },
             color_copied: "fixture.color_copied".to_owned(),
             transparent: "fixture.transparent".to_owned(),
         }
@@ -158,7 +167,7 @@ pub struct ColorPicker {
     pending_open: Option<Instant>,
     accessible_label: String,
     labels: Rc<ColorPickerLabels>,
-    clipboard: Option<TextClipboard>,
+    editing: ColorButtonEditing,
 }
 
 impl ColorPicker {
@@ -188,7 +197,11 @@ impl ColorPicker {
             focused: false,
             focus_visible: false,
             pending_open: None,
-            clipboard: None,
+            editing: ColorButtonEditing::new(
+                TextClipboard::default(),
+                labels.clipboard_menu,
+                popups,
+            ),
             accessible_label: accessible_label.into(),
             labels,
         }
@@ -196,7 +209,7 @@ impl ColorPicker {
 
     /// Keep text copied from a channel field available after the popup closes.
     pub fn with_text_clipboard(mut self, clipboard: TextClipboard) -> Self {
-        self.clipboard = Some(clipboard);
+        self.editing.clipboard = clipboard;
         self
     }
 
@@ -210,12 +223,20 @@ impl ColorPicker {
         self
     }
 
+    fn apply_edit<M>(&self, edit: ColorButtonEdit) -> Update<M> {
+        match edit {
+            ColorButtonEdit::Paste(color) => Update::redraw_if(self.handle.set(color)),
+            ColorButtonEdit::Menu(changed) => Update::redraw_if(changed),
+            ColorButtonEdit::Copied(_) => Update::none(),
+        }
+    }
+
     fn open_popup(&mut self, window: &Window) -> bool {
         let Some(layout) = &self.layout else {
             return false;
         };
         let request = ColorPickerPopupRequest {
-            clipboard: self.clipboard.get_or_insert_default().clone(),
+            clipboard: self.editing.clipboard.clone(),
             color: self.handle.get(),
             style: self.style.clone(),
             labels: self.labels.clone(),
@@ -244,6 +265,14 @@ impl ColorPicker {
 
 impl<Message> Widget<Message> for ColorPicker {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
+        if let Some(edit) = self.editing.event(
+            &event,
+            self.focused,
+            self.layout.as_ref().map_or_else(Rect::default, |l| l.rect),
+            || Some(self.handle.get()),
+        ) {
+            return self.apply_edit(edit);
+        }
         match event {
             Event::PopupResult(result) => {
                 let changed = match result.for_source(&self.popup.source) {
@@ -306,6 +335,9 @@ impl<Message> Widget<Message> for ColorPicker {
                             || self.focus_visible;
                         self.hovered = hovered;
                         self.pressed = hovered;
+                        if !hovered {
+                            self.editing.blur();
+                        }
                         self.focused = hovered;
                         self.focus_visible = false;
                         Update::redraw_if(changed)
@@ -349,12 +381,13 @@ impl<Message> Widget<Message> for ColorPicker {
             return;
         }
 
-        let mut node = Node::new(Role::Button);
+        let mut node = Node::new(Role::ColorWell);
         node.set_bounds(rect_to_accesskit(layout.rect));
         node.set_has_popup(HasPopup::Dialog);
         node.set_expanded(self.popup.expanded());
         node.set_value(self.handle.get().to_string());
         node.set_label(self.accessible_label.as_str());
+        ColorButtonEditing::describe(&mut node);
         node.add_action(Action::Expand);
         node.add_action(Action::Collapse);
         node.add_action(Action::Click);
@@ -378,6 +411,11 @@ impl<Message> Widget<Message> for ColorPicker {
             return Update::none();
         }
 
+        if let Some(layout) = &self.layout
+            && let Some(edit) = self.editing.accessibility(request, layout.rect)
+        {
+            return self.apply_edit(edit);
+        }
         match request.action {
             Action::Click | Action::Expand => {
                 if self.popup.expanded() || self.pending_open.is_some() {
@@ -402,6 +440,7 @@ impl<Message> Widget<Message> for ColorPicker {
                 Update::redraw_if(changed)
             }
             Action::Blur => {
+                self.editing.blur();
                 let changed = self.focused || self.focus_visible || self.pressed;
                 self.focused = false;
                 self.pending_open = None;
@@ -416,14 +455,19 @@ impl<Message> Widget<Message> for ColorPicker {
     // Key and accessibility actions have no window borrow. The next frame
     // supplies the correct owner, including when this picker is inside a panel.
     fn frame_request(&self) -> FrameRequest {
-        FrameRequest::deadline(self.pending_open)
+        FrameRequest::deadline(self.pending_open).merge(self.editing.frame_request())
     }
 
     fn has_focus(&self) -> bool {
         self.focused
     }
 
+    fn editing(&self) -> Option<EditingContext> {
+        self.focused.then(|| self.editing.context(true))
+    }
+
     fn clear_focus(&mut self) -> bool {
+        self.editing.blur();
         let changed = self.focused || self.focus_visible || self.pressed;
         self.focused = false;
         self.pending_open = None;

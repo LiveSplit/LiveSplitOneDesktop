@@ -8,8 +8,9 @@ use crate::{
     Window, diagnostics,
     graphics::{Point, Rect},
     host::window::anchor::PopupAnchor,
+    interaction::bindings,
     widgets::{
-        ButtonData, IconDefinition, OverlayProducer,
+        ButtonData, Event, IconDefinition, OverlayProducer,
         overlays::{popup_menu::geometry::menu_height_limit, source::PopupSourceId},
     },
 };
@@ -528,6 +529,30 @@ pub enum ContextMenuTrigger {
 }
 
 impl ContextMenuTrigger {
+    /// A pointer targets the hit region. Keyboard invocation follows focus even
+    /// after the pointer has left the control.
+    pub(crate) fn from_event<'a>(
+        event: &Event<'a>,
+        hit: impl FnOnce(Point) -> bool,
+        focus: impl FnOnce() -> Option<Rect>,
+    ) -> Option<(&'a Window, ContextMenuTrigger)> {
+        match event {
+            Event::MouseInput {
+                window,
+                state,
+                button,
+                position: Some(p),
+                ..
+            } if bindings::context_menu_mouse_requested(*state, *button) && hit(*p) => {
+                Some((*window, ContextMenuTrigger::Pointer(*p)))
+            }
+            Event::ContextMenu { window } => {
+                focus().map(|r| (*window, ContextMenuTrigger::Focus(r.center())))
+            }
+            _ => None,
+        }
+    }
+
     pub(crate) fn placement(self) -> (Point, PopupMenuInitialSelection) {
         match self {
             Self::Pointer(point) => (point, PopupMenuInitialSelection::None),

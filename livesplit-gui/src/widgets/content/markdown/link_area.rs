@@ -9,7 +9,7 @@ use crate::{
     interaction::events::CursorIcon,
     widgets::{
         ButtonData, ContextMenuTrigger, Event, Link, LinkStyle, Update, Widget,
-        overlays::link_menu::{self, Destination},
+        overlays::link_menu::Destination,
     },
 };
 use accesskit::{ActionRequest, NodeId};
@@ -94,9 +94,11 @@ impl<T> LinkArea<T> {
 
 impl<T: Clone> Widget<Intent<T>> for LinkArea<T> {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Intent<T>> {
-        if let Some((_, trigger)) =
-            link_menu::request(&event, |p| self.contains(p), || self.link.focused_rect())
-        {
+        if let Some((_, trigger)) = ContextMenuTrigger::from_event(
+            &event,
+            |p| self.contains(p),
+            || self.link.focused_rect(),
+        ) {
             return Update::with_message(Intent::Menu(
                 Destination {
                     address: self.address.clone(),

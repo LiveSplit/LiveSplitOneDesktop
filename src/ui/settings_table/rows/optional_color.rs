@@ -10,7 +10,7 @@ use crate::{
             fills::optional_color::OptionalColorBinding,
             rows::{
                 SettingRow, SettingRowWidgets,
-                editor_popup::{self, EditorButton},
+                editor_popup::{self, EditableSwatch, EditorButton},
                 pages::Pages,
                 setting_value_cell,
             },
@@ -22,8 +22,8 @@ use livesplit_gui::{
     ColorEditor, ColorEditorHandle, FontContext, GuiResult, PopupPanel, PopupUpdate, PopupValue,
     graphics::{Canvas, Rect},
     widgets::{
-        ButtonData, ButtonProps, DropdownLabelCache, DropdownLayout, Event, Insets, Measure,
-        Padding, SegmentedControl, Update, Widget, draw_color_button,
+        ButtonData, ButtonProps, ColorValue, DropdownLabelCache, DropdownLayout, Event, Insets,
+        Measure, Padding, SegmentedControl, Update, Widget, draw_color_button,
     },
 };
 use std::rc::Rc;
@@ -45,6 +45,18 @@ impl ButtonData for Value {
             None => self.unset.into(),
             Some(color) => color.to_string(),
         })
+    }
+}
+
+impl EditableSwatch for Value {
+    fn color(&self) -> Option<ColorValue> {
+        self.model.selected()
+    }
+
+    fn replace(&self, color: ColorValue) -> bool {
+        // Pasting into an unspecified setting explicitly selects its custom value.
+        let changed = self.model.color.set(color);
+        self.model.mode.set_selected(1) || changed
     }
 }
 
@@ -117,7 +129,8 @@ pub fn row<M: Clone + 'static>(
         },
         move |appearance| form(&selection, appearance, lang, &controls),
         move |result| (result == editor_popup::EDITED).then(|| apply.clone()),
-    );
+    )
+    .with_color_editing(row.controls, lang, |value| Some(value));
     (
         row.widgets(setting_value_cell(button)),
         Some(SettingBinding::OptionalColor {

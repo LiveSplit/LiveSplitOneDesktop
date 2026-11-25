@@ -129,17 +129,31 @@ impl AccessibilityBuilder {
         help: &str,
         publish: impl FnOnce(&mut Self, &mut Vec<NodeId>),
     ) {
+        if help.is_empty() {
+            publish(self, roots);
+            return;
+        }
+        self.with_primary_node(roots, publish, |node| add_tooltip_description(node, help));
+    }
+
+    /// Extend the wrapped control's semantics without changing any sibling
+    /// actions or statuses. Only nodes emitted by this call are considered.
+    pub fn with_primary_node(
+        &mut self,
+        roots: &mut Vec<NodeId>,
+        publish: impl FnOnce(&mut Self, &mut Vec<NodeId>),
+        decorate: impl FnOnce(&mut Node),
+    ) {
         let first_root = roots.len();
         let start = self.nodes.len();
         publish(self, roots);
-        if !help.is_empty()
-            && let Some(primary) = roots.get(first_root)
+        if let Some(primary) = roots.get(first_root)
             && let Some((_, node)) = self.nodes[start..]
                 .iter_mut()
                 .rev()
                 .find(|(id, _)| id == primary)
         {
-            add_tooltip_description(node, help);
+            decorate(node);
         }
     }
 
@@ -171,7 +185,8 @@ impl AccessibilityBuilder {
                 | Role::EditableComboBox
                 | Role::Switch
                 | Role::CheckBox
-                | Role::Slider => true,
+                | Role::Slider
+                | Role::ColorWell => true,
                 // Picker and recorder buttons carry the setting's value.
                 // Browse, Clear and spin buttons are independently named actions.
                 Role::Button => field.value().is_some(),

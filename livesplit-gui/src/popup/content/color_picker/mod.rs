@@ -41,8 +41,8 @@ use crate::{
         native::{Edit as NativeTextEdit, Frame as NativeTextFrame},
     },
     widgets::{
-        ColorPickerPopupRequest, Event, Icon, Widget,
-        overlays::tooltip::state::State as TooltipState,
+        ColorButtonEdit, ColorButtonEditing, ColorPickerPopupRequest, ContextMenuTrigger, Event,
+        Icon, Widget, overlays::tooltip::state::State as TooltipState,
     },
 };
 use dpi::{LogicalSize, PhysicalPosition};
@@ -80,6 +80,8 @@ pub(crate) struct ColorPickerPopup {
     hovered_mode_button: bool,
     eyedropper_tooltip: TooltipState,
     focused_action: Option<ColorAction>,
+    action_focus_visible: bool,
+    swatch_editing: ColorButtonEditing,
     copy_tooltip: TooltipState,
     copy_icon: Icon,
     check_icon: Icon,
@@ -107,6 +109,9 @@ impl PopupContent for ColorPickerPopup {
     }
 
     fn handle_frame(&mut self, now: Instant, window: &Window) -> PopupUpdate {
+        if let Some(edit) = self.swatch_editing.frame(window, true) {
+            return self.apply_swatch_edit(edit);
+        }
         PopupUpdate::from(
             self.copy_tooltip.show_if_due(now, window)
                 || self.eyedropper_tooltip.show_if_due(now, window),
@@ -123,6 +128,7 @@ impl PopupContent for ColorPickerPopup {
 
     fn handle_focused(&mut self, focused: bool) -> PopupUpdate {
         if !focused {
+            self.swatch_editing.blur();
             self.copy_pressed = false;
             let mut update = self.handle_cursor_left();
             update.redraw_popup |= self.copied_color.take().is_some();
@@ -140,6 +146,12 @@ impl PopupContent for ColorPickerPopup {
     fn handle_result(&mut self, result: &crate::PopupResult) -> PopupUpdate {
         if let Some(PopupValue::Color(color)) = result.for_source(&self.sample_source) {
             return self.publish_color(color);
+        }
+        if let Some(edit) = self
+            .swatch_editing
+            .result(result, Some(self.current_color()))
+        {
+            return self.apply_swatch_edit(edit);
         }
         self.apply_editing_result(result)
     }
@@ -229,6 +241,13 @@ impl PopupContent for ColorPickerPopup {
         {
             return update;
         }
+        if self.focused_action == Some(ColorAction::Copy)
+            && let Some(edit) = self
+                .swatch_editing
+                .command(command, Some(self.current_color()))
+        {
+            return self.apply_swatch_edit(edit);
+        }
         if self.inputs.handle_edit_command(command, kill_buffer) {
             self.apply_text_input_state()
         } else {
@@ -307,6 +326,12 @@ impl ColorPickerPopup {
             &producer,
         );
         Self {
+            swatch_editing: ColorButtonEditing::new(
+                request.clipboard.clone(),
+                request.labels.clipboard_menu,
+                &producer,
+            ),
+            action_focus_visible: false,
             draft: PickedColor::new(request.color),
             request,
             origin: Point::default(),
@@ -378,6 +403,10 @@ impl ColorPickerPopup {
     }
 
     fn set_action_focus(&mut self, action: Option<ColorAction>) {
+        self.action_focus_visible = action.is_some();
+        if action != self.focused_action {
+            self.swatch_editing.blur();
+        }
         if self.focused_action == Some(ColorAction::Copy)
             && action != self.focused_action
             && !self.copy_tooltip.hovered
@@ -387,10 +416,22 @@ impl ColorPickerPopup {
         self.focused_action = action;
     }
 
+    fn request_swatch_menu(&mut self) -> PopupUpdate {
+        let center = self
+            .geometry()
+            .preview_rect(self.popup_height() as f32)
+            .center();
+        let edit = self
+            .swatch_editing
+            .request_menu(ContextMenuTrigger::Focus(center));
+        self.apply_swatch_edit(edit)
+    }
+
     fn tooltip_frame_request(&self) -> FrameRequest {
         self.copy_tooltip
             .frame_request()
             .merge(self.eyedropper_tooltip.frame_request())
+            .merge(self.swatch_editing.frame_request())
     }
 
     fn prepare_preview(&mut self, fonts: &FontContext) -> GuiResult<()> {
@@ -415,12 +456,18 @@ impl ColorPickerPopup {
             ColorAction::Copy => {
                 // Copy the displayed swatch even when a channel field contains an
                 // incomplete edit. Its canonical hex includes alpha when needed.
-                let copied = self
-                    .request
-                    .clipboard
-                    .set_text(self.current_color().to_string());
-                self.finish_copy(copied)
+                self.swatch_editing
+                    .command(EditCommand::Copy, Some(self.current_color()))
+                    .map_or_else(PopupUpdate::none, |edit| self.apply_swatch_edit(edit))
             }
+        }
+    }
+
+    fn apply_swatch_edit(&mut self, edit: ColorButtonEdit) -> PopupUpdate {
+        match edit {
+            ColorButtonEdit::Copied(success) => self.finish_copy(success),
+            ColorButtonEdit::Paste(color) => self.publish_color(color),
+            ColorButtonEdit::Menu(redraw) => PopupUpdate::from(redraw),
         }
     }
 
@@ -601,6 +648,15 @@ impl ColorPickerPopup {
         let height = self.popup_height() as f32;
 
         if bindings::context_menu_mouse_requested(state, button) {
+            if self.geometry().hits_preview(height, self.cursor_position) {
+                let edit = self
+                    .swatch_editing
+                    .request_menu(ContextMenuTrigger::Pointer(self.cursor_position));
+                return self.apply_swatch_edit(edit);
+            }
+            if self.inputs.contains(self.cursor_position) {
+                self.set_action_focus(None);
+            }
             return self.interpret_context_press(state, button, click_settings);
         }
 
@@ -613,6 +669,8 @@ impl ColorPickerPopup {
                 self.set_action_focus(None);
                 self.copy_pressed = self.geometry().hits_preview(height, self.cursor_position);
                 if self.copy_pressed {
+                    self.set_action_focus(Some(ColorAction::Copy));
+                    self.action_focus_visible = false;
                     self.clear_text_input_focus();
                     self.copy_tooltip.close_tooltip();
                     return PopupUpdate::redraw_popup();
@@ -690,6 +748,7 @@ impl ColorPickerPopup {
     }
 
     pub(crate) fn handle_modifiers_changed(&mut self, modifiers: ModifiersState) -> PopupUpdate {
+        self.swatch_editing.modifiers(modifiers);
         self.inputs.handle_modifiers_changed(modifiers);
         PopupUpdate::none()
     }
@@ -698,6 +757,14 @@ impl ColorPickerPopup {
         // The platform's menu-key policy decides which edge opens a focused
         // field's menu: Windows acts on the Menu key's release, as
         // DefWindowProc does, so this must run before releases are ignored.
+        if self.focused_action == Some(ColorAction::Copy) {
+            if self.swatch_editing.menu_key(event) {
+                return self.request_swatch_menu();
+            }
+            if let Some(edit) = self.swatch_editing.key(event, Some(self.current_color())) {
+                return self.apply_swatch_edit(edit);
+            }
+        }
         if let Some(update) = self.open_keyboard_context_menu(event) {
             return update;
         }
@@ -748,7 +815,11 @@ impl ColorPickerPopup {
     }
 
     pub(crate) fn editing(&self) -> Option<EditingContext> {
-        self.inputs.editing()
+        if self.focused_action == Some(ColorAction::Copy) {
+            Some(self.swatch_editing.context(true))
+        } else {
+            self.inputs.editing()
+        }
     }
 
     pub(crate) fn cursor_icon(&self) -> CursorIcon {

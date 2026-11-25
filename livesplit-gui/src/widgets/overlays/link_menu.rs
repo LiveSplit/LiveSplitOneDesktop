@@ -4,11 +4,8 @@
 
 use crate::{
     PopupResult, PopupSourceId, PopupValue, RichClipboard, Window, diagnostics,
-    graphics::{Point, Rect},
-    interaction::bindings,
     widgets::{
-        ContextMenuTrigger, Event, OverlayProducer, PopupMenuActionMap, PopupMenuEntry,
-        PopupMenuHandle,
+        ContextMenuTrigger, OverlayProducer, PopupMenuActionMap, PopupMenuEntry, PopupMenuHandle,
     },
 };
 use std::rc::Rc;
@@ -35,30 +32,6 @@ pub(crate) enum Choice<T> {
     Open(T),
     CopySelection,
     SelectAll,
-}
-
-/// Use the exact glyph fragment or standalone control under the pointer.
-/// Keyboard invocation belongs to the focused link, even after pointer motion.
-pub(crate) fn request<'a>(
-    event: &Event<'a>,
-    hit: impl FnOnce(Point) -> bool,
-    focus: impl FnOnce() -> Option<Rect>,
-) -> Option<(&'a Window, ContextMenuTrigger)> {
-    match event {
-        Event::MouseInput {
-            window,
-            state,
-            button,
-            position: Some(p),
-            ..
-        } if bindings::context_menu_mouse_requested(*state, *button) && hit(*p) => {
-            Some((*window, ContextMenuTrigger::Pointer(*p)))
-        }
-        Event::ContextMenu { window } => {
-            focus().map(|r| (*window, ContextMenuTrigger::Focus(r.center())))
-        }
-        _ => None,
-    }
 }
 
 enum Item<T> {

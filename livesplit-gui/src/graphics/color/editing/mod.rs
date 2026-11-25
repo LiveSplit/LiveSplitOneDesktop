@@ -195,22 +195,45 @@ pub fn hsv_to_rgb(h: f32, s: f32, v: f32) -> (f32, f32, f32) {
 }
 
 pub fn parse_hex(hex: &str) -> Option<(f32, f32, f32)> {
-    let hex = hex.trim().trim_start_matches('#');
-    let number = u32::from_str_radix(hex, 16).ok()?;
-
-    match hex.len() {
-        6 => Some((
-            ((number >> 16) & 0xff) as f32 / 255.0,
-            ((number >> 8) & 0xff) as f32 / 255.0,
-            (number & 0xff) as f32 / 255.0,
-        )),
-        3 => Some((
-            ((number >> 8) & 0xf) as f32 * 17.0 / 255.0,
-            ((number >> 4) & 0xf) as f32 * 17.0 / 255.0,
-            (number & 0xf) as f32 * 17.0 / 255.0,
-        )),
-        _ => None,
+    let digits = hex.trim().trim_start_matches('#');
+    if !matches!(digits.len(), 3 | 6) {
+        return None;
     }
+    let color = parse_digits(digits)?;
+    Some((color.r, color.g, color.b))
+}
+
+impl ColorValue {
+    /// Read a whole CSS hex color from a clipboard or an accessibility value.
+    /// Missing alpha means opaque. The channel field uses RGB-only notation
+    /// because it edits opacity independently.
+    pub fn from_hex(text: &str) -> Option<Self> {
+        let text = text.trim();
+        parse_digits(text.strip_prefix('#').unwrap_or(text))
+    }
+}
+
+fn parse_digits(digits: &str) -> Option<ColorValue> {
+    if !matches!(digits.len(), 3 | 4 | 6 | 8) || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let number = u32::from_str_radix(digits, 16).ok()?;
+    let rgba = match digits.len() {
+        3 | 4 => {
+            let short = if digits.len() == 3 {
+                (number << 4) | 0xf
+            } else {
+                number
+            };
+            let [r, g, b, a] = [12, 8, 4, 0].map(|shift| ((short >> shift) & 0xf) as u8 * 17);
+            [r, g, b, a]
+        }
+        6 => ((number << 8) | 0xff).to_be_bytes(),
+        8 => number.to_be_bytes(),
+        _ => return None,
+    };
+    let [r, g, b, a] = rgba;
+    Some(ColorValue::from_rgb8(r, g, b).with_alpha(f32::from(a) / 255.0))
 }
 
 /// RGB-only notation for a field whose opacity is edited separately.

@@ -22,7 +22,7 @@ use crate::{
         content::color_picker::{
             ColorPickerPopup,
             accessibility::Focus,
-            navigation::{Channel, Target},
+            navigation::{Channel, ColorAction, Target},
             render::draw_focus_ring,
         },
         drawing::material::Backdrop,
@@ -74,6 +74,7 @@ impl ColorEditorHandle {
         // A result for the old gradient stop cannot recolor its replacement.
         picker.sample_source = crate::PopupSourceId::new();
         picker.sample_deadline = None;
+        picker.swatch_editing.reset_target();
         picker.copied_color = None;
         picker.draft = color;
         picker.inputs.reset(mode, color);
@@ -296,6 +297,9 @@ impl<M> Widget<M> for ColorEditor {
             } => picker.handle_edit_command(command, repeat, kill_buffer),
             Event::ContextMenu { window } => {
                 picker.on_window_opened(window);
+                if picker.focused_action == Some(ColorAction::Copy) {
+                    return Update::redraw_if(picker.request_swatch_menu().redraw_popup);
+                }
                 picker
                     .open_focused_context_menu()
                     .unwrap_or_else(PopupUpdate::none)

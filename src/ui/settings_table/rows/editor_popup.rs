@@ -2,17 +2,24 @@
 //! the values across openings. A form publishes edits to its own row, and
 //! the embedding editor remains responsible for applying or discarding them.
 
-use crate::ui::settings_table::rows::setting_value_cell;
+use crate::{
+    localization::color_menu_labels,
+    ui::{
+        editor_controls::EditorControls,
+        settings_table::{Lang, rows::setting_value_cell},
+    },
+};
 use livesplit_gui::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupCommandProducer, PopupPanel,
-    PopupSourceId, PopupStyles, PopupUpdate, PopupValue,
-    accesskit::{ActionRequest, NodeId},
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
+    PopupCommandProducer, PopupPanel, PopupSourceId, PopupStyles, PopupUpdate, PopupValue,
+    accesskit::{Action, ActionRequest, NodeId},
     graphics::{Canvas, Color, Rect},
     input::CursorIcon,
     theme::{Appearance, AppearanceHandle},
     widgets::{
-        ActionButton, Button, ButtonData, ButtonProps, ButtonStyle, Column, Event, Insets, Measure,
-        Padding, PanelReturn, Table, TableColumn, TableStyle, TextBlock, Update, Widget,
+        ActionButton, Button, ButtonData, ButtonProps, ButtonStyle, ColorButtonEdit,
+        ColorButtonEditing, ColorValue, Column, Event, Insets, Measure, Padding, PanelReturn,
+        Table, TableColumn, TableStyle, TextBlock, Update, Widget,
     },
 };
 use std::rc::Rc;
@@ -22,7 +29,38 @@ use std::rc::Rc;
 pub const EDITED: usize = 0;
 pub const BROWSE: usize = 1;
 
+/// An optional setting has no copyable color until a paste or explicit edit
+/// selects one. A multi-stop fill has no single-color editing target at all.
+pub trait EditableSwatch {
+    fn color(&self) -> Option<ColorValue>;
+    fn replace(&self, color: ColorValue) -> bool;
+}
+
+struct SwatchEditing<D> {
+    input: ColorButtonEditing,
+    bounds: Rect,
+    target: fn(&D) -> Option<&dyn EditableSwatch>,
+}
+
+impl<D> SwatchEditing<D> {
+    fn apply<M>(
+        edit: ColorButtonEdit,
+        target: &dyn EditableSwatch,
+        result: &dyn Fn(usize) -> Option<M>,
+    ) -> Update<M> {
+        match edit {
+            ColorButtonEdit::Paste(color) if target.replace(color) => Update {
+                message: result(EDITED),
+                ..Update::redraw()
+            },
+            ColorButtonEdit::Menu(redraw) => Update::redraw_if(redraw),
+            _ => Update::none(),
+        }
+    }
+}
+
 pub struct EditorButton<M, D> {
+    swatch: Option<Box<SwatchEditing<D>>>,
     button: ActionButton<D>,
     source: PopupSourceId,
     result: Box<dyn Fn(usize) -> Option<M>>,
@@ -73,6 +111,7 @@ impl<M, D: ButtonData + Clone + 'static> EditorButton<M, D> {
             },
         );
         Self {
+            swatch: None,
             button,
             source,
             result: Box::new(result),
@@ -80,8 +119,43 @@ impl<M, D: ButtonData + Clone + 'static> EditorButton<M, D> {
     }
 }
 
+impl<M, D> EditorButton<M, D> {
+    pub fn with_color_editing(
+        mut self,
+        controls: &EditorControls,
+        lang: Lang,
+        target: fn(&D) -> Option<&dyn EditableSwatch>,
+    ) -> Self {
+        self.swatch = Some(Box::new(SwatchEditing {
+            input: ColorButtonEditing::new(
+                controls.clipboard.clone(),
+                color_menu_labels(lang),
+                &controls.popups,
+            ),
+            bounds: Rect::default(),
+            target,
+        }));
+        self
+    }
+}
+
 impl<M, D: ButtonData + Clone + 'static> Widget<M> for EditorButton<M, D> {
     fn handle_event(&mut self, event: Event<'_>) -> Update<M> {
+        if let Some(swatch) = &mut self.swatch {
+            if let Some(target) = (swatch.target)(self.button.data()) {
+                if let Some(edit) =
+                    swatch
+                        .input
+                        .event(&event, self.button.has_focus(), swatch.bounds, || {
+                            target.color()
+                        })
+                {
+                    return SwatchEditing::<D>::apply(edit, target, &self.result);
+                }
+            } else {
+                swatch.input.blur();
+            }
+        }
         if let Event::PopupResult(result) = &event
             && let Some(PopupValue::Custom(action)) = result.for_source(&self.source)
         {
@@ -100,7 +174,20 @@ impl<M, D: ButtonData + Clone + 'static> Widget<M> for EditorButton<M, D> {
         path: &mut Vec<usize>,
         nodes: &mut Vec<NodeId>,
     ) {
-        self.button.append_accessibility(builder, path, nodes)
+        if self
+            .swatch
+            .as_ref()
+            .and_then(|s| (s.target)(self.button.data()))
+            .is_some()
+        {
+            builder.with_primary_node(
+                nodes,
+                |builder, nodes| self.button.append_accessibility(builder, path, nodes),
+                ColorButtonEditing::describe,
+            );
+        } else {
+            self.button.append_accessibility(builder, path, nodes);
+        }
     }
 
     fn handle_accessibility_action(
@@ -108,6 +195,18 @@ impl<M, D: ButtonData + Clone + 'static> Widget<M> for EditorButton<M, D> {
         path: &[usize],
         request: &ActionRequest,
     ) -> Update<M> {
+        if path.is_empty()
+            && let Some(swatch) = &mut self.swatch
+        {
+            if request.action == Action::Blur {
+                swatch.input.blur();
+            }
+            if let Some(target) = (swatch.target)(self.button.data())
+                && let Some(edit) = swatch.input.accessibility(request, swatch.bounds)
+            {
+                return SwatchEditing::<D>::apply(edit, target, &self.result);
+            }
+        }
         Update::redraw_if(
             self.button
                 .handle_accessibility_action(path, request)
@@ -119,7 +218,18 @@ impl<M, D: ButtonData + Clone + 'static> Widget<M> for EditorButton<M, D> {
         self.button.has_focus()
     }
 
+    fn editing(&self) -> Option<EditingContext> {
+        let swatch = self.swatch.as_ref()?;
+        let target = (swatch.target)(self.button.data())?;
+        self.button
+            .has_focus()
+            .then(|| swatch.input.context(target.color().is_some()))
+    }
+
     fn clear_focus(&mut self) -> bool {
+        if let Some(swatch) = &mut self.swatch {
+            swatch.input.blur();
+        }
         self.button.clear_focus()
     }
 
@@ -136,7 +246,11 @@ impl<M, D: ButtonData + Clone + 'static> Widget<M> for EditorButton<M, D> {
     }
 
     fn frame_request(&self) -> FrameRequest {
-        self.button.frame_request()
+        self.button.frame_request().merge(
+            self.swatch
+                .as_ref()
+                .map_or_else(FrameRequest::default, |s| s.input.frame_request()),
+        )
     }
 
     fn measure(&mut self, fonts: &FontContext, width: f32) -> GuiResult<Measure> {
@@ -144,6 +258,9 @@ impl<M, D: ButtonData + Clone + 'static> Widget<M> for EditorButton<M, D> {
     }
 
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
+        if let Some(swatch) = &mut self.swatch {
+            swatch.bounds = rect;
+        }
         self.button.layout(fonts, rect)
     }
 

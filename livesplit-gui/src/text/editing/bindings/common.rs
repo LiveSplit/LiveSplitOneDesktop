@@ -94,6 +94,11 @@ pub(crate) fn named(
 
             movement(key, control).map(|movement| EditCommand::Move { movement, extend })
         }
+        NamedKey::Insert => match exact {
+            (true, false, false, false) => Some(EditCommand::Copy),
+            (false, true, false, false) => Some(EditCommand::Paste),
+            _ => None,
+        },
         NamedKey::Backspace => match exact {
             // Shift+Backspace is ordinary Backspace, so a held Shift
             // while correcting a capital does not stop deletion.
@@ -143,4 +148,24 @@ fn movement(key: NamedKey, control: bool) -> Option<Movement> {
         (NamedKey::PageDown, false) => Movement::PageDown,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod clipboard_tests {
+    use super::*;
+    use crate::text::editing::bindings::{linux, windows};
+
+    #[test]
+    fn insert_clipboard_shortcuts_require_the_exact_modifiers() {
+        for policy in [windows::EDITING_POLICY, linux::EDITING_POLICY] {
+            for (modifiers, expected) in [
+                (ModifiersState::CONTROL, Some(EditCommand::Copy)),
+                (ModifiersState::SHIFT, Some(EditCommand::Paste)),
+                (ModifiersState::CONTROL | ModifiersState::SHIFT, None),
+                (ModifiersState::empty(), None),
+            ] {
+                assert_eq!(named(NamedKey::Insert, modifiers, policy), expected);
+            }
+        }
+    }
 }

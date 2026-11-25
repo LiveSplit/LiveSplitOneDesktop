@@ -15,7 +15,7 @@ use crate::{
         ButtonData, ContextMenuTrigger, Event, Icon, LinkMenuLabels, Measure, OverlayProducer,
         Update, Widget,
         content::typography::{build_paragraph, measure_text},
-        overlays::link_menu::{self, Choice, Destination, Menu},
+        overlays::link_menu::{Choice, Destination, Menu},
     },
 };
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
@@ -192,7 +192,7 @@ where
                     return Update::with_message(self.data.clone());
                 }
             } else if let Some(layout) = self.layout
-                && let Some((window, trigger)) = link_menu::request(
+                && let Some((window, trigger)) = ContextMenuTrigger::from_event(
                     &event,
                     |p| layout.contains(p),
                     || self.focused.then_some(layout.rect),

@@ -1,7 +1,7 @@
 //! Translate normalized key events and native selectors into text editing intentions.
 
 use crate::{
-    interaction::events::{ElementState, Key, KeyEvent, ModifiersState},
+    interaction::events::{ElementState, Key, KeyEvent, ModifiersState, NamedKey},
     text::editor::EditCommand,
 };
 
@@ -12,6 +12,15 @@ pub(crate) fn command_for_key(event: &KeyEvent, modifiers: ModifiersState) -> Op
         return None;
     }
 
+    // Dedicated clipboard keys carry intentions directly, independent of the
+    // shortcut modifier selected by the platform.
+    if modifiers.is_empty() {
+        match event.logical_key {
+            Key::Named(NamedKey::Copy) => return Some(EditCommand::Copy),
+            Key::Named(NamedKey::Paste) => return Some(EditCommand::Paste),
+            _ => {}
+        }
+    }
     edit_shortcut(event.logical_key.as_ref(), modifiers).or_else(|| {
         match event.logical_key.as_ref() {
             Key::Named(named) => named_edit_command(named, modifiers),

@@ -9,7 +9,9 @@ use crate::{
     ui::{editor_controls::EditorControls, settings_table::*},
 };
 use livesplit_gui::{
-    accesskit::{HasPopup, Invalid, Live, Role, TreeUpdate},
+    accesskit::{
+        Action, ActionData, ActionRequest, HasPopup, Invalid, Live, Role, TreeId, TreeUpdate,
+    },
     graphics::text::FontMgr,
     theme::LiveAppearance,
 };
@@ -322,7 +324,7 @@ fn font_row_is_one_named_dialog_button_as_wide_as_the_color_swatch() {
             let swatch = color_tree
                 .nodes
                 .iter()
-                .find(|(_, n)| n.role() == Role::Button)
+                .find(|(_, n)| n.role() == Role::ColorWell)
                 .unwrap()
                 .1
                 .bounds()
@@ -372,7 +374,7 @@ fn optional_color_row_exposes_one_full_width_chooser_in_both_modes() {
             let bounds = normal
                 .nodes
                 .iter()
-                .find(|(_, n)| n.role() == Role::Button)
+                .find(|(_, n)| n.role() == Role::ColorWell)
                 .unwrap()
                 .1
                 .bounds()
@@ -385,10 +387,10 @@ fn optional_color_row_exposes_one_full_width_chooser_in_both_modes() {
                 let mut controls = snapshot
                     .nodes
                     .iter()
-                    .filter(|(_, n)| matches!(n.role(), Role::Button | Role::Switch));
+                    .filter(|(_, n)| matches!(n.role(), Role::ColorWell | Role::Switch));
                 let (id, button) = controls.next().unwrap();
                 assert!(controls.next().is_none());
-                assert_eq!(button.role(), Role::Button);
+                assert_eq!(button.role(), Role::ColorWell);
                 assert_eq!(button.has_popup(), Some(HasPopup::Dialog));
                 assert_eq!(button.label(), Some("fixture"));
                 assert_eq!(button.value(), Some(expected));
@@ -397,5 +399,67 @@ fn optional_color_row_exposes_one_full_width_chooser_in_both_modes() {
                 assert_eq!((rect.x0, rect.x1), (bounds.x0, bounds.x1));
             }
         }
+    }
+}
+
+#[test]
+fn accessible_paste_changes_only_single_color_settings_and_applies_the_row() {
+    let fonts = FontContext::new(FontMgr::new());
+    let color = SettingsColor::rgba(1.0, 0.0, 0.0, 0.0);
+    let white = SettingsColor::white();
+    let gradient = SettingsGradient::Vertical(white, color);
+    for (initial, expected) in [
+        (Value::Color(white), Some(Value::Color(color))),
+        (
+            Value::OptionalColor(None),
+            Some(Value::OptionalColor(Some(color))),
+        ),
+        (
+            Value::Gradient(SettingsGradient::Plain(white)),
+            Some(Value::Gradient(SettingsGradient::Plain(color))),
+        ),
+        (Value::Gradient(gradient), None),
+    ] {
+        let mut row = build(initial.clone(), Lang::German, Appearance::Light);
+        let bounds = Rect::from_wh(520.0, 360.0);
+        row.panel.layout(&fonts, bounds).unwrap();
+        assert!(row.panel.focus_first());
+        let mut builder = AccessibilityBuilder::new("fixture", bounds);
+        let mut nodes = Vec::new();
+        row.panel
+            .append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
+        let (tree, paths) = builder.finish(nodes).into_parts();
+        let (id, node) = tree.nodes.iter().find(|(id, _)| *id == tree.focus).unwrap();
+        assert_eq!(
+            node.role(),
+            if expected.is_some() {
+                Role::ColorWell
+            } else {
+                Role::Button
+            }
+        );
+        assert_eq!(node.supports_action(Action::SetValue), expected.is_some());
+        let menu = row.panel.editing().map(|c| c.availability);
+        assert_eq!(
+            menu.map(|m| m.can_copy),
+            expected
+                .as_ref()
+                .map(|_| !matches!(initial, Value::OptionalColor(None)))
+        );
+        let update = row.panel.handle_accessibility_action(
+            &paths[id],
+            &ActionRequest {
+                action: Action::SetValue,
+                target_node: *id,
+                target_tree: TreeId::ROOT,
+                data: Some(ActionData::Value("#f000".into())),
+            },
+        );
+        assert_eq!(
+            update.message.is_some(),
+            expected.is_some() && !matches!(initial, Value::Color(_))
+        );
+        assert!(row.bindings[0].current_value(&description(initial), None) == expected);
+        assert!(row.panel.frame_request().deadline.is_none());
     }
 }

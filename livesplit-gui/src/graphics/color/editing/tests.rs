@@ -38,3 +38,31 @@ fn rgb_hsv_roundtrips_and_hex_notation_preserve_rgb_and_separate_alpha() {
         ColorValue::new(0.0, 1.0, 0.5, 0.25)
     );
 }
+
+#[test]
+fn whole_color_notation_round_trips_opacity_and_rejects_partial_edits() {
+    for (input, expected) in [
+        (" #abc ", "#AABBCC"),
+        ("fC08", "#FFCC0088"),
+        ("#abcdef", "#ABCDEF"),
+        ("#12345600", "#12345600"),
+        ("#fedcbaff", "#FEDCBA"),
+    ] {
+        let color = ColorValue::from_hex(input).unwrap();
+        assert_eq!(color.to_string(), expected);
+        assert_eq!(ColorValue::from_hex(expected), Some(color));
+    }
+    for invalid in [
+        "",
+        "#",
+        "#+ab",
+        "##fff",
+        "#abcd0",
+        "red",
+        "#12 3456",
+        "#１２３",
+    ] {
+        assert_eq!(ColorValue::from_hex(invalid), None);
+    }
+    assert!(parse_hex("#abcd").is_none());
+}

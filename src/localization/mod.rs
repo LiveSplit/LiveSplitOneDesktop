@@ -14,7 +14,7 @@ mod live_language;
 use livesplit_core::Lang;
 use livesplit_gui::{
     text_input::TextInputContextMenuLabels,
-    widgets::{ColorPickerLabels, LinkMenuLabels, TextInputActionLabels},
+    widgets::{ColorMenuLabels, ColorPickerLabels, LinkMenuLabels, TextInputActionLabels},
 };
 
 pub use automatic_language::AutomaticLanguage;
@@ -580,6 +580,14 @@ pub fn text_input_action_labels(lang: Lang) -> TextInputActionLabels {
     }
 }
 
+/// Use the same Edit-menu verbs for every single-color swatch.
+pub fn color_menu_labels(lang: Lang) -> ColorMenuLabels {
+    ColorMenuLabels {
+        copy: resolve(Label::Copy, lang),
+        paste: resolve(Label::Paste, lang),
+    }
+}
+
 /// Name a color picker's controls for assistive technology in `lang`.
 pub fn color_picker_labels(lang: Lang) -> ColorPickerLabels {
     let label = |label| resolve(label, lang).to_owned();
@@ -600,6 +608,7 @@ pub fn color_picker_labels(lang: Lang) -> ColorPickerLabels {
         format: label(Label::ColorFormat),
         eyedropper: label(Label::PickScreenColor),
         copy_color: label(Label::CopyColor),
+        clipboard_menu: color_menu_labels(lang),
         color_copied: label(Label::ColorCopied),
         transparent: label(Label::Transparent),
     }

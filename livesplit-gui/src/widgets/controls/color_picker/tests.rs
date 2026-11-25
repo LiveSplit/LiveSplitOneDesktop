@@ -10,6 +10,7 @@ use crate::{
     appearance::theme::Appearance,
     graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
     interaction::events::{Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
+    text::editor::{EditCommand, KillBuffer},
     widgets::controls::color_picker::*,
 };
 use accesskit::TreeId;
@@ -207,7 +208,7 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
                 let target_node = tree(widget)
                     .nodes
                     .into_iter()
-                    .find(|(_, node)| node.role() == Role::Button)
+                    .find(|(_, node)| node.role() == Role::ColorWell)
                     .map(|(id, _)| id)
                     .expect("the laid-out picker exposes its accessible button");
 
@@ -447,7 +448,7 @@ fn keyboard_and_accessibility_activation_schedule_one_owner_frame_and_blur_cance
         tree(picker)
             .nodes
             .into_iter()
-            .find(|(_, node)| node.role() == Role::Button)
+            .find(|(_, node)| node.role() == Role::ColorWell)
             .unwrap()
             .1
     };
@@ -473,4 +474,85 @@ fn keyboard_and_accessibility_activation_schedule_one_owner_frame_and_blur_cance
     );
     drop(opening);
     assert_eq!(button(&picker).is_expanded(), Some(false));
+}
+
+#[track_caller]
+fn editable_picker() -> (ColorPicker, PopupCommandQueue) {
+    let queue = PopupCommandQueue::new();
+    let mut picker = ColorPicker::with_overlay_style(
+        ColorPickerHandle::new(REPLACEMENT),
+        "fixture.color",
+        Rc::new(ColorPickerLabels::for_tests()),
+        style(Appearance::Dark),
+        &queue.producer(),
+    );
+    Widget::<()>::layout(&mut picker, &FontContext::new(FontMgr::new()), bounds()).unwrap();
+    (picker, queue)
+}
+
+#[test]
+fn color_button_publishes_focus_scoped_menu_actions_and_accepts_an_accessible_value() {
+    let (mut picker, queue) = editable_picker();
+    assert!(Widget::<()>::editing(&picker).is_none());
+    Widget::<()>::focus_first(&mut picker);
+    let context = Widget::<()>::editing(&picker).unwrap();
+    assert!(context.availability.can_copy && context.availability.can_paste);
+    assert!(!context.availability.can_cut && !context.availability.can_select_all);
+    let tree = tree(&picker);
+    let button = tree.nodes.iter().find(|(id, _)| *id == tree.focus).unwrap();
+    for action in [Action::SetValue, Action::ShowContextMenu] {
+        assert!(button.1.supports_action(action));
+    }
+    let mut request = ActionRequest {
+        action: Action::SetValue,
+        target_tree: TreeId::ROOT,
+        target_node: tree.focus,
+        data: None,
+    };
+    for (input, changed) in [("#abc8", true), ("#AABBCC88", false), ("nonsense", false)] {
+        request.data = Some(accesskit::ActionData::Value(input.into()));
+        assert_eq!(
+            Widget::<()>::handle_accessibility_action(&mut picker, &[], &request).needs_redraw,
+            changed
+        );
+        assert_eq!(picker.handle.get().to_string(), "#AABBCC88");
+    }
+    assert!(queue.drain().is_empty());
+    assert!(Widget::<()>::frame_request(&picker).deadline.is_none());
+    request.action = Action::ShowContextMenu;
+    request.data = None;
+    Widget::<()>::handle_accessibility_action(&mut picker, &[], &request);
+    assert!(Widget::<()>::frame_request(&picker).deadline.is_some());
+    Widget::<()>::clear_focus(&mut picker);
+    Widget::<()>::focus_first(&mut picker);
+    assert!(!context.target.is_live());
+    assert!(Widget::<()>::frame_request(&picker).deadline.is_none());
+}
+
+#[test]
+#[ignore = "writes the system clipboard; run only in a disposable desktop session"]
+fn focused_color_button_clipboard_round_trip() {
+    let (mut picker, queue) = editable_picker();
+    let mut clipboard = arboard::Clipboard::new().unwrap();
+    clipboard.set_text("fixture.before").unwrap();
+    let buffer = KillBuffer::default();
+    let edit = |command| Event::Edit {
+        command,
+        repeat: false,
+        kill_buffer: &buffer,
+        viewport: None,
+    };
+    Widget::<()>::handle_event(&mut picker, edit(EditCommand::Copy));
+    assert_eq!(clipboard.get_text().unwrap(), "fixture.before");
+    Widget::<()>::focus_first(&mut picker);
+    Widget::<()>::handle_event(&mut picker, edit(EditCommand::Copy));
+    assert_eq!(clipboard.get_text().unwrap(), REPLACEMENT.to_string());
+    clipboard.set_text("#fc08").unwrap();
+    let paste = KeyEvent::press_for_tests(NamedKey::Paste);
+    assert!(Widget::<()>::handle_event(&mut picker, Event::KeyboardInput(&paste)).needs_redraw);
+    assert_eq!(picker.handle.get().to_string(), "#FFCC0088");
+    clipboard.set_text("invalid").unwrap();
+    assert!(!Widget::<()>::handle_event(&mut picker, edit(EditCommand::Paste)).needs_redraw);
+    assert_eq!(picker.handle.get().to_string(), "#FFCC0088");
+    assert!(queue.drain().is_empty());
 }

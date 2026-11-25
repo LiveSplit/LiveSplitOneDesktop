@@ -19,7 +19,7 @@ use crate::{
             },
             rows::{
                 SettingRow,
-                editor_popup::{self, EditorButton},
+                editor_popup::{self, EditableSwatch, EditorButton},
                 fill_editor::{
                     fields::{Fields, Stop},
                     preview::Sample,
@@ -36,8 +36,9 @@ use livesplit_gui::{
     ColorEditor, ColorEditorHandle, PopupPanel, PopupStyles, PopupUpdate, PopupValue,
     icons::{ARROW_UP_DOWN_ICON, ROTATE_CCW_ICON, ROTATE_CW_ICON},
     widgets::{
-        ActionButton, Button, ButtonData, Flexible, IconDefinition, Insets, Padding, PanelReturn,
-        PercentageHandle, PercentageSlider, SegmentedControl, SegmentedControlHandle, Widget,
+        ActionButton, Button, ButtonData, ColorValue, Flexible, IconDefinition, Insets, Padding,
+        PanelReturn, PercentageHandle, PercentageSlider, SegmentedControl, SegmentedControlHandle,
+        Widget,
     },
 };
 use std::{cell::Cell, rc::Rc};
@@ -110,6 +111,16 @@ impl ButtonData for Swatch {
     }
 }
 
+impl EditableSwatch for Swatch {
+    fn color(&self) -> Option<ColorValue> {
+        Some(self.colors.primary.get())
+    }
+
+    fn replace(&self, color: ColorValue) -> bool {
+        self.colors.primary.set(color)
+    }
+}
+
 pub fn button<M: 'static>(
     row: SettingRow<'_>,
     live: &AppearanceHandle,
@@ -142,6 +153,9 @@ pub fn button<M: 'static>(
         move |appearance| form(&editor, appearance, lang, &controls),
         result,
     )
+    .with_color_editing(row.controls, lang, |value| {
+        (value.colors.kind() == Fill::Plain).then_some(value)
+    })
 }
 
 #[derive(Clone, Copy)]

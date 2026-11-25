@@ -62,7 +62,6 @@ impl TextClipboard {
             .is_ok()
     }
 
-    #[cfg(not(native_text))]
     pub(crate) fn get_text(&self) -> Option<String> {
         match self.system.borrow_mut().connect()?.get_text() {
             Ok(text) => Some(text),

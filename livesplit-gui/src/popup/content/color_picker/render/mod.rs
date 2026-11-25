@@ -141,7 +141,9 @@ impl ColorPickerPopup {
 
         let preview = geometry.preview_rect(height);
         draw_color_preview(canvas, preview, color, style);
-        if self.copy_tooltip.hovered || self.focused_action == Some(ColorAction::Copy) {
+        if self.copy_tooltip.hovered
+            || (self.action_focus_visible && self.focused_action == Some(ColorAction::Copy))
+        {
             // A white glyph over a half-black wash stays legible even on a
             // white swatch or a checkerboard. At rest the authored color is exact.
             let mut wash = Paint::default();
@@ -155,7 +157,7 @@ impl ColorPickerPopup {
             };
             Widget::<()>::draw(icon, canvas, fonts, false)?;
         }
-        if self.focused_action == Some(ColorAction::Copy) {
+        if self.action_focus_visible && self.focused_action == Some(ColorAction::Copy) {
             // Keep the full swatch visible inside its focus ring.
             let width = style.focused_border_width;
             draw_focus_ring(

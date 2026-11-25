@@ -15,7 +15,7 @@ use crate::{
     runtime::application::{
         Application, GuiResult, PopupState, PopupUpdate, Runner, content_dispatch,
     },
-    text::editor::EditCommand,
+    text::editor::{EditCommand, editing::Action},
     widgets::Event,
 };
 
@@ -221,9 +221,9 @@ impl<A: Application> Runner<A> {
 
     pub(crate) fn focused_editing(&self) -> Option<editing::Publication> {
         let source = self.focused_window?;
-        // The editing query already admits only a focused text control. Do not
-        // first walk its tree for IME admission: menu editing also works when an
-        // input deliberately disables composition, and needs only one traversal.
+        // The editing query already follows focus. Checking IME admission first
+        // would skip color swatches and other controls that offer clipboard
+        // actions without accepting typed text.
         let target = self.input_target(source)?;
 
         let (target, mut editor) = match target {
@@ -332,6 +332,15 @@ impl<A: Application> Runner<A> {
         // suddenly edit the owner's field. Non-editable popups keep their raw
         // navigation, including when an owner still has native IME enabled.
         let target = self.edit_target(source);
+        // Some controls accept clipboard commands without accepting typed text.
+        // Capture their focus lease once so later selectors from a remapped
+        // key cannot paste into a replacement control after an earlier edit.
+        let clipboard = target
+            .is_none()
+            .then(|| self.focused_editing())
+            .flatten()
+            .filter(|publication| publication.source == source);
+        let mut claimed = target.is_some();
 
         while let Some(command) = self
             .key_interpretation(source)
@@ -340,13 +349,20 @@ impl<A: Application> Runner<A> {
             if let Some(target) = target {
                 self.dispatch_edit(source, target, command, event.repeat);
                 self.sync_windows(event_loop)?;
+            } else if let Some(publication) = &clipboard
+                && let Some(action) = clipboard_action(command)
+                && let Some(request) = publication.request(source, action)
+            {
+                self.deliver_edit_request(request);
+                self.sync_windows(event_loop)?;
+                claimed = true;
             }
         }
 
         self.apply_global_redraw_requests();
         // Unsupported selectors and commands with no visible effect still own
         // the press. Copy must never fall back to typing the shortcut's letter.
-        Ok(target.is_some())
+        Ok(claimed)
     }
 
     fn edit_target(&self, source: WindowId) -> Option<Target> {
@@ -432,5 +448,15 @@ impl<A: Application> Runner<A> {
         }
 
         self.sync_cursor_icon_for(key);
+    }
+}
+
+/// A button can accept a remapped paste selector while retaining its ordinary
+/// keyboard semantics for Return, Tab and arrows.
+fn clipboard_action(command: EditCommand) -> Option<Action> {
+    match command {
+        EditCommand::Copy => Some(Action::Copy),
+        EditCommand::Paste => Some(Action::Paste),
+        _ => None,
     }
 }

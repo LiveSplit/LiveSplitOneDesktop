@@ -25,7 +25,7 @@ use crate::{
         Column, ContextMenuTrigger, Event, Flexible, Insets, Measure, OverlayProducer, Padding,
         Row, Update, VerticalAlign, Widget,
         content::markdown::{link_area::Intent, paragraph::ParagraphView},
-        overlays::link_menu::{self, Choice, Menu},
+        overlays::link_menu::{Choice, Menu},
     },
 };
 pub use crate::{
@@ -183,7 +183,7 @@ impl<T> Widget<T> for Markdown<T> {
             }
         }
 
-        if let Some((window, fallback)) = link_menu::request(
+        if let Some((window, fallback)) = ContextMenuTrigger::from_event(
             &event,
             |p| self.selection.rect.contains(p),
             || {

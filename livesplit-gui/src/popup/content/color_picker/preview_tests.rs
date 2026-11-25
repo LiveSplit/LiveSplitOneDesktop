@@ -60,7 +60,7 @@ fn copy_is_reachable_at_rest_and_hover_tracks_only_the_circle() {
         .iter()
         .find(|(_, node)| node.label() == Some(&picker.request.labels.copy_color))
         .unwrap();
-    assert_eq!(button.role(), Role::Button);
+    assert_eq!(button.role(), Role::ColorWell);
     assert_eq!(button.value(), Some("#FF000080"));
     assert!(button.supports_action(Action::Click));
     assert!(button.supports_action(Action::Focus));
@@ -296,4 +296,35 @@ fn clicking_the_preview_copies_the_color_with_its_alpha() {
     assert!(update.redraw_popup);
     assert!(update.result.is_none());
     assert_eq!(picker.current_color(), TRANSLUCENT);
+}
+
+#[test]
+fn editing_the_focused_preview_publishes_the_color_and_expires_on_tab() {
+    let (mut picker, _queue) = picker();
+    picker.traverse_actions(true);
+    let context = picker.editing().unwrap();
+    assert!(context.availability.can_copy && context.availability.can_paste);
+    let mut tree = AccessibilityBuilder::new(
+        "fixture",
+        Rect::from_wh(300.0, picker.popup_height() as f32),
+    );
+    let nodes = picker.accessibility_nodes(&mut tree);
+    let (tree, paths) = tree.finish(nodes).into_parts();
+    let request = crate::accesskit::ActionRequest {
+        action: Action::SetValue,
+        data: Some(crate::accesskit::ActionData::Value("#847a".into())),
+        target_node: tree.focus,
+        target_tree: crate::accesskit::TreeId::ROOT,
+    };
+    let update = picker.handle_accessibility_request(&paths[&tree.focus], &request);
+    assert_eq!(
+        update.result,
+        Some(crate::PopupValue::Color(
+            ColorValue::from_hex("#884477AA").unwrap()
+        ))
+    );
+    assert!(picker.editing().unwrap().target.matches(&context.target));
+    picker.traverse_actions(false);
+    assert!(!context.target.is_live());
+    assert!(picker.inputs.focused().is_some());
 }
