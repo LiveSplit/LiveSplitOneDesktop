@@ -25,8 +25,8 @@ use crate::{
             Align, Appearance, ColorPicker, ColorPickerHandle, DropdownSettingKind, Field,
             FieldHint, HorizontalAlign, HotkeyDisplayResolver, Lang, SettingBinding,
             SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext, TextBlock,
-            TextBlockStyle, TextSettingKind, Toggle, ToggleHandle, Tooltip, TooltipLabel, Value,
-            VerticalAlign, Widget, fills::gradient::GradientBinding,
+            TextSettingKind, Toggle, ToggleHandle, Tooltip, TooltipLabel, Value, VerticalAlign,
+            Widget, fills::gradient::GradientBinding,
         },
     },
 };
@@ -270,15 +270,4 @@ fn setting_value_cell<Message: 'static>(value: impl Widget<Message> + 'static) -
     Align::new(value)
         .horizontal(HorizontalAlign::Stretch)
         .vertical(VerticalAlign::Center)
-}
-
-pub fn empty_setting_value_cell<Message: 'static>(appearance: Appearance) -> Align<Message> {
-    setting_value_cell(TextBlock::new("", value_text_style(appearance)))
-}
-
-pub fn value_text_style(appearance: Appearance) -> TextBlockStyle {
-    TextBlockStyle {
-        wrap: false,
-        ..appearance.muted_text_style()
-    }
 }

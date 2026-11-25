@@ -11,7 +11,7 @@ use crate::ui::settings_table::{
     HotkeyDisplayResolver, Label, Lang, Row, SettingBinding, TextBlock, TextBlockAlign,
     TextBlockStyle, TextSettingKind, Toggle, ToggleVisibility, Tooltip, Value, VerticalAlign,
     bindings::{optional_text::OptionalTextBinding, text::setting_text_input_handle},
-    rows::{SettingRow, SettingRowWidgets, setting_value_cell, value_text_style},
+    rows::{SettingRow, SettingRowWidgets, setting_value_cell},
     tr,
 };
 
@@ -175,9 +175,8 @@ pub fn build_custom_variable_row<Message: 'static>(
                     TextBlock::new(
                         tr(Label::CustomVariableNoneAvailable, lang),
                         TextBlockStyle {
-                            wrap: true,
                             align: TextBlockAlign::Center,
-                            ..value_text_style(row.appearance)
+                            ..row.appearance.muted_text_style()
                         },
                     ),
                     tr(Label::CustomVariableNoneAvailableTooltip, lang),

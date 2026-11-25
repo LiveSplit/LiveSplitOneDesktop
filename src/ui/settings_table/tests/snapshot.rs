@@ -12,7 +12,7 @@ use crate::ui::{
         *,
     },
 };
-use livesplit_gui::{graphics::text::FontMgr, theme::LiveAppearance};
+use livesplit_gui::{graphics::text::FontMgr, theme::LiveAppearance, widgets::measure_text_block};
 
 #[test]
 fn table_stripes_and_border_capture_the_owner_with_stable_row_geometry() {
@@ -277,7 +277,7 @@ fn all_row_kinds_capture_owner_styles_and_rebuild_without_changing_values_or_geo
 }
 
 #[test]
-fn empty_and_unavailable_variable_rows_capture_supplied_muted_text() {
+fn empty_and_unavailable_variable_rows_capture_the_supplied_appearance() {
     let fonts = FontContext::new(FontMgr::new());
     let rect = Rect::from_wh(WIDTH as f32, HEIGHT as f32);
     let unavailable = SettingsDescription::with_fields(vec![
@@ -311,6 +311,59 @@ fn empty_and_unavailable_variable_rows_capture_supplied_muted_text() {
         let mut fresh = build(&owner.reader());
         assert!(paint(&mut fresh.panel, &fonts, rect) != dark);
         assert!(fresh.bindings.is_empty());
+    }
+}
+
+#[test]
+fn empty_panel_wraps_opaque_body_text_across_the_full_row() {
+    let fonts = FontContext::new(FontMgr::new());
+    // The German message in the reported layout needs multiple lines in the
+    // narrow panel and fits on one line when the panel grows.
+    let message = tr(Label::NoSettingsAvailable, Lang::German);
+    for appearance in [Appearance::Dark, Appearance::Light] {
+        let mut panel = build(
+            &SettingsDescription::default(),
+            &LiveAppearance::new(appearance).reader(),
+            &fonts,
+        )
+        .panel;
+        let table = appearance.table_style();
+        let body = appearance.body_text_style();
+        let foreground = appearance.text_color();
+        let ink = [foreground.r(), foreground.g(), foreground.b(), u8::MAX];
+        let [narrow, wide] = [160.0, WIDTH as f32 - 16.0].map(|width| {
+            let padded_width =
+                width - table.left_cell_padding.left - table.right_cell_padding.right;
+            let text = measure_text_block(&fonts, &body, message, padded_width);
+            let row = panel.measure(&fonts, width).unwrap();
+            let expected_height = table
+                .min_row_height
+                .max(text.height + table.left_cell_padding.top + table.left_cell_padding.bottom);
+            assert_eq!(row.height, expected_height);
+
+            // Paint inside a larger transparent surface so overflow is observable.
+            let rect = Rect::from_xywh(4.0, 4.0, width, row.height);
+            let pixels = paint(&mut panel, &fonts, rect);
+            let (rgba, _) = pixels.as_chunks::<4>();
+            let (rows, _) = rgba.as_chunks::<{ WIDTH as usize }>();
+            let inside = &rows[(rect.top + table.left_cell_padding.top) as usize
+                ..(rect.bottom - table.left_cell_padding.bottom) as usize];
+            assert!(inside.iter().any(|line| line.contains(&ink)));
+            assert!(rows.iter().all(|line| {
+                line[rect.right.ceil() as usize + 1..]
+                    .iter()
+                    .all(|pixel| pixel[3] == 0)
+            }));
+            assert!(
+                rows[rect.bottom.ceil() as usize + 1..]
+                    .iter()
+                    .flatten()
+                    .all(|pixel| pixel[3] == 0)
+            );
+            row.height
+        });
+
+        assert!(narrow > wide);
     }
 }
 

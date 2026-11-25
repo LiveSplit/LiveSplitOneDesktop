@@ -59,12 +59,12 @@ use livesplit_gui::{
     theme::{Appearance, AppearanceHandle, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN},
     widgets::{
         Align, ButtonProps, ColorPicker, ColorPickerHandle, ColorValue, Column, Dropdown,
-        DropdownHandle, Event, Flexible, HorizontalAlign, Measure, Row, Table, TextBlock,
-        TextBlockAlign, TextBlockStyle, TextInputChrome, TextInputHandle, Toggle, ToggleHandle,
-        Tooltip, Update, VerticalAlign, Widget, draw_button, measure_button,
+        DropdownHandle, Event, Flexible, HorizontalAlign, Measure, Row, Spacer, Table, TableColumn,
+        TextBlock, TextBlockAlign, TextBlockStyle, TextInputChrome, TextInputHandle, Toggle,
+        ToggleHandle, Tooltip, Update, VerticalAlign, Widget, draw_button, measure_button,
     },
 };
-use rows::{build_setting_row, empty_setting_value_cell, value_text_style};
+use rows::build_setting_row;
 use std::rc::Rc;
 
 pub use crate::ui::settings_table::controls::toggle_visibility::ToggleVisibility;
@@ -159,35 +159,43 @@ pub fn build_settings_panel<Message: Clone + 'static>(
     context: &SettingsUiContext<'_>,
     appearance: SettingsPanelAppearance<'_>,
 ) -> BuiltSettingsPanel<Message> {
-    let mut bindings = Vec::new();
-    let mut content = Table::with_style(appearance.captured.table_style());
-
+    let mut style = appearance.captured.table_style();
     if description.fields.is_empty() {
-        content = content.for_layout_only().push_row(
-            Align::new(TextBlock::new(
-                tr(Label::NoSettingsAvailable, lang),
-                value_text_style(appearance.captured),
-            ))
-            .vertical(VerticalAlign::Center),
-            empty_setting_value_cell(appearance.captured),
+        // The message describes the whole panel. Give it both outer insets
+        // and the space normally reserved for the setting's value.
+        style.constrained_column = TableColumn::Right(0.0);
+        style.left_cell_padding.right = style.right_cell_padding.right;
+        let message = TextBlock::new(
+            tr(Label::NoSettingsAvailable, lang),
+            appearance.captured.body_text_style(),
         );
-    } else {
-        for (index, field) in description.fields.iter().enumerate() {
-            let (row, binding) = build_setting_row(
-                index,
-                field,
-                &messages,
-                hotkey_display_resolver.clone(),
-                lang,
-                context,
-                &appearance,
-            );
+        return BuiltSettingsPanel {
+            panel: Table::with_style(style).for_layout_only().push_row(
+                Align::new(message)
+                    .horizontal(HorizontalAlign::Stretch)
+                    .vertical(VerticalAlign::Center),
+                Spacer::new(0.0),
+            ),
+            bindings: Vec::new(),
+        };
+    }
 
-            content = content.push_row_boxed(row.label, row.value);
+    let mut content = Table::with_style(style);
+    let mut bindings = Vec::new();
+    for (index, field) in description.fields.iter().enumerate() {
+        let (row, binding) = build_setting_row(
+            index,
+            field,
+            &messages,
+            hotkey_display_resolver.clone(),
+            lang,
+            context,
+            &appearance,
+        );
 
-            if let Some(binding) = binding {
-                bindings.push(binding);
-            }
+        content = content.push_row_boxed(row.label, row.value);
+        if let Some(binding) = binding {
+            bindings.push(binding);
         }
     }
 
