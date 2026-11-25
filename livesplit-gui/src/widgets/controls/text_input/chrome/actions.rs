@@ -15,7 +15,7 @@ use crate::{
         controls::text_input::{
             TextInput, TextInputChrome, chrome::trailing_button::TrailingButtonKind,
         },
-        overlays::tooltip::state::State as TooltipState,
+        overlays::tooltip::state::IconHelp,
     },
 };
 use accesskit::{Action as AccessibleAction, ActionRequest, Node, NodeId, Role};
@@ -44,9 +44,8 @@ enum Action {
 
 pub(crate) struct State {
     labels: Option<TextInputActionLabels>,
-    help: TooltipState,
+    help: IconHelp,
     target: Option<Action>,
-    fonts: Option<FontContext>,
 }
 
 impl State {
@@ -57,15 +56,14 @@ impl State {
     ) -> Self {
         Self {
             labels,
-            help: TooltipState::new("", style.for_icon(), popups),
+            help: IconHelp::new(style, popups),
             target: None,
-            fonts: None,
         }
     }
 
     pub(crate) fn cancel(&mut self) -> bool {
         self.target = None;
-        self.help.handle_event(Event::Focused(false))
+        self.help.state.handle_event(Event::Focused(false))
     }
 
     fn label(&self, action: Action) -> Option<&str> {
@@ -80,13 +78,13 @@ impl State {
     }
 
     pub(crate) fn frame_request(&self) -> FrameRequest {
-        self.help.frame_request()
+        self.help.state.frame_request()
     }
 
     /// The hover help currently prepared for the pointer's target.
     #[cfg(test)]
     pub(crate) fn help_text(&self) -> &str {
-        &self.help.text
+        &self.help.state.text
     }
 }
 
@@ -132,7 +130,7 @@ impl<T: TextInputChrome> TextInput<T> {
         let next = target.map(|(action, _)| action);
 
         if state.target != next {
-            state.help.handle_event(Event::CursorLeft);
+            state.help.state.handle_event(Event::CursorLeft);
             state.target = next;
         }
 
@@ -155,14 +153,10 @@ impl<T: TextInputChrome> TextInput<T> {
             Some(Action::Suggestions) | None => None,
         };
 
-        state.help.set_text(label.unwrap_or(""));
-        state
-            .help
-            .set_rect(target.map_or(Rect::new_empty(), |(_, rect)| rect));
-
-        if let Some(fonts) = &state.fonts {
-            state.help.measure(fonts);
-        }
+        state.help.set_target(
+            target.map_or(Rect::new_empty(), |(_, rect)| rect),
+            label.unwrap_or(""),
+        );
     }
 
     pub(crate) fn handle_inline_help(&mut self, event: Event<'_>) -> bool {
@@ -182,25 +176,19 @@ impl<T: TextInputChrome> TextInput<T> {
             | Event::KeyboardInput(_)
             | Event::Edit { .. }
             | Event::ContextMenu { .. }
-            | Event::Ime(_) => state.help.handle_event(Event::CursorLeft),
-            _ => state.help.handle_event(event),
+            | Event::Ime(_) => state.help.state.handle_event(Event::CursorLeft),
+            _ => state.help.state.handle_event(event),
         }
     }
 
     pub(crate) fn layout_inline_help(&mut self, fonts: &FontContext) {
         if let Some(state) = &mut self.inline_actions {
-            if state
-                .fonts
-                .as_ref()
-                .is_none_or(|cached| !cached.shares_resources(fonts))
-            {
-                state.fonts = Some(fonts.clone());
-            }
+            state.help.prepare(fonts);
 
             self.refresh_inline_help(self.cursor_position);
 
             if let Some(state) = &mut self.inline_actions {
-                state.help.handle_event(Event::PointerPosition {
+                state.help.state.handle_event(Event::PointerPosition {
                     position: self.cursor_position,
                 });
             }
@@ -299,7 +287,7 @@ impl<T: TextInputChrome> TextInput<T> {
         };
 
         if let Some(state) = &mut self.inline_actions {
-            state.help.handle_event(Event::CursorLeft);
+            state.help.state.handle_event(Event::CursorLeft);
         }
 
         Some(Update::redraw_if(changed || action_changed))
@@ -501,7 +489,7 @@ mod tests {
         let _: Update<()> = input.handle_event(Event::PointerPosition { position });
         // Pointer refresh after a redraw must not rearm a hover popup either.
         draw(&mut input, &fonts);
-        let help = &input.inline_actions.as_ref().unwrap().help;
+        let help = &input.inline_actions.as_ref().unwrap().help.state;
         assert!(help.text.is_empty() && !help.hovered && !help.popup_visible);
 
         assert_eq!(
@@ -548,7 +536,7 @@ mod tests {
         let _: Update<()> = input.handle_event(Event::PointerPosition { position });
 
         assert_eq!(
-            input.inline_actions.as_ref().unwrap().help.text,
+            input.inline_actions.as_ref().unwrap().help.state.text,
             labels().increment
         );
 
@@ -573,7 +561,7 @@ mod tests {
         let _: Update<()> = input.handle_event(Event::PointerPosition { position });
 
         assert_eq!(
-            input.inline_actions.as_ref().unwrap().help.text,
+            input.inline_actions.as_ref().unwrap().help.state.text,
             "fixture.show"
         );
 
@@ -581,7 +569,7 @@ mod tests {
         draw(&mut input, &fonts);
 
         assert_eq!(
-            input.inline_actions.as_ref().unwrap().help.text,
+            input.inline_actions.as_ref().unwrap().help.state.text,
             "fixture.hide"
         );
     }
@@ -624,7 +612,7 @@ mod tests {
             state,
         )
         .unwrap();
-        let help = &mut input.inline_actions.as_mut().unwrap().help;
+        let help = &mut input.inline_actions.as_mut().unwrap().help.state;
         assert!(help.hovered);
         assert!(!help.text.is_empty());
         let rect = help.rect;
@@ -643,7 +631,7 @@ mod tests {
                 state,
             )
             .unwrap();
-            let help = &input.inline_actions.as_ref().unwrap().help;
+            let help = &input.inline_actions.as_ref().unwrap().help.state;
             let pending = commands.drain();
 
             assert!(
@@ -661,7 +649,15 @@ mod tests {
         let moved = Rect::from_xywh(0.0, 1.0, width, height);
         <TextInput<Chrome> as Widget<()>>::layout(&mut input, &fonts, moved).unwrap();
         let _: Update<()> = input.handle_event(Event::PointerPosition { position });
-        assert!(!input.inline_actions.as_ref().unwrap().help.popup_visible);
+        assert!(
+            !input
+                .inline_actions
+                .as_ref()
+                .unwrap()
+                .help
+                .state
+                .popup_visible
+        );
         assert_eq!(commands.drain().len(), 1);
     }
 }

@@ -35,6 +35,46 @@ pub(crate) struct State {
     measurement: Option<Box<(LayoutFonts, TooltipStyle)>>,
 }
 
+/// One immediate tooltip for a composite control's icon-only targets. Layout
+/// supplies the fonts once; moving between targets only shapes the active label.
+/// The shared tooltip state owns timing, native requests and cancellation.
+pub(crate) struct IconHelp {
+    pub(crate) state: State,
+    fonts: Option<FontContext>,
+}
+
+impl IconHelp {
+    pub(crate) fn new(style: TooltipStyle, popups: &OverlayProducer) -> Self {
+        Self {
+            state: State::new("", style.for_icon(), popups),
+            fonts: None,
+        }
+    }
+
+    pub(crate) fn prepare(&mut self, fonts: &FontContext) {
+        if self
+            .fonts
+            .as_ref()
+            .is_none_or(|old| !old.shares_resources(fonts))
+        {
+            self.fonts = Some(fonts.clone());
+            if !self.state.text.is_empty() {
+                self.state.measure(fonts);
+            }
+        }
+    }
+
+    pub(crate) fn set_target(&mut self, rect: Rect, label: &str) {
+        self.state.set_rect(rect);
+        self.state.set_text(label);
+        if !label.is_empty()
+            && let Some(fonts) = &self.fonts
+        {
+            self.state.measure(fonts);
+        }
+    }
+}
+
 impl State {
     pub(crate) fn new(
         text: impl Into<String>,
