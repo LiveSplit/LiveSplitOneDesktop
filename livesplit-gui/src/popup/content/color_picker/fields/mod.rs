@@ -169,6 +169,12 @@ impl ColorPickerInputs {
         true
     }
 
+    /// Tab selects the whole channel so typing replaces its displayed value.
+    pub(crate) fn select_all(&mut self, index: usize) {
+        self.controller
+            .focus_field_and_select_all(self.fields.fields_mut(), Some(index));
+    }
+
     /// Apply assistive technology's replacement to the retained draft before
     /// parsing, just like a keyboard edit. Keeping fractional and invalid
     /// drafts prevents a later selection command from reparsing rounded text.

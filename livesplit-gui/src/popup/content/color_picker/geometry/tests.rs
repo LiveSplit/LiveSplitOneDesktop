@@ -49,30 +49,14 @@ fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {
             ));
 
             for (target, rect) in [
-                (
-                    ColorPickerDragTarget::SaturationValue,
-                    geometry.gradient_rect(width, height),
-                ),
-                (ColorPickerDragTarget::Hue, geometry.hue_rect(width, height)),
-                (
-                    ColorPickerDragTarget::Alpha,
-                    geometry.alpha_rect(width, height),
-                ),
+                (Channel::Saturation, geometry.gradient_rect(width, height)),
+                (Channel::Hue, geometry.hue_rect(width, height)),
+                (Channel::Opacity, geometry.alpha_rect(width, height)),
             ] {
-                assert!(matches!(
-                    (
-                        geometry.hit_drag_target(width, height, rect.center()),
-                        target
-                    ),
-                    (
-                        Some(ColorPickerDragTarget::SaturationValue),
-                        ColorPickerDragTarget::SaturationValue
-                    ) | (Some(ColorPickerDragTarget::Hue), ColorPickerDragTarget::Hue)
-                        | (
-                            Some(ColorPickerDragTarget::Alpha),
-                            ColorPickerDragTarget::Alpha
-                        )
-                ));
+                assert_eq!(
+                    geometry.hit_drag_target(width, height, rect.center()),
+                    Some(target)
+                );
             }
 
             let alpha = geometry.alpha_rect(width, height);
@@ -83,7 +67,7 @@ fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {
                         width,
                         height,
                         Point::new(alpha.left - 1.0, alpha.top),
-                        ColorPickerDragTarget::Alpha,
+                        Channel::Opacity,
                         color
                     )
                     .color()
@@ -97,7 +81,7 @@ fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {
                         width,
                         height,
                         Point::new(alpha.right + 1.0, alpha.top),
-                        ColorPickerDragTarget::Alpha,
+                        Channel::Opacity,
                         color
                     )
                     .color()
@@ -116,13 +100,7 @@ fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {
             let point = Point::new(gradient.right, gradient.top);
 
             assert_eq!(
-                geometry.color_at_point(
-                    width,
-                    height,
-                    point,
-                    ColorPickerDragTarget::SaturationValue,
-                    color
-                ),
+                geometry.color_at_point(width, height, point, Channel::Saturation, color),
                 color
             );
         }

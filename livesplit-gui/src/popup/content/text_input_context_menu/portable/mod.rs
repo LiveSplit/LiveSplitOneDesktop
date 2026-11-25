@@ -47,7 +47,7 @@ impl PopupContent for TextInputContextMenuPopup {
         LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
     }
 
-    fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
+    fn handle_cursor_moved(&mut self, position: Point, _window: &crate::Window) -> PopupUpdate {
         Self::handle_cursor_moved(self, position)
     }
 

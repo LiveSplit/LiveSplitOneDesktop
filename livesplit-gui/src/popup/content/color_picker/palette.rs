@@ -3,8 +3,8 @@
 //! fade can be reversed simply by raising opacity again.
 
 use crate::{
-    graphics::color::editing::{ColorValue, PREDEFINED_COLORS},
-    widgets::ColorPickerStyle,
+    graphics::color::editing::{ColorValue, PresetColor},
+    widgets::{ColorPickerLabels, ColorPickerStyle},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13,16 +13,32 @@ pub(crate) enum Palette {
     Wide,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Preset {
-    Color(ColorValue),
+    Color(PresetColor),
     Transparent,
 }
 
 impl Preset {
+    pub(crate) const FIRST: Self = Self::Color(PresetColor::ALL[0]);
+
+    pub(crate) fn index(self) -> usize {
+        match self {
+            Self::Color(color) => color as usize,
+            Self::Transparent => PresetColor::ALL.len(),
+        }
+    }
+
+    pub(crate) fn name(self, labels: &ColorPickerLabels) -> &str {
+        match self {
+            Self::Color(color) => labels.presets.get(color),
+            Self::Transparent => &labels.transparent,
+        }
+    }
+
     pub(crate) fn apply(self, previous: ColorValue) -> ColorValue {
         match self {
-            Self::Color(color) => color,
+            Self::Color(color) => color.color(),
             Self::Transparent => previous.with_alpha(0.0),
         }
     }
@@ -50,19 +66,19 @@ impl Palette {
     }
 
     pub(crate) fn count(self) -> usize {
-        PREDEFINED_COLORS.len() + usize::from(self == Self::Wide)
+        PresetColor::ALL.len() + usize::from(self == Self::Wide)
     }
 
     pub(crate) fn get(self, index: usize) -> Option<Preset> {
-        if self == Self::Wide && index == PREDEFINED_COLORS.len() {
+        if self == Self::Wide && index == PresetColor::ALL.len() {
             Some(Preset::Transparent)
         } else {
-            PREDEFINED_COLORS.get(index).copied().map(Preset::Color)
+            PresetColor::ALL.get(index).copied().map(Preset::Color)
         }
     }
 
     pub(crate) fn iter(self) -> impl Iterator<Item = Preset> {
-        PREDEFINED_COLORS
+        PresetColor::ALL
             .iter()
             .copied()
             .map(Preset::Color)

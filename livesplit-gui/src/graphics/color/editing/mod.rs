@@ -128,31 +128,50 @@ impl Default for ColorValue {
     }
 }
 
-// Swatches have no rendered names. Keep only color data here so a future
-// label cannot accidentally expose an untranslated English color name.
-pub const PREDEFINED_COLORS: [ColorValue; 21] = [
-    ColorValue::from_rgb8(244, 67, 54),
-    ColorValue::from_rgb8(233, 30, 99),
-    ColorValue::from_rgb8(156, 39, 176),
-    ColorValue::from_rgb8(103, 58, 183),
-    ColorValue::from_rgb8(63, 81, 181),
-    ColorValue::from_rgb8(33, 150, 243),
-    ColorValue::from_rgb8(3, 169, 244),
-    ColorValue::from_rgb8(0, 188, 212),
-    ColorValue::from_rgb8(0, 150, 136),
-    ColorValue::from_rgb8(76, 175, 80),
-    ColorValue::from_rgb8(139, 195, 74),
-    ColorValue::from_rgb8(205, 220, 57),
-    ColorValue::from_rgb8(255, 235, 59),
-    ColorValue::from_rgb8(255, 193, 7),
-    ColorValue::from_rgb8(255, 152, 0),
-    ColorValue::from_rgb8(255, 87, 34),
-    ColorValue::from_rgb8(121, 85, 72),
-    ColorValue::from_rgb8(158, 158, 158),
-    ColorValue::from_rgb8(96, 125, 139),
-    ColorValue::from_rgb8(0, 0, 0),
-    ColorValue::from_rgb8(255, 255, 255),
-];
+// A single declaration binds each stable palette identity to its RGB and grid
+// order. A new identity also needs a translated name in the application.
+macro_rules! preset_colors {
+    ($($name:ident = ($r:literal, $g:literal, $b:literal)),+ $(,)?) => {
+        /// A named color in the standard picker palette, in display order.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum PresetColor { $($name),+ }
+
+        impl PresetColor {
+            pub const ALL: &'static [Self] = &[$(Self::$name),+];
+
+            pub const fn color(self) -> ColorValue {
+                PREDEFINED_COLORS[self as usize]
+            }
+        }
+
+        pub const PREDEFINED_COLORS: [ColorValue; PresetColor::ALL.len()] =
+            [$(ColorValue::from_rgb8($r, $g, $b)),+];
+    };
+}
+
+preset_colors! {
+    Red = (244, 67, 54),
+    Pink = (233, 30, 99),
+    Purple = (156, 39, 176),
+    DeepPurple = (103, 58, 183),
+    Indigo = (63, 81, 181),
+    Blue = (33, 150, 243),
+    LightBlue = (3, 169, 244),
+    Cyan = (0, 188, 212),
+    Teal = (0, 150, 136),
+    Green = (76, 175, 80),
+    LightGreen = (139, 195, 74),
+    Lime = (205, 220, 57),
+    Yellow = (255, 235, 59),
+    Amber = (255, 193, 7),
+    Orange = (255, 152, 0),
+    DeepOrange = (255, 87, 34),
+    Brown = (121, 85, 72),
+    Grey = (158, 158, 158),
+    BlueGrey = (96, 125, 139),
+    Black = (0, 0, 0),
+    White = (255, 255, 255),
+}
 
 pub fn rgb_to_hsv(color: ColorValue) -> (f32, f32, f32) {
     let max = color.r.max(color.g).max(color.b);

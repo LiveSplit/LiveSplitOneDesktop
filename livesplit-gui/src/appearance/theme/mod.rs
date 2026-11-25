@@ -1037,6 +1037,9 @@ impl Appearance {
             checker_size: 8.0,
             swatch_size: 20.0,
             swatch_gap: 12.0,
+            // Match the web palette's border fade and short button travel.
+            swatch_hover_duration: self.motion.duration(Duration::from_millis(250)),
+            swatch_press_duration: self.motion.duration(Duration::from_millis(50)),
             colors: ColorPickerColors {
                 button_outline: palette.color_button_outline,
                 button_border: palette.color_button_border,

@@ -111,7 +111,7 @@ pub(crate) trait PopupContent {
         match event {
             Event::PopupResult(result) => self.handle_result(result),
             Event::WindowFocused(active) => self.handle_focused(active),
-            Event::CursorMoved { position, .. } => self.handle_cursor_moved(position),
+            Event::CursorMoved { position, window } => self.handle_cursor_moved(position, window),
             Event::CursorLeft => self.handle_cursor_left(),
             Event::MouseInput {
                 state,
@@ -182,7 +182,7 @@ pub(crate) trait PopupContent {
         PopupUpdate::none()
     }
 
-    fn handle_cursor_moved(&mut self, _position: Point) -> PopupUpdate {
+    fn handle_cursor_moved(&mut self, _position: Point, _window: &crate::Window) -> PopupUpdate {
         PopupUpdate::none()
     }
 

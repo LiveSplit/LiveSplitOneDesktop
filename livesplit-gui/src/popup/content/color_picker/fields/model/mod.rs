@@ -7,6 +7,7 @@
 
 use crate::{
     graphics::color::editing::{PickedColor, format_hex, parse_hex},
+    popup::content::color_picker::channel::Channel,
     text::editor::TextInputField,
     widgets::ColorPickerLabels,
 };
@@ -14,10 +15,8 @@ use crate::{
 #[cfg(test)]
 mod tests;
 
-// Byte channels, percentages and hue degrees use their existing display units.
+// RGB text fields display eight-bit channel values.
 const RGB_SCALE: f32 = 255.0;
-const PERCENT_SCALE: f32 = 100.0;
-pub(crate) const HUE_DEGREES: f32 = 360.0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ColorPickerMode {
@@ -36,12 +35,18 @@ impl ColorPickerMode {
     }
 
     fn channels(self) -> &'static [ColorChannel] {
-        use ColorChannel::{Alpha, Blue, Green, Hex, Hue, Red, Saturation, Value};
+        use Channel::{Brightness, Hue, Opacity, Saturation};
+        use ColorChannel::{Blue, Green, Hex, Red, Slider};
 
         match self {
-            Self::Rgb => &[Red, Green, Blue, Alpha],
-            Self::Hsv => &[Hue, Saturation, Value, Alpha],
-            Self::Hex => &[Hex, Alpha],
+            Self::Rgb => &[Red, Green, Blue, Slider(Opacity)],
+            Self::Hsv => &[
+                Slider(Hue),
+                Slider(Saturation),
+                Slider(Brightness),
+                Slider(Opacity),
+            ],
+            Self::Hex => &[Hex, Slider(Opacity)],
         }
     }
 
@@ -54,18 +59,18 @@ impl ColorPickerMode {
         self.channels()[index].caption()
     }
 
-    /// What the input at `index` is called for assistive technology, whose
-    /// caption is only an abbreviation. The position must be less than this
-    /// mode's input count.
+    /// Expand the painted caption for hover and assistive technology. The
+    /// position must be less than this mode's input count.
     pub(crate) fn input_label(self, index: usize, labels: &ColorPickerLabels) -> &str {
         match self.channels()[index] {
             ColorChannel::Red => &labels.red,
             ColorChannel::Green => &labels.green,
             ColorChannel::Blue => &labels.blue,
-            ColorChannel::Hue => &labels.hue,
-            ColorChannel::Saturation => &labels.saturation,
-            ColorChannel::Value => &labels.brightness,
-            ColorChannel::Alpha => &labels.opacity,
+            ColorChannel::Slider(Channel::Opacity) => &labels.alpha,
+            ColorChannel::Slider(Channel::Brightness) => &labels.value,
+            ColorChannel::Slider(channel @ (Channel::Hue | Channel::Saturation)) => {
+                channel.label(labels)
+            }
             ColorChannel::Hex => &labels.hex,
         }
     }
@@ -76,10 +81,7 @@ enum ColorChannel {
     Red,
     Green,
     Blue,
-    Hue,
-    Saturation,
-    Value,
-    Alpha,
+    Slider(Channel),
     Hex,
 }
 
@@ -89,18 +91,17 @@ impl ColorChannel {
             Self::Red => "R",
             Self::Green => "G",
             Self::Blue => "B",
-            Self::Hue => "H",
-            Self::Saturation => "S",
-            Self::Value => "V",
-            Self::Alpha => "A",
+            Self::Slider(Channel::Hue) => "H",
+            Self::Slider(Channel::Saturation) => "S",
+            Self::Slider(Channel::Brightness) => "V",
+            Self::Slider(Channel::Opacity) => "A",
             Self::Hex => "HEX",
         }
     }
 
     fn unit(self) -> &'static str {
         match self {
-            Self::Hue => "°",
-            Self::Saturation | Self::Value | Self::Alpha => "%",
+            Self::Slider(channel) => channel.unit(),
             Self::Red | Self::Green | Self::Blue | Self::Hex => "",
         }
     }
@@ -111,26 +112,13 @@ impl ColorChannel {
             Self::Red => ((color.r * RGB_SCALE).round() as i32).to_string(),
             Self::Green => ((color.g * RGB_SCALE).round() as i32).to_string(),
             Self::Blue => ((color.b * RGB_SCALE).round() as i32).to_string(),
-            Self::Alpha => ((color.a * PERCENT_SCALE).round() as i32).to_string(),
-            Self::Hue => {
-                let (h, _, _) = draft.hsv();
-                (h.round() as i32).to_string()
-            }
-            Self::Saturation => {
-                let (_, s, _) = draft.hsv();
-                ((s * PERCENT_SCALE).round() as i32).to_string()
-            }
-            Self::Value => {
-                let (_, _, v) = draft.hsv();
-                ((v * PERCENT_SCALE).round() as i32).to_string()
-            }
+            Self::Slider(channel) => (channel.read(draft).round() as i32).to_string(),
             Self::Hex => format_hex(color),
         }
     }
 
     fn parse(self, draft: PickedColor, text: &str) -> Option<PickedColor> {
         let color = draft.color();
-        let (h, s, v) = draft.hsv();
         let text = text.trim();
         let text = text.strip_suffix(self.unit()).unwrap_or(text).trim_end();
         Some(match self {
@@ -149,20 +137,9 @@ impl ColorChannel {
                 color.g,
                 parse_bounded_number(text, RGB_SCALE)? / RGB_SCALE,
             )),
-            Self::Alpha => draft.with_color(
-                color.with_alpha(parse_bounded_number(text, PERCENT_SCALE)? / PERCENT_SCALE),
-            ),
-            Self::Hue => draft.with_hsv(parse_bounded_number(text, HUE_DEGREES)?, s, v),
-            Self::Saturation => draft.with_hsv(
-                h,
-                parse_bounded_number(text, PERCENT_SCALE)? / PERCENT_SCALE,
-                v,
-            ),
-            Self::Value => draft.with_hsv(
-                h,
-                s,
-                parse_bounded_number(text, PERCENT_SCALE)? / PERCENT_SCALE,
-            ),
+            Self::Slider(channel) => {
+                channel.write(draft, parse_bounded_number(text, channel.max())?)
+            }
             Self::Hex => {
                 let (r, g, b) = parse_hex(text)?;
                 draft.with_color(color.with_rgb(r, g, b))
@@ -189,10 +166,8 @@ impl ColorInputData {
             ColorChannel::Red | ColorChannel::Green | ColorChannel::Blue => {
                 labels.invalid_rgb.as_str()
             }
-            ColorChannel::Hue => &labels.invalid_hue,
-            ColorChannel::Saturation | ColorChannel::Value | ColorChannel::Alpha => {
-                &labels.invalid_percentage
-            }
+            ColorChannel::Slider(Channel::Hue) => &labels.invalid_hue,
+            ColorChannel::Slider(_) => &labels.invalid_percentage,
             ColorChannel::Hex => &labels.invalid_hex,
         })
     }

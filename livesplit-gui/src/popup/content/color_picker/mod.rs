@@ -10,8 +10,6 @@
 
 pub(crate) mod fields;
 
-use crate::popup::content::color_picker::fields::model::ColorPickerMode;
-use crate::popup::content::color_picker::fields::{ColorInputEdit, ColorPickerInputs};
 use crate::{
     AccessibilityBuilder, ClickSettings, EditingContext, FontContext, FrameRequest, GuiResult,
     ImeCursorArea, PopupValue, Window, WindowId,
@@ -32,7 +30,12 @@ use crate::{
         PopupClose, PopupCommandProducer, PopupUpdate,
         content::{
             PopupAccessibilityInputs, PopupContent, PopupPaintInputs,
-            color_picker::navigation::ColorAction,
+            color_picker::{
+                channel::Channel,
+                feedback::Feedback,
+                fields::{ColorInputEdit, ColorPickerInputs, model::ColorPickerMode},
+                navigation::{ColorAction, Focus, Hover, Target},
+            },
         },
         drawing::material::PopupSurface,
     },
@@ -42,22 +45,27 @@ use crate::{
     },
     widgets::{
         ColorButtonEdit, ColorButtonEditing, ColorPickerPopupRequest, ContextMenuTrigger, Event,
-        Icon, Widget, overlays::tooltip::state::State as TooltipState,
+        Icon, Widget, overlays::tooltip::state::IconHelp,
     },
 };
 use dpi::{LogicalSize, PhysicalPosition};
-use geometry::{ColorPickerDragTarget, ColorPickerGeometry};
+use geometry::ColorPickerGeometry;
 use std::time::Instant;
 
 mod accessibility;
+mod channel;
 mod editing;
 mod embedded;
+mod feedback;
 
 pub use embedded::{ColorEditor, ColorEditorHandle};
 mod geometry;
 mod navigation;
 mod palette;
 mod render;
+
+#[cfg(test)]
+mod navigation_tests;
 
 #[cfg(test)]
 mod preview_tests;
@@ -70,23 +78,21 @@ pub(crate) struct ColorPickerPopup {
     request: ColorPickerPopupRequest,
     origin: Point,
     draft: PickedColor,
-    drag_target: Option<ColorPickerDragTarget>,
+    drag_target: Option<Channel>,
     // What only the selected editing engine needs (see `editing`). The native
     // engine keeps nothing here, so it never reads the slot.
     #[allow(dead_code)]
     editing: editing::State,
-    hovered_input: Option<usize>,
-    hovered_swatch: Option<usize>,
-    hovered_mode_button: bool,
-    eyedropper_tooltip: TooltipState,
-    focused_action: Option<ColorAction>,
-    action_focus_visible: bool,
+    hovered: Option<Hover>,
+    help: IconHelp,
+    focus: Focus,
+    modifiers: ModifiersState,
     swatch_editing: ColorButtonEditing,
-    copy_tooltip: TooltipState,
     copy_icon: Icon,
     check_icon: Icon,
     copied_color: Option<ColorValue>,
-    copy_pressed: bool,
+    pressed_button: Option<ColorAction>,
+    palette_feedback: Feedback,
     // Each opening addresses only this picker, even if native window IDs are reused.
     sample_source: crate::PopupSourceId,
     sample_commands: PopupCommandProducer,
@@ -105,31 +111,43 @@ impl PopupContent for ColorPickerPopup {
     }
 
     fn next_update_at(&self) -> Option<Instant> {
-        self.tooltip_frame_request().deadline
+        FrameRequest::deadline(self.sample_deadline)
+            .merge(self.tooltip_frame_request())
+            .deadline
+    }
+
+    fn animating(&self) -> bool {
+        self.palette_feedback.animating()
+    }
+
+    fn advance_frame(&mut self, now: Instant) {
+        self.palette_feedback.advance(now, &self.request.style);
     }
 
     fn handle_frame(&mut self, now: Instant, window: &Window) -> PopupUpdate {
+        // Embedded panels deliver admitted animation frames as widget events.
+        let animated = self.animating();
+        self.advance_frame(now);
+        if self.sample_deadline.take().is_some() {
+            self.window_id = Some(window.id());
+            return self.request_sample();
+        }
         if let Some(edit) = self.swatch_editing.frame(window, true) {
             return self.apply_swatch_edit(edit);
         }
-        PopupUpdate::from(
-            self.copy_tooltip.show_if_due(now, window)
-                || self.eyedropper_tooltip.show_if_due(now, window),
-        )
+        PopupUpdate::from(self.help.state.show_if_due(now, window) || animated)
     }
 
     fn handle_cursor_left(&mut self) -> PopupUpdate {
         self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
-        PopupUpdate::from(self.update_hover_state(
-            self.request.logical_width as f32,
-            self.popup_height() as f32,
-        ))
+        PopupUpdate::from(self.update_hover_state())
     }
 
     fn handle_focused(&mut self, focused: bool) -> PopupUpdate {
         if !focused {
             self.swatch_editing.blur();
-            self.copy_pressed = false;
+            self.pressed_button = None;
+            self.drag_target = None;
             let mut update = self.handle_cursor_left();
             update.redraw_popup |= self.copied_color.take().is_some();
             return update;
@@ -161,11 +179,13 @@ impl PopupContent for ColorPickerPopup {
     }
 
     fn logical_size(&self) -> LogicalSize<f64> {
-        Self::logical_size(self)
+        LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
     }
 
-    fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
-        Self::handle_cursor_moved(self, position)
+    fn handle_cursor_moved(&mut self, position: Point, window: &Window) -> PopupUpdate {
+        let mut update = self.move_pointer(position);
+        update.redraw_popup |= self.help.state.show_if_due(Instant::now(), window);
+        update
     }
 
     fn accessibility(
@@ -188,14 +208,28 @@ impl PopupContent for ColorPickerPopup {
         &mut self,
         state: ElementState,
         button: MouseButton,
-        _position: Option<Point>,
+        position: Option<Point>,
         click_settings: ClickSettings,
     ) -> PopupUpdate {
-        Self::handle_mouse_input(self, state, button, click_settings)
+        // A backend may coalesce motion into the button event. Apply the final
+        // drag position before releasing capture, including its color result. A
+        // hover-only notification may not have reached the text input engine.
+        let motion = match position {
+            Some(position) => self.move_pointer(position),
+            _ => PopupUpdate::none(),
+        };
+        let mut update = self.pointer_button(state, button, click_settings);
+        update.result = update.result.or(motion.result);
+        update.redraw_owner |= motion.redraw_owner;
+        update.redraw_popup |= motion.redraw_popup;
+        update
     }
 
     fn handle_modifiers_changed(&mut self, modifiers: ModifiersState) -> PopupUpdate {
-        Self::handle_modifiers_changed(self, modifiers)
+        self.modifiers = modifiers;
+        self.swatch_editing.modifiers(modifiers);
+        self.inputs.handle_modifiers_changed(modifiers);
+        PopupUpdate::none()
     }
 
     fn keyboard_event(
@@ -204,24 +238,62 @@ impl PopupContent for ColorPickerPopup {
         _: &Window,
         modifiers: ModifiersState,
     ) -> PopupUpdate {
-        // Portable backends can deliver Tab as a key while native text hosts
-        // deliver NextField. Both traverse the same sampler and channel fields.
-        if key.state == ElementState::Pressed
-            && key.logical_key == Key::Named(NamedKey::Tab)
-            && !self.inputs.has_active_preedit()
-            && let Some(update) = self.traverse_actions(modifiers.contains(ModifiersState::SHIFT))
-        {
-            return update;
+        // The opener may already have Shift held when this window first receives Tab.
+        if self.modifiers != modifiers {
+            self.handle_modifiers_changed(modifiers);
         }
         self.handle_keyboard_input(key)
     }
 
     fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
-        Self::handle_keyboard_input(self, event)
+        // The platform's menu-key policy decides which edge opens a focused
+        // field's menu: Windows acts on the Menu key's release, as
+        // DefWindowProc does, so this must run before releases are ignored.
+        if self.focused_target() == Some(Target::Action(ColorAction::Copy)) {
+            if self.swatch_editing.menu_key(event) {
+                return self.request_swatch_menu();
+            }
+            if let Some(edit) = self.swatch_editing.key(event, Some(self.current_color())) {
+                return self.apply_swatch_edit(edit);
+            }
+        }
+        if let Some(update) = self.open_keyboard_context_menu(event) {
+            return update;
+        }
+
+        // A nested text menu can close and return keyboard targeting here before
+        // Escape is released. Only its press belongs to a dismissal action; the
+        // release must not dismiss this surviving parent as well.
+        if event.state != ElementState::Pressed {
+            return PopupUpdate::none();
+        }
+
+        // Escape belongs to the popup rather than the field's ordinary blur
+        // action. Keep IME cancellation first so an in-progress composition can
+        // be cancelled without also dismissing its picker or publishing a draft.
+        if event.logical_key == Key::Named(NamedKey::Escape) && !self.inputs.has_active_preedit() {
+            return PopupUpdate::close();
+        }
+
+        if event.logical_key == Key::Named(NamedKey::Tab) && !self.inputs.has_active_preedit() {
+            return self.tab(self.modifiers.contains(ModifiersState::SHIFT));
+        }
+        if let Some(update) = self.control_key(event.logical_key.as_ref()) {
+            return update;
+        }
+        if self.inputs.handle_keyboard_input(event) {
+            return self.apply_text_input_state();
+        }
+
+        PopupUpdate::none()
     }
 
     fn handle_ime(&mut self, event: Ime) -> PopupUpdate {
-        Self::handle_ime(self, event)
+        if self.inputs.handle_ime(event) {
+            self.apply_text_input_state()
+        } else {
+            PopupUpdate::none()
+        }
     }
 
     fn handle_edit_command(
@@ -237,11 +309,11 @@ impl PopupContent for ColorPickerPopup {
         }
 
         if let EditCommand::NextField { backwards } = command
-            && let Some(update) = self.traverse_actions(backwards)
+            && !self.inputs.has_active_preedit()
         {
-            return update;
+            return self.tab(backwards);
         }
-        if self.focused_action == Some(ColorAction::Copy)
+        if self.focused_target() == Some(Target::Action(ColorAction::Copy))
             && let Some(edit) = self
                 .swatch_editing
                 .command(command, Some(self.current_color()))
@@ -280,19 +352,27 @@ impl PopupContent for ColorPickerPopup {
     }
 
     fn cursor_icon(&self) -> CursorIcon {
-        Self::cursor_icon(self)
+        match self.hovered_control() {
+            Some(Target::Field(_)) => CursorIcon::Text,
+            Some(Target::Action(_)) => CursorIcon::Pointer,
+            Some(Target::Channel(_)) | None => CursorIcon::Default,
+        }
     }
 
     fn ime_allowed(&self) -> bool {
-        Self::ime_allowed(self)
+        self.inputs.ime_allowed()
     }
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
-        Self::ime_cursor_area(self)
+        self.inputs.ime_cursor_area()
     }
 
     fn editing(&self) -> Option<EditingContext> {
-        Self::editing(self)
+        if self.focused_target() == Some(Target::Action(ColorAction::Copy)) {
+            Some(self.swatch_editing.context(true))
+        } else {
+            self.inputs.editing()
+        }
     }
 
     fn present_native_text(&self, frame: &NativeTextFrame) {
@@ -315,23 +395,15 @@ impl ColorPickerPopup {
             request.color,
             request.clipboard.clone(),
         );
-        let eyedropper_tooltip = TooltipState::new(
-            request.labels.eyedropper.as_str(),
-            request.style.preview_tooltip.clone(),
-            &producer,
-        );
-        let copy_tooltip = TooltipState::new(
-            request.labels.copy_color.as_str(),
-            request.style.preview_tooltip.clone(),
-            &producer,
-        );
+        let help = IconHelp::new(request.style.preview_tooltip.clone(), &producer);
         Self {
             swatch_editing: ColorButtonEditing::new(
                 request.clipboard.clone(),
                 request.labels.clipboard_menu,
                 &producer,
             ),
-            action_focus_visible: false,
+            focus: Focus::Text,
+            modifiers: ModifiersState::empty(),
             draft: PickedColor::new(request.color),
             request,
             origin: Point::default(),
@@ -339,18 +411,15 @@ impl ColorPickerPopup {
             sample_commands: producer.clone(),
             sample_source: crate::PopupSourceId::new(),
             sample_deadline: None,
-            eyedropper_tooltip,
-            focused_action: None,
-            copy_tooltip,
+            help,
             copy_icon: Icon::from_definition(&COPY_ICON).expect("the built-in copy icon is valid"),
             check_icon: Icon::from_definition(&CHECK_ICON)
                 .expect("the built-in check icon is valid"),
             copied_color: None,
-            copy_pressed: false,
+            pressed_button: None,
+            palette_feedback: Feedback::default(),
             editing: editing::State::new(producer),
-            hovered_input: None,
-            hovered_swatch: None,
-            hovered_mode_button: false,
+            hovered: None,
             cursor_position: Point::new(0.0, 0.0),
             window_id: None,
             window_screen_position: PhysicalPosition::new(0, 0),
@@ -358,62 +427,6 @@ impl ColorPickerPopup {
             inputs,
             preserve_selection_on_next_blur: false,
         }
-    }
-
-    pub(crate) fn logical_size(&self) -> LogicalSize<f64> {
-        LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
-    }
-
-    fn choose_preset(&mut self, index: usize) -> PopupUpdate {
-        let Some(preset) = self.geometry().palette.get(index) else {
-            return PopupUpdate::none();
-        };
-        let focus_changed = self.clear_text_input_focus();
-        let mut update = self.publish_color(preset.apply(self.current_color()));
-        update.redraw_popup |= focus_changed;
-        update
-    }
-
-    fn traverse_actions(&mut self, backwards: bool) -> Option<PopupUpdate> {
-        let last = self.inputs.count() - 1;
-        let action = match (self.focused_action, backwards) {
-            (Some(ColorAction::Sample), false) => Some(ColorAction::Copy),
-            (Some(ColorAction::Copy), true) => Some(ColorAction::Sample),
-            (Some(_), _) => {
-                self.inputs.focus(if backwards { last } else { 0 });
-                None
-            }
-            (None, _)
-                if self
-                    .inputs
-                    .focused()
-                    .is_none_or(|i| i == if backwards { 0 } else { last }) =>
-            {
-                self.clear_text_input_focus();
-                Some(if backwards {
-                    ColorAction::Copy
-                } else {
-                    ColorAction::Sample
-                })
-            }
-            _ => return None,
-        };
-        self.set_action_focus(action);
-        Some(PopupUpdate::redraw_popup())
-    }
-
-    fn set_action_focus(&mut self, action: Option<ColorAction>) {
-        self.action_focus_visible = action.is_some();
-        if action != self.focused_action {
-            self.swatch_editing.blur();
-        }
-        if self.focused_action == Some(ColorAction::Copy)
-            && action != self.focused_action
-            && !self.copy_tooltip.hovered
-        {
-            self.copied_color = None;
-        }
-        self.focused_action = action;
     }
 
     fn request_swatch_menu(&mut self) -> PopupUpdate {
@@ -428,20 +441,20 @@ impl ColorPickerPopup {
     }
 
     fn tooltip_frame_request(&self) -> FrameRequest {
-        self.copy_tooltip
+        self.help
+            .state
             .frame_request()
-            .merge(self.eyedropper_tooltip.frame_request())
             .merge(self.swatch_editing.frame_request())
     }
 
     fn prepare_preview(&mut self, fonts: &FontContext) -> GuiResult<()> {
         let height = self.popup_height() as f32;
         let rect = self.geometry().preview_rect(height);
-        let eyedropper = self.geometry().eyedropper_rect(height);
-        self.eyedropper_tooltip.set_rect(eyedropper);
-        self.eyedropper_tooltip.measure(fonts);
-        self.copy_tooltip.set_rect(rect);
-        self.copy_tooltip.measure(fonts);
+        self.help.prepare(fonts);
+        if !self.update_hover_state() {
+            // Layout may move the same hovered control to a different anchor.
+            self.refresh_hover_help();
+        }
 
         // Leave the swatch visible around the glyph, including at fractional DPI.
         let inset = rect.width() * 0.2;
@@ -452,6 +465,19 @@ impl ColorPickerPopup {
 
     fn activate_action(&mut self, action: ColorAction) -> PopupUpdate {
         match action {
+            ColorAction::Format => {
+                self.inputs.next_mode(self.draft);
+                self.update_hover_state();
+                PopupUpdate::redraw_popup()
+            }
+            ColorAction::Preset(preset) => {
+                self.dismiss_help(action);
+                self.palette_feedback
+                    .activate(preset, Instant::now(), &self.request.style);
+                let mut update = self.publish_color(preset.apply(self.current_color()));
+                update.redraw_popup = true;
+                update
+            }
             ColorAction::Sample => self.request_sample(),
             ColorAction::Copy => {
                 // Copy the displayed swatch even when a channel field contains an
@@ -477,8 +503,7 @@ impl ColorPickerPopup {
         // a timeout or any idle frames.
         let confirmed = success.then(|| self.current_color());
         let changed = std::mem::replace(&mut self.copied_color, confirmed) != confirmed;
-        self.copy_tooltip.hover_started_at = None;
-        PopupUpdate::from(self.copy_tooltip.close_tooltip() || changed)
+        PopupUpdate::from(self.dismiss_help(ColorAction::Copy) || changed)
     }
 
     fn copy_confirmed(&self) -> bool {
@@ -486,8 +511,7 @@ impl ColorPickerPopup {
     }
 
     fn request_sample(&mut self) -> PopupUpdate {
-        self.eyedropper_tooltip.hover_started_at = None;
-        self.eyedropper_tooltip.close_tooltip();
+        self.dismiss_help(ColorAction::Sample);
         if let Some(owner) = self.window_id {
             if let Err(error) = self
                 .sample_commands
@@ -531,6 +555,30 @@ impl ColorPickerPopup {
         self.sync_inputs_from_color(false) || changed
     }
 
+    /// Make `color` the picker's, its fields following, and publish it to the
+    /// owner if it changed, as pointer edits do.
+    pub(crate) fn publish_color(&mut self, color: ColorValue) -> PopupUpdate {
+        self.publish_draft(self.draft.with_color(color))
+    }
+
+    pub(crate) fn publish_draft(&mut self, draft: PickedColor) -> PopupUpdate {
+        let previous = std::mem::replace(&mut self.draft, draft);
+        let changed = previous.color() != draft.color();
+        // The fields follow the color; the popup redraws for the change anyway.
+        let drafts_changed = self.sync_inputs_from_color(false);
+
+        if !changed {
+            return PopupUpdate::from(drafts_changed || previous != draft);
+        }
+
+        PopupUpdate {
+            result: Some(PopupValue::Color(self.current_color())),
+            redraw_popup: true,
+            redraw_owner: true,
+            close: PopupClose::None,
+        }
+    }
+
     fn apply_text_input_state(&mut self) -> PopupUpdate {
         let color = self.current_color();
 
@@ -558,93 +606,110 @@ impl ColorPickerPopup {
         }
     }
 
-    fn update_hover_state(&mut self, width: f32, height: f32) -> bool {
-        let hovered_input = self
-            .geometry()
-            .hit_input(width, height, self.cursor_position);
-        let hovered_swatch = self
-            .geometry()
-            .hit_swatch(width, height, self.cursor_position);
+    fn dismiss_help(&mut self, action: ColorAction) -> bool {
+        if self.hovered_control() != Some(Target::Action(action)) {
+            return false;
+        }
+        // Keep the target hovered so a press does not immediately reopen its help.
+        self.help.state.hover_started_at = None;
+        self.help.state.close_tooltip()
+    }
 
-        let hovered_mode_button = self
-            .geometry()
-            .mode_button_rect(width, height)
-            .contains_point_inclusive(self.cursor_position);
+    fn hovered_control(&self) -> Option<Target> {
+        match self.hovered {
+            Some(Hover::Control(target)) => Some(target),
+            Some(Hover::Caption { .. }) | None => None,
+        }
+    }
 
-        let position = self.cursor_position;
-        let over_preview = self.geometry().hits_preview(height, position);
-        let was_over_preview = self.copy_tooltip.hovered;
-        let was_over_eyedropper = self.eyedropper_tooltip.hovered;
-        let copy_tip_changed = self.copy_tooltip.handle_event(if over_preview {
-            Event::PointerPosition { position }
+    fn update_hover_state(&mut self) -> bool {
+        // A captured pointer is adjusting a color, even after it crosses a
+        // different control. Opening help there would obscure the adjustment.
+        let hit = if self.drag_target.is_some() {
+            None
         } else {
-            Event::CursorLeft
-        });
-        let eyedropper_tip_changed = self
-            .eyedropper_tooltip
-            .handle_event(Event::PointerPosition { position });
-        if was_over_preview != self.copy_tooltip.hovered {
+            Hover::at(self, self.cursor_position)
+        };
+        let previous = std::mem::replace(&mut self.hovered, hit);
+        if previous == hit {
+            return false;
+        }
+        self.help.state.handle_event(Event::CursorLeft);
+        let copy = Some(Hover::Control(Target::Action(ColorAction::Copy)));
+        if previous == copy || hit == copy {
             self.copied_color = None;
         }
-        let changed = was_over_eyedropper != self.eyedropper_tooltip.hovered
-            || was_over_preview != self.copy_tooltip.hovered
-            || copy_tip_changed
-            || eyedropper_tip_changed
-            || hovered_input != self.hovered_input
-            || hovered_swatch != self.hovered_swatch
-            || hovered_mode_button != self.hovered_mode_button;
-        self.hovered_input = hovered_input;
-        self.hovered_swatch = hovered_swatch;
-        self.hovered_mode_button = hovered_mode_button;
-        changed
+        self.refresh_hover_help();
+        self.update_preset_feedback();
+        true
     }
 
-    fn update_color_from_point(
-        &mut self,
-        width: f32,
-        height: f32,
-        point: Point,
-        target: ColorPickerDragTarget,
-    ) -> bool {
-        let color = self
-            .geometry()
-            .color_at_point(width, height, point, target, self.draft);
-        let changed = std::mem::replace(&mut self.draft, color) != color;
-        // The color-change flag owns repaint; synchronization returns draft-change metadata.
-        let _ = self.sync_inputs_from_color(false);
-        changed
+    fn refresh_hover_help(&mut self) {
+        let labels = &self.request.labels;
+        let (rect, text) = match self.hovered {
+            Some(Hover::Control(target @ Target::Action(action))) => {
+                (target.rect(self), action.label(labels))
+            }
+            Some(Hover::Control(
+                target @ Target::Channel(channel @ (Channel::Hue | Channel::Opacity)),
+            )) => (target.rect(self), channel.label(labels)),
+            Some(Hover::Caption { mode, index }) => {
+                let width = self.request.logical_width as f32;
+                let geometry = self.geometry();
+                let rect = geometry.caption_rect(index, width, geometry.popup_height() as f32);
+                (rect, mode.input_label(index, labels))
+            }
+            // Keep the editing surfaces clear while choosing a shade or typing.
+            Some(Hover::Control(
+                Target::Field(_) | Target::Channel(Channel::Saturation | Channel::Brightness),
+            ))
+            | None => return,
+        };
+        self.help.set_target(rect, text);
+        self.help.state.handle_event(Event::PointerPosition {
+            position: self.cursor_position,
+        });
     }
 
-    pub(crate) fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
+    fn update_preset_feedback(&mut self) {
+        let hovered = match self.hovered_control() {
+            Some(Target::Action(ColorAction::Preset(preset))) => Some(preset),
+            _ => None,
+        };
+        let pressed = hovered.filter(|&i| self.pressed_button == Some(ColorAction::Preset(i)));
+        self.palette_feedback
+            .target(hovered, pressed, Instant::now(), &self.request.style);
+    }
+
+    fn move_pointer(&mut self, position: Point) -> PopupUpdate {
         self.cursor_position = position;
-        let width = self.request.logical_width as f32;
-        let height = self.popup_height() as f32;
-
-        let mut changed = self.update_hover_state(width, height);
-        changed |= self.inputs.handle_cursor_moved(position);
-        let mut redraw_owner = false;
-
-        if let Some(target) = self.drag_target {
-            let before = self.current_color();
-            changed |= self.update_color_from_point(width, height, position, target);
-            redraw_owner = self.current_color() != before;
-        }
-
-        PopupUpdate {
-            result: redraw_owner.then_some(PopupValue::Color(self.current_color())),
-            redraw_popup: changed,
-            redraw_owner,
-            close: PopupClose::None,
-        }
+        let changed = self.update_hover_state() | self.inputs.handle_cursor_moved(position);
+        let mut update = match self.drag_target {
+            Some(channel) => self.color_from_pointer(channel),
+            None => PopupUpdate::none(),
+        };
+        update.redraw_popup |= changed;
+        update
     }
 
-    pub(crate) fn handle_mouse_input(
+    fn color_from_pointer(&mut self, channel: Channel) -> PopupUpdate {
+        let geometry = self.geometry();
+        let draft = geometry.color_at_point(
+            self.request.logical_width as f32,
+            geometry.popup_height() as f32,
+            self.cursor_position,
+            channel,
+            self.draft,
+        );
+        self.publish_draft(draft)
+    }
+
+    fn pointer_button(
         &mut self,
         state: ElementState,
         button: MouseButton,
         click_settings: ClickSettings,
     ) -> PopupUpdate {
-        let width = self.request.logical_width as f32;
         let height = self.popup_height() as f32;
 
         if bindings::context_menu_mouse_requested(state, button) {
@@ -655,7 +720,7 @@ impl ColorPickerPopup {
                 return self.apply_swatch_edit(edit);
             }
             if self.inputs.contains(self.cursor_position) {
-                self.set_action_focus(None);
+                self.set_control_focus(None, false);
             }
             return self.interpret_context_press(state, button, click_settings);
         }
@@ -666,77 +731,52 @@ impl ColorPickerPopup {
 
         match state {
             ElementState::Pressed => {
-                self.set_action_focus(None);
-                self.copy_pressed = self.geometry().hits_preview(height, self.cursor_position);
-                if self.copy_pressed {
-                    self.set_action_focus(Some(ColorAction::Copy));
-                    self.action_focus_visible = false;
-                    self.clear_text_input_focus();
-                    self.copy_tooltip.close_tooltip();
-                    return PopupUpdate::redraw_popup();
-                }
-                if self
-                    .geometry()
-                    .eyedropper_rect(height)
-                    .contains(self.cursor_position)
-                {
-                    self.clear_text_input_focus();
-                    return self.request_sample();
-                }
-                if let Some(target) =
-                    self.geometry()
-                        .hit_drag_target(width, height, self.cursor_position)
-                {
-                    self.drag_target = Some(target);
-                    let redraw_popup = self.clear_text_input_focus()
-                        | self.update_color_from_point(width, height, self.cursor_position, target)
-                        | self.update_hover_state(width, height);
-                    return PopupUpdate {
-                        result: None,
-                        redraw_popup,
-                        redraw_owner: true,
-                        close: PopupClose::None,
+                let hit = Target::at(self, self.cursor_position);
+                let focus_changed = self.set_control_focus(hit, false);
+                // As with native buttons, a swatch press can be cancelled by
+                // releasing outside. Its hit target stays put as the ink moves.
+                self.pressed_button = match hit {
+                    Some(Target::Action(action @ (ColorAction::Copy | ColorAction::Preset(_)))) => {
+                        Some(action)
                     }
-                    .with_result(PopupValue::Color(self.current_color()));
-                }
-
-                if self.inputs.contains(self.cursor_position) {
-                    let changed = self
-                        .inputs
-                        .handle_mouse_input(state, button, click_settings)
-                        | self.update_hover_state(width, height);
-                    return PopupUpdate::from(changed);
-                }
-
-                if self
-                    .geometry()
-                    .mode_button_rect(width, height)
-                    .contains_point_inclusive(self.cursor_position)
-                {
-                    self.inputs.next_mode(self.draft);
-                    // Mode switching already requests an unconditional popup redraw.
-                    let _ = self.update_hover_state(width, height);
-                    return PopupUpdate::redraw_popup();
-                }
-
-                if let Some(index) = self
-                    .geometry()
-                    .hit_swatch(width, height, self.cursor_position)
-                {
-                    let mut update = self.choose_preset(index);
-                    update.redraw_popup |= self.update_hover_state(width, height);
-                    return update;
-                }
-
-                PopupUpdate::from(
-                    self.clear_text_input_focus() | self.update_hover_state(width, height),
-                )
+                    _ => None,
+                };
+                self.update_preset_feedback();
+                // A field press must reach its text engine with the original
+                // selection so a click or drag can position the caret.
+                let blurred =
+                    !matches!(hit, Some(Target::Field(_))) && self.clear_text_input_focus();
+                let mut update = match hit {
+                    Some(Target::Action(action @ (ColorAction::Copy | ColorAction::Preset(_)))) => {
+                        self.dismiss_help(action);
+                        PopupUpdate::redraw_popup()
+                    }
+                    Some(Target::Action(action)) => self.activate_action(action),
+                    Some(Target::Channel(channel)) => {
+                        self.drag_target = Some(channel);
+                        // A press selects the color even when it lands on the current
+                        // knob. Later drag events publish only actual color changes.
+                        let mut update = self.color_from_pointer(channel);
+                        update.redraw_owner = true;
+                        update.with_result(PopupValue::Color(self.current_color()))
+                    }
+                    Some(Target::Field(_)) => PopupUpdate::from(self.inputs.handle_mouse_input(
+                        state,
+                        button,
+                        click_settings,
+                    )),
+                    None => PopupUpdate::none(),
+                };
+                update.redraw_popup |= focus_changed | blurred | self.update_hover_state();
+                update
             }
             ElementState::Released => {
-                if std::mem::take(&mut self.copy_pressed)
-                    && self.geometry().hits_preview(height, self.cursor_position)
-                {
-                    return self.activate_action(ColorAction::Copy);
+                if let Some(action) = self.pressed_button.take() {
+                    self.update_preset_feedback();
+                    if self.hovered_control() == Some(Target::Action(action)) {
+                        return self.activate_action(action);
+                    }
+                    return PopupUpdate::redraw_popup();
                 }
                 let changed = self.drag_target.take().is_some()
                     | self
@@ -744,110 +784,6 @@ impl ColorPickerPopup {
                         .handle_mouse_input(state, button, click_settings);
                 PopupUpdate::from(changed)
             }
-        }
-    }
-
-    pub(crate) fn handle_modifiers_changed(&mut self, modifiers: ModifiersState) -> PopupUpdate {
-        self.swatch_editing.modifiers(modifiers);
-        self.inputs.handle_modifiers_changed(modifiers);
-        PopupUpdate::none()
-    }
-
-    pub(crate) fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
-        // The platform's menu-key policy decides which edge opens a focused
-        // field's menu: Windows acts on the Menu key's release, as
-        // DefWindowProc does, so this must run before releases are ignored.
-        if self.focused_action == Some(ColorAction::Copy) {
-            if self.swatch_editing.menu_key(event) {
-                return self.request_swatch_menu();
-            }
-            if let Some(edit) = self.swatch_editing.key(event, Some(self.current_color())) {
-                return self.apply_swatch_edit(edit);
-            }
-        }
-        if let Some(update) = self.open_keyboard_context_menu(event) {
-            return update;
-        }
-
-        // A nested text menu can close and return keyboard targeting here before
-        // Escape is released. Only its press belongs to a dismissal action; the
-        // release must not dismiss this surviving parent as well.
-        if event.state != ElementState::Pressed {
-            return PopupUpdate::none();
-        }
-
-        // Escape belongs to the popup rather than the field's ordinary blur
-        // action. Keep IME cancellation first so an in-progress composition can
-        // be cancelled without also dismissing its picker or publishing a draft.
-        if event.logical_key == Key::Named(NamedKey::Escape) && !self.inputs.has_active_preedit() {
-            return PopupUpdate::close();
-        }
-
-        if let Some(action) = self.focused_action
-            && matches!(
-                event.logical_key.as_ref(),
-                Key::Named(NamedKey::Enter) | Key::Character(" ")
-            )
-        {
-            return self.activate_action(action);
-        }
-        if self.inputs.handle_keyboard_input(event) {
-            return self.apply_text_input_state();
-        }
-
-        PopupUpdate::none()
-    }
-
-    pub(crate) fn handle_ime(&mut self, event: Ime) -> PopupUpdate {
-        if self.inputs.handle_ime(event) {
-            self.apply_text_input_state()
-        } else {
-            PopupUpdate::none()
-        }
-    }
-
-    pub(crate) fn ime_allowed(&self) -> bool {
-        self.inputs.ime_allowed()
-    }
-
-    pub(crate) fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
-        self.inputs.ime_cursor_area()
-    }
-
-    pub(crate) fn editing(&self) -> Option<EditingContext> {
-        if self.focused_action == Some(ColorAction::Copy) {
-            Some(self.swatch_editing.context(true))
-        } else {
-            self.inputs.editing()
-        }
-    }
-
-    pub(crate) fn cursor_icon(&self) -> CursorIcon {
-        let width = self.request.logical_width as f32;
-        let height = self.popup_height() as f32;
-
-        if self
-            .geometry()
-            .hit_input(width, height, self.cursor_position)
-            .is_some()
-        {
-            return CursorIcon::Text;
-        }
-
-        if self.eyedropper_tooltip.hovered
-            || self.copy_tooltip.hovered
-            || self
-                .geometry()
-                .mode_button_rect(width, height)
-                .contains_point_inclusive(self.cursor_position)
-            || self
-                .geometry()
-                .hit_swatch(width, height, self.cursor_position)
-                .is_some()
-        {
-            CursorIcon::Pointer
-        } else {
-            CursorIcon::Default
         }
     }
 }

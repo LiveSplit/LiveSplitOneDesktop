@@ -31,7 +31,7 @@ impl PopupContent for TextInputContextMenuPopup {
         match *self {}
     }
 
-    fn handle_cursor_moved(&mut self, _position: Point) -> PopupUpdate {
+    fn handle_cursor_moved(&mut self, _position: Point, _window: &crate::Window) -> PopupUpdate {
         match *self {}
     }
 

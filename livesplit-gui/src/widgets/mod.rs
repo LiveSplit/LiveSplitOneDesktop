@@ -55,9 +55,9 @@ pub use crate::{
             color_picker::{
                 ColorButtonEdit, ColorButtonEditing, ColorMenuLabels, ColorPicker,
                 ColorPickerColors, ColorPickerHandle, ColorPickerLabels, ColorPickerStyle,
-                ColorValue, PREDEFINED_COLORS, PickedColor, draw_color_button, draw_color_swatch,
-                draw_swatch_content, draw_swatch_frame, format_hex, hsv_to_rgb, parse_hex,
-                rgb_to_hsv,
+                ColorValue, PREDEFINED_COLORS, PickedColor, PresetColor, PresetNames,
+                draw_color_button, draw_color_swatch, draw_swatch_content, draw_swatch_frame,
+                format_hex, hsv_to_rgb, parse_hex, rgb_to_hsv,
             },
             dropdown::{
                 Dropdown, DropdownColors, DropdownHandle, DropdownLabel, DropdownLabelCache,

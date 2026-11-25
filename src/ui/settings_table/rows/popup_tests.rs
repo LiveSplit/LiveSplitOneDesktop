@@ -4,7 +4,7 @@
 
 use crate::{
     layout::fonts as layout_fonts,
-    localization::{SUPPORTED_LANGUAGES, text_input_context_menu_labels},
+    localization::{SUPPORTED_LANGUAGES, color_picker_labels, text_input_context_menu_labels},
     ui::settings_table::{
         Appearance, Label, SettingsBackgroundImage, SettingsColor, SettingsDeltaGradient,
         SettingsFont, SettingsGradient, SettingsImage, SettingsLayoutBackground,
@@ -33,7 +33,7 @@ use livesplit_gui::{
     input::{KeyEvent, NamedKey},
     text_input::TextInputContextMenuLabelsHandle,
     theme::Contrast,
-    widgets::{Event, PREDEFINED_COLORS, format_hex, measure_button},
+    widgets::{Event, PresetColor, format_hex, measure_button},
 };
 
 #[track_caller]
@@ -487,8 +487,13 @@ fn color_edits_target_the_selected_stop_in_place() {
                 .value(),
             Some("#294DD1")
         );
-        for preset in PREDEFINED_COLORS {
-            find(&tree, Role::Button, &format_hex(preset));
+        let labels = color_picker_labels(lang);
+        for &preset in PresetColor::ALL {
+            let (_, node) = find(&tree, Role::Button, labels.presets.get(preset));
+            assert_eq!(
+                node.description(),
+                Some(format_hex(preset.color()).as_str())
+            );
         }
         let switch =
             |panel: &mut PopupPanel<Command>| edit(panel, Role::Button, Label::ColorFormat, None);
@@ -507,9 +512,16 @@ fn color_edits_target_the_selected_stop_in_place() {
         assert_eq!(switch(&mut panel).result, None);
         let (hsv, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
         find(&hsv, Role::TextInput, tr(Label::ColorSaturation, lang));
-        let preset = PREDEFINED_COLORS[4];
+        let preset = PresetColor::Indigo.color();
         assert_eq!(
-            activate(&mut panel, &fonts, Role::Button, &format_hex(preset), None).result,
+            activate(
+                &mut panel,
+                &fonts,
+                Role::Button,
+                labels.presets.get(PresetColor::Indigo),
+                None
+            )
+            .result,
             Some(PopupValue::Custom(EDITED))
         );
         assert_eq!(model.colors.secondary.get(), preset);
@@ -676,8 +688,8 @@ fn fill_color_controls_have_one_inset_and_both_dividers_reach_the_panel_edges() 
 
             // Read both separator rows relative to the controls on either
             // side. Sampling just inside the panel border avoids its outline.
-            let first_preset = format_hex(PREDEFINED_COLORS[0]);
-            let swatch = find(&tree, Role::Button, &first_preset).1.bounds().unwrap();
+            let first_preset = tr(Label::ColorRed, lang);
+            let swatch = find(&tree, Role::Button, first_preset).1.bounds().unwrap();
             let mut surface = paint_panel(&mut panel, &fonts, bounds, appearance, false, lang);
             for y in [
                 plane.y1 + inset,

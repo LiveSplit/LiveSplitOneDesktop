@@ -22,8 +22,11 @@ use crate::{
     },
     popup::{
         content::color_picker::{
-            ColorPickerPopup, fields::color_picker_text_input_style, geometry::ColorPickerGeometry,
-            navigation::ColorAction,
+            ColorPickerPopup,
+            feedback::Feedback,
+            fields::color_picker_text_input_style,
+            geometry::ColorPickerGeometry,
+            navigation::{ColorAction, Focus, Target},
         },
         drawing::{
             build_paragraph, clip_to_popup_panel, draw_divider, draw_popup_border,
@@ -141,8 +144,8 @@ impl ColorPickerPopup {
 
         let preview = geometry.preview_rect(height);
         draw_color_preview(canvas, preview, color, style);
-        if self.copy_tooltip.hovered
-            || (self.action_focus_visible && self.focused_action == Some(ColorAction::Copy))
+        if self.hovered_control() == Some(Target::Action(ColorAction::Copy))
+            || self.focus == Focus::Visible(Target::Action(ColorAction::Copy))
         {
             // A white glyph over a half-black wash stays legible even on a
             // white swatch or a checkerboard. At rest the authored color is exact.
@@ -157,19 +160,8 @@ impl ColorPickerPopup {
             };
             Widget::<()>::draw(icon, canvas, fonts, false)?;
         }
-        if self.action_focus_visible && self.focused_action == Some(ColorAction::Copy) {
-            // Keep the full swatch visible inside its focus ring.
-            let width = style.focused_border_width;
-            draw_focus_ring(
-                canvas,
-                preview.with_outset((width, width)),
-                preview.width(),
-                style,
-            );
-        }
-
         let sampler = geometry.eyedropper_rect(height);
-        if self.eyedropper_tooltip.hovered {
+        if self.hovered_control() == Some(Target::Action(ColorAction::Sample)) {
             let mut fill = Paint::default();
             fill.set_color(backdrop.hover_row(appearance.hover_row_color()));
             canvas.draw_round_rect(
@@ -178,9 +170,6 @@ impl ColorPickerPopup {
                 style.button_border_radius,
                 &fill,
             );
-        }
-        if self.focused_action == Some(ColorAction::Sample) {
-            draw_focus_ring(canvas, sampler, style.button_border_radius, style);
         }
         draw_pipette(canvas, sampler, colors.text);
         draw_color_sliders(canvas, &geometry, Size::new(width, height), color, h);
@@ -197,14 +186,14 @@ impl ColorPickerPopup {
         draw_mode_toggle_button(
             canvas,
             geometry.mode_button_rect(width, height),
-            self.hovered_mode_button,
+            self.hovered_control() == Some(Target::Action(ColorAction::Format)),
             &color_picker_text_input_style(style, false, appearance),
             backdrop.hover_row(appearance.hover_row_color()),
             colors.text,
         );
 
         for index in 0..mode.input_count() {
-            let input_rect = geometry.input_rect(index, width, height);
+            let caption_rect = geometry.caption_rect(index, width, height);
 
             let caption = build_paragraph(
                 fonts,
@@ -212,15 +201,15 @@ impl ColorPickerPopup {
                 12.0,
                 FONT_FAMILIES,
                 colors.muted_text,
-                input_rect.width(),
+                caption_rect.width(),
             );
 
             caption.paint(
                 canvas,
                 Point::new(
-                    input_rect.left
-                        + ((input_rect.width() - caption.longest_line()) * 0.5).max(0.0),
-                    input_rect.bottom + 4.0,
+                    caption_rect.left
+                        + ((caption_rect.width() - caption.longest_line()) * 0.5).max(0.0),
+                    caption_rect.top,
                 ),
             );
         }
@@ -238,22 +227,41 @@ impl ColorPickerPopup {
             canvas,
             &geometry,
             Size::new(width, height),
-            self.hovered_swatch,
+            &self.palette_feedback,
             color,
         );
 
+        if let Focus::Visible(target) = self.focus {
+            draw_focus_ring(canvas, target, self, style);
+        }
         Ok(())
     }
 }
 
 /// Custom-painted controls supply their shape. The theme owns the weight and
 /// ink so keyboard focus matches ordinary buttons in both popup hosts.
-pub(crate) fn draw_focus_ring(canvas: &Canvas, rect: Rect, radius: f32, style: &ColorPickerStyle) {
+fn draw_focus_ring(
+    canvas: &Canvas,
+    target: Target,
+    picker: &ColorPickerPopup,
+    style: &ColorPickerStyle,
+) {
+    let rect = target.rect(picker);
+    let weight = style.focused_border_width;
+    let (outset, radius) = match target {
+        // Keep all of the circular preview visible inside its outline.
+        Target::Action(ColorAction::Copy | ColorAction::Preset(_)) => (weight, rect.width()),
+        Target::Action(ColorAction::Sample) => (0.0, style.button_border_radius),
+        Target::Channel(_) | Target::Action(ColorAction::Format) => {
+            (weight * 0.5, style.button_border_radius)
+        }
+        Target::Field(_) => return, // The retained text editor paints its own focus.
+    };
     drawing::draw_control_outline(
         canvas,
-        rect,
+        rect.with_outset((outset, outset)),
         radius,
-        style.focused_border_width,
+        weight,
         style.colors.input_focus_border,
     );
 }
@@ -357,7 +365,7 @@ fn draw_swatches(
     canvas: &Canvas,
     geometry: &ColorPickerGeometry<'_>,
     size: Size,
-    hovered_swatch: Option<usize>,
+    feedback: &Feedback,
     color: ColorValue,
 ) {
     let style = geometry.style;
@@ -365,7 +373,13 @@ fn draw_swatches(
     let Size { width, height } = size;
 
     for (index, preset) in geometry.palette.iter().enumerate() {
-        let rect = geometry.swatch_rect(index, width, height);
+        // The web button keeps its bottom edge anchored while pressed. Hit
+        // testing and the circular keyboard outline use the resting bounds.
+        const PRESS_TRAVEL: f32 = 3.0;
+        const HOVER_BORDER: f32 = 3.0;
+        let face = feedback.swatch(preset);
+        let mut rect = geometry.swatch_rect(index, width, height);
+        rect.top += PRESS_TRAVEL * face.press;
 
         draw_checkerboard_oval(
             canvas,
@@ -382,17 +396,16 @@ fn draw_swatches(
         let mut swatch_border = Paint::default();
         swatch_border.set_anti_alias(true);
         swatch_border.set_style(Style::Stroke);
-        swatch_border.set_stroke_width(if hovered_swatch == Some(index) {
-            2.0
-        } else {
-            1.0
-        });
-        swatch_border.set_color(if hovered_swatch == Some(index) {
-            colors.input_focus_border
-        } else {
-            colors.popup_border
-        });
-        canvas.draw_oval(rect, &swatch_border);
+        swatch_border.set_stroke_width(1.0);
+        swatch_border.set_color(colors.popup_border);
+        canvas.draw_oval(rect.with_inset((0.5, 0.5)), &swatch_border);
+        if face.hover > 0.0 {
+            let ink = colors.button_hover_border;
+            swatch_border.set_color(ink.with_a((f32::from(ink.a()) * face.hover).round() as u8));
+            swatch_border.set_stroke_width(HOVER_BORDER);
+            let inset = HOVER_BORDER * 0.5;
+            canvas.draw_oval(rect.with_inset((inset, inset)), &swatch_border);
+        }
     }
 }
 

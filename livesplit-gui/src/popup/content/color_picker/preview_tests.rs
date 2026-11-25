@@ -4,7 +4,7 @@
 use crate::{
     AccessibilityBuilder, ClickSettings, FontContext, PopupCommandQueue,
     accesskit::{Action, Role},
-    appearance::theme::Appearance,
+    appearance::theme::{Appearance, Motion},
     graphics::{
         AlphaType, ColorType, ImageInfo, Point, Rect, Size, color::editing::ColorValue, surfaces,
         text::FontMgr,
@@ -14,13 +14,16 @@ use crate::{
         PopupContent,
         content::color_picker::{
             ColorPickerPopup,
+            channel::Channel,
+            fields::model::ColorPickerMode,
             navigation::{ColorAction, Target},
+            palette::{Palette, Preset},
         },
         drawing::material::Backdrop,
     },
     widgets::{ColorPickerLabels, ColorPickerPopupRequest},
 };
-use std::rc::Rc;
+use std::{rc::Rc, time::Instant};
 
 const TRANSLUCENT: ColorValue = ColorValue::new(1.0, 0.0, 0.0, 0.5);
 
@@ -65,25 +68,36 @@ fn copy_is_reachable_at_rest_and_hover_tracks_only_the_circle() {
     assert!(button.supports_action(Action::Click));
     assert!(button.supports_action(Action::Focus));
 
-    assert!(!picker.copy_tooltip.hovered);
-    assert!(picker.handle_cursor_moved(swatch.center()).redraw_popup);
+    assert!(!picker.help.state.hovered);
+    assert!(picker.move_pointer(swatch.center()).redraw_popup);
     assert!(picker.next_update_at().is_some());
-    assert!(picker.copy_tooltip.hovered);
-    assert!(!picker.handle_cursor_moved(swatch.center()).redraw_popup);
+    assert!(picker.help.state.hovered);
+    assert!(!picker.move_pointer(swatch.center()).redraw_popup);
     assert!(
         picker
-            .handle_cursor_moved(Point::new(swatch.left, swatch.top))
+            .move_pointer(Point::new(swatch.left, swatch.top))
             .redraw_popup
     );
-    assert!(!picker.copy_tooltip.hovered);
+    assert!(!picker.help.state.hovered);
     assert!(picker.next_update_at().is_none());
 
-    picker.traverse_actions(false);
-    assert_eq!(picker.focused_action, Some(ColorAction::Sample));
-    picker.traverse_actions(false);
-    assert_eq!(picker.focused_action, Some(ColorAction::Copy));
-    picker.traverse_actions(false);
-    assert_eq!(picker.inputs.focused(), Some(0));
+    picker.tab(false);
+    assert_eq!(
+        picker.focused_target(),
+        Some(Target::Channel(Channel::Saturation))
+    );
+    picker.tab(false);
+    assert_eq!(
+        picker.focused_target(),
+        Some(Target::Action(ColorAction::Sample))
+    );
+    picker.tab(false);
+    assert_eq!(
+        picker.focused_target(),
+        Some(Target::Action(ColorAction::Copy))
+    );
+    picker.tab(false);
+    assert_eq!(picker.focused_target(), Some(Target::Channel(Channel::Hue)));
     assert_eq!(picker.current_color(), TRANSLUCENT);
 }
 
@@ -93,22 +107,15 @@ fn hovering_the_eyedropper_arms_its_own_help_and_leaving_cancels_it() {
     let height = picker.popup_height() as f32;
     let sampler = picker.geometry().eyedropper_rect(height);
     let preview = picker.geometry().preview_rect(height);
-    picker.handle_cursor_moved(preview.center());
-    assert!(picker.copy_tooltip.frame_request().deadline.is_some());
+    picker.move_pointer(preview.center());
+    assert!(picker.help.state.frame_request().deadline.is_some());
 
-    picker.handle_cursor_moved(sampler.center());
+    picker.move_pointer(sampler.center());
     let deadline = picker.next_update_at().unwrap();
-    assert_eq!(
-        picker.eyedropper_tooltip.text,
-        picker.request.labels.eyedropper
-    );
-    assert_eq!(picker.eyedropper_tooltip.rect, sampler);
-    assert_eq!(
-        picker.eyedropper_tooltip.frame_request().deadline,
-        Some(deadline)
-    );
-    assert!(picker.copy_tooltip.frame_request().deadline.is_none());
-    picker.handle_cursor_moved(sampler.center());
+    assert_eq!(picker.help.state.text, picker.request.labels.eyedropper);
+    assert_eq!(picker.help.state.rect, sampler);
+    assert_eq!(picker.help.state.frame_request().deadline, Some(deadline));
+    picker.move_pointer(sampler.center());
     assert_eq!(picker.next_update_at(), Some(deadline));
     picker.handle_cursor_left();
     assert!(picker.next_update_at().is_none());
@@ -162,6 +169,220 @@ fn swatch_pixels(picker: &mut ColorPickerPopup) -> Vec<u8> {
 }
 
 #[test]
+fn every_icon_offers_its_localized_name_as_soon_as_it_is_hovered() {
+    let (mut picker, _queue) = picker();
+    // The wide grid also includes the transparent swatch. Exercise the real
+    // hit test so a missing tooltip on any row fails here.
+    let style = &picker.request.style;
+    picker.request.logical_width =
+        f64::from(Palette::Wide.width(style) + 2.0 * style.popup_padding);
+    let palette = picker.geometry().palette;
+    let actions = [ColorAction::Sample, ColorAction::Copy, ColorAction::Format]
+        .into_iter()
+        .chain(palette.iter().map(ColorAction::Preset));
+    for action in actions {
+        let rect = Target::Action(action).rect(&picker);
+        picker.move_pointer(rect.center());
+        assert_eq!(picker.help.state.text, action.label(&picker.request.labels));
+        assert_eq!(picker.help.state.rect, rect);
+        let started = picker.help.state.hover_started_at.unwrap();
+        assert_eq!(picker.next_update_at(), Some(started));
+    }
+    assert_eq!(picker.help.state.text, picker.request.labels.transparent);
+    picker.handle_cursor_left();
+    assert!(picker.next_update_at().is_none());
+}
+
+#[test]
+fn each_caption_shows_only_its_expanded_name() {
+    for origin in [Point::default(), Point::new(12.0, 84.0)] {
+        let (mut picker, _queue) = picker();
+        picker.origin = origin;
+        let width = picker.request.logical_width as f32;
+        let height = picker.popup_height() as f32;
+        let labels = Rc::clone(&picker.request.labels);
+        let focus = picker.focused_target();
+
+        for (mode, expected) in [
+            (ColorPickerMode::Hex, &[&labels.hex, &labels.alpha][..]),
+            (
+                ColorPickerMode::Rgb,
+                &[&labels.red, &labels.green, &labels.blue, &labels.alpha][..],
+            ),
+            (
+                ColorPickerMode::Hsv,
+                &[
+                    &labels.hue,
+                    &labels.saturation,
+                    &labels.value,
+                    &labels.alpha,
+                ][..],
+            ),
+        ] {
+            assert_eq!(picker.inputs.mode(), mode);
+            let mut tree =
+                AccessibilityBuilder::new("fixture", Rect::from_wh(width, origin.y + height));
+            let nodes = picker.accessibility_nodes(&mut tree);
+            let (tree, _) = tree.finish(nodes).into_parts();
+            for (index, label) in expected.iter().copied().enumerate() {
+                let caption = picker.geometry().caption_rect(index, width, height);
+                picker.move_pointer(caption.center());
+                assert_eq!(Target::at(&picker, caption.center()), None);
+                assert_eq!(picker.focused_target(), focus);
+                assert_eq!(picker.help.state.rect, caption);
+                assert_eq!(picker.help.state.text, label.as_str());
+                let started = picker.help.state.hover_started_at.unwrap();
+                assert_eq!(picker.next_update_at(), Some(started));
+                let (_, field) = tree
+                    .nodes
+                    .iter()
+                    .find(|(_, node)| {
+                        node.role() == Role::TextInput && node.label() == Some(label.as_str())
+                    })
+                    .unwrap();
+                assert_eq!(field.description(), None);
+            }
+
+            let field = picker.geometry().input_rect(0, width, height);
+            picker.move_pointer(field.center());
+            assert!(picker.next_update_at().is_none());
+
+            // A keyboard or accessibility action can change the format while
+            // the pointer stays inside the first caption in both layouts.
+            let caption = picker.geometry().caption_rect(0, width, height);
+            picker.move_pointer(Point::new(caption.left + 1.0, caption.center_y()));
+            picker.activate_action(ColorAction::Format);
+            assert_eq!(picker.help.state.text, mode.next().input_label(0, &labels));
+            assert!(picker.next_update_at().is_some());
+        }
+    }
+}
+
+#[test]
+fn slider_help_leaves_the_adjustment_surface_clear_during_a_drag() {
+    let (mut picker, _queue) = picker();
+    for channel in [Channel::Hue, Channel::Opacity] {
+        let track = Target::Channel(channel).rect(&picker);
+        picker.move_pointer(track.center());
+        assert_eq!(picker.help.state.rect, track);
+        assert_eq!(
+            picker.help.state.text,
+            channel.label(&picker.request.labels)
+        );
+        assert!(picker.next_update_at().is_some());
+
+        picker.handle_mouse_input(
+            ElementState::Pressed,
+            MouseButton::Left,
+            Some(track.center()),
+            ClickSettings::SINGLE,
+        );
+        assert!(picker.next_update_at().is_none());
+        let copy = Target::Action(ColorAction::Copy).rect(&picker).center();
+        picker.move_pointer(copy);
+        assert!(picker.next_update_at().is_none());
+        picker.handle_mouse_input(
+            ElementState::Released,
+            MouseButton::Left,
+            Some(copy),
+            ClickSettings::SINGLE,
+        );
+        picker.move_pointer(Target::Channel(Channel::Saturation).rect(&picker).center());
+        assert!(picker.next_update_at().is_none());
+    }
+}
+
+#[test]
+fn preset_focus_follows_the_circle_and_hover_uses_the_foreground_ink() {
+    let (mut picker, _queue) = picker();
+    let target = Target::Action(ColorAction::Preset(Preset::FIRST));
+    let rect = target.rect(&picker);
+    let pixel = |x: f32, y: f32| Rect::from_xywh(x.floor(), y.floor(), 1.0, 1.0);
+    let corner = pixel(rect.left, rect.top);
+    let edge = pixel(rect.center_x(), rect.top - 1.0);
+    let idle_corner = pixels(&mut picker, corner);
+    let idle_edge = pixels(&mut picker, edge);
+    picker.focus(Some(target), true);
+    assert_ne!(pixels(&mut picker, edge), idle_edge);
+    assert_eq!(pixels(&mut picker, corner), idle_corner);
+    picker.focus(None, false);
+    picker.move_pointer(rect.center());
+    picker.advance_frame(Instant::now() + picker.request.style.swatch_hover_duration);
+    let ink = picker.request.style.colors.button_hover_border;
+    assert_eq!(ink, crate::graphics::Color::WHITE);
+    assert_eq!(
+        pixels(&mut picker, pixel(rect.center_x(), rect.top + 1.0)),
+        [ink.r(), ink.g(), ink.b(), ink.a()]
+    );
+    assert!(!picker.animating());
+}
+
+#[test]
+fn preset_press_is_cancellable_and_settles_under_both_motion_preferences() {
+    for motion in [Motion::Full, Motion::Reduced] {
+        let (mut picker, _queue) = picker();
+        picker.request.style = Appearance::Dark.with_motion(motion).color_picker_style();
+        let action = ColorAction::Preset(Preset::FIRST);
+        let center = Target::Action(action).rect(&picker).center();
+        let original = picker.current_color();
+        let click = |picker: &mut ColorPickerPopup, state, at| {
+            picker.handle_mouse_input(state, MouseButton::Left, Some(at), ClickSettings::SINGLE)
+        };
+        click(&mut picker, ElementState::Pressed, center);
+        assert_eq!(picker.current_color(), original);
+        let settle = picker
+            .request
+            .style
+            .swatch_hover_duration
+            .max(picker.request.style.swatch_press_duration);
+        picker.advance_frame(Instant::now() + settle);
+        assert_eq!(picker.palette_feedback.swatch(Preset::FIRST).press, 1.0);
+        assert!(
+            click(&mut picker, ElementState::Released, Point::default())
+                .result
+                .is_none()
+        );
+        assert_eq!(picker.current_color(), original);
+        click(&mut picker, ElementState::Pressed, center);
+        assert_eq!(
+            click(&mut picker, ElementState::Released, center).result,
+            Some(crate::PopupValue::Color(Preset::FIRST.apply(original)))
+        );
+        assert_eq!(picker.animating(), motion == Motion::Full);
+        assert!(picker.next_update_at().is_none());
+        picker.advance_frame(Instant::now() + settle);
+        assert_eq!(picker.palette_feedback.swatch(Preset::FIRST).press, 0.0);
+        assert!(!picker.animating());
+    }
+}
+
+#[test]
+fn opacity_drag_publishes_the_position_delivered_with_release() {
+    let (mut picker, _queue) = picker();
+    let opacity = Target::Channel(Channel::Opacity);
+    let bounds = opacity.rect(&picker);
+    picker.handle_mouse_input(
+        ElementState::Pressed,
+        MouseButton::Left,
+        Some(bounds.center()),
+        ClickSettings::SINGLE,
+    );
+    assert_eq!(picker.focused_target(), Some(opacity));
+    let update = picker.handle_mouse_input(
+        ElementState::Released,
+        MouseButton::Left,
+        Some(Point::new(bounds.left - 1.0, bounds.center_y())),
+        ClickSettings::SINGLE,
+    );
+    assert_eq!(
+        update.result,
+        Some(crate::PopupValue::Color(TRANSLUCENT.with_alpha(0.0)))
+    );
+    assert!(update.redraw_owner);
+    assert!(picker.move_pointer(bounds.center()).result.is_none());
+}
+
+#[test]
 fn both_action_buttons_paint_the_configured_focus_weight() {
     let (mut picker, _queue) = picker();
     // A non-default weight catches painters that happen to match today's theme.
@@ -171,8 +392,9 @@ fn both_action_buttons_paint_the_configured_focus_weight() {
     let height = picker.popup_height() as f32;
     let sample = picker.geometry().eyedropper_rect(height);
     let copy = picker.geometry().preview_rect(height);
+    picker.tab(false);
     for outer in [sample, copy.with_outset((weight, weight))] {
-        picker.traverse_actions(false);
+        picker.tab(false);
         // Sample across the upper edge, away from either glyph. The circular
         // edge is antialiased, so count pixels with majority focus coverage.
         let strip = Rect::from_xywh(
@@ -201,7 +423,7 @@ fn the_copy_glyph_appears_on_hover_or_keyboard_focus() {
         .preview_rect(picker.popup_height() as f32)
         .center();
     let idle = swatch_pixels(&mut picker);
-    picker.handle_cursor_moved(center);
+    picker.move_pointer(center);
     let hovered = swatch_pixels(&mut picker);
     // The red swatch has no white pixels until the white copy glyph is visible.
     let has_white_glyph = |pixels: &[u8]| {
@@ -215,7 +437,7 @@ fn the_copy_glyph_appears_on_hover_or_keyboard_focus() {
     assert!(!has_white_glyph(&idle));
     picker.handle_cursor_left();
     assert_eq!(swatch_pixels(&mut picker), idle);
-    picker.traverse_actions(true);
+    picker.focus(Some(Target::Action(ColorAction::Copy)), true);
     assert_eq!(swatch_pixels(&mut picker), hovered);
 }
 
@@ -223,7 +445,7 @@ fn the_copy_glyph_appears_on_hover_or_keyboard_focus() {
 fn successful_copy_shows_a_check_until_the_next_hover_or_focus() {
     let (mut picker, _queue) = picker();
     let preview = picker.geometry().preview_rect(picker.popup_height() as f32);
-    picker.handle_cursor_moved(preview.center());
+    picker.move_pointer(preview.center());
     let copy = swatch_pixels(&mut picker);
     assert!(!picker.finish_copy(false).redraw_popup);
     assert_eq!(swatch_pixels(&mut picker), copy);
@@ -231,7 +453,7 @@ fn successful_copy_shows_a_check_until_the_next_hover_or_focus() {
     assert!(picker.finish_copy(true).redraw_popup);
     let check = swatch_pixels(&mut picker);
     assert_ne!(check, copy);
-    picker.handle_cursor_moved(preview.center() + Point::new(1.0, 0.0));
+    picker.move_pointer(preview.center() + Point::new(1.0, 0.0));
     assert_eq!(swatch_pixels(&mut picker), check);
     assert!(picker.next_update_at().is_none());
     let mut tree = AccessibilityBuilder::new("fixture", preview);
@@ -246,15 +468,15 @@ fn successful_copy_shows_a_check_until_the_next_hover_or_focus() {
     );
 
     picker.handle_cursor_left();
-    picker.handle_cursor_moved(preview.center());
+    picker.move_pointer(preview.center());
     assert_eq!(swatch_pixels(&mut picker), copy);
 
     picker.handle_cursor_left();
-    picker.traverse_actions(true);
+    picker.focus(Some(Target::Action(ColorAction::Copy)), true);
     picker.finish_copy(true);
     assert_eq!(swatch_pixels(&mut picker), check);
-    picker.traverse_actions(true);
-    picker.traverse_actions(false);
+    picker.tab(true);
+    picker.tab(false);
     assert_eq!(swatch_pixels(&mut picker), copy);
 }
 
@@ -265,30 +487,34 @@ fn clicking_the_preview_copies_the_color_with_its_alpha() {
     let mut observer = arboard::Clipboard::new().unwrap();
     observer.set_text("fixture.before").unwrap();
     let swatch = picker.geometry().preview_rect(picker.popup_height() as f32);
-    picker.handle_cursor_moved(swatch.center());
+    picker.move_pointer(swatch.center());
     picker.handle_mouse_input(
         ElementState::Pressed,
         MouseButton::Left,
+        None,
         ClickSettings::SINGLE,
     );
-    picker.handle_cursor_moved(Point::new(swatch.left, swatch.top));
+    picker.move_pointer(Point::new(swatch.left, swatch.top));
     picker.handle_mouse_input(
         ElementState::Released,
         MouseButton::Left,
+        None,
         ClickSettings::SINGLE,
     );
     assert_eq!(observer.get_text().unwrap(), "fixture.before");
     assert!(!picker.copy_confirmed());
 
-    picker.handle_cursor_moved(swatch.center());
+    picker.move_pointer(swatch.center());
     picker.handle_mouse_input(
         ElementState::Pressed,
         MouseButton::Left,
+        None,
         ClickSettings::SINGLE,
     );
     let update = picker.handle_mouse_input(
         ElementState::Released,
         MouseButton::Left,
+        None,
         ClickSettings::SINGLE,
     );
     assert_eq!(observer.get_text().unwrap(), "#FF000080");
@@ -301,7 +527,7 @@ fn clicking_the_preview_copies_the_color_with_its_alpha() {
 #[test]
 fn editing_the_focused_preview_publishes_the_color_and_expires_on_tab() {
     let (mut picker, _queue) = picker();
-    picker.traverse_actions(true);
+    picker.focus(Some(Target::Action(ColorAction::Copy)), true);
     let context = picker.editing().unwrap();
     assert!(context.availability.can_copy && context.availability.can_paste);
     let mut tree = AccessibilityBuilder::new(
@@ -324,7 +550,7 @@ fn editing_the_focused_preview_publishes_the_color_and_expires_on_tab() {
         ))
     );
     assert!(picker.editing().unwrap().target.matches(&context.target));
-    picker.traverse_actions(false);
+    picker.tab(false);
     assert!(!context.target.is_live());
-    assert!(picker.inputs.focused().is_some());
+    assert_eq!(picker.focused_target(), Some(Target::Channel(Channel::Hue)));
 }

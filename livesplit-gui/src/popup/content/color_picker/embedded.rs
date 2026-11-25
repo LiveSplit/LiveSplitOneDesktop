@@ -7,7 +7,7 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, GuiResult, ImeCursorArea,
     PopupCommandProducer, PopupStyles, TextClipboard,
     accessibility::is_accessible_rect,
-    accesskit::{Action, ActionRequest, NodeId},
+    accesskit::{ActionRequest, NodeId},
     appearance::theme::Appearance,
     graphics::{
         Canvas, Point, Rect, Size,
@@ -15,15 +15,13 @@ use crate::{
     },
     interaction::{
         bindings,
-        events::{CursorIcon, ElementState, Key, NamedKey},
+        events::{CursorIcon, ElementState},
     },
     popup::{
         PopupContent, PopupUpdate,
         content::color_picker::{
             ColorPickerPopup,
-            accessibility::Focus,
-            navigation::{Channel, ColorAction, Target},
-            render::draw_focus_ring,
+            navigation::{ColorAction, Target},
         },
         drawing::material::Backdrop,
     },
@@ -88,8 +86,6 @@ pub struct ColorEditor {
     appearance: Appearance,
     material: Rc<Cell<bool>>,
     bounds: Rect,
-    focus: Option<Target>,
-    outline: bool,
     pressed: bool,
 }
 
@@ -100,91 +96,7 @@ impl ColorEditor {
             appearance,
             material: styles.material_visible(),
             bounds: Rect::new_empty(),
-            focus: None,
-            outline: false,
             pressed: false,
-        }
-    }
-
-    fn focus(&mut self, target: Option<Target>, outline: bool) -> bool {
-        let mut picker = self.handle.0.borrow_mut();
-        let changed = self.focus != target || self.outline != outline;
-        if !changed && target.is_none() && picker.inputs.focused().is_none() {
-            return false;
-        }
-        self.focus = target;
-        self.outline = outline;
-        picker.set_action_focus(match target {
-            Some(Target::Action(action)) if outline => Some(action),
-            _ => None,
-        });
-        if let Some(Target::Field(index)) = target {
-            picker.inputs.focus(index) || changed
-        } else {
-            picker.clear_text_input_focus() || changed
-        }
-    }
-
-    fn step_key(&mut self, key: Key<&str>) -> Option<bool> {
-        let target = self.focus?;
-        let key = match key {
-            Key::Named(named) => named,
-            Key::Character(" ") => NamedKey::Enter,
-            _ => return None,
-        };
-        let mut picker = self.handle.0.borrow_mut();
-        match target {
-            Target::Field(_) => None,
-            Target::Action(action) if key == NamedKey::Enter => {
-                Some(picker.activate_action(action).redraw_popup)
-            }
-            Target::Format if key == NamedKey::Enter => {
-                let draft = picker.draft;
-                picker.inputs.next_mode(draft);
-                Some(true)
-            }
-            Target::Swatch(i) => {
-                let palette = picker.geometry().palette;
-                let last = palette.count() - 1;
-                let next = match key {
-                    NamedKey::ArrowLeft => i.saturating_sub(1),
-                    NamedKey::ArrowRight => (i + 1).min(last),
-                    NamedKey::ArrowUp => i.saturating_sub(palette.columns()),
-                    NamedKey::ArrowDown => (i + palette.columns()).min(last),
-                    NamedKey::Home => 0,
-                    NamedKey::End => last,
-                    NamedKey::Enter => {
-                        return Some(picker.choose_preset(i).redraw_popup);
-                    }
-                    _ => return None,
-                };
-                self.focus = Some(Target::Swatch(next));
-                Some(i != next)
-            }
-            Target::Channel(mut channel) => {
-                if matches!(channel, Channel::Saturation | Channel::Brightness) {
-                    channel = match key {
-                        NamedKey::ArrowUp | NamedKey::ArrowDown => Channel::Brightness,
-                        NamedKey::ArrowLeft | NamedKey::ArrowRight => Channel::Saturation,
-                        _ => channel,
-                    };
-                }
-                let current = channel.read(picker.draft).round();
-                let next = match key {
-                    NamedKey::ArrowUp | NamedKey::ArrowRight => current + 1.0,
-                    NamedKey::ArrowDown | NamedKey::ArrowLeft => current - 1.0,
-                    NamedKey::PageUp => current + 10.0,
-                    NamedKey::PageDown => current - 10.0,
-                    NamedKey::Home => 0.0,
-                    NamedKey::End => channel.max(),
-                    _ => return None,
-                };
-                let target = Target::Channel(channel);
-                let focus_changed = self.focus.replace(target) != Some(target);
-                let draft = channel.write(picker.draft, next);
-                Some(picker.publish_draft(draft).redraw_popup || focus_changed)
-            }
-            _ => None,
         }
     }
 }
@@ -222,50 +134,22 @@ impl<M> Widget<M> for ColorEditor {
             caret,
             self.appearance,
             backdrop,
-        )?;
-        if self.outline
-            && let Some(target) = self.focus
-            && !matches!(target, Target::Field(_) | Target::Action(_))
-        {
-            draw_focus_ring(
-                canvas,
-                target.rect(&picker).with_outset((1.0, 1.0)),
-                2.0,
-                &picker.request.style,
-            );
-        }
-        Ok(())
+        )
     }
 
     fn handle_event(&mut self, event: Event<'_>) -> Update<M> {
-        if let Event::KeyboardInput(key) = &event
-            && key.state == ElementState::Pressed
-            && let Some(changed) = self.step_key(key.logical_key.as_ref())
-        {
-            return Update::redraw_if(changed);
-        }
-
         let mut picker = self.handle.0.borrow_mut();
         let update = match event {
-            Event::Frame { window, .. } if picker.sample_deadline.take().is_some() => {
-                picker.window_id = Some(window.id());
-                picker.request_sample()
-            }
-            Event::Frame { window, now, .. } => picker.handle_frame(now, window),
-            Event::CursorMoved { position, .. } => picker.handle_cursor_moved(position),
             Event::PointerPosition { position } => {
-                let width = picker.request.logical_width as f32;
-                let height = picker.popup_height() as f32;
                 picker.cursor_position = position;
-                PopupUpdate::from(picker.update_hover_state(width, height))
+                PopupUpdate::from(picker.update_hover_state())
             }
-            Event::CursorLeft => picker.handle_cursor_left(),
             Event::MouseInput {
                 state,
                 button,
                 position,
                 window,
-                click_settings,
+                ..
             } => {
                 if !self.pressed && !position.is_some_and(|p| self.bounds.contains(p)) {
                     return Update::none();
@@ -276,50 +160,27 @@ impl<M> Widget<M> for ColorEditor {
                 if bindings::context_menu_mouse_requested(state, button) {
                     picker.on_window_opened(window);
                 }
-                if let Some(position) = position {
-                    picker.handle_cursor_moved(position);
-                    if state == ElementState::Pressed {
-                        self.focus = Target::at(&picker, position);
-                        self.outline = false;
-                    }
-                }
                 self.pressed = state == ElementState::Pressed;
-                picker.handle_mouse_input(state, button, click_settings)
+                picker.handle_event(event)
             }
-            Event::PopupResult(result) => picker.handle_result(result),
-            Event::ModifiersChanged(modifiers) => picker.handle_modifiers_changed(modifiers),
-            Event::KeyboardInput(key) => picker.handle_keyboard_input(key),
-            Event::Edit {
-                command,
-                repeat,
-                kill_buffer,
-                ..
-            } => picker.handle_edit_command(command, repeat, kill_buffer),
             Event::ContextMenu { window } => {
                 picker.on_window_opened(window);
-                if picker.focused_action == Some(ColorAction::Copy) {
+                if picker.focused_target() == Some(Target::Action(ColorAction::Copy)) {
                     return Update::redraw_if(picker.request_swatch_menu().redraw_popup);
                 }
                 picker
                     .open_focused_context_menu()
                     .unwrap_or_else(PopupUpdate::none)
             }
-            Event::Ime(ime) => picker.handle_ime(ime),
-            Event::PresentNativeText(frame) => {
-                picker.present_native_text(frame);
-                PopupUpdate::none()
-            }
-            Event::NativeText(edit) => picker.native_text(edit),
             Event::Focused(false) => {
                 drop(picker);
                 return Update::redraw_if(Widget::<M>::clear_focus(self));
             }
             Event::WindowFocused(false) => {
                 self.pressed = false;
-                picker.drag_target = None;
                 picker.handle_focused(false)
             }
-            _ => PopupUpdate::none(),
+            _ => picker.handle_event(event),
         };
         Update::redraw_if(update.redraw_popup)
     }
@@ -331,11 +192,7 @@ impl<M> Widget<M> for ColorEditor {
         nodes: &mut Vec<NodeId>,
     ) {
         if is_accessible_rect(self.bounds) {
-            nodes.extend(self.handle.0.borrow().accessibility_at(
-                builder,
-                path,
-                Focus::Embedded(self.focus),
-            ));
+            nodes.extend(self.handle.0.borrow().accessibility_at(builder, path));
         }
     }
 
@@ -344,39 +201,22 @@ impl<M> Widget<M> for ColorEditor {
         path: &[usize],
         request: &ActionRequest,
     ) -> Update<M> {
-        let target = {
-            let picker = self.handle.0.borrow();
-            Target::from_path(path, picker.inputs.count(), picker.geometry().palette)
-        };
-        let Some(target) = target else {
-            return Update::none();
-        };
-        if request.action == Action::Focus {
-            return Update::redraw_if(self.focus(Some(target), true));
-        }
-        let focus_changed = if matches!(
-            request.action,
-            Action::Click | Action::SetValue | Action::Increment | Action::Decrement
-        ) {
-            self.focus(Some(target), true)
-        } else {
-            false
-        };
-        let result = self
-            .handle
-            .0
-            .borrow_mut()
-            .handle_accessibility_request(path, request);
-        Update::redraw_if(focus_changed || result.redraw_popup)
+        Update::redraw_if(
+            self.handle
+                .0
+                .borrow_mut()
+                .handle_accessibility_request(path, request)
+                .redraw_popup,
+        )
     }
 
     fn frame_request(&self) -> crate::FrameRequest {
         let picker = self.handle.0.borrow();
-        crate::FrameRequest::deadline(picker.sample_deadline).merge(picker.tooltip_frame_request())
+        crate::FrameRequest::new(picker.animating(), picker.next_update_at())
     }
 
     fn has_focus(&self) -> bool {
-        self.focus.is_some()
+        self.handle.0.borrow().focused_target().is_some()
     }
 
     fn captures_pointer(&self) -> bool {
@@ -388,7 +228,8 @@ impl<M> Widget<M> for ColorEditor {
     }
 
     fn focused_rect(&self) -> Option<Rect> {
-        self.focus.map(|t| t.rect(&self.handle.0.borrow()))
+        let picker = self.handle.0.borrow();
+        picker.focused_target().map(|target| target.rect(&picker))
     }
 
     fn editing(&self) -> Option<EditingContext> {
@@ -404,33 +245,30 @@ impl<M> Widget<M> for ColorEditor {
     }
 
     fn focus_first(&mut self) -> bool {
-        self.focus(Some(Target::Channel(Channel::Saturation)), true)
+        self.handle.0.borrow_mut().enter_focus(false)
     }
 
     fn focus_last(&mut self) -> bool {
-        self.focus(Some(Target::Swatch(0)), true)
+        self.handle.0.borrow_mut().enter_focus(true)
     }
 
     fn clear_focus(&mut self) -> bool {
         self.pressed = false;
-        self.handle.0.borrow_mut().drag_target = None;
-        self.focus(None, false)
+        let mut picker = self.handle.0.borrow_mut();
+        picker.drag_target = None;
+        picker.pressed_button = None;
+        picker.update_preset_feedback();
+        picker.focus(None, false)
+    }
+
+    fn should_dispatch_tab_to_focused_child(&self, _: bool) -> bool {
+        // Give an active composition the same first refusal as in a standalone
+        // picker, before the parent tries to advance to its next widget.
+        self.handle.0.borrow().inputs.has_active_preedit()
     }
 
     fn advance_focus_within(&mut self, backwards: bool) -> bool {
-        let Some(target) = self.focus else {
-            return false;
-        };
-        let fields = self.handle.0.borrow().inputs.count();
-        let index = target.ordinal(fields);
-        let next = if backwards {
-            index.checked_sub(1)
-        } else {
-            Some(index + 1)
-        }
-        .and_then(|index| Target::from_ordinal(index, fields));
-        self.focus(next, next.is_some());
-        next.is_some()
+        self.handle.0.borrow_mut().advance_focus(backwards)
     }
 }
 
@@ -444,7 +282,7 @@ mod tests {
             color::editing::{ColorValue, PREDEFINED_COLORS},
         },
         interaction::events::{Key, NamedKey},
-        popup::content::color_picker::navigation::{Channel, Target},
+        popup::content::color_picker::{channel::Channel, navigation::Target},
         widgets::{ColorPickerLabels, Widget},
     };
     use std::rc::Rc;
@@ -465,17 +303,29 @@ mod tests {
         editor.bounds = Rect::from_xywh(7.0, 23.0, 272.0, 360.0);
         assert!(!Widget::<()>::has_focus(&editor));
         Widget::<()>::focus_last(&mut editor);
-        editor.step_key(Key::Named(NamedKey::ArrowDown));
-        editor.step_key(Key::Character(" "));
+        handle
+            .0
+            .borrow_mut()
+            .control_key(Key::Named(NamedKey::ArrowDown));
+        handle.0.borrow_mut().control_key(Key::Character(" "));
         assert_eq!(handle.draft().color(), PREDEFINED_COLORS[7]);
         let first = handle.draft();
-        editor.focus(Some(Target::Channel(Channel::Hue)), true);
-        editor.step_key(Key::Named(NamedKey::ArrowRight));
+        handle
+            .0
+            .borrow_mut()
+            .focus(Some(Target::Channel(Channel::Hue)), true);
+        handle
+            .0
+            .borrow_mut()
+            .control_key(Key::Named(NamedKey::ArrowRight));
         assert_ne!(handle.draft(), first);
         handle.select(first);
         assert_eq!(handle.draft(), first);
         Widget::<()>::focus_first(&mut editor);
-        editor.step_key(Key::Named(NamedKey::ArrowDown));
+        handle
+            .0
+            .borrow_mut()
+            .control_key(Key::Named(NamedKey::ArrowDown));
         assert_eq!(
             Channel::Brightness.read(handle.draft()).round(),
             Channel::Brightness.read(first).round() - 1.0

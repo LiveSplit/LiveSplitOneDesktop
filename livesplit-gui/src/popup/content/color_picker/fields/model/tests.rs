@@ -76,22 +76,22 @@ fn modes_keep_channel_order_notation_and_unedited_components() {
             ColorValue::new(0.25, 0.5, 0.5, 0.4),
         ),
         (
-            ColorChannel::Alpha,
+            ColorChannel::Slider(Channel::Opacity),
             "25%",
             ColorValue::new(0.25, 0.5, 0.75, 0.25),
         ),
         (
-            ColorChannel::Hue,
+            ColorChannel::Slider(Channel::Hue),
             "360°",
             ColorValue::new(0.75, 0.25, 0.25, 0.4),
         ),
         (
-            ColorChannel::Saturation,
+            ColorChannel::Slider(Channel::Saturation),
             "0%",
             ColorValue::new(0.75, 0.75, 0.75, 0.4),
         ),
         (
-            ColorChannel::Value,
+            ColorChannel::Slider(Channel::Brightness),
             "0%",
             ColorValue::new(0.0, 0.0, 0.0, 0.4),
         ),
@@ -117,10 +117,10 @@ fn channel_limits_and_invalid_drafts_return_validation_without_a_color_effect() 
         (ColorChannel::Red, "255", "255.1"),
         (ColorChannel::Green, "255", "256"),
         (ColorChannel::Blue, "255", "999"),
-        (ColorChannel::Alpha, "100%", "100.1%"),
-        (ColorChannel::Hue, "360°", "360.1°"),
-        (ColorChannel::Saturation, "100%", "101%"),
-        (ColorChannel::Value, "100%", "999%"),
+        (ColorChannel::Slider(Channel::Opacity), "100%", "100.1%"),
+        (ColorChannel::Slider(Channel::Hue), "360°", "360.1°"),
+        (ColorChannel::Slider(Channel::Saturation), "100%", "101%"),
+        (ColorChannel::Slider(Channel::Brightness), "100%", "999%"),
     ] {
         assert!(channel.parse(PickedColor::new(ORIGINAL), "0").is_some());
         assert!(channel.parse(PickedColor::new(ORIGINAL), max).is_some());
@@ -233,11 +233,17 @@ fn focused_invalid_drafts_keep_selection_composition_and_history_while_other_fie
 #[test]
 fn gray_and_black_keep_the_chosen_hsv_coordinates_and_exact_alpha() {
     let black = PickedColor::new(ColorValue::new(0.0, 0.0, 0.0, 0.34567));
-    let green = ColorChannel::Hue.parse(black, "120°").unwrap();
-    let saturated = ColorChannel::Saturation.parse(green, "100%").unwrap();
+    let green = ColorChannel::Slider(Channel::Hue)
+        .parse(black, "120°")
+        .unwrap();
+    let saturated = ColorChannel::Slider(Channel::Saturation)
+        .parse(green, "100%")
+        .unwrap();
     assert_eq!(saturated.color(), black.color());
-    assert_eq!(ColorChannel::Hue.format(saturated), "120");
-    let visible = ColorChannel::Value.parse(saturated, "80,5%").unwrap();
+    assert_eq!(ColorChannel::Slider(Channel::Hue).format(saturated), "120");
+    let visible = ColorChannel::Slider(Channel::Brightness)
+        .parse(saturated, "80,5%")
+        .unwrap();
     close(visible.color(), ColorValue::new(0.0, 0.805, 0.0, 0.34567));
     let mut fields = ColorInputFields::new(ColorPickerMode::Rgb, visible);
     assert_eq!(fields.parsed_edit(1, visible), Some(visible));

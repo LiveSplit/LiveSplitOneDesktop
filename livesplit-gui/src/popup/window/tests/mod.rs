@@ -806,11 +806,15 @@ fn color_picker_keyboard_focus_and_ime_commit_report_ordered_updates() {
     const REDRAW_BOTH: Effects = (true, true, false, false);
     let mut popup = Fixture::ColorPicker.make();
     assert!(!popup.ime_allowed());
-    let focused =
-        popup.handle_keyboard_input(&key_event(Key::Named(NamedKey::Tab), ElementState::Pressed));
-    // Focusing normalizes the fixture's floating color to its formatted byte
-    // channels. That quantization is unrelated to IME and not an oracle here.
-    assert!(focused.redraw_popup && !focused.should_close());
+    // Tab through the non-text controls until the first editable channel.
+    let tab = key_event(Key::Named(NamedKey::Tab), ElementState::Pressed);
+    for _ in 0..6 {
+        let focused = popup.handle_keyboard_input(&tab);
+        assert!(focused.redraw_popup && !focused.redraw_owner && !focused.should_close());
+        if popup.ime_allowed() {
+            break;
+        }
+    }
     assert!(popup.ime_allowed());
     let modifiers = popup.handle_modifiers_changed(ModifiersState::CONTROL);
     let selected = popup.handle_keyboard_input(&key_event(

@@ -130,7 +130,7 @@ impl PopupContent for MenuPopup {
         Self::handle_focused(self, focused)
     }
 
-    fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
+    fn handle_cursor_moved(&mut self, position: Point, _window: &crate::Window) -> PopupUpdate {
         Self::handle_cursor_moved(self, position)
     }
 

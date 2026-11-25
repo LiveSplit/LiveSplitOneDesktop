@@ -28,7 +28,8 @@ use crate::{
 pub use crate::{
     appearance::styles::{ColorPickerColors, ColorPickerStyle},
     graphics::color::editing::{
-        ColorValue, PREDEFINED_COLORS, PickedColor, format_hex, hsv_to_rgb, parse_hex, rgb_to_hsv,
+        ColorValue, PREDEFINED_COLORS, PickedColor, PresetColor, format_hex, hsv_to_rgb, parse_hex,
+        rgb_to_hsv,
     },
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
@@ -80,20 +81,34 @@ impl ColorPickerHandle {
     }
 }
 
-/// What the picker's controls are called for assistive technology, in the
-/// user's language. The picker paints only channel abbreviations (R, G, B,
-/// H, S, V, A, HEX), which a screen reader cannot read as words, and a widget
-/// never supplies English names of its own.
+/// Localized names indexed by the same identities that supply the swatch colors.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PresetNames([String; PresetColor::ALL.len()]);
+
+impl PresetNames {
+    pub fn new(mut name: impl FnMut(PresetColor) -> String) -> Self {
+        Self(std::array::from_fn(|i| name(PresetColor::ALL[i])))
+    }
+
+    pub fn get(&self, color: PresetColor) -> &str {
+        &self.0[color as usize]
+    }
+}
+
+/// Localized names shared by hover tooltips and assistive technology. Field
+/// names expand the visible abbreviations, including A (alpha) and V (value).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ColorPickerLabels {
+    pub presets: PresetNames,
     pub red: String,
     pub green: String,
     pub blue: String,
     pub hue: String,
     pub saturation: String,
-    /// HSV's value, which the picker's area and field show as brightness.
     pub brightness: String,
     pub opacity: String,
+    pub alpha: String,
+    pub value: String,
     pub hex: String,
     /// Corrections for invalid drafts, resolved by the caller in the same
     /// language as the channel names. Percentages also cover opacity.
@@ -119,6 +134,7 @@ impl ColorPickerLabels {
     /// Labels for tests that do not localize.
     pub fn for_tests() -> Self {
         Self {
+            presets: PresetNames::new(|color| format!("fixture.preset.{color:?}")),
             red: "fixture.red".to_owned(),
             green: "fixture.green".to_owned(),
             blue: "fixture.blue".to_owned(),
@@ -126,6 +142,8 @@ impl ColorPickerLabels {
             saturation: "fixture.saturation".to_owned(),
             brightness: "fixture.brightness".to_owned(),
             opacity: "fixture.opacity".to_owned(),
+            alpha: "fixture.alpha".to_owned(),
+            value: "fixture.value".to_owned(),
             hex: "fixture.hex".to_owned(),
             invalid_hex: "fixture.invalid_hex".to_owned(),
             invalid_rgb: "fixture.invalid_rgb".to_owned(),

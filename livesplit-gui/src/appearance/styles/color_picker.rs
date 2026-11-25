@@ -9,6 +9,8 @@ use crate::{
     graphics::{Color, Point},
 };
 
+use std::time::Duration;
+
 #[derive(Clone, Copy)]
 pub struct ColorPickerColors {
     pub button_outline: Color,
@@ -57,6 +59,10 @@ pub struct ColorPickerStyle {
     pub checker_size: f32,
     pub swatch_size: f32,
     pub swatch_gap: f32,
+    /// Time for the hover ring and pressed face to reach their new states.
+    /// Zero keeps the feedback instantaneous under reduced motion.
+    pub swatch_hover_duration: Duration,
+    pub swatch_press_duration: Duration,
     pub colors: ColorPickerColors,
 }
 

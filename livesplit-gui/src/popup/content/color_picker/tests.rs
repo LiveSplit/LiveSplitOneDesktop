@@ -10,12 +10,14 @@ use crate::{
     appearance::theme::{Appearance, FONT_SIZE_BODY},
     graphics::{Color, Point, color::editing::ColorValue},
     host::window::anchor::PopupAnchor,
-    interaction::events::{ElementState, Ime, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
+    interaction::events::{ElementState, Ime, KeyEvent, NamedKey},
     popup::{
         PopupClose,
         content::{
             PopupContent,
-            color_picker::{ColorPickerPopup, fields::color_picker_text_input_style},
+            color_picker::{
+                ColorPickerPopup, fields::color_picker_text_input_style, navigation::Target,
+            },
             text_input_context_menu::TextInputContextMenuPopup,
         },
     },
@@ -48,23 +50,10 @@ fn picker() -> (ColorPickerPopup, PopupCommandQueue) {
     (picker, queue)
 }
 
-fn key(named: NamedKey) -> KeyEvent {
-    KeyEvent {
-        physical_key: PhysicalKey::Unidentified,
-        logical_key: Key::Named(named),
-        text: None,
-        location: KeyLocation::Standard,
-        state: ElementState::Pressed,
-        repeat: false,
-        key_without_modifiers: Key::Named(named),
-        text_with_all_modifiers: None,
-    }
-}
-
 #[test]
 fn interpreted_edits_publish_valid_color_changes_and_cancel_preedit_first() {
     let (mut picker, queue) = picker();
-    picker.handle_keyboard_input(&key(NamedKey::Tab));
+    picker.focus(Some(Target::Field(0)), true);
     assert!(picker.ime_allowed());
     let editor = PopupContent::editing(&picker).unwrap();
     let original = picker.current_color();
@@ -130,10 +119,10 @@ fn interpreted_edits_publish_valid_color_changes_and_cancel_preedit_first() {
 #[test]
 fn escape_release_after_a_nested_menu_closes_keeps_the_picker_open() {
     let (mut picker, queue) = picker();
-    picker.handle_keyboard_input(&key(NamedKey::Tab));
+    picker.focus(Some(Target::Field(0)), true);
     assert!(picker.ime_allowed());
     let color = picker.current_color();
-    let mut escape = key(NamedKey::Escape);
+    let mut escape = KeyEvent::press_for_tests(NamedKey::Escape);
 
     {
         let mut menu = TextInputContextMenuPopup::new(TextInputContextMenuPopupRequest {
@@ -169,7 +158,7 @@ fn escape_release_after_a_nested_menu_closes_keeps_the_picker_open() {
 fn escape_closes_focused_color_fields_without_publishing_valid_or_invalid_drafts() {
     for invalid in [false, true] {
         let (mut picker, queue) = picker();
-        picker.handle_keyboard_input(&key(NamedKey::Tab));
+        picker.focus(Some(Target::Field(0)), true);
         assert!(picker.ime_allowed());
 
         if invalid {
@@ -180,7 +169,7 @@ fn escape_closes_focused_color_fields_without_publishing_valid_or_invalid_drafts
         }
 
         let color = picker.current_color();
-        let update = picker.handle_keyboard_input(&key(NamedKey::Escape));
+        let update = picker.handle_keyboard_input(&KeyEvent::press_for_tests(NamedKey::Escape));
 
         assert_eq!(
             update.close,
@@ -198,11 +187,11 @@ fn escape_closes_focused_color_fields_without_publishing_valid_or_invalid_drafts
 #[test]
 fn escape_cancels_color_field_preedit_before_dismissing_the_picker() {
     let (mut picker, queue) = picker();
-    picker.handle_keyboard_input(&key(NamedKey::Tab));
+    picker.focus(Some(Target::Field(0)), true);
     picker.handle_ime(Ime::Enabled);
     picker.handle_ime(Ime::Preedit("あ".into(), Some((0, "あ".len()))));
     let color = picker.current_color();
-    let mut escape = key(NamedKey::Escape);
+    let mut escape = KeyEvent::press_for_tests(NamedKey::Escape);
     let update = picker.handle_keyboard_input(&escape);
     assert_eq!(update.close, PopupClose::None);
     assert_eq!(update.result, None);
@@ -267,17 +256,19 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
             material: false,
         },
     )?;
-    picker.handle_cursor_moved(point);
+    picker.move_pointer(point);
 
     picker.handle_mouse_input(
         ElementState::Pressed,
         MouseButton::Left,
+        None,
         ClickSettings::SINGLE,
     );
 
     picker.handle_mouse_input(
         ElementState::Released,
         MouseButton::Left,
+        None,
         ClickSettings::SINGLE,
     );
 
@@ -380,8 +371,8 @@ fn the_menu_key_opens_once_at_the_embedded_fields_caret() {
     picker.window_id = Some(WindowId::from_raw(1));
     // A picker embedded in another editor can lay out well away from (0, 0).
     picker.origin = Point::new(65.0, 140.0);
-    picker.handle_keyboard_input(&key(NamedKey::Tab));
-    assert!(picker.ime_allowed(), "Tab focuses the first color field");
+    picker.focus(Some(Target::Field(0)), true);
+    assert!(picker.ime_allowed(), "the first color field accepts text");
     let width = picker.request.logical_width as f32;
     let height = picker.popup_height() as f32;
     let mut surface = surfaces::raster_n32_premul((
@@ -411,7 +402,7 @@ fn the_menu_key_opens_once_at_the_embedded_fields_caret() {
     );
     queue.drain();
 
-    let mut menu_key = key(NamedKey::ContextMenu);
+    let mut menu_key = KeyEvent::press_for_tests(NamedKey::ContextMenu);
     picker.handle_keyboard_input(&menu_key);
     menu_key.state = ElementState::Released;
     picker.handle_keyboard_input(&menu_key);
@@ -534,7 +525,7 @@ fn controls_are_named_by_the_callers_labels_and_set_colors() {
     use crate::{
         PopupValue,
         accesskit::{Action, ActionData, Role},
-        graphics::color::editing::{PREDEFINED_COLORS, format_hex, rgb_to_hsv},
+        graphics::color::editing::{PREDEFINED_COLORS, rgb_to_hsv},
     };
 
     let (mut picker, _queue) = picker();
@@ -550,7 +541,7 @@ fn controls_are_named_by_the_callers_labels_and_set_colors() {
     assert_eq!(role("fixture.format"), Some(Role::Button));
     // The picker opens with the hex field and opacity.
     assert_eq!(role("fixture.hex"), Some(Role::TextInput));
-    assert_eq!(role(&format_hex(PREDEFINED_COLORS[0])), Some(Role::Button));
+    assert_eq!(role("fixture.preset.Red"), Some(Role::Button));
 
     // A slider step moves the hue by a degree and publishes the color.
     let (hue, _, _) = rgb_to_hsv(picker.current_color());
@@ -593,12 +584,7 @@ fn controls_are_named_by_the_callers_labels_and_set_colors() {
     assert_eq!(picker.inputs.focused(), Some(2));
 
     // A swatch chooses its color.
-    act(
-        &mut picker,
-        &format_hex(PREDEFINED_COLORS[1]),
-        Action::Click,
-        None,
-    );
+    act(&mut picker, "fixture.preset.Pink", Action::Click, None);
     assert_eq!(picker.current_color(), PREDEFINED_COLORS[1]);
 }
 
@@ -665,7 +651,6 @@ fn invalid_color_channels_explain_their_accepted_values_and_clear_on_correction(
 fn accessibility_field_edits_preserve_the_draft_and_repaint_focus_changes() {
     use crate::{
         accesskit::{Action, ActionData},
-        graphics::color::editing::format_hex,
         text::editor::KillBuffer,
     };
     let (mut picker, _queue) = picker();
@@ -693,7 +678,7 @@ fn accessibility_field_edits_preserve_the_draft_and_repaint_focus_changes() {
     );
     let swatch = crate::graphics::color::editing::PREDEFINED_COLORS[0];
     picker.draft = picker.draft.with_color(swatch);
-    let update = act(&mut picker, &format_hex(swatch), Action::Click, None);
+    let update = act(&mut picker, "fixture.preset.Red", Action::Click, None);
     assert!(update.redraw_popup);
     assert!(update.result.is_none());
     assert_eq!(picker.inputs.focused(), None);
