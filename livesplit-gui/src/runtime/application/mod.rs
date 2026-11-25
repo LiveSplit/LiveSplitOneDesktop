@@ -219,7 +219,8 @@ pub fn run_application<A: Application + 'static>(
             native_application.sync_menu(app.menu_bar());
         }
 
-        app.on_background_ready(background.executor(wake.clone()));
+        let executor = background.executor(wake.clone());
+        app.on_background_ready(executor.clone());
         app.on_wake_ready(wake.clone());
 
         let context =
@@ -240,6 +241,7 @@ pub fn run_application<A: Application + 'static>(
             popup_commands,
             native_application,
             preferences,
+            executor,
         )
     })
 }
@@ -276,6 +278,8 @@ struct Runner<A> {
     scroll_input: scroll::Input,
     native_application: NativeApplication,
     native_quit: runner::app_lifecycle::QuitFlow,
+    executor: crate::BackgroundExecutor,
+    screen_pick: Option<runner::popups::ScreenPick>,
     app: A,
     windows: crate::runtime::application::windows::registry::WindowRegistry<WindowKey, WindowState>,
     popups: runner::PopupHierarchy<PopupState, PopupUpdate>,

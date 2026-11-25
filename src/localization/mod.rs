@@ -473,6 +473,7 @@ pub enum Label {
     InvalidHexColor,
     ColorChannelRange,
     ColorFormat,
+    PickScreenColor,
     Blur,
     Normal,
     Italic,
@@ -595,6 +596,7 @@ pub fn color_picker_labels(lang: Lang) -> ColorPickerLabels {
         invalid_hue: range("360"),
         invalid_percentage: range("100"),
         format: label(Label::ColorFormat),
+        eyedropper: label(Label::PickScreenColor),
         transparent: label(Label::Transparent),
     }
 }

@@ -132,6 +132,14 @@ impl std::ops::Deref for PopupCommandProducer {
 }
 
 impl PopupCommandProducer {
+    pub(crate) fn pick_screen_color(
+        &self,
+        owner: WindowId,
+        source: PopupSourceId,
+    ) -> Result<(), PopupQueueClosed> {
+        self.publish(PopupCommand::PickScreenColor { owner, source })
+    }
+
     /// Ask the runtime to close the popup owned by this source. A dropped queue
     /// reports closure immediately without retaining a window or its content.
     pub fn request_popup_close(&self, source_id: &PopupSourceId) -> Result<(), PopupQueueClosed> {
@@ -290,8 +298,16 @@ impl OverlayRequestSink for RefCell<Vec<PopupCommand>> {
 }
 
 pub(crate) enum PopupCommand {
-    Open { popup: PopupOpen },
-    Close { source_id: PopupSourceId },
+    PickScreenColor {
+        owner: WindowId,
+        source: PopupSourceId,
+    },
+    Open {
+        popup: PopupOpen,
+    },
+    Close {
+        source_id: PopupSourceId,
+    },
 }
 
 // Only font-dependent content waits for runtime construction. Other content can

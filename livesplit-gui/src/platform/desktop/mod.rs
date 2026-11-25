@@ -6,3 +6,4 @@ pub(crate) mod file_chooser;
 #[cfg(target_os = "linux")]
 pub(crate) mod portal;
 pub(crate) mod preferences;
+pub(crate) mod screen_color;

@@ -87,6 +87,7 @@ fn assert_drag_frames(gpu: bool) {
             PopupCommandQueue::new(),
             NativeApplication::new(wake.clone())?,
             PreferencesMonitor::new(wake),
+            crate::BackgroundExecutor::idle_for_tests()?.0,
         )
     });
     let observation = worker.join();

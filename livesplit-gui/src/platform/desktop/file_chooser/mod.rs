@@ -59,8 +59,14 @@ impl NativeModalHost {
     /// covers neither the chooser nor other applications the user may switch
     /// to. Show one chooser at a time.
     pub fn choose_file(&self, chooser: FileChooser, executor: &BackgroundExecutor) -> PendingFile {
+        let modal = self.modal_guard();
+        let task = show(chooser, self.window.upgrade().as_ref(), executor);
+        PendingFile::new(task, modal)
+    }
+
+    pub(crate) fn modal_guard(&self) -> ModalGuard {
         let owner = self.window.clone();
-        let modal = ModalGuard::open(
+        ModalGuard::open(
             self.modal.clone(),
             self.level.clone(),
             Box::new(move |level| {
@@ -68,8 +74,6 @@ impl NativeModalHost {
                     window.set_window_level(level);
                 }
             }),
-        );
-        let task = show(chooser, self.window.upgrade().as_ref(), executor);
-        PendingFile::new(task, modal)
+        )
     }
 }

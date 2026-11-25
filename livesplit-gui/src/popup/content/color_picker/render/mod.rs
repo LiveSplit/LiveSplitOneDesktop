@@ -140,6 +140,27 @@ impl ColorPickerPopup {
 
         draw_color_preview(canvas, geometry.preview_rect(height), color, style);
 
+        let sampler = geometry.eyedropper_rect(height);
+        if self.eyedropper_hovered {
+            let mut fill = Paint::default();
+            fill.set_color(backdrop.hover_row(appearance.hover_row_color()));
+            canvas.draw_round_rect(
+                sampler,
+                style.button_border_radius,
+                style.button_border_radius,
+                &fill,
+            );
+        }
+        if self.eyedropper_focused {
+            drawing::draw_control_outline(
+                canvas,
+                sampler,
+                style.button_border_radius,
+                1.0,
+                colors.input_focus_border,
+            );
+        }
+        draw_pipette(canvas, sampler, colors.text);
         draw_color_sliders(canvas, &geometry, Size::new(width, height), color, h);
 
         self.inputs.draw(
@@ -201,6 +222,29 @@ impl ColorPickerPopup {
 
         Ok(())
     }
+}
+
+/// The pipette is drawn on a 16-unit grid, centered on the same bounds used
+/// by pointer input and accessibility. The wider stroke forms its rubber bulb.
+fn draw_pipette(canvas: &Canvas, bounds: Rect, color: Color) {
+    let point =
+        |x: f32, y: f32| Point::new(bounds.center_x() + x - 8.0, bounds.center_y() + y - 8.0);
+    let mut ink = Paint::default();
+    ink.set_color(color);
+    ink.set_anti_alias(true);
+    ink.set_stroke_cap(Cap::Round);
+    ink.set_stroke_width(1.5);
+    for (a, b) in [
+        ((1., 15.), (2., 11.)),
+        ((2., 11.), (9., 4.)),
+        ((1., 15.), (5., 14.)),
+        ((5., 14.), (12., 7.)),
+        ((8., 3.), (13., 8.)),
+    ] {
+        canvas.draw_line(point(a.0, a.1), point(b.0, b.1), &ink);
+    }
+    ink.set_stroke_width(4.0);
+    canvas.draw_line(point(11., 5.), point(14., 2.), &ink);
 }
 
 fn draw_color_preview(

@@ -339,6 +339,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ColorHexCode => "16진수 코드",
         Label::InvalidHexColor => "세 자리 또는 여섯 자리 16진수를 입력하세요. 예: #F80, #FF8800",
         Label::ColorChannelRange => "0에서 {max} 사이의 숫자를 입력하세요.",
+        Label::PickScreenColor => "화면에서 색상 선택",
         Label::ColorFormat => "색상 형식",
         Label::Blur => "흐림",
         Label::Normal => "보통",

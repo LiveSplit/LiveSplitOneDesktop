@@ -199,6 +199,7 @@ impl Harness {
             PopupCommandQueue::new(),
             NativeApplication::new(wake_handle(event_loop.create_proxy()))?,
             PreferencesMonitor::new(wake_handle(event_loop.create_proxy())),
+            crate::BackgroundExecutor::idle_for_tests()?.0,
         )?;
         runner.sync_windows(RunnerEventLoop::from_winit(event_loop))?;
         let owner = runner

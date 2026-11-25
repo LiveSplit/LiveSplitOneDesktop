@@ -365,6 +365,7 @@ pub const fn resolve(label: Label) -> &'static str {
             "Digite três ou seis dígitos hexadecimais, por exemplo #F80 ou #FF8800."
         }
         Label::ColorChannelRange => "Digite um número entre 0 e {max}.",
+        Label::PickScreenColor => "Selecionar uma cor da tela",
         Label::ColorFormat => "Formato de cor",
         Label::Blur => "Desfoque",
         Label::Normal => "Normal",

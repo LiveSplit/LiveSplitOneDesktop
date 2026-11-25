@@ -36,7 +36,7 @@ use std::{error::Error, io, sync::Arc, time::Instant};
 
 mod frames;
 mod pointer;
-mod popups;
+pub(crate) mod popups;
 mod text_commands;
 mod windows;
 
@@ -55,6 +55,7 @@ impl<A: Application> Runner<A> {
         popups: crate::PopupCommandQueue,
         native_application: NativeApplication,
         preferences: PreferencesMonitor,
+        executor: crate::BackgroundExecutor,
     ) -> GuiResult<Self> {
         // Fonts can fail before Runner owns the fields. Preserve the same
         // application-before-consumer destruction order on this error path.
@@ -83,6 +84,8 @@ impl<A: Application> Runner<A> {
             accessibility_events: Arc::default(),
             frame_clock: FrameClock::new(frame_wake_scheduler),
             preferences,
+            executor,
+            screen_pick: None,
             scroll_input: scroll::Input::new(),
             native_application,
             native_quit: crate::runtime::application::runner::app_lifecycle::QuitFlow::default(),
@@ -453,6 +456,7 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
         // has no typed user events). Results are published before the wake, so drain ready work
         // here before syncing windows/redraws, including while input is idle.
         // take_result is nonblocking; frame-only wakes simply find no result.
+        self.finish_screen_pick();
         self.app.on_background_work();
 
         if let Err(error) = self.sync_windows(event_loop) {

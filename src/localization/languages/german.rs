@@ -447,6 +447,7 @@ pub fn resolve(label: Label) -> &'static str {
             "Gib drei oder sechs Hexadezimalziffern ein, zum Beispiel #F80 oder #FF8800."
         }
         Label::ColorChannelRange => "Gib eine Zahl zwischen 0 und {max} ein.",
+        Label::PickScreenColor => "Farbe vom Bildschirm aufnehmen",
         Label::ColorFormat => "Farbformat",
         Label::Blur => "Weichzeichnung",
         Label::Normal => "Normal",

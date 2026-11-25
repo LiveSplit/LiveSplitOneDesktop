@@ -351,6 +351,7 @@ pub const fn resolve(label: Label) -> &'static str {
             "Wpisz trzy lub sześć cyfr szesnastkowych, na przykład #F80 lub #FF8800."
         }
         Label::ColorChannelRange => "Wpisz liczbę od 0 do {max}.",
+        Label::PickScreenColor => "Pobierz kolor z ekranu",
         Label::ColorFormat => "Format koloru",
         Label::Blur => "Rozmycie",
         Label::Normal => "Normalny",

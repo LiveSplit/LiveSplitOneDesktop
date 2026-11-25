@@ -12,9 +12,11 @@ mod hierarchy;
 mod hosted_input;
 mod input;
 mod lifecycle;
+mod screen_pick;
 
 pub(crate) use hierarchy::PopupHierarchy;
 pub(crate) use hosted_input::caret_in_host;
+pub(crate) use screen_pick::ScreenPick;
 
 use crate::{
     PopupResult, PopupValue, WindowId, diagnostics,
@@ -317,6 +319,9 @@ impl<A: Application> Runner<A> {
                         parent.popup.child_opened(&source, &window);
                     }
                 }
+                PopupCommand::PickScreenColor { owner, source } => {
+                    self.start_screen_pick(owner, source)
+                }
                 PopupCommand::Close { source_id } => {
                     self.popups
                         .close_matching(|popup| popup.popup.source_matches(&source_id));
@@ -384,6 +389,15 @@ impl<A: Application> Runner<A> {
         popup_window_id: WindowId,
         update: PopupUpdate,
     ) {
+        // Native screen selection deliberately takes focus outside the editor.
+        // Its eventual result or cancellation resumes this very popup.
+        if self
+            .screen_pick
+            .as_ref()
+            .is_some_and(|pick| pick.owner == popup_window_id)
+        {
+            return;
+        }
         self.popups.defer_focus(popup_window_id, update);
         self.frame_clock.defer_update(Instant::now());
     }

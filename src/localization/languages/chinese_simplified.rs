@@ -315,6 +315,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ColorHexCode => "十六进制代码",
         Label::InvalidHexColor => "请输入三位或六位十六进制数，例如 #F80 或 #FF8800。",
         Label::ColorChannelRange => "请输入 0 到 {max} 之间的数值。",
+        Label::PickScreenColor => "从屏幕拾取颜色",
         Label::ColorFormat => "颜色格式",
         Label::Blur => "模糊",
         Label::Normal => "常规",

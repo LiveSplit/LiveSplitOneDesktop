@@ -367,6 +367,7 @@ pub const fn resolve(label: Label) -> &'static str {
             "Inserisci tre o sei cifre esadecimali, ad esempio #F80 o #FF8800."
         }
         Label::ColorChannelRange => "Inserisci un numero compreso tra 0 e {max}.",
+        Label::PickScreenColor => "Preleva un colore dallo schermo",
         Label::ColorFormat => "Formato colore",
         Label::Blur => "Sfocatura",
         Label::Normal => "Normale",

@@ -20,7 +20,7 @@ fn response_subscription_includes_legacy_numeric_paths() {
         .unwrap();
     assert!(rule.matches(&message).unwrap());
     assert_eq!(
-        decide(&Event::read(&message).unwrap(), &handle, ":1.7")
+        decide(&Event::read(&message).unwrap(), &handle, ":1.7", answer)
             .unwrap()
             .unwrap(),
         FileChoice::Cancelled
@@ -66,9 +66,9 @@ fn only_the_answer_to_the_returned_request_ends_it() {
         results: HashMap::new(),
     };
 
-    assert!(decide(&cancelled(request("other")), &handle, ":1.7").is_none());
+    assert!(decide(&cancelled(request("other")), &handle, ":1.7", answer).is_none());
     assert_eq!(
-        decide(&cancelled(handle.clone()), &handle, ":1.7")
+        decide(&cancelled(handle.clone()), &handle, ":1.7", answer)
             .unwrap()
             .unwrap(),
         FileChoice::Cancelled
@@ -81,7 +81,8 @@ fn only_the_answer_to_the_returned_request_ends_it() {
                 results: HashMap::new(),
             },
             &handle,
-            ":1.7"
+            ":1.7",
+            answer
         )
         .unwrap()
         .unwrap_err()
@@ -98,13 +99,13 @@ fn the_portal_that_took_the_request_exiting_ends_it() {
     let started = Event::PortalOwnerChanged {
         previous: String::new(),
     };
-    assert!(decide(&started, &handle, ":1.7").is_none());
+    assert!(decide(&started, &handle, ":1.7", answer).is_none());
 
     let exited = Event::PortalOwnerChanged {
         previous: ":1.7".to_owned(),
     };
     assert_eq!(
-        decide(&exited, &handle, ":1.7")
+        decide(&exited, &handle, ":1.7", answer)
             .unwrap()
             .unwrap_err()
             .reason,
@@ -197,4 +198,27 @@ fn an_empty_selection_is_a_cancellation_and_other_uris_fail() {
         selected(&HashMap::new()).unwrap_err().reason,
         FailureReason::Interrupted
     );
+}
+
+#[test]
+fn screen_color_preserves_srgb_and_distinguishes_cancel_from_invalid_data() {
+    use crate::graphics::color::editing::ColorValue;
+    #[track_caller]
+    fn results(rgb: (f64, f64, f64)) -> HashMap<String, OwnedValue> {
+        HashMap::from([(
+            "color".to_owned(),
+            OwnedValue::try_from(Value::from(rgb)).unwrap(),
+        )])
+    }
+
+    assert_eq!(
+        color_answer(RESPONSE_SUCCESS, &results((0.25, 0.5, 1.0))).unwrap(),
+        Some(ColorValue::new(0.25, 0.5, 1.0, 1.0))
+    );
+    assert_eq!(
+        color_answer(RESPONSE_CANCELLED, &HashMap::new()).unwrap(),
+        None
+    );
+    assert!(color_answer(RESPONSE_SUCCESS, &HashMap::new()).is_err());
+    assert!(color_answer(RESPONSE_SUCCESS, &results((f64::NAN, 0., 0.))).is_err());
 }

@@ -49,6 +49,7 @@ pub(crate) enum Target {
     Channel(Channel),
     Field(usize),
     Format,
+    Eyedropper,
     Swatch(usize),
 }
 
@@ -56,22 +57,24 @@ impl Target {
     pub(crate) fn ordinal(self, fields: usize) -> usize {
         match self {
             Self::Channel(Channel::Saturation | Channel::Brightness) => 0,
-            Self::Channel(Channel::Hue) => 1,
-            Self::Channel(Channel::Opacity) => 2,
-            Self::Field(index) => 3 + index,
-            Self::Format => 3 + fields,
-            Self::Swatch(_) => 4 + fields,
+            Self::Eyedropper => 1,
+            Self::Channel(Channel::Hue) => 2,
+            Self::Channel(Channel::Opacity) => 3,
+            Self::Field(index) => 4 + index,
+            Self::Format => 4 + fields,
+            Self::Swatch(_) => 5 + fields,
         }
     }
 
     pub(crate) fn from_ordinal(index: usize, fields: usize) -> Option<Self> {
         Some(match index {
             0 => Self::Channel(Channel::Saturation),
-            1 => Self::Channel(Channel::Hue),
-            2 => Self::Channel(Channel::Opacity),
-            i if i < 3 + fields => Self::Field(i - 3),
-            i if i == 3 + fields => Self::Format,
-            i if i == 4 + fields => Self::Swatch(0),
+            1 => Self::Eyedropper,
+            2 => Self::Channel(Channel::Hue),
+            3 => Self::Channel(Channel::Opacity),
+            i if i < 4 + fields => Self::Field(i - 4),
+            i if i == 4 + fields => Self::Format,
+            i if i == 5 + fields => Self::Swatch(0),
             _ => return None,
         })
     }
@@ -87,6 +90,7 @@ impl Target {
             Self::Channel(Channel::Hue) => geometry.hue_rect(width, height),
             Self::Channel(Channel::Opacity) => geometry.alpha_rect(width, height),
             Self::Field(i) => geometry.input_rect(i, width, height),
+            Self::Eyedropper => geometry.eyedropper_rect(height),
             Self::Format => geometry.mode_button_rect(width, height),
             Self::Swatch(i) => geometry.swatch_rect(i, width, height),
         }
@@ -102,6 +106,9 @@ impl Target {
                 ColorPickerDragTarget::Hue => Self::Channel(Channel::Hue),
                 ColorPickerDragTarget::Alpha => Self::Channel(Channel::Opacity),
             });
+        }
+        if geometry.eyedropper_rect(height).contains(point) {
+            return Some(Self::Eyedropper);
         }
         if geometry.mode_button_rect(width, height).contains(point) {
             return Some(Self::Format);

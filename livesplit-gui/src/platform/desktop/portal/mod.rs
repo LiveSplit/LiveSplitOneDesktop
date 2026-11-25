@@ -1,4 +1,6 @@
-//! File choosers through the xdg desktop portal's FileChooser interface.
+//! Request and response handling for file choosers and user-initiated screen
+//! color selection via the desktop portal. Both subscribe before sending the
+//! method call and keep the private connection alive until the user responds.
 //!
 //! The request is a D-Bus conversation on the background executor, so the UI
 //! thread keeps running its event loop and answering the compositor while the
@@ -26,8 +28,9 @@
 
 use crate::{
     BackgroundExecutor, BackgroundTask,
+    graphics::color::editing::ColorValue,
     host::file_chooser::{ChooserFailure, FailureReason, FileChoice, FileChooser, Mode},
-    platform::backend::NativeWindow,
+    platform::{backend::NativeWindow, desktop::screen_color::Answer},
 };
 use futures_lite::{
     StreamExt,
@@ -79,8 +82,8 @@ pub(crate) fn show(
     let parent = owner.map_or_else(String::new, parent_window);
 
     executor.spawn(async move {
-        match Request::start(&chooser, &parent).await {
-            Ok(request) => request.answer().await,
+        match Request::start(Method::File(&chooser), &parent).await {
+            Ok(request) => request.answer(answer).await,
             Err(error) => Err(error),
         }
         .unwrap_or_else(FileChoice::Failed)
@@ -116,10 +119,53 @@ struct Request {
     portal: String,
 }
 
+enum Method<'a> {
+    File(&'a FileChooser),
+    PickColor,
+}
+
+pub(crate) fn pick_color(
+    owner: &NativeWindow,
+    executor: &BackgroundExecutor,
+) -> BackgroundTask<Answer> {
+    let parent = parent_window(owner);
+    executor.spawn(async move {
+        let request = Request::start(Method::PickColor, &parent)
+            .await
+            .map_err(|e| e.detail)?;
+        request.answer(color_answer).await.map_err(|e| e.detail)
+    })
+}
+
+fn color_answer(
+    code: u32,
+    results: &HashMap<String, OwnedValue>,
+) -> Result<Option<ColorValue>, ChooserFailure> {
+    if code == RESPONSE_CANCELLED {
+        return Ok(None);
+    }
+    let err = |detail| ChooserFailure::new(FailureReason::Interrupted, detail);
+    if code != RESPONSE_SUCCESS {
+        return Err(err("the portal could not sample a color"));
+    }
+    let value = results
+        .get("color")
+        .ok_or_else(|| err("the portal returned no color"))?;
+    let (r, g, b): (f64, f64, f64) = value
+        .try_clone()
+        .map_err(|_| err("invalid portal color"))?
+        .try_into()
+        .map_err(|_| err("expected three color channels"))?;
+    if ![r, g, b].iter().all(|v| (0.0..=1.0).contains(v)) {
+        return Err(err("screen color outside sRGB range"));
+    }
+    Ok(Some(ColorValue::new(r as f32, g as f32, b as f32, 1.0)))
+}
+
 impl Request {
     /// Errors before a successful method reply mean the portal was unavailable;
     /// malformed successful replies interrupt an interaction it already took.
-    async fn start(chooser: &FileChooser, parent: &str) -> Result<Self, ChooserFailure> {
+    async fn start(method: Method<'_>, parent: &str) -> Result<Self, ChooserFailure> {
         let (responses, owner_changes, reply) = async {
             let connection = connection::Builder::session()?
                 .internal_executor(false)
@@ -155,19 +201,36 @@ impl Request {
             )
             .await?;
 
-            let method = match chooser.mode {
-                Mode::Open => "OpenFile",
-                Mode::Save => "SaveFile",
+            let reply = match method {
+                Method::File(chooser) => {
+                    let name = match chooser.mode {
+                        Mode::Open => "OpenFile",
+                        Mode::Save => "SaveFile",
+                    };
+                    connection
+                        .call_method(
+                            Some(SERVICE),
+                            PATH,
+                            Some(FILE_CHOOSER),
+                            name,
+                            &(parent, chooser.title.as_str(), options(chooser)),
+                        )
+                        .await?
+                }
+                Method::PickColor => {
+                    let options =
+                        HashMap::from([("handle_token", Value::from("livesplit_one_pick_color"))]);
+                    connection
+                        .call_method(
+                            Some(SERVICE),
+                            PATH,
+                            Some("org.freedesktop.portal.Screenshot"),
+                            "PickColor",
+                            &(parent, options),
+                        )
+                        .await?
+                }
             };
-            let reply = connection
-                .call_method(
-                    Some(SERVICE),
-                    PATH,
-                    Some(FILE_CHOOSER),
-                    method,
-                    &(parent, chooser.title.as_str(), options(chooser)),
-                )
-                .await?;
             Ok::<_, zbus::Error>((responses, owner_changes, reply))
         }
         .await
@@ -185,14 +248,21 @@ impl Request {
     }
 
     /// Wait for the user's answer, or for the portal to go away.
-    async fn answer(mut self) -> Result<FileChoice, ChooserFailure> {
+    async fn answer<T>(
+        mut self,
+        decode: fn(u32, &HashMap<String, OwnedValue>) -> Result<T, ChooserFailure>,
+    ) -> Result<T, ChooserFailure> {
         let interrupted = |error| ChooserFailure::new(FailureReason::Interrupted, error);
 
         while let Some(message) = self.events.next().await {
             let event = message.and_then(|message| Event::read(&message));
 
-            if let Some(outcome) = decide(&event.map_err(interrupted)?, &self.handle, &self.portal)
-            {
+            if let Some(outcome) = decide(
+                &event.map_err(interrupted)?,
+                &self.handle,
+                &self.portal,
+                decode,
+            ) {
                 return outcome;
             }
         }
@@ -265,21 +335,22 @@ impl Event {
 }
 
 /// How `event` ends the request at `handle` taken by `portal`, if it does.
-fn decide(
+fn decide<T>(
     event: &Event,
     handle: &ObjectPath<'_>,
     portal: &str,
-) -> Option<Result<FileChoice, ChooserFailure>> {
+    decode: fn(u32, &HashMap<String, OwnedValue>) -> Result<T, ChooserFailure>,
+) -> Option<Result<T, ChooserFailure>> {
     match event {
         Event::Response {
             request,
             code,
             results,
-        } => (request.as_str() == handle.as_str()).then(|| answer(*code, results)),
+        } => (request.as_str() == handle.as_str()).then(|| decode(*code, results)),
         Event::PortalOwnerChanged { previous } => (previous == portal).then(|| {
             Err(ChooserFailure::new(
                 FailureReason::Interrupted,
-                "the desktop portal exited while the file chooser was open",
+                "the desktop portal exited while the request was open",
             ))
         }),
     }

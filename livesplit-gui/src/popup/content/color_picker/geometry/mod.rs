@@ -150,10 +150,19 @@ impl<'a> ColorPickerGeometry<'a> {
         )
     }
 
+    pub(crate) fn eyedropper_rect(&self, height: f32) -> Rect {
+        let preview = self.preview_rect(height);
+        Rect::from_xywh(
+            preview.right + self.style.input_gap,
+            preview.top,
+            preview.width(),
+            preview.height(),
+        )
+    }
+
     pub(crate) fn hue_rect(&self, width: f32, height: f32) -> Rect {
         let style = self.style;
-        let preview_rect = self.preview_rect(height);
-        let left = preview_rect.right + style.input_gap;
+        let left = self.eyedropper_rect(height).right + style.input_gap;
         Rect::from_xywh(
             left,
             self.control_top_y(width, height),

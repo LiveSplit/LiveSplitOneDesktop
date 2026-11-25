@@ -71,6 +71,9 @@ impl ColorEditorHandle {
     pub fn select(&self, color: PickedColor) {
         let mut picker = self.0.borrow_mut();
         let mode = picker.inputs.mode();
+        // A result for the old gradient stop cannot recolor its replacement.
+        picker.sample_source = crate::PopupSourceId::new();
+        picker.sample_deadline = None;
         picker.draft = color;
         picker.inputs.reset(mode, color);
         picker.drag_target = None;
@@ -126,6 +129,9 @@ impl ColorEditor {
         let mut picker = self.handle.0.borrow_mut();
         match target {
             Target::Field(_) => None,
+            Target::Eyedropper if key == NamedKey::Enter => {
+                Some(picker.request_sample().redraw_popup)
+            }
             Target::Format if key == NamedKey::Enter => {
                 let draft = picker.draft;
                 picker.inputs.next_mode(draft);
@@ -236,6 +242,10 @@ impl<M> Widget<M> for ColorEditor {
 
         let mut picker = self.handle.0.borrow_mut();
         let update = match event {
+            Event::Frame { window, .. } if picker.sample_deadline.take().is_some() => {
+                picker.window_id = Some(window.id());
+                picker.request_sample()
+            }
             Event::CursorMoved { position, .. } => picker.handle_cursor_moved(position),
             Event::PointerPosition { position } => {
                 let width = picker.request.logical_width as f32;
@@ -259,6 +269,7 @@ impl<M> Widget<M> for ColorEditor {
                 if !self.pressed && !position.is_some_and(|p| self.bounds.contains(p)) {
                     return Update::none();
                 }
+                picker.window_id = Some(window.id());
                 // Only a context-menu request needs native owner information.
                 // A drag or ordinary hover can proceed entirely in logical units.
                 if bindings::context_menu_mouse_requested(state, button) {
@@ -353,6 +364,10 @@ impl<M> Widget<M> for ColorEditor {
             .borrow_mut()
             .handle_accessibility_request(path, request);
         Update::redraw_if(focus_changed || result.redraw_popup)
+    }
+
+    fn frame_request(&self) -> crate::FrameRequest {
+        crate::FrameRequest::deadline(self.handle.0.borrow().sample_deadline)
     }
 
     fn has_focus(&self) -> bool {
@@ -460,5 +475,65 @@ mod tests {
             Channel::Brightness.read(handle.draft()).round(),
             Channel::Brightness.read(first).round() - 1.0
         );
+    }
+
+    #[test]
+    fn sampling_waits_for_selection_and_targets_the_originating_stop() {
+        use crate::{
+            PopupResult, PopupValue,
+            accesskit::{Action, ActionRequest, TreeId},
+            popup::PopupContent,
+        };
+        let style = Appearance::Light.color_picker_style();
+        let queue = PopupCommandQueue::new();
+        let original = ColorValue::new(0.5, 0.25, 0.0, 0.25);
+        let handle = ColorEditorHandle::new(
+            original,
+            style,
+            Rc::new(ColorPickerLabels::for_tests()),
+            Default::default(),
+            &queue.producer(),
+        );
+        let mut picker = handle.0.borrow_mut();
+        let bounds = Rect::from_wh(300.0, 400.0);
+        let mut tree = crate::AccessibilityBuilder::new("fixture", bounds);
+        let nodes = picker.accessibility_nodes(&mut tree);
+        let (tree, paths) = tree.finish(nodes).into_parts();
+        let (id, node) = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some(picker.request.labels.eyedropper.as_str()))
+            .unwrap();
+        assert!(node.supports_action(Action::Click));
+        let action = ActionRequest {
+            action: Action::Click,
+            target_tree: TreeId::ROOT,
+            target_node: *id,
+            data: None,
+        };
+        assert!(
+            picker
+                .handle_accessibility_request(&paths[id], &action)
+                .redraw_popup
+        );
+        assert!(picker.sample_deadline.is_some());
+        assert_eq!(picker.draft.color(), original);
+        let sampled = ColorValue::from_rgb8(28, 102, 214);
+        let result = PopupResult::new(picker.sample_source.clone(), PopupValue::Color(sampled));
+        assert_eq!(
+            picker.handle_result(&result).result,
+            Some(PopupValue::Color(sampled))
+        );
+        drop(picker);
+        handle.select(crate::widgets::PickedColor::new(original));
+        assert!(
+            handle
+                .0
+                .borrow_mut()
+                .handle_result(&result)
+                .result
+                .is_none()
+        );
+        assert_eq!(handle.draft().color(), original);
     }
 }

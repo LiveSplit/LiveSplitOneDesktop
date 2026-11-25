@@ -347,6 +347,7 @@ fn windows_popup_opening_focus_and_owner_input() -> GuiResult<()> {
             PopupCommandQueue::new(),
             NativeApplication::new(wake.clone())?,
             PreferencesMonitor::new(wake),
+            crate::BackgroundExecutor::idle_for_tests()?.0,
         )?;
 
         Ok(Harness {

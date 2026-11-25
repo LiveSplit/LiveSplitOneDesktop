@@ -99,6 +99,8 @@ pub struct ColorPickerLabels {
     pub invalid_percentage: String,
     /// The button switching between RGB, HSV and hex fields.
     pub format: String,
+    /// Accessible name of the screen color sampler.
+    pub eyedropper: String,
     /// Clear opacity while keeping the current hue and RGB.
     pub transparent: String,
 }
@@ -121,6 +123,7 @@ impl ColorPickerLabels {
             invalid_hue: "fixture.invalid_hue".to_owned(),
             invalid_percentage: "fixture.invalid_percentage".to_owned(),
             format: "fixture.format".to_owned(),
+            eyedropper: "fixture.eyedropper".to_owned(),
             transparent: "fixture.transparent".to_owned(),
         }
     }

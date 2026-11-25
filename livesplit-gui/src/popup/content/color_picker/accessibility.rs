@@ -38,6 +38,7 @@ const SWATCHES: usize = 4;
 
 const SATURATION: usize = 5;
 const BRIGHTNESS: usize = 6;
+const EYEDROPPER: usize = 7;
 
 impl Target {
     pub(crate) fn from_path(path: &[usize], fields: usize, palette: Palette) -> Option<Self> {
@@ -47,6 +48,7 @@ impl Target {
             [SATURATION] => Self::Channel(Channel::Saturation),
             [BRIGHTNESS] => Self::Channel(Channel::Brightness),
             [FORMAT] => Self::Format,
+            [EYEDROPPER] => Self::Eyedropper,
             [INPUTS, i] if i < fields => Self::Field(i),
             [SWATCHES, i] if i < palette.count() => Self::Swatch(i),
             _ => return None,
@@ -144,6 +146,16 @@ impl ColorPickerPopup {
         format.add_action(Action::Click);
         push(builder, &[FORMAT], format);
 
+        let mut sampler = Node::new(Role::Button);
+        sampler.set_label(labels.eyedropper.as_str());
+        sampler.set_bounds(rect_to_accesskit(geometry.eyedropper_rect(height)));
+        sampler.add_action(Action::Focus);
+        sampler.add_action(Action::Click);
+        let id = push(builder, &[EYEDROPPER], sampler);
+        if matches!(focus, Focus::Standalone) && self.eyedropper_focused {
+            builder.set_focus(id);
+        }
+
         let mode = self.inputs.mode();
 
         for index in 0..self.inputs.count() {
@@ -209,11 +221,18 @@ impl ColorPickerPopup {
         }
 
         match (path, request.action) {
+            ([EYEDROPPER], Action::Click) => self.request_sample(),
+            ([EYEDROPPER], Action::Focus) => {
+                self.clear_text_input_focus();
+                self.eyedropper_focused = true;
+                PopupUpdate::redraw_popup()
+            }
             ([FORMAT], Action::Click) => {
                 self.inputs.next_mode(self.draft);
                 PopupUpdate::redraw_popup()
             }
             ([INPUTS, index], Action::Focus) if *index < self.inputs.count() => {
+                self.eyedropper_focused = false;
                 PopupUpdate::from(self.inputs.focus(*index))
             }
             ([INPUTS, index], Action::SetValue) if *index < self.inputs.count() => {

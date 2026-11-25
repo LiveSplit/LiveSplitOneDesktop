@@ -67,6 +67,12 @@ pub(crate) struct ColorPickerPopup {
     hovered_input: Option<usize>,
     hovered_swatch: Option<usize>,
     hovered_mode_button: bool,
+    eyedropper_hovered: bool,
+    eyedropper_focused: bool,
+    // Each opening addresses only this picker, even if native window IDs are reused.
+    sample_source: crate::PopupSourceId,
+    sample_commands: PopupCommandProducer,
+    sample_deadline: Option<std::time::Instant>,
     cursor_position: Point,
     window_id: Option<WindowId>,
     window_screen_position: PhysicalPosition<i32>,
@@ -83,6 +89,9 @@ impl PopupContent for ColorPickerPopup {
     }
 
     fn handle_result(&mut self, result: &crate::PopupResult) -> PopupUpdate {
+        if let Some(PopupValue::Color(color)) = result.for_source(&self.sample_source) {
+            return self.publish_color(color);
+        }
         self.apply_editing_result(result)
     }
 
@@ -128,6 +137,24 @@ impl PopupContent for ColorPickerPopup {
         Self::handle_modifiers_changed(self, modifiers)
     }
 
+    fn keyboard_event(
+        &mut self,
+        key: &KeyEvent,
+        _: &Window,
+        modifiers: ModifiersState,
+    ) -> PopupUpdate {
+        // Portable backends can deliver Tab as a key while native text hosts
+        // deliver NextField. Both traverse the same sampler and channel fields.
+        if key.state == ElementState::Pressed
+            && key.logical_key == Key::Named(NamedKey::Tab)
+            && !self.inputs.has_active_preedit()
+            && let Some(update) = self.traverse_sampler(modifiers.contains(ModifiersState::SHIFT))
+        {
+            return update;
+        }
+        self.handle_keyboard_input(key)
+    }
+
     fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
         Self::handle_keyboard_input(self, event)
     }
@@ -148,6 +175,11 @@ impl PopupContent for ColorPickerPopup {
             return PopupUpdate::close();
         }
 
+        if let EditCommand::NextField { backwards } = command
+            && let Some(update) = self.traverse_sampler(backwards)
+        {
+            return update;
+        }
         if self.inputs.handle_edit_command(command, kill_buffer) {
             self.apply_text_input_state()
         } else {
@@ -220,6 +252,11 @@ impl ColorPickerPopup {
             request,
             origin: Point::default(),
             drag_target: None,
+            sample_commands: producer.clone(),
+            sample_source: crate::PopupSourceId::new(),
+            sample_deadline: None,
+            eyedropper_hovered: false,
+            eyedropper_focused: false,
             editing: editing::State::new(producer),
             hovered_input: None,
             hovered_swatch: None,
@@ -245,6 +282,40 @@ impl ColorPickerPopup {
         let mut update = self.publish_color(preset.apply(self.current_color()));
         update.redraw_popup |= focus_changed;
         update
+    }
+
+    fn traverse_sampler(&mut self, backwards: bool) -> Option<PopupUpdate> {
+        let last = self.inputs.count() - 1;
+        if self.eyedropper_focused {
+            self.eyedropper_focused = false;
+            self.inputs.focus(if backwards { last } else { 0 });
+        } else if self
+            .inputs
+            .focused()
+            .is_none_or(|i| i == if backwards { 0 } else { last })
+        {
+            self.clear_text_input_focus();
+            self.eyedropper_focused = true;
+        } else {
+            return None;
+        }
+        Some(PopupUpdate::redraw_popup())
+    }
+
+    fn request_sample(&mut self) -> PopupUpdate {
+        if let Some(owner) = self.window_id {
+            if let Err(error) = self
+                .sample_commands
+                .pick_screen_color(owner, self.sample_source.clone())
+            {
+                crate::diagnostics::report(format_args!("Cannot request screen color: {error}"));
+            }
+        } else {
+            // Accessibility or keyboard activation can precede all pointer input
+            // in an embedded editor. One frame supplies its actual native owner.
+            self.sample_deadline = Some(std::time::Instant::now());
+        }
+        PopupUpdate::redraw_popup()
     }
 
     fn current_color(&self) -> ColorValue {
@@ -315,7 +386,12 @@ impl ColorPickerPopup {
             .mode_button_rect(width, height)
             .contains_point_inclusive(self.cursor_position);
 
-        let changed = hovered_input != self.hovered_input
+        let hovered = self
+            .geometry()
+            .eyedropper_rect(height)
+            .contains(self.cursor_position);
+        let changed = std::mem::replace(&mut self.eyedropper_hovered, hovered) != hovered
+            || hovered_input != self.hovered_input
             || hovered_swatch != self.hovered_swatch
             || hovered_mode_button != self.hovered_mode_button;
         self.hovered_input = hovered_input;
@@ -382,6 +458,15 @@ impl ColorPickerPopup {
 
         match state {
             ElementState::Pressed => {
+                self.eyedropper_focused = false;
+                if self
+                    .geometry()
+                    .eyedropper_rect(height)
+                    .contains(self.cursor_position)
+                {
+                    self.clear_text_input_focus();
+                    return self.request_sample();
+                }
                 if let Some(target) =
                     self.geometry()
                         .hit_drag_target(width, height, self.cursor_position)
@@ -468,6 +553,14 @@ impl ColorPickerPopup {
             return PopupUpdate::close();
         }
 
+        if self.eyedropper_focused
+            && matches!(
+                event.logical_key.as_ref(),
+                Key::Named(NamedKey::Enter) | Key::Character(" ")
+            )
+        {
+            return self.request_sample();
+        }
         if self.inputs.handle_keyboard_input(event) {
             return self.apply_text_input_state();
         }
@@ -507,10 +600,11 @@ impl ColorPickerPopup {
             return CursorIcon::Text;
         }
 
-        if self
-            .geometry()
-            .mode_button_rect(width, height)
-            .contains_point_inclusive(self.cursor_position)
+        if self.eyedropper_hovered
+            || self
+                .geometry()
+                .mode_button_rect(width, height)
+                .contains_point_inclusive(self.cursor_position)
             || self
                 .geometry()
                 .hit_swatch(width, height, self.cursor_position)

@@ -604,6 +604,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
             popup_commands,
             NativeApplication::new(wake.clone())?,
             PreferencesMonitor::new(wake),
+            crate::BackgroundExecutor::idle_for_tests()?.0,
         )?;
 
         Ok(Harness {
@@ -1346,6 +1347,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
             PopupCommandQueue::new(),
             NativeApplication::new(wake.clone())?,
             PreferencesMonitor::new(wake),
+            crate::BackgroundExecutor::idle_for_tests()?.0,
         )?;
 
         Ok(Harness {
