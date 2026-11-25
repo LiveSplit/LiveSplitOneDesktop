@@ -42,6 +42,7 @@ impl LiveSplitOne {
 
     fn handle_dialog_continuation(&mut self, command: DialogContinuation) {
         match command {
+            DialogContinuation::RestartApplication => self.request_restart(),
             DialogContinuation::ContinueMainWindowWorkflow(response) => {
                 self.continue_main_window_workflow(response);
             }

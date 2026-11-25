@@ -51,6 +51,7 @@ pub fn application(config: Config) -> LiveSplitOne {
         file_choice: None,
         workflow_dialogs: HashSet::new(),
         pending_quit: None,
+        restart: Default::default(),
         pending_documents: Default::default(),
         sum_of_best_cleaning: None,
         global_redraw_requested: false,

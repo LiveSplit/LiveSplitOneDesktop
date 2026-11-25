@@ -15,7 +15,6 @@ use livesplit_gui::{
 pub struct ToggleVisibility<Message> {
     visible: ToggleHandle,
     child: Box<dyn Widget<Message>>,
-    visible_value: bool,
 }
 
 impl<Message> ToggleVisibility<Message> {
@@ -23,18 +22,11 @@ impl<Message> ToggleVisibility<Message> {
         Self {
             visible,
             child: Box::new(child),
-            visible_value: true,
         }
     }
 
-    /// Show a dependent hint only when the control differs from its active value.
-    pub fn when_value(mut self, value: bool) -> Self {
-        self.visible_value = value;
-        self
-    }
-
     fn is_visible(&self) -> bool {
-        self.visible.get() == self.visible_value
+        self.visible.get()
     }
 }
 

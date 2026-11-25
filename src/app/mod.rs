@@ -62,7 +62,21 @@ pub fn run() -> GuiResult<()> {
 
     let text_input_menu_labels = app.ui_state.text_input_menu_labels.clone();
     let appearance = app.ui_state.appearance.reader();
-    run_application(app, text_input_menu_labels, appearance, popup_commands)
+    let restart = app.restart.clone();
+    let language = app.ui_state.language.reader();
+    run_application(app, text_input_menu_labels, appearance, popup_commands)?;
+
+    // The new instance registers the same global hotkeys. Start it only after
+    // the runner, its main window and its background workers have been dropped.
+    if restart.take_approved()
+        && let Some(relaunch) = crate::platform::capabilities::HARDWARE_ACCELERATION_RELAUNCH
+    {
+        relaunch(localization::resolve(
+            localization::Label::RestartFailed,
+            language.get(),
+        ))?;
+    }
+    Ok(())
 }
 
 // Each application owns its live selection, including previews that have not
@@ -80,6 +94,9 @@ struct AppUiState {
     contrast: Contrast,
     caret_width: CaretWidth,
     startup_hardware_acceleration: bool,
+    // A failed write still changes the session config. Advance this baseline
+    // only on success so a retry can offer the restart exactly once.
+    saved_hardware_acceleration: bool,
     text_input_menu_labels: TextInputContextMenuLabelsHandle,
     // Only this preference owner publishes. Runtime readers retain the derived
     // value without retaining the application or its window resources.
@@ -129,6 +146,7 @@ struct LiveSplitOne {
     // This observes the result only; dialog continuations own completion, so
     // dismissing the last one cancels without retaining a request cycle.
     pending_quit: Option<PendingQuit>,
+    restart: workflows::quit::RestartAfterQuit,
     // Incoming batches wait for auxiliary content to close. An active workflow
     // owns its remaining paths, so cancelling it discards only that batch.
     pending_documents: VecDeque<IntoIter<PathBuf>>,
@@ -194,6 +212,7 @@ impl LiveSplitOne {
             file_choice: None,
             workflow_dialogs: HashSet::new(),
             pending_quit: None,
+            restart: Default::default(),
             pending_documents: VecDeque::new(),
             sum_of_best_cleaning: None,
             global_redraw_requested: false,

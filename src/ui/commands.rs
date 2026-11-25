@@ -124,6 +124,8 @@ pub enum WorkflowCompletion {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum DialogButtonLabel {
+    RestartNow,
+    Later,
     Ok,
     Yes,
     No,
@@ -133,6 +135,8 @@ pub enum DialogButtonLabel {
 impl DialogButtonLabel {
     pub fn resolve(self, lang: livesplit_core::Lang) -> &'static str {
         match self {
+            Self::RestartNow => localization::resolve(localization::Label::RestartNow, lang),
+            Self::Later => localization::resolve(localization::Label::Later, lang),
             Self::Ok => localization::resolve(localization::Label::Ok, lang),
             Self::Yes => localization::resolve(localization::Label::Yes, lang),
             Self::No => localization::resolve(localization::Label::No, lang),
@@ -253,6 +257,7 @@ pub enum SplitsEditorWindowCommand {
 /// buttons from applying unrelated preferences or issuing arbitrary window effects.
 #[derive(Clone)]
 pub enum DialogContinuation {
+    RestartApplication,
     ContinueMainWindowWorkflow(MainWindowWorkflowResponse),
     RespondSumOfBestCleaning(SumOfBestCleaningDecision),
 }

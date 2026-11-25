@@ -55,7 +55,7 @@ fn failed_settings_save_owns_a_localized_error_and_keeps_settings_for_retry() {
 
         app.close_window(dialog_key);
         assert!(app.has_window(SETTINGS_WINDOW_KEY));
-        app.finish_settings_save(Ok(()));
+        app.finish_settings_save(Ok(app.config.read(Config::hardware_acceleration)));
         assert!(!app.has_window(SETTINGS_WINDOW_KEY));
         assert!(app.dialogs.is_empty() && app.window_owner.is_empty());
 

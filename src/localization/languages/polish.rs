@@ -158,7 +158,15 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HardwareAccelerationDescription => {
             "Używa GPU do renderowania. Wyłącz, aby zmniejszyć zużycie pamięci lub rozwiązać problemy z grafiką."
         }
-        Label::RestartRequired => "Wymagane ponowne uruchomienie",
+        Label::RestartQuestionTitle => "Uruchomić ponownie LiveSplit One teraz?",
+        Label::RestartQuestionDescription => {
+            "Zmiana ustawienia przyspieszenia sprzętowego zacznie obowiązywać przy następnym uruchomieniu LiveSplit One."
+        }
+        Label::RestartNow => "Uruchom ponownie teraz",
+        Label::Later => "Później",
+        Label::RestartFailed => {
+            "Nie udało się ponownie uruchomić LiveSplit One. Otwórz aplikację ponownie."
+        }
         Label::GeneralHeading => "Ogólne",
         Label::HotkeysHeading => "Skróty klawiszowe",
         Label::InvalidHotkeyTitle => "Nieprawidłowy skrót",

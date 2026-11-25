@@ -166,7 +166,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HardwareAccelerationDescription => {
             "Usa la GPU per il rendering. Disattiva questa opzione per ridurre l’uso della memoria o risolvere problemi grafici."
         }
-        Label::RestartRequired => "Riavvio necessario",
+        Label::RestartQuestionTitle => "Riavviare LiveSplit One adesso?",
+        Label::RestartQuestionDescription => {
+            "La modifica all’accelerazione hardware avrà effetto al prossimo avvio di LiveSplit One."
+        }
+        Label::RestartNow => "Riavvia adesso",
+        Label::Later => "Più tardi",
+        Label::RestartFailed => "Impossibile riavviare LiveSplit One. Riapri l’applicazione.",
         Label::GeneralHeading => "Generale",
         Label::HotkeysHeading => "Tasti rapidi",
         Label::InvalidHotkeyTitle => "Tasto rapido non valido",

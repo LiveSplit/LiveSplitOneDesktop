@@ -83,7 +83,6 @@ pub struct SettingsWindow {
     general_speedrun_com: ToggleHandle,
     general_hardware_acceleration: ToggleHandle,
     the_run: the_run::Controls,
-    startup_hardware_acceleration: bool,
     settings_panel: SlotHandle<SettingsWindowAction>,
     setting_bindings: Vec<SettingBinding>,
     modifiers: ModifiersState,
@@ -151,7 +150,6 @@ impl SettingsWindow {
                 theme.appearance.clone(),
                 controls,
             ),
-            startup_hardware_acceleration: hardware_acceleration,
             settings_panel,
             setting_bindings: Vec::new(),
             modifiers: ModifiersState::default(),
@@ -160,15 +158,6 @@ impl SettingsWindow {
 
         window.rebuild_root();
         window
-    }
-
-    pub fn with_startup_hardware_acceleration(mut self, enabled: bool) -> Self {
-        // The saved preference can already differ from the renderer selected at
-        // startup when Settings is reopened before a restart. Keep that baseline
-        // independent of both the saved configuration and this dialog's toggle.
-        self.startup_hardware_acceleration = enabled;
-        self.rebuild_root();
-        self
     }
 
     /// A newly available hook changes label resolution, not Settings values or
@@ -278,7 +267,6 @@ impl SettingsWindow {
                 save_on_reset: self.general_save_on_reset.clone(),
                 speedrun_com: self.general_speedrun_com.clone(),
                 hardware_acceleration: self.general_hardware_acceleration.clone(),
-                startup_hardware_acceleration: self.startup_hardware_acceleration,
             },
             appearance,
             &self.controls.popups,

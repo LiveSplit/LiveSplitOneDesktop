@@ -2,14 +2,13 @@
 //!
 //! Preview selection, control synchronization and persistence stay with the window
 //! and application. Builders capture caller-supplied language, appearance and
-//! popup producers; the startup renderer baseline stays distinct from its toggle.
+//! popup producers.
 
 use crate::{
     localization::{Label, resolve},
     platform::capabilities,
     ui::{
         editor_controls::editor_shell,
-        settings_table::ToggleVisibility,
         windows::settings::{SettingsWindowAction, ThemePreference},
     },
 };
@@ -95,7 +94,7 @@ fn section_heading<Message: 'static>(text: &str, appearance: Appearance) -> Alig
 
 /// Construction-only handles for the general panel, in their existing clone order.
 /// The window still owns preferences and Apply/Cancel; this view input retains no
-/// window, runtime or callbacks. Keep the startup baseline distinct from the toggle.
+/// window, runtime or callbacks.
 pub struct GeneralPanelControls {
     pub language: DropdownHandle,
     pub theme: DropdownHandle,
@@ -103,7 +102,6 @@ pub struct GeneralPanelControls {
     pub save_on_reset: ToggleHandle,
     pub speedrun_com: ToggleHandle,
     pub hardware_acceleration: ToggleHandle,
-    pub startup_hardware_acceleration: bool,
 }
 
 pub fn build_general_panel(
@@ -119,7 +117,6 @@ pub fn build_general_panel(
         save_on_reset,
         speedrun_com,
         hardware_acceleration,
-        startup_hardware_acceleration,
     } = controls;
     let panel = Table::with_style(appearance.table_style())
         .push_row(
@@ -186,29 +183,14 @@ pub fn build_general_panel(
             .with_accessibility_label(resolve(Label::SpeedrunComIntegration, lang)),
     );
 
-    if capabilities::offers_hardware_acceleration_setting() {
+    if capabilities::HARDWARE_ACCELERATION_RELAUNCH.is_some() {
         panel.push_row(
-            Column::new()
-                .spacing(2.0)
-                .push(general_label_cell(
-                    resolve(Label::HardwareAcceleration, lang),
-                    resolve(Label::HardwareAccelerationDescription, lang),
-                    appearance,
-                    popups,
-                ))
-                // Read the toggle directly so mouse, keyboard and accessibility
-                // changes update the hint without rebuilding the scroll panel or
-                // losing focus. Toggling back to the startup choice hides it.
-                .push(
-                    ToggleVisibility::new(
-                        TextBlock::new(
-                            resolve(Label::RestartRequired, lang),
-                            appearance.muted_text_style(),
-                        ),
-                        hardware_acceleration.clone(),
-                    )
-                    .when_value(!startup_hardware_acceleration),
-                ),
+            general_label_cell(
+                resolve(Label::HardwareAcceleration, lang),
+                resolve(Label::HardwareAccelerationDescription, lang),
+                appearance,
+                popups,
+            ),
             Toggle::new_with_style("", hardware_acceleration, appearance.toggle_style())
                 .with_accessibility_label(resolve(Label::HardwareAcceleration, lang)),
         )

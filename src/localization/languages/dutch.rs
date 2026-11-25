@@ -166,7 +166,15 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HardwareAccelerationDescription => {
             "Gebruikt de GPU voor de weergave. Schakel dit uit om het geheugengebruik te verminderen of grafische problemen op te lossen."
         }
-        Label::RestartRequired => "Herstart vereist",
+        Label::RestartQuestionTitle => "LiveSplit One nu opnieuw starten?",
+        Label::RestartQuestionDescription => {
+            "De wijziging in de hardwareversnelling wordt van kracht wanneer je LiveSplit One opnieuw start."
+        }
+        Label::RestartNow => "Nu opnieuw starten",
+        Label::Later => "Later",
+        Label::RestartFailed => {
+            "LiveSplit One kon niet opnieuw worden gestart. Open de toepassing opnieuw."
+        }
         Label::GeneralHeading => "Algemeen",
         Label::HotkeysHeading => "Sneltoetsen",
         Label::InvalidHotkeyTitle => "Ongeldige sneltoets",

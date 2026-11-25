@@ -152,7 +152,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HardwareAccelerationDescription => {
             "Uses the GPU for rendering. Turn off for lower memory use or to troubleshoot graphics problems."
         }
-        Label::RestartRequired => "Restart required",
+        Label::RestartQuestionTitle => "Restart LiveSplit One now?",
+        Label::RestartQuestionDescription => {
+            "Your hardware acceleration change takes effect the next time LiveSplit One starts."
+        }
+        Label::RestartNow => "Restart now",
+        Label::Later => "Later",
+        Label::RestartFailed => "LiveSplit One could not restart. Please open it again.",
         Label::GeneralHeading => "General",
         Label::HotkeysHeading => "Hotkeys",
         Label::InvalidHotkeyTitle => "Invalid Hotkey",

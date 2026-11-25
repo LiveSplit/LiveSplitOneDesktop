@@ -11,18 +11,23 @@ mod portable;
 #[cfg(target_os = "windows")]
 mod windows;
 
+/// Restarts the installed executable after the old runtime has released its
+/// windows and hooks. On failure, display the supplied localized recovery
+/// message even though application-owned windows no longer exist.
+pub type Relaunch = fn(&str) -> std::io::Result<()>;
+
 // Only Windows currently implements an accelerated backend. Keep the
 // stored choice intact on other platforms, but do not offer a no-op switch.
 cfg_select! {
     target_os = "windows" => {
-        pub use windows::{offers_hardware_acceleration_setting, supports_drag_resize_window};
+        pub use windows::{HARDWARE_ACCELERATION_RELAUNCH, supports_drag_resize_window};
     }
     target_os = "macos" => {
-        pub use macos::{offers_hardware_acceleration_setting, supports_drag_resize_window};
+        pub use macos::{HARDWARE_ACCELERATION_RELAUNCH, supports_drag_resize_window};
     }
     // The software presenter offers no acceleration switch. Saved configuration is
     // untouched, and capability selection does not query or allocate native state.
     _ => {
-        pub use portable::{offers_hardware_acceleration_setting, supports_drag_resize_window};
+        pub use portable::{HARDWARE_ACCELERATION_RELAUNCH, supports_drag_resize_window};
     }
 }

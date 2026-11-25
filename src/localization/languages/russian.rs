@@ -154,7 +154,15 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HardwareAccelerationDescription => {
             "Использует GPU для отрисовки. Отключите, чтобы снизить использование памяти или устранить проблемы с графикой."
         }
-        Label::RestartRequired => "Требуется перезапуск",
+        Label::RestartQuestionTitle => "Перезапустить LiveSplit One сейчас?",
+        Label::RestartQuestionDescription => {
+            "Изменение настройки аппаратного ускорения вступит в силу при следующем запуске LiveSplit One."
+        }
+        Label::RestartNow => "Перезапустить сейчас",
+        Label::Later => "Позже",
+        Label::RestartFailed => {
+            "Не удалось перезапустить LiveSplit One. Откройте приложение снова."
+        }
         Label::GeneralHeading => "Общие",
         Label::HotkeysHeading => "Горячие клавиши",
         Label::InvalidHotkeyTitle => "Недопустимая горячая клавиша",

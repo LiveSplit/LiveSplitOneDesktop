@@ -42,6 +42,17 @@ fn clean_quit_and_main_window_close_keep_existing_owner_cleanup() {
 }
 
 #[test]
+fn clean_restart_is_ready_after_shutdown() {
+    let mut app = application(Lang::English);
+    let after_shutdown = app.restart.clone();
+    app.request_restart();
+    assert!(app.windows().is_empty());
+    drop(app);
+    assert!(after_shutdown.take_approved());
+    assert!(!after_shutdown.take_approved());
+}
+
+#[test]
 fn cancelling_a_split_row_preview_restores_the_timer_size_and_allows_quit() {
     use crate::ui::{
         commands::{AuxiliaryWindow, MainWindowCommand},
@@ -222,6 +233,7 @@ fn an_unavailable_save_never_authorizes_native_termination() {
     let fonts = FontContext::new(FontMgr::new());
     let mut app = application(Lang::English);
     dirty_splits(&app);
+    app.request_restart();
     let pending = pending(app.on_quit_requested(QuitReason::Application));
 
     // The existing workflow adapter reports unsuccessful saves when main
@@ -230,6 +242,7 @@ fn an_unavailable_save_never_authorizes_native_termination() {
     app.main_window = None;
     respond(&mut app, &fonts, Label::Yes);
     assert_eq!(pending.decision(), Some(QuitDecision::Cancelled));
+    assert!(!app.restart.take_approved());
 }
 
 #[test]

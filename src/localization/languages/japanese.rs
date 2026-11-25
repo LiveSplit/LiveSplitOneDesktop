@@ -162,7 +162,15 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HardwareAccelerationDescription => {
             "描画に GPU を使用します。メモリ使用量を減らす場合やグラフィックスの問題を解決する場合は無効にしてください。"
         }
-        Label::RestartRequired => "再起動が必要です",
+        Label::RestartQuestionTitle => "LiveSplit One を今すぐ再起動しますか？",
+        Label::RestartQuestionDescription => {
+            "ハードウェアアクセラレーションの設定変更は、次回 LiveSplit One を起動したときに反映されます。"
+        }
+        Label::RestartNow => "今すぐ再起動",
+        Label::Later => "後で",
+        Label::RestartFailed => {
+            "LiveSplit One を再起動できませんでした。アプリをもう一度開いてください。"
+        }
         Label::GeneralHeading => "一般",
         Label::HotkeysHeading => "ホットキー",
         Label::InvalidHotkeyTitle => "無効なホットキー",

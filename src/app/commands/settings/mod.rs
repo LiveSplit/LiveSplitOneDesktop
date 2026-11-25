@@ -10,10 +10,14 @@ use crate::{
     app::{LiveSplitOne, windows::links::DialogLink},
     integrations::the_run,
     localization,
+    platform::capabilities,
     storage::config::SettingsPreferences,
     ui::{
-        commands::{MessageDialogKind, SettingsWindowCommand},
-        windows::SETTINGS_WINDOW_KEY,
+        commands::{
+            DialogButtonConfig, DialogButtonLabel, DialogContinuation, MessageDialogKind,
+            QuestionDialogConfig, SettingsWindowCommand,
+        },
+        windows::{MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY},
     },
 };
 
@@ -92,7 +96,11 @@ impl LiveSplitOne {
                         }
 
                         self.apply_ui_preferences(lang, theme);
-                        self.finish_settings_save(saved.map_err(|error| error.to_string()));
+                        self.finish_settings_save(
+                            saved
+                                .map(|()| hardware_acceleration)
+                                .map_err(|error| error.to_string()),
+                        );
                     }
                     Some(Err(error)) => self.open_message_dialog(
                         SETTINGS_WINDOW_KEY,
@@ -122,9 +130,44 @@ impl LiveSplitOne {
     /// Complete persistence after session settings and live inputs are applied.
     /// Failure keeps Settings open for a retry; closing it later retains the
     /// already-applied session values, just as a successful Apply would.
-    pub fn finish_settings_save(&mut self, result: Result<(), String>) {
+    pub fn finish_settings_save(&mut self, result: Result<bool, String>) {
         match result {
-            Ok(()) => self.close_window(SETTINGS_WINDOW_KEY),
+            Ok(hardware_acceleration) => {
+                self.close_window(SETTINGS_WINDOW_KEY);
+                let previous = std::mem::replace(
+                    &mut self.ui_state.saved_hardware_acceleration,
+                    hardware_acceleration,
+                );
+                if previous != hardware_acceleration
+                    && self.ui_state.startup_hardware_acceleration != hardware_acceleration
+                    && capabilities::HARDWARE_ACCELERATION_RELAUNCH.is_some()
+                {
+                    // Settings is closed. The timer owns this question, just as
+                    // it owns any save confirmations that Restart Now may open.
+                    self.open_question_dialog(
+                        MAIN_WINDOW_KEY,
+                        QuestionDialogConfig {
+                            title: self
+                                .ui_state
+                                .resolve(localization::Label::RestartQuestionTitle)
+                                .to_owned(),
+                            description: self
+                                .ui_state
+                                .resolve(localization::Label::RestartQuestionDescription)
+                                .to_owned(),
+                            buttons: vec![
+                                DialogButtonConfig::new(DialogButtonLabel::Later, None),
+                                DialogButtonConfig::new(
+                                    DialogButtonLabel::RestartNow,
+                                    Some(DialogContinuation::RestartApplication),
+                                ),
+                            ],
+                            default_button: 0,
+                            cancel_button: Some(0),
+                        },
+                    );
+                }
+            }
             Err(error) => self.open_message_dialog(
                 SETTINGS_WINDOW_KEY,
                 self.ui_state

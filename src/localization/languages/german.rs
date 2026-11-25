@@ -172,7 +172,15 @@ pub fn resolve(label: Label) -> &'static str {
         Label::HardwareAccelerationDescription => {
             "Verwendet die GPU zum Rendern. Deaktivieren, um den Arbeitsspeicherverbrauch zu senken oder Grafikprobleme zu beheben."
         }
-        Label::RestartRequired => "Neustart erforderlich",
+        Label::RestartQuestionTitle => "LiveSplit One jetzt neu starten?",
+        Label::RestartQuestionDescription => {
+            "Die Änderung an der Hardwarebeschleunigung wird beim nächsten Start von LiveSplit One wirksam."
+        }
+        Label::RestartNow => "Jetzt neu starten",
+        Label::Later => "Später",
+        Label::RestartFailed => {
+            "LiveSplit One konnte nicht neu gestartet werden. Bitte öffne die Anwendung erneut."
+        }
         Label::GeneralHeading => "Allgemein",
         Label::HotkeysHeading => "Hotkeys",
         Label::InvalidHotkeyTitle => "Ungültiger Hotkey",

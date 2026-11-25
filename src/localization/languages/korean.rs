@@ -152,7 +152,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HardwareAccelerationDescription => {
             "렌더링에 GPU를 사용합니다. 메모리 사용량을 줄이거나 그래픽 문제를 해결하려면 끄세요."
         }
-        Label::RestartRequired => "다시 시작 필요",
+        Label::RestartQuestionTitle => "지금 LiveSplit One을 다시 시작할까요?",
+        Label::RestartQuestionDescription => {
+            "하드웨어 가속 설정 변경 사항은 다음에 LiveSplit One을 시작할 때 적용됩니다."
+        }
+        Label::RestartNow => "지금 다시 시작",
+        Label::Later => "나중에",
+        Label::RestartFailed => "LiveSplit One을 다시 시작할 수 없습니다. 앱을 다시 열어 주세요.",
         Label::GeneralHeading => "일반",
         Label::HotkeysHeading => "단축키",
         Label::InvalidHotkeyTitle => "잘못된 단축키",

@@ -175,7 +175,6 @@ impl LiveSplitOne {
                     &self.controls,
                 )
                 .with_hotkey_permission_help(permission_help)
-                .with_startup_hardware_acceleration(self.ui_state.startup_hardware_acceleration)
                 .with_the_run_settings(self.config.read(Config::the_run_settings))
                 .with_speedrun_com(self.config.read(Config::speedrun_com_enabled)),
             );

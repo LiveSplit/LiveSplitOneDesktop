@@ -3,9 +3,9 @@
 //! The portable renderer has no acceleration setting to offer. Existing saved
 //! preferences stay owned by configuration and must not be cleared by this query.
 
-pub fn offers_hardware_acceleration_setting() -> bool {
-    false
-}
+use crate::platform::capabilities::Relaunch;
+
+pub const HARDWARE_ACCELERATION_RELAUNCH: Option<Relaunch> = None;
 
 /// Preserve the timer's existing explicit resize-drag path on these backends.
 #[cfg(not(target_os = "macos"))]

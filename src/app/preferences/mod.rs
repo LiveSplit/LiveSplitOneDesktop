@@ -55,6 +55,7 @@ impl AppUiState {
             contrast: Contrast::Standard,
             caret_width: CaretWidth::DEFAULT,
             startup_hardware_acceleration: config.hardware_acceleration(),
+            saved_hardware_acceleration: config.hardware_acceleration(),
             text_input_menu_labels: TextInputContextMenuLabelsHandle::new(
                 text_input_context_menu_labels(lang),
             ),

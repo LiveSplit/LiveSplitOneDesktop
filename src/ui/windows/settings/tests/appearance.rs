@@ -4,7 +4,7 @@
 //! globals, configuration I/O or native effects. Helpers are shared only with
 //! this window's credential-control tests; controllers keep their existing state.
 
-use crate::{platform::capabilities, ui::windows::settings::*};
+use crate::ui::windows::settings::*;
 use livesplit_gui::{
     AccessibilityBuilder, PopupCommandQueue,
     accesskit::{Rect as AccesskitRect, Role},
@@ -97,23 +97,8 @@ pub fn assert_changed_only_within(before: &[u8], after: &[u8], bounds: Accesskit
     }
 }
 
-fn labels(widget: &impl Widget<SettingsWindowAction>) -> Vec<String> {
-    let mut builder =
-        AccessibilityBuilder::new("fixture", Rect::from_wh(WIDTH as f32, HEIGHT as f32));
-    let mut nodes = Vec::new();
-    widget.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
-    builder
-        .finish(nodes)
-        .into_parts()
-        .0
-        .nodes
-        .iter()
-        .filter_map(|(_, node)| node.label().map(str::to_owned))
-        .collect()
-}
-
 #[test]
-fn general_panel_captures_owner_styles_and_retains_selections_and_restart_hint() {
+fn general_panel_captures_owner_styles_and_retains_selections() {
     let fonts = FontContext::new(FontMgr::new());
     let lang = Lang::German;
 
@@ -129,7 +114,6 @@ fn general_panel_captures_owner_styles_and_retains_selections_and_restart_hint()
 
     let always_on_top = ToggleHandle::new(true);
     let save_on_reset = ToggleHandle::new(false);
-    let hardware = ToggleHandle::new(true);
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let other = LiveAppearance::new(Appearance::Light);
 
@@ -142,8 +126,7 @@ fn general_panel_captures_owner_styles_and_retains_selections_and_restart_hint()
                 always_on_top: always_on_top.clone(),
                 save_on_reset: save_on_reset.clone(),
                 speedrun_com: ToggleHandle::new(true),
-                hardware_acceleration: hardware.clone(),
-                startup_hardware_acceleration: true,
+                hardware_acceleration: ToggleHandle::new(true),
             },
             appearance,
             &PopupCommandQueue::new().producer(),
@@ -198,20 +181,6 @@ fn general_panel_captures_owner_styles_and_retains_selections_and_restart_hint()
 
     drop(owner);
     assert!(paint(&mut retained, &fonts).1 == dark);
-
-    // Checkbox changes start an animation. Keep that interaction separate from
-    // exact appearance snapshots rather than sampling it at wall-clock offsets.
-    for selected in [false, true] {
-        hardware.set(selected);
-        paint(&mut retained, &fonts);
-
-        assert_eq!(
-            labels(&retained)
-                .iter()
-                .any(|label| label == resolve(Label::RestartRequired, lang)),
-            capabilities::offers_hardware_acceleration_setting() && !selected
-        );
-    }
 }
 
 #[test]

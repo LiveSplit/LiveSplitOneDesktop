@@ -138,7 +138,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HardwareAccelerationDescription => {
             "使用 GPU 進行算繪。關閉此選項可減少記憶體使用量或排查圖形問題。"
         }
-        Label::RestartRequired => "需要重新啟動",
+        Label::RestartQuestionTitle => "要立即重新啟動 LiveSplit One 嗎？",
+        Label::RestartQuestionDescription => {
+            "硬體加速設定的變更將在下次啟動 LiveSplit One 時生效。"
+        }
+        Label::RestartNow => "立即重新啟動",
+        Label::Later => "稍後",
+        Label::RestartFailed => "無法重新啟動 LiveSplit One。請重新開啟應用程式。",
         Label::GeneralHeading => "一般",
         Label::HotkeysHeading => "快捷鍵",
         Label::InvalidHotkeyTitle => "無效的快捷鍵",

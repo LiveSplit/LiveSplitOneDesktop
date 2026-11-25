@@ -138,7 +138,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HardwareAccelerationDescription => {
             "使用 GPU 进行渲染。关闭此选项可减少内存使用或排查图形问题。"
         }
-        Label::RestartRequired => "需要重启",
+        Label::RestartQuestionTitle => "现在重启 LiveSplit One 吗？",
+        Label::RestartQuestionDescription => {
+            "硬件加速设置的更改将在下次启动 LiveSplit One 时生效。"
+        }
+        Label::RestartNow => "立即重启",
+        Label::Later => "稍后",
+        Label::RestartFailed => "无法重启 LiveSplit One。请重新打开应用。",
         Label::GeneralHeading => "常规",
         Label::HotkeysHeading => "快捷键",
         Label::InvalidHotkeyTitle => "无效快捷键",

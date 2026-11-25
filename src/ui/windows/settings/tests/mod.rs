@@ -468,42 +468,6 @@ fn renderer_preference_is_applied_only_on_confirmation() {
 }
 
 #[test]
-fn restart_hint_tracks_startup_choice_across_reopening_and_rebuilding() {
-    let fonts = FontContext::new(FontMgr::new());
-
-    for startup in [false, true] {
-        for saved in [false, true] {
-            let mut window = window(saved).with_startup_hardware_acceleration(startup);
-
-            for selected in [saved, !startup, startup] {
-                window.general_hardware_acceleration.set(selected);
-                window.apply_control_updates(true);
-
-                // Rebuilding for a theme/language change must preserve the
-                // startup baseline. Test both the live and rebuilt tree.
-                for rebuild in [false, true] {
-                    if rebuild {
-                        window.rebuild_root();
-                    }
-
-                    let (tree, _) = window
-                        .accessibility_tree("Settings", &fonts, 520.0, 1000.0)
-                        .unwrap()
-                        .into_parts();
-
-                    assert_eq!(
-                        tree.nodes
-                            .iter()
-                            .any(|(_, node)| node.label() == Some("Restart required")),
-                        cfg!(target_os = "windows") && selected != startup
-                    );
-                }
-            }
-        }
-    }
-}
-
-#[test]
 fn renderer_control_is_named_and_only_shown_on_supported_platforms() {
     let mut window = window(false);
     let fonts = FontContext::new(FontMgr::new());
@@ -519,13 +483,6 @@ fn renderer_control_is_named_and_only_shown_on_supported_platforms() {
     if let Some(switch) = switch {
         assert_eq!(switch.toggled(), Some(Toggled::False));
     }
-
-    assert!(
-        !tree
-            .nodes
-            .iter()
-            .any(|(_, node)| node.label() == Some("Restart required"))
-    );
 }
 
 #[test]
