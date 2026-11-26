@@ -89,7 +89,7 @@ pub trait Application {
     /// Drain completed tasks here and request redraws for changed UI state.
     fn on_background_work(&mut self) {}
 
-    /// Called by backends that report foreground application changes (Windows).
+    /// The application gained or lost foreground keyboard ownership.
     /// Focus transfers between this application's windows and popups leave
     /// activation unchanged. A background launch may never receive a gain.
     fn on_activation_changed(&mut self, _active: bool) {}

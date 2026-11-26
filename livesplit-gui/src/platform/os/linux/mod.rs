@@ -4,6 +4,7 @@
 //! Rendering and window ownership remain in their existing backends; callers
 //! retain each subscription for its originating application's lifetime.
 
+pub(crate) mod activation;
 pub(crate) mod popup;
 pub(crate) mod preferences;
 

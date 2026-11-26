@@ -30,7 +30,7 @@ fn config_recovery_warning_is_owned_localized_and_independent_of_hotkey_failure(
             bootstrap(lang, Some(path.clone())),
             PreparationGate::new(),
             PopupCommandQueue::new().producer(),
-            |_, sink| {
+            |sink, _| {
                 commands = Some(sink);
                 Err(Error::AlreadyRegistered)
             },
@@ -88,7 +88,7 @@ fn failed_hotkey_initialization_warns_without_preventing_timer_startup() {
             bootstrap(lang, None),
             PreparationGate::new(),
             PopupCommandQueue::new().producer(),
-            |_, sink| {
+            |sink, _| {
                 commands = Some(sink);
                 Err(Error::AlreadyRegistered)
             },

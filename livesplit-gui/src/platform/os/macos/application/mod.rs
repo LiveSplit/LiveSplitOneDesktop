@@ -27,7 +27,7 @@ use objc2::{
     runtime::ProtocolObject,
 };
 use objc2_app_kit::{NSApplication, NSApplicationDelegate, NSApplicationTerminateReply};
-use objc2_foundation::{NSArray, NSObject, NSObjectProtocol, NSURL};
+use objc2_foundation::{NSArray, NSNotification, NSObject, NSObjectProtocol, NSURL};
 use std::{cell::RefCell, io, ptr, rc::Rc};
 use winit::{event_loop::EventLoopBuilder, platform::macos::EventLoopBuilderExtMacOS};
 
@@ -49,6 +49,18 @@ define_class!(
     // SAFETY: Each selector has the generated protocol signature. AppKit invokes
     // them on the main thread; callbacks only publish owned, instance-local work.
     unsafe impl NSApplicationDelegate for Delegate {
+        // AppKit tracks the whole application across key-window changes and
+        // native menu tracking. A window's resign-key signal cannot do that.
+        #[unsafe(method(applicationDidBecomeActive:))]
+        fn did_become_active(&self, _notification: &NSNotification) {
+            self.ivars().activation_changed(true);
+        }
+
+        #[unsafe(method(applicationDidResignActive:))]
+        fn did_resign_active(&self, _notification: &NSNotification) {
+            self.ivars().activation_changed(false);
+        }
+
         #[unsafe(method(applicationShouldTerminate:))]
         fn should_terminate(&self, _app: &NSApplication) -> NSApplicationTerminateReply {
             if self.ivars().request_quit() {
@@ -172,6 +184,11 @@ impl Session {
         let queue = Queue::new(wake);
         let delegate = Delegate::new(mtm, Queue::producer(&queue));
         app.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+        // A host can install the delegate after the application became active.
+        // Seed the same FIFO as future notifications, before any windows open.
+        if app.isActive() {
+            delegate.ivars().activation_changed(true);
+        }
         let menus = menus::Owner::new(app.clone(), Queue::producer(&queue));
         Ok(Self {
             app,

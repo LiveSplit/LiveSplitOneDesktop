@@ -405,11 +405,14 @@ pub(crate) trait EventHandler {
     /// The application started or resumed.
     fn resumed(&mut self, event_loop: &EventLoop);
 
-    /// The foreground application changed. The Win32 backend observes this
-    /// independently of keyboard focus transfers between its own windows.
+    /// The foreground application changed. Backends aggregate transfers among
+    /// their own windows before notifying the application.
     #[cfg_attr(
-        not(win32_backend),
-        expect(dead_code, reason = "only Win32 publishes application activation")
+        not(any(win32_backend, target_os = "linux")),
+        expect(
+            dead_code,
+            reason = "AppKit publishes activation through its application delegate"
+        )
     )]
     fn activation_changed(&mut self, _active: bool) {}
 

@@ -114,7 +114,7 @@ impl<A: Application> Runner<A> {
 
         // Menu commands, quit and close requests act on field values outside
         // any window event, so pending compositions and edits apply first.
-        if !requests.is_empty() {
+        if requests.iter().any(Request::needs_committed_text) {
             self.commit_native_text();
         }
 
@@ -135,6 +135,7 @@ impl<A: Application> Runner<A> {
                         .request(|| runner.app.on_quit_requested(QuitReason::Application)),
                     Request::OpenFiles(paths) => runner.app.on_open_files(paths),
                     Request::Reopen => reopen = true,
+                    Request::Activation(active) => runner.app.on_activation_changed(active),
                     Request::Menu(command) => runner.app.on_menu_command(command),
                     Request::Edit(request) => runner.deliver_edit_request(request),
                     Request::Close(request) => runner.deliver_close_request(event_loop, request)?,

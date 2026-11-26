@@ -12,7 +12,7 @@ use crate::{
     integrations::auto_splitter_catalog::PreparationGate,
     layout::shared::SharedLayout,
     localization::{self, AutomaticLanguage, LiveLanguage},
-    storage::config::{Config, SharedConfig, appearance::ThemePreference},
+    storage::config::{SharedConfig, appearance::ThemePreference},
     timer::commands::{
         MainWindowCommandBlocker, MainWindowCommandSink, PendingMainWindowCommandQueue,
     },
@@ -26,7 +26,7 @@ use crate::{
     },
     workflows::cleaning::CleaningPrompt,
 };
-use livesplit_core::{HotkeySystem, Lang, Timer, hotkey::Result as HotkeyResult};
+use livesplit_core::{HotkeyConfig, HotkeySystem, Lang, Timer, hotkey::Result as HotkeyResult};
 use livesplit_gui::{
     GuiResult, PendingQuit, PopupCommandQueue, WindowKey, WindowTheme, diagnostics,
     run_application,
@@ -57,7 +57,7 @@ pub fn run() -> GuiResult<()> {
         bootstrap,
         PreparationGate::new(),
         popup_commands.producer(),
-        Config::configure_hotkeys,
+        HotkeySystem::with_config,
     );
 
     let text_input_menu_labels = app.ui_state.text_input_menu_labels.clone();
@@ -167,8 +167,8 @@ impl LiveSplitOne {
         preparation: PreparationGate,
         popups: livesplit_gui::PopupCommandProducer,
         initialize_hotkeys: impl FnOnce(
-            &Config,
             MainWindowCommandSink,
+            HotkeyConfig,
         ) -> HotkeyResult<HotkeySystem<MainWindowCommandSink>>,
     ) -> Self {
         let language = bootstrap.ui_state.language.reader();

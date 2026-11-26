@@ -20,6 +20,8 @@ use winit::{
 /// winit's application handler for `H`. It owns the handler for the life of
 /// the event loop, as winit requires.
 pub(crate) struct Adapter<H> {
+    #[cfg(target_os = "linux")]
+    pub(crate) activation: crate::platform::os::linux::activation::Activation,
     pub(crate) handler: H,
     pub(crate) popup_pointer: Option<PopupPointer>,
 }
@@ -48,6 +50,10 @@ impl<H: EventHandler> ApplicationHandler for Adapter<H> {
     }
 
     fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
+        #[cfg(target_os = "linux")]
+        if let Some(active) = self.activation.finish_batch() {
+            self.handler.activation_changed(active);
+        }
         self.handler
             .about_to_wait(EventLoop::from_winit(event_loop));
 
@@ -63,6 +69,10 @@ impl<H: EventHandler> ApplicationHandler for Adapter<H> {
         window: WindowId,
         event: event::WindowEvent,
     ) {
+        #[cfg(target_os = "linux")]
+        if let Some(active) = self.activation.observe(window, &event) {
+            self.handler.activation_changed(active);
+        }
         if let Some(pointer) = &mut self.popup_pointer {
             pointer.observe(window, &event);
         }

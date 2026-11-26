@@ -11,22 +11,22 @@ use crate::{
     },
     layout::{renderer::Renderer as SceneRenderer, shared::SharedLayout},
     localization,
-    platform::input::HotkeyFocus,
+    platform::hotkeys::Routing,
     storage::config::{Config, SharedConfig},
     timer::commands::{
         MainWindowCommandBlocker, MainWindowCommandSink, PendingMainWindowCommandQueue,
     },
 };
 use livesplit_core::{
-    HotkeySystem, Lang, SharedTimer, Timer, auto_splitting, hotkey, layout::LayoutState,
-    settings::ImageCache,
+    HotkeyConfig, HotkeySystem, Lang, SharedTimer, Timer, auto_splitting, hotkey,
+    layout::LayoutState, settings::ImageCache,
 };
 use livesplit_gui::{
     FontContext, ResizeDirection, dpi::LogicalSize, graphics::Point, input::ModifiersState,
 };
 use std::{
     path::PathBuf,
-    sync::{Arc, Mutex, RwLock},
+    sync::{Arc, RwLock},
     time::Instant,
 };
 
@@ -69,7 +69,7 @@ pub struct MainWindow {
     auto_splitter_path: Option<PathBuf>,
     // Native registration is optional: unavailable hooks must never prevent the
     // timer, its controls or the editors from starting.
-    hotkey_system: Option<Arc<Mutex<HotkeySystem<MainWindowCommandSink>>>>,
+    hotkeys: Routing<MainWindowCommandSink>,
     image_cache: ImageCache,
     renderer: SceneRenderer,
     // Published explicitly by rendering the last scene. Scheduling reads this
@@ -79,7 +79,6 @@ pub struct MainWindow {
     cursor_position: Option<Point>,
     resize_direction: Option<ResizeDirection>,
     modifiers: ModifiersState,
-    hotkey_focus: HotkeyFocus,
     always_on_top_suspended: bool,
     pub editing_auto_splitter: bool,
     context_menu: Option<menu::ContextMenu>,
@@ -118,8 +117,8 @@ impl MainWindow {
         languages: MainWindowLanguageInputs,
         popups: &livesplit_gui::PopupCommandProducer,
         initialize_hotkeys: impl FnOnce(
-            &Config,
             MainWindowCommandSink,
+            HotkeyConfig,
         ) -> hotkey::Result<HotkeySystem<MainWindowCommandSink>>,
     ) -> (Self, Option<hotkey::Error>) {
         let timer = Arc::new(RwLock::new(timer));
@@ -140,8 +139,8 @@ impl MainWindow {
         // path as hotkeys and menus, including reset interception.
         let auto_splitting_runtime = Arc::new(auto_splitting::Runtime::new());
         let (hotkey_system, hotkey_error) =
-            match config.read(|config| initialize_hotkeys(config, hotkey_sink.clone())) {
-                Ok(system) => (Some(Arc::new(Mutex::new(system))), None),
+            match initialize_hotkeys(hotkey_sink.clone(), config.read(Config::hotkeys)) {
+                Ok(system) => (Some(system), None),
                 Err(error) => (None, Some(error)),
             };
 
@@ -161,7 +160,7 @@ impl MainWindow {
             hotkey_blocker,
             auto_splitting_runtime,
             auto_splitter_path: None,
-            hotkey_system,
+            hotkeys: Routing::new(hotkey_system),
             image_cache: ImageCache::new(),
             renderer: SceneRenderer::new(),
             layout_animates: false,
@@ -169,7 +168,6 @@ impl MainWindow {
             cursor_position: None,
             resize_direction: None,
             modifiers: ModifiersState::default(),
-            hotkey_focus: HotkeyFocus::new(),
             always_on_top_suspended: false,
             editing_auto_splitter: false,
             context_menu: None,

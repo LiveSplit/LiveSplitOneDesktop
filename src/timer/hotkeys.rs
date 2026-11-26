@@ -11,7 +11,7 @@ use livesplit_core::{
 use livesplit_gui::input::{
     ElementState, KeyCode as GuiKeyCode, KeyEvent, ModifiersState, PhysicalKey,
 };
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 /// Two different timer actions would receive the same shortcut.
 #[derive(Debug)]
@@ -40,6 +40,34 @@ pub fn apply_bindings(
     }
 
     Ok(config)
+}
+
+/// Dispatch a saved binding from a focused timer through its existing keyboard
+/// command handle. Native registration and window ownership stay outside.
+pub fn dispatch_binding(config: HotkeyConfig, hotkey: Hotkey, sink: &impl CommandSink) -> bool {
+    if config.split == Some(hotkey) {
+        drop(sink.split_or_start());
+    } else if config.reset == Some(hotkey) {
+        drop(sink.reset(None));
+    } else if config.undo == Some(hotkey) {
+        drop(sink.undo_split());
+    } else if config.skip == Some(hotkey) {
+        drop(sink.skip_split());
+    } else if config.pause == Some(hotkey) {
+        drop(sink.toggle_pause_or_start());
+    } else if config.undo_all_pauses == Some(hotkey) {
+        drop(sink.undo_all_pauses());
+    } else if config.previous_comparison == Some(hotkey) {
+        drop(sink.switch_to_previous_comparison());
+    } else if config.next_comparison == Some(hotkey) {
+        drop(sink.switch_to_next_comparison());
+    } else if config.toggle_timing_method == Some(hotkey) {
+        drop(sink.toggle_timing_method());
+    } else {
+        return false;
+    }
+
+    true
 }
 
 pub fn hotkey_from_key_event(event: &KeyEvent, modifiers: ModifiersState) -> Option<Hotkey> {
@@ -80,18 +108,20 @@ pub fn hotkey_from_key_event(event: &KeyEvent, modifiers: ModifiersState) -> Opt
 pub struct HotkeyDisplayResolver(Arc<dyn Fn(Hotkey, Lang) -> Binding<Lang> + Send + Sync>);
 
 impl HotkeyDisplayResolver {
-    pub fn new<S>(system: Option<Arc<Mutex<HotkeySystem<S>>>>) -> Self
+    pub fn new<S>(system: Option<Weak<Mutex<HotkeySystem<S>>>>) -> Self
     where
         S: CommandSink + Clone + Send + 'static,
     {
         Self(Arc::new(move |hotkey, lang| {
-            system
-                .as_ref()
-                .and_then(|system| system.lock().ok())
-                .map_or_else(
-                    || Binding::new(hotkey, lang),
-                    |system| system.resolve_hotkey(hotkey, lang),
-                )
+            system.as_ref().and_then(Weak::upgrade).map_or_else(
+                || Binding::new(hotkey, lang),
+                |system| {
+                    system
+                        .lock()
+                        .expect("hotkey system lock should not be poisoned")
+                        .resolve_hotkey(hotkey, lang)
+                },
+            )
         }))
     }
 

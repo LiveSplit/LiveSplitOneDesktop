@@ -130,6 +130,8 @@ fn run_with<H: EventHandler + 'static>(
     let popup_pointer =
         PopupPointer::for_display(event_loop.owned_display_handle().display_handle()?.as_raw());
     event_loop.run_app(Adapter {
+        #[cfg(target_os = "linux")]
+        activation: Default::default(),
         handler,
         popup_pointer,
     })?;

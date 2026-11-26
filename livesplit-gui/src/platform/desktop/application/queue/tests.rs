@@ -29,6 +29,35 @@ fn queue() -> (Rc<Queue>, Arc<AtomicUsize>) {
 }
 
 #[test]
+fn activation_is_ordered_with_menu_actions_and_ignored_after_shutdown() {
+    let (queue, wakes) = queue();
+    let producer = Queue::producer(&queue);
+    producer.activation_changed(true);
+    producer.reopen();
+    producer.activation_changed(false);
+    let requests = queue.take_requests();
+    assert_eq!(
+        requests
+            .iter()
+            .map(Request::needs_committed_text)
+            .collect::<Vec<_>>(),
+        [false, true, false],
+    );
+    assert_eq!(
+        requests,
+        [
+            Request::Activation(true),
+            Request::Reopen,
+            Request::Activation(false)
+        ]
+    );
+    queue.close();
+    producer.activation_changed(true);
+    assert!(queue.take_requests().is_empty());
+    assert_eq!(wakes.load(Ordering::Relaxed), 3);
+}
+
+#[test]
 fn close_requests_keep_arrival_order_and_cannot_wake_a_closed_session() {
     let (queue, wakes) = queue();
     let producer = Queue::producer(&queue);

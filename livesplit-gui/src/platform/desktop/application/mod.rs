@@ -32,9 +32,27 @@ pub enum Request {
     Quit,
     OpenFiles(Vec<PathBuf>),
     Reopen,
+    Activation(bool),
     Menu(menu_bar::Command),
     Edit(editing::Request),
     Close(closing::Request),
+}
+
+impl Request {
+    /// Commands can read the value of a native editor. An activation
+    /// notification only transfers keyboard ownership and must preserve an
+    /// in-progress input-method composition.
+    pub(crate) fn needs_committed_text(&self) -> bool {
+        match self {
+            Self::Activation(_) => false,
+            Self::Quit
+            | Self::OpenFiles(_)
+            | Self::Reopen
+            | Self::Menu(_)
+            | Self::Edit(_)
+            | Self::Close(_) => true,
+        }
+    }
 }
 
 /// An owned delivery batch; draining transfers paths without cloning them.

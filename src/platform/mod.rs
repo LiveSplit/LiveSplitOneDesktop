@@ -8,8 +8,7 @@ pub mod app_icon;
 pub mod browser;
 pub mod capabilities;
 pub mod dialog;
-pub mod hotkey_access;
-pub mod input;
+pub mod hotkeys;
 #[cfg(not(test))]
 pub mod locale;
 pub mod window_icon;

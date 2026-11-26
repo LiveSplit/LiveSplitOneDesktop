@@ -159,6 +159,11 @@ impl Producer {
         }
     }
 
+    /// Observe application ownership; unlike a reopen this never raises a window.
+    pub fn activation_changed(&self, active: bool) {
+        self.publish(Request::Activation(active));
+    }
+
     /// Request activation without selecting or retaining application content.
     pub fn reopen(&self) {
         self.publish(Request::Reopen);

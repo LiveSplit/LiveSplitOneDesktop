@@ -262,7 +262,7 @@ fn application() -> (LiveSplitOne, MainWindowCommandSink, MainWindowCommandSink)
         bootstrap,
         PreparationGate::new(),
         PopupCommandQueue::new().producer(),
-        |_, sink| {
+        |sink, _| {
             hotkeys = Some(sink);
             Err(hotkey::Error::AlreadyRegistered)
         },

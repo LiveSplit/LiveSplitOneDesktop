@@ -24,7 +24,7 @@ use crate::{
     },
 };
 use directories::ProjectDirs;
-use livesplit_core::{HotkeyConfig, HotkeySystem, Lang, Run, Timer, TimingMethod, event, hotkey};
+use livesplit_core::{HotkeyConfig, Lang, Run, Timer, TimingMethod};
 use livesplit_gui::{diagnostics, dpi::LogicalSize};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -419,15 +419,6 @@ impl Config {
 
     pub fn configure_timer(&self, timer: &mut Timer) {
         self.splits.apply_current_state(timer);
-    }
-
-    pub fn configure_hotkeys<E>(&self, command_sink: E) -> hotkey::Result<HotkeySystem<E>>
-    where
-        E: event::CommandSink + Clone + Send + 'static,
-    {
-        // Hook creation and registration depend on the OS and other programs;
-        // they are recoverable startup errors, not configuration invariants.
-        HotkeySystem::with_config(command_sink, self.hotkeys)
     }
 
     pub const fn hotkeys(&self) -> HotkeyConfig {
