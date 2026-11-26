@@ -9,8 +9,13 @@ use crate::{
     timer::auto_splitter::draft::AcceptedAutoSplitter,
     ui::windows::editors::splits::auto_splitter::catalog::tests::window,
 };
-use livesplit_core::{StoredAutoSplitterSettings, auto_splitting::settings::Value};
-use std::{fs, path::Path};
+use livesplit_core::{StoredAutoSplitterSettings, TimerPhase, auto_splitting::settings::Value};
+use std::{
+    fs,
+    path::Path,
+    thread,
+    time::{Duration, Instant},
+};
 use tokio::runtime::Builder;
 
 #[test]
@@ -43,6 +48,21 @@ fn replacing_or_discarding_a_preview_keeps_its_commands_and_settings_private() {
         let mut window = window();
         let mut edit = window.auto_splitter_edit();
         edit.preview_auto_splitter(prepare(&first, StoredAutoSplitterSettings::new()).unwrap());
+        // The checkbox is published at the end of the same update that asks
+        // to start. Seeing it proves the editor ran the module with a gated sink.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while edit.state.module.widgets().unwrap().is_empty() {
+            assert!(
+                Instant::now() < deadline,
+                "preview did not publish its settings"
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(
+            timer.read().unwrap().current_phase(),
+            TimerPhase::NotRunning
+        );
+
         edit.apply_active_auto_splitter_setting_change("route", Value::String("  ".into()));
         // A partial path immediately hides the old widgets. Clearing it must
         // still retain the first module's latest map for reactivation.

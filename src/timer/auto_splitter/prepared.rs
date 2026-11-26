@@ -9,7 +9,7 @@ use std::{error::Error, path::PathBuf, sync::Arc};
 /// Cancelling a job discards this value; non-interruptible compilation can then
 /// finish harmlessly on the blocking worker.
 pub struct PreparedAutoSplitter {
-    runtime: Arc<Runtime<MainWindowCommandSink>>,
+    runtime: Runtime<MainWindowCommandSink>,
     activation: MainWindowCommandBlocker,
 }
 
@@ -21,7 +21,9 @@ impl PreparedAutoSplitter {
         sink: MainWindowCommandSink,
     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
         let (sink, activation) = sink.deferred();
-        let runtime = Arc::new(Runtime::new());
+        // An update may consume a game event only once. Keep the worker
+        // suspended while the background result is waiting for the UI.
+        let runtime = Runtime::new_suspended();
         runtime.load_from_path(sink, path)?;
         Ok(Self {
             runtime,
@@ -43,8 +45,17 @@ impl PreparedAutoSplitter {
         &self.runtime
     }
 
-    pub fn activate(self) -> Arc<Runtime<MainWindowCommandSink>> {
+    /// Let an editor discover the module's settings widgets. Preview updates
+    /// may change private module state, but cannot issue live timer commands.
+    pub fn start_preview(&mut self) {
+        self.runtime.start_updates();
+    }
+
+    pub fn activate(mut self) -> Arc<Runtime<MainWindowCommandSink>> {
         self.activation.set_blocked(false);
-        self.runtime
+        // The first update may immediately start the timer. An existing
+        // editor preview keeps its state when its run is accepted.
+        self.runtime.start_updates();
+        Arc::new(self.runtime)
     }
 }

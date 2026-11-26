@@ -458,7 +458,8 @@ impl AutoSplitterEdit<'_> {
         changed
     }
 
-    pub fn preview_auto_splitter(&mut self, module: PreparedAutoSplitter) {
+    pub fn preview_auto_splitter(&mut self, mut module: PreparedAutoSplitter) {
+        module.start_preview();
         let path = module.runtime().loaded_path();
         self.state.catalog.inactive_settings = None;
 
