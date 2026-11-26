@@ -8,7 +8,9 @@ use crate::{
     AccessibilityBuilder, FontContext, RichClipboard,
     accessibility::{action_node, is_accessible_rect, rect_to_accesskit},
     graphics::{
-        Canvas, Image, Paint, Point, RRect, Rect, Sampling, drawing::draw_control_outline, paint,
+        Canvas, Color, Image, Paint, Point, RRect, Rect, Sampling,
+        drawing::draw_control_outline,
+        text::{LayoutFonts, LineMetrics, Paragraph, RectHeightStyle, RectWidthStyle},
     },
     interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     widgets::{
@@ -19,20 +21,101 @@ use crate::{
     },
 };
 use accesskit::{Action, ActionRequest, NodeId};
-use std::rc::Rc;
+use std::{cell::OnceCell, ops::Range, rc::Rc};
 
-#[derive(Clone, Copy)]
+/// The visible parts of a UTF-16 link range in a shaped paragraph. A soft
+/// wrap can leave a space at the end of a line. Exclude it, and ask for
+/// tight boxes so bidi runs and partial lines keep their own horizontal bounds.
+pub(crate) fn visible_link_fragments<'a>(
+    paragraph: &'a Paragraph,
+    lines: &'a [LineMetrics],
+    range: Range<usize>,
+) -> impl Iterator<Item = Rect> + 'a {
+    let start = lines.partition_point(|line| line.end_including_newline <= range.start);
+    lines[start..]
+        .iter()
+        .take_while(move |line| line.start_index < range.end)
+        .flat_map(move |line| {
+            let visible =
+                line.start_index.max(range.start)..line.end_excluding_whitespaces.min(range.end);
+            if visible.is_empty() {
+                Vec::new()
+            } else {
+                paragraph.get_rects_for_range(
+                    visible,
+                    RectHeightStyle::Tight,
+                    RectWidthStyle::Tight,
+                )
+            }
+        })
+        .map(|text_box| text_box.rect)
+}
+
+/// Standalone captions own their paragraph. Markdown supplies fragments from
+/// its existing paragraph instead, so embedded links never shape a second copy.
+struct Caption {
+    text: String,
+    fonts: LayoutFonts,
+    width: f32,
+    paragraph: Paragraph,
+    hovered: OnceCell<Paragraph>,
+    fragments: Vec<Rect>,
+}
+
+fn shape_caption(
+    fonts: &FontContext,
+    text: &str,
+    style: &LinkStyle,
+    width: f32,
+    color: Color,
+) -> Paragraph {
+    build_paragraph(
+        fonts,
+        text,
+        style.font_size,
+        style.font_families,
+        color,
+        width,
+        false,
+        false,
+    )
+}
+
+#[derive(Default)]
 struct LinkLayout {
-    rect: Rect,
+    allocation: Rect,
+    origin: Point,
+    bounds: Rect,
+    fragments: Vec<Rect>,
 }
 
 impl LinkLayout {
-    fn rect(&self) -> Rect {
-        self.rect
+    /// The host may stretch a link to the width of a column. Keep that
+    /// allocation for positioning and clipping, and use the visible fragments
+    /// for input. Accessibility takes their union because it accepts one box.
+    fn place(&mut self, allocation: Rect, origin: Point, fragments: impl Iterator<Item = Rect>) {
+        self.allocation = allocation;
+        self.origin = origin;
+        self.bounds = Rect::new_empty();
+        self.fragments.clear();
+        for mut rect in fragments {
+            if rect.intersect(allocation) {
+                self.bounds.join(rect);
+                self.fragments.push(rect);
+            }
+        }
+    }
+
+    fn place_fragments(&mut self, allocation: Rect, origin: Point, fragments: &[Rect]) {
+        self.place(
+            allocation,
+            origin,
+            fragments.iter().map(|r| r.with_offset(origin)),
+        );
     }
 
     fn contains(&self, point: Point) -> bool {
-        self.rect.contains_point_inclusive(point)
+        self.bounds.contains(point) && self.fragments.iter().any(|rect| rect.contains(point))
     }
 }
 
@@ -51,7 +134,8 @@ pub struct Link<T> {
     destination: Option<Box<(Rc<str>, Menu<()>)>>,
     style: LinkStyle,
     visual: Visual,
-    layout: Option<LinkLayout>,
+    caption: Option<Box<Caption>>,
+    layout: LinkLayout,
     cursor_position: Point,
     enabled: bool,
     hovered: bool,
@@ -67,22 +151,56 @@ impl<T> Link<T> {
         self.enabled && self.hovered
     }
 
-    /// Paint only the keyboard focus outline at caller-supplied control bounds.
-    /// Rich text calls this once per padded fragment, so wrapped links keep
-    /// the ordinary link's shape and focus-visible policy without outlining the
-    /// unrelated text inside their combined bounding rectangle. This does not
-    /// draw content, change focus, or reshape text. The supplied bounds include
-    /// the link padding; nothing is painted without keyboard-visible focus.
-    pub(crate) fn draw_focus(&self, canvas: &Canvas, rect: Rect) {
-        if self.enabled && self.focus_visible {
-            draw_control_outline(
-                canvas,
-                rect,
-                self.style.border_radius,
-                self.style.focused_border_width,
-                self.style.colors.focused_border,
-            );
+    /// Paint the underline at the foot of each visible text fragment. Snap
+    /// both ends after translation so fractional widget origins and neighboring
+    /// runs agree on the same edge. Thickness is one logical pixel.
+    pub(crate) fn draw_hover(&self, canvas: &Canvas, origin: Point, fragments: &[Rect]) {
+        if !self.is_hovered() {
+            return;
         }
+        const THICKNESS: f32 = 1.0;
+        let mut paint = Paint::default();
+        paint
+            .set_anti_alias(false)
+            .set_color(self.style.colors.hover_text);
+        for fragment in fragments {
+            let rect = fragment.with_offset(origin);
+            let left = rect.left.round();
+            let right = rect.right.round();
+            if left < right {
+                let top = (rect.bottom - THICKNESS).round();
+                canvas.draw_rect(Rect::new(left, top, right, top + THICKNESS), &paint);
+            }
+        }
+    }
+
+    /// Use the same fragments for keyboard focus and pointer interaction.
+    /// Only the outline extends into the padding, so neighboring inline links
+    /// can never both accept a click at their shared edge.
+    pub(crate) fn draw_focus(&self, canvas: &Canvas) {
+        if self.enabled && self.focus_visible {
+            let padding = Point::new(self.style.padding_x, self.style.padding_y);
+            for target in &self.layout.fragments {
+                let mut rect = target.with_outset(padding);
+                if rect.intersect(self.layout.allocation) {
+                    draw_control_outline(
+                        canvas,
+                        rect,
+                        self.style.border_radius,
+                        self.style.focused_border_width,
+                        self.style.colors.focused_border,
+                    );
+                }
+            }
+        }
+    }
+
+    pub(crate) fn place_fragments(&mut self, allocation: Rect, origin: Point, fragments: &[Rect]) {
+        self.layout.place_fragments(allocation, origin, fragments);
+    }
+
+    pub(crate) fn contains(&self, point: Point) -> bool {
+        self.layout.contains(point)
     }
 
     pub fn with_style(data: T, style: LinkStyle) -> Self {
@@ -91,7 +209,8 @@ impl<T> Link<T> {
             destination: None,
             style,
             visual: Visual::Text,
-            layout: None,
+            caption: None,
+            layout: LinkLayout::default(),
             cursor_position: Point::new(0.0, 0.0),
             enabled: true,
             hovered: false,
@@ -122,6 +241,9 @@ impl<T> Link<T> {
     }
 
     pub fn with_enabled(mut self, enabled: bool) -> Self {
+        if self.enabled != enabled {
+            self.caption = None;
+        }
         self.enabled = enabled;
 
         if !enabled {
@@ -172,7 +294,7 @@ impl<T> Link<T> {
     }
 
     fn sync_hover(&mut self, point: Point) -> bool {
-        let hovered = self.layout.is_some_and(|layout| layout.contains(point));
+        let hovered = self.layout.contains(point);
         let changed = self.hovered != hovered;
         self.hovered = hovered;
         changed
@@ -191,13 +313,14 @@ where
                 if let Some(Choice::Open(())) = menu.finish(result) {
                     return Update::with_message(self.data.clone());
                 }
-            } else if let Some(layout) = self.layout
-                && let Some((window, trigger)) = ContextMenuTrigger::from_event(
-                    &event,
-                    |p| layout.contains(p),
-                    || self.focused.then_some(layout.rect),
-                )
-            {
+            } else if let Some((window, trigger)) = ContextMenuTrigger::from_event(
+                &event,
+                |p| self.layout.contains(p),
+                || {
+                    (self.focused && is_accessible_rect(self.layout.bounds))
+                        .then_some(self.layout.bounds)
+                },
+            ) {
                 let opened = menu.open(
                     window,
                     trigger,
@@ -249,7 +372,15 @@ where
                 self.pressed = false;
                 Update::redraw_if(changed)
             }
-            Event::MouseInput { state, button, .. } => {
+            Event::MouseInput {
+                state,
+                button,
+                position,
+                ..
+            } => {
+                if let Some(point) = position {
+                    self.cursor_position = point;
+                }
                 if button != MouseButton::Left {
                     return Update::none();
                 }
@@ -258,10 +389,7 @@ where
                     return Update::redraw_if(self.sync_disabled_state());
                 }
 
-                let hovered = self
-                    .layout
-                    .as_ref()
-                    .is_some_and(|layout| layout.contains(self.cursor_position));
+                let hovered = self.layout.contains(self.cursor_position);
 
                 match state {
                     ElementState::Pressed => {
@@ -309,11 +437,7 @@ where
         path: &mut Vec<usize>,
         nodes: &mut Vec<NodeId>,
     ) {
-        let Some(layout) = self.layout else {
-            return;
-        };
-
-        if !is_accessible_rect(layout.rect()) {
+        if !is_accessible_rect(self.layout.bounds) {
             return;
         }
 
@@ -325,7 +449,7 @@ where
             .map(|(url, _)| url.as_ref())
             .or_else(|| self.data.link_url());
         let mut node = action_node(self.data.label(), url);
-        node.set_bounds(rect_to_accesskit(layout.rect()));
+        node.set_bounds(rect_to_accesskit(self.layout.bounds));
 
         if self.enabled {
             node.add_action(Action::Click);
@@ -439,8 +563,6 @@ where
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> crate::GuiResult<()> {
         // Layout consumes synchronized state; its change flag needs no redraw here.
         let _ = self.sync_disabled_state();
-        self.layout = Some(LinkLayout { rect });
-
         if let Visual::Icon(icon) = &mut self.visual {
             let width = (rect.width() - self.style.padding_x * 2.0).max(0.0);
             let height = (rect.height() - self.style.padding_y * 2.0).max(0.0);
@@ -456,8 +578,57 @@ where
                     side,
                 ),
             )?;
+            self.layout
+                .place(rect, Point::default(), std::iter::once(rect));
+            return Ok(());
         }
 
+        let width = (rect.width() - self.style.padding_x * 2.0).max(1.0);
+        let text = self.data.label();
+        if self.caption.as_ref().is_none_or(|cached| {
+            cached.width != width || cached.text != text || !cached.fonts.matches(fonts)
+        }) {
+            let color = if self.enabled {
+                self.style.colors.text
+            } else {
+                self.style.colors.disabled_text
+            };
+            let paragraph = shape_caption(fonts, text, &self.style, width, color);
+            let fragments = visible_link_fragments(
+                &paragraph,
+                &paragraph.get_line_metrics(),
+                0..text.encode_utf16().count(),
+            )
+            .collect();
+            self.caption = Some(Box::new(Caption {
+                text: text.to_owned(),
+                fonts: LayoutFonts::new(fonts),
+                width,
+                paragraph,
+                hovered: OnceCell::new(),
+                fragments,
+            }));
+        }
+        let caption = self
+            .caption
+            .as_ref()
+            .expect("layout has prepared the caption");
+        let paragraph = &caption.paragraph;
+        if let Visual::Portrait { diameter, gap, .. } = &self.visual {
+            let origin = Point::new(
+                (rect.center_x() - paragraph.longest_line() * 0.5).max(rect.left),
+                rect.top + self.style.padding_y + diameter + gap,
+            );
+            // The portrait and caption form one profile tile, including the gap.
+            self.layout.place(rect, origin, std::iter::once(rect));
+        } else {
+            let origin = Point::new(
+                rect.left + self.style.padding_x,
+                rect.top + ((rect.height() - paragraph.height()) * 0.5).max(0.0),
+            );
+            self.layout
+                .place_fragments(rect, origin, &caption.fragments);
+        }
         Ok(())
     }
 
@@ -467,118 +638,75 @@ where
         fonts: &FontContext,
         _caret_visible: bool,
     ) -> crate::GuiResult<()> {
-        // The current draw already consumes the synchronized disabled state.
-        let _ = self.sync_disabled_state();
-
-        let Some(layout) = self.layout else {
-            return Ok(());
-        };
-
-        self.draw_focus(canvas, layout.rect());
-
-        let text_color = if !self.enabled {
-            self.style.colors.disabled_text
-        } else if self.hovered || (matches!(self.visual, Visual::Icon(_)) && self.focus_visible) {
-            self.style.colors.hover_text
-        } else {
-            self.style.colors.text
-        };
-
+        self.draw_focus(canvas);
         if let Visual::Icon(icon) = &mut self.visual {
-            // Recolor the cached paths rather than rebuilding the icon on hover.
-            icon.set_color(text_color);
+            let color = if !self.enabled {
+                self.style.colors.disabled_text
+            } else if self.hovered || self.focus_visible {
+                self.style.colors.hover_text
+            } else {
+                self.style.colors.text
+            };
+            icon.set_color(color);
             return <Icon as Widget<T>>::draw(icon, canvas, fonts, false);
         }
-
-        let paragraph = build_paragraph(
-            fonts,
-            self.data.label(),
-            self.style.font_size,
-            self.style.font_families,
-            text_color,
-            (layout.rect().width() - self.style.padding_x * 2.0).max(1.0),
-            false,
-            false,
-        );
-
-        let rect = layout.rect();
-        let (text_x, text_y) = if let Visual::Portrait {
-            diameter,
-            gap,
-            image,
-        } = &self.visual
-        {
-            let top = rect.top + self.style.padding_y;
-            let radius = diameter * 0.5;
-            if let Some(image) = image() {
-                let dst = Rect::from_xywh(rect.center_x() - radius, top, *diameter, *diameter);
-                canvas.save();
-                canvas.clip_rrect(RRect::new_rect_xy(dst, radius, radius), true);
-                canvas.draw_image_rect(
-                    &image,
-                    None,
-                    dst,
-                    Sampling::LinearMipmapLinear,
-                    &Paint::default(),
-                );
-                canvas.restore();
-            }
-            (
-                (rect.center_x() - paragraph.longest_line() * 0.5).max(rect.left),
-                top + diameter + gap,
-            )
-        } else {
-            (
-                rect.left + self.style.padding_x,
-                rect.top + ((rect.height() - paragraph.height()) * 0.5).max(0.0),
-            )
+        let Some(caption) = &self.caption else {
+            return Ok(());
         };
-        paragraph.paint(canvas, Point::new(text_x, text_y));
+        let rect = self.layout.allocation;
+        if let Visual::Portrait {
+            diameter, image, ..
+        } = &self.visual
+            && let Some(image) = image()
+        {
+            let radius = diameter * 0.5;
+            let dst = Rect::from_xywh(
+                rect.center_x() - radius,
+                rect.top + self.style.padding_y,
+                *diameter,
+                *diameter,
+            );
+            canvas.save();
+            canvas.clip_rrect(RRect::new_rect_xy(dst, radius, radius), true);
+            canvas.draw_image_rect(
+                &image,
+                None,
+                dst,
+                Sampling::LinearMipmapLinear,
+                &Paint::default(),
+            );
+            canvas.restore();
+        }
 
-        if self.enabled && self.hovered {
-            let mut underline = Paint::default();
-            // Match the textbox caret policy: snap the underline to integer
-            // coordinates and draw it as a 1 px fill, which avoids the soft
-            // fractional antialiasing that made hovered links look blurry.
-            underline.set_anti_alias(false);
-            underline.set_style(paint::Style::Fill);
-            underline.set_color(text_color);
-
-            let underline_y = (text_y + paragraph.height() - 1.0)
-                .min(layout.rect().bottom - self.style.padding_y)
-                .max(layout.rect().top + self.style.padding_y);
-            let underline_end_x = (text_x + paragraph.longest_line())
-                .min(layout.rect().right - self.style.padding_x)
-                .max(text_x);
-
-            if underline_end_x > text_x {
-                let underline_left = text_x.round();
-                let underline_top = underline_y.round();
-                let underline_width = (underline_end_x.round() - underline_left).max(1.0);
-
-                canvas.draw_rect(
-                    Rect::from_xywh(underline_left, underline_top, underline_width, 1.0),
-                    &underline,
-                );
-            }
+        let origin = self.layout.origin;
+        if self.is_hovered() {
+            let paragraph = caption.hovered.get_or_init(|| {
+                shape_caption(
+                    fonts,
+                    &caption.text,
+                    &self.style,
+                    caption.width,
+                    self.style.colors.hover_text,
+                )
+            });
+            paragraph.paint(canvas, origin);
+            canvas.save();
+            canvas.clip_rect(rect, false);
+            self.draw_hover(canvas, origin, &caption.fragments);
+            canvas.restore();
+        } else {
+            caption.paragraph.paint(canvas, origin);
         }
 
         Ok(())
     }
 
     fn focused_rect(&self) -> Option<Rect> {
-        self.layout
-            .filter(|_| self.focused)
-            .map(|layout| layout.rect())
+        (self.focused && is_accessible_rect(self.layout.bounds)).then_some(self.layout.bounds)
     }
 
     fn cursor_icon(&self) -> CursorIcon {
-        if self.enabled
-            && self
-                .layout
-                .as_ref()
-                .is_some_and(|layout| layout.contains(self.cursor_position))
-        {
+        if self.enabled && self.layout.contains(self.cursor_position) {
             CursorIcon::Pointer
         } else {
             CursorIcon::Default

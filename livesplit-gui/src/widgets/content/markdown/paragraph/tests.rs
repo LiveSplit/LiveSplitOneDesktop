@@ -104,8 +104,8 @@ fn hover_underlines_change_paint_without_reshaping_and_skip_linked_images() {
     );
 
     widget.layout(&fonts, Rect::from_wh(300.0, 100.0)).unwrap();
-    assert!(!widget.cache.as_ref().unwrap().shape.underlines[0].is_empty());
-    assert!(widget.cache.as_ref().unwrap().shape.underlines[1].is_empty());
+    assert!(!widget.cache.as_ref().unwrap().shape.link_text[0].is_empty());
+    assert!(widget.cache.as_ref().unwrap().shape.link_text[1].is_empty());
     let position = widget.cache.as_ref().unwrap().shape.links[0][0].center();
     let mut surface = surfaces::raster_n32_premul((300, 100)).unwrap();
 

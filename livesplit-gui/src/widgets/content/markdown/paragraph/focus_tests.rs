@@ -7,11 +7,18 @@
 use crate::{
     FontContext, PopupCommandQueue,
     appearance::theme::Appearance,
-    graphics::{AlphaType, Canvas, Color, ColorType, ImageInfo, Rect, surfaces, text::FontMgr},
+    graphics::{
+        AlphaType, Canvas, Color, ColorType, ImageInfo, Point, Rect, drawing::draw_control_outline,
+        surfaces, text::FontMgr,
+    },
+    interaction::events::CursorIcon,
     text::markdown::Document,
     widgets::{
         Event, Link, LinkStyle, MarkdownImageHandle, Widget,
-        content::markdown::{link_area::Action, paragraph::ParagraphView},
+        content::{
+            markdown::{link_area::Action, paragraph::ParagraphView},
+            typography::build_paragraph,
+        },
     },
 };
 use std::sync::Arc;
@@ -41,21 +48,177 @@ fn pixels(scale: f32, draw: impl FnOnce(&Canvas)) -> Vec<u8> {
     pixels
 }
 
-#[track_caller]
-fn reference_link(canvas: &Canvas, fonts: &FontContext, style: &LinkStyle, rect: Rect) {
-    // An empty label isolates the normal Link's outline without painting a
-    // second copy of the paragraph's glyphs or image alternative text.
+fn reference_outline(canvas: &Canvas, style: &LinkStyle, rect: Rect) {
+    draw_control_outline(
+        canvas,
+        rect,
+        style.border_radius,
+        style.focused_border_width,
+        style.colors.focused_border,
+    );
+}
+
+#[test]
+fn wrapped_links_underline_each_line_only_as_far_as_its_text() {
+    let fonts = FontContext::new(FontMgr::new());
+    let queue = PopupCommandQueue::new();
+    let mut style = Appearance::Dark.markdown_style();
+    // Match the font and suppress the standalone link's hover recoloring:
+    // changing pixels now measures just the underline in either widget.
+    style.body.font_size = style.link.font_size;
+    style.link.colors.hover_text = style.link.colors.text;
+    let width_of = |text| {
+        build_paragraph(
+            &fonts,
+            text,
+            style.link.font_size,
+            style.link.font_families,
+            style.link.colors.text,
+            f32::INFINITY,
+            false,
+            false,
+        )
+        .longest_line()
+    };
+    let first = "A long link title that wraps";
+    let last = "again";
+    let widths = [width_of(first), width_of(last)];
+    let caption = format!("{first} {last}");
+    // Leave room for the wrap space, which has no visible ink at line end.
+    let width = widths[0] + style.link.font_size * 0.75 + 2.0 * style.link.padding_x;
+    let position = Point::new(5.0 + style.link.padding_x, 6.0 + style.link.padding_y);
+    let mut standalone = Link::with_style(
+        Action {
+            label: caption.clone(),
+            address: "https://example.org/".into(),
+            message: (),
+        },
+        style.link.clone(),
+    );
+    let mut markdown = ParagraphView::new(
+        Arc::new(Document::parse(&format!(
+            "[{caption}](https://example.org/)"
+        ))),
+        0,
+        MarkdownImageHandle::default(),
+        style,
+        &queue.producer(),
+        &mut |_, _| (),
+    );
+
+    #[track_caller]
+    fn check<T>(
+        widget: &mut impl Widget<T>,
+        fonts: &FontContext,
+        width: f32,
+        position: Point,
+        widths: [f32; 2],
+    ) {
+        let height = widget.measure(fonts, width).unwrap().height;
+        widget
+            .layout(fonts, Rect::from_xywh(4.0, 4.0, width, height))
+            .unwrap();
+        let idle = pixels(1.0, |canvas| widget.draw(canvas, fonts, false).unwrap());
+        widget.handle_event(Event::PointerPosition { position });
+        let hovered = pixels(1.0, |canvas| widget.draw(canvas, fonts, false).unwrap());
+        const STRIDE: usize = LOGICAL_SIDE as usize * PIXEL_BYTES;
+        let rows: Vec<_> = idle
+            .as_chunks::<STRIDE>()
+            .0
+            .iter()
+            .zip(hovered.as_chunks::<STRIDE>().0)
+            .map(|(idle, hovered)| {
+                idle.as_chunks::<PIXEL_BYTES>()
+                    .0
+                    .iter()
+                    .zip(hovered.as_chunks::<PIXEL_BYTES>().0)
+                    .filter(|(a, b)| a != b)
+                    .count()
+            })
+            .filter(|width| *width > 0)
+            .collect();
+        assert_eq!(
+            rows.len(),
+            2,
+            "expected an underline on each line, got {rows:?}"
+        );
+        for (actual, expected) in rows.into_iter().zip(widths) {
+            assert!(
+                (actual as f32 - expected).abs() <= 1.0,
+                "underline covers {actual} pixels for {expected} pixels of text"
+            );
+        }
+    }
+    check(&mut standalone, &fonts, width, position, widths);
+    check(&mut markdown, &fonts, width, position, widths);
+}
+
+#[test]
+fn standalone_focus_and_hit_testing_follow_the_caption_when_the_row_resizes() {
+    let fonts = FontContext::new(FontMgr::new());
+    let style = Appearance::Dark.link_style();
+    let prefix = "A long link title that wraps";
+    let prefix_width = build_paragraph(
+        &fonts,
+        prefix,
+        style.font_size,
+        style.font_families,
+        style.colors.text,
+        f32::INFINITY,
+        false,
+        false,
+    )
+    .longest_line();
     let mut link = Link::with_style(
         Action {
-            label: String::new(),
+            label: format!("{prefix} end"),
             address: "https://example.org/".into(),
             message: (),
         },
         style.clone(),
     );
-    assert!(link.focus_first());
-    link.layout(fonts, rect).unwrap();
-    link.draw(canvas, fonts, false).unwrap();
+
+    // Use the same control throughout. A column can give it the whole row,
+    // first as one line and then with empty space beside its short final line.
+    for (width, wraps) in [
+        (290.0, false),
+        (prefix_width + style.font_size, true),
+        (290.0, false),
+    ] {
+        let height = link.measure(&fonts, width).unwrap().height;
+        let rect = Rect::from_xywh(3.0, 4.0, width, height);
+        link.layout(&fonts, rect).unwrap();
+        link.focus_first();
+        let target = link.focused_rect().unwrap();
+        if !wraps {
+            assert!(target.right < rect.right - style.font_size);
+        }
+        let inside = Point::new(target.left + 2.0, target.bottom - 2.0);
+        let empty = Point::new(
+            if wraps {
+                target.right - 2.0
+            } else {
+                rect.right - 2.0
+            },
+            inside.y,
+        );
+        link.handle_event(Event::PointerPosition { position: inside });
+        assert_eq!(link.cursor_icon(), CursorIcon::Pointer);
+        link.handle_event(Event::PointerPosition { position: empty });
+        assert_eq!(link.cursor_icon(), CursorIcon::Default);
+
+        let focused = pixels(1.0, |canvas| link.draw(canvas, &fonts, false).unwrap());
+        link.clear_focus();
+        let idle = pixels(1.0, |canvas| link.draw(canvas, &fonts, false).unwrap());
+        assert_ne!(focused, idle);
+        // The right edge of a full-row outline would cross this rectangle.
+        // Ignore the top half, which can legitimately contain the longer line.
+        for y in (rect.center_y().ceil() as usize + 2)..rect.bottom.ceil() as usize {
+            let start = (y * LOGICAL_SIDE as usize + empty.x as usize - 1) * PIXEL_BYTES;
+            let end = (y * LOGICAL_SIDE as usize + rect.right.ceil() as usize) * PIXEL_BYTES;
+            assert_eq!(&focused[start..end], &idle[start..end]);
+        }
+    }
 }
 
 #[test]
@@ -135,7 +298,7 @@ fn rich_links_use_the_ordinary_link_outline_for_each_padded_fragment() {
                         view.draw(canvas, &fonts, false).unwrap();
 
                         for rect in &fragments {
-                            reference_link(canvas, &fonts, &style.link, *rect);
+                            reference_outline(canvas, &style.link, *rect);
                         }
                     });
                     assert!(view.focus_first());

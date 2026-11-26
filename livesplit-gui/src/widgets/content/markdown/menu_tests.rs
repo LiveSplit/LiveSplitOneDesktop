@@ -132,14 +132,27 @@ fn link_context_menu_routes_actual_fragments_focus_and_captured_addresses() {
         let mut profile = Link::with_style(Profile, Appearance::Dark.link_style())
             .with_destination("https://example.org/profile", LABELS, &queue.producer(), clipboard);
         profile.layout(&fonts, bounds).unwrap();
-        let point = Point::new(bounds.left + 2.0, bounds.top + 3.0);
+        profile.focus_first();
+        let point = profile.focused_rect().unwrap().center();
+        let empty = Point::new(bounds.right - 1.0, point.y);
+        right_click(&mut profile, window, empty);
+        assert!(queue.drain().is_empty(), "empty row space cannot open a link menu");
+        for (position, activates) in [(point, true), (empty, false)] {
+            for state in [ElementState::Pressed, ElementState::Released] {
+                let update = profile.handle_event(Event::MouseInput {
+                    state, button: MouseButton::Left, position: Some(position), window,
+                    click_settings: ClickSettings::SINGLE,
+                });
+                assert_eq!(update.message.is_some(), activates && state == ElementState::Released);
+            }
+        }
         right_click(&mut profile, window, point);
         let copy = choose(&queue, &fonts, point, 1);
         assert!(profile.handle_event(Event::PopupResult(&copy)).message.is_none());
         assert_eq!(&*copied.borrow(), "https://example.org/profile");
         assert!(profile.focus_first());
         profile.handle_event(Event::ContextMenu {window});
-        let open = choose(&queue, &fonts, bounds.center(), 0);
+        let open = choose(&queue, &fonts, point, 0);
         assert!(profile.handle_event(Event::PopupResult(&open)).message.is_some());
     }).unwrap();
 }

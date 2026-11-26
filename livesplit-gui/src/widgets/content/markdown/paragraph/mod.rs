@@ -201,7 +201,7 @@ impl<T> ParagraphView<T> {
         for (index, geometry) in self.geometry.iter().enumerate() {
             let mut geometry = geometry.borrow_mut();
             geometry.fragments.clone_from(&shape.links[index]);
-            geometry.underlines.clone_from(&shape.underlines[index]);
+            geometry.text.clone_from(&shape.link_text[index]);
         }
 
         self.cache = Some(Cache {
@@ -396,19 +396,8 @@ impl<T> Widget<Intent<T>> for ParagraphView<T> {
         }
 
         for (geometry, child) in self.geometry.iter().zip(&mut self.children) {
-            let bounds = {
-                let mut geometry = geometry.borrow_mut();
-                geometry.origin = origin;
-                let mut bounds = Rect::new_empty();
-
-                for fragment in &geometry.fragments {
-                    bounds.join(*fragment);
-                }
-
-                bounds.with_offset(origin)
-            };
-
-            child.layout(fonts, bounds)?;
+            geometry.borrow_mut().origin = origin;
+            child.layout(fonts, rect)?;
         }
 
         Ok(())

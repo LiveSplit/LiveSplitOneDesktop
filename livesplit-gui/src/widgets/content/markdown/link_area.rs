@@ -1,11 +1,11 @@
 //! Interaction-only link fragments embedded in a painted rich paragraph.
 //! Ordinary Link owns activation/focus/accessibility. Shared geometry is confined
-//! to the UI thread, has no callbacks or strong cycles, and is borrowed only for
-//! hit testing; no RefCell borrow crosses event dispatch.
+//! to the UI thread. Layout hands the shaped fragments to the ordinary link;
+//! no RefCell borrow crosses event dispatch.
 
 use crate::{
     AccessibilityBuilder, FontContext, GuiResult,
-    graphics::{Canvas, Color, Paint, Point, Rect},
+    graphics::{Canvas, Point, Rect},
     interaction::events::CursorIcon,
     widgets::{
         ButtonData, ContextMenuTrigger, Event, Link, LinkStyle, Update, Widget,
@@ -18,7 +18,7 @@ use std::{cell::RefCell, rc::Rc};
 #[derive(Default)]
 pub struct Geometry {
     pub fragments: Vec<Rect>,
-    pub underlines: Vec<Rect>,
+    pub text: Vec<Rect>,
     pub origin: Point,
 }
 
@@ -47,46 +47,14 @@ pub enum Intent<T> {
 pub struct LinkArea<T> {
     link: Link<Action<T>>,
     geometry: Rc<RefCell<Geometry>>,
-    hover_color: Color,
-    padding: Point,
 }
 
 impl<T> LinkArea<T> {
     pub fn new(action: Action<T>, style: LinkStyle, geometry: Rc<RefCell<Geometry>>) -> Self {
         Self {
-            hover_color: style.colors.hover_text,
-            padding: Point::new(style.padding_x, style.padding_y),
             link: Link::with_style(action, style),
             geometry,
         }
-    }
-
-    fn contains(&self, position: Point) -> bool {
-        let geometry = self.geometry.borrow();
-        let local = position - geometry.origin;
-        geometry
-            .fragments
-            .iter()
-            .any(|rect| rect.contains(Point::new(local.x, local.y)))
-    }
-
-    fn pointer(&mut self, position: Point) -> bool
-    where
-        T: Clone,
-    {
-        let hit = self.contains(position);
-
-        // A wrapped link's union includes unrelated text. Feed Link an outside
-        // pointer for those gaps while retaining its standard press/release rules.
-        self.link
-            .handle_event(Event::PointerPosition {
-                position: if hit {
-                    position
-                } else {
-                    Point::new(f32::MIN, f32::MIN)
-                },
-            })
-            .needs_redraw
     }
 }
 
@@ -94,7 +62,7 @@ impl<T: Clone> Widget<Intent<T>> for LinkArea<T> {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Intent<T>> {
         if let Some((_, trigger)) = ContextMenuTrigger::from_event(
             &event,
-            |p| self.contains(p),
+            |p| self.link.contains(p),
             || self.link.focused_rect(),
         ) {
             return Update::with_message(Intent::Menu(
@@ -106,27 +74,9 @@ impl<T: Clone> Widget<Intent<T>> for LinkArea<T> {
             ));
         }
 
-        match event {
-            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
-                Update::redraw_if(self.pointer(position))
-            }
-            Event::MouseInput {
-                position: Some(position),
-                ..
-            } => {
-                let changed = self.pointer(position);
-                let mut update = self
-                    .link
-                    .handle_event(event)
-                    .map_message(|action| Intent::Activate(action.message));
-                update.needs_redraw |= changed;
-                update
-            }
-            _ => self
-                .link
-                .handle_event(event)
-                .map_message(|action| Intent::Activate(action.message)),
-        }
+        self.link
+            .handle_event(event)
+            .map_message(|action| Intent::Activate(action.message))
     }
 
     fn append_accessibility(
@@ -172,43 +122,18 @@ impl<T: Clone> Widget<Intent<T>> for LinkArea<T> {
         self.link.cursor_icon()
     }
 
-    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
-        self.link.layout(fonts, rect)
+    fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> GuiResult<()> {
+        let geometry = self.geometry.borrow();
+        self.link
+            .place_fragments(rect, geometry.origin, &geometry.fragments);
+        Ok(())
     }
 
     fn draw(&mut self, canvas: &Canvas, _fonts: &FontContext, _caret: bool) -> GuiResult<()> {
-        let focused = self.link.has_focus();
-        let hovered = self.link.is_hovered();
-
-        if !focused && !hovered {
-            return Ok(());
-        }
-
+        self.link.draw_focus(canvas);
         let geometry = self.geometry.borrow();
-
-        // Paragraph geometry describes the text rather than a padded control.
-        // Give each wrapped fragment the same breathing room and inside stroke
-        // as an ordinary Link. The union can cover other lines and must never
-        // become a second, rectangular focus treatment owned by the paragraph.
-        if focused {
-            for rect in &geometry.fragments {
-                self.link.draw_focus(
-                    canvas,
-                    rect.with_offset(geometry.origin).with_outset(self.padding),
-                );
-            }
-        }
-
-        // Hover changes only retained decoration; rich paragraphs must not be
-        // reshaped on pointer motion. Ordinary Link remains the state owner.
-        if hovered {
-            let mut paint = Paint::default();
-            paint.set_color(self.hover_color);
-
-            for rect in &geometry.underlines {
-                canvas.draw_rect(rect.with_offset(geometry.origin), &paint);
-            }
-        }
+        self.link
+            .draw_hover(canvas, geometry.origin, &geometry.text);
 
         Ok(())
     }

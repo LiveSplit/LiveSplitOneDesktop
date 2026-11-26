@@ -18,8 +18,10 @@ use crate::{
             markdown::hints::{Anchor, Hint},
             typography::build_paragraph,
         },
+        controls::link::visible_link_fragments,
     },
 };
+use std::cell::LazyCell;
 
 pub struct Picture {
     pub text_offset: usize,
@@ -32,7 +34,7 @@ pub struct Shape {
     pub paragraph: Paragraph,
     pub pictures: Vec<Picture>,
     pub links: Vec<Vec<Rect>>,
-    pub underlines: Vec<Vec<Rect>>,
+    pub link_text: Vec<Vec<Rect>>,
     pub hints: Vec<Vec<Rect>>,
     pub marker: Option<Paragraph>,
 }
@@ -54,9 +56,6 @@ impl Shape {
         ))
     }
 }
-
-// Logical pixels, matching ordinary Link's crisp hover decoration.
-const UNDERLINE_THICKNESS: f32 = 1.0;
 
 pub fn shape(
     fonts: &FontContext,
@@ -182,47 +181,22 @@ pub fn shape(
         picture.rect = text_box.rect;
     }
 
-    let underlines = links
+    // Share the line metrics across every link in this paragraph. Plain
+    // paragraphs and links containing only images need no underline geometry.
+    let lines = LazyCell::new(|| paragraph.get_line_metrics());
+    let link_text = links
         .iter()
         .map(|anchor| {
             anchor
                 .text_ranges
                 .iter()
-                .flat_map(|range| {
-                    paragraph
-                        .get_rects_for_range(
-                            range.clone(),
-                            RectHeightStyle::Tight,
-                            RectWidthStyle::Tight,
-                        )
-                        .into_iter()
-                        .map(|text_box| {
-                            // A one-logical-pixel decoration matches ordinary Link.
-                            // Round the edge to keep it crisp at integer UI scales.
-                            Rect::from_xywh(
-                                text_box.rect.left.round(),
-                                (text_box.rect.bottom - UNDERLINE_THICKNESS).round(),
-                                text_box.rect.width().round(),
-                                UNDERLINE_THICKNESS,
-                            )
-                        })
-                })
+                .flat_map(|range| visible_link_fragments(&paragraph, &lines, range.clone()))
                 .collect()
         })
         .collect();
     let links = links
         .iter()
-        .map(|anchor| {
-            paragraph
-                .get_rects_for_range(
-                    anchor.range.clone(),
-                    RectHeightStyle::Tight,
-                    RectWidthStyle::Tight,
-                )
-                .into_iter()
-                .map(|text_box| text_box.rect)
-                .collect()
-        })
+        .map(|anchor| visible_link_fragments(&paragraph, &lines, anchor.range.clone()).collect())
         .collect();
     let hints = hints
         .iter()
@@ -264,7 +238,7 @@ pub fn shape(
         paragraph,
         pictures,
         links,
-        underlines,
+        link_text,
         hints,
         marker,
     }
