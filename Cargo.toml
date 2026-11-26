@@ -59,6 +59,11 @@ tokio = { workspace = true, features = ["time", "sync"] }
 [target.'cfg(unix)'.dependencies]
 tokio = { workspace = true, features = ["process"] }
 
+# Core Foundation's ordered language preferences also work for Finder launches.
+# sys-locale is already in the lockfile through the text stack.
+[target.'cfg(target_os = "macos")'.dependencies]
+sys-locale = "0.3.2"
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = ["Win32_Security", "Win32_Storage_FileSystem", "Win32_Foundation", "Win32_UI_Shell", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
 

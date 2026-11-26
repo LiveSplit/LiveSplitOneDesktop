@@ -882,7 +882,7 @@ mod tests {
 
     #[test]
     fn automatic_test_locale_is_english() {
-        let automatic = AutomaticLanguage::from_system_locale(|| Some("en".to_owned()));
+        let automatic = AutomaticLanguage::from_system_locales(|| Some("en".to_owned()));
         assert_eq!(locale(automatic.resolve(None)), "en");
         assert_eq!(locale(automatic.resolve(None)), "en");
 

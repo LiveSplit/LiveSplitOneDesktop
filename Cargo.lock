@@ -18,6 +18,7 @@ dependencies = [
  "same-file",
  "serde",
  "serde_json",
+ "sys-locale",
  "tempfile",
  "time",
  "tokio",

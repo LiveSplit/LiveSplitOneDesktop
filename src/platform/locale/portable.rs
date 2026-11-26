@@ -1,4 +1,4 @@
-//! Non-Windows locale observation from the existing environment-variable policy.
+//! POSIX locale observation on platforms using shell locale variables.
 //!
 //! The caller owns caching and language fallback. This reads but never mutates
 //! the environment, preserving priority, unusable-value skipping and normalization.

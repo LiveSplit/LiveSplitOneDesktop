@@ -1,21 +1,23 @@
 //! Selected production OS-locale detection, independent of language selection.
 //!
-//! Backends return the existing locale-name observation without owning caches,
-//! translations or UI state. Composition owns lazy observation/parsing/fallback
-//! and deliberately injects a fixed observation instead of this service in tests.
+//! Backends report language tags in preference order. Localization owns the
+//! translation match and fallback, and observes the platform only once.
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 mod portable;
 #[cfg(target_os = "windows")]
 mod windows;
 
 cfg_select! {
-    target_os = "windows" => {
-        pub use windows::system_locale;
+    target_os = "macos" => {
+        // Finder launches need not inherit a shell locale. Read the user's
+        // ordered language preferences through CFLocaleCopyPreferredLanguages.
+        pub use sys_locale::get_locales as system_locales;
     }
-    // Preserve environment-based observation and leave caching/fallback to the caller.
-    // Native locale observation is not implemented by this adapter.
+    target_os = "windows" => {
+        pub use windows::system_locale as system_locales;
+    }
     _ => {
-        pub use portable::system_locale;
+        pub use portable::system_locale as system_locales;
     }
 }

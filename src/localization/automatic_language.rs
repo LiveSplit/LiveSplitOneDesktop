@@ -39,17 +39,29 @@ impl AutomaticLanguage {
         }))))
     }
 
-    /// Observe the system locale once, as a BCP 47 tag (the platform adapter
-    /// normalizes POSIX names). Automatic uses the language parsed from it, and
-    /// text keeps its region where it applies. The observer runs on the UI thread.
-    pub fn from_system_locale(observe: impl FnOnce() -> Option<String> + 'static) -> Self {
+    /// Observe preferred BCP 47 tags once on the UI thread. Use the first
+    /// translated language and keep the full tag for regional text layout.
+    pub fn from_system_locales<I: IntoIterator<Item = String>>(
+        observe: impl FnOnce() -> I + 'static,
+    ) -> Self {
         Self(Rc::new(LazyCell::new(Box::new(move || {
-            let observed = observe();
+            let mut first = None;
+            for tag in observe().into_iter().filter(|tag| is_language_tag(tag)) {
+                if let Some(language) = supported_language(&tag) {
+                    return Observation {
+                        language,
+                        locale: Some(tag.into_boxed_str()),
+                    };
+                }
+                if first.is_none() {
+                    first = Some(tag.into_boxed_str());
+                }
+            }
+            // Even when the UI falls back to English, the first real language
+            // tag still guides font fallback for names and other user text.
             Observation {
-                language: language_from_locale(observed.as_deref()),
-                locale: observed
-                    .filter(|observed| is_language_tag(observed))
-                    .map(String::into_boxed_str),
+                language: Lang::English,
+                locale: first,
             }
         }))))
     }
@@ -88,20 +100,23 @@ fn text_locale(selected: Option<Lang>, automatic: Lang, system: Option<&str>) ->
     let language = selected.unwrap_or(automatic);
 
     match system {
-        Some(system) if selected.is_none() || same_language(system, language) => {
+        Some(system)
+            if selected.is_none()
+                || supported_language(system).map(locale) == Some(locale(language)) =>
+        {
             Cow::Owned(system.to_owned())
         }
         _ => Cow::Borrowed(locale(language)),
     }
 }
 
-/// Whether the system locale `system` is the UI language `language`. Core's
-/// parser maps an unknown language to English, so the primary language subtags
-/// must agree as well (Swedish is not English).
-fn same_language(system: &str, language: Lang) -> bool {
-    let tag = locale(language);
-    primary_subtag(system).eq_ignore_ascii_case(primary_subtag(tag))
-        && locale(Lang::parse_locale(system)) == tag
+/// Core resolves regions and scripts, but also returns English for unknown
+/// languages. Only a matching primary subtag represents an offered translation.
+fn supported_language(tag: &str) -> Option<Lang> {
+    let language = Lang::parse_locale(tag);
+    primary_subtag(tag)
+        .eq_ignore_ascii_case(primary_subtag(locale(language)))
+        .then_some(language)
 }
 
 fn primary_subtag(tag: &str) -> &str {
@@ -114,12 +129,6 @@ fn primary_subtag(tag: &str) -> &str {
 fn is_language_tag(observed: &str) -> bool {
     let language = primary_subtag(observed);
     (2..=3).contains(&language.len()) && language.bytes().all(|byte| byte.is_ascii_alphabetic())
-}
-
-/// Preserve the locale parser and the missing-observation English default.
-/// Unknown locale handling belongs to core's parser, without extra normalization.
-fn language_from_locale(locale: Option<&str>) -> Lang {
-    locale.map(Lang::parse_locale).unwrap_or(Lang::English)
 }
 
 #[cfg(test)]
@@ -168,6 +177,9 @@ mod tests {
 
     #[test]
     fn locale_projection_preserves_parser_aliases_and_missing_or_unknown_fallback() {
+        let language_from_locale = |tag: Option<&'static str>| {
+            AutomaticLanguage::from_system_locales(move || tag.map(str::to_owned)).resolve(None)
+        };
         for &lang in SUPPORTED_LANGUAGES {
             assert_eq!(
                 locale(language_from_locale(Some(locale(lang)))),
@@ -257,10 +269,29 @@ mod tests {
     }
 
     #[test]
+    fn automatic_respects_preference_order_and_keeps_the_chosen_regional_tag() {
+        for (preferences, language, tag) in [
+            (&["de-DE", "en-US"][..], "de", "de-DE"),
+            (&["sv-SE", "de-AT", "en-US"], "de", "de-AT"),
+            (&["en-GB", "de-DE"], "en", "en-GB"),
+            (&["sv-SE", "zh-HK"], "zh-Hant", "zh-HK"),
+            (&["C", "sv-SE", "fi-FI"], "en", "sv-SE"),
+            (&[], "en", "en"),
+        ] {
+            let automatic = AutomaticLanguage::from_system_locales(move || {
+                preferences.iter().map(|tag| (*tag).to_owned())
+            });
+            assert_eq!(locale(automatic.resolve(None)), language);
+            assert_eq!(automatic.text_locale(None), tag);
+            assert_eq!(locale(automatic.resolve(Some(Lang::French))), "fr");
+        }
+    }
+
+    #[test]
     fn locales_without_a_language_fall_back_to_the_ui_language_s_tag() {
         for observed in ["C", "POSIX", ""] {
             let automatic =
-                AutomaticLanguage::from_system_locale(move || Some(observed.to_owned()));
+                AutomaticLanguage::from_system_locales(move || Some(observed.to_owned()));
             assert_eq!(automatic.text_locale(None), "en");
             assert_eq!(automatic.text_locale(Some(Lang::Japanese)), "ja");
         }
@@ -270,7 +301,7 @@ mod tests {
     fn only_laying_out_text_observes_the_system_for_explicit_choices() {
         let observations = Rc::new(Cell::new(0));
         let observed = observations.clone();
-        let automatic = AutomaticLanguage::from_system_locale(move || {
+        let automatic = AutomaticLanguage::from_system_locales(move || {
             observed.set(observed.get() + 1);
             Some("zh-HK".to_owned())
         });
