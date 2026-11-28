@@ -1,21 +1,22 @@
-//! Selected application window icon.
+//! Selects the application's per-window icon for native window definitions.
 //!
-//! Backends own resource/PNG choice and existing cache/clone policy. Concrete
-//! windows retain all creation, visibility and lifetime decisions; these helpers
-//! describe the icon without creating a native window.
-
-#[cfg(not(target_os = "windows"))]
-mod portable;
-#[cfg(target_os = "windows")]
-mod windows;
+//! Callers can request it on every window sync. About owns its use of the
+//! decoded artwork independently of which icon the window system accepts.
 
 cfg_select! {
     target_os = "windows" => {
+        mod windows;
         pub use windows::main_window_icon;
     }
-    // Preserve the existing PNG window attribute without creating native windows.
-    // Application icons and backend-specific shell integration remain separate.
+    target_os = "macos" => {
+        /// AppKit uses the bundle's AppIcon.icns for Finder and the Dock.
+        /// It ignores per-window icons, so window creation needs no pixels.
+        pub const fn main_window_icon() -> Option<livesplit_gui::WindowIcon> {
+            None
+        }
+    }
     _ => {
+        mod portable;
         pub use portable::main_window_icon;
     }
 }

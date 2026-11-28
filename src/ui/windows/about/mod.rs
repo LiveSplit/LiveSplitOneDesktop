@@ -412,7 +412,7 @@ mod tests {
     use livesplit_gui::{
         WindowPresentation,
         accesskit::{Action, ActionRequest, Role, TreeId},
-        graphics::{surfaces, text::FontMgr},
+        graphics::{Color, surfaces, text::FontMgr},
         theme::LiveAppearance,
         widgets::RenderState,
     };
@@ -421,6 +421,29 @@ mod tests {
         time::{Duration, Instant},
     };
     use tokio::runtime::Builder;
+
+    #[test]
+    fn about_draws_the_logo_without_a_native_window() {
+        // The logo must be able to load its own artwork on the first draw,
+        // including on platforms where no window requests an icon.
+        let fonts = FontContext::new(FontMgr::new());
+        let mut logo = LiveSplitLogoWidget::new(40.0);
+        let size = logo.measure(&fonts, logo.width()).unwrap();
+        let bounds = Rect::from_wh(size.width, size.height);
+        logo.layout(&fonts, bounds).unwrap();
+
+        let dimensions = (size.width.ceil() as i32, size.height.ceil() as i32);
+        let mut surface = surfaces::raster_n32_premul(dimensions).unwrap();
+        let canvas = surface.canvas();
+        canvas.clear(Color::TRANSPARENT);
+        logo.draw(canvas, &fonts, false).unwrap();
+
+        let info = ImageInfo::new(dimensions, ColorType::RGBA8888, AlphaType::Premul);
+        let stride = info.min_row_bytes();
+        let mut pixels = vec![0; stride * dimensions.1 as usize];
+        assert!(canvas.read_pixels(&info, &mut pixels, stride, (0, 0)));
+        assert!(pixels.as_chunks::<4>().0.iter().any(|rgba| rgba[3] != 0));
+    }
 
     #[test]
     fn resizing_reflows_about_text_and_keeps_ok_at_the_bottom() {

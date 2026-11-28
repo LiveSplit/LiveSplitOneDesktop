@@ -9,7 +9,7 @@ use crate::{
     ui::{commands::SettingsWindowCommand, windows::MAIN_WINDOW_KEY},
 };
 use livesplit_core::{
-    TimerPhase,
+    Lang, TimerPhase,
     event::{CommandSink, TimerQuery},
     hotkey::{Error, Hotkey, KeyCode, Modifiers, Permission, display::Binding},
 };
@@ -17,6 +17,23 @@ use livesplit_gui::{
     Application, FontContext, PopupCommandQueue, accesskit::Role, graphics::text::FontMgr,
 };
 use std::path::PathBuf;
+
+#[test]
+fn startup_windows_use_the_platform_window_icon() {
+    // A failed hook gives us both the real timer and a dialog definition
+    // without registering a global hotkey or creating a native window.
+    let app = LiveSplitOne::new(
+        bootstrap(Lang::English, None),
+        PreparationGate::new(),
+        PopupCommandQueue::new().producer(),
+        |_, _| Err(Error::AlreadyRegistered),
+    );
+    let windows = app.windows();
+    assert_eq!(windows.len(), 2);
+    for window in windows {
+        assert_eq!(window.icon.is_none(), cfg!(target_os = "macos"));
+    }
+}
 
 #[test]
 fn config_recovery_warning_is_owned_localized_and_independent_of_hotkey_failure() {

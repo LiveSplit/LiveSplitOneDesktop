@@ -1,4 +1,4 @@
-//! Non-Windows application window icons constructed from cached RGBA pixels.
+//! Application window icons for backends that accept RGBA pixels.
 //!
 //! The icon is validated once and then shared: clones of a `WindowIcon` share
 //! its pixels, so the window definitions the runner requests on every window
