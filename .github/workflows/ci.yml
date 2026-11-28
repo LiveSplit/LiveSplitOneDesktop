@@ -53,6 +53,9 @@ jobs:
             acl_test: storage::replacement::macos::tests::replacement_preserves_explicit_acl_and_excludes_unwanted_inherited_acl
     env:
       RUSTUP_TOOLCHAIN: ${{ matrix.toolchain }}
+      # Cargo's About build script fetches public contributor credits. Use
+      # the job's read-only token instead of the runner IP's shared quota.
+      GITHUB_TOKEN: ${{ github.token }}
       CARGO_INCREMENTAL: '0'
       # The two Rust profiles otherwise keep full debug information for Skia
       # and Wasmtime in these disposable builds.
@@ -124,7 +127,7 @@ jobs:
         # This exact case reads the current privacy grant without prompting.
         run: |
           cargo test --locked -p LiveSplitOne --bin LiveSplitOne \
-            platform::hotkey_access::macos::tests::native_listen_permission_preflight -- --ignored --exact | tee "$RUNNER_TEMP/hotkey-test.log"
+            platform::hotkeys::macos::tests::native_listen_permission_preflight -- --ignored --exact | tee "$RUNNER_TEMP/hotkey-test.log"
           grep -Fq '1 passed; 0 failed;' "$RUNNER_TEMP/hotkey-test.log"
 
       - name: Assemble and verify the macOS app bundle
