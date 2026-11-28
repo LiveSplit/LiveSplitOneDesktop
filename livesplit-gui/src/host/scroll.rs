@@ -15,10 +15,31 @@ pub(crate) trait RegionHost {
 /// A mounted region tracks native elastic offsets in logical window coordinates.
 /// Its single allocation lasts for the entire mount. Sampling never allocates.
 pub(crate) trait Region {
-    fn configure(&self, viewport: Rect, extent: (f32, f32));
+    /// Space occupied by a visible scrollbar. Overlay scrollbars occupy zero.
+    fn scrollbars(&self) -> NativeScrollbars;
+    fn configure(&self, frame: Rect, viewport: Rect, extent: (f32, f32));
     fn set_clip(&self, clip: Rect);
     fn offset(&self) -> Point;
     fn move_to(&self, offset: Point);
+}
+
+/// Native scrollbar layout in logical window coordinates. Either scrollbar
+/// can make the other necessary. The frame includes both, while the viewport
+/// is the part available for content, focus reveals and bounded scrolling.
+#[derive(Clone, Copy)]
+pub(crate) struct NativeScrollbars {
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+}
+
+impl NativeScrollbars {
+    pub(crate) fn viewport(self, frame: Rect, document: (f32, f32)) -> Rect {
+        let horizontal = document.0 > frame.width();
+        let vertical = document.1 > frame.height() - if horizontal { self.height } else { 0.0 };
+        let width = (frame.width() - if vertical { self.width } else { 0.0 }).max(0.0);
+        let height = (frame.height() - if document.0 > width { self.height } else { 0.0 }).max(0.0);
+        Rect::from_xywh(frame.left, frame.top, width, height)
+    }
 }
 
 /// Infrastructure carried by the existing frame event. Depth changes only
@@ -95,6 +116,13 @@ impl Binding {
         matches!(self.0, State::Native { .. })
     }
 
+    pub(crate) fn scrollbars(&self) -> Option<NativeScrollbars> {
+        match &self.0 {
+            State::Native { region, .. } => Some(region.scrollbars()),
+            _ => None,
+        }
+    }
+
     pub(crate) fn set_clip(&self, clip: Rect) {
         if let State::Native { region, .. } = &self.0 {
             region.set_clip(clip);
@@ -103,6 +131,7 @@ impl Binding {
 
     pub(crate) fn synchronize(
         &mut self,
+        frame: Rect,
         viewport: Rect,
         document: (f32, f32),
         current: Point,
@@ -110,7 +139,7 @@ impl Binding {
         let State::Native { region, sampled } = &mut self.0 else {
             return None;
         };
-        region.configure(viewport, document);
+        region.configure(frame, viewport, document);
 
         if current != *sampled {
             // The widget advances its offset for a focus reveal, keyboard
@@ -134,6 +163,35 @@ impl Binding {
 mod tests {
     use super::{Binding, Frame, GuiResult, Region, RegionHost, State};
     use std::cell::Cell;
+
+    #[test]
+    fn native_scrollbars_reserve_only_the_space_the_platform_needs() {
+        use super::{NativeScrollbars, Rect};
+
+        let frame = Rect::from_xywh(12.0, 18.0, 100.0, 80.0);
+        let bars = NativeScrollbars {
+            width: 15.0,
+            height: 13.0,
+        };
+        for (extent, size) in [
+            ((100.0, 80.0), (100.0, 80.0)),
+            ((80.0, 90.0), (85.0, 80.0)),
+            ((110.0, 60.0), (100.0, 67.0)),
+            // A legacy scrollbar on either axis can induce overflow on the other.
+            ((90.0, 81.0), (85.0, 67.0)),
+            ((101.0, 70.0), (85.0, 67.0)),
+        ] {
+            assert_eq!(
+                bars.viewport(frame, extent),
+                Rect::from_xywh(12.0, 18.0, size.0, size.1)
+            );
+        }
+        let overlay = NativeScrollbars {
+            width: 0.0,
+            height: 0.0,
+        };
+        assert_eq!(overlay.viewport(frame, (200.0, 160.0)), frame);
+    }
 
     struct Unavailable(Cell<Vec<usize>>);
 

@@ -17,5 +17,6 @@ pub(crate) use crate::platform::{
 };
 pub(crate) mod application;
 pub(crate) mod scroll_regions;
+mod scrollers;
 pub(crate) mod switch;
 pub(crate) mod text_editor;

@@ -3,11 +3,12 @@
 //! remain outside this panel. Callers keep both children on the UI thread and pass
 //! their content width/style; focus visibility is flushed after dispatch and
 //! layout, in that order, without introducing extra steady-state work.
-//! Scrollbars retain the supplied style; fill/divider/border paint uses the supplied
-//! caller's live color callback, independently of scrolling and focus state.
+//! Retained scrollbars use the supplied style. Fill, divider and border paint
+//! use the caller's live color callback, independently of scrolling and focus.
 //!
-//! The scrollbars float over the header and body, which span the table's full
-//! inner width. Reserving a lane beside the rows instead left a strip their
+//! With native scrollers the header aligns to the tiled body's width. On the
+//! retained path the scrollbars float over the header and body, which span
+//! the table's full inner width. Reserving a lane beside the rows left a strip their
 //! backgrounds never reached, also when no vertical scrollbar was shown, and
 //! making that lane depend on the vertical scrollbar would let it change the
 //! width and with it the horizontal overflow. Callers keep content that must
@@ -149,7 +150,7 @@ impl<Message, P> TableViewport<Message, P> {
     /// native text fields, input and focus reveal share the unobscured portion,
     /// including while horizontally panning a column past the vertical bar.
     fn visible_cells_rect(&self) -> Rect {
-        if self.max_scroll_offset_y <= f32::EPSILON {
+        if self.native.is_native() || self.max_scroll_offset_y <= f32::EPSILON {
             return self.content_rect;
         }
 
@@ -307,11 +308,31 @@ impl<Message, P> TableViewport<Message, P> {
         self.finish_child_update(update, request_scroll_to_focus)
     }
 
+    /// The fixed header sits outside the native scroll view; AppKit tiles its
+    /// two scrollers together within the remaining body frame.
+    fn body_frame(&self) -> Rect {
+        Rect::from_xywh(
+            self.inner_rect.left,
+            self.inner_rect.top + self.header_height,
+            self.inner_rect.width(),
+            (self.inner_rect.height() - self.header_height).max(0.0),
+        )
+    }
+
+    fn measure_children(&mut self, fonts: &FontContext, width: f32) -> GuiResult<()> {
+        self.child_width = width;
+        self.header_height = self.header.measure(fonts, width)?.height;
+        self.child_height = self.body.measure(fonts, width)?.height;
+        Ok(())
+    }
+
     /// Adopt the native clip's offset (which may be elastic) or clamp the
     /// retained offsets to the current overflow.
     fn sync_scroll_layout(&mut self) {
         let current = Point::new(self.scroll_offset_x, self.scroll_offset_y);
+        let frame = self.body_frame();
         if let Some(origin) = self.native.synchronize(
+            frame,
             self.content_rect,
             (self.child_width, self.child_height),
             current,
@@ -504,8 +525,8 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
     fn set_viewport(&mut self, viewport: Rect) {
         self.header
             .set_viewport(geometry::clipped_rect(self.header_rect, viewport));
-        let clip = geometry::clipped_rect(self.content_rect, viewport);
-        self.native.set_clip(clip);
+        self.native
+            .set_clip(geometry::clipped_rect(self.body_frame(), viewport));
         self.body
             .set_viewport(geometry::clipped_rect(self.visible_cells_rect(), viewport));
     }
@@ -595,37 +616,36 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             (rect.height() - TABLE_SCROLL_BORDER_INSET * 2.0).max(0.0),
         );
 
-        // The scrollbars overlay the children (see the module documentation),
-        // so the children fill the whole inner width.
+        // Measure at the full width first to find out whether there is overflow.
         let base_content_width = self.inner_rect.width();
-        self.child_width = self.content_width.max(base_content_width);
-        let header_measure = self.header.measure(fonts, self.child_width)?;
-        self.header_height = header_measure.height;
-        let body_measure = self.body.measure(fonts, self.child_width)?;
-        self.child_height = body_measure.height;
+        self.measure_children(fonts, self.content_width.max(base_content_width))?;
 
-        let has_horizontal = self.child_width > base_content_width;
-        let body_available_height = (self.inner_rect.height() - self.header_height).max(0.0);
-        let content_height = (body_available_height
-            - if has_horizontal {
-                self.style.scrollbar_lane_width()
+        self.content_rect = if let Some(bars) = self.native.scrollbars() {
+            let viewport =
+                bars.viewport(self.body_frame(), (self.content_width, self.child_height));
+            let width = self.content_width.max(viewport.width());
+            if self.child_width != width {
+                // A legacy vertical bar can narrow flexible columns and wrap
+                // their text. Use the remeasured header/body for the final tile.
+                self.measure_children(fonts, width)?;
+                bars.viewport(self.body_frame(), (self.content_width, self.child_height))
             } else {
-                0.0
-            })
-        .max(0.0);
+                viewport
+            }
+        } else {
+            let mut viewport = self.body_frame();
+            if self.child_width > base_content_width {
+                viewport.bottom =
+                    (viewport.bottom - self.style.scrollbar_lane_width()).max(viewport.top);
+            }
+            viewport
+        };
 
         self.header_rect = Rect::from_xywh(
             self.inner_rect.left,
             self.inner_rect.top,
-            base_content_width,
+            self.content_rect.width(),
             self.header_height,
-        );
-
-        self.content_rect = Rect::from_xywh(
-            self.inner_rect.left,
-            self.inner_rect.top + self.header_height,
-            base_content_width,
-            content_height,
         );
 
         self.max_scroll_offset_x = (self.child_width - self.content_rect.width()).max(0.0);
@@ -654,7 +674,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 self.content_rect.left - self.scroll_offset_x,
                 self.content_rect.top - self.scroll_offset_y,
                 self.child_width,
-                body_measure.height,
+                self.child_height,
             ),
         )?;
 
@@ -676,7 +696,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                     self.content_rect.left - self.scroll_offset_x,
                     self.content_rect.top - self.scroll_offset_y,
                     self.child_width,
-                    body_measure.height,
+                    self.child_height,
                 ),
             )?;
         }

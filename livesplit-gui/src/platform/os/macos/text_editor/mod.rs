@@ -15,6 +15,7 @@ use crate::{
     platform::{
         backend::NativeWindow,
         os::macos::{
+            scrollers,
             text_editor::{
                 clip::Clip,
                 editor::Editor,
@@ -282,7 +283,7 @@ impl Mounted {
         );
         let clip = Clip::new(mtm, &root, candidate.activity.clone(), editor.control());
         clip.addSubview(editor.view());
-        root.addSubview(&clip);
+        scrollers::add_content_view(&root, &clip);
         let mut mounted = Self {
             root,
             clip,

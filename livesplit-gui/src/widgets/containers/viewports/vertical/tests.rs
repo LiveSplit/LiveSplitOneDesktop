@@ -76,6 +76,61 @@ fn bounds() -> Rect {
     Rect::from_xywh(7.0, 11.0, WIDTH, VIEW_HEIGHT)
 }
 
+#[cfg(native_scroll_regions)]
+#[test]
+fn a_native_track_uses_trailing_space_before_narrowing_the_child() {
+    use crate::host::scroll::{Frame, NativeScrollbars, Region, RegionHost};
+
+    #[derive(Clone, Copy)]
+    struct Host(NativeScrollbars);
+
+    impl RegionHost for Host {
+        fn register(&self, _: usize) -> GuiResult<Option<Box<dyn Region>>> {
+            Ok(Some(Box::new(*self)))
+        }
+    }
+
+    impl Region for Host {
+        fn scrollbars(&self) -> NativeScrollbars {
+            self.0
+        }
+
+        fn configure(&self, _: Rect, _: Rect, _: (f32, f32)) {}
+
+        fn set_clip(&self, _: Rect) {}
+
+        fn offset(&self) -> Point {
+            Point::default()
+        }
+
+        fn move_to(&self, _: Point) {}
+    }
+
+    let fonts = FontContext::new(FontMgr::new());
+    for bar_width in [0.0, GAP] {
+        let (mut viewport, height, placed) = fixture::<false>();
+        let padding = GAP / 2.0;
+        viewport.style.content_padding.right = padding;
+        viewport
+            .scroll
+            .bind_native(Frame::new(&Host(NativeScrollbars {
+                width: bar_width,
+                height: bar_width,
+            })));
+        for child_height in [SHORT, TALL, SHORT] {
+            height.set(child_height);
+            viewport.layout(&fonts, bounds()).unwrap();
+            let trailing = if child_height > VIEW_HEIGHT {
+                padding.max(bar_width)
+            } else {
+                padding
+            };
+            assert_eq!(placed.get().right, bounds().right - trailing);
+            assert!(viewport.layout.as_ref().unwrap().scrollbar.is_none());
+        }
+    }
+}
+
 #[test]
 fn dialog_content_ends_at_the_footer_when_it_fits_or_scrolls_to_the_end() {
     let fonts = FontContext::new(FontMgr::new());

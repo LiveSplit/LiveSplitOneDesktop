@@ -26,7 +26,7 @@ use crate::{
     host::switch::{Candidate, Geometry, Slot},
     platform::{
         backend::{NativeWindow, WeakNativeWindow},
-        os::macos::view::frame_in,
+        os::macos::{scrollers, view::frame_in},
         windowing::NativeWindowOps,
     },
 };
@@ -276,7 +276,7 @@ impl Mounted {
         }
         clip.setAccessibilityElement(false);
         clip.addSubview(&control);
-        root.addSubview(&clip);
+        scrollers::add_content_view(&root, &clip);
         candidate.slot.set_mounted(true);
 
         Ok(Some(Self {

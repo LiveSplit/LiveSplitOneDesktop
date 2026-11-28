@@ -1,7 +1,7 @@
 //! A single-child vertical viewport, with optional dialog panel chrome.
 //!
-//! Content width stays fixed across overflow. The track fits in the viewport
-//! padding or overlays padding supplied by the child itself.
+//! Retained tracks fit in the viewport or child padding. Native tracks use
+//! the host's metrics so content can reflow beside a non-overlay scrollbar.
 //! Fixed-width sidebars may place overflow chrome in a caller-reserved gap.
 //! Wheel ownership and native scrolling are independent of that choice.
 
@@ -451,7 +451,14 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
             }
         });
         let clip = geometry::clipped_rect(visible, viewport);
-        self.scroll.set_visible_clip(clip);
+        // The native bar can sit in the gap reserved beside a fixed-width
+        // sidebar. Its host intersects the full native frame with this parent.
+        let mut region = visible;
+        if let ViewportSizing::ExternalScrollbar { gap, .. } = self.sizing {
+            region.right = self.rect.right + gap;
+        }
+        self.scroll
+            .set_visible_clip(geometry::clipped_rect(region, viewport));
         self.child.set_viewport(clip);
     }
 
@@ -514,10 +521,12 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
         };
 
         let panel_rect = panel::panel_rect(Rect::from_xywh(0.0, 0.0, width, 0.0), &self.style);
-        let child = self.child.measure(
-            fonts,
-            panel::content_rect(panel_rect, &self.style, self.lane(panel_rect)).width(),
-        )?;
+        let content = if self.scroll.is_native() {
+            geometry::inset_rect(panel_rect, self.style.content_padding)
+        } else {
+            panel::content_rect(panel_rect, &self.style, self.lane(panel_rect))
+        };
+        let child = self.child.measure(fonts, content.width())?;
         Ok(Measure {
             width,
             height: child.height
@@ -530,22 +539,49 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect = rect;
         let panel_rect = panel::panel_rect(rect, &self.style);
-        let lane = self.lane(panel_rect);
-        let content = panel::content_rect(panel_rect, &self.style, lane);
-        let child_measure = self.child.measure(fonts, content.width())?;
-        let mut layout = ScrollablePanelLayout::new(
-            panel_rect,
-            &self.style,
-            self.scroll.scroll_offset(),
-            child_measure.height,
-            lane,
-        );
+        let (mut layout, frame, viewport) = if let Some(bars) = self.scroll.scrollbars() {
+            let mut content = geometry::inset_rect(panel_rect, self.style.content_padding);
+            let mut frame = content;
+            // Let a native bar use the same trailing space as a retained
+            // track before taking width away from the editor's controls.
+            frame.right = match self.sizing {
+                ViewportSizing::Fill => panel_rect.right.max(content.left),
+                ViewportSizing::Overlay { .. } => content.right,
+                ViewportSizing::ExternalScrollbar { gap, .. } => self.rect.right + gap,
+            };
+            let mut height = self.child.measure(fonts, content.width())?.height;
+            // This is a vertically scrolling form. It wraps to fit a legacy
+            // scrollbar but keeps its whole width under an overlay scrollbar.
+            let viewport = bars.viewport(frame, (0.0, height));
+            if viewport.right < content.right {
+                content.right = viewport.right.max(content.left);
+                height = self.child.measure(fonts, content.width())?.height;
+            }
+            (
+                ScrollablePanelLayout::with_native_scrollbar(panel_rect, content, height),
+                frame,
+                viewport,
+            )
+        } else {
+            let lane = self.lane(panel_rect);
+            let content = panel::content_rect(panel_rect, &self.style, lane);
+            let height = self.child.measure(fonts, content.width())?.height;
+            (
+                ScrollablePanelLayout::new(
+                    panel_rect,
+                    &self.style,
+                    self.scroll.scroll_offset(),
+                    height,
+                    lane,
+                ),
+                content,
+                content,
+            )
+        };
+        let child_height = layout.total_content_height();
 
-        self.scroll.sync_layout(
-            layout.content_rect(),
-            child_measure.height,
-            layout.max_scroll_offset(),
-        );
+        self.scroll
+            .sync_layout(frame, viewport, child_height, layout.max_scroll_offset());
 
         if layout.scrollbar.is_none() {
             self.scroll.end_drag();
@@ -553,11 +589,8 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
         self.layout = Some(layout);
 
         if self.flush_pending_scroll_to_focus() {
-            self.scroll.sync_layout(
-                layout.content_rect(),
-                child_measure.height,
-                layout.max_scroll_offset(),
-            );
+            self.scroll
+                .sync_layout(frame, viewport, child_height, layout.max_scroll_offset());
         }
         if let Some(bar) = &mut layout.scrollbar {
             bar.set_offset(self.scroll.scroll_offset());
@@ -567,7 +600,7 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
             layout.content_rect().left,
             layout.content_rect().top - self.scroll.scroll_offset(),
             layout.content_rect().width(),
-            child_measure.height,
+            child_height,
         );
 
         self.child.layout(fonts, child_rect)?;

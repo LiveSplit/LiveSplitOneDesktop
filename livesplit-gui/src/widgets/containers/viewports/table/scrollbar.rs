@@ -29,6 +29,10 @@ impl<Message, P> TableViewport<Message, P> {
     }
 
     pub(crate) fn scrollbar(&self, direction: Direction) -> Option<Scrollbar> {
+        if self.native.is_native() {
+            return None;
+        }
+
         let (host, visible, content, offset) = match direction {
             Direction::Horizontal if self.max_scroll_offset_x > f32::EPSILON => (
                 self.inner_rect,

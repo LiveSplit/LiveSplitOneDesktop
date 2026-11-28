@@ -39,6 +39,10 @@ impl ScrollablePanelLayout {
         (self.total_content_height - self.content_rect.height()).max(0.0)
     }
 
+    pub(crate) fn total_content_height(&self) -> f32 {
+        self.total_content_height
+    }
+
     pub fn scrollbar_thumb_contains(&self, point: Point) -> bool {
         self.scrollbar_thumb_drag_offset(point).is_some()
     }
@@ -129,6 +133,17 @@ pub(crate) fn content_rect(panel: Rect, style: &PanelStyle, lane: Lane) -> Rect 
 }
 
 impl ScrollablePanelLayout {
+    /// AppKit paints and tracks the scrollbar. Omitting the retained track
+    /// here also removes its hover, click and drag targets.
+    pub(crate) fn with_native_scrollbar(panel_rect: Rect, content_rect: Rect, height: f32) -> Self {
+        Self {
+            panel_rect,
+            content_rect,
+            total_content_height: height,
+            scrollbar: None,
+        }
+    }
+
     pub(crate) fn new(
         panel: Rect,
         style: &PanelStyle,

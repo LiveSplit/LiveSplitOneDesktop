@@ -7,7 +7,7 @@
 use crate::{
     FrameRequest, ScrollFrame,
     graphics::{Point, Rect},
-    host::scroll::Binding,
+    host::scroll::{Binding, NativeScrollbars},
     interaction::{
         events::{ElementState, MouseButton, MouseScrollDelta, ScrollSource},
         scroll::{Axis, Glide, visible_offset, wheel},
@@ -100,17 +100,23 @@ impl ScrollState {
         self.native.is_native()
     }
 
+    pub(crate) fn scrollbars(&self) -> Option<NativeScrollbars> {
+        self.native.scrollbars()
+    }
+
     pub(crate) fn set_visible_clip(&self, clip: Rect) {
         self.native.set_clip(clip);
     }
 
     pub(crate) fn sync_layout(
         &mut self,
+        frame: Rect,
         viewport: Rect,
         document_height: f32,
         max_scroll_offset: f32,
     ) -> bool {
         if let Some(origin) = self.native.synchronize(
+            frame,
             viewport,
             (viewport.width(), document_height),
             Point::new(0.0, self.position.offset()),

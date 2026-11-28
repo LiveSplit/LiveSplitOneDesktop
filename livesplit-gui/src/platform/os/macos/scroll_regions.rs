@@ -5,31 +5,35 @@
 //! window, which happens when the pointer moves between windows mid-gesture;
 //! a per-window monitor filtering by window number would lose those tails and
 //! leave the region's elastic scrolling unfinished. Each window's host owns
-//! its regions. Native callbacks publish clip motion and request paint through
-//! a weak window owner. A window behind a modal dialog starts no gestures, so
+//! its regions. AppKit owns scrollbar visibility, tracking and scrolling;
+//! retained content follows the native clip origin. Callbacks request paint
+//! through a weak window owner. A window behind a modal dialog starts no gestures, so
 //! its wheel events reach winit, where the runner's modal guard handles them
 //! like every other input.
 
 use crate::{
     GuiResult,
     graphics::{Point, Rect},
-    host::scroll::{Region as ScrollRegion, RegionHost},
+    host::scroll::{NativeScrollbars, Region as ScrollRegion, RegionHost},
     platform::{
         backend::{NativeWindow, WeakNativeWindow},
         controls::scroll_regions::routing::{Phase, Route, Router, Sample},
-        os::macos::view::{flipped_document, frame_in},
+        os::macos::{
+            scrollers,
+            view::{flipped_document, frame_in},
+        },
         windowing::NativeWindowOps,
     },
 };
 use block2::RcBlock;
 use objc2::{
-    MainThreadMarker, MainThreadOnly, Message, define_class, msg_send,
+    MainThreadMarker, MainThreadOnly, Message,
     rc::{Retained, Weak as ObjcWeak},
     runtime::{AnyObject, ProtocolObject},
 };
 use objc2_app_kit::{
-    NSAccessibility, NSClipView, NSEvent, NSEventMask, NSEventPhase, NSResponder,
-    NSScrollElasticity, NSScrollView, NSView, NSViewBoundsDidChangeNotification,
+    NSAccessibility, NSClipView, NSEvent, NSEventMask, NSEventPhase, NSScrollElasticity,
+    NSScrollView, NSScrollerStyle, NSView, NSViewBoundsDidChangeNotification,
 };
 use objc2_foundation::{NSNotificationCenter, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use std::{
@@ -72,7 +76,7 @@ struct Owner {
     regions: RefCell<Vec<Weak<Surface>>>,
     // Set while a modal dialog blocks this window. The monitor runs before
     // winit sees the event, so it must apply the runner's modal policy itself.
-    blocked: Cell<bool>,
+    blocked: Rc<Cell<bool>>,
 }
 
 /// A region as the router knows it: by identity, without keeping it alive.
@@ -124,7 +128,7 @@ impl RegionHost for Host {
             windows.push(Rc::downgrade(&self.0));
         }
 
-        let region = Region::new(mtm, root, window.downgrade(), depth);
+        let region = Region::new(mtm, root, window.downgrade(), depth, self.0.blocked.clone());
         let mut regions = self.0.regions.borrow_mut();
         regions.retain(|entry| entry.strong_count() != 0);
         regions.push(Rc::downgrade(&region.surface));
@@ -139,7 +143,7 @@ impl Host {
             window: window.downgrade(),
             number: Cell::new(None),
             regions: RefCell::default(),
-            blocked: Cell::new(false),
+            blocked: Rc::default(),
         }))
     }
 
@@ -276,42 +280,67 @@ impl Drop for Monitor {
     }
 }
 
-define_class!(
-    #[unsafe(super(NSScrollView, NSView, NSResponder))]
-    #[thread_kind = MainThreadOnly]
-    #[name = "LiveSplitGuiRetainedScrollView"]
-    struct Scroll;
+#[derive(Clone, Copy, PartialEq)]
+struct Geometry {
+    frame: Rect,
+    viewport: Rect,
+    extent: (f32, f32),
+}
 
-    // SAFETY: NSScrollView supplies the inherited protocol.
-    unsafe impl NSObjectProtocol for Scroll {}
-
-    impl Scroll {
-        #[unsafe(method_id(hitTest:))]
-        fn hit_test(&self, _: NSPoint) -> Option<Retained<NSView>> {
-            // Only the monitor delivers wheel events. Pointer hits and
-            // focus still target the retained window and its editor.
-            None
-        }
+impl Geometry {
+    fn overflow(self) -> (bool, bool) {
+        (
+            self.extent.0 > self.viewport.width(),
+            self.extent.1 > self.viewport.height(),
+        )
     }
-);
+
+    fn document_size(self) -> NSSize {
+        NSSize::new(
+            f64::from(self.extent.0.max(self.viewport.width())),
+            f64::from(self.extent.1.max(self.viewport.height())),
+        )
+    }
+}
 
 struct Surface {
     root: Retained<NSView>,
-    scroll: Retained<Scroll>,
+    container: Retained<scrollers::Clip>,
+    scroll: Retained<NSScrollView>,
     clip: Retained<NSClipView>,
     document: Retained<NSView>,
-    geometry: Cell<Option<(Rect, (f32, f32))>>,
+    geometry: Cell<Option<Geometry>>,
+    metrics: Cell<Option<(NSScrollerStyle, NativeScrollbars)>>,
     visible: Cell<Rect>,
     depth: usize,
 }
 
 impl Surface {
+    fn place(&self, frame: Rect) {
+        let mut visible = self.visible.get();
+        if !visible.intersect(frame) {
+            self.container.setHidden(true);
+            return;
+        }
+        self.container.setFrame(frame_in(&self.root, visible));
+        // Clip the native surface instead of resizing it to the intersection.
+        // Otherwise a partially obscured child acquires a different thumb and
+        // scroll range whenever its parent scrolls.
+        self.scroll.setFrame(NSRect::new(
+            NSPoint::new(
+                f64::from(frame.left - visible.left),
+                f64::from(frame.top - visible.top),
+            ),
+            NSSize::new(f64::from(frame.width()), f64::from(frame.height())),
+        ));
+        self.container.setHidden(false);
+    }
+
     fn accepts(&self, position: NSPoint, dx: f64, dy: f64) -> bool {
-        let Some((viewport, extent)) = self.geometry.get() else {
+        let Some(geometry) = self.geometry.get() else {
             return false;
         };
-        let horizontal = extent.0 > viewport.width();
-        let vertical = extent.1 > viewport.height();
+        let (horizontal, vertical) = geometry.overflow();
         let eligible = if dx == 0.0 && dy == 0.0 {
             horizontal || vertical
         } else if dx > dy {
@@ -346,25 +375,26 @@ impl Region {
         root: Retained<NSView>,
         window: WeakNativeWindow,
         depth: usize,
+        blocked: Rc<Cell<bool>>,
     ) -> Self {
-        // SAFETY: Initialize the pass-through subclass on the AppKit thread.
-        let scroll: Retained<Scroll> = unsafe {
-            msg_send![super(Scroll::alloc(mtm).set_ivars(())), initWithFrame: NSRect::ZERO]
-        };
+        let container = scrollers::Clip::mount(&root, depth, blocked);
+        let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), NSRect::ZERO);
         scroll.setDrawsBackground(false);
-        scroll.setHasVerticalScroller(false);
-        scroll.setHasHorizontalScroller(false);
+        // Leave the style to AppKit so a preference or input-device change
+        // retiles this same view. Only overflowing axes get a native bar.
+        scroll.setAutohidesScrollers(true);
         scroll.setAccessibilityElement(false);
         let document = flipped_document(mtm);
         scroll.setDocumentView(Some(&document));
         let clip = scroll.contentView();
         clip.setPostsBoundsChangedNotifications(true);
         let observed = ObjcWeak::<NSClipView>::new(&clip);
-        let last = Cell::new(clip.bounds().origin);
+        let last = Cell::new(clip.bounds());
         let handler = RcBlock::new(move |_| {
             if let Some(clip) = observed.load() {
-                let origin = clip.bounds().origin;
-                if last.replace(origin) != origin
+                // Style changes can resize the clip without moving its origin.
+                let bounds = clip.bounds();
+                if last.replace(bounds) != bounds
                     && let Some(window) = window.upgrade()
                 {
                     window.request_redraw();
@@ -382,15 +412,17 @@ impl Region {
                 &handler,
             )
         };
-        root.addSubview(&scroll);
+        container.addSubview(&scroll);
         Self {
             surface: Rc::new(Surface {
                 root,
+                container,
                 scroll,
                 clip,
                 document,
                 depth,
                 geometry: Cell::new(None),
+                metrics: Cell::new(None),
                 visible: Cell::new(Rect::new_empty()),
             }),
             center,
@@ -400,29 +432,62 @@ impl Region {
 }
 
 impl ScrollRegion for Region {
-    fn configure(&self, viewport: Rect, extent: (f32, f32)) {
+    fn scrollbars(&self) -> NativeScrollbars {
         let surface = &self.surface;
-        let next = Some((viewport, extent));
-        if surface.geometry.replace(next) == next {
+        let style = surface.scroll.scrollerStyle();
+        if let Some((old, metrics)) = surface.metrics.get()
+            && old == style
+        {
+            return metrics;
+        }
+        let metrics = scrollers::metrics(style, surface.scroll.mtm());
+        surface.metrics.set(Some((style, metrics)));
+        metrics
+    }
+
+    fn configure(&self, frame: Rect, viewport: Rect, extent: (f32, f32)) {
+        let surface = &self.surface;
+        let next = Geometry {
+            frame,
+            viewport,
+            extent,
+        };
+        let previous = surface.geometry.replace(Some(next));
+        if previous == Some(next) {
             return;
         }
 
-        let frame = frame_in(&surface.root, viewport);
-        surface.scroll.setFrame(frame);
-        surface.document.setFrameSize(NSSize::new(
-            f64::from(extent.0).max(frame.size.width),
-            f64::from(extent.1).max(frame.size.height),
-        ));
-        surface
-            .scroll
-            .setHorizontalScrollElasticity(elasticity(extent.0 > viewport.width()));
-        surface
-            .scroll
-            .setVerticalScrollElasticity(elasticity(extent.1 > viewport.height()));
+        // A region sliding through its parent's viewport only changes frame.
+        // Retain its scrollers and document throughout that gesture.
+        if previous.is_none_or(|old| old.frame != frame) {
+            surface.place(frame);
+        }
+        let (horizontal, vertical) = next.overflow();
+        let previous_overflow = previous.map(Geometry::overflow);
+        if previous_overflow.is_none_or(|(old, _)| old != horizontal) {
+            surface.scroll.setHasHorizontalScroller(horizontal);
+            surface
+                .scroll
+                .setHorizontalScrollElasticity(elasticity(horizontal));
+        }
+        if previous_overflow.is_none_or(|(_, old)| old != vertical) {
+            surface.scroll.setHasVerticalScroller(vertical);
+            surface
+                .scroll
+                .setVerticalScrollElasticity(elasticity(vertical));
+        }
+        let size = next.document_size();
+        if previous.is_none_or(|old| old.document_size() != size) {
+            surface.document.setFrameSize(size);
+        }
     }
 
     fn set_clip(&self, visible: Rect) {
-        self.surface.visible.set(visible);
+        if self.surface.visible.replace(visible) != visible
+            && let Some(geometry) = self.surface.geometry.get()
+        {
+            self.surface.place(geometry.frame);
+        }
     }
 
     fn offset(&self) -> Point {
@@ -453,6 +518,6 @@ impl Drop for Region {
     fn drop(&mut self) {
         // SAFETY: Unregister this exact token before releasing the clip.
         unsafe { self.center.removeObserver(self.observer.as_ref()) };
-        self.surface.scroll.removeFromSuperview();
+        self.surface.container.removeFromSuperview();
     }
 }
