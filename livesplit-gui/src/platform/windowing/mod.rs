@@ -136,6 +136,11 @@ pub(crate) trait NativeWindowOps: HasWindowHandle + Clone {
     /// Let the user move the window with the pointer button pressed now.
     fn drag_window(&self) -> GuiResult<()>;
 
+    /// Native text transfer for an outgoing drag, if this backend provides it.
+    fn text_drag_source(&self) -> Option<&dyn crate::TextDragSource> {
+        None
+    }
+
     /// Let the user resize the window from `direction` with the pointer
     /// button pressed now.
     fn drag_resize_window(&self, direction: ResizeDirection) -> GuiResult<()>;
@@ -399,9 +404,32 @@ pub(crate) enum WindowEvent {
     Ime(Ime),
 }
 
+/// Synchronous drag input. Unlike queued native events, the drop must be
+/// acknowledged during this callback or rejected without changing the model.
+#[derive(Clone, Copy)]
+pub(crate) enum TextDragEvent<'a> {
+    At(crate::TextDrop<'a>),
+    Leave,
+}
+
 /// What a backend's event loop drives: the runner. Every call happens on the
 /// UI thread from inside the backend's event loop, one at a time.
 pub(crate) trait EventHandler {
+    /// Resolve the live owner before using window-local input state. A window
+    /// may have been closed by the event that requested a drag.
+    #[cfg(winit_backend)]
+    fn native_window(&self, id: WindowId) -> Option<&NativeWindow>;
+
+    /// Hit-test or insert synchronously so native drag negotiation uses the
+    /// same clipped geometry and editing policy as pointer input.
+    fn text_drag_target(
+        &mut self,
+        _event_loop: &EventLoop,
+        _window: WindowId,
+        _event: crate::platform::windowing::TextDragEvent<'_>,
+    ) {
+    }
+
     /// The application started or resumed.
     fn resumed(&mut self, event_loop: &EventLoop);
 

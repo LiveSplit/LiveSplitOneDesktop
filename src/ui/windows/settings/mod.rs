@@ -346,17 +346,18 @@ impl SettingsWindow {
     }
 
     fn event_can_change_controls(event: &Event<'_>) -> bool {
-        matches!(
-            event,
-            Event::PopupResult(_)
-                | Event::KeyboardInput(_)
-                | Event::Edit { .. }
-                | Event::Ime(_)
-                | Event::MouseInput { .. }
-                | Event::MouseWheel { .. }
-                | Event::NativeSwitchActivated(_)
-                | Event::NativeText(_)
-        )
+        event.is_text_transfer_edit()
+            || matches!(
+                event,
+                Event::PopupResult(_)
+                    | Event::KeyboardInput(_)
+                    | Event::Edit { .. }
+                    | Event::Ime(_)
+                    | Event::MouseInput { .. }
+                    | Event::MouseWheel { .. }
+                    | Event::NativeSwitchActivated(_)
+                    | Event::NativeText(_)
+            )
     }
 
     fn handle_action(&mut self, action: SettingsWindowAction) -> Update<SettingsWindowCommand> {

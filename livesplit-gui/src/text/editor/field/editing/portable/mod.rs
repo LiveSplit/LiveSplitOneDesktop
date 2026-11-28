@@ -4,6 +4,7 @@
 pub(crate) mod backspace;
 
 use crate::{
+    TextDragOrigin,
     graphics::text::Affinity,
     interaction::events::ImeSurrounding,
     text::{
@@ -13,7 +14,11 @@ use crate::{
         words::{self, platform_policy::POLICY},
     },
 };
-use std::{cell::RefCell, ops::Range, rc::Rc};
+use std::{
+    cell::RefCell,
+    ops::Range,
+    rc::{Rc, Weak},
+};
 
 /// Undo steps a field keeps; the oldest is dropped beyond this.
 const MAX_HISTORY_ENTRIES: usize = 128;
@@ -22,6 +27,9 @@ const MAX_HISTORY_ENTRIES: usize = 128;
 pub(crate) struct Editing {
     /// The input method's uncommitted text, shown in place of the selection.
     preedit: Option<PreeditState>,
+    // Only a real drag creates a token. Releasing focus can clear the
+    // selection; it must not lose the range a successful move will remove.
+    exported: Option<(Weak<TextDragOrigin>, Range<usize>)>,
     undo_stack: Vec<HistoryEntry>,
     redo_stack: Vec<HistoryEntry>,
     /// Logical x of the column a run of vertical caret movements keeps, or
@@ -48,6 +56,7 @@ impl Editing {
     pub(crate) fn new() -> Self {
         Self {
             preedit: None,
+            exported: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             preferred_x: None,
@@ -79,6 +88,10 @@ impl Editing {
         }
     }
 
+    pub(crate) fn invalidate_drag(&mut self) {
+        self.exported = None;
+    }
+
     pub(crate) fn reset_history(&mut self) {
         self.undo_stack.clear();
         self.redo_stack.clear();
@@ -86,6 +99,39 @@ impl Editing {
 }
 
 impl TextInput {
+    pub(crate) fn begin_text_drag(&mut self) -> Option<Rc<TextDragOrigin>> {
+        if self.is_secret() {
+            return None;
+        }
+        let origin = Rc::new(TextDragOrigin {
+            text: self.selected_text()?,
+        });
+        self.editing.exported = Some((Rc::downgrade(&origin), self.selection_range()));
+        Some(origin)
+    }
+
+    pub(crate) fn dragged_range(&self, origin: &Rc<TextDragOrigin>) -> Option<Range<usize>> {
+        let (weak, range) = self.editing.exported.as_ref()?;
+        std::ptr::eq(weak.as_ptr(), Rc::as_ptr(origin)).then(|| range.clone())
+    }
+
+    /// Insert at a shaped byte boundary as one undo step. A same-field move
+    /// removes its source in this same transaction, including the selection
+    /// restored by Undo and the inserted range selected by Redo.
+    pub(crate) fn drop_text(&mut self, mut at: usize, text: &str, original: Option<Range<usize>>) {
+        let before = self.snapshot();
+        if let Some(range) = original {
+            if at >= range.end {
+                at -= range.len();
+            }
+            self.text.replace_range(range, "");
+        }
+        self.text.insert_str(at, text);
+        self.set_selection(at, at + text.len());
+        self.bump_revision();
+        self.finish_edit(before, None);
+    }
+
     /// Replace `range` as one undo step and place the caret after it.
     pub(crate) fn replace_range(&mut self, range: Range<usize>, replacement: &str) {
         self.replace_range_with_merge(range, replacement, None);
@@ -660,6 +706,9 @@ impl TextInput {
     }
 
     fn finish_edit(&mut self, before: HistorySnapshot, merge_kind: Option<HistoryMergeKind>) {
+        // Any intervening edit invalidates a promised source range. This
+        // includes a same-field move, whose insertion already removed it.
+        self.editing.invalidate_drag();
         let after = self.snapshot();
 
         if before == after {
@@ -702,6 +751,7 @@ impl TextInput {
 
     fn restore_snapshot(&mut self, snapshot: HistorySnapshot) {
         self.bump_revision();
+        self.editing.invalidate_drag();
         self.text = snapshot.text;
         self.caret = snapshot.caret;
         self.anchor = snapshot.anchor;

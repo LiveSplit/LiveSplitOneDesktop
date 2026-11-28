@@ -104,6 +104,7 @@ pub(crate) struct WindowState {
     pub(crate) frame_clock: WindowFrameClock,
     current_cursor_icon: CursorIcon,
     pub(crate) current_cursor_position: Option<Point>,
+    pub(crate) drop_caret: Option<(crate::graphics::Rect, crate::graphics::Color)>,
     pub(crate) label_tooltip: Hover,
     pub(crate) modifiers: ModifiersState,
     pointer_buttons: PointerButtons,
@@ -175,6 +176,7 @@ impl WindowState {
             frame_clock: WindowFrameClock::new(Instant::now(), preferences.caret_blink()),
             current_cursor_icon: CursorIcon::Default,
             current_cursor_position: None,
+            drop_caret: None,
             label_tooltip: Hover::default(),
             modifiers: ModifiersState::empty(),
             pointer_buttons: PointerButtons::default(),
@@ -350,6 +352,17 @@ impl WindowState {
             );
 
             canvas.restore_to_count(saved);
+            if let Some((rect, color)) = self.drop_caret {
+                // The destination caret stays steady during tracking, even
+                // over an inactive window. All coordinates are window-local.
+                let saved = canvas.save();
+                canvas.reset_matrix();
+                canvas.scale((scale, scale));
+                let mut paint = crate::graphics::Paint::default();
+                paint.set_color(color);
+                canvas.draw_rect(rect, &paint);
+                canvas.restore_to_count(saved);
+            }
             result
         });
         render_completion::finish(
@@ -393,7 +406,7 @@ impl WindowState {
     /// back and resume winit's input method for retained input.
     ///
     /// `editing` is the focused editor's publication; only one with a native
-    /// candidate, in a window that is focused or already editing, takes the
+    /// candidate in a focused window, an existing session or a native drop takes the
     /// lease. The root input method is disabled first, and the editor attaches
     /// only once the platform acknowledged that, so the root view and the
     /// native field never both interpret the key that starts a composition.
@@ -406,7 +419,11 @@ impl WindowState {
         let was_active = self.text_editor.active();
         if let Some(editing) = editing
             && let Some(candidate) = editing.native
-            && (was_active || self.window.native().has_focus())
+            && (was_active
+                || candidate
+                    .activity
+                    .get()
+                    .can_begin_editing(self.window.native().has_focus()))
         {
             let already_mounted = candidate.activity.get().is_editing();
             self.sync_ime_allowed(false, ImeHint::NONE);

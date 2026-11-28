@@ -162,6 +162,7 @@ impl PopupContent for DropdownPopup {
         button: MouseButton,
         position: Option<Point>,
         _click_settings: ClickSettings,
+        _source: Option<&dyn crate::TextDragSource>,
     ) -> PopupUpdate {
         // A press may arrive before any motion (or immediately after a
         // surface leave on Wayland). Use its own coordinates for the hit and

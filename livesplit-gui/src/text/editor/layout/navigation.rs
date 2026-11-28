@@ -74,12 +74,7 @@ impl TextInputLayout {
     ) -> Hit<usize> {
         let display_text = input.display_text();
 
-        let local = Point::new(
-            (point.x - self.text_origin.x).max(0.0),
-            // Password masks can have a glyph-centered origin that differs
-            // from the text area's top. Hit testing must use the paint origin.
-            (point.y - self.text_origin.y).clamp(0.0, self.text_bounds.height()),
-        );
+        let local = self.paragraph_point(point);
 
         Hit::in_paragraph(
             &self.paragraph,
@@ -88,6 +83,48 @@ impl TextInputLayout {
             dragging_word,
             |offset| input.display_to_text_index(offset),
         )
+    }
+
+    fn paragraph_point(&self, point: Point) -> Point {
+        Point::new(
+            (point.x - self.text_origin.x).max(0.0),
+            // Password masks can have a glyph-centered origin that differs
+            // from the text area's top. Hit testing must use the paint origin.
+            (point.y - self.text_origin.y).clamp(0.0, self.text_bounds.height()),
+        )
+    }
+
+    /// Resolve both the byte offset and the visible drag caret from the same
+    /// shaped hit. The drop must not disturb an active IME composition.
+    pub(crate) fn drop_caret(&self, input: &TextInput, point: Point) -> Option<(usize, Rect)> {
+        if !self.pointer_area.contains(point) || input.has_active_preedit() {
+            return None;
+        }
+        let local = self.paragraph_point(point);
+        let hit = hit_offsets(
+            input.text(),
+            self.paragraph.get_glyph_position_at_coordinate(local),
+        );
+        let mut caret = caret_rect_for_display(
+            &self.paragraph,
+            input.text(),
+            CaretPosition {
+                offset: hit.caret,
+                affinity: hit.affinity,
+            },
+            self.line_height,
+            self.caret_width,
+        )
+        .with_offset(self.text_origin);
+        // A caret at the rightmost visible edge still occupies its full width.
+        let x = caret.left.clamp(
+            self.text_bounds.left,
+            (self.text_bounds.right - caret.width()).max(self.text_bounds.left),
+        );
+        caret = caret.with_offset((x - caret.left, 0.0));
+        caret
+            .intersect(self.text_bounds)
+            .then_some((hit.caret, caret))
     }
 
     /// Move the caret to the line above (`direction` -1) or below (1), at the

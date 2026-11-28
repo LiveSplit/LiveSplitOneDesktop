@@ -17,15 +17,15 @@ use crate::{
         Canvas, Color, Point, Size,
         color::editing::{ColorValue, PickedColor},
     },
-    interaction::events::ModifiersState,
+    interaction::events::{Ime, KeyEvent, ModifiersState},
     popup::content::color_picker::{
         fields::model::{ColorInputFields, ColorPickerMode},
         geometry::ColorPickerGeometry,
     },
     text::editor::{
-        SelectionAppearance, TextInputCaption, TextInputColors, TextInputContent,
+        FieldPointer, SelectionAppearance, TextInputCaption, TextInputColors, TextInputContent,
         TextInputController, TextInputLayout, TextInputProps, TextInputStyle,
-        body::{self, NativeBody},
+        body::NativeBody,
         native::{Edit as NativeTextEdit, Frame as NativeTextFrame, Keys},
     },
     widgets::{ColorPickerLabels, ColorPickerStyle},
@@ -190,6 +190,39 @@ impl ColorPickerInputs {
             .blur(self.fields.fields_mut(), !preserve_selection)
     }
 
+    pub(crate) fn handle_keyboard_input(&mut self, event: &KeyEvent) -> bool {
+        self.controller
+            .handle_keyboard_input(self.fields.fields_mut(), &self.layouts, event)
+    }
+
+    pub(crate) fn handle_ime(&mut self, event: Ime) -> bool {
+        self.controller
+            .handle_ime_event(self.fields.fields_mut(), event)
+    }
+
+    pub(crate) fn handle_pointer(
+        &mut self,
+        event: FieldPointer,
+        source: Option<&dyn crate::TextDragSource>,
+    ) -> bool {
+        self.controller
+            .handle_pointer(self.fields.fields_mut(), &self.layouts, event, source, None)
+    }
+
+    pub(crate) fn captures_pointer(&self) -> bool {
+        self.controller.captures_pointer()
+    }
+
+    pub(crate) fn text_drop(&mut self, drop: crate::TextDrop<'_>) -> bool {
+        self.controller
+            .text_drop(self.fields.fields_mut(), &self.layouts, None, drop)
+    }
+
+    pub(crate) fn finish_text_move(&mut self, origin: &std::rc::Rc<crate::TextDragOrigin>) -> bool {
+        self.controller
+            .finish_text_move(self.fields.fields_mut(), origin)
+    }
+
     pub(crate) fn contains(&self, position: Point) -> bool {
         self.layouts.iter().any(|layout| layout.contains(position))
     }
@@ -221,23 +254,22 @@ impl ColorPickerInputs {
         }
     }
 
-    /// Apply a value committed by the native editor to the focused field.
+    /// A cross-field move can publish a value for the field just blurred.
     pub(crate) fn native_text(&mut self, edit: &NativeTextEdit) -> bool {
-        if !self
-            .controller
-            .editing(self.fields.fields())
-            .is_some_and(|current| current.target.matches(&edit.target))
-        {
-            return false;
-        }
-
-        let (Some(index), Some(value)) = (self.controller.focused_field(), &edit.value) else {
-            return false;
-        };
+        let focus = self.controller.editing(self.fields.fields());
+        let index = self.controller.focused_field();
         self.fields
             .fields_mut()
-            .get_mut(index)
-            .is_some_and(|field| body::project_value(&mut field.input, value))
+            .iter_mut()
+            .zip(&self.bodies)
+            .enumerate()
+            .any(|(i, (field, body))| {
+                let token = focus
+                    .as_ref()
+                    .filter(|_| Some(i) == index)
+                    .map(|context| &context.target);
+                body.project_edit(&mut field.input, token, edit)
+            })
     }
 
     pub(crate) fn ime_cursor_area(&self) -> Option<ImeCursorArea> {

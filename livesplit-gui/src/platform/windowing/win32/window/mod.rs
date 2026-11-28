@@ -20,6 +20,7 @@ pub(crate) mod icon;
 pub(crate) mod placement;
 pub(crate) mod procedure;
 pub(crate) mod style;
+mod text_drag;
 pub(crate) mod theme;
 
 use crate::{
@@ -84,6 +85,14 @@ use windows_sys::Win32::{
 /// UI thread; `Cell`s because the procedure runs reentrantly inside requests
 /// such as resizing, which send messages synchronously.
 pub(crate) struct WindowData {
+    text_drag: Cell<Option<text_drag::Payload>>,
+    drop_target: Cell<Option<text_drag::Registration>>,
+    drag_origin: std::cell::RefCell<
+        Option<(
+            windows::Win32::System::Com::IDataObject,
+            Rc<crate::TextDragOrigin>,
+        )>,
+    >,
     /// The loop that delivers this window's events. Weak, because the loop
     /// owns the handler that owns the windows.
     pub(crate) event_loop: Weak<EventLoop>,
@@ -147,6 +156,9 @@ impl WindowData {
     ) -> Self {
         Self {
             event_loop,
+            text_drag: Cell::new(None),
+            drop_target: Cell::new(None),
+            drag_origin: Default::default(),
             accessibility: OnceCell::new(),
             frame,
             min_surface_size,
@@ -397,6 +409,13 @@ fn create(
     // Windows start with the thread's input method; the runner enables a
     // session when a text input takes focus.
     ime::disallow(hwnd);
+
+    match text_drag::Registration::new(hwnd, Rc::downgrade(&data)) {
+        Ok(target) => data.drop_target.set(Some(target)),
+        Err(error) => diagnostics::report(format_args!(
+            "Cannot register window for text drops: {error}"
+        )),
+    }
 
     if let Some(touchpad) = data
         .event_loop
@@ -840,6 +859,10 @@ impl NativeWindowOps for NativeWindow {
 
     fn drag_window(&self) -> GuiResult<()> {
         pointer::start_system_drag(&self.data().pointer, self.hwnd(), None)
+    }
+
+    fn text_drag_source(&self) -> Option<&dyn crate::TextDragSource> {
+        Some(self)
     }
 
     fn drag_resize_window(&self, direction: ResizeDirection) -> GuiResult<()> {

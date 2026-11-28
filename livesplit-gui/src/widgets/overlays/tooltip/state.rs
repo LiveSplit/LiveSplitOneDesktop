@@ -258,6 +258,8 @@ impl State {
                 }
             }
             Event::InspectLabel(_)
+            | Event::TextDrop(_)
+            | Event::TextMoved(_)
             | Event::Focused(true)
             | Event::WindowFocused(true)
             | Event::SelectionActive(_)

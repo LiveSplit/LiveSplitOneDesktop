@@ -15,7 +15,7 @@ mod tests;
 use crate::{
     RichClipboard,
     graphics::{Point, Rect, text::Affinity},
-    interaction::events::ModifiersState,
+    interaction::{events::ModifiersState, text_drag::Pending},
     text::{
         editor::editing::Focus,
         markdown::{
@@ -67,6 +67,11 @@ pub(crate) struct BlockSelection {
 }
 
 enum Drag {
+    Export {
+        pending: Pending,
+        caret: Position,
+        affinity: Affinity,
+    },
     Click {
         origin: Point,
     },
@@ -79,6 +84,7 @@ enum Drag {
 impl Drag {
     fn pointer(&self) -> Point {
         match self {
+            Self::Export { pending, .. } => pending.origin,
             Self::Click { origin } => *origin,
             Self::Selection { pointer, .. } => *pointer,
         }
@@ -156,6 +162,14 @@ impl State {
     }
 
     fn release_at<T>(&mut self, content: &mut Column<T>, point: Option<Point>) -> Option<Drag> {
+        if let Some(Drag::Export {
+            caret, affinity, ..
+        }) = self.drag
+        {
+            self.select(caret, caret);
+            self.affinity = affinity;
+            return self.drag.take();
+        }
         // A release can carry a final move coalesced by the OS. Only extend
         // for that move: a stationary double-click keeps its click selection.
         if let Some(point) = point

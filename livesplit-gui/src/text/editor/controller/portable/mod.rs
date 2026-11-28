@@ -8,6 +8,7 @@
 //! native text editor do not compile this engine.
 
 mod commands;
+mod drop_target;
 // Windows and Linux key bindings; macOS bindings have their own tests.
 #[cfg(all(test, not(target_os = "macos")))]
 mod keyboard_tests;
@@ -15,16 +16,17 @@ mod keyboard_tests;
 mod tests;
 
 use crate::{
-    ClickSettings, TextClipboard, diagnostics,
-    graphics::{Point, Rect},
+    ClickSettings, TextClipboard, TextDragSource, diagnostics,
+    graphics::{Point, Rect, text::Affinity},
     interaction::{
         bindings,
         events::{ElementState, Ime, ImeSurrounding, Key, KeyEvent, MouseButton, NamedKey},
+        text_drag::Pending,
     },
     text::{
         editing::bindings as edit_bindings,
         editor::{
-            EditCommand, KillBuffer, TextInput, TextInputContextMenuAction,
+            EditCommand, FieldPointer, KillBuffer, TextInput, TextInputContextMenuAction,
             TextInputContextMenuState, TextInputController, TextInputField, TextInputLayout,
             editing, normalize_paste_text,
         },
@@ -146,27 +148,33 @@ impl TextInputController {
         bindings::context_menu_requested(event, self.modifiers)
     }
 
-    pub fn handle_cursor_moved<T>(
+    pub(crate) fn pointer_event<T>(
         &mut self,
         fields: &mut [TextInputField<T>],
         layouts: &[TextInputLayout],
-        position: Point,
+        event: FieldPointer,
+        source: Option<&dyn TextDragSource>,
+        viewport: Option<Rect>,
     ) -> bool {
-        self.cursor_position = position;
-        self.update_mouse_selection(fields, layouts, position)
-    }
+        let FieldPointer::Button {
+            state,
+            button,
+            clicks: click_settings,
+            ..
+        } = event
+        else {
+            if let Some(source) = source
+                && let Some((origin, image)) =
+                    self.prepare_text_drag(self.cursor_position, fields, layouts, viewport, || {
+                        source.image_scale()
+                    })
+            {
+                source.start_editable(origin, image);
+                return false;
+            }
+            return self.update_mouse_selection(fields, layouts, self.cursor_position);
+        };
 
-    /// Apply pointer input using the caller's current cached repeat limits.
-    /// Limits and retained layouts must use the same logical coordinate space;
-    /// timing and target history stay here, independently of native observation.
-    pub fn handle_mouse_input<T>(
-        &mut self,
-        fields: &mut [TextInputField<T>],
-        layouts: &[TextInputLayout],
-        state: ElementState,
-        button: MouseButton,
-        click_settings: ClickSettings,
-    ) -> bool {
         if button != MouseButton::Left {
             return false;
         }
@@ -179,12 +187,24 @@ impl TextInputController {
                     self.cursor_position,
                     click_settings,
                     Instant::now(),
+                    source,
                 );
 
                 true
             }
             ElementState::Released => {
-                self.engine.drag_state = None;
+                if let Some(DragState::Export {
+                    field_index,
+                    caret,
+                    affinity,
+                    ..
+                }) = self.engine.drag_state.take()
+                    && let Some(field) = fields.get_mut(field_index)
+                {
+                    field.input.set_caret(caret, false);
+                    field.input.set_caret_affinity(affinity);
+                    return true;
+                }
                 false
             }
         }
@@ -458,6 +478,7 @@ impl TextInputController {
         point: Point,
         click_settings: ClickSettings,
         now: Instant,
+        source: Option<&dyn TextDragSource>,
     ) {
         let Some(hit) = self.hit_test_any_field(fields, layouts, point) else {
             self.focus_field(fields, None);
@@ -477,6 +498,21 @@ impl TextInputController {
             ClickCount::Triple,
         );
         let input = &mut fields[hit.field_index].input;
+        if !self.modifiers.shift_key()
+            && count == ClickCount::Single
+            && let Some(source) = source
+            && layouts[hit.field_index]
+                .selected_text(input)
+                .is_some_and(|s| s.contains(point))
+        {
+            self.engine.drag_state = Some(DragState::Export {
+                field_index: hit.field_index,
+                pending: Pending::new(point, source),
+                caret: hit.hit.caret,
+                affinity: hit.hit.affinity,
+            });
+            return;
+        }
         let (gesture, selection) = count.begin(
             hit.hit,
             extend_existing.then(|| input.anchor()),
@@ -491,7 +527,7 @@ impl TextInputController {
             input.set_selection(selection.anchor, selection.focus);
         }
         input.set_caret_affinity(selection.affinity);
-        self.engine.drag_state = Some(DragState {
+        self.engine.drag_state = Some(DragState::Select {
             field_index: hit.field_index,
             gesture,
         });
@@ -503,17 +539,21 @@ impl TextInputController {
         layouts: &[TextInputLayout],
         point: Point,
     ) -> bool {
-        let Some(drag_state) = self.engine.drag_state else {
+        let Some(DragState::Select {
+            field_index,
+            gesture,
+        }) = self.engine.drag_state
+        else {
             return false;
         };
 
-        let Some(layout) = layouts.get(drag_state.field_index) else {
+        let Some(layout) = layouts.get(field_index) else {
             return false;
         };
 
-        let input = &mut fields[drag_state.field_index].input;
-        let hit = layout.selection_hit(input, point, drag_state.gesture.extends_words());
-        let selection = drag_state.gesture.extend(input.anchor(), hit, &mut *input);
+        let input = &mut fields[field_index].input;
+        let hit = layout.selection_hit(input, point, gesture.extends_words());
+        let selection = gesture.extend(input.anchor(), hit, &mut *input);
         input.set_selection(selection.anchor, selection.focus);
         input.set_caret_affinity(selection.affinity);
 
@@ -579,9 +619,62 @@ impl TextInputController {
 }
 
 #[derive(Clone, Copy)]
-struct DragState {
-    field_index: usize,
-    gesture: Gesture<usize>,
+enum DragState {
+    Select {
+        field_index: usize,
+        gesture: Gesture<usize>,
+    },
+    Export {
+        field_index: usize,
+        pending: Pending,
+        caret: usize,
+        affinity: Affinity,
+    },
+}
+
+impl TextInputController {
+    /// Consume a threshold crossing once. Both ordinary fields and compact
+    /// popup fields export from the same retained geometry as their selection.
+    /// Only a real export queries the window scale and rasterizes glyphs.
+    fn prepare_text_drag<T>(
+        &mut self,
+        point: Point,
+        fields: &mut [TextInputField<T>],
+        layouts: &[TextInputLayout],
+        viewport: Option<Rect>,
+        scale: impl FnOnce() -> f64,
+    ) -> Option<(Rc<crate::TextDragOrigin>, Option<crate::TextDragImage>)> {
+        let (index, origin) = self.take_text_drag(point)?;
+        let layout = layouts.get(index)?;
+        let mut selected = layout.selected_text(&fields.get(index)?.input)?;
+        let image = if viewport.is_some_and(|v| !selected.clip.intersect(v)) {
+            None
+        } else {
+            crate::text::drag_preview::Preview::new(origin, scale()).and_then(|mut preview| {
+                preview.draw(&selected);
+                preview.finish()
+            })
+        };
+        let origin = fields[index].input.begin_text_drag()?;
+        Some((origin, image))
+    }
+
+    fn take_text_drag(&mut self, point: Point) -> Option<(usize, Point)> {
+        let Some(DragState::Export {
+            field_index,
+            pending,
+            ..
+        }) = self.engine.drag_state
+        else {
+            return None;
+        };
+        if !pending.crossed(point) {
+            return None;
+        }
+        self.engine.drag_state = None;
+        self.engine.last_click = None;
+        Some((field_index, pending.origin))
+    }
 }
 
 #[derive(Clone, Copy)]

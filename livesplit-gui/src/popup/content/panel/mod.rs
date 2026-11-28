@@ -179,6 +179,7 @@ impl<M> PopupContent for PopupPanel<M> {
             return self.enter_focus(*backwards);
         }
         let may_edit = match &event {
+            event if event.is_text_transfer_edit() => true,
             Event::CursorMoved { position, .. } => {
                 self.pointer = Some(*position);
                 self.root.captures_pointer()

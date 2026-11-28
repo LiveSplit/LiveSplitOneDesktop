@@ -3,9 +3,13 @@
 //! links remain pending until release; selecting gestures never activate them.
 
 use crate::{
-    ClickSettings,
+    ClickSettings, TextDragSource,
     graphics::Point,
-    text::selection::{Click, ClickCount, Gesture},
+    interaction::text_drag::Pending,
+    text::{
+        drag_preview::{Preview, SelectedText},
+        selection::{Click, ClickCount, Gesture},
+    },
     widgets::{
         Column, Event, ScrollRequest, Update, Widget,
         content::markdown::selection::{Drag, State},
@@ -17,12 +21,65 @@ use std::time::Instant;
 const DRAG_DISTANCE: f32 = 3.0;
 
 impl State {
+    fn with_selected_block<R>(
+        &self,
+        block: usize,
+        f: impl FnOnce(SelectedText<'_>) -> R,
+    ) -> Option<R> {
+        let layout = self.layouts.get(block)?.borrow();
+        let text = self.index.body(block);
+        let range = self.view.selection.get().range_in(block, text.len());
+        let mut clip = layout.rect;
+        if range.is_empty() || self.viewport.is_some_and(|v| !clip.intersect(v)) {
+            return None;
+        }
+        Some(f(SelectedText {
+            paragraph: &layout.shape.as_ref()?.paragraph,
+            text,
+            range,
+            origin: layout.origin,
+            clip,
+        }))
+    }
+
+    pub fn selected_at(&self, point: Point) -> bool {
+        !self.view.selection.get().is_empty()
+            && self.hit(point, false).is_some_and(|hit| {
+                self.with_selected_block(hit.caret.block, |s| s.contains(point)) == Some(true)
+            })
+    }
+
+    pub fn export_drag(&mut self, point: Point, source: Option<&dyn TextDragSource>) -> bool {
+        let Some(Drag::Export { pending, .. }) = self.drag else {
+            return false;
+        };
+        if pending.crossed(point) {
+            self.drag = None;
+            self.press = None;
+            if let Some(source) = source {
+                let selection = self.view.selection.get();
+                let (first, last) = selection.ordered();
+                let image =
+                    Preview::new(pending.origin, source.image_scale()).and_then(|mut preview| {
+                        for block in first.block..=last.block {
+                            self.with_selected_block(block, |run| preview.draw(&run));
+                        }
+                        preview.finish()
+                    });
+                let text = self.index.fragment(&self.document, selection).plain;
+                source.start(text, image);
+            }
+        }
+        true
+    }
+
     pub fn press_at<T>(
         &mut self,
         content: &mut Column<T>,
         point: Point,
         settings: ClickSettings,
         now: Instant,
+        source: Option<&dyn TextDragSource>,
     ) -> bool {
         let Some(hit) = self.hit(point, false) else {
             return false;
@@ -40,6 +97,20 @@ impl State {
         self.focus();
         self.preferred_x = None;
         let extend = self.modifiers.shift_key();
+
+        if !extend
+            && count == ClickCount::Single
+            && let Some(source) = source
+            && self.with_selected_block(hit.caret.block, |s| s.contains(point)) == Some(true)
+        {
+            self.drag = Some(Drag::Export {
+                pending: Pending::new(point, source),
+                caret: hit.caret,
+                affinity: hit.affinity,
+            });
+            content.handle_event(Event::CursorLeft);
+            return true;
+        }
 
         let (gesture, selection) = count.begin(
             hit,

@@ -18,7 +18,7 @@ mod tests;
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, RichClipboard,
-    graphics::{Canvas, Image, Rect},
+    graphics::{Canvas, Image, Point, Rect},
     interaction::events::CursorIcon,
     text::markdown::{Document, Kind},
     widgets::{
@@ -252,6 +252,10 @@ impl<T> Widget<T> for Markdown<T> {
 
     fn has_focus(&self) -> bool {
         self.selection.view.focused.get() || self.content.has_focus()
+    }
+
+    fn contains_focused_text(&self, point: Point) -> bool {
+        self.selection.view.focused.get() && self.selection.selected_at(point)
     }
 
     fn clear_focus(&mut self) -> bool {

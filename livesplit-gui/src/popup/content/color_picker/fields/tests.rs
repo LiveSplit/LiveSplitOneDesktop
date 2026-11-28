@@ -15,6 +15,31 @@ use std::{io, time::Duration};
 const ORIGINAL: ColorValue = ColorValue::new(0.25, 0.5, 0.75, 0.4);
 const REPLACEMENT: ColorValue = ColorValue::new(1.0, 0.5, 0.0, 0.8);
 
+#[test]
+fn dropping_text_into_a_channel_focuses_and_validates_its_draft() -> io::Result<()> {
+    use crate::{TextDrop, interaction::text_drag::Operation};
+    use std::cell::Cell;
+
+    let mut inputs = ColorPickerInputs::new(ColorPickerMode::Hex, ORIGINAL, Default::default());
+    let position = draw(&mut inputs, false)?;
+    let caret = Cell::new(None);
+    let drop = TextDrop {
+        position,
+        operation: Operation::Copy,
+        origin: None,
+        text: Some("z"),
+        caret: &caret,
+    };
+    assert!(inputs.text_drop(drop));
+    assert_eq!(inputs.focused(), Some(0));
+    assert!(inputs.text(0).contains('z'));
+    assert!(matches!(
+        inputs.edited_color(PickedColor::new(ORIGINAL)),
+        ColorInputEdit::Invalid
+    ));
+    Ok(())
+}
+
 #[track_caller]
 fn draw(inputs: &mut ColorPickerInputs, caret_visible: bool) -> io::Result<Point> {
     let appearance = Appearance::Dark;
@@ -42,11 +67,27 @@ fn channel_multiple_clicks_use_the_supplied_limits() -> io::Result<()> {
     let repeated = ClickSettings::within_radius(Duration::from_secs(60), 6.0).unwrap();
     let mut inputs = ColorPickerInputs::new(ColorPickerMode::Hex, ORIGINAL, Default::default());
     let point = draw(&mut inputs, true)?;
-    inputs.handle_cursor_moved(point);
+    inputs.handle_pointer(FieldPointer::Move(point), None);
 
     for settings in [ClickSettings::SINGLE, ClickSettings::SINGLE, repeated] {
-        inputs.handle_mouse_input(ElementState::Pressed, MouseButton::Left, settings);
-        inputs.handle_mouse_input(ElementState::Released, MouseButton::Left, settings);
+        inputs.handle_pointer(
+            FieldPointer::Button {
+                position: point,
+                state: ElementState::Pressed,
+                button: MouseButton::Left,
+                clicks: settings,
+            },
+            None,
+        );
+        inputs.handle_pointer(
+            FieldPointer::Button {
+                position: point,
+                state: ElementState::Released,
+                button: MouseButton::Left,
+                clicks: settings,
+            },
+            None,
+        );
         assert_eq!(
             inputs.fields.fields()[0].input.has_selection(),
             settings == repeated
@@ -72,18 +113,26 @@ fn retained_form_preserves_focused_drafts_and_ime_and_resets_focus_when_mode_cha
         ));
         let point = draw(&mut inputs, true)?;
         assert!(inputs.contains(point));
-        inputs.handle_cursor_moved(point);
+        inputs.handle_pointer(FieldPointer::Move(point), None);
 
-        inputs.handle_mouse_input(
-            ElementState::Pressed,
-            MouseButton::Left,
-            ClickSettings::SINGLE,
+        inputs.handle_pointer(
+            FieldPointer::Button {
+                position: point,
+                state: ElementState::Pressed,
+                button: MouseButton::Left,
+                clicks: ClickSettings::SINGLE,
+            },
+            None,
         );
 
-        inputs.handle_mouse_input(
-            ElementState::Released,
-            MouseButton::Left,
-            ClickSettings::SINGLE,
+        inputs.handle_pointer(
+            FieldPointer::Button {
+                position: point,
+                state: ElementState::Released,
+                button: MouseButton::Left,
+                clicks: ClickSettings::SINGLE,
+            },
+            None,
         );
 
         inputs.apply_context_menu_action(TextInputContextMenuAction::SelectAll);
@@ -156,5 +205,34 @@ fn retained_form_preserves_focused_drafts_and_ime_and_resets_focus_when_mode_cha
         assert_eq!(inputs.fields.fields().len(), mode.next().input_count());
     }
 
+    Ok(())
+}
+
+#[test]
+fn dragging_selected_channel_text_uses_the_shared_field_engine() -> io::Result<()> {
+    use crate::interaction::text_drag::fixtures::Receiver;
+    let receiver = Receiver::default();
+    let mut inputs = ColorPickerInputs::new(ColorPickerMode::Hex, ORIGINAL, Default::default());
+    inputs.select_all(0);
+    let center = draw(&mut inputs, true)?;
+    let text = inputs.text(0).to_owned();
+    inputs.handle_pointer(
+        FieldPointer::Button {
+            position: center,
+            state: ElementState::Pressed,
+            button: MouseButton::Left,
+            clicks: ClickSettings::SINGLE,
+        },
+        Some(&receiver),
+    );
+    inputs.handle_pointer(
+        FieldPointer::Move(center + Point::new(12.0, 2.0)),
+        Some(&receiver),
+    );
+    let drops = receiver.0.borrow();
+    assert_eq!(drops.len(), 1);
+    assert_eq!(drops[0].0, text);
+    assert!(drops[0].1.is_some());
+    assert_eq!(inputs.text(0), text);
     Ok(())
 }

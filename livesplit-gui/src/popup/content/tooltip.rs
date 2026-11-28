@@ -64,6 +64,7 @@ impl PopupContent for TooltipPopup {
         button: MouseButton,
         _position: Option<Point>,
         _click_settings: ClickSettings,
+        _source: Option<&dyn crate::TextDragSource>,
     ) -> PopupUpdate {
         Self::handle_mouse_input(self, state, button)
     }

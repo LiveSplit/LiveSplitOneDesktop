@@ -1,9 +1,8 @@
 //! The channel fields' side of this crate's own editing engine.
 
 use crate::{
-    ClickSettings,
     graphics::{Point, Rect},
-    interaction::events::{ElementState, Ime, KeyEvent, MouseButton},
+    interaction::events::KeyEvent,
     popup::content::color_picker::fields::ColorPickerInputs,
     text::editor::{
         EditCommand, KillBuffer, TextInputContextMenuAction, TextInputContextMenuState,
@@ -36,31 +35,6 @@ impl ColorPickerInputs {
             .keyboard_context_menu(self.fields.fields(), &self.layouts, bounds)
     }
 
-    pub(crate) fn handle_cursor_moved(&mut self, position: Point) -> bool {
-        self.controller
-            .handle_cursor_moved(self.fields.fields_mut(), &self.layouts, position)
-    }
-
-    pub(crate) fn handle_mouse_input(
-        &mut self,
-        state: ElementState,
-        button: MouseButton,
-        click_settings: ClickSettings,
-    ) -> bool {
-        self.controller.handle_mouse_input(
-            self.fields.fields_mut(),
-            &self.layouts,
-            state,
-            button,
-            click_settings,
-        )
-    }
-
-    pub(crate) fn handle_keyboard_input(&mut self, event: &KeyEvent) -> bool {
-        self.controller
-            .handle_keyboard_input(self.fields.fields_mut(), &self.layouts, event)
-    }
-
     pub(crate) fn handle_edit_command(
         &mut self,
         command: EditCommand,
@@ -78,10 +52,5 @@ impl ColorPickerInputs {
             .focused_field()
             .and_then(|index| self.fields.fields().get(index))
             .is_some_and(|field| field.input.has_active_preedit())
-    }
-
-    pub(crate) fn handle_ime(&mut self, event: Ime) -> bool {
-        self.controller
-            .handle_ime_event(self.fields.fields_mut(), event)
     }
 }

@@ -15,26 +15,46 @@ use crate::{
     interaction::events::CursorIcon,
     platform::windowing::{
         ImeRequest, ImeRequestError, MonitorBounds, NativeWindowOps,
-        winit::{definition, input, window::window_id},
+        winit::{definition, input, text_drag::Request, window::window_id},
     },
 };
 use dpi::{LogicalPosition, PhysicalPosition, PhysicalSize, Size};
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};
-use std::rc::{Rc, Weak};
+use std::{
+    cell::Cell,
+    fmt,
+    rc::{Rc, Weak},
+};
 use winit::{cursor::Cursor, window as native};
 
-#[derive(Clone, Debug)]
-pub(crate) struct NativeWindow(Rc<dyn native::Window>);
+#[derive(Clone)]
+pub(crate) struct NativeWindow(Rc<WindowState>);
+
+struct WindowState {
+    window: Rc<dyn native::Window>,
+    // A widget queues during pointer dispatch. The adapter consumes the request
+    // as soon as that callback unwinds, while the native press is still valid.
+    drag: Cell<Option<Request>>,
+}
+
+impl fmt::Debug for NativeWindow {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.window.fmt(f)
+    }
+}
 
 /// A reference that does not keep the window open, for services that must
 /// observe a window without extending its lifetime: content's
 /// `NativeModalHost` and the macOS scroll and switch hosts.
 #[derive(Clone)]
-pub(crate) struct WeakNativeWindow(Weak<dyn native::Window>);
+pub(crate) struct WeakNativeWindow(Weak<WindowState>);
 
 impl NativeWindow {
     pub(crate) fn new(window: Rc<dyn native::Window>) -> Self {
-        Self(window)
+        Self(Rc::new(WindowState {
+            window,
+            drag: Cell::default(),
+        }))
     }
 
     /// winit's window, for the macOS platform services (AppKit extras such as
@@ -43,7 +63,15 @@ impl NativeWindow {
     /// winit.
     #[cfg(any(target_os = "macos", test))]
     pub(crate) fn winit(&self) -> &Rc<dyn native::Window> {
-        &self.0
+        &self.0.window
+    }
+
+    pub(crate) fn take_drag(&self) -> Option<Request> {
+        self.0.drag.take()
+    }
+
+    pub(crate) fn queue_drag(&self, request: Request) {
+        self.0.drag.set(Some(request));
     }
 
     pub(crate) fn downgrade(&self) -> WeakNativeWindow {
@@ -59,33 +87,33 @@ impl WeakNativeWindow {
 
 impl HasWindowHandle for NativeWindow {
     fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
-        self.0.window_handle()
+        self.0.window.window_handle()
     }
 }
 
 impl NativeWindowOps for NativeWindow {
     fn id(&self) -> WindowId {
-        window_id(self.0.id())
+        window_id(self.0.window.id())
     }
 
     fn scale_factor(&self) -> f64 {
-        self.0.scale_factor()
+        self.0.window.scale_factor()
     }
 
     fn surface_size(&self) -> PhysicalSize<u32> {
-        self.0.surface_size()
+        self.0.window.surface_size()
     }
 
     fn request_surface_size(&self, size: Size) -> Option<PhysicalSize<u32>> {
-        self.0.request_surface_size(size)
+        self.0.window.request_surface_size(size)
     }
 
     fn surface_position(&self) -> PhysicalPosition<i32> {
-        self.0.surface_position()
+        self.0.window.surface_position()
     }
 
     fn outer_position(&self) -> Option<PhysicalPosition<i32>> {
-        self.0.outer_position().ok()
+        self.0.window.outer_position().ok()
     }
 
     fn popup_parent_position(&self) -> Option<LogicalPosition<f64>> {
@@ -99,21 +127,22 @@ impl NativeWindowOps for NativeWindow {
             return None;
         }
         self.0
+            .window
             .outer_position()
             .ok()
             .map(|position| position.to_logical(self.scale_factor()))
     }
 
     fn set_outer_position(&self, position: PhysicalPosition<i32>) {
-        self.0.set_outer_position(position.into());
+        self.0.window.set_outer_position(position.into());
     }
 
     fn outer_size(&self) -> PhysicalSize<u32> {
-        self.0.outer_size()
+        self.0.window.outer_size()
     }
 
     fn monitor_bounds(&self) -> MonitorBounds {
-        let Some(monitor) = self.0.current_monitor() else {
+        let Some(monitor) = self.0.window.current_monitor() else {
             return MonitorBounds::NoMonitor;
         };
 
@@ -124,7 +153,7 @@ impl NativeWindowOps for NativeWindow {
     }
 
     fn title(&self) -> String {
-        self.0.title()
+        self.0.window.title()
     }
 
     fn popup_area(&self) -> MonitorBounds {
@@ -132,57 +161,64 @@ impl NativeWindowOps for NativeWindow {
     }
 
     fn set_title(&self, title: &str) {
-        self.0.set_title(title);
+        self.0.window.set_title(title);
     }
 
     fn set_theme(&self, theme: Option<WindowTheme>) {
-        self.0.set_theme(theme.map(definition::native_theme));
+        self.0.window.set_theme(theme.map(definition::native_theme));
     }
 
     fn set_window_level(&self, level: WindowLevel) {
-        self.0.set_window_level(definition::window_level(level));
+        self.0
+            .window
+            .set_window_level(definition::window_level(level));
     }
 
     fn set_visible(&self, visible: bool) {
-        self.0.set_visible(visible);
+        self.0.window.set_visible(visible);
     }
 
     fn is_minimized(&self) -> Option<bool> {
-        self.0.is_minimized()
+        self.0.window.is_minimized()
     }
 
     fn has_focus(&self) -> bool {
-        self.0.has_focus()
+        self.0.window.has_focus()
     }
 
     #[cfg(target_os = "linux")]
     fn uses_popup_grab(&self) -> bool {
         use winit::platform::wayland::WindowExtWayland;
-        self.0.uses_popup_grab()
+        self.0.window.uses_popup_grab()
     }
 
     fn focus_window(&self) {
-        self.0.focus_window();
+        self.0.window.focus_window();
     }
 
     fn set_cursor(&self, cursor: CursorIcon) {
-        self.0.set_cursor(Cursor::Icon(cursor));
+        self.0.window.set_cursor(Cursor::Icon(cursor));
     }
 
     fn request_redraw(&self) {
-        self.0.request_redraw();
+        self.0.window.request_redraw();
     }
 
     fn pre_present_notify(&self) {
-        self.0.pre_present_notify();
+        self.0.window.pre_present_notify();
+    }
+
+    fn text_drag_source(&self) -> Option<&dyn crate::TextDragSource> {
+        Some(self)
     }
 
     fn drag_window(&self) -> GuiResult<()> {
-        Ok(self.0.drag_window()?)
+        Ok(self.0.window.drag_window()?)
     }
 
     fn request_ime_update(&self, request: ImeRequest) -> Result<(), ImeRequestError> {
         self.0
+            .window
             .request_ime_update(input::ime_request(request))
             .map_err(input::ime_request_error)
     }
@@ -190,6 +226,7 @@ impl NativeWindowOps for NativeWindow {
     fn drag_resize_window(&self, direction: ResizeDirection) -> GuiResult<()> {
         Ok(self
             .0
+            .window
             .drag_resize_window(definition::resize_direction(direction))?)
     }
 }

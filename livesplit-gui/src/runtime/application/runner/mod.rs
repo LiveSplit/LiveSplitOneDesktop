@@ -22,7 +22,7 @@ use crate::{
             application::Session as NativeApplication, preferences::Monitor as PreferencesMonitor,
         },
         presentation::selected::RenderContext,
-        windowing::{EventHandler, EventLoopOps, WindowEvent},
+        windowing::{EventHandler, EventLoopOps, TextDragEvent, WindowEvent},
     },
     runtime::application::{
         Application, FrameClock, FrameWakeScheduler, GuiResult, PopupState, PopupUpdate, Runner,
@@ -366,6 +366,78 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
         }
 
         if let Err(error) = self.handle_window_event(event_loop, key, event) {
+            self.handle_error(event_loop, error);
+        }
+    }
+
+    #[cfg(winit_backend)]
+    fn native_window(&self, id: WindowId) -> Option<&crate::platform::backend::NativeWindow> {
+        self.windows
+            .key_for_native(id)
+            .and_then(|key| self.windows.get(&key))
+            .or_else(|| {
+                self.popups
+                    .iter()
+                    .find(|popup| popup.id() == id)
+                    .map(|popup| &popup.window_state)
+            })
+            .map(|state| state.window.native())
+    }
+
+    fn text_drag_target(&mut self, event_loop: &EventLoop, id: WindowId, event: TextDragEvent<'_>) {
+        use crate::widgets::Event;
+
+        let key = self.windows.key_for_native(id);
+        let allowed = !self.native_modal.is_open()
+            && !key.is_some_and(|key| self.blocked_dialog_target(key).is_some());
+        let editing = matches!(event, TextDragEvent::At(drop) if allowed && drop.is_insertion());
+        if let TextDragEvent::At(drop) = event
+            && allowed
+        {
+            let mut dispatch = |input| {
+                if let Some(key) = key {
+                    if content_dispatch::dispatch_window_event(&mut self.app, key, input) {
+                        self.request_window_redraw(key);
+                    }
+                } else if let Some(popup) = self.popups.iter_mut().find(|p| p.id() == id) {
+                    let update = popup.popup.event(input);
+                    if editing {
+                        self.finish_popup_input_update(id, update);
+                    } else {
+                        self.apply_popup_update(id, update);
+                    }
+                }
+            };
+            dispatch(Event::TextDrop(drop));
+            if let Some(origin) = drop.moved_origin() {
+                dispatch(Event::TextMoved(origin));
+            }
+            if editing && let Some(key) = key {
+                self.sync_ime_allowed_for(key);
+            }
+        }
+        let window = if let Some(key) = key {
+            self.windows.get_mut(&key)
+        } else {
+            self.popups
+                .iter_mut()
+                .find(|p| p.id() == id)
+                .map(|p| &mut p.window_state)
+        };
+        let caret = match event {
+            TextDragEvent::At(drop) if !drop.is_insertion() => drop
+                .caret
+                .get()
+                .map(|rect| (rect, self.appearance.get().text_color())),
+            _ => None,
+        };
+        if let Some(window) = window
+            && window.drop_caret != caret
+        {
+            window.drop_caret = caret;
+            window.request_redraw();
+        }
+        if editing && let Err(error) = self.sync_windows(event_loop) {
             self.handle_error(event_loop, error);
         }
     }

@@ -205,7 +205,14 @@ fn supplied_click_limits_control_word_and_line_selection_without_sleeping() {
         let mut controller = controller_without_clipboard();
         let mut field = TextInputField::new((), "alpha beta".into(), false);
         let layouts = [layout(&mut field.input)];
-        controller.begin_mouse_selection(slice::from_mut(&mut field), &layouts, point, slow, start);
+        controller.begin_mouse_selection(
+            slice::from_mut(&mut field),
+            &layouts,
+            point,
+            slow,
+            start,
+            None,
+        );
 
         controller.begin_mouse_selection(
             slice::from_mut(&mut field),
@@ -213,6 +220,7 @@ fn supplied_click_limits_control_word_and_line_selection_without_sleeping() {
             point + Point::new(offset, 0.0),
             settings,
             start + Duration::from_millis(elapsed_ms),
+            None,
         );
 
         assert_eq!(field.input.has_selection(), selects_word);
@@ -232,6 +240,7 @@ fn supplied_click_limits_control_word_and_line_selection_without_sleeping() {
                 point,
                 settings,
                 start + Duration::from_millis(elapsed_ms + 100),
+                None,
             );
 
             assert_eq!(field.input.selection_range(), 0.."alpha beta".len());
@@ -242,6 +251,7 @@ fn supplied_click_limits_control_word_and_line_selection_without_sleeping() {
                 point,
                 settings,
                 start + Duration::from_millis(elapsed_ms + 200),
+                None,
             );
             assert_eq!(field.input.selection_range(), 0.."alpha beta".len());
         }
@@ -278,6 +288,7 @@ fn shift_click_extends_from_the_field_anchor_during_composition() {
         point,
         ClickSettings::SINGLE,
         Instant::now(),
+        None,
     );
     assert_eq!(field.input.selection_range(), 0..3);
     assert!(field.input.has_active_preedit());
@@ -323,6 +334,7 @@ next"
                 press,
                 settings,
                 start + Duration::from_millis(10 * click),
+                None,
             );
         }
 
@@ -333,7 +345,13 @@ next"
         assert!(controller.captures_pointer());
         if let Some(over) = over {
             let target = point_over(&layouts[0], &field.input, over);
-            assert!(controller.handle_cursor_moved(slice::from_mut(&mut field), &layouts, target));
+            assert!(controller.handle_pointer(
+                slice::from_mut(&mut field),
+                &layouts,
+                FieldPointer::Move(target),
+                None,
+                None
+            ));
         }
 
         let before_release = (field.input.anchor(), field.input.display_caret().unwrap());
@@ -341,12 +359,17 @@ next"
             before_release, expected,
             "{clicks} clicks, then move to {over:?}"
         );
-        controller.handle_mouse_input(
+        controller.handle_pointer(
             slice::from_mut(&mut field),
             &layouts,
-            ElementState::Released,
-            MouseButton::Left,
-            settings,
+            FieldPointer::Button {
+                position: controller.cursor_position,
+                state: ElementState::Released,
+                button: MouseButton::Left,
+                clicks: settings,
+            },
+            None,
+            None,
         );
         assert!(!controller.captures_pointer());
         assert_eq!(
@@ -492,6 +515,7 @@ fn masked_multiple_clicks_select_all_including_hidden_line_breaks() {
                 point,
                 clicks,
                 Instant::now(),
+                None,
             );
 
             if count > 1 {
@@ -727,4 +751,181 @@ fn the_focused_field_shares_its_excerpt_and_applies_surrounding_deletions() {
         },
     ));
     assert_eq!(field.input.text(), "alpha ");
+}
+
+#[test]
+fn selected_field_text_is_exported_once_and_revealed_secrets_stay_private() {
+    use crate::interaction::text_drag::fixtures::Receiver;
+
+    for (secret, visible) in [(false, false), (true, false), (true, true)] {
+        let mut controller = controller_without_clipboard();
+        let receiver = Receiver::default();
+        let mut fields = [TextInputField::new((), "drag Grüße 🎨".to_owned(), false)];
+        fields[0].input.set_secret(secret);
+        fields[0].input.set_secret_visible(visible);
+        let end = fields[0].input.text().len();
+        fields[0].input.set_selection(end, 0);
+        let layouts = [layout(&mut fields[0].input)];
+        let press =
+            layouts[0].caret_rect(&fields[0].input).unwrap().center() + Point::new(4.0, 0.0);
+        let button = |state| FieldPointer::Button {
+            position: press,
+            state,
+            button: MouseButton::Left,
+            clicks: ClickSettings::SINGLE,
+        };
+        for event in [
+            button(ElementState::Pressed),
+            FieldPointer::Move(press + Point::new(2.0, 0.0)),
+            FieldPointer::Move(press + Point::new(5.0, 0.0)),
+            FieldPointer::Move(press + Point::new(20.0, 0.0)),
+            button(ElementState::Released),
+        ] {
+            controller.handle_pointer(&mut fields, &layouts, event, Some(&receiver), None);
+        }
+        let drops = receiver.0.borrow();
+        if secret {
+            assert!(drops.is_empty());
+        } else {
+            assert_eq!(drops.len(), 1);
+            assert_eq!(drops[0].0, fields[0].input.text());
+            assert!(drops[0].1.is_some());
+            assert_eq!(fields[0].input.selection_range(), 0..end);
+        }
+    }
+}
+
+#[test]
+fn text_drop_uses_the_point_and_keeps_hover_out_of_focus_and_history() {
+    use crate::{TextDrop, interaction::text_drag::Operation};
+    use std::cell::Cell;
+
+    for (multiline, expected) in [(false, "Ω 🎨"), (true, "Ω\n🎨")] {
+        let mut controller = controller_without_clipboard();
+        let mut fields = [TextInputField::new((), "ab".into(), multiline)];
+        controller.set_focused_field(&mut fields, None);
+        fields[0].input.set_caret(1, false);
+        let layouts = [layout(&mut fields[0].input)];
+        let position = layouts[0].caret_rect(&fields[0].input).unwrap().center();
+        fields[0].input.select_all();
+        let caret = Cell::new(None);
+        let hover = TextDrop {
+            position,
+            operation: Operation::Copy,
+            origin: None,
+            text: None,
+            caret: &caret,
+        };
+
+        assert!(!controller.text_drop(&mut fields, &layouts, Some(Rect::default()), hover));
+        assert!(!hover.accepted());
+        assert!(!controller.text_drop(&mut fields, &layouts, None, hover));
+        assert!(hover.accepted());
+        assert_eq!(controller.focused_field(), None);
+        assert_eq!(fields[0].input.selection_range(), 0..2);
+        assert!(!fields[0].input.can_undo());
+
+        caret.set(None);
+        let drop = TextDrop {
+            text: Some("Ω\r\n🎨"),
+            ..hover
+        };
+        assert!(controller.text_drop(&mut fields, &layouts, None, drop));
+        assert_eq!(controller.focused_field(), Some(0));
+        assert_eq!(fields[0].input.text(), format!("a{expected}b"));
+        assert_eq!(fields[0].input.selected_text().as_deref(), Some(expected));
+        assert!(fields[0].input.undo());
+        assert_eq!(fields[0].input.text(), "ab");
+        assert!(!fields[0].input.can_undo());
+    }
+}
+
+#[test]
+fn only_an_inserted_move_in_the_same_editor_removes_the_source() {
+    use crate::{TextDrop, interaction::text_drag::Operation};
+    use std::cell::Cell;
+
+    for (local, operation, remove) in [
+        (true, Operation::Move, true),
+        (true, Operation::Copy, false),
+        // A foreign application may report a native move even for an export.
+        (false, Operation::Move, false),
+        (false, Operation::Copy, false),
+    ] {
+        let mut source = controller_without_clipboard();
+        let mut target = controller_without_clipboard();
+        let mut from = [TextInputField::new((), "🎨".into(), false)];
+        let mut to = [TextInputField::new((), String::new(), false)];
+        from[0].input.select_all();
+        let origin = from[0].input.begin_text_drag().unwrap();
+        let layouts = [layout(&mut to[0].input)];
+        let position = layouts[0].caret_rect(&to[0].input).unwrap().center();
+        let caret = Cell::new(None);
+        let hover = TextDrop {
+            position,
+            operation,
+            origin: local.then_some(&origin),
+            text: None,
+            caret: &caret,
+        };
+        target.text_drop(&mut to, &layouts, None, hover);
+        assert!(hover.accepted());
+        assert!(hover.moved_origin().is_none());
+
+        caret.set(None);
+        let drop = TextDrop {
+            text: Some(origin.text()),
+            ..hover
+        };
+        assert!(drop.moved_origin().is_none());
+        assert!(target.text_drop(&mut to, &layouts, None, drop));
+        if let Some(accepted) = drop.moved_origin() {
+            assert!(source.finish_text_move(&mut from, accepted));
+        }
+        assert_eq!(to[0].input.text(), "🎨");
+        assert_eq!(from[0].input.text(), if remove { "" } else { "🎨" });
+    }
+}
+
+#[test]
+fn moving_the_selection_in_place_is_one_undoable_edit() {
+    use crate::{TextDrop, interaction::text_drag::Operation};
+    use std::cell::Cell;
+
+    for (at, result) in [(0, "🎨abcd"), (6, "ab🎨cd"), (8, "abcd🎨")] {
+        let mut controller = controller_without_clipboard();
+        let mut fields = [TextInputField::new((), "ab🎨cd".into(), false)];
+        fields[0].input.set_caret(at, false);
+        let layouts = [layout(&mut fields[0].input)];
+        let position = layouts[0].caret_rect(&fields[0].input).unwrap().center();
+        fields[0].input.set_selection(6, 2);
+        let origin = fields[0].input.begin_text_drag().unwrap();
+        let caret = Cell::new(None);
+        let drop = TextDrop {
+            position,
+            operation: Operation::Move,
+            origin: Some(&origin),
+            text: Some("🎨"),
+            caret: &caret,
+        };
+        let moved = controller.text_drop(&mut fields, &layouts, None, drop);
+        assert_eq!(moved, at != 6);
+        assert_eq!(fields[0].input.text(), result);
+        if moved {
+            assert!(!controller.finish_text_move(&mut fields, &origin));
+            assert!(fields[0].input.undo());
+            assert_eq!(
+                (fields[0].input.text(), fields[0].input.anchor()),
+                ("ab🎨cd", 6)
+            );
+            assert_eq!(fields[0].input.selection_range(), 2..6);
+            assert!(!fields[0].input.can_undo());
+        } else {
+            fields[0]
+                .input
+                .set_text_and_reset_history("new text".into());
+            assert!(!controller.finish_text_move(&mut fields, &origin));
+            assert_eq!(fields[0].input.text(), "new text");
+        }
+    }
 }

@@ -22,7 +22,7 @@ use crate::{
             pointer::{self, cursor, touchpad},
             window::{
                 WindowData, dpi_change, outer_size, placement, scale_factor, style::Frame,
-                surface_size, theme,
+                surface_size, text_drag, theme,
             },
         },
     },
@@ -190,13 +190,23 @@ unsafe fn handle(
     }
 
     match message {
+        text_drag::START => {
+            if let Some(payload) = data.text_drag.take()
+                && let Err(error) = event_loop
+                    .as_ref()?
+                    .run_native_drag(|| text_drag::run(hwnd, data, payload))
+            {
+                diagnostics::report(format_args!("Cannot start native text drag: {error}"));
+            }
+            Some(0)
+        }
         // Keep the owner's caption active even with Windows' activate-on-hover
         // setting. MA_NOACTIVATE still delivers the triggering mouse press.
         WM_MOUSEACTIVATE if data.frame == Frame::Popup => Some(MA_NOACTIVATE as LRESULT),
         // Both a caption/border press and the keyboard Move/Size commands
         // enter the system's nested message loop through DefWindowProc here.
         WM_SYSCOMMAND if matches!(wparam as u32 & SYSTEM_COMMAND_MASK, SC_MOVE | SC_SIZE) => {
-            Some(event_loop.as_ref()?.run_size_move(|| {
+            Some(event_loop.as_ref()?.run_native_drag(|| {
                 // SAFETY: Default handling for this live HWND and the
                 // unchanged parameters of its current system command.
                 unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
@@ -214,6 +224,7 @@ unsafe fn handle(
             Some(0)
         }
         WM_DESTROY => {
+            drop(data.drop_target.take());
             // DirectManipulation needs the window while it lets go of it.
             if let Some(touchpad) = data.touchpad.get() {
                 touchpad.destroy();

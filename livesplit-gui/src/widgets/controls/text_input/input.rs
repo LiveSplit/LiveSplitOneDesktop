@@ -11,7 +11,7 @@ use crate::{
         bindings,
         events::{ElementState, KeyEvent, MouseButton},
     },
-    text::editor::{EditCommand, KillBuffer, Movement},
+    text::editor::{EditCommand, FieldPointer, KillBuffer, Movement},
     widgets::{
         Event, ScrollRequest, Update,
         controls::text_input::{TextInput, TextInputChrome, pointer_geometry},
@@ -27,6 +27,21 @@ impl<T: TextInputChrome> TextInput<T> {
         };
 
         let mut update = match event {
+            Event::TextDrop(drop) => {
+                let layouts = pointer_geometry(&self.layouts, self.painted_rect, self.rect);
+                let changed = self.model.with_field_mut(|field| {
+                    self.controller
+                        .text_drop(slice::from_mut(field), layouts, self.viewport, drop)
+                });
+                Update::redraw_if(self.finish_field_edit(changed))
+            }
+            Event::TextMoved(origin) => {
+                let changed = self.model.with_field_mut(|field| {
+                    self.controller
+                        .finish_text_move(slice::from_mut(field), origin)
+                });
+                Update::redraw_if(self.finish_field_edit(changed))
+            }
             Event::PresentNativeText(frame) => {
                 self.collect_native_text(frame);
                 Update::none()
@@ -89,9 +104,9 @@ impl<T: TextInputChrome> TextInput<T> {
                 self.controller.set_pointer_position(position);
                 Update::none()
             }
-            Event::CursorMoved { position, .. } => {
+            Event::CursorMoved { position, window } => {
                 self.cursor_position = position;
-                Update::redraw_if(self.interpret_cursor_moved(position))
+                Update::redraw_if(self.field_pointer(FieldPointer::Move(position), window))
             }
             Event::CursorLeft => {
                 self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
@@ -147,7 +162,10 @@ impl<T: TextInputChrome> TextInput<T> {
                 }
             }
             Event::Ime(event) => {
-                let changed = self.interpret_ime(event);
+                let changed = self.model.with_field_mut(|field| {
+                    self.controller
+                        .handle_ime_event(slice::from_mut(field), event)
+                });
                 Update::redraw_if(self.finish_field_edit(changed))
             }
             Event::Frame { .. }
@@ -159,6 +177,19 @@ impl<T: TextInputChrome> TextInput<T> {
         update.needs_redraw |= visibility_redraw;
 
         update
+    }
+
+    fn field_pointer(&mut self, event: FieldPointer, window: &Window) -> bool {
+        let layouts = pointer_geometry(&self.layouts, self.painted_rect, self.rect);
+        self.model.with_field_mut(|field| {
+            self.controller.handle_pointer(
+                slice::from_mut(field),
+                layouts,
+                event,
+                window.text_drag_source(),
+                self.viewport,
+            )
+        })
     }
 
     // Popup activation and suggestion shortcuts return early: they deliberately
@@ -216,7 +247,15 @@ impl<T: TextInputChrome> TextInput<T> {
             return ControlFlow::Continue(changed);
         }
 
-        ControlFlow::Continue(self.interpret_press(state, button, click_settings))
+        ControlFlow::Continue(self.field_pointer(
+            FieldPointer::Button {
+                position: self.cursor_position,
+                state,
+                button,
+                clicks: click_settings,
+            },
+            window,
+        ))
     }
 
     /// An editing command for the focused field. Page movement also asks the
@@ -310,7 +349,10 @@ impl<T: TextInputChrome> TextInput<T> {
             }
         }
 
-        let changed = self.interpret_key(event);
+        let changed = self.model.with_field_mut(|field| {
+            self.controller
+                .handle_keyboard_input(slice::from_mut(field), &self.layouts, event)
+        });
         ControlFlow::Continue(self.finish_field_edit(changed))
     }
 

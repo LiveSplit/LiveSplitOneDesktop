@@ -802,18 +802,19 @@ impl WindowWidget for SplitsEditorWindow {
             _ => None,
         };
 
-        let should_sync_editor = matches!(
-            &event,
-            Event::PopupResult(_)
-                | Event::MouseInput { .. }
-                | Event::KeyboardInput(_)
-                | Event::Edit { .. }
-                | Event::Ime(_)
-                | Event::Focused(_)
-                | Event::WindowFocused(_)
-                | Event::NativeSwitchActivated(_)
-                | Event::NativeText(_)
-        );
+        let should_sync_editor = event.is_text_transfer_edit()
+            || matches!(
+                &event,
+                Event::PopupResult(_)
+                    | Event::MouseInput { .. }
+                    | Event::KeyboardInput(_)
+                    | Event::Edit { .. }
+                    | Event::Ime(_)
+                    | Event::Focused(_)
+                    | Event::WindowFocused(_)
+                    | Event::NativeSwitchActivated(_)
+                    | Event::NativeText(_)
+            );
 
         let continuing_text_edit = if let Event::MouseInput {
             state: ElementState::Pressed,

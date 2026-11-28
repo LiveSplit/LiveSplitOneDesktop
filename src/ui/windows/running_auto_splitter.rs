@@ -341,17 +341,18 @@ impl WindowWidget for AutoSplitterWindow {
             self.next_poll = *now + AUTO_SPLITTER_SETTINGS_POLL_INTERVAL;
             changed = self.sync();
         }
-        let input = matches!(
-            event,
-            Event::MouseInput { .. }
-                | Event::KeyboardInput(_)
-                | Event::Edit { .. }
-                | Event::Ime(_)
-                | Event::PopupResult(_)
-                | Event::NativeSwitchActivated(_)
-                | Event::NativeText(_)
-                | Event::Focused(_)
-        );
+        let input = event.is_text_transfer_edit()
+            || matches!(
+                event,
+                Event::MouseInput { .. }
+                    | Event::KeyboardInput(_)
+                    | Event::Edit { .. }
+                    | Event::Ime(_)
+                    | Event::PopupResult(_)
+                    | Event::NativeSwitchActivated(_)
+                    | Event::NativeText(_)
+                    | Event::Focused(_)
+            );
         let mut update = self.root.handle_event(event);
         update.needs_redraw |= changed;
         self.update(update, input)

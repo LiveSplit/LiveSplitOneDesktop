@@ -134,6 +134,7 @@ fn run_with<H: EventHandler + 'static>(
         activation: Default::default(),
         handler,
         popup_pointer,
+        transfers: Default::default(),
     })?;
     Ok(())
 }

@@ -256,13 +256,14 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
             material: false,
         },
     )?;
-    picker.move_pointer(point);
+    picker.move_pointer(point, None);
 
     picker.handle_mouse_input(
         ElementState::Pressed,
         MouseButton::Left,
         None,
         ClickSettings::SINGLE,
+        None,
     );
 
     picker.handle_mouse_input(
@@ -270,6 +271,7 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
         MouseButton::Left,
         None,
         ClickSettings::SINGLE,
+        None,
     );
 
     for action in [

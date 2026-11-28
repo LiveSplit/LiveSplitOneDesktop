@@ -8,9 +8,9 @@
 mod context_menu;
 
 use crate::{
-    ClickSettings, PopupResult, PopupSourceId, PopupValue, Window,
-    graphics::{Point, Rect},
-    interaction::events::{ElementState, Ime, KeyEvent, MouseButton},
+    PopupResult, PopupSourceId, PopupValue, Window,
+    graphics::Rect,
+    interaction::events::{ElementState, MouseButton},
     text::editor::{EditCommand, KillBuffer},
     widgets::{
         ContextMenuTrigger, Update,
@@ -35,15 +35,6 @@ impl State {
 }
 
 impl<T: TextInputChrome> TextInput<T> {
-    /// Continue a drag selection.
-    pub(crate) fn interpret_cursor_moved(&mut self, position: Point) -> bool {
-        let layouts = pointer_geometry(&self.layouts, self.painted_rect, self.rect);
-        self.model.with_field_mut(|field| {
-            self.controller
-                .handle_cursor_moved(slice::from_mut(field), layouts, position)
-        })
-    }
-
     /// A secondary press: focus the field under it, place the caret unless
     /// the press is in the selection, and open the context menu there.
     pub(crate) fn interpret_context_press<Message>(
@@ -83,40 +74,6 @@ impl<T: TextInputChrome> TextInput<T> {
         ControlFlow::Break(Update::redraw_if(
             self.publish_context_menu(window, request),
         ))
-    }
-
-    /// A primary press places the caret, counts clicks for word and line
-    /// selection, and starts a drag.
-    pub(crate) fn interpret_press(
-        &mut self,
-        state: ElementState,
-        button: MouseButton,
-        click_settings: ClickSettings,
-    ) -> bool {
-        let layouts = pointer_geometry(&self.layouts, self.painted_rect, self.rect);
-        self.model.with_field_mut(|field| {
-            self.controller.handle_mouse_input(
-                slice::from_mut(field),
-                layouts,
-                state,
-                button,
-                click_settings,
-            )
-        })
-    }
-
-    pub(crate) fn interpret_key(&mut self, event: &KeyEvent) -> bool {
-        self.model.with_field_mut(|field| {
-            self.controller
-                .handle_keyboard_input(slice::from_mut(field), &self.layouts, event)
-        })
-    }
-
-    pub(crate) fn interpret_ime(&mut self, event: Ime) -> bool {
-        self.model.with_field_mut(|field| {
-            self.controller
-                .handle_ime_event(slice::from_mut(field), event)
-        })
     }
 
     /// An edit command the suggestions did not consume: it edits the text.

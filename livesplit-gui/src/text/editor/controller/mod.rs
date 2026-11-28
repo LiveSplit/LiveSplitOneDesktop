@@ -35,9 +35,9 @@ mod portable;
 use portable::Engine;
 
 use crate::{
-    ImeCursorArea, TextClipboard,
-    graphics::Point,
-    interaction::events::{KeyEvent, ModifiersState},
+    ClickSettings, ImeCursorArea, TextClipboard, TextDragSource,
+    graphics::{Point, Rect},
+    interaction::events::{ElementState, KeyEvent, ModifiersState, MouseButton},
     text::{
         editing::bindings as edit_bindings,
         editor::{EditCommand, TextInputField, TextInputLayout, editing},
@@ -70,6 +70,18 @@ pub struct TextInputContextMenuLabels {
     pub paste: String,
     pub delete: String,
     pub select_all: String,
+}
+
+/// Input for the text body of either a standalone or a composite field.
+#[derive(Clone, Copy)]
+pub enum FieldPointer {
+    Move(Point),
+    Button {
+        position: Point,
+        state: ElementState,
+        button: MouseButton,
+        clicks: ClickSettings,
+    },
 }
 
 pub struct TextInputController {
@@ -106,6 +118,26 @@ impl TextInputController {
             editing_focus: editing::Focus::default(),
             engine,
         }
+    }
+
+    /// Route the entire gesture through the selected editing engine. Hosts
+    /// supply the event's drag service and visible clip; the engine decides
+    /// between caret placement, extending a selection and exporting it.
+    pub fn handle_pointer<T>(
+        &mut self,
+        fields: &mut [TextInputField<T>],
+        layouts: &[TextInputLayout],
+        event: FieldPointer,
+        source: Option<&dyn TextDragSource>,
+        viewport: Option<Rect>,
+    ) -> bool {
+        self.cursor_position = match event {
+            FieldPointer::Move(point)
+            | FieldPointer::Button {
+                position: point, ..
+            } => point,
+        };
+        self.pointer_event(fields, layouts, event, source, viewport)
     }
 
     pub fn focused_field(&self) -> Option<usize> {

@@ -21,12 +21,16 @@ use crate::{
         boundaries::{utf8_to_utf16, utf16_to_utf8},
         editor::{
             TextInput, TextInputLayout, TextInputProps, TextInputStyle,
-            native::{Activity, Candidate, Frame, Geometry, Keys, Value},
+            editing::Token,
+            native::{Activity, Candidate, Edit, EditTarget, Frame, Geometry, Keys, Value},
             render::draw_text_input,
         },
     },
 };
-use std::cell::{Cell, RefCell};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 pub(crate) struct NativeBody {
     enabled: bool,
@@ -37,6 +41,28 @@ pub(crate) struct NativeBody {
 }
 
 impl NativeBody {
+    /// Bind a native value either to this field's focus lease or to the
+    /// exact mounted source of a completed drop.
+    pub(crate) fn project_edit(
+        &self,
+        input: &mut TextInput,
+        focused: Option<&Token>,
+        edit: &Edit,
+    ) -> bool {
+        if let EditTarget::DragSource { body, before } = &edit.target
+            && (!self.candidate.borrow().as_ref().is_some_and(|candidate| {
+                std::ptr::eq(Rc::as_ptr(&candidate.activity), body.as_ptr())
+            }) || input.text() != before)
+        {
+            return false;
+        }
+        edit.target.admits_focus(focused)
+            && edit
+                .value
+                .as_ref()
+                .is_some_and(|value| project_value(input, value))
+    }
+
     /// Bind the editor selected by the control before its first paint. A
     /// retained-only field skips publication and never creates a native seed.
     pub(crate) fn bind(enabled: bool) -> Self {

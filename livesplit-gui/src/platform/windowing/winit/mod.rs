@@ -14,6 +14,7 @@ pub(crate) mod event_loop;
 pub(crate) mod handler;
 pub(crate) mod input;
 pub(crate) mod native_window;
+mod text_drag;
 pub(crate) mod window;
 mod x11_popup_input;
 

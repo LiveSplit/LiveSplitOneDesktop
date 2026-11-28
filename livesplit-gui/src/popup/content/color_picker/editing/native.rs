@@ -5,6 +5,7 @@ use crate::{
     ClickSettings, PopupResult,
     interaction::events::{ElementState, KeyEvent, MouseButton},
     popup::{PopupCommandProducer, PopupUpdate, content::color_picker::ColorPickerPopup},
+    text::editor::FieldPointer,
 };
 
 /// Native editing keeps no popup state.
@@ -27,10 +28,15 @@ impl ColorPickerPopup {
         button: MouseButton,
         click_settings: ClickSettings,
     ) -> PopupUpdate {
-        PopupUpdate::from(
-            self.inputs
-                .handle_mouse_input(state, button, click_settings),
-        )
+        PopupUpdate::from(self.inputs.handle_pointer(
+            FieldPointer::Button {
+                position: self.cursor_position,
+                state,
+                button,
+                clicks: click_settings,
+            },
+            None,
+        ))
     }
 
     /// The native view handles the menu shortcut of its own field.

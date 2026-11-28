@@ -117,27 +117,46 @@ impl Candidate {
 /// does not matter to the field: with native text editing every visible
 /// field has one, and the retained painter never draws the text.
 #[derive(Clone, Copy, PartialEq)]
-pub(crate) struct Activity {
-    composing: Option<bool>,
+pub(crate) enum Activity {
+    Idle,
+    RequestingDrop,
+    Editing { composing: bool },
 }
 
 impl Activity {
-    /// No editing lease.
-    pub(crate) const IDLE: Self = Self { composing: None };
+    pub(crate) const IDLE: Self = Self::Idle;
 
-    #[cfg(native_text)]
+    #[cfg(any(native_text, test))]
     pub(crate) const fn attached(composing: bool) -> Self {
-        Self {
-            composing: Some(composing),
+        Self::Editing { composing }
+    }
+
+    /// A drop targets one mounted field even while its window is in the
+    /// background. Let the retained focus dispatch grant that field a lease.
+    /// A refused request expires as soon as the synchronous dispatch returns.
+    #[cfg(any(native_text, test))]
+    pub(crate) fn request_drop(cell: &Cell<Self>, dispatch: impl FnOnce()) {
+        if cell.get() != Self::Idle {
+            dispatch();
+            return;
+        }
+        cell.set(Self::RequestingDrop);
+        dispatch();
+        if cell.get() == Self::RequestingDrop {
+            cell.set(Self::Idle);
         }
     }
 
+    pub(crate) fn can_begin_editing(self, window_focused: bool) -> bool {
+        window_focused || self == Self::RequestingDrop
+    }
+
     pub(crate) fn is_editing(self) -> bool {
-        self.composing.is_some()
+        matches!(self, Self::Editing { .. })
     }
 
     pub(crate) fn is_composing(self) -> bool {
-        self.composing == Some(true)
+        self == Self::Editing { composing: true }
     }
 }
 
@@ -198,10 +217,34 @@ pub(crate) struct Value {
     pub(crate) selection: Range<usize>,
 }
 
-/// A native edit is projected through the same focused widget path as other
-/// input. Text is delivered only after the input method commits it.
+/// Regular input belongs to one focus lease. Moving between fields finishes
+/// after the destination takes focus, so it instead names the mounted source
+/// and the original value. A remount or intervening edit invalidates it.
+#[cfg_attr(
+    not(any(native_text, test)),
+    expect(dead_code, reason = "the portable editor never produces native edits")
+)]
+pub(crate) enum EditTarget {
+    Focus(Token),
+    DragSource {
+        body: std::rc::Weak<Cell<Activity>>,
+        before: String,
+    },
+}
+
+impl EditTarget {
+    pub(crate) fn admits_focus(&self, focused: Option<&Token>) -> bool {
+        match self {
+            Self::Focus(token) => focused.is_some_and(|current| current.matches(token)),
+            // The receiving widget verifies the mounted field and value.
+            Self::DragSource { .. } => true,
+        }
+    }
+}
+
+/// Text is delivered only after the input method or drop commits it.
 pub struct Edit {
-    pub(crate) target: Token,
+    pub(crate) target: EditTarget,
     pub(crate) value: Option<Value>,
     pub(crate) command: Option<Command>,
     /// The field changed while an input method composes in it, so there is no
@@ -268,5 +311,23 @@ mod tests {
             .widget_command(up)
         );
         assert!(!Keys::default().widget_command(right));
+    }
+}
+
+#[cfg(test)]
+mod drop_tests {
+    use super::{Activity, Cell};
+
+    #[test]
+    fn only_the_drop_target_can_acquire_a_background_lease() {
+        let target = Cell::new(Activity::IDLE);
+        let sibling = Cell::new(Activity::IDLE);
+        Activity::request_drop(&target, || {
+            assert!(target.get().can_begin_editing(false));
+            assert!(!sibling.get().can_begin_editing(false));
+        });
+        assert!(!target.get().can_begin_editing(false));
+        Activity::request_drop(&target, || target.set(Activity::attached(false)));
+        assert!(target.get().is_editing());
     }
 }

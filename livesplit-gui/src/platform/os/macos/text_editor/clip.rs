@@ -33,15 +33,25 @@
 //! be a direct subview of the retained (Winit) view, which receives the
 //! forwarded events, and the pointer area must be in that view's coordinates.
 
-use crate::{diagnostics, text::editor::native::Activity};
+use crate::{
+    diagnostics,
+    platform::os::macos::text_editor::field::Field,
+    text::editor::native::{Activity, Edit, EditTarget},
+};
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send,
     rc::{Retained, Weak},
+    runtime::ProtocolObject,
 };
-use objc2_app_kit::{NSControl, NSEvent, NSEventType, NSMenu, NSView};
-use objc2_foundation::{NSObjectProtocol, NSPoint, NSProcessInfo, NSRect};
+use objc2_app_kit::{
+    NSBezierPath, NSControl, NSDragOperation, NSDraggingDestination, NSDraggingInfo, NSEvent,
+    NSEventModifierFlags, NSEventType, NSMenu, NSPasteboardTypeString, NSTextInputClient,
+    NSTextView, NSView,
+};
+use objc2_foundation::{NSArray, NSObjectProtocol, NSPoint, NSProcessInfo, NSRange, NSRect};
 use std::{
     cell::{Cell, RefCell},
+    collections::VecDeque,
     rc::Rc,
 };
 
@@ -70,6 +80,8 @@ pub(crate) struct State {
     /// The field's pointer area in the retained view's coordinates.
     pointer: Cell<NSRect>,
     forwarded: RefCell<Option<Forwarded>>,
+    drop_caret: Cell<Option<NSRect>>,
+    drag_edits: Rc<RefCell<VecDeque<Edit>>>,
 }
 
 impl State {
@@ -98,7 +110,47 @@ define_class!(
     // SAFETY: NSView provides the inherited NSObject protocol.
     unsafe impl NSObjectProtocol for Clip {}
 
+    // SAFETY: AppKit calls destinations on the main thread. Only an idle
+    // field registers the clip; a focused NSTextView handles its own drags,
+    // including moving its selection and Option-dragging to copy.
+    unsafe impl NSDraggingDestination for Clip {
+        #[unsafe(method(draggingEntered:))]
+        fn drag_entered(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> NSDragOperation {
+            self.track_drop(sender)
+        }
+
+        #[unsafe(method(draggingUpdated:))]
+        fn drag_updated(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> NSDragOperation {
+            self.track_drop(sender)
+        }
+
+        #[unsafe(method(prepareForDragOperation:))]
+        fn prepare_drop(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> bool {
+            !self.drop_operation(sender).is_empty()
+        }
+
+        #[unsafe(method(performDragOperation:))]
+        fn perform_drop(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> bool {
+            self.retain().insert_drop(sender)
+        }
+
+        #[unsafe(method(draggingExited:))]
+        fn drag_exited(&self, _sender: Option<&ProtocolObject<dyn NSDraggingInfo>>) {
+            self.set_drop_caret(None);
+        }
+    }
+
     impl Clip {
+        #[unsafe(method(drawRect:))]
+        fn draw_clip(&self, _dirty: NSRect) {
+            if let Some(caret) = self.ivars().drop_caret.get()
+                && let Some(editor) = self.ivars().editor.downcast_ref::<NSTextView>()
+            {
+                editor.insertionPointColor().setFill();
+                NSBezierPath::fillRect(caret);
+            }
+        }
+
         #[unsafe(method(isFlipped))]
         fn flipped(&self) -> bool {
             true
@@ -205,6 +257,7 @@ impl Clip {
         root: &NSView,
         activity: Rc<Cell<Activity>>,
         editor: Retained<NSView>,
+        drag_edits: Rc<RefCell<VecDeque<Edit>>>,
     ) -> Retained<Self> {
         let state = State {
             root: Weak::new(root),
@@ -212,13 +265,200 @@ impl Clip {
             editor,
             pointer: Cell::new(NSRect::ZERO),
             forwarded: RefCell::new(None),
+            drop_caret: Cell::default(),
+            drag_edits,
         };
         // SAFETY: Install the state before the UI-thread initializer.
         let clip: Retained<Self> = unsafe {
             msg_send![super(Self::alloc(mtm).set_ivars(state)), initWithFrame: NSRect::ZERO]
         };
         clip.setClipsToBounds(true);
+        clip.accept_idle_drops(true);
         clip
+    }
+
+    /// The native editor registers itself while focused. The clip accepts a
+    /// plain-text drop when the field is still idle and has no editing lease.
+    pub(crate) fn accept_idle_drops(&self, idle: bool) {
+        if idle {
+            // SAFETY: AppKit exports this immutable pasteboard type.
+            self.registerForDraggedTypes(&NSArray::from_slice(&[unsafe {
+                NSPasteboardTypeString
+            }]));
+        } else {
+            self.set_drop_caret(None);
+            self.unregisterDraggedTypes();
+        }
+    }
+
+    fn drop_operation(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> NSDragOperation {
+        let Some(root) = self.ivars().root.load() else {
+            return NSDragOperation::None;
+        };
+        let point = root.convertPoint_fromView(sender.draggingLocation(), None);
+        if !contains(self.ivars().pointer.get(), point) {
+            return NSDragOperation::None;
+        }
+        let allowed = sender.draggingSourceOperationMask();
+        // NSTextView offers Generic for an edit it delegates to the local
+        // destination. Option explicitly exports a copy even within the editor.
+        if allowed.contains(NSDragOperation::Generic)
+            && !NSEvent::modifierFlags_class().contains(NSEventModifierFlags::Option)
+            && self.local_source(sender).is_some()
+        {
+            return NSDragOperation::Generic;
+        }
+        [NSDragOperation::Copy, NSDragOperation::Move]
+            .into_iter()
+            .find(|op| allowed.contains(*op))
+            .unwrap_or(NSDragOperation::None)
+    }
+
+    fn local_source(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> Option<Retained<Field>> {
+        let field = sender.draggingSource()?.downcast::<Field>().ok()?;
+        (field.window()? == self.window()? && field.target().is_some() && !field.hasMarkedText())
+            .then_some(field)
+    }
+
+    fn set_drop_caret(&self, caret: Option<NSRect>) {
+        let previous = self.ivars().drop_caret.replace(caret);
+        if previous != caret {
+            for rect in [previous, caret].into_iter().flatten() {
+                self.setNeedsDisplayInRect(rect);
+            }
+        }
+    }
+
+    fn track_drop(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> NSDragOperation {
+        let operation = self.drop_operation(sender);
+        let caret = self
+            .ivars()
+            .editor
+            .downcast_ref::<NSTextView>()
+            .and_then(|editor| {
+                if operation.is_empty() {
+                    return None;
+                }
+                let location = editor.convertPoint_fromView(sender.draggingLocation(), None);
+                let index = editor.characterIndexForInsertionAtPoint(location);
+                // SAFETY: AppKit accepts null when the caller does not need the actual range.
+                let screen = unsafe {
+                    editor.firstRectForCharacterRange_actualRange(
+                        NSRange::new(index, 0),
+                        std::ptr::null_mut(),
+                    )
+                };
+                let mut rect =
+                    self.convertRect_fromView(self.window()?.convertRectFromScreen(screen), None);
+                // A collapsed text range can have zero width. The caret occupies
+                // one AppKit point, just like NSTextView's insertion indicator.
+                rect.size.width = 1.;
+                Some(rect)
+            });
+        self.set_drop_caret(caret);
+        operation
+    }
+
+    fn insert_drop(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> bool {
+        self.set_drop_caret(None);
+
+        let location = sender.draggingLocation();
+        let Some(window) = self.window() else {
+            return false;
+        };
+        let operation = self.drop_operation(sender);
+        if operation.is_empty() {
+            return false;
+        }
+        // Taking focus clears the source view's lease and selection. Keep an
+        // owned snapshot only for the release, and recheck it after insertion.
+        let moving = if operation == NSDragOperation::Generic {
+            let Some(field) = self.local_source(sender) else {
+                return false;
+            };
+            let Some(parent) = field
+                .enclosingScrollView()
+                // SAFETY: Both the live field and its containing scroll view
+                // are retained on AppKit's main thread during this lookup.
+                .and_then(|scroll| unsafe { scroll.superview() })
+                .and_then(|view| view.downcast::<Clip>().ok())
+            else {
+                return false;
+            };
+            let range = field.selectedRange();
+            let value = field.string();
+            // SAFETY: AppKit exports this immutable pasteboard type.
+            let dragged = sender
+                .draggingPasteboard()
+                .stringForType(unsafe { NSPasteboardTypeString });
+            if range.length == 0
+                || range.end() > value.length()
+                || dragged.as_deref() != Some(&*value.substringWithRange(range))
+            {
+                return false;
+            }
+            Some((
+                field,
+                Rc::downgrade(&parent.ivars().activity),
+                value.to_string(),
+                range,
+            ))
+        } else {
+            None
+        };
+        // Route the drop through the ordinary hit test so a blocked field
+        // cannot receive text. AppKit may call us in a background application.
+        // Its window can select a first responder without becoming key.
+        let Some(press) =
+            NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+                NSEventType::LeftMouseDown,
+                location,
+                NSEvent::modifierFlags_class(),
+                NSProcessInfo::processInfo().systemUptime(),
+                window.windowNumber(),
+                None,
+                0,
+                1,
+                0.0,
+            )
+        else {
+            return false;
+        };
+        Activity::request_drop(&self.ivars().activity, || {
+            if self.forward_press(&press, Button::Primary) {
+                self.forward_release(&press);
+            }
+        });
+        if !self.ivars().editing() {
+            return false;
+        }
+        let interpreter = self.ivars().interpreter();
+        let Some(editor) = interpreter.downcast_ref::<NSTextView>() else {
+            return false;
+        };
+        let point = editor.convertPoint_fromView(location, None);
+        let index = editor.characterIndexForInsertionAtPoint(point);
+        editor.setSelectedRange(NSRange::new(index, 0));
+        // The real editor owns normalization, undo registration, selection
+        // and publication of the edit, just as it does for a focused drop.
+        // SAFETY: AppKit exports this immutable pasteboard type.
+        let inserted = editor
+            .readSelectionFromPasteboard_type(&sender.draggingPasteboard(), unsafe {
+                NSPasteboardTypeString
+            });
+        if inserted
+            && let Some((source, body, before, range)) = moving
+            && let Some(value) = source.remove_dragged_text(&before, range)
+        {
+            self.ivars().drag_edits.borrow_mut().push_back(Edit {
+                target: EditTarget::DragSource { body, before },
+                value: Some(value),
+                command: None,
+                composing: false,
+                composition_changed: false,
+            });
+        }
+        inserted
     }
 
     /// Where presses belong to the field, in the superview's coordinates.

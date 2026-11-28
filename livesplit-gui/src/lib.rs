@@ -44,6 +44,9 @@ pub use host::window::{
     ResizeDirection, Window, WindowButtons, WindowDefinition, WindowIcon, WindowId, WindowKey,
     WindowLevel, WindowTheme,
 };
+pub use interaction::text_drag::{
+    Operation as TextDropOperation, TextDragImage, TextDragOrigin, TextDragSource, TextDrop,
+};
 #[cfg(target_os = "windows")]
 #[doc(hidden)]
 pub use platform::backend::desktop_test::run_with_hidden_window;

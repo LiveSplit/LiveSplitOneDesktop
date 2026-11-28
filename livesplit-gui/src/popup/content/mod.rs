@@ -109,6 +109,8 @@ pub(crate) trait PopupContent {
     /// Built-in lightweight popups consume only their relevant input below.
     fn handle_event(&mut self, event: Event<'_>) -> PopupUpdate {
         match event {
+            Event::TextDrop(drop) => self.text_drop(drop),
+            Event::TextMoved(origin) => self.finish_text_move(origin),
             Event::PopupResult(result) => self.handle_result(result),
             Event::WindowFocused(active) => self.handle_focused(active),
             Event::CursorMoved { position, window } => self.handle_cursor_moved(position, window),
@@ -118,8 +120,14 @@ pub(crate) trait PopupContent {
                 button,
                 click_settings,
                 position,
-                ..
-            } => self.handle_mouse_input(state, button, position, click_settings),
+                window,
+            } => self.handle_mouse_input(
+                state,
+                button,
+                position,
+                click_settings,
+                window.text_drag_source(),
+            ),
             Event::MouseWheel {
                 delta,
                 phase,
@@ -142,6 +150,15 @@ pub(crate) trait PopupContent {
             }
             _ => PopupUpdate::none(),
         }
+    }
+
+    /// Editable popups use the same controller as text fields in window content.
+    fn text_drop(&mut self, _drop: crate::TextDrop<'_>) -> PopupUpdate {
+        PopupUpdate::none()
+    }
+
+    fn finish_text_move(&mut self, _origin: &std::rc::Rc<crate::TextDragOrigin>) -> PopupUpdate {
+        PopupUpdate::none()
     }
 
     /// One-shot local work, independent of painting and caret animation. Idle
@@ -219,6 +236,7 @@ pub(crate) trait PopupContent {
         _button: MouseButton,
         _position: Option<Point>,
         _click_settings: ClickSettings,
+        _source: Option<&dyn crate::TextDragSource>,
     ) -> PopupUpdate {
         PopupUpdate::none()
     }

@@ -10,7 +10,7 @@
 
 use crate::{
     text::editor::{
-        TextInputLayout, TextInputStyle, body,
+        TextInputLayout, TextInputStyle,
         native::{Edit, Frame, Keys},
     },
     widgets::controls::text_input::{TextInput, TextInputChrome},
@@ -48,16 +48,11 @@ impl<T: TextInputChrome> TextInput<T> {
 
     pub(crate) fn project_native_value(&mut self, edit: &Edit) -> bool {
         let mut field = self.model.0.field.borrow_mut();
-        if !self
-            .controller
-            .editing(slice::from_ref(&*field))
-            .is_some_and(|current| current.target.matches(&edit.target))
-        {
-            return false;
-        }
-
-        edit.value
-            .as_ref()
-            .is_some_and(|value| body::project_value(&mut field.input, value))
+        let focus = self.controller.editing(slice::from_ref(&*field));
+        self.native.project_edit(
+            &mut field.input,
+            focus.as_ref().map(|context| &context.target),
+            edit,
+        )
     }
 }

@@ -24,8 +24,8 @@ pub use crate::text::editor::layout::paragraph::measure_text_input_height;
 #[cfg(test)]
 pub(crate) use controller::fixtures::{controller_without_clipboard, layout as test_layout};
 pub use controller::{
-    TextInputContextMenuAction, TextInputContextMenuLabels, TextInputContextMenuState,
-    TextInputController,
+    FieldPointer, TextInputContextMenuAction, TextInputContextMenuLabels,
+    TextInputContextMenuState, TextInputController,
 };
 pub use field::normalize_paste_text;
 pub use field::{

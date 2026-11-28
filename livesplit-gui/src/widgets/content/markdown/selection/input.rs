@@ -172,8 +172,11 @@ impl State {
                 update.needs_redraw |= changed;
                 return update;
             }
-            Event::CursorMoved { position, .. } => {
+            Event::CursorMoved { position, window } => {
                 self.pointer = Some(*position);
+                if self.export_drag(*position, window.text_drag_source()) {
+                    return Update::none();
+                }
 
                 if let Some(update) = self.drag_to(content, *position) {
                     return update;
@@ -184,9 +187,15 @@ impl State {
                 button: MouseButton::Left,
                 position: Some(point),
                 click_settings,
-                ..
+                window,
             } if self.rect.contains(*point) => {
-                if self.press_at(content, *point, *click_settings, Instant::now()) {
+                if self.press_at(
+                    content,
+                    *point,
+                    *click_settings,
+                    Instant::now(),
+                    window.text_drag_source(),
+                ) {
                     return Update::redraw();
                 }
             }

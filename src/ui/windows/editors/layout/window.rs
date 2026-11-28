@@ -129,13 +129,14 @@ impl WindowWidget for LayoutEditorWindow {
             return Update::redraw();
         }
 
-        let sync_settings = !matches!(
-            event,
-            Event::CursorMoved { .. }
-                | Event::CursorLeft
-                | Event::MouseInput { .. }
-                | Event::MouseWheel { .. }
-        );
+        let sync_settings = !matches!(&event, Event::TextDrop(drop) if !drop.is_insertion())
+            && !matches!(
+                event,
+                Event::CursorMoved { .. }
+                    | Event::CursorLeft
+                    | Event::MouseInput { .. }
+                    | Event::MouseWheel { .. }
+            );
 
         let update = self.root.handle_event(event);
 

@@ -9,9 +9,9 @@
 //! reach the widget, which then has nothing to edit with.
 
 use crate::{
-    ClickSettings, PopupResult, Window,
-    graphics::{Point, Rect},
-    interaction::events::{ElementState, Ime, KeyEvent, MouseButton},
+    PopupResult, Window,
+    graphics::Rect,
+    interaction::events::{ElementState, MouseButton},
     text::editor::{EditCommand, KillBuffer},
     widgets::{
         Update,
@@ -30,12 +30,6 @@ impl State {
 }
 
 impl<T: TextInputChrome> TextInput<T> {
-    /// The native view tracks its own drags.
-    pub(crate) fn interpret_cursor_moved(&mut self, position: Point) -> bool {
-        self.controller.set_pointer_position(position);
-        false
-    }
-
     /// A secondary press: the native view shows the platform's own text menu
     /// for it, so the field only takes focus for the menu's actions to reach
     /// its editor.
@@ -46,25 +40,6 @@ impl<T: TextInputChrome> TextInput<T> {
         _window: &Window,
     ) -> ControlFlow<Update<Message>, bool> {
         ControlFlow::Continue(self.focus_with_pointer(state, button))
-    }
-
-    /// A primary press: the native view places the caret and tracks the
-    /// selection right after it, so the field only takes focus.
-    pub(crate) fn interpret_press(
-        &mut self,
-        state: ElementState,
-        button: MouseButton,
-        _click_settings: ClickSettings,
-    ) -> bool {
-        self.focus_with_pointer(state, button)
-    }
-
-    pub(crate) fn interpret_key(&mut self, _event: &KeyEvent) -> bool {
-        false
-    }
-
-    pub(crate) fn interpret_ime(&mut self, _event: Ime) -> bool {
-        false
     }
 
     /// A command the native view handed back and the suggestions did not

@@ -1018,6 +1018,7 @@ fn a_dropdown_thumb_can_be_grabbed_without_a_preceding_motion_event() {
         MouseButton::Left,
         Some(bar.painted_thumb().center()),
         ClickSettings::SINGLE,
+        None,
     );
     assert!(popup.scrollbar_drag_thumb_offset_y.is_some() && update.redraw_popup);
     let update = PopupContent::handle_mouse_input(
@@ -1026,6 +1027,7 @@ fn a_dropdown_thumb_can_be_grabbed_without_a_preceding_motion_event() {
         MouseButton::Left,
         Some(Point::new(bar.track_rect.center_x(), bar.track_rect.top)),
         ClickSettings::SINGLE,
+        None,
     );
     assert_eq!(popup.scroll_offset, 0.0);
     assert!(popup.scrollbar_drag_thumb_offset_y.is_none() && update.result.is_none());

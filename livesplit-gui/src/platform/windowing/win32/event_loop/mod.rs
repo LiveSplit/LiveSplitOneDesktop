@@ -83,10 +83,9 @@ pub(crate) struct EventLoop {
     // WM_ACTIVATEAPP can reach multiple HWNDs in this loop for one switch.
     // Keep one transition in message order, including during nested callbacks.
     active: Cell<bool>,
-    /// DefWindowProc is pumping messages on this thread while it tracks a
-    /// move or resize. This affects paints for every window, including a
-    /// running timer when the user is moving a different window.
-    in_size_move: Cell<bool>,
+    /// Windows is pumping messages during a move, resize or OLE drag. Keep
+    /// scheduling frames for every window, including a running timer.
+    in_native_drag: Cell<bool>,
     /// A handler panic, to resume once Windows has returned to the loop.
     panic: RefCell<Option<Box<dyn Any + Send>>>,
     exit: Cell<bool>,
@@ -165,7 +164,7 @@ impl EventLoop {
             handler: RefCell::new(None),
             pending: RefCell::new(VecDeque::new()),
             active: Cell::new(false),
-            in_size_move: Cell::new(false),
+            in_native_drag: Cell::new(false),
             panic: RefCell::new(None),
             exit: Cell::new(false),
             deadline: Cell::new(None),
@@ -195,7 +194,8 @@ impl EventLoop {
     /// Deliver a window event to the handler now, or after the running
     /// callback if the handler is busy.
     pub(crate) fn deliver(&self, window: WindowId, event: WindowEvent) {
-        let nested_paint = self.in_size_move.get() && matches!(event, WindowEvent::RedrawRequested);
+        let nested_paint =
+            self.in_native_drag.get() && matches!(event, WindowEvent::RedrawRequested);
         self.deliver_pending(Pending::Window(window, event));
 
         if nested_paint {
@@ -210,21 +210,37 @@ impl EventLoop {
 
     /// Let Windows own capture, snapping and keyboard tracking. Only the
     /// scheduling opportunity normally supplied by our outer loop changes.
-    pub(crate) fn run_size_move<T>(&self, default_processing: impl FnOnce() -> T) -> T {
-        let previous = self.in_size_move.replace(true);
+    pub(crate) fn run_native_drag<T>(&self, default_processing: impl FnOnce() -> T) -> T {
+        let previous = self.in_native_drag.replace(true);
         // The initiating input may already have dirtied a window before
         // the outer loop had a chance to ask for its first frame.
         self.wake.notify();
         let result = default_processing();
         // Default processing returns on cancellation and window destruction,
         // too. A nested command restores the scope that was already active.
-        self.in_size_move.set(previous);
+        self.in_native_drag.set(previous);
         result
     }
 
     pub(crate) fn activation_changed(&self, active: bool) {
         if self.active.replace(active) != active {
             self.deliver_pending(Pending::Activation(active));
+        }
+    }
+
+    pub(crate) fn text_drag_target(
+        &self,
+        window: WindowId,
+        event: crate::platform::windowing::TextDragEvent<'_>,
+    ) {
+        // A nested OLE call cannot edit a tree already borrowed by its own
+        // handler. Decline immediately rather than apply an unreported drop.
+        let Ok(mut slot) = self.handler.try_borrow_mut() else {
+            return;
+        };
+        if let Some(handler) = slot.as_deref_mut() {
+            self.guard(|| handler.text_drag_target(self, window, event));
+            self.deliver_queued(handler);
         }
     }
 
@@ -615,9 +631,9 @@ mod tests {
 
         paint(1);
         assert_eq!(drain(), 0);
-        event_loop.run_size_move(|| {
+        event_loop.run_native_drag(|| {
             assert_eq!(drain(), 1);
-            event_loop.run_size_move(|| paint(1));
+            event_loop.run_native_drag(|| paint(1));
             paint(2);
             assert_eq!(drain(), 1);
             paint(2);

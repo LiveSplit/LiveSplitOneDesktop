@@ -8,7 +8,10 @@
 
 use crate::platform::windowing::{
     EventHandler, WindowEvent,
-    winit::{EventLoop, definition, input, window::window_id, x11_popup_input::PopupPointer},
+    winit::{
+        EventLoop, definition, input, text_drag::Transfers, window::window_id,
+        x11_popup_input::PopupPointer,
+    },
 };
 use winit::{
     application::{ApplicationHandler, macos::ApplicationHandlerExtMacOS},
@@ -23,6 +26,7 @@ pub(crate) struct Adapter<H> {
     #[cfg(target_os = "linux")]
     pub(crate) activation: crate::platform::os::linux::activation::Activation,
     pub(crate) handler: H,
+    pub(crate) transfers: Transfers,
     pub(crate) popup_pointer: Option<PopupPointer>,
 }
 
@@ -76,7 +80,20 @@ impl<H: EventHandler> ApplicationHandler for Adapter<H> {
         if let Some(pointer) = &mut self.popup_pointer {
             pointer.observe(window, &event);
         }
+        if self
+            .transfers
+            .receive(&mut self.handler, event_loop, window, &event)
+        {
+            return;
+        }
+        let moved = matches!(event, event::WindowEvent::PointerMoved { .. });
         window_event(&mut self.handler, event_loop, window, event);
+        if moved
+            && let Some(source) = self.handler.native_window(window_id(window))
+            && let Some(request) = source.take_drag()
+        {
+            self.transfers.start(event_loop, window, request);
+        }
     }
 
     fn device_event(

@@ -40,7 +40,7 @@ use crate::{
         drawing::material::PopupSurface,
     },
     text::editor::{
-        EditCommand, KillBuffer,
+        EditCommand, FieldPointer, KillBuffer,
         native::{Edit as NativeTextEdit, Frame as NativeTextFrame},
     },
     widgets::{
@@ -106,6 +106,22 @@ pub(crate) struct ColorPickerPopup {
 }
 
 impl PopupContent for ColorPickerPopup {
+    fn text_drop(&mut self, drop: crate::TextDrop<'_>) -> PopupUpdate {
+        if self.inputs.text_drop(drop) {
+            self.set_control_focus(self.inputs.focused().map(navigation::Target::Field), false);
+            self.apply_text_input_state()
+        } else {
+            PopupUpdate::none()
+        }
+    }
+
+    fn finish_text_move(&mut self, origin: &std::rc::Rc<crate::TextDragOrigin>) -> PopupUpdate {
+        if self.inputs.finish_text_move(origin) {
+            self.apply_text_input_state()
+        } else {
+            PopupUpdate::none()
+        }
+    }
     fn prepare(&mut self, fonts: &FontContext) -> GuiResult<()> {
         self.prepare_preview(fonts)
     }
@@ -183,7 +199,7 @@ impl PopupContent for ColorPickerPopup {
     }
 
     fn handle_cursor_moved(&mut self, position: Point, window: &Window) -> PopupUpdate {
-        let mut update = self.move_pointer(position);
+        let mut update = self.move_pointer(position, window.text_drag_source());
         update.redraw_popup |= self.help.state.show_if_due(Instant::now(), window);
         update
     }
@@ -210,15 +226,16 @@ impl PopupContent for ColorPickerPopup {
         button: MouseButton,
         position: Option<Point>,
         click_settings: ClickSettings,
+        source: Option<&dyn crate::TextDragSource>,
     ) -> PopupUpdate {
         // A backend may coalesce motion into the button event. Apply the final
         // drag position before releasing capture, including its color result. A
         // hover-only notification may not have reached the text input engine.
         let motion = match position {
-            Some(position) => self.move_pointer(position),
+            Some(position) => self.move_pointer(position, source),
             _ => PopupUpdate::none(),
         };
-        let mut update = self.pointer_button(state, button, click_settings);
+        let mut update = self.pointer_button(state, button, click_settings, source);
         update.result = update.result.or(motion.result);
         update.redraw_owner |= motion.redraw_owner;
         update.redraw_popup |= motion.redraw_popup;
@@ -681,9 +698,24 @@ impl ColorPickerPopup {
             .target(hovered, pressed, Instant::now(), &self.request.style);
     }
 
-    fn move_pointer(&mut self, position: Point) -> PopupUpdate {
+    /// A native text drag consumes the button release. Deriving capture from
+    /// the active gesture also lets the embedded host release it at handoff.
+    fn captures_pointer(&self) -> bool {
+        self.drag_target.is_some()
+            || self.pressed_button.is_some()
+            || self.inputs.captures_pointer()
+    }
+
+    fn move_pointer(
+        &mut self,
+        position: Point,
+        source: Option<&dyn crate::TextDragSource>,
+    ) -> PopupUpdate {
         self.cursor_position = position;
-        let changed = self.update_hover_state() | self.inputs.handle_cursor_moved(position);
+        let changed = self.update_hover_state()
+            | self
+                .inputs
+                .handle_pointer(FieldPointer::Move(position), source);
         let mut update = match self.drag_target {
             Some(channel) => self.color_from_pointer(channel),
             None => PopupUpdate::none(),
@@ -709,6 +741,7 @@ impl ColorPickerPopup {
         state: ElementState,
         button: MouseButton,
         click_settings: ClickSettings,
+        source: Option<&dyn crate::TextDragSource>,
     ) -> PopupUpdate {
         let height = self.popup_height() as f32;
 
@@ -760,10 +793,14 @@ impl ColorPickerPopup {
                         update.redraw_owner = true;
                         update.with_result(PopupValue::Color(self.current_color()))
                     }
-                    Some(Target::Field(_)) => PopupUpdate::from(self.inputs.handle_mouse_input(
-                        state,
-                        button,
-                        click_settings,
+                    Some(Target::Field(_)) => PopupUpdate::from(self.inputs.handle_pointer(
+                        FieldPointer::Button {
+                            position: self.cursor_position,
+                            state,
+                            button,
+                            clicks: click_settings,
+                        },
+                        source,
                     )),
                     None => PopupUpdate::none(),
                 };
@@ -779,9 +816,15 @@ impl ColorPickerPopup {
                     return PopupUpdate::redraw_popup();
                 }
                 let changed = self.drag_target.take().is_some()
-                    | self
-                        .inputs
-                        .handle_mouse_input(state, button, click_settings);
+                    | self.inputs.handle_pointer(
+                        FieldPointer::Button {
+                            position: self.cursor_position,
+                            state,
+                            button,
+                            clicks: click_settings,
+                        },
+                        source,
+                    );
                 PopupUpdate::from(changed)
             }
         }

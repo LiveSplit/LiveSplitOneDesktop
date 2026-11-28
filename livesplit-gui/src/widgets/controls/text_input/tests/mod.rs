@@ -46,7 +46,7 @@ fn native_edits_project_committed_unicode_without_replaying_expired_focus() {
     assert!(Widget::<()>::focus_first(&mut widget));
     let target = Widget::<()>::editing(&widget).unwrap().target;
     let mut edit = native::Edit {
-        target,
+        target: native::EditTarget::Focus(target),
         value: Some(native::Value {
             text: "é🔒한".into(),
             selection: 1..3,
@@ -72,6 +72,50 @@ fn native_edits_project_committed_unicode_without_replaying_expired_focus() {
     });
     assert!(!Widget::<()>::handle_event(&mut widget, Event::NativeText(&edit)).needs_redraw);
     assert_eq!(model.text(), "é🔒한");
+}
+
+#[test]
+fn a_native_move_only_updates_the_original_blurred_field_and_value() {
+    use crate::text::editor::body::NativeBody;
+    use std::rc::Rc;
+
+    let queue = PopupCommandQueue::new();
+    let make_field = || {
+        let model = TextInputHandle::new(Chrome, "a🎨b".into(), false);
+        let mut widget = TextInput::with_controller(
+            model.clone(),
+            &queue.producer(),
+            controller_without_clipboard(),
+        );
+        widget.native = NativeBody::bind(true);
+        render(&mut widget);
+        (widget, model)
+    };
+    let (mut source, model) = make_field();
+    let (mut other, _) = make_field();
+    let mount = model
+        .with_field_mut(|field| source.native.candidate(&field.input, false))
+        .unwrap()
+        .activity;
+    let edit = native::Edit {
+        target: native::EditTarget::DragSource {
+            body: Rc::downgrade(&mount),
+            before: "a🎨b".into(),
+        },
+        value: Some(native::Value {
+            text: "ab".into(),
+            selection: 1..1,
+        }),
+        command: None,
+        composing: false,
+        composition_changed: false,
+    };
+    assert!(!Widget::<()>::handle_event(&mut other, Event::NativeText(&edit)).needs_redraw);
+    assert!(Widget::<()>::handle_event(&mut source, Event::NativeText(&edit)).needs_redraw);
+    assert_eq!(model.text(), "ab");
+    model.with_field_mut(|field| field.input.set_text_and_reset_history("changed".into()));
+    assert!(!Widget::<()>::handle_event(&mut source, Event::NativeText(&edit)).needs_redraw);
+    assert_eq!(model.text(), "changed");
 }
 
 // Compositions and undo history belong to the portable engine's model.

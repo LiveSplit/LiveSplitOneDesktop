@@ -90,7 +90,13 @@ fn pointer_drag_crosses_blocks_and_cannot_activate_a_pending_link() {
         .unwrap()
         .center();
     let mut content = Column::<()>::new();
-    assert!(state.press_at(&mut content, start, ClickSettings::SINGLE, Instant::now()));
+    assert!(state.press_at(
+        &mut content,
+        start,
+        ClickSettings::SINGLE,
+        Instant::now(),
+        None
+    ));
     assert!(matches!(state.drag, Some(super::Drag::Click { .. })));
     state.drag_to(&mut content, end).unwrap();
     assert!(matches!(state.drag, Some(super::Drag::Selection { .. })));
@@ -129,13 +135,14 @@ fn double_and_triple_click_select_words_and_paragraphs_with_platform_timing() {
     let settings = ClickSettings::within_radius(Duration::from_millis(500), 4.0).unwrap();
     let now = Instant::now();
     let mut content = Column::<()>::new();
-    state.press_at(&mut content, point, settings, now);
+    state.press_at(&mut content, point, settings, now, None);
 
     state.press_at(
         &mut content,
         point,
         settings,
         now + Duration::from_millis(100),
+        None,
     );
 
     let selected = |state: &State| {
@@ -174,6 +181,7 @@ fn double_and_triple_click_select_words_and_paragraphs_with_platform_timing() {
         point,
         settings,
         now + Duration::from_millis(200),
+        None,
     );
 
     assert_eq!(
@@ -189,6 +197,7 @@ fn double_and_triple_click_select_words_and_paragraphs_with_platform_timing() {
         point,
         settings,
         now + Duration::from_millis(300),
+        None,
     );
     assert!(state.view.selection.get().is_empty());
     assert!(matches!(state.drag, Some(super::Drag::Click { .. })));
@@ -220,13 +229,14 @@ fn double_click_release_only_extends_a_word_if_it_carries_a_final_move() {
 
     for (i, release) in [point, left].into_iter().enumerate() {
         let start = now + Duration::from_secs(i as u64);
-        state.press_at(&mut content, point, settings, start);
+        state.press_at(&mut content, point, settings, start, None);
         state.release_at(&mut content, Some(point));
         state.press_at(
             &mut content,
             point,
             settings,
             start + Duration::from_millis(50),
+            None,
         );
         let clicked = state.view.selection.get();
         assert_eq!(
@@ -264,7 +274,13 @@ fn selection_autoscroll_runs_only_outside_the_viewport_until_the_document_end() 
     let first = state.layouts[0].borrow().rect;
     state.set_viewport(first);
     let mut content = Column::<()>::new();
-    state.press_at(&mut content, start, ClickSettings::SINGLE, Instant::now());
+    state.press_at(
+        &mut content,
+        start,
+        ClickSettings::SINGLE,
+        Instant::now(),
+        None,
+    );
 
     assert!(
         !state.frame_request().animation,
@@ -375,7 +391,13 @@ fn shift_click_retains_its_origin_across_ancestor_pointer_focus_reconciliation()
     state.modifiers = ModifiersState::SHIFT;
     let point = state.caret(state.index.end()).unwrap().center();
     let mut content = Column::<()>::new();
-    state.press_at(&mut content, point, ClickSettings::SINGLE, Instant::now());
+    state.press_at(
+        &mut content,
+        point,
+        ClickSettings::SINGLE,
+        Instant::now(),
+        None,
+    );
     assert_eq!(state.view.selection.get().anchor, anchor);
     assert_eq!(state.view.selection.get().focus, state.index.end());
 }
@@ -829,4 +851,102 @@ fn a_selection_from_outside_starts_a_new_column() {
             offset: 1
         }
     );
+}
+
+#[test]
+fn drag_preview_keeps_the_space_between_selected_glyphs_transparent() {
+    use crate::{ClickSettings, graphics::Point, interaction::text_drag::fixtures::Receiver};
+    use std::time::Instant;
+
+    // Nonbreaking spaces survive Markdown's whitespace normalization. Grab
+    // the middle of the gap so the image hotspot identifies a selected
+    // pixel that must be transparent regardless of the font or display scale.
+    let text = "M\u{a0}\u{a0}\u{a0}\u{a0}M";
+    let mut state = laid_out(text);
+    state.select_all();
+    let selection = state.view.selection.get();
+    let press = state
+        .caret(Position {
+            block: 0,
+            offset: "M\u{a0}\u{a0}".len(),
+        })
+        .unwrap()
+        .center();
+    let receiver = Receiver::default();
+    state.press_at(
+        &mut Column::<()>::new(),
+        press,
+        ClickSettings::SINGLE,
+        Instant::now(),
+        Some(&receiver),
+    );
+    assert!(state.export_drag(press + Point::new(10.0, 0.0), Some(&receiver)));
+    assert_eq!(state.view.selection.get(), selection);
+
+    let drops = receiver.0.borrow();
+    let image = drops[0].1.as_ref().unwrap();
+    let width = image.size().width as usize;
+    let gap = image.hotspot().x as usize;
+    let pixels = image.pixels().as_chunks::<4>().0;
+    assert!(pixels.chunks_exact(width).all(|row| row[gap][3] == 0));
+    assert!(
+        pixels
+            .chunks_exact(width)
+            .any(|row| row[..gap].iter().any(|p| p[3] > 0))
+    );
+    assert!(
+        pixels
+            .chunks_exact(width)
+            .any(|row| row[gap + 1..].iter().any(|p| p[3] > 0))
+    );
+}
+
+#[test]
+fn dragging_a_selected_passage_preserves_text_and_clicking_it_places_the_caret() {
+    use crate::{ClickSettings, graphics::Point, interaction::text_drag::fixtures::Receiver};
+    use std::time::Instant;
+
+    let mut state = laid_out("[first](https://example.org)\n\nGrüße 🎨");
+    let mut content = Column::<()>::new();
+    let receiver = Receiver::default();
+    state.select_all();
+    let press = state
+        .caret(Position {
+            block: 0,
+            offset: 2,
+        })
+        .unwrap()
+        .center();
+    assert!(state.selected_at(press));
+    assert!(!state.selected_at(Point::new(295.0, press.y)));
+    for release in [true, false] {
+        state.select_all();
+        state.press_at(
+            &mut content,
+            press,
+            ClickSettings::SINGLE,
+            Instant::now(),
+            Some(&receiver),
+        );
+        assert!(state.export_drag(press + Point::new(2.0, 1.0), Some(&receiver)));
+        assert!(!state.view.selection.get().is_empty());
+        if release {
+            assert!(matches!(
+                state.release_at(&mut content, Some(press)),
+                Some(super::Drag::Export { .. })
+            ));
+            assert!(state.view.selection.get().is_empty());
+            assert!(receiver.0.borrow().is_empty());
+        } else {
+            assert!(state.export_drag(press + Point::new(0.0, 5.0), Some(&receiver)));
+            assert!(!state.export_drag(press + Point::new(0.0, 10.0), Some(&receiver)));
+            assert!(state.release_at(&mut content, Some(press)).is_none());
+            let drops = receiver.0.borrow();
+            assert_eq!(drops.len(), 1);
+            assert_eq!(drops[0].0, "first\n\nGrüße 🎨");
+            let image = drops[0].1.as_ref().unwrap();
+            assert!(image.pixels().as_chunks::<4>().0.iter().any(|p| p[3] > 0));
+            assert!(image.size().width < 300 && image.size().height > 10);
+        }
+    }
 }

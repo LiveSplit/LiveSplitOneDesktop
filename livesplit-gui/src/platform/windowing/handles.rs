@@ -43,6 +43,10 @@ impl Deref for WindowHandle {
 struct ContentWindow(NativeWindow);
 
 impl ContentWindowOps for ContentWindow {
+    fn text_drag_source(&self) -> Option<&dyn crate::TextDragSource> {
+        self.0.text_drag_source()
+    }
+
     fn title(&self) -> String {
         self.0.title()
     }

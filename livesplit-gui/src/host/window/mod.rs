@@ -20,6 +20,10 @@ use std::{io, rc::Rc, sync::Arc};
 /// Implementations run on the window's UI thread. Coordinate queries preserve
 /// the distinction between an unavailable desktop origin and the fallback origin.
 pub(crate) trait ContentWindowOps {
+    fn text_drag_source(&self) -> Option<&dyn crate::TextDragSource> {
+        None
+    }
+
     fn title(&self) -> String;
     fn id(&self) -> WindowId;
     fn scale_factor(&self) -> f64;
@@ -50,6 +54,11 @@ pub struct Window {
 }
 
 impl Window {
+    /// Native outgoing text drag support for this window, when available.
+    pub fn text_drag_source(&self) -> Option<&dyn crate::TextDragSource> {
+        self.ops.text_drag_source()
+    }
+
     pub(crate) fn new(ops: Rc<dyn ContentWindowOps>) -> Self {
         Self { ops }
     }

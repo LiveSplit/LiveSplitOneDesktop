@@ -10,15 +10,38 @@
 //! none of its own.
 
 use crate::{
-    TextClipboard,
-    interaction::events::{ElementState, MouseButton},
+    TextClipboard, TextDragSource,
+    graphics::Rect,
+    interaction::events::{ElementState, Ime, KeyEvent, MouseButton},
     text::editor::{
-        EditCommand, TextInput, TextInputController, TextInputField, TextInputLayout, editing,
+        EditCommand, FieldPointer, TextInput, TextInputController, TextInputField, TextInputLayout,
+        editing,
     },
 };
 
 /// The native engine keeps no state between events.
 pub(crate) struct Engine;
+
+impl TextInputController {
+    // AppKit's native editor receives its own text drags.
+    pub(crate) fn text_drop<T>(
+        &mut self,
+        _: &mut [TextInputField<T>],
+        _: &[TextInputLayout],
+        _: Option<Rect>,
+        _: crate::TextDrop<'_>,
+    ) -> bool {
+        false
+    }
+
+    pub(crate) fn finish_text_move<T>(
+        &mut self,
+        _: &mut [TextInputField<T>],
+        _: &std::rc::Rc<crate::TextDragOrigin>,
+    ) -> bool {
+        false
+    }
+}
 
 impl Engine {
     pub(crate) fn new(_clipboard: TextClipboard) -> Self {
@@ -57,6 +80,37 @@ impl Engine {
 }
 
 impl TextInputController {
+    /// AppKit delivers committed edits through its native editor. Replaying
+    /// the corresponding key or input-method event would insert text twice.
+    pub fn handle_keyboard_input<T>(
+        &mut self,
+        _fields: &mut [TextInputField<T>],
+        _layouts: &[TextInputLayout],
+        _event: &KeyEvent,
+    ) -> bool {
+        false
+    }
+
+    pub fn handle_ime_event<T>(&mut self, _fields: &mut [TextInputField<T>], _event: Ime) -> bool {
+        false
+    }
+
+    pub(crate) fn pointer_event<T>(
+        &mut self,
+        fields: &mut [TextInputField<T>],
+        layouts: &[TextInputLayout],
+        event: FieldPointer,
+        _source: Option<&dyn TextDragSource>,
+        _viewport: Option<Rect>,
+    ) -> bool {
+        match event {
+            FieldPointer::Move(_) => false, // The native view tracks the drag.
+            FieldPointer::Button { state, button, .. } => {
+                self.focus_with_pointer(fields, layouts, state, button)
+            }
+        }
+    }
+
     /// A press on the fields: it only moves focus. The native view receives
     /// the same press right after this one and places the caret, counts
     /// clicks, tracks drag selection and shows its own context menu.

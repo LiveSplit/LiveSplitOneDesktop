@@ -69,13 +69,13 @@ fn copy_is_reachable_at_rest_and_hover_tracks_only_the_circle() {
     assert!(button.supports_action(Action::Focus));
 
     assert!(!picker.help.state.hovered);
-    assert!(picker.move_pointer(swatch.center()).redraw_popup);
+    assert!(picker.move_pointer(swatch.center(), None).redraw_popup);
     assert!(picker.next_update_at().is_some());
     assert!(picker.help.state.hovered);
-    assert!(!picker.move_pointer(swatch.center()).redraw_popup);
+    assert!(!picker.move_pointer(swatch.center(), None).redraw_popup);
     assert!(
         picker
-            .move_pointer(Point::new(swatch.left, swatch.top))
+            .move_pointer(Point::new(swatch.left, swatch.top), None)
             .redraw_popup
     );
     assert!(!picker.help.state.hovered);
@@ -107,15 +107,15 @@ fn hovering_the_eyedropper_arms_its_own_help_and_leaving_cancels_it() {
     let height = picker.popup_height() as f32;
     let sampler = picker.geometry().eyedropper_rect(height);
     let preview = picker.geometry().preview_rect(height);
-    picker.move_pointer(preview.center());
+    picker.move_pointer(preview.center(), None);
     assert!(picker.help.state.frame_request().deadline.is_some());
 
-    picker.move_pointer(sampler.center());
+    picker.move_pointer(sampler.center(), None);
     let deadline = picker.next_update_at().unwrap();
     assert_eq!(picker.help.state.text, picker.request.labels.eyedropper);
     assert_eq!(picker.help.state.rect, sampler);
     assert_eq!(picker.help.state.frame_request().deadline, Some(deadline));
-    picker.move_pointer(sampler.center());
+    picker.move_pointer(sampler.center(), None);
     assert_eq!(picker.next_update_at(), Some(deadline));
     picker.handle_cursor_left();
     assert!(picker.next_update_at().is_none());
@@ -182,7 +182,7 @@ fn every_icon_offers_its_localized_name_as_soon_as_it_is_hovered() {
         .chain(palette.iter().map(ColorAction::Preset));
     for action in actions {
         let rect = Target::Action(action).rect(&picker);
-        picker.move_pointer(rect.center());
+        picker.move_pointer(rect.center(), None);
         assert_eq!(picker.help.state.text, action.label(&picker.request.labels));
         assert_eq!(picker.help.state.rect, rect);
         let started = picker.help.state.hover_started_at.unwrap();
@@ -226,7 +226,7 @@ fn each_caption_shows_only_its_expanded_name() {
             let (tree, _) = tree.finish(nodes).into_parts();
             for (index, label) in expected.iter().copied().enumerate() {
                 let caption = picker.geometry().caption_rect(index, width, height);
-                picker.move_pointer(caption.center());
+                picker.move_pointer(caption.center(), None);
                 assert_eq!(Target::at(&picker, caption.center()), None);
                 assert_eq!(picker.focused_target(), focus);
                 assert_eq!(picker.help.state.rect, caption);
@@ -244,13 +244,13 @@ fn each_caption_shows_only_its_expanded_name() {
             }
 
             let field = picker.geometry().input_rect(0, width, height);
-            picker.move_pointer(field.center());
+            picker.move_pointer(field.center(), None);
             assert!(picker.next_update_at().is_none());
 
             // A keyboard or accessibility action can change the format while
             // the pointer stays inside the first caption in both layouts.
             let caption = picker.geometry().caption_rect(0, width, height);
-            picker.move_pointer(Point::new(caption.left + 1.0, caption.center_y()));
+            picker.move_pointer(Point::new(caption.left + 1.0, caption.center_y()), None);
             picker.activate_action(ColorAction::Format);
             assert_eq!(picker.help.state.text, mode.next().input_label(0, &labels));
             assert!(picker.next_update_at().is_some());
@@ -263,7 +263,7 @@ fn slider_help_leaves_the_adjustment_surface_clear_during_a_drag() {
     let (mut picker, _queue) = picker();
     for channel in [Channel::Hue, Channel::Opacity] {
         let track = Target::Channel(channel).rect(&picker);
-        picker.move_pointer(track.center());
+        picker.move_pointer(track.center(), None);
         assert_eq!(picker.help.state.rect, track);
         assert_eq!(
             picker.help.state.text,
@@ -276,18 +276,23 @@ fn slider_help_leaves_the_adjustment_surface_clear_during_a_drag() {
             MouseButton::Left,
             Some(track.center()),
             ClickSettings::SINGLE,
+            None,
         );
         assert!(picker.next_update_at().is_none());
         let copy = Target::Action(ColorAction::Copy).rect(&picker).center();
-        picker.move_pointer(copy);
+        picker.move_pointer(copy, None);
         assert!(picker.next_update_at().is_none());
         picker.handle_mouse_input(
             ElementState::Released,
             MouseButton::Left,
             Some(copy),
             ClickSettings::SINGLE,
+            None,
         );
-        picker.move_pointer(Target::Channel(Channel::Saturation).rect(&picker).center());
+        picker.move_pointer(
+            Target::Channel(Channel::Saturation).rect(&picker).center(),
+            None,
+        );
         assert!(picker.next_update_at().is_none());
     }
 }
@@ -306,7 +311,7 @@ fn preset_focus_follows_the_circle_and_hover_uses_the_foreground_ink() {
     assert_ne!(pixels(&mut picker, edge), idle_edge);
     assert_eq!(pixels(&mut picker, corner), idle_corner);
     picker.focus(None, false);
-    picker.move_pointer(rect.center());
+    picker.move_pointer(rect.center(), None);
     picker.advance_frame(Instant::now() + picker.request.style.swatch_hover_duration);
     let ink = picker.request.style.colors.button_hover_border;
     assert_eq!(ink, crate::graphics::Color::WHITE);
@@ -326,7 +331,13 @@ fn preset_press_is_cancellable_and_settles_under_both_motion_preferences() {
         let center = Target::Action(action).rect(&picker).center();
         let original = picker.current_color();
         let click = |picker: &mut ColorPickerPopup, state, at| {
-            picker.handle_mouse_input(state, MouseButton::Left, Some(at), ClickSettings::SINGLE)
+            picker.handle_mouse_input(
+                state,
+                MouseButton::Left,
+                Some(at),
+                ClickSettings::SINGLE,
+                None,
+            )
         };
         click(&mut picker, ElementState::Pressed, center);
         assert_eq!(picker.current_color(), original);
@@ -366,6 +377,7 @@ fn opacity_drag_publishes_the_position_delivered_with_release() {
         MouseButton::Left,
         Some(bounds.center()),
         ClickSettings::SINGLE,
+        None,
     );
     assert_eq!(picker.focused_target(), Some(opacity));
     let update = picker.handle_mouse_input(
@@ -373,13 +385,14 @@ fn opacity_drag_publishes_the_position_delivered_with_release() {
         MouseButton::Left,
         Some(Point::new(bounds.left - 1.0, bounds.center_y())),
         ClickSettings::SINGLE,
+        None,
     );
     assert_eq!(
         update.result,
         Some(crate::PopupValue::Color(TRANSLUCENT.with_alpha(0.0)))
     );
     assert!(update.redraw_owner);
-    assert!(picker.move_pointer(bounds.center()).result.is_none());
+    assert!(picker.move_pointer(bounds.center(), None).result.is_none());
 }
 
 #[test]
@@ -423,7 +436,7 @@ fn the_copy_glyph_appears_on_hover_or_keyboard_focus() {
         .preview_rect(picker.popup_height() as f32)
         .center();
     let idle = swatch_pixels(&mut picker);
-    picker.move_pointer(center);
+    picker.move_pointer(center, None);
     let hovered = swatch_pixels(&mut picker);
     // The red swatch has no white pixels until the white copy glyph is visible.
     let has_white_glyph = |pixels: &[u8]| {
@@ -445,7 +458,7 @@ fn the_copy_glyph_appears_on_hover_or_keyboard_focus() {
 fn successful_copy_shows_a_check_until_the_next_hover_or_focus() {
     let (mut picker, _queue) = picker();
     let preview = picker.geometry().preview_rect(picker.popup_height() as f32);
-    picker.move_pointer(preview.center());
+    picker.move_pointer(preview.center(), None);
     let copy = swatch_pixels(&mut picker);
     assert!(!picker.finish_copy(false).redraw_popup);
     assert_eq!(swatch_pixels(&mut picker), copy);
@@ -453,7 +466,7 @@ fn successful_copy_shows_a_check_until_the_next_hover_or_focus() {
     assert!(picker.finish_copy(true).redraw_popup);
     let check = swatch_pixels(&mut picker);
     assert_ne!(check, copy);
-    picker.move_pointer(preview.center() + Point::new(1.0, 0.0));
+    picker.move_pointer(preview.center() + Point::new(1.0, 0.0), None);
     assert_eq!(swatch_pixels(&mut picker), check);
     assert!(picker.next_update_at().is_none());
     let mut tree = AccessibilityBuilder::new("fixture", preview);
@@ -468,7 +481,7 @@ fn successful_copy_shows_a_check_until_the_next_hover_or_focus() {
     );
 
     picker.handle_cursor_left();
-    picker.move_pointer(preview.center());
+    picker.move_pointer(preview.center(), None);
     assert_eq!(swatch_pixels(&mut picker), copy);
 
     picker.handle_cursor_left();
@@ -487,35 +500,39 @@ fn clicking_the_preview_copies_the_color_with_its_alpha() {
     let mut observer = arboard::Clipboard::new().unwrap();
     observer.set_text("fixture.before").unwrap();
     let swatch = picker.geometry().preview_rect(picker.popup_height() as f32);
-    picker.move_pointer(swatch.center());
+    picker.move_pointer(swatch.center(), None);
     picker.handle_mouse_input(
         ElementState::Pressed,
         MouseButton::Left,
         None,
         ClickSettings::SINGLE,
+        None,
     );
-    picker.move_pointer(Point::new(swatch.left, swatch.top));
+    picker.move_pointer(Point::new(swatch.left, swatch.top), None);
     picker.handle_mouse_input(
         ElementState::Released,
         MouseButton::Left,
         None,
         ClickSettings::SINGLE,
+        None,
     );
     assert_eq!(observer.get_text().unwrap(), "fixture.before");
     assert!(!picker.copy_confirmed());
 
-    picker.move_pointer(swatch.center());
+    picker.move_pointer(swatch.center(), None);
     picker.handle_mouse_input(
         ElementState::Pressed,
         MouseButton::Left,
         None,
         ClickSettings::SINGLE,
+        None,
     );
     let update = picker.handle_mouse_input(
         ElementState::Released,
         MouseButton::Left,
         None,
         ClickSettings::SINGLE,
+        None,
     );
     assert_eq!(observer.get_text().unwrap(), "#FF000080");
     assert!(picker.copy_confirmed());

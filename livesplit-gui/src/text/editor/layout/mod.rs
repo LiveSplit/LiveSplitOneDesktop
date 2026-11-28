@@ -75,6 +75,25 @@ pub(crate) struct TextInputControlsLayout {
 }
 
 impl TextInputLayout {
+    #[cfg(not(native_text))]
+    pub(crate) fn selected_text<'a>(
+        &'a self,
+        input: &'a TextInput,
+    ) -> Option<crate::text::drag_preview::SelectedText<'a>> {
+        // Never export a password or transient IME composition. In either
+        // case the displayed glyphs can differ from the committed text.
+        if input.is_secret() || input.has_active_preedit() || !input.has_selection() {
+            return None;
+        }
+        Some(crate::text::drag_preview::SelectedText {
+            paragraph: &self.paragraph,
+            text: input.text(),
+            range: input.selection_range(),
+            origin: self.text_origin,
+            clip: self.text_bounds,
+        })
+    }
+
     pub(crate) fn new(
         outer_rect: Rect,
         content: TextInputContentLayout,

@@ -54,11 +54,13 @@ impl<A: Application> Runner<A> {
             .and_then(|window| Some((window.id(), window.text_editor.drain()?)))
         {
             if self.blocked_dialog_target(key).is_some()
-                || !self
-                    .app
-                    .content(key)
-                    .and_then(|content| content.editing())
-                    .is_some_and(|context| context.target.matches(&edit.target))
+                || !edit.target.admits_focus(
+                    self.app
+                        .content(key)
+                        .and_then(|content| content.editing())
+                        .as_ref()
+                        .map(|context| &context.target),
+                )
             {
                 continue;
             }
@@ -104,11 +106,13 @@ impl<A: Application> Runner<A> {
             let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == popup_id) else {
                 break;
             };
-            if !popup
-                .popup
-                .editing()
-                .is_some_and(|context| context.target.matches(&edit.target))
-            {
+            if !edit.target.admits_focus(
+                popup
+                    .popup
+                    .editing()
+                    .as_ref()
+                    .map(|context| &context.target),
+            ) {
                 continue;
             }
 

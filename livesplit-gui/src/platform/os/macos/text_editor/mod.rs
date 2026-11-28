@@ -33,7 +33,12 @@ use crate::{
 use objc2::{MainThreadMarker, rc::Retained};
 use objc2_app_kit::{NSFont, NSView};
 use objc2_foundation::{NSRange, NSString};
-use std::{cell::Cell, collections::HashMap, io, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::{HashMap, VecDeque},
+    io,
+    rc::Rc,
+};
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 pub(crate) const SUPPORTED: bool = true;
@@ -43,6 +48,9 @@ type FieldId = *const Cell<Activity>;
 #[derive(Default)]
 pub(crate) struct Host {
     views: HashMap<FieldId, Mounted>,
+    // A successful drop changes the source after focus has moved to the
+    // destination. Publish that second edit on the same window's input queue.
+    drag_edits: Rc<RefCell<VecDeque<Edit>>>,
     editing: Option<FieldId>,
     generation: u64,
     // Decode the bundled Skia face once for this native window, without global
@@ -152,7 +160,7 @@ impl Host {
             return Ok(false);
         }
         let font = self.font(candidate.geometry)?;
-        if let Some(view) = Mounted::new(window, candidate, wake, &font)? {
+        if let Some(view) = Mounted::new(window, candidate, wake, &font, self.drag_edits.clone())? {
             self.views.insert(key, view);
             return Ok(true);
         }
@@ -218,11 +226,18 @@ impl Host {
     }
 
     pub(crate) fn pending(&self) -> bool {
-        self.editor()
-            .is_some_and(|mounted| mounted.editor.pending())
+        !self.drag_edits.borrow().is_empty()
+            || self
+                .editor()
+                .is_some_and(|mounted| mounted.editor.pending())
     }
 
     pub(crate) fn drain(&self) -> Option<Edit> {
+        self.drain_focused()
+            .or_else(|| self.drag_edits.borrow_mut().pop_front())
+    }
+
+    fn drain_focused(&self) -> Option<Edit> {
         let mounted = self.editor()?;
         if !mounted.editor.pending() {
             return None;
@@ -261,6 +276,7 @@ impl Mounted {
         candidate: &Candidate,
         wake: &WakeHandle,
         font: &NSFont,
+        drag_edits: Rc<RefCell<VecDeque<Edit>>>,
     ) -> GuiResult<Option<Self>> {
         let Some(mtm) = MainThreadMarker::new() else {
             return Err(io::Error::other("AppKit editing requires the main thread").into());
@@ -281,7 +297,13 @@ impl Mounted {
             candidate.keys,
             &candidate.seed.text,
         );
-        let clip = Clip::new(mtm, &root, candidate.activity.clone(), editor.control());
+        let clip = Clip::new(
+            mtm,
+            &root,
+            candidate.activity.clone(),
+            editor.control(),
+            drag_edits,
+        );
         clip.addSubview(editor.view());
         scrollers::add_content_view(&root, &clip);
         let mut mounted = Self {
@@ -300,7 +322,11 @@ impl Mounted {
     }
 
     fn begin_editing(&mut self, target: &Token, candidate: &Candidate) -> bool {
-        let Some(window) = self.root.window().filter(|window| window.isKeyWindow()) else {
+        let Some(window) = self
+            .root
+            .window()
+            .filter(|window| self.activity.get().can_begin_editing(window.isKeyWindow()))
+        else {
             return false;
         };
 
@@ -314,6 +340,7 @@ impl Mounted {
         self.editor
             .select(NSRange::new(selection.start, selection.len()));
         self.activity.set(Activity::attached(false));
+        self.clip.accept_idle_drops(false);
         true
     }
 
@@ -334,6 +361,7 @@ impl Mounted {
         }
         self.editor.end();
         self.activity.set(Activity::IDLE);
+        self.clip.accept_idle_drops(true);
     }
 
     fn sync_value(&mut self, candidate: &Candidate) {

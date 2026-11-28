@@ -13,10 +13,7 @@ use crate::{
         Canvas, Point, Rect, Size,
         color::editing::{ColorValue, PickedColor},
     },
-    interaction::{
-        bindings,
-        events::{CursorIcon, ElementState},
-    },
+    interaction::{bindings, events::CursorIcon},
     popup::{
         PopupContent, PopupUpdate,
         content::color_picker::{
@@ -86,7 +83,6 @@ pub struct ColorEditor {
     appearance: Appearance,
     material: Rc<Cell<bool>>,
     bounds: Rect,
-    pressed: bool,
 }
 
 impl ColorEditor {
@@ -96,7 +92,6 @@ impl ColorEditor {
             appearance,
             material: styles.material_visible(),
             bounds: Rect::new_empty(),
-            pressed: false,
         }
     }
 }
@@ -151,7 +146,8 @@ impl<M> Widget<M> for ColorEditor {
                 window,
                 ..
             } => {
-                if !self.pressed && !position.is_some_and(|p| self.bounds.contains(p)) {
+                if !picker.captures_pointer() && !position.is_some_and(|p| self.bounds.contains(p))
+                {
                     return Update::none();
                 }
                 picker.window_id = Some(window.id());
@@ -160,7 +156,6 @@ impl<M> Widget<M> for ColorEditor {
                 if bindings::context_menu_mouse_requested(state, button) {
                     picker.on_window_opened(window);
                 }
-                self.pressed = state == ElementState::Pressed;
                 picker.handle_event(event)
             }
             Event::ContextMenu { window } => {
@@ -176,10 +171,7 @@ impl<M> Widget<M> for ColorEditor {
                 drop(picker);
                 return Update::redraw_if(Widget::<M>::clear_focus(self));
             }
-            Event::WindowFocused(false) => {
-                self.pressed = false;
-                picker.handle_focused(false)
-            }
+            Event::WindowFocused(false) => picker.handle_focused(false),
             _ => picker.handle_event(event),
         };
         Update::redraw_if(update.redraw_popup)
@@ -219,8 +211,15 @@ impl<M> Widget<M> for ColorEditor {
         self.handle.0.borrow().focused_target().is_some()
     }
 
+    fn contains_focused_text(&self, position: Point) -> bool {
+        // The parent reconciles focus before delivering a press. Retain the
+        // editing session when the user grabs its already selected text.
+        let picker = self.handle.0.borrow();
+        matches!(picker.focused_target(), Some(field @ Target::Field(_)) if field.rect(&picker).contains(position))
+    }
+
     fn captures_pointer(&self) -> bool {
-        self.pressed
+        self.handle.0.borrow().captures_pointer()
     }
 
     fn cursor_icon(&self) -> CursorIcon {
@@ -253,7 +252,6 @@ impl<M> Widget<M> for ColorEditor {
     }
 
     fn clear_focus(&mut self) -> bool {
-        self.pressed = false;
         let mut picker = self.handle.0.borrow_mut();
         picker.drag_target = None;
         picker.pressed_button = None;
@@ -330,6 +328,59 @@ mod tests {
             Channel::Brightness.read(handle.draft()).round(),
             Channel::Brightness.read(first).round() - 1.0
         );
+    }
+
+    #[cfg(not(native_text))]
+    #[test]
+    fn embedded_field_keeps_focus_until_its_selection_passes_to_the_platform() {
+        use crate::{
+            ClickSettings, FontContext,
+            graphics::{Point, surfaces, text::FontMgr},
+            interaction::{
+                events::{ElementState, MouseButton},
+                text_drag::fixtures::Receiver,
+            },
+            popup::PopupContent,
+        };
+        let appearance = Appearance::Light;
+        let style = appearance.color_picker_style();
+        let styles = PopupStyles::new(style.colors.popup_fill);
+        let queue = PopupCommandQueue::new();
+        let handle = ColorEditorHandle::new(
+            ColorValue::default(),
+            style,
+            Rc::new(ColorPickerLabels::for_tests()),
+            Default::default(),
+            &queue.producer(),
+        );
+        let mut editor = ColorEditor::new(handle.clone(), appearance, &styles);
+        let fonts = FontContext::new(FontMgr::new());
+        let mut surface = surfaces::raster_n32_premul((350, 480)).unwrap();
+        Widget::<()>::layout(
+            &mut editor,
+            &fonts,
+            Rect::from_xywh(12.0, 20.0, 300.0, 420.0),
+        )
+        .unwrap();
+        handle.0.borrow_mut().inputs.select_all(0);
+        Widget::<()>::draw(&mut editor, surface.canvas(), &fonts, true).unwrap();
+        let press = Target::Field(0).rect(&handle.0.borrow()).center();
+        assert!(Widget::<()>::contains_focused_text(&editor, press));
+        let receiver = Receiver::default();
+        handle.0.borrow_mut().handle_mouse_input(
+            ElementState::Pressed,
+            MouseButton::Left,
+            Some(press),
+            ClickSettings::SINGLE,
+            Some(&receiver),
+        );
+        assert!(Widget::<()>::captures_pointer(&editor));
+        handle
+            .0
+            .borrow_mut()
+            .move_pointer(press + Point::new(12.0, 0.0), Some(&receiver));
+        assert!(!Widget::<()>::captures_pointer(&editor));
+        assert_eq!(receiver.0.borrow()[0].0, handle.0.borrow().inputs.text(0));
     }
 
     #[test]

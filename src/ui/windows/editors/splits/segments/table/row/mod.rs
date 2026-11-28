@@ -211,6 +211,13 @@ impl SegmentsTableRowWidget {
 
 impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
     fn handle_event(&mut self, event: Event<'_>) -> Update<SplitsEditorAction> {
+        if let Event::TextDrop(drop) = event {
+            let update = self.content.handle_event(event);
+            if drop.is_insertion() && drop.accepted() && self.rect.contains(drop.position()) {
+                self.selected_segment.request_focus(self.row.target);
+            }
+            return update;
+        }
         match event {
             Event::ModifiersChanged(modifiers) => {
                 self.modifiers = modifiers;

@@ -23,6 +23,8 @@ impl Editing {
 
     pub(crate) fn break_coalescing(&mut self) {}
 
+    pub(crate) fn invalidate_drag(&mut self) {}
+
     pub(crate) fn reset_history(&mut self) {}
 }
 

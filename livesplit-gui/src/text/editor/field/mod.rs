@@ -406,6 +406,7 @@ impl TextInput {
 
     fn replace_whole_text(&mut self, text: String) {
         self.bump_revision();
+        self.editing.invalidate_drag();
         self.text = text;
         let caret = self.text.len();
         self.caret = caret;

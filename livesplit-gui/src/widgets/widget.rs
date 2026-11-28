@@ -38,6 +38,10 @@ impl<'a> crate::NativeSwitches<'a> {
 
 #[derive(Clone)]
 pub enum Event<'a> {
+    /// A native text drag is hovering over, or being dropped into, a field.
+    TextDrop(crate::TextDrop<'a>),
+    /// Complete an accepted move in the field that initiated the drag.
+    TextMoved(&'a std::rc::Rc<crate::TextDragOrigin>),
     /// Presentation-only hit test for the full value of a clipped label.
     InspectLabel(crate::widgets::LabelHit<'a>),
     /// A result for its source, delivered independently of current keyboard focus.
@@ -134,6 +138,13 @@ pub enum Event<'a> {
 }
 
 impl Event<'_> {
+    /// A committed text transfer may change a bound value. Merely moving
+    /// over a field must never submit its draft or rebuild the control tree.
+    pub fn is_text_transfer_edit(&self) -> bool {
+        matches!(self, Self::TextMoved(_))
+            || matches!(self, Self::TextDrop(drop) if drop.is_insertion())
+    }
+
     /// Restrict an edit to this container's visible content. Nested viewports
     /// intersect clips rather than measuring a page through an outer clip.
     /// Other events retain their existing routing and coordinate system.

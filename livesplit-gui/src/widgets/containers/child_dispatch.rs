@@ -40,12 +40,27 @@ impl ChildEventRouter {
         rects: &[Rect],
         event: Event<'_>,
     ) -> Update<Message> {
-        if let Event::InspectLabel(hit) = event {
-            return rects
-                .iter()
-                .rposition(|rect| rect.contains(hit.position()))
-                .and_then(|index| children.get_mut(index))
-                .map_or_else(Update::none, |child| child.handle_event(event));
+        let point = match event {
+            Event::InspectLabel(hit) => Some(hit.position()),
+            Event::TextDrop(drop) => Some(drop.position()),
+            _ => None,
+        };
+        if let Some(point) = point {
+            let Some(index) = rects.iter().rposition(|rect| rect.contains(point)) else {
+                return Update::none();
+            };
+            let Some(child) = children.get_mut(index) else {
+                return Update::none();
+            };
+            let mut update = child.handle_event(event.clone());
+            if matches!(event, Event::TextDrop(drop) if drop.is_insertion() && drop.accepted()) {
+                for (other, child) in children.iter_mut().enumerate() {
+                    if other != index && child.has_focus() {
+                        update.needs_redraw |= child.clear_focus();
+                    }
+                }
+            }
+            return update;
         }
         self.dispatch(children, event)
     }
@@ -60,6 +75,7 @@ impl ChildEventRouter {
         event: Event<'_>,
     ) -> Update<Message> {
         match &event {
+            Event::TextDrop(drop) if drop.is_insertion() => dispatch_context_press(children, event),
             Event::ModifiersChanged(modifiers) => {
                 self.modifiers = *modifiers;
                 merge_updates(

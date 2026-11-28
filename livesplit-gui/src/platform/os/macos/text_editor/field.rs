@@ -10,7 +10,7 @@ use crate::{
         editor::{
             EditCommand,
             editing::Token,
-            native::{Command, Edit, Keys, Value, completion_movement},
+            native::{Command, Edit, EditTarget, Keys, Value, completion_movement},
             normalize_paste_text,
         },
     },
@@ -22,7 +22,8 @@ use objc2::{
     sel,
 };
 use objc2_app_kit::{
-    NSAccessibility, NSApplication, NSAttributedStringNSStringDrawing, NSEventType, NSMenuItem,
+    NSAccessibility, NSApplication, NSAttributedStringNSStringDrawing, NSDragOperation,
+    NSDraggingContext, NSDraggingInfo, NSDraggingSession, NSEventType, NSMenuItem,
     NSMenuItemValidation, NSMutableParagraphStyle, NSParagraphStyleAttributeName, NSPasteboard,
     NSPasteboardTypeString, NSTextDelegate, NSTextInputClient, NSTextView, NSTextViewDelegate,
 };
@@ -96,6 +97,31 @@ define_class!(
     }
 
     impl Field {
+        #[unsafe(method(draggingSession:sourceOperationMaskForDraggingContext:))]
+        fn drag_operations(&self, session: &NSDraggingSession, context: NSDraggingContext) -> NSDragOperation {
+            // SAFETY: Forward AppKit's live session and context to NSTextView.
+            let native: NSDragOperation = unsafe { msg_send![super(self), draggingSession: session, sourceOperationMaskForDraggingContext: context] };
+            if context == NSDraggingContext::OutsideApplication {
+                native & NSDragOperation::Copy
+            } else {
+                native
+            }
+        }
+
+        #[unsafe(method(dragOperationForDraggingInfo:type:))]
+        fn drop_operation(&self, sender: &ProtocolObject<dyn NSDraggingInfo>, kind: &NSString) -> NSDragOperation {
+            // SAFETY: Preserve NSTextView's validation, including rejection
+            // inside its own selection and the native Option-copy modifier.
+            let native: NSDragOperation = unsafe { msg_send![super(self), dragOperationForDraggingInfo: sender, type: kind] };
+            if !native.is_empty()
+                && let Some(source) = sender.draggingSource().and_then(|view| view.downcast::<Field>().ok())
+                && source.window() != self.window()
+            {
+                return sender.draggingSourceOperationMask() & NSDragOperation::Copy;
+            }
+            native
+        }
+
         #[unsafe(method(acceptsFirstResponder))]
         fn accepts_focus(&self) -> bool {
             self.target().is_some()
@@ -239,7 +265,7 @@ impl Binding {
         }
         let target = self.target()?;
         Some(Edit {
-            target,
+            target: EditTarget::Focus(target),
             value: (dirty && !marked).then(value),
             command,
             composing: dirty && marked,
@@ -298,6 +324,20 @@ impl Binding {
 }
 
 impl Field {
+    /// Complete a move after the destination has inserted and taken focus.
+    /// Using the source's own text system keeps deletion in its undo history.
+    pub(crate) fn remove_dragged_text(&self, before: &str, range: NSRange) -> Option<Value> {
+        if self.target().is_some() || self.string().to_string() != before {
+            return None;
+        }
+        self.setEditable(true);
+        self.replace("", range);
+        let value = value_of(&self.string(), self.selectedRange());
+        self.setEditable(false);
+        self.setSelectable(false);
+        (value.text != before).then_some(value)
+    }
+
     pub(crate) fn new(mtm: MainThreadMarker, wake: WakeHandle) -> Retained<Self> {
         let binding = Binding::new(wake);
         // SAFETY: Initialize ivars before constructing the AppKit text system.
