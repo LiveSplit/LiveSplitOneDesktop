@@ -4,7 +4,7 @@
 
 use crate::{
     localization::{Label, resolve},
-    storage::replacement::{self as file_replacement, Contents, Replacement, Source},
+    storage::replacement::{Contents, Overwrite, Replacement, Source},
 };
 use livesplit_core::{
     Lang, Layout, Run, Segment, SharedTimer, Timer, TimerPhase,
@@ -267,6 +267,21 @@ pub struct SplitsSnapshot<'a> {
     times: AttemptTimes,
 }
 
+/// An owned save path and the kind of write the chooser authorized.
+pub struct SaveDestination {
+    pub path: PathBuf,
+    pub overwrite: Overwrite,
+}
+
+impl From<PathBuf> for SaveDestination {
+    fn from(path: PathBuf) -> Self {
+        Self {
+            path,
+            overwrite: Overwrite::Allow,
+        }
+    }
+}
+
 impl<'a> SplitsSnapshot<'a> {
     /// The command sink captured this timer between the reset and the next
     /// start, so serialization cannot accidentally include a later attempt.
@@ -304,9 +319,14 @@ impl<'a> SplitsSnapshot<'a> {
     /// save. The UI thread owns document replacement and serializes saves.
     /// Hotkeys and auto splitters can still mutate the shared timer throughout
     /// serialization, file replacement and preference persistence.
-    pub fn save(self, path: PathBuf, record: impl FnOnce(PathBuf, &Timer)) -> Result<Saved> {
+    pub fn save(
+        self,
+        destination: impl Into<SaveDestination>,
+        record: impl FnOnce(PathBuf, &Timer),
+    ) -> Result<Saved> {
+        let SaveDestination { path, overwrite } = destination.into();
         self.persist_snapshot(|source, bytes| {
-            let saved = Saved::write(Kind::Splits, &path, bytes)?;
+            let saved = Saved::write(Kind::Splits, &path, bytes, overwrite)?;
             record(path, source);
             Ok(saved)
         })
@@ -398,15 +418,19 @@ pub struct Saved {
 impl Saved {
     /// Serialize the displayed layout in the native format. Retain the bytes
     /// used for replacement so a pending open can adopt this exact revision.
-    pub fn write_layout(path: &Path, settings: &LayoutSettings) -> Result<Self> {
+    pub fn write_layout(
+        path: &Path,
+        settings: &LayoutSettings,
+        overwrite: Overwrite,
+    ) -> Result<Self> {
         let mut bytes = Vec::new();
         settings.write_json(&mut bytes)?;
-        Self::write(Kind::Layout, path, bytes)
+        Self::write(Kind::Layout, path, bytes, overwrite)
     }
 
-    pub fn write(kind: Kind, path: &Path, bytes: Vec<u8>) -> Result<Self> {
+    pub fn write(kind: Kind, path: &Path, bytes: Vec<u8>, overwrite: Overwrite) -> Result<Self> {
         let replacement =
-            file_replacement::write(path, Contents::Document, |file| file.write_all(&bytes))?;
+            overwrite.write(path, Contents::Document, |file| file.write_all(&bytes))?;
         Ok(Self {
             kind,
             bytes,

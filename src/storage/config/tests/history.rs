@@ -6,6 +6,7 @@ use crate::storage::{
         *,
     },
     documents::default_run,
+    replacement::Overwrite,
 };
 use livesplit_core::{Layout, SharedTimer, run::LinkedLayout};
 use std::{cell::Cell, slice};
@@ -203,7 +204,7 @@ fn layouts_are_known_once_read_or_written() {
     assert_eq!(config.current_layout(), None);
 
     let settings = Layout::default_layout(Lang::English).settings();
-    document::Saved::write_layout(&saved, &settings).unwrap();
+    document::Saved::write_layout(&saved, &settings, Overwrite::Allow).unwrap();
     config.record_layout_save(saved.clone(), WindowSize::default().logical_size());
     assert_eq!(known_layouts(&config), [opened.clone(), saved.clone()]);
 

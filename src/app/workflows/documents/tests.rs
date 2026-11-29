@@ -220,7 +220,7 @@ fn saving_a_layout_publishes_its_link_only_after_the_file_is_written() {
     });
 
     // A directory is an unwritable document destination on every backend.
-    assert!(window.save_layout_to(dir.path().into()).is_err());
+    assert!(window.save_layout_to(dir.path().to_owned()).is_err());
     assert_eq!(writes.get(), 0);
     assert_eq!(
         timer.read().unwrap().run().linked_layout(),

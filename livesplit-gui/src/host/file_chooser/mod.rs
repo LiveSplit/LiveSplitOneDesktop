@@ -136,6 +136,10 @@ impl FileChooser {
 #[derive(Debug, PartialEq, Eq)]
 pub enum FileChoice {
     Selected(PathBuf),
+    /// The selected format supplied a missing extension after the dialog
+    /// closed. The caller may create this file, but must never replace an
+    /// entry that appeared without overwrite confirmation for this name.
+    CreateNew(PathBuf),
     Cancelled,
     Failed(ChooserFailure),
 }

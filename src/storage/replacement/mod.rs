@@ -36,6 +36,13 @@ pub enum Contents {
     Preferences,
 }
 
+/// Whether the caller has permission to replace the named directory entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Overwrite {
+    Allow,
+    CreateNew,
+}
+
 /// The opened object and resolved directory entry identify a snapshot. Object
 /// identity alone cannot distinguish two hard links after replacing just one.
 #[derive(Clone)]
@@ -126,41 +133,67 @@ pub fn write(
     contents: Contents,
     writer: impl FnOnce(&mut File) -> io::Result<()>,
 ) -> io::Result<Replacement> {
-    let target = destination(path)?;
-    let parent = target.parent().ok_or(ErrorKind::InvalidInput)?;
-    let original = match fs::metadata(&target) {
-        Ok(metadata) => {
-            // Renaming needs directory access and could otherwise bypass a
-            // read-only file. Never open a FIFO or device as a staging source.
-            if !metadata.is_file() || metadata.permissions().readonly() {
-                return Err(ErrorKind::PermissionDenied.into());
+    Overwrite::Allow.write(path, contents, writer)
+}
+
+impl Overwrite {
+    pub fn write(
+        self,
+        path: &Path,
+        contents: Contents,
+        writer: impl FnOnce(&mut File) -> io::Result<()>,
+    ) -> io::Result<Replacement> {
+        let (target, original) = match self {
+            Self::CreateNew => {
+                // Resolve only the parent. Even a dangling symlink at the new
+                // name is a collision, never permission to create its target.
+                let path = std::path::absolute(path)?;
+                let parent = fs::canonicalize(path.parent().ok_or(ErrorKind::InvalidInput)?)?;
+                (
+                    parent.join(path.file_name().ok_or(ErrorKind::InvalidInput)?),
+                    None,
+                )
             }
-            Some(File::options().write(true).open(&target)?)
+            Self::Allow => {
+                let target = destination(path)?;
+                let original = match fs::metadata(&target) {
+                    Ok(metadata) => {
+                        // Renaming needs directory access and could otherwise bypass a
+                        // read-only file. Never open a FIFO or device as a staging source.
+                        if !metadata.is_file() || metadata.permissions().readonly() {
+                            return Err(ErrorKind::PermissionDenied.into());
+                        }
+                        Some(File::options().write(true).open(&target)?)
+                    }
+                    Err(error) if error.kind() == ErrorKind::NotFound => None,
+                    Err(error) => return Err(error),
+                };
+                (target, original)
+            }
+        };
+        let parent = target.parent().ok_or(ErrorKind::InvalidInput)?;
+
+        let mut temporary = stage(parent, original.as_ref(), contents)?;
+        writer(temporary.as_file_mut())?;
+        temporary.as_file().sync_all()?;
+        let installed = Source::from_file(target, temporary.as_file())?;
+        let previous = original.map(Handle::from_file).transpose()?;
+
+        if previous.is_some() {
+            // std's replacement operation supports open, delete-shared Win32
+            // handles, including the ones retaining our snapshots. The staging
+            // file for an existing destination has normal attributes on Windows.
+            fs::rename(temporary.path(), &installed.target)?;
+            temporary.disable_cleanup(true);
+        } else {
+            temporary
+                .persist_noclobber(&installed.target)
+                .map_err(|error| error.error)?;
         }
-        Err(error) if error.kind() == ErrorKind::NotFound => None,
-        Err(error) => return Err(error),
-    };
 
-    let mut temporary = stage(parent, original.as_ref(), contents)?;
-    writer(temporary.as_file_mut())?;
-    temporary.as_file().sync_all()?;
-    let installed = Source::from_file(target, temporary.as_file())?;
-    let previous = original.map(Handle::from_file).transpose()?;
-
-    if previous.is_some() {
-        // std's replacement operation supports open, delete-shared Win32
-        // handles, including the ones retaining our snapshots. The staging
-        // file for an existing destination has normal attributes on Windows.
-        fs::rename(temporary.path(), &installed.target)?;
-        temporary.disable_cleanup(true);
-    } else {
-        temporary
-            .persist_noclobber(&installed.target)
-            .map_err(|error| error.error)?;
+        Ok(Replacement {
+            previous,
+            installed,
+        })
     }
-
-    Ok(Replacement {
-        previous,
-        installed,
-    })
 }

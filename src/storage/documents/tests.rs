@@ -36,7 +36,7 @@ fn a_split_during_persistence_stays_unsaved_until_the_next_write() {
                     .join()
                     .unwrap();
             });
-            Saved::write(Kind::Splits, &path, bytes)
+            Saved::write(Kind::Splits, &path, bytes, Overwrite::Allow)
         })
         .unwrap();
     assert!(first.has_newer_splits());
@@ -53,7 +53,7 @@ fn a_split_during_persistence_stays_unsaved_until_the_next_write() {
     );
 
     let second = snapshot(&timer)
-        .persist_snapshot(|_, bytes| Saved::write(Kind::Splits, &path, bytes))
+        .persist_snapshot(|_, bytes| Saved::write(Kind::Splits, &path, bytes, Overwrite::Allow))
         .unwrap();
     assert!(!second.has_newer_splits());
     assert!(!timer.read().unwrap().run().has_been_modified());
@@ -77,7 +77,12 @@ fn skipping_a_split_during_a_write_is_detected_even_if_the_run_data_matches() {
             live.skip_split().unwrap();
             assert_eq!(source.run(), live.run());
             drop(live);
-            Saved::write(Kind::Splits, &dir.path().join("skip.lss"), bytes)
+            Saved::write(
+                Kind::Splits,
+                &dir.path().join("skip.lss"),
+                bytes,
+                Overwrite::Allow,
+            )
         })
         .unwrap();
     assert!(saved.has_newer_splits());
@@ -118,7 +123,7 @@ fn only_persistent_variable_updates_during_a_save_require_another_write() {
                 live.set_game_time(TimeSpan::from_seconds(2.0)).unwrap();
                 live.set_custom_variable(name, "new");
                 drop(live);
-                Saved::write(Kind::Splits, &path, bytes)
+                Saved::write(Kind::Splits, &path, bytes, Overwrite::Allow)
             })
             .unwrap();
         assert_eq!(saved.has_newer_splits(), changed);
@@ -221,7 +226,7 @@ fn replacing_one_hard_link_keeps_the_other_entry_and_its_pending_snapshot() {
     run.set_game_name("fixture.saved");
     let mut bytes = String::new();
     livesplit::save_run(&run, &mut bytes).unwrap();
-    let saved = Saved::write(Kind::Splits, &path, bytes.into_bytes()).unwrap();
+    let saved = Saved::write(Kind::Splits, &path, bytes.into_bytes(), Overwrite::Allow).unwrap();
     run.set_game_name("fixture.external-writer");
     write_run(&path, &run);
     request.refresh_saved(&saved, Lang::English).unwrap();
@@ -263,7 +268,7 @@ fn saved_layouts_refresh_from_the_write_and_other_files_keep_their_snapshot() {
     settings.components.truncate(1);
     let mut bytes = Vec::new();
     settings.write_json(&mut bytes).unwrap();
-    let saved = Saved::write(Kind::Layout, &path, bytes).unwrap();
+    let saved = Saved::write(Kind::Layout, &path, bytes, Overwrite::Allow).unwrap();
     fs::write(path, b"external invalid contents").unwrap();
     request.refresh_saved(&saved, Lang::English).unwrap();
     unrelated.refresh_saved(&saved, Lang::English).unwrap();
@@ -289,7 +294,12 @@ fn splits_saved_over_a_pending_layout_invalidate_only_the_replaced_entry() {
     let path = directory.path().join("pending.ls1l");
     let alias = directory.path().join("alias.ls1l");
     let lang = Lang::English;
-    Saved::write_layout(&path, &Layout::default_layout(lang).settings()).unwrap();
+    Saved::write_layout(
+        &path,
+        &Layout::default_layout(lang).settings(),
+        Overwrite::Allow,
+    )
+    .unwrap();
     fs::hard_link(&path, &alias).unwrap();
     let pending = |path| {
         Prepared::read(path, lang)
@@ -330,7 +340,8 @@ fn saving_splits_with_a_changed_layout_link_updates_the_pending_replacement() {
         run.set_linked_layout(link);
         let mut bytes = String::new();
         livesplit::save_run(&run, &mut bytes).unwrap();
-        let saved = Saved::write(Kind::Splits, &path, bytes.into_bytes()).unwrap();
+        let saved =
+            Saved::write(Kind::Splits, &path, bytes.into_bytes(), Overwrite::Allow).unwrap();
         request.refresh_saved(&saved, Lang::English).unwrap();
         assert_eq!(request.replaces_linked_layout(), replaces);
     }
@@ -371,7 +382,7 @@ fn opening_a_symlink_and_saving_its_target_uses_the_exact_saved_bytes() {
     run.set_game_name("fixture.saved");
     let mut xml = String::new();
     livesplit::save_run(&run, &mut xml).unwrap();
-    let saved = Saved::write(Kind::Splits, &target, xml.into_bytes()).unwrap();
+    let saved = Saved::write(Kind::Splits, &target, xml.into_bytes(), Overwrite::Allow).unwrap();
     // Changing the directory entry after the save cannot substitute a
     // different version for what the runner just agreed to keep.
     fs::remove_file(&target).unwrap();

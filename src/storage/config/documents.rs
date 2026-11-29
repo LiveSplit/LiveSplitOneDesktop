@@ -46,6 +46,12 @@ impl Config {
         self.splits.current = None;
     }
 
+    /// An unavailable startup file still owns its selection. Only a new run
+    /// without a source should suggest a name derived from the timer.
+    pub fn splits_are_new(&self) -> bool {
+        self.splits.current.is_none()
+    }
+
     /// Select the default layout in memory. Its eventual window size belongs
     /// in the same preference write as the new selection.
     pub fn new_layout(&mut self, timer: Option<&mut Timer>, lang: Lang) -> Layout {

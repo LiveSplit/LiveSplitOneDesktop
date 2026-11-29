@@ -46,6 +46,7 @@ use zbus::{
     zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value},
 };
 
+mod save;
 #[cfg(test)]
 mod tests;
 
@@ -82,12 +83,31 @@ pub(crate) fn show(
     let parent = owner.map_or_else(String::new, parent_window);
 
     executor.spawn(async move {
-        match Request::start(Method::File(&chooser), &parent).await {
-            Ok(request) => request.answer(answer).await,
-            Err(error) => Err(error),
-        }
-        .unwrap_or_else(FileChoice::Failed)
+        choose_file(chooser, &parent)
+            .await
+            .unwrap_or_else(FileChoice::Failed)
     })
+}
+
+async fn choose_file(mut chooser: FileChooser, parent: &str) -> Result<FileChoice, ChooserFailure> {
+    loop {
+        let request = Request::start(Method::File(&chooser), parent).await?;
+        let choice = request
+            .answer(|code, results| save::complete_name(&chooser, answer(code, results)?, results))
+            .await?;
+        if let FileChoice::CreateNew(path) = &choice
+            && save::needs_confirmation(path.clone()).await?
+        {
+            // Ask about the actual destination. The portal (and its
+            // native overwrite prompt) only authorized the bare name.
+            chooser.directory = path.parent().map(ToOwned::to_owned);
+            chooser.file_name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned());
+            continue;
+        }
+        return Ok(choice);
+    }
 }
 
 /// The portal's identifier for the window a chooser belongs to, so the
@@ -250,7 +270,7 @@ impl Request {
     /// Wait for the user's answer, or for the portal to go away.
     async fn answer<T>(
         mut self,
-        decode: fn(u32, &HashMap<String, OwnedValue>) -> Result<T, ChooserFailure>,
+        decode: impl Fn(u32, &HashMap<String, OwnedValue>) -> Result<T, ChooserFailure>,
     ) -> Result<T, ChooserFailure> {
         let interrupted = |error| ChooserFailure::new(FailureReason::Interrupted, error);
 
@@ -261,7 +281,7 @@ impl Request {
                 &event.map_err(interrupted)?,
                 &self.handle,
                 &self.portal,
-                decode,
+                &decode,
             ) {
                 return outcome;
             }
@@ -339,7 +359,7 @@ fn decide<T>(
     event: &Event,
     handle: &ObjectPath<'_>,
     portal: &str,
-    decode: fn(u32, &HashMap<String, OwnedValue>) -> Result<T, ChooserFailure>,
+    decode: impl FnOnce(u32, &HashMap<String, OwnedValue>) -> Result<T, ChooserFailure>,
 ) -> Option<Result<T, ChooserFailure>> {
     match event {
         Event::Response {

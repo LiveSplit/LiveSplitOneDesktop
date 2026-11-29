@@ -1,7 +1,7 @@
 //! Windowless publication tests using disposable files. The writer callback
 //! injects errors after bytes reach the staging file and before the rename.
 
-use crate::storage::replacement::{Contents, write};
+use crate::storage::replacement::{Contents, Overwrite, write};
 use std::{
     fs,
     io::{self, Write},
@@ -27,6 +27,17 @@ fn partial_write_leaves_previous_bytes_and_cleans_up_for_retry() {
     })
     .unwrap();
     assert_eq!(fs::read(&path).unwrap(), b"successful retry");
+}
+
+#[test]
+fn a_create_only_destination_never_replaces_an_existing_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("practice.lss");
+    fs::write(&path, b"original").unwrap();
+    let result =
+        Overwrite::CreateNew.write(&path, Contents::Document, |file| file.write_all(b"other"));
+    assert_eq!(result.err().unwrap().kind(), io::ErrorKind::AlreadyExists);
+    assert_eq!(fs::read(&path).unwrap(), b"original");
 }
 
 #[test]

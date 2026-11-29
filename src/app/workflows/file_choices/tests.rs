@@ -15,7 +15,10 @@ use crate::{
         },
     },
     localization::{Label, SUPPORTED_LANGUAGES, resolve},
-    storage::documents::{self as document, AttemptTimes, Kind, SplitsSnapshot, default_run},
+    storage::{
+        documents::{self as document, AttemptTimes, Kind, SplitsSnapshot, default_run},
+        replacement::Overwrite,
+    },
     timer::commands::ResetRequestCompletion,
     ui::{
         commands::{MainWindowWorkflow, MainWindowWorkflowResponse, WorkflowCompletion},
@@ -475,7 +478,13 @@ fn an_invalid_saved_snapshot_drops_the_open_batch_and_reports_failure() {
         Prepared::read(path.clone(), Lang::English).unwrap(),
         vec![directory.path().join("next.lss")].into_iter(),
     );
-    let saved = Saved::write(Kind::Splits, &path, b"invalid serialized content".to_vec()).unwrap();
+    let saved = Saved::write(
+        Kind::Splits,
+        &path,
+        b"invalid serialized content".to_vec(),
+        Overwrite::Allow,
+    )
+    .unwrap();
     let mut app = application(Lang::English);
     app.refresh_saved_document(
         &WorkflowCompletion::OpenDocument(request.clone()),
@@ -813,6 +822,51 @@ fn saving_an_import_suggests_a_native_copy_and_preserves_the_source() {
             Some(suggested)
         );
     }
+}
+
+#[test]
+fn first_save_uses_the_runs_extended_filename_until_a_destination_is_chosen() {
+    let lang = Lang::English;
+    let mut app = application(lang);
+    let window = app.main_window.as_ref().unwrap();
+    let save = MainWindowFile::SaveSplits(SplitsSave::Current);
+    let timer = window.shared_timer();
+    for (game, category, expected) in [
+        ("", "", None),
+        ("Celeste", "", Some("Celeste.lss")),
+        ("", "Any%", Some("Any% (Classic).lss")),
+        (
+            "Celeste: Deluxe",
+            "Any%",
+            Some("Celeste Deluxe - Any% (Classic).lss"),
+        ),
+    ] {
+        let mut run = default_run(lang);
+        run.set_game_name(game);
+        run.set_category_name(category);
+        run.metadata_mut()
+            .set_speedrun_com_variable("Mode", "Classic");
+        timer.write().unwrap().set_run(run).unwrap();
+        let chooser = window.file_chooser(save);
+        assert_eq!(chooser.file_name.as_deref(), expected);
+        assert_eq!(chooser.directory, None);
+    }
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("practice.lss");
+    let choose = |path| FilePurpose::Main(path, FileFollowUp::Nothing);
+    app.finish_file_choice(
+        MAIN_WINDOW_KEY,
+        choose(save),
+        FileChoice::CreateNew(path.clone()),
+    );
+    assert!(document::read_run(&path, lang).unwrap().1);
+    let window = app.main_window.as_ref().unwrap();
+    assert_eq!(
+        window.file_chooser(save).file_name.as_deref(),
+        Some("practice.lss")
+    );
+    assert_eq!(app.config.read(|c| c.direct_splits_save_path()), Some(path));
 }
 
 #[test]

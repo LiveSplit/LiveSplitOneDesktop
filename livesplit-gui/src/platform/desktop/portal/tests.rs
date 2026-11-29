@@ -176,6 +176,53 @@ fn the_first_returned_uri_is_the_selection() {
 }
 
 #[test]
+fn only_an_extensionless_save_with_a_concrete_selected_filter_gets_a_suffix() {
+    let chooser = FileChooser::save("Save", "Format")
+        .filter("Splits", &["lss"])
+        .filter("All", &["*"]);
+    let offered = filters(&chooser);
+    for (typed, filter, expected) in [
+        ("practice", 0, FileChoice::CreateNew("practice.lss".into())),
+        ("practice", 1, FileChoice::Selected("practice".into())),
+        (
+            "practice.LSS",
+            0,
+            FileChoice::Selected("practice.LSS".into()),
+        ),
+        (
+            "practice.custom",
+            0,
+            FileChoice::Selected("practice.custom".into()),
+        ),
+    ] {
+        let results = HashMap::from([(
+            "current_filter".into(),
+            OwnedValue::try_from(Value::from(offered[filter].clone())).unwrap(),
+        )]);
+        let choice = FileChoice::Selected(typed.into());
+        assert_eq!(
+            save::complete_name(&chooser, choice, &results).unwrap(),
+            expected
+        );
+    }
+    let bare = || FileChoice::Selected("practice".into());
+    assert_eq!(
+        save::complete_name(&chooser, bare(), &HashMap::new()).unwrap(),
+        bare()
+    );
+    let one = FileChooser::save("Save", "Format").filter("Splits", &["lss"]);
+    assert_eq!(
+        save::complete_name(&one, bare(), &HashMap::new()).unwrap(),
+        FileChoice::CreateNew("practice.lss".into())
+    );
+    let open = FileChooser::open("Open").filter("Splits", &["lss"]);
+    assert_eq!(
+        save::complete_name(&open, bare(), &HashMap::new()).unwrap(),
+        bare()
+    );
+}
+
+#[test]
 fn an_empty_selection_is_a_cancellation_and_other_uris_fail() {
     let results = |uris: Vec<String>| {
         HashMap::from([(

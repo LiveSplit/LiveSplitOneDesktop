@@ -13,7 +13,9 @@ use crate::{
     localization::Label,
     storage::{
         config::Config,
-        documents::{self as document, AutoSplitterData, Kind, Prepared, SplitsSnapshot},
+        documents::{
+            self as document, AutoSplitterData, Kind, Prepared, SaveDestination, SplitsSnapshot,
+        },
     },
     timer::commands::{ResetSaveDocument, ResetSaves},
     ui::windows::main::{
@@ -24,7 +26,7 @@ use crate::{
 };
 use livesplit_core::Layout;
 use livesplit_gui::file_chooser::FileChooser;
-use std::{path::PathBuf, rc::Rc};
+use std::rc::Rc;
 
 /// A main window file operation that continues with a path the user chooses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,7 +148,8 @@ impl MainWindow {
     }
 
     /// Open starts at the last selection, even if startup could not load it.
-    /// Save As suggests a name only when the displayed document has a source.
+    /// Save As uses the source when available. New splits take their filename
+    /// from the run, using the same extended category as the web export.
     pub fn file_chooser(&self, file: MainWindowFile) -> FileChooser {
         let (chooser, current) = match file {
             MainWindowFile::Open(Kind::Splits) => (
@@ -192,9 +195,26 @@ impl MainWindow {
             ),
         };
 
-        chooser
+        let mut chooser = chooser
             .filter(self.resolve(Label::AllFiles), &["*"])
-            .initial_path(current.as_deref())
+            .initial_path(current.as_deref());
+        if matches!(file, MainWindowFile::SaveSplits(_)) && self.config.read(Config::splits_are_new)
+        {
+            let mut name = self
+                .timer
+                .read()
+                .expect("timer lock should not be poisoned")
+                .run()
+                .extended_file_name(true);
+            // An untitled run should leave the filename editable and empty
+            // rather than suggesting a file named just ".lss".
+            if !name.is_empty() {
+                name.push('.');
+                name.push_str(Kind::Splits.native_extension());
+                chooser.file_name = Some(name);
+            }
+        }
+        chooser
     }
 
     /// Activate the document and linked layout retained by the open confirmation.
@@ -269,7 +289,11 @@ impl MainWindow {
         FileStep::Finished(self.save_splits_to(path, save))
     }
 
-    pub fn save_splits_to(&mut self, path: PathBuf, save: SplitsSave) -> FileActionResult {
+    pub fn save_splits_to(
+        &mut self,
+        destination: impl Into<SaveDestination>,
+        save: SplitsSave,
+    ) -> FileActionResult {
         self.sync_live_auto_splitter_settings_into_timer();
 
         let mut pending_reset = None;
@@ -286,7 +310,7 @@ impl MainWindow {
                 SaveEffect::ConfirmedSplits(Rc::new(snapshot.auto_splitter_data()))
             }
         };
-        let saved = self.write_splits_snapshot(path, snapshot, effect)?;
+        let saved = self.write_splits_snapshot(destination.into(), snapshot, effect)?;
         if let Some(revision) = pending_reset {
             self.reset_saves().acknowledge(revision);
         }
@@ -302,7 +326,7 @@ impl MainWindow {
     pub fn finish_reset_save(
         &self,
         document: ResetSaveDocument,
-        path: Option<PathBuf>,
+        path: Option<SaveDestination>,
     ) -> FileStep {
         let Some(mut timer) = self.reset_saves().take(document) else {
             return FileStep::Finished(Ok(false.into()));
@@ -336,7 +360,7 @@ impl MainWindow {
 
     fn write_splits_snapshot(
         &self,
-        path: PathBuf,
+        path: SaveDestination,
         snapshot: SplitsSnapshot<'_>,
         effect: SaveEffect,
     ) -> FileActionResult {
@@ -357,17 +381,19 @@ impl MainWindow {
         let Some(path) = self.config.read(Config::direct_layout_save_path) else {
             return FileStep::choose(self, MainWindowFile::SaveLayout);
         };
-        FileStep::Finished(self.write_layout(path, LayoutSave::Current))
+        FileStep::Finished(self.write_layout(path.into(), LayoutSave::Current))
     }
 
-    pub fn save_layout_to(&mut self, path: PathBuf) -> FileActionResult {
-        self.write_layout(path, LayoutSave::SaveAs)
+    pub fn save_layout_to(&mut self, path: impl Into<SaveDestination>) -> FileActionResult {
+        self.write_layout(path.into(), LayoutSave::SaveAs)
     }
 
-    fn write_layout(&self, path: PathBuf, mode: LayoutSave) -> FileActionResult {
-        let saved = document::Saved::write_layout(&path, &self.shared_layout.settings()).map_err(
-            |error| FileActionError::new(self.resolve(Label::SaveLayoutFailedTitle), error),
-        )?;
+    fn write_layout(&self, destination: SaveDestination, mode: LayoutSave) -> FileActionResult {
+        let SaveDestination { path, overwrite } = destination;
+        let saved = document::Saved::write_layout(&path, &self.shared_layout.settings(), overwrite)
+            .map_err(|error| {
+                FileActionError::new(self.resolve(Label::SaveLayoutFailedTitle), error)
+            })?;
 
         let action = match mode {
             LayoutSave::Current => saved.into(),

@@ -15,7 +15,7 @@
 use crate::{
     app::LiveSplitOne,
     localization::Label,
-    storage::{config::Config, images},
+    storage::{config::Config, documents::SaveDestination, images, replacement::Overwrite},
     timer::commands::ResetSaveDocument,
     ui::{
         commands::{MainWindowWorkflowResponse, MessageDialogKind, WorkflowCompletion},
@@ -80,7 +80,7 @@ impl LiveSplitOne {
             return;
         };
         if let Some(path) = self.config.read(Config::direct_splits_save_path) {
-            let step = main.finish_reset_save(document, Some(path));
+            let step = main.finish_reset_save(document, Some(path.into()));
             self.continue_main_window_file(step, FileFollowUp::Nothing);
         } else {
             self.begin_file_choice(
@@ -215,9 +215,10 @@ impl LiveSplitOne {
     }
 
     fn finish_file_choice(&mut self, owner: WindowKey, purpose: FilePurpose, choice: FileChoice) {
-        let path = match choice {
-            FileChoice::Selected(path) => Some(path),
-            FileChoice::Cancelled => None,
+        let (path, overwrite) = match choice {
+            FileChoice::Selected(path) => (Some(path), Overwrite::Allow),
+            FileChoice::CreateNew(path) => (Some(path), Overwrite::CreateNew),
+            FileChoice::Cancelled => (None, Overwrite::Allow),
             FileChoice::Failed(failure) => {
                 if let FilePurpose::ResetSave(document) = purpose
                     && let Some(main) = &self.main_window
@@ -246,7 +247,13 @@ impl LiveSplitOne {
 
         match purpose {
             FilePurpose::Main(file, follow_up) => {
-                self.finish_main_window_file(file, follow_up, path)
+                if let Some(path) = path {
+                    self.finish_main_window_file(
+                        file,
+                        follow_up,
+                        SaveDestination { path, overwrite },
+                    )
+                }
             }
             FilePurpose::SplitsEditor(file) => {
                 let Some(path) = path else { return };
@@ -264,7 +271,10 @@ impl LiveSplitOne {
             }
             FilePurpose::ResetSave(document) => {
                 if let Some(main) = &self.main_window {
-                    let step = main.finish_reset_save(document, path);
+                    let step = main.finish_reset_save(
+                        document,
+                        path.map(|path| SaveDestination { path, overwrite }),
+                    );
                     self.continue_main_window_file(step, FileFollowUp::Nothing);
                 }
             }
@@ -276,20 +286,19 @@ impl LiveSplitOne {
         &mut self,
         file: MainWindowFile,
         follow_up: FileFollowUp,
-        path: Option<PathBuf>,
+        destination: SaveDestination,
     ) {
-        let Some(path) = path else { return };
         let Some(window) = self.main_window.as_mut() else {
             return;
         };
         let result = match file {
             MainWindowFile::Open(kind) => {
                 // Only validated splits can say whether a layout will be replaced.
-                self.open_document(kind, path);
+                self.open_document(kind, destination.path);
                 return;
             }
-            MainWindowFile::SaveSplits(times) => window.save_splits_to(path, times),
-            MainWindowFile::SaveLayout => window.save_layout_to(path),
+            MainWindowFile::SaveSplits(times) => window.save_splits_to(destination, times),
+            MainWindowFile::SaveLayout => window.save_layout_to(destination),
         };
         let step = FileStep::Finished(result);
 
