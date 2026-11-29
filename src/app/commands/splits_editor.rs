@@ -36,7 +36,7 @@ impl LiveSplitOne {
                     Ok(()) => {
                         match editor.commit_auto_splitter() {
                             AcceptedAutoSplitter::KeepCurrent => {
-                                main.sync_live_auto_splitter_settings_into_timer()
+                                main.sync_live_auto_splitter_settings_into_timer();
                             }
                             AcceptedAutoSplitter::Disable => main.unload_auto_splitter(),
                             AcceptedAutoSplitter::Activate(candidate) => {

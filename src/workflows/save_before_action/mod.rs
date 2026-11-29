@@ -4,7 +4,8 @@
 //! or completion handles. The caller consumes each step once, supplies fresh dirty
 //! state at inspection boundaries and reports save success before continuing.
 //! A reset attempted against the confirmed revision proceeds to its final action
-//! even if the timer was idle. A superseded decision returns to confirmation.
+//! even if the timer was idle. Progress within the attempt may need a fresh
+//! timing decision. A standalone reset expires when its attempt is replaced.
 
 use crate::{
     layout::shared::LayoutRevision,
@@ -50,6 +51,7 @@ pub enum WorkflowStep {
     Reset(WorkflowReset),
     Finish(MainWindowWorkflow),
     CancelReset,
+    SupersededReset,
     Stop,
 }
 
@@ -134,42 +136,35 @@ pub struct WorkflowSave {
 pub struct WorkflowReset {
     action: MainWindowWorkflow,
     update_times: bool,
-    // Explicit reset commands supply their own timing policy and do not wait
-    // on any user decision. Interactive resets are tied to the inspected times.
-    attempt: Option<AttemptRevision>,
+    attempt: AttemptRevision,
     documents: DocumentDecisions,
 }
 
 impl MainWindowWorkflow {
-    /// An explicit update-times choice bypasses its question. Without one, only
-    /// a reset-capable action with new best times asks; other resets include times.
-    pub fn begin(self, update_times: Option<bool>, state: MainWindowDialogState) -> WorkflowStep {
-        if self == Self::Reset
-            && let Some(update_times) = update_times
-        {
-            return WorkflowStep::Reset(WorkflowReset {
-                action: self,
-                update_times,
-                attempt: None,
-                documents: DocumentDecisions::default(),
-            });
-        }
-
+    /// Ask about new best times before an interactive reset or run replacement.
+    /// Callers with an explicit reset decision apply it through the command sink.
+    pub fn begin(self, state: MainWindowDialogState) -> WorkflowStep {
         PendingWorkflow {
             action: self,
             attempt: state.attempt,
             splits_changed: false,
         }
-        .begin(update_times, state)
+        .begin(state)
     }
 
-    fn reconsider(self, state: MainWindowDialogState) -> WorkflowStep {
+    fn reconsider(self, previous: AttemptRevision, state: MainWindowDialogState) -> WorkflowStep {
+        // A reset question concerns a particular attempt. A split can merit
+        // asking again, but answering after a restart must leave it running.
+        if self == Self::Reset && !previous.same_attempt(state.attempt) {
+            return WorkflowStep::SupersededReset;
+        }
+
         PendingWorkflow {
             action: self,
             attempt: state.attempt,
             splits_changed: true,
         }
-        .begin(None, state)
+        .begin(state)
     }
 
     fn requires_reset(self) -> bool {
@@ -185,14 +180,11 @@ impl MainWindowWorkflow {
 }
 
 impl PendingWorkflow {
-    fn begin(self, choice: Option<bool>, state: MainWindowDialogState) -> WorkflowStep {
-        if self.action.requires_reset()
-            && state.current_attempt_has_new_best_times
-            && choice.is_none()
-        {
+    fn begin(self, state: MainWindowDialogState) -> WorkflowStep {
+        if self.action.requires_reset() && state.current_attempt_has_new_best_times {
             WorkflowStep::Question(WorkflowQuestion::UpdateTimes(self))
         } else {
-            self.confirm(choice.unwrap_or(true))
+            self.confirm(true)
         }
     }
 
@@ -216,7 +208,7 @@ impl ConfirmedWorkflow {
 
     pub fn check_splits(mut self, state: MainWindowDialogState, run: Option<&Run>) -> WorkflowStep {
         if self.pending.attempt_changed(state) {
-            return self.pending.action.reconsider(state);
+            return self.pending.action.reconsider(self.pending.attempt, state);
         }
 
         if self.replaces_splits() {
@@ -239,7 +231,7 @@ impl ConfirmedWorkflow {
         run: Option<&Run>,
     ) -> WorkflowStep {
         if self.pending.attempt_changed(state) {
-            return self.pending.action.reconsider(state);
+            return self.pending.action.reconsider(self.pending.attempt, state);
         }
 
         let replaces_layout = match self.pending.action {
@@ -271,7 +263,7 @@ impl ConfirmedWorkflow {
         if self.pending.action.requires_reset() {
             WorkflowStep::Reset(WorkflowReset {
                 action: self.pending.action,
-                attempt: Some(self.pending.attempt),
+                attempt: self.pending.attempt,
                 update_times: self.update_times,
                 documents: self.documents,
             })
@@ -282,9 +274,8 @@ impl ConfirmedWorkflow {
 }
 
 impl WorkflowQuestion {
-    /// An independent reset would invalidate pending decisions about this run's
-    /// best times or saved contents. Layout-only workflows do not need that
-    /// protection and must not prevent an auto splitter from resetting the run.
+    /// Two timing questions cannot own the same attempt. An unrelated layout
+    /// question can stay open while the runner decides whether to reset.
     pub fn conflicts_with_reset(&self) -> bool {
         match self {
             Self::UpdateTimes(pending) => pending.action.requires_reset(),
@@ -361,7 +352,10 @@ impl WorkflowSave {
     /// A newer split, or even a new personal best, may have arrived during
     /// the write. Re-evaluate the questions before resetting or replacing it.
     pub fn reconsider(self, state: MainWindowDialogState) -> WorkflowStep {
-        self.workflow.pending.action.reconsider(state)
+        self.workflow
+            .pending
+            .action
+            .reconsider(self.workflow.pending.attempt, state)
     }
 
     /// A layout Save As changed the outgoing run after its save decision.
@@ -392,7 +386,7 @@ impl WorkflowReset {
 
     /// Check under the timer write lock immediately before applying the reset.
     pub fn accepts(&self, attempt: AttemptRevision, run: &Run) -> bool {
-        self.attempt.is_none_or(|expected| expected == attempt)
+        self.attempt == attempt
             && self
                 .documents
                 .data
@@ -403,7 +397,7 @@ impl WorkflowReset {
     /// Reopen the splits decision for changed stored data. Only a change to
     /// the attempt itself needs another update-times decision.
     pub fn reconsider(self, state: MainWindowDialogState) -> WorkflowStep {
-        if self.attempt == Some(state.attempt) {
+        if self.attempt == state.attempt {
             return WorkflowStep::CheckSplits(ConfirmedWorkflow {
                 pending: PendingWorkflow {
                     action: self.action,
@@ -414,7 +408,7 @@ impl WorkflowReset {
                 documents: self.documents,
             });
         }
-        self.action.reconsider(state)
+        self.action.reconsider(self.attempt, state)
     }
 
     pub fn update_times(&self) -> bool {

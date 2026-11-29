@@ -110,9 +110,9 @@ fn failed_splits_and_layout_saves_stop_before_reset_or_redraw_publication() {
         let mut app = application(Config::default());
         let (completion, mut result) = ResetRequestCompletion::pair();
         let WorkflowStep::CheckSplits(prepared) =
-            MainWindowWorkflow::Exit.begin(Some(false), MainWindowDialogState::default())
+            MainWindowWorkflow::Exit.begin(MainWindowDialogState::default())
         else {
-            panic!("the explicit reset choice skips confirmation");
+            panic!("an idle timer should continue to file decisions");
         };
 
         let workflow_question = if save_layout {
@@ -144,9 +144,9 @@ fn declining_save_still_redraws_and_reaches_the_actual_reset_result() {
         let mut app = application(Config::default());
         let (completion, mut result) = ResetRequestCompletion::pair();
         let WorkflowStep::CheckSplits(prepared) =
-            MainWindowWorkflow::Exit.begin(Some(false), MainWindowDialogState::default())
+            MainWindowWorkflow::Exit.begin(MainWindowDialogState::default())
         else {
-            panic!("the explicit reset choice skips confirmation");
+            panic!("an idle timer should continue to file decisions");
         };
 
         let workflow_question = if save_layout {
@@ -177,7 +177,7 @@ fn declining_save_still_redraws_and_reaches_the_actual_reset_result() {
 fn queued_reset_without_confirmation_completes_without_spurious_redraw() {
     let mut app = application(Config::default());
     let (completion, mut result) = ResetRequestCompletion::pair();
-    app.begin_main_window_reset(Some(false), completion);
+    app.begin_main_window_reset(Default::default(), completion);
     assert_matches!(
         completion_result(&mut result),
         Poll::Ready(Err(event::Error::Unsupported))

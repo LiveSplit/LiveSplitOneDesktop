@@ -101,11 +101,17 @@ fn stored_settings(timer: &SharedTimer) -> StoredAutoSplitterSettings {
 #[track_caller]
 fn application_with_module(lang: Lang) -> (LiveSplitOne, tempfile::TempDir) {
     let mut app = support::application(lang);
+    let files = install_fixture(&mut app, WASM);
+    (app, files)
+}
+
+#[track_caller]
+fn install_fixture(app: &mut LiveSplitOne, wasm: &[u8]) -> tempfile::TempDir {
     app.config
         .update(|config| *config = Config::session_defaults_for_test());
     let files = tempfile::tempdir().unwrap();
     let path = files.path().join("route.wasm");
-    fs::write(&path, WASM).unwrap();
+    fs::write(&path, wasm).unwrap();
 
     let main = app.main_window.as_mut().unwrap();
     let candidate = Builder::new_current_thread()
@@ -129,7 +135,138 @@ fn application_with_module(lang: Lang) -> (LiveSplitOne, tempfile::TempDir) {
         thread::sleep(Duration::from_millis(5));
     }
 
-    (app, files)
+    files
+}
+
+#[test]
+fn same_tick_reset_then_start_survives_the_next_ui_wake() {
+    // Once on the first tick: reset, start, then register a switch. Seeing
+    // the switch proves that both calls finished before we drain UI requests.
+    const RESET_START: &[u8] = b"\0asm\x01\0\0\0\x01\x0d\x02\x60\0\0\x60\x05\x7f\x7f\x7f\x7f\x7f\x01\x7f\
+        \x02\x42\x03\x03env\x0btimer_reset\0\0\x03env\x0btimer_start\0\0\x03env\x16user_settings_add_bool\0\x01\
+        \x03\x02\x01\0\x05\x03\x01\0\x01\x06\x06\x01\x7f\x01A\0\x0b\
+        \x07\x13\x02\x06memory\x02\0\x06update\0\x03\x0a\x1f\x01\x1d\0#\0\x04@\x0f\x0bA\x01$\0\x10\0\x10\x01\
+        A\0A\x05A\0A\x05A\0\x10\x02\x1a\x0b\x0b\x0b\x01\0A\0\x0b\x05Ready";
+    for initial in [
+        TimerPhase::NotRunning,
+        TimerPhase::Running,
+        TimerPhase::Ended,
+    ] {
+        let mut app = support::application(Lang::German);
+        let main = app.main_window.as_ref().unwrap();
+        let timer = main.shared_timer();
+        let sink = main.auto_splitter_command_sink();
+        if initial != TimerPhase::NotRunning {
+            drop(sink.start());
+        }
+        if initial == TimerPhase::Ended {
+            drop(sink.split());
+            assert!(timer.read().unwrap().current_attempt_has_new_best_times());
+        }
+        let _files = install_fixture(&mut app, RESET_START);
+        let snapshot = || {
+            let timer = timer.read().unwrap();
+            (
+                timer.current_phase(),
+                timer.run().attempt_count(),
+                timer.run().attempt_history().len(),
+                timer
+                    .run()
+                    .segment(0)
+                    .personal_best_split_time()
+                    .real_time
+                    .is_some(),
+            )
+        };
+        let previous_attempts = usize::from(initial != TimerPhase::NotRunning);
+        let expected = (
+            TimerPhase::Running,
+            1 + previous_attempts as u32,
+            previous_attempts,
+            initial == TimerPhase::Ended,
+        );
+        assert_eq!(
+            snapshot(),
+            expected,
+            "immediately after the WASM tick from {initial:?}"
+        );
+        app.take_global_redraw_request();
+        assert_eq!(
+            snapshot(),
+            expected,
+            "after draining the UI from {initial:?}"
+        );
+        assert!(app.workflow_dialogs.is_empty());
+    }
+}
+
+#[test]
+fn a_menu_reset_still_asks_about_best_times_with_a_running_module() {
+    let (mut app, _files) = application_with_module(Lang::German);
+    let main = app.main_window.as_mut().unwrap();
+    let timer = main.shared_timer();
+    main.apply_menu_command(Command::StartTimer);
+    main.apply_menu_command(Command::Split);
+    main.apply_menu_command(Command::Reset);
+    app.take_global_redraw_request();
+
+    assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Ended);
+    assert_eq!(app.workflow_dialogs.len(), 1);
+    support::respond(&mut app, &FontContext::new(FontMgr::new()), Label::No);
+    let timer = timer.read().unwrap();
+    assert_eq!(timer.current_phase(), TimerPhase::NotRunning);
+    assert!(timer.run().attempt_history().is_empty());
+}
+
+#[test]
+fn saving_a_completed_reset_preserves_the_attempt_at_the_time_of_the_save() {
+    use crate::{storage::documents::RunFile, workflows::save_before_action::SplitsSave};
+
+    let lang = Lang::German;
+    for manual_save_after_restart in [false, true] {
+        let (mut app, dir) = application_with_module(lang);
+        let path = dir.path().join("current.lss");
+        let main = app.main_window.as_mut().unwrap();
+        assert!(
+            main.save_splits_to(path.clone(), SplitsSave::Current)
+                .is_ok()
+        );
+        main.reset_saves().set_enabled(true);
+        let sink = main.auto_splitter_command_sink();
+        drop(sink.start());
+        drop(sink.split());
+        drop(sink.reset(Some(true)));
+        drop(sink.start());
+        if manual_save_after_restart {
+            assert!(
+                main.save_splits_to(path.clone(), SplitsSave::Current)
+                    .is_ok()
+            );
+        }
+        app.take_global_redraw_request();
+        let run = RunFile::read(path, lang).unwrap().into_parts().0;
+        assert_eq!(
+            run.attempt_count(),
+            if manual_save_after_restart { 2 } else { 1 }
+        );
+        assert!(
+            run.segment(0)
+                .personal_best_split_time()
+                .real_time
+                .is_some()
+        );
+        assert_eq!(
+            app.main_window
+                .as_ref()
+                .unwrap()
+                .shared_timer()
+                .read()
+                .unwrap()
+                .current_phase(),
+            TimerPhase::Running
+        );
+        assert!(app.file_choice.is_none());
+    }
 }
 
 #[test]

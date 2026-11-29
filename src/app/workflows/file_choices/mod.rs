@@ -15,7 +15,8 @@
 use crate::{
     app::LiveSplitOne,
     localization::Label,
-    storage::images,
+    storage::{config::Config, images},
+    timer::commands::ResetSaveDocument,
     ui::{
         commands::{MainWindowWorkflowResponse, MessageDialogKind, WorkflowCompletion},
         windows::{
@@ -24,7 +25,7 @@ use crate::{
             finish_file_action,
         },
     },
-    workflows::save_before_action::WorkflowSave,
+    workflows::save_before_action::{SplitsSave, WorkflowSave},
 };
 use livesplit_gui::{
     WindowKey, diagnostics,
@@ -41,6 +42,7 @@ pub enum FilePurpose {
     Main(MainWindowFile, FileFollowUp),
     SplitsEditor(SplitsEditorFile),
     AutoSplitterSetting(String),
+    ResetSave(ResetSaveDocument),
     /// A settings image row of the window that asked.
     Image(ImageRow),
 }
@@ -65,6 +67,30 @@ pub struct FileChoiceInProgress {
 }
 
 impl LiveSplitOne {
+    /// The caller already finished the reset. Leave its latest snapshot
+    /// pending while another workflow owns the chooser, without delaying play.
+    pub fn save_completed_reset(&mut self) {
+        if self.file_choice.is_some() || !self.workflow_dialogs.is_empty() {
+            return;
+        }
+        let Some(main) = &self.main_window else {
+            return;
+        };
+        let Some(document) = main.reset_saves().document() else {
+            return;
+        };
+        if let Some(path) = self.config.read(Config::direct_splits_save_path) {
+            let step = main.finish_reset_save(document, Some(path));
+            self.continue_main_window_file(step, FileFollowUp::Nothing);
+        } else {
+            self.begin_file_choice(
+                MAIN_WINDOW_KEY,
+                main.file_chooser(MainWindowFile::SaveSplits(SplitsSave::Current)),
+                FilePurpose::ResetSave(document),
+            );
+        }
+    }
+
     /// Continue a main window file step: report a finished one, or show its
     /// chooser with `follow_up` waiting for the answer. Returns whether the
     /// operation finished and succeeded now; a chooser is never a success yet.
@@ -93,8 +119,8 @@ impl LiveSplitOne {
         purpose: FilePurpose,
     ) {
         if self.file_choice.is_some() {
-            // Input is withheld and reset requests report busy while a
-            // chooser is open, so nothing should ask for a second one.
+            // Input is withheld and reset saves wait for the active chooser.
+            // A second request would lose the first chooser's continuation.
             diagnostics::report(format_args!(
                 "Ignored a file chooser request while another one is open"
             ));
@@ -193,6 +219,11 @@ impl LiveSplitOne {
             FileChoice::Selected(path) => Some(path),
             FileChoice::Cancelled => None,
             FileChoice::Failed(failure) => {
+                if let FilePurpose::ResetSave(document) = purpose
+                    && let Some(main) = &self.main_window
+                {
+                    main.reset_saves().take(document);
+                }
                 // The detail can name protocol internals or paths, so the user
                 // is told the reason and the detail goes to diagnostics.
                 diagnostics::report(format_args!("File chooser failed: {}", failure.detail));
@@ -229,6 +260,12 @@ impl LiveSplitOne {
             FilePurpose::AutoSplitterSetting(key) => {
                 if let (Some(path), Some(window)) = (path, &mut self.auto_splitter_settings) {
                     self.global_redraw_requested |= window.select_file(&key, &path);
+                }
+            }
+            FilePurpose::ResetSave(document) => {
+                if let Some(main) = &self.main_window {
+                    let step = main.finish_reset_save(document, path);
+                    self.continue_main_window_file(step, FileFollowUp::Nothing);
                 }
             }
             FilePurpose::Image(row) => self.finish_image_choice(owner, row, path),

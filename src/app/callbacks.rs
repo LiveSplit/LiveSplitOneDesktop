@@ -120,10 +120,10 @@ impl Application for LiveSplitOne {
         for command in self.pending_main_window_commands.drain() {
             match command {
                 PendingMainWindowCommand::Reset {
-                    save_attempt,
+                    attempt,
                     completion,
                 } => {
-                    self.begin_main_window_reset(save_attempt, completion);
+                    self.begin_main_window_reset(attempt, completion);
                     needs_redraw = true;
                 }
                 PendingMainWindowCommand::PreviousComparison => {
@@ -155,6 +155,7 @@ impl Application for LiveSplitOne {
             }
         }
 
+        self.save_completed_reset();
         needs_redraw || mem::take(&mut self.global_redraw_requested)
     }
 

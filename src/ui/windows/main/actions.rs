@@ -9,7 +9,7 @@ use crate::{
         MainWindowAction, MainWindowDialogState,
         main::{FileStep, MainWindow},
     },
-    workflows::save_before_action::{ConfirmedWorkflow, SplitsSave, WorkflowReset, WorkflowStep},
+    workflows::save_before_action::{ConfirmedWorkflow, WorkflowReset, WorkflowStep},
 };
 use livesplit_core::{
     Run, TimingMethod,
@@ -179,31 +179,17 @@ impl MainWindow {
 
     /// Return no outcome if the runner's decision was overtaken. A core error
     /// is an attempted reset and still belongs to the original reset requester.
-    pub fn perform_reset_action(
-        &mut self,
-        reset: &WorkflowReset,
-        save_splits: bool,
-    ) -> Option<(event::Result, FileStep)> {
+    pub fn perform_reset_action(&mut self, reset: &WorkflowReset) -> Option<event::Result> {
         if reset.checks_auto_splitter_data() {
             // Sample the module again at the discard boundary: a layout
             // prompt or save may have intervened since the splits decision.
             self.sync_live_auto_splitter_settings_into_timer();
         }
-        let result = self.command_sink.reset_if_current(
+        self.command_sink.reset_if_current(
             |attempt, run| reset.accepts(attempt, run),
             reset.update_times(),
-        )?;
-
-        // The web app's save-on-reset persists after the reset event has been
-        // applied, so the native port does the same here. Saving the splits is
-        // secondary to the actual timer mutation, so the timer event reported
-        // back to queued callers reflects the real reset result.
-        let saved = if save_splits {
-            self.save_splits(SplitsSave::Current)
-        } else {
-            FileStep::Finished(Ok(false.into()))
-        };
-        Some((result, saved))
+            reset.save_on_reset_applies(),
+        )
     }
 
     pub fn replace_run(&mut self, run: Run) -> Result<(), String> {
@@ -214,6 +200,8 @@ impl MainWindow {
             .timer
             .write()
             .expect("timer lock should not be poisoned");
-        document::replace_run(&mut timer, run, lang).map_err(|error| error.to_string())
+        document::replace_run(&mut timer, run, lang).map_err(|error| error.to_string())?;
+        self.reset_saves().replace_document();
+        Ok(())
     }
 }

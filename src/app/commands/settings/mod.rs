@@ -89,6 +89,7 @@ impl LiveSplitOne {
 
                         if let Some(main_window) = &self.main_window {
                             main_window.apply_the_run_settings();
+                            main_window.reset_saves().set_enabled(save_on_reset);
                         }
 
                         if let Some(editor) = &mut self.splits_editor {

@@ -11,11 +11,8 @@ use crate::{
         workflows::file_choices::{FileFollowUp, FilePurpose},
     },
     localization,
-    storage::{
-        config::Config,
-        documents::{Kind, OpenRequest, Prepared},
-    },
-    timer::commands::ResetRequestCompletion,
+    storage::documents::{Kind, OpenRequest, Prepared},
+    timer::commands::{AttemptRevision, ResetRequestCompletion},
     ui::{
         commands::{DialogContinuation, MainWindowWorkflowResponse, WorkflowCompletion},
         windows::{
@@ -67,23 +64,19 @@ impl LiveSplitOne {
         reset: WorkflowReset,
         completion: &WorkflowCompletion,
     ) -> WorkflowStep {
-        let save_splits = reset.save_on_reset_applies() && self.config.read(Config::save_on_reset);
-        let (result, saved) = if let Some(window) = self.main_window.as_mut() {
-            let Some(outcome) = window.perform_reset_action(&reset, save_splits) else {
+        let result = if let Some(window) = self.main_window.as_mut() {
+            let Some(result) = window.perform_reset_action(&reset) else {
                 return reset.reconsider(window.main_window_dialog_state());
             };
-            outcome
+            result
         } else {
-            (
-                Err(event::Error::Unsupported),
-                FileStep::Finished(Ok(false.into())),
-            )
+            Err(event::Error::Unsupported)
         };
-        // Saving follows the timer mutation. Report persistence errors now, but
-        // keep the actual reset event as the queued caller's completion result.
-        // Splits that need a path are saved once the user chose one; the reset
-        // does not wait for that.
-        self.continue_main_window_file(saved, FileFollowUp::Nothing);
+        // File errors are reported by the UI. A Save As panel must never
+        // delay completion of a reset that already happened.
+        if result.is_ok() && reset.save_on_reset_applies() {
+            self.save_completed_reset();
+        }
         self.complete_reset_request(completion, result);
         self.global_redraw_requested |= result.is_ok();
         reset.complete()
@@ -200,26 +193,28 @@ impl LiveSplitOne {
     }
 
     fn begin_workflow(&mut self, workflow: MainWindowWorkflow, completion: WorkflowCompletion) {
-        let step = workflow.begin(None, self.main_window_dialog_state());
+        let step = workflow.begin(self.main_window_dialog_state());
         self.continue_main_window_workflow(MainWindowWorkflowResponse { step, completion });
     }
 
     pub fn begin_main_window_reset(
         &mut self,
-        update_times: Option<bool>,
+        attempt: AttemptRevision,
         completion: ResetRequestCompletion,
     ) {
-        // A second reset cannot safely bypass an outstanding decision about
-        // this run's best times or saves. Other dialogs are unrelated, and
-        // game-time/variable updates continue even while this question is open.
-        // An open file chooser may be such a save, and a reset that saves on
-        // its own could need a second chooser.
-        if !self.workflow_dialogs.is_empty() || self.file_choice.is_some() {
+        // Only undecided resets come through the UI. Avoid opening competing
+        // timing questions or interrupting a save chooser, and never ask the
+        // runner about an attempt that ended while the request was queued.
+        let state = self.main_window_dialog_state();
+        if !attempt.same_attempt(state.attempt)
+            || !self.workflow_dialogs.is_empty()
+            || self.file_choice.is_some()
+        {
             completion.complete(Err(event::Error::Busy));
             return;
         }
 
-        let step = MainWindowWorkflow::Reset.begin(update_times, self.main_window_dialog_state());
+        let step = MainWindowWorkflow::Reset.begin(state);
         self.continue_main_window_workflow(MainWindowWorkflowResponse {
             step,
             completion: WorkflowCompletion::Reset(completion),
@@ -312,6 +307,10 @@ impl LiveSplitOne {
                         Err(event::Error::RunnerDecidedAgainstReset),
                     );
 
+                    return;
+                }
+                WorkflowStep::SupersededReset => {
+                    self.complete_reset_request(&completion, Err(event::Error::Busy));
                     return;
                 }
                 WorkflowStep::Stop => return,

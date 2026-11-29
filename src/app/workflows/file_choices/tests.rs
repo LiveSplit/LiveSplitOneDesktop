@@ -51,7 +51,7 @@ use std::{
 fn quit_save(app: &LiveSplitOne) -> WorkflowSave {
     let window = app.main_window.as_ref().unwrap();
     let state = window.main_window_dialog_state();
-    let WorkflowStep::CheckSplits(workflow) = MainWindowWorkflow::Exit.begin(None, state) else {
+    let WorkflowStep::CheckSplits(workflow) = MainWindowWorkflow::Exit.begin(state) else {
         panic!("quitting without new best times checks the splits first");
     };
     let WorkflowStep::Question(question) = window.check_workflow_splits(workflow) else {
@@ -222,10 +222,11 @@ fn layout_save_as_during_quit_offers_to_save_the_new_run_link() {
                 .is_some()
         );
         let state = window.main_window_dialog_state();
-        let WorkflowStep::CheckSplits(confirmed) =
-            MainWindowWorkflow::Exit.begin(Some(false), state)
-        else {
-            panic!("the runner already answered Update Times");
+        let WorkflowStep::Question(update_times) = MainWindowWorkflow::Exit.begin(state) else {
+            panic!("the new PB requires a timing decision");
+        };
+        let WorkflowStep::CheckSplits(confirmed) = update_times.answer(WorkflowAnswer::No) else {
+            panic!("declining the new PB should continue to file decisions");
         };
         let WorkflowStep::Question(question_to_save) =
             window.check_workflow_layout(confirmed, false)
@@ -420,7 +421,7 @@ fn chooser_resumed_saves_refresh_prepared_splits_and_layouts() {
         } else {
             MainWindowWorkflow::OpenLayout
         };
-        let WorkflowStep::CheckSplits(confirmed) = workflow.begin(None, state) else {
+        let WorkflowStep::CheckSplits(confirmed) = workflow.begin(state) else {
             panic!("opening inspects modified documents");
         };
         let step = if kind == Kind::Splits {
@@ -528,6 +529,37 @@ fn a_cancelled_or_failed_save_chooser_stops_the_waiting_workflow() {
 }
 
 #[test]
+fn a_stale_reset_chooser_cannot_write_or_consume_a_new_documents_reset() {
+    use livesplit_core::event::CommandSink;
+
+    let lang = Lang::German;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("old.lss");
+    let mut app = application(lang);
+    let main = app.main_window.as_mut().unwrap();
+    main.reset_saves().set_enabled(true);
+    let sink = main.auto_splitter_command_sink();
+    drop(sink.start());
+    drop(sink.reset(Some(true)));
+    let original = main.reset_saves().document().unwrap();
+
+    main.new_splits();
+    drop(sink.start());
+    drop(sink.reset(Some(true)));
+    app.finish_file_choice(
+        MAIN_WINDOW_KEY,
+        FilePurpose::ResetSave(original),
+        FileChoice::Selected(path.clone()),
+    );
+
+    assert!(!path.exists());
+    let main = app.main_window.as_ref().unwrap();
+    let current = main.reset_saves().document().unwrap();
+    assert!(current != original);
+    assert!(main.reset_saves().take(current).is_some());
+}
+
+#[test]
 fn an_open_chooser_suspends_hotkeys_and_refuses_resets_and_other_choosers() {
     let mut app = application(Lang::English);
     let _runtime = open_chooser(&mut app, MAIN_WINDOW_KEY);
@@ -541,7 +573,7 @@ fn an_open_chooser_suspends_hotkeys_and_refuses_resets_and_other_choosers() {
     assert!(app.hotkey_blocker.is_blocked());
 
     let (completion, mut result) = ResetRequestCompletion::pair();
-    app.begin_main_window_reset(None, completion);
+    app.begin_main_window_reset(Default::default(), completion);
     assert_matches!(
         Pin::new(&mut result).poll(&mut Context::from_waker(Waker::noop())),
         Poll::Ready(Err(event::Error::Busy))

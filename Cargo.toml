@@ -23,8 +23,9 @@ pulldown-cmark = { version = "0.13.6", default-features = false }
 url = "2.5.8"
 # Keep the app and GUI on one exact upstream revision so rendering, localized
 # key labels and permission APIs cannot drift. Desktop uses suspended runtime
-# creation to enable timer commands before the first auto-splitter update.
-livesplit-core = { git = "https://github.com/LiveSplit/livesplit-core", rev = "d50af846b0f64d89d1a9a8d216687b7f3a9f0e4d", features = ["rendering"] }
+# creation to enable timer commands before the first update and relies on the
+# WASM host to request that an auto-splitter reset records the attempt.
+livesplit-core = { git = "https://github.com/LiveSplit/livesplit-core", rev = "44e01d6bc51db213ec5773dfc4d3d85451014297", features = ["rendering"] }
 # Decoders shared by the app, its build script and the GUI's Direct2D backend;
 # each crate enables only the formats it reads or writes.
 image = { version = "0.25.10", default-features = false }

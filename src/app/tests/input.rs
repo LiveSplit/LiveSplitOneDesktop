@@ -2,8 +2,7 @@
 //!
 //! Captured hotkey callbacks and real timer commands exercise ownership without
 //! native hooks, windows, preference I/O or network. Backend registration intent
-//! has separate platform tests. Only concurrent save/reset decisions reject a
-//! non-hotkey reset; ordinary editor/dialog lifetimes never gate other producers.
+//! has separate platform tests. Timer questions arbitrate undecided resets.
 
 use crate::{
     app::{LiveSplitOne, tests::support::bootstrap},
@@ -532,8 +531,8 @@ fn queued_hotkeys_are_rejected_but_auto_splitter_resets_and_timing_changes_pass(
     {
         let (mut app, hotkeys, auto_splitter) = application();
         assert_ok(auto_splitter.start());
-        let mut hotkey_reset = hotkeys.reset(Some(false));
-        let mut auto_reset = auto_splitter.reset(Some(false));
+        let mut hotkey_reset = hotkeys.reset(None);
+        let mut auto_reset = auto_splitter.reset(None);
         drop(hotkeys.set_current_timing_method(TimingMethod::RealTime));
         drop(auto_splitter.set_current_timing_method(TimingMethod::GameTime));
 
@@ -595,7 +594,7 @@ fn a_reset_question_rejects_only_another_reset_and_in_flight_hotkeys() {
     );
 
     let mut first_reset = auto_splitter.reset(None);
-    let mut second_reset = auto_splitter.reset(Some(false));
+    let mut second_reset = auto_splitter.reset(None);
     drop(hotkeys.set_current_timing_method(TimingMethod::RealTime));
     drop(auto_splitter.set_current_timing_method(TimingMethod::GameTime));
 
@@ -630,7 +629,61 @@ fn a_reset_question_rejects_only_another_reset_and_in_flight_hotkeys() {
 }
 
 #[test]
-fn an_auto_splitter_can_open_a_reset_question_while_settings_is_open() {
+fn a_queued_or_answered_reset_cannot_reset_a_later_attempt() {
+    use crate::{app::tests::support::respond, localization::Label};
+    use livesplit_gui::{FontContext, graphics::text::FontMgr};
+
+    for answer_was_pending in [false, true] {
+        let (mut app, _, sink) = application();
+        assert_ok(sink.start());
+        assert_ok(sink.split());
+        let mut question = sink.reset(None);
+        if answer_was_pending {
+            app.take_global_redraw_request();
+            assert_eq!(app.workflow_dialogs.len(), 1);
+        }
+        assert_ok(sink.reset(Some(true)));
+        assert_ok(sink.start());
+        if answer_was_pending {
+            respond(&mut app, &FontContext::new(FontMgr::new()), Label::Yes);
+        }
+        app.take_global_redraw_request();
+        assert_busy(&mut question);
+        assert!(app.workflow_dialogs.is_empty());
+        assert_eq!(sink.get_timer().current_phase(), TimerPhase::Running);
+        assert_eq!(sink.get_timer().run().attempt_count(), 2);
+    }
+}
+
+#[test]
+fn explicit_reset_decisions_record_or_discard_before_returning() {
+    for record in [false, true] {
+        let (mut app, hotkeys, _) = application();
+        assert_ok(hotkeys.start());
+        assert_ok(hotkeys.split());
+        assert!(hotkeys.get_timer().current_attempt_has_new_best_times());
+        assert_ok(hotkeys.reset(Some(record)));
+
+        let timer = hotkeys.get_timer();
+        assert_eq!(timer.current_phase(), TimerPhase::NotRunning);
+        assert_eq!(timer.run().attempt_history().len(), usize::from(record));
+        assert_eq!(
+            timer
+                .run()
+                .segment(0)
+                .personal_best_split_time()
+                .real_time
+                .is_some(),
+            record
+        );
+        drop(timer);
+        app.take_global_redraw_request();
+        assert!(app.workflow_dialogs.is_empty());
+    }
+}
+
+#[test]
+fn an_undecided_reset_can_open_a_question_while_settings_is_open() {
     let (mut app, hotkeys, auto_splitter) = application();
     app.handle_main_window_command(MainWindowCommand::OpenWindow(AuxiliaryWindow::Settings));
     assert_ok(auto_splitter.start());

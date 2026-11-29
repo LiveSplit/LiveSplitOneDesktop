@@ -2264,7 +2264,7 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 [[package]]
 name = "livesplit-auto-splitting"
 version = "0.1.0"
-source = "git+https://github.com/LiveSplit/livesplit-core?rev=d50af846b0f64d89d1a9a8d216687b7f3a9f0e4d#d50af846b0f64d89d1a9a8d216687b7f3a9f0e4d"
+source = "git+https://github.com/LiveSplit/livesplit-core?rev=44e01d6bc51db213ec5773dfc4d3d85451014297#44e01d6bc51db213ec5773dfc4d3d85451014297"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -2286,7 +2286,7 @@ dependencies = [
 [[package]]
 name = "livesplit-core"
 version = "0.13.0"
-source = "git+https://github.com/LiveSplit/livesplit-core?rev=d50af846b0f64d89d1a9a8d216687b7f3a9f0e4d#d50af846b0f64d89d1a9a8d216687b7f3a9f0e4d"
+source = "git+https://github.com/LiveSplit/livesplit-core?rev=44e01d6bc51db213ec5773dfc4d3d85451014297#44e01d6bc51db213ec5773dfc4d3d85451014297"
 dependencies = [
  "arc-swap",
  "base64-simd",
@@ -2366,7 +2366,7 @@ dependencies = [
 [[package]]
 name = "livesplit-hotkey"
 version = "0.8.1"
-source = "git+https://github.com/LiveSplit/livesplit-core?rev=d50af846b0f64d89d1a9a8d216687b7f3a9f0e4d#d50af846b0f64d89d1a9a8d216687b7f3a9f0e4d"
+source = "git+https://github.com/LiveSplit/livesplit-core?rev=44e01d6bc51db213ec5773dfc4d3d85451014297#44e01d6bc51db213ec5773dfc4d3d85451014297"
 dependencies = [
  "bitflags",
  "crossbeam-channel",
@@ -2382,7 +2382,7 @@ dependencies = [
 [[package]]
 name = "livesplit-title-abbreviations"
 version = "0.3.0"
-source = "git+https://github.com/LiveSplit/livesplit-core?rev=d50af846b0f64d89d1a9a8d216687b7f3a9f0e4d#d50af846b0f64d89d1a9a8d216687b7f3a9f0e4d"
+source = "git+https://github.com/LiveSplit/livesplit-core?rev=44e01d6bc51db213ec5773dfc4d3d85451014297#44e01d6bc51db213ec5773dfc4d3d85451014297"
 
 [[package]]
 name = "lock_api"

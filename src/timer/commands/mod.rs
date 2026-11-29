@@ -7,11 +7,14 @@
 //! Each producer carries its own admission gate. Suspending hotkeys must not gate
 //! auto splitters or menu controls. Candidate activation has an independent gate.
 
+mod reset_saves;
+
 use livesplit_core::{
     Run, SharedTimer, StoredAutoSplitterSettings, TimeSpan, Timer, TimerPhase, TimingMethod,
     event::{self, CommandSink, TimerQuery},
 };
 use livesplit_gui::{WakeHandle, diagnostics};
+pub use reset_saves::{ResetSaveDocument, ResetSaves};
 use std::{
     borrow::Cow,
     future::{Ready, ready},
@@ -31,7 +34,9 @@ use tokio::sync::oneshot;
 #[derive(Clone)]
 pub struct ResetRequestCompletion(Arc<Mutex<Option<oneshot::Sender<event::Result>>>>);
 
-enum ResetResult {
+/// A reset with a caller-supplied decision is already complete. An undecided
+/// request resolves when the application handles it or dismisses its question.
+pub enum ResetResult {
     Waiting(oneshot::Receiver<event::Result>),
     Completed(event::Result),
 }
@@ -78,7 +83,7 @@ impl ResetRequestCompletion {
     /// The caller can discard the returned future (as hotkeys do) without
     /// cancelling the queued command. Only abandoning the response side can
     /// cancel a reset before the timer answers it.
-    pub fn pair() -> (Self, impl Future<Output = event::Result> + Unpin) {
+    pub fn pair() -> (Self, ResetResult) {
         let (sender, receiver) = oneshot::channel();
         (
             Self(Arc::new(Mutex::new(Some(sender)))),
@@ -121,7 +126,7 @@ impl Future for ResetResult {
 
 pub enum PendingMainWindowCommand {
     Reset {
-        save_attempt: Option<bool>,
+        attempt: AttemptRevision,
         completion: ResetRequestCompletion,
     },
     PreviousComparison,
@@ -296,9 +301,18 @@ pub struct MainWindowCommandSink {
     pending_commands: PendingMainWindowCommandQueue,
     command_blocker: MainWindowCommandBlocker,
     activation_blocker: Option<MainWindowCommandBlocker>,
+    reset_saves: Arc<ResetSaves>,
     editing_splits: MainWindowCommandBlocker,
-    attempt_changes: Arc<AtomicU64>,
+    attempt_changes: Arc<AttemptChanges>,
     observe_event: Arc<EventObserver>,
+}
+
+#[derive(Default)]
+struct AttemptChanges {
+    revision: AtomicU64,
+    // A split can change a pending answer. Starting another attempt retires
+    // the question altogether, even if both runs reach the same segment.
+    instance: AtomicU64,
 }
 
 /// Identifies the attempt progress a save or reset decision concerned. The
@@ -307,7 +321,14 @@ pub struct MainWindowCommandSink {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AttemptRevision {
     changes: u64,
+    instance: u64,
     timing_method: Option<TimingMethod>,
+}
+
+impl AttemptRevision {
+    pub fn same_attempt(self, other: Self) -> bool {
+        self.instance == other.instance
+    }
 }
 
 impl MainWindowCommandSink {
@@ -322,6 +343,7 @@ impl MainWindowCommandSink {
             pending_commands,
             command_blocker,
             activation_blocker: None,
+            reset_saves: Arc::default(),
             editing_splits: MainWindowCommandBlocker::default(),
             attempt_changes: Arc::default(),
             observe_event: Arc::new(observe_event),
@@ -333,7 +355,8 @@ impl MainWindowCommandSink {
     /// or applying a reset are one ordered operation.
     pub fn attempt_revision(&self, timer: &Timer) -> AttemptRevision {
         AttemptRevision {
-            changes: self.attempt_changes.load(Ordering::Relaxed),
+            changes: self.attempt_changes.revision.load(Ordering::Relaxed),
+            instance: self.attempt_changes.instance.load(Ordering::Relaxed),
             timing_method: (timer.current_phase() != TimerPhase::NotRunning)
                 .then(|| timer.current_timing_method()),
         }
@@ -348,6 +371,7 @@ impl MainWindowCommandSink {
         &self,
         accepts: impl FnOnce(AttemptRevision, &Run) -> bool,
         update_times: bool,
+        save_on_reset_applies: bool,
     ) -> Option<event::Result> {
         let mut timer = self
             .timer
@@ -357,13 +381,25 @@ impl MainWindowCommandSink {
             return None;
         }
 
-        let result = timer.reset(update_times);
+        let result = if save_on_reset_applies {
+            self.reset_attempt(&mut timer, update_times)
+        } else {
+            timer.reset(update_times)
+        };
         if let Ok(event) = result {
             // Capture the upload before a save or document replacement can
             // change which run the successful reset belongs to.
             self.handle_event(event, &timer);
         }
         Some(result)
+    }
+
+    /// Capture Save on Reset while the timer still describes the completed
+    /// attempt. A following start is free to run before the UI writes it.
+    fn reset_attempt(&self, timer: &mut Timer, update_times: bool) -> event::Result {
+        let event = timer.reset(update_times)?;
+        self.reset_saves.record(timer);
+        Ok(event)
     }
 
     /// A split or pause invalidates an earlier timing decision even if the
@@ -385,7 +421,14 @@ impl MainWindowCommandSink {
                 | Event::PausesUndoneAndResumed
                 | Event::Reset
         ) {
-            self.attempt_changes.fetch_add(1, Ordering::Relaxed);
+            self.attempt_changes
+                .revision
+                .fetch_add(1, Ordering::Relaxed);
+            if matches!(event, Event::Started | Event::Reset) {
+                self.attempt_changes
+                    .instance
+                    .fetch_add(1, Ordering::Relaxed);
+            }
         }
         (self.observe_event)(event, timer);
     }
@@ -447,6 +490,10 @@ impl MainWindowCommandSink {
         let mut sink = self.clone();
         sink.activation_blocker = Some(blocker.clone());
         (sink, blocker)
+    }
+
+    pub fn reset_saves(&self) -> &ResetSaves {
+        &self.reset_saves
     }
 
     fn is_blocked(&self) -> bool {
@@ -527,22 +574,29 @@ impl CommandSink for MainWindowCommandSink {
     }
 
     fn reset(&self, save_attempt: Option<bool>) -> impl Future<Output = event::Result> + 'static {
-        let (completion, result) = ResetRequestCompletion::pair();
-
-        if self.is_blocked() {
-            completion.complete(Err(event::Error::Busy));
-        } else {
-            // Reset has to go back through the app workflow so dialogs such as
-            // "Update Times?" can run before the timer is actually modified.
-            self.pending_commands.push_from(
-                PendingMainWindowCommand::Reset {
-                    save_attempt,
-                    completion,
-                },
-                Some(self.command_blocker.clone()),
+        if let Some(update_times) = save_attempt {
+            // The caller already decided which times to keep. Apply that
+            // decision before returning, just like start and split, even when
+            // the caller drops the future. Only file I/O needs a UI wake.
+            return ResetResult::Completed(
+                self.ready_timer_command(|timer| self.reset_attempt(timer, update_times))
+                    .into_inner(),
             );
         }
 
+        if self.is_blocked() {
+            return ResetResult::Completed(Err(event::Error::Busy));
+        }
+
+        let attempt = self.attempt_revision(&self.get_timer());
+        let (completion, result) = ResetRequestCompletion::pair();
+        self.pending_commands.push_from(
+            PendingMainWindowCommand::Reset {
+                attempt,
+                completion,
+            },
+            Some(self.command_blocker.clone()),
+        );
         result
     }
 

@@ -268,6 +268,16 @@ pub struct SplitsSnapshot<'a> {
 }
 
 impl<'a> SplitsSnapshot<'a> {
+    /// The command sink captured this timer between the reset and the next
+    /// start, so serialization cannot accidentally include a later attempt.
+    pub fn after_reset(live: &'a SharedTimer, source: Timer) -> Self {
+        Self {
+            live,
+            source,
+            times: AttemptTimes::Include,
+        }
+    }
+
     /// A save-before-replacement can acknowledge only the metadata in the
     /// source it serialized. Reading it from the live timer after I/O would
     /// also acknowledge changes made during or immediately after the write.

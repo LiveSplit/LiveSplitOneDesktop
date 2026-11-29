@@ -15,6 +15,7 @@ use crate::{
         config::Config,
         documents::{self as document, AutoSplitterData, Kind, Prepared, SplitsSnapshot},
     },
+    timer::commands::{ResetSaveDocument, ResetSaves},
     ui::windows::main::{
         MainWindow,
         files::action::{FileAction, FileActionError, FileActionResult, SaveEffect},
@@ -99,11 +100,16 @@ impl MainWindow {
             .config
             .read(|config| Self::configured_language(config, &self.automatic_language));
         let run = document::default_run(lang);
-        self.timer
-            .write()
-            .expect("timer lock should not be poisoned")
-            .set_run(run)
-            .expect("the default run has a single segment");
+        {
+            let mut timer = self
+                .timer
+                .write()
+                .expect("timer lock should not be poisoned");
+            timer
+                .set_run(run)
+                .expect("the default run has a single segment");
+            self.reset_saves().replace_document();
+        }
 
         self.config.update(Config::clear_current_splits);
         self.load_run_auto_splitter_state();
@@ -201,13 +207,17 @@ impl MainWindow {
                         .timer
                         .write()
                         .expect("timer lock should not be poisoned");
-                    self.config.update(|config| {
+                    let result = self.config.update(|config| {
                         config.apply_splits_file(
                             &mut timer,
                             file,
                             Self::configured_language(config, &self.automatic_language),
                         )
-                    })
+                    });
+                    if result.is_ok() {
+                        self.reset_saves().replace_document();
+                    }
+                    result
                 };
 
                 let layout = result.map_err(|error| {
@@ -262,7 +272,9 @@ impl MainWindow {
     pub fn save_splits_to(&mut self, path: PathBuf, save: SplitsSave) -> FileActionResult {
         self.sync_live_auto_splitter_settings_into_timer();
 
+        let mut pending_reset = None;
         let Some(snapshot) = SplitsSnapshot::capture(&self.timer, |timer| {
+            pending_reset = self.reset_saves().revision();
             save.times(self.command_sink.attempt_revision(timer))
         }) else {
             return Ok(FileAction::AttemptChanged);
@@ -274,6 +286,60 @@ impl MainWindow {
                 SaveEffect::ConfirmedSplits(Rc::new(snapshot.auto_splitter_data()))
             }
         };
+        let saved = self.write_splits_snapshot(path, snapshot, effect)?;
+        if let Some(revision) = pending_reset {
+            self.reset_saves().acknowledge(revision);
+        }
+        Ok(saved)
+    }
+
+    pub fn reset_saves(&self) -> &ResetSaves {
+        self.command_sink.reset_saves()
+    }
+
+    /// A Save As panel can outlive the original splits. Only its document
+    /// may receive the snapshot or adopt the chosen path.
+    pub fn finish_reset_save(
+        &self,
+        document: ResetSaveDocument,
+        path: Option<PathBuf>,
+    ) -> FileStep {
+        let Some(mut timer) = self.reset_saves().take(document) else {
+            return FileStep::Finished(Ok(false.into()));
+        };
+        let Some(path) = path else {
+            return FileStep::Finished(Ok(false.into()));
+        };
+
+        // Runtime settings can change independently. Include them just as a
+        // manual save would, without importing any times from the newer attempt.
+        if self.sync_live_auto_splitter_settings_into_timer() {
+            let live = self
+                .timer
+                .read()
+                .expect("timer lock should not be poisoned");
+            if live.run().auto_splitter_settings() != timer.run().auto_splitter_settings() {
+                match live.run().stored_auto_splitter_settings() {
+                    Ok(settings) => timer.set_stored_auto_splitter_settings(&settings),
+                    Err(error) => {
+                        return FileStep::Finished(Err(FileActionError::new(
+                            self.resolve(Label::SaveSplitsFailedTitle),
+                            error,
+                        )));
+                    }
+                }
+            }
+        }
+        let snapshot = SplitsSnapshot::after_reset(&self.timer, timer);
+        FileStep::Finished(self.write_splits_snapshot(path, snapshot, SaveEffect::None))
+    }
+
+    fn write_splits_snapshot(
+        &self,
+        path: PathBuf,
+        snapshot: SplitsSnapshot<'_>,
+        effect: SaveEffect,
+    ) -> FileActionResult {
         snapshot
             .save(path, |path, source| {
                 self.config

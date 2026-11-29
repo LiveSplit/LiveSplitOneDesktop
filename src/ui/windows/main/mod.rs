@@ -133,6 +133,9 @@ impl MainWindow {
         );
 
         let hotkey_sink = command_sink.with_hotkey_blocker(hotkey_blocker.clone());
+        command_sink
+            .reset_saves()
+            .set_enabled(config.read(Config::save_on_reset));
         // The main window already owns the live timer and the command sink that
         // routes timer mutations through the app's normal workflows. Keeping
         // the auto splitter runtime here lets it drive the exact same command

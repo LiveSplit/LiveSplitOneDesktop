@@ -37,6 +37,13 @@ fn confirmed_splits(times: AttemptTimes) -> SaveTarget {
     SaveTarget::Splits(SplitsSave::Confirmed(times, AttemptRevision::default()))
 }
 
+#[track_caller]
+fn exit_splits_question(state: MainWindowDialogState, answer: WorkflowAnswer) -> WorkflowQuestion {
+    let update = question(MainWindowWorkflow::Exit.begin(state), state);
+    assert!(matches!(update, WorkflowQuestion::UpdateTimes(_)));
+    question(update.answer(answer), state)
+}
+
 fn dirty() -> MainWindowDialogState {
     MainWindowDialogState {
         attempt: Default::default(),
@@ -57,7 +64,7 @@ fn only_run_changing_questions_conflict_with_another_reset() {
         (MainWindowWorkflow::OpenLayout, false),
     ] {
         assert_eq!(
-            question(workflow.begin(None, dirty()), dirty()).conflicts_with_reset(),
+            question(workflow.begin(dirty()), dirty()).conflicts_with_reset(),
             conflict
         );
     }
@@ -70,7 +77,7 @@ fn only_run_changing_questions_conflict_with_another_reset() {
     };
 
     let exit = question(
-        MainWindowWorkflow::Exit.begin(Some(false), layout_only_dirty),
+        MainWindowWorkflow::Exit.begin(layout_only_dirty),
         layout_only_dirty,
     );
 
@@ -85,7 +92,7 @@ fn saving_a_new_layout_link_only_rechecks_splits_for_run_replacement() {
         MainWindowWorkflow::OpenLayout,
     ] {
         let save = save(
-            question(workflow.begin(None, dirty()), dirty()).answer(WorkflowAnswer::Yes),
+            question(workflow.begin(dirty()), dirty()).answer(WorkflowAnswer::Yes),
             SaveTarget::Layout,
         );
         let after_save = MainWindowDialogState {
@@ -102,9 +109,7 @@ fn saving_a_new_layout_link_only_rechecks_splits_for_run_replacement() {
 fn exit_saves_both_files_before_reset_and_retains_the_update_times_choice() {
     for answer in [WorkflowAnswer::Yes, WorkflowAnswer::No] {
         let initial = dirty();
-        let update_times = question(MainWindowWorkflow::Exit.begin(None, initial), initial);
-        assert!(matches!(update_times, WorkflowQuestion::UpdateTimes(_)));
-        let splits = question(update_times.answer(answer), initial);
+        let splits = exit_splits_question(initial, answer);
         assert!(matches!(splits, WorkflowQuestion::SaveSplits(_)));
         let expected_times = if matches!(answer, WorkflowAnswer::Yes) {
             AttemptTimes::Include
@@ -137,7 +142,7 @@ fn exit_saves_both_files_before_reset_and_retains_the_update_times_choice() {
 #[test]
 fn either_failed_or_cancelled_save_stops_before_reset_and_final_action() {
     let state = dirty();
-    let splits = question(MainWindowWorkflow::Exit.begin(Some(false), state), state);
+    let splits = exit_splits_question(state, WorkflowAnswer::No);
 
     let save_splits = save(
         splits.clone().answer(WorkflowAnswer::Yes),
@@ -164,10 +169,10 @@ fn either_failed_or_cancelled_save_stops_before_reset_and_final_action() {
 fn cancellation_completes_only_the_update_times_question() {
     let state = dirty();
     assert!(matches!(
-        question(MainWindowWorkflow::Exit.begin(None, state), state).answer(WorkflowAnswer::Cancel),
+        question(MainWindowWorkflow::Exit.begin(state), state).answer(WorkflowAnswer::Cancel),
         WorkflowStep::CancelReset
     ));
-    let splits = question(MainWindowWorkflow::Exit.begin(Some(true), state), state);
+    let splits = exit_splits_question(state, WorkflowAnswer::Yes);
     assert!(matches!(
         splits.clone().answer(WorkflowAnswer::Cancel),
         WorkflowStep::Stop
@@ -187,7 +192,7 @@ fn cancellation_completes_only_the_update_times_question() {
 #[test]
 fn no_skips_writing_but_still_advances_both_save_stages() {
     let state = dirty();
-    let splits = question(MainWindowWorkflow::Exit.begin(Some(false), state), state);
+    let splits = exit_splits_question(state, WorkflowAnswer::No);
     let skipped = save(
         splits.answer(WorkflowAnswer::No),
         confirmed_splits(AttemptTimes::Discard),
@@ -210,7 +215,7 @@ fn inspections_observe_changes_during_the_previous_question_or_save() {
         ..Default::default()
     };
 
-    let update = question(MainWindowWorkflow::Exit.begin(None, initial), initial);
+    let update = question(MainWindowWorkflow::Exit.begin(initial), initial);
 
     let after_question = MainWindowDialogState {
         splits_modified: true,
@@ -248,7 +253,13 @@ fn each_action_checks_only_the_files_it_replaces_and_resets_only_when_required()
         (MainWindowWorkflow::Exit, true, true, true),
     ] {
         let state = dirty();
-        let mut step = inspect(workflow.begin(Some(false), state), state);
+        let step = workflow.begin(state);
+        let step = if expected_reset {
+            question(step, state).answer(WorkflowAnswer::No)
+        } else {
+            step
+        };
+        let mut step = inspect(step, state);
 
         if expected_splits {
             let WorkflowStep::Question(WorkflowQuestion::SaveSplits(prepared)) = step else {
@@ -298,38 +309,15 @@ fn each_action_checks_only_the_files_it_replaces_and_resets_only_when_required()
 }
 
 #[test]
-fn explicit_update_times_bypasses_confirmation_and_missing_choice_defaults_to_true() {
-    for (choice, has_best_times, expected) in [
-        (None, false, true),
-        (Some(false), true, false),
-        (Some(true), true, true),
-    ] {
-        let state = MainWindowDialogState {
-            current_attempt_has_new_best_times: has_best_times,
-            ..Default::default()
-        };
-
-        let WorkflowStep::Reset(reset) =
-            inspect(MainWindowWorkflow::Reset.begin(choice, state), state)
-        else {
-            panic!("an explicit choice or an unchanged attempt needs no question");
-        };
-
-        assert_eq!(reset.update_times(), expected);
-        assert!(reset.save_on_reset_applies());
-        assert!(matches!(
-            reset.complete(),
-            WorkflowStep::Finish(MainWindowWorkflow::Reset)
-        ));
-    }
-
-    for workflow in [
-        MainWindowWorkflow::NewLayout,
-        MainWindowWorkflow::OpenLayout,
-    ] {
-        assert!(matches!(
-            inspect(workflow.begin(None, dirty()), dirty()),
-            WorkflowStep::Question(WorkflowQuestion::SaveLayout(_))
-        ));
-    }
+fn a_reset_without_new_best_times_records_the_attempt_without_asking() {
+    let state = MainWindowDialogState::default();
+    let WorkflowStep::Reset(reset) = inspect(MainWindowWorkflow::Reset.begin(state), state) else {
+        panic!("an attempt without new best times needs no question");
+    };
+    assert!(reset.update_times());
+    assert!(reset.save_on_reset_applies());
+    assert!(matches!(
+        reset.complete(),
+        WorkflowStep::Finish(MainWindowWorkflow::Reset)
+    ));
 }

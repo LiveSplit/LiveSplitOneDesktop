@@ -36,11 +36,14 @@ impl MainWindow {
         self.auto_splitting_runtime.clone()
     }
 
-    pub fn sync_live_auto_splitter_settings_into_timer(&self) {
+    /// Returns whether there was a live module to publish settings from.
+    pub fn sync_live_auto_splitter_settings_into_timer(&self) -> bool {
         // Disabled modules retain their stored settings for reactivation.
-        if self.auto_splitting_runtime.loaded_path().is_some() {
-            self.auto_splitting_runtime.store_settings();
+        if self.auto_splitting_runtime.loaded_path().is_none() {
+            return false;
         }
+        self.auto_splitting_runtime.store_settings();
+        true
     }
 
     pub fn catalog_service(&self) -> CatalogService {
