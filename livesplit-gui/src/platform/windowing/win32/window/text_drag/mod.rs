@@ -13,7 +13,10 @@ use dpi::LogicalSize;
 use std::{char, io, mem, ptr, rc::Rc};
 use windows::Win32::{
     Foundation::{COLORREF, POINT, SIZE},
-    Graphics::Gdi::{BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateDIBSection, DIB_RGB_COLORS},
+    Graphics::Gdi::{
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateDIBSection, DIB_RGB_COLORS, DeleteObject,
+        HBITMAP, HGDIOBJ,
+    },
     System::{
         Com::{
             CLSCTX_INPROC_SERVER, CoCreateInstance, DVASPECT_CONTENT, FORMATETC, IDataObject,
@@ -248,35 +251,102 @@ fn attach_image(data: &IDataObject, image: &TextDragImage) -> windows::core::Res
         ..Default::default()
     };
     // SAFETY: The top-down 32-bit DIB has exactly the validated BGRA image's
-    // size. InitializeFromBitmap takes the bitmap; the helper premultiplies
-    // its straight alpha. No color key should erase a real glyph color.
+    // size. The helper premultiplies its straight alpha. No color key should
+    // erase a real glyph color.
     unsafe {
         let helper: IDragSourceHelper =
             CoCreateInstance(&CLSID_DragDropHelper, None, CLSCTX_INPROC_SERVER)?;
         let mut bits = ptr::null_mut();
         let bitmap = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0)?;
         ptr::copy_nonoverlapping(image.pixels().as_ptr(), bits.cast(), image.pixels().len());
-        helper.InitializeFromBitmap(
-            &SHDRAGIMAGE {
-                sizeDragImage: SIZE {
-                    cx: size.width,
-                    cy: size.height,
+        hand_off_bitmap(bitmap, |bitmap| {
+            helper.InitializeFromBitmap(
+                &SHDRAGIMAGE {
+                    sizeDragImage: SIZE {
+                        cx: size.width,
+                        cy: size.height,
+                    },
+                    ptOffset: POINT {
+                        x: offset.x,
+                        y: offset.y,
+                    },
+                    hbmpDragImage: bitmap,
+                    crColorKey: COLORREF(u32::MAX),
                 },
-                ptOffset: POINT {
-                    x: offset.x,
-                    y: offset.y,
-                },
-                hbmpDragImage: bitmap,
-                crColorKey: COLORREF(u32::MAX),
-            },
-            data,
-        )
+                data,
+            )
+        })
     }
+}
+
+/// Give a freshly created bitmap to the Shell's drag-image helper.
+/// `InitializeFromBitmap` takes ownership only when it succeeds; after a
+/// rejection the bitmap still belongs to us. The text drag itself goes on
+/// without a preview, so without this every rejected drag would leak one
+/// GDI object, against a default per-process quota of 10,000.
+fn hand_off_bitmap(
+    bitmap: HBITMAP,
+    initialize: impl FnOnce(HBITMAP) -> windows::core::Result<()>,
+) -> windows::core::Result<()> {
+    let result = initialize(bitmap);
+
+    // SAFETY: The helper rejected the bitmap, so nothing else references it.
+    if result.is_err() && !unsafe { DeleteObject(HGDIOBJ(bitmap.0)) }.as_bool() {
+        // DeleteObject sets no extended error information.
+        diagnostics::report(format_args!("Cannot release a rejected text drag preview"));
+    }
+
+    result
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::{
+        Foundation::E_FAIL,
+        Graphics::Gdi::{BITMAP, GetObjectW},
+    };
+
+    /// GetObjectType keeps reporting a deleted handle's type from the
+    /// user-mode handle table; GetObjectW fails once the object is gone.
+    fn bitmap_exists(object: HGDIOBJ) -> bool {
+        let mut bitmap = BITMAP::default();
+        // SAFETY: The output buffer is a writable BITMAP of the stated size,
+        // and querying a released handle only fails.
+        unsafe {
+            GetObjectW(
+                object,
+                mem::size_of::<BITMAP>() as i32,
+                Some((&raw mut bitmap).cast()),
+            ) != 0
+        }
+    }
+
+    #[test]
+    fn a_rejected_drag_image_releases_its_bitmap() {
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: 1,
+                biHeight: -1,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits = ptr::null_mut();
+        // SAFETY: A 1x1 DIB section owned by this test, with valid out pointers.
+        let bitmap =
+            unsafe { CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0) }.unwrap();
+        let object = HGDIOBJ(bitmap.0);
+        assert!(bitmap_exists(object));
+
+        assert!(hand_off_bitmap(bitmap, |_| Err(E_FAIL.into())).is_err());
+
+        assert!(!bitmap_exists(object));
+    }
 
     #[test]
     fn ole_text_has_windows_line_endings_and_survives_embedded_nuls() {
