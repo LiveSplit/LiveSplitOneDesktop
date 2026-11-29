@@ -25,7 +25,7 @@ use crate::{
                 metadata::GameIconMenuAction,
                 segments::{EditorRowTarget, SegmentCommand, SegmentIconMenuAction},
                 shell::{
-                    action::{SplitsEditorCommand, SplitsEditorTab},
+                    action::{IconTarget, SplitsEditorCommand, SplitsEditorTab},
                     layout::{
                         SPLITS_EDITOR_MIN_HEIGHT, SPLITS_EDITOR_MIN_WIDTH, splits_editor_root,
                     },
@@ -57,12 +57,6 @@ use std::path::PathBuf;
 // distinct from the synchronization rules in `sync.rs`, so separating the two
 // keeps future edits from mixing "what action happened" with "how do we mirror
 // the resulting state across widgets and the editor".
-
-#[derive(Clone, Copy)]
-enum IconTarget {
-    Game,
-    Row(EditorRowTarget),
-}
 
 /// A menu command owned by the editor. Other popup results belong to the
 /// widget that opened them, including text-field editing commands.
@@ -429,6 +423,9 @@ impl SplitsEditorWindow {
         self.commit_tab_inputs();
 
         match action {
+            SplitsEditorCommand::DropIcon(target, path) => {
+                self.apply_icon_selection(target, images::read_dropped_image(&path))
+            }
             SplitsEditorCommand::Segments(command) => self.handle_segments_command(command),
             SplitsEditorCommand::AutoSplitter(command) => self.handle_autosplitter_command(command),
             SplitsEditorCommand::Comparisons(command) => self.handle_comparisons_command(command),

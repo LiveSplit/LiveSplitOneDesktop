@@ -22,12 +22,13 @@ use crate::{
             application::Session as NativeApplication, preferences::Monitor as PreferencesMonitor,
         },
         presentation::selected::RenderContext,
-        windowing::{EventHandler, EventLoopOps, TextDragEvent, WindowEvent},
+        windowing::{DragEvent, EventHandler, EventLoopOps, WindowEvent},
     },
     runtime::application::{
         Application, FrameClock, FrameWakeScheduler, GuiResult, PopupState, PopupUpdate, Runner,
-        accessibility_bridge::AccessibilityTarget, content_dispatch,
-        windows::registry::WindowRegistry,
+        accessibility_bridge::AccessibilityTarget,
+        content_dispatch,
+        windows::{registry::WindowRegistry, state::DropIndicator},
     },
     text::editor::{KillBuffer, TextInputContextMenuLabelsHandle},
 };
@@ -384,16 +385,19 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
             .map(|state| state.window.native())
     }
 
-    fn text_drag_target(&mut self, event_loop: &EventLoop, id: WindowId, event: TextDragEvent<'_>) {
+    fn drag_target(&mut self, event_loop: &EventLoop, id: WindowId, event: DragEvent<'_>) {
         use crate::widgets::Event;
 
         let key = self.windows.key_for_native(id);
         let allowed = !self.native_modal.is_open()
             && !key.is_some_and(|key| self.blocked_dialog_target(key).is_some());
-        let editing = matches!(event, TextDragEvent::At(drop) if allowed && drop.is_insertion());
-        if let TextDragEvent::At(drop) = event
-            && allowed
-        {
+        let editing = allowed
+            && match event {
+                DragEvent::Text(drop) => drop.is_insertion(),
+                DragEvent::File(drop) => drop.released,
+                DragEvent::Leave => false,
+            };
+        if allowed {
             let mut dispatch = |input| {
                 if let Some(key) = key {
                     if content_dispatch::dispatch_window_event(&mut self.app, key, input) {
@@ -408,9 +412,15 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
                     }
                 }
             };
-            dispatch(Event::TextDrop(drop));
-            if let Some(origin) = drop.moved_origin() {
-                dispatch(Event::TextMoved(origin));
+            match event {
+                DragEvent::File(drop) => dispatch(Event::FileDrop(drop)),
+                DragEvent::Text(drop) => {
+                    dispatch(Event::TextDrop(drop));
+                    if let Some(origin) = drop.moved_origin() {
+                        dispatch(Event::TextMoved(origin));
+                    }
+                }
+                DragEvent::Leave => {}
             }
             if editing && let Some(key) = key {
                 self.sync_ime_allowed_for(key);
@@ -424,17 +434,21 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
                 .find(|p| p.id() == id)
                 .map(|p| &mut p.window_state)
         };
-        let caret = match event {
-            TextDragEvent::At(drop) if !drop.is_insertion() => drop
+        let indicator = match event {
+            DragEvent::Text(drop) if !drop.is_insertion() => drop
                 .caret
                 .get()
-                .map(|rect| (rect, self.appearance.get().text_color())),
+                .map(|rect| DropIndicator::Caret(rect, self.appearance.get().text_color())),
+            DragEvent::File(drop) if !drop.released => drop
+                .target
+                .get()
+                .map(|rect| DropIndicator::File(rect, self.appearance.get().link_text_color())),
             _ => None,
         };
         if let Some(window) = window
-            && window.drop_caret != caret
+            && window.drop_indicator != indicator
         {
-            window.drop_caret = caret;
+            window.drop_indicator = indicator;
             window.request_redraw();
         }
         if editing && let Err(error) = self.sync_windows(event_loop) {

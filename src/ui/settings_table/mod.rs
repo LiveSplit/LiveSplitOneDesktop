@@ -65,7 +65,7 @@ use livesplit_gui::{
     },
 };
 use rows::build_setting_row;
-use std::rc::Rc;
+use std::{path::PathBuf, rc::Rc};
 
 pub use crate::ui::settings_table::controls::toggle_visibility::ToggleVisibility;
 
@@ -81,15 +81,15 @@ pub use signature::{SettingsPanelSignature, settings_panel_signature};
 #[derive(Clone)]
 pub struct SettingsPanelMessages<Message> {
     apply: Message,
-    /// Asks the embedding window for a chooser whose image the row of this
-    /// handle shows. The application selects it there once it was chosen.
-    choose_image: Rc<dyn Fn(ImageSelectButtonHandle) -> Message>,
+    /// The handle identifies the destination even if the panel is rebuilt.
+    /// A supplied path comes from a drop; otherwise the owner opens a chooser.
+    choose_image: Rc<dyn Fn(ImageSelectButtonHandle, Option<PathBuf>) -> Message>,
 }
 
 impl<Message> SettingsPanelMessages<Message> {
     pub fn new(
         apply: Message,
-        choose_image: impl Fn(ImageSelectButtonHandle) -> Message + 'static,
+        choose_image: impl Fn(ImageSelectButtonHandle, Option<PathBuf>) -> Message + 'static,
     ) -> Self {
         Self {
             apply,

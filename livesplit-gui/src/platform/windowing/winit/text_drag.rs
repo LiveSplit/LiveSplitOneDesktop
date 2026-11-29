@@ -1,20 +1,22 @@
-//! Plain-text drag sessions for winit windows. The native loop owns the grab,
-//! clipboard formats and operation feedback. Editable controls own insertion
-//! and undo. A read-only selection can only be copied.
+//! Winit drag sessions export selected text and import text or a local file.
+//! Widgets decide which offered data they accept at the current pointer position.
+//! File imports always negotiate a copy so the source keeps the original.
 
 use crate::{
-    TextDragImage, TextDragOrigin, TextDragSource, TextDrop, TextDropOperation, diagnostics,
+    FileDrop, TextDragImage, TextDragOrigin, TextDragSource, TextDrop, TextDropOperation,
+    diagnostics,
     graphics::Point,
     platform::windowing::{
-        EventHandler, NativeWindowOps, TextDragEvent,
+        DragEvent, EventHandler, NativeWindowOps,
         winit::{EventLoop, NativeWindow, window::window_id},
     },
 };
 use dpi::{LogicalSize, PhysicalPosition};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use std::{cell::Cell, rc::Rc};
+use std::{cell::Cell, io, path::PathBuf, rc::Rc};
+use url::Url;
 use winit::{
-    data_transfer::{DataTransferId, DataTransferSendBuilder, TypeHint},
+    data_transfer::{DataTransferId, DataTransferSendBuilder, TypeHint, TypedData},
     event::WindowEvent,
     event_loop::{ActiveEventLoop, AsyncRequestSerial, DndAction, DragIcon},
     icon::RgbaIcon,
@@ -88,15 +90,70 @@ pub(crate) struct Transfers {
 }
 
 enum Payload {
-    Fetching(AsyncRequestSerial),
+    Fetching(AsyncRequestSerial, TypeHint),
+    File(PathBuf),
+    Unsupported,
     External(String),
     Local(Rc<TextDragOrigin>),
 }
 
 impl Payload {
+    fn external(native: &dyn ActiveEventLoop, id: DataTransferId) -> Self {
+        let offer = match native.data_transfer(id) {
+            Ok(offer) => offer,
+            Err(error) => {
+                diagnostics::report(format_args!("Cannot inspect drag offer: {error}"));
+                return Self::Unsupported;
+            }
+        };
+        // File managers often advertise the path as plain text too. Once we
+        // recognize a file, only file targets should take part in negotiation.
+        for kind in [TypeHint::UriList, TypeHint::Plaintext] {
+            if offer.has_type(&kind) {
+                return Self::fetch(native, id, kind);
+            }
+        }
+        Self::Unsupported
+    }
+
+    fn fetch(native: &dyn ActiveEventLoop, id: DataTransferId, kind: TypeHint) -> Self {
+        // A Wayland offer can expire on release. Fetch the representation on
+        // entry; image contents stay on disk until a widget accepts the drop.
+        match native.fetch_data_transfer(id, &kind) {
+            Ok(serial) => Self::Fetching(serial, kind),
+            Err(error) => {
+                diagnostics::report(format_args!("Cannot fetch drag offer: {error}"));
+                Self::Unsupported
+            }
+        }
+    }
+
+    fn received(
+        native: &dyn ActiveEventLoop,
+        id: DataTransferId,
+        kind: &TypeHint,
+        value: &dyn TypedData,
+    ) -> io::Result<Self> {
+        if kind != &TypeHint::UriList {
+            return value.try_as_string().map(Self::External);
+        }
+        Ok(match uri_offer(&value.try_as_uris()?) {
+            UriOffer::File(path) => Self::File(path),
+            // A browser link can still be inserted into a text field.
+            UriOffer::Link
+                if native
+                    .data_transfer(id)
+                    .is_ok_and(|offer| offer.has_type(&TypeHint::Plaintext)) =>
+            {
+                Self::fetch(native, id, TypeHint::Plaintext)
+            }
+            _ => Self::Unsupported,
+        })
+    }
+
     fn text(&self) -> Option<&str> {
         match self {
-            Self::Fetching(_) => None,
+            Self::Fetching(..) | Self::File(_) | Self::Unsupported => None,
             Self::External(text) => Some(text),
             Self::Local(origin) => Some(origin.text()),
         }
@@ -110,13 +167,45 @@ impl Payload {
     }
 }
 
+enum UriOffer {
+    File(PathBuf),
+    Link,
+    Unsupported,
+}
+
+/// Exactly one local file can replace one image. A multi-file selection must
+/// never fall through to a text field just because its source also offers text.
+fn uri_offer(uris: &[String]) -> UriOffer {
+    let mut items = uris
+        .iter()
+        .filter(|uri| !uri.is_empty() && !uri.starts_with('#'));
+    let Some(uri) = items.next() else {
+        return UriOffer::Unsupported;
+    };
+    let Ok(url) = Url::parse(uri) else {
+        return UriOffer::Unsupported;
+    };
+    if url.scheme() == "file" {
+        if items.next().is_some() {
+            return UriOffer::Unsupported;
+        }
+        url.to_file_path()
+            .map_or(UriOffer::Unsupported, UriOffer::File)
+    } else if items.all(|uri| Url::parse(uri).is_ok_and(|url| url.scheme() != "file")) {
+        UriOffer::Link
+    } else {
+        UriOffer::Unsupported
+    }
+}
+
 struct Offer {
     id: DataTransferId,
     window: WindowId,
     position: Option<PhysicalPosition<f64>>,
     action: Option<DndAction>,
     payload: Payload,
-    accepted: bool,
+    // The native default may allow drops before a widget has claimed one.
+    accepted: Option<bool>,
 }
 
 impl Offer {
@@ -126,9 +215,6 @@ impl Offer {
         native: &dyn ActiveEventLoop,
         insert: bool,
     ) -> bool {
-        let Some(text) = self.payload.text() else {
-            return false;
-        };
         let Some(position) = self.position else {
             return false;
         };
@@ -137,6 +223,26 @@ impl Offer {
             return false;
         };
         let position = position.to_logical::<f32>(owner.scale_factor());
+        if let Payload::File(path) = &self.payload {
+            if insert && self.action.is_some_and(|action| action != DndAction::Copy) {
+                return false;
+            }
+            let target = Cell::new(None);
+            handler.drag_target(
+                EventLoop::from_winit(native),
+                window,
+                DragEvent::File(FileDrop::new(
+                    Point::new(position.x, position.y),
+                    path,
+                    insert,
+                    &target,
+                )),
+            );
+            return target.get().is_some();
+        }
+        let Some(text) = self.payload.text() else {
+            return false;
+        };
         let origin = self.payload.origin();
         let operation = match self.action {
             Some(DndAction::Copy) => TextDropOperation::Copy,
@@ -146,10 +252,10 @@ impl Offer {
             _ => return false,
         };
         let caret = Cell::new(None);
-        handler.text_drag_target(
+        handler.drag_target(
             EventLoop::from_winit(native),
             window,
-            TextDragEvent::At(TextDrop {
+            DragEvent::Text(TextDrop {
                 position: Point::new(position.x, position.y),
                 operation,
                 origin,
@@ -162,20 +268,22 @@ impl Offer {
 
     fn hover(&mut self, handler: &mut impl EventHandler, native: &dyn ActiveEventLoop) {
         let accepted = self.dispatch(handler, native, false);
-        if accepted != self.accepted {
+        if Some(accepted) != self.accepted {
             // The compositor chooses the operation using its native modifier
             // policy. Prefer move only for a known editable source.
             let actions: &[_] = if !accepted {
                 &[]
+            } else if matches!(self.payload, Payload::File(_)) {
+                &[DndAction::Copy]
             } else if self.payload.origin().is_some() {
                 &[DndAction::Move, DndAction::Copy]
             } else {
                 &[DndAction::Copy, DndAction::Move]
             };
             match native.set_valid_dnd_actions(self.id, actions) {
-                Ok(()) => self.accepted = accepted,
+                Ok(()) => self.accepted = Some(accepted),
                 Err(error) => {
-                    diagnostics::report(format_args!("Cannot update text drop actions: {error}"))
+                    diagnostics::report(format_args!("Cannot update drop actions: {error}"))
                 }
             }
         }
@@ -218,32 +326,14 @@ impl Transfers {
         match event {
             WindowEvent::DragEntered { id, position } => {
                 if let Some(previous) = self.incoming.take() {
-                    handler.text_drag_target(
-                        event_loop,
-                        window_id(previous.window),
-                        TextDragEvent::Leave,
-                    );
+                    handler.drag_target(event_loop, window_id(previous.window), DragEvent::Leave);
                 }
                 let payload = if let Some((_, source, Some(origin))) = &self.outgoing
                     && *source == window
                 {
                     Payload::Local(origin.clone())
                 } else {
-                    if !native
-                        .data_transfer(*id)
-                        .is_ok_and(|offer| offer.has_type(&TypeHint::Plaintext))
-                    {
-                        return true;
-                    }
-                    // Wayland offers can expire on release. Fetch on enter,
-                    // and only advertise acceptance after the bytes arrive.
-                    match native.fetch_data_transfer(*id, &TypeHint::Plaintext) {
-                        Ok(serial) => Payload::Fetching(serial),
-                        Err(error) => {
-                            diagnostics::report(format_args!("Cannot fetch dragged text: {error}"));
-                            return true;
-                        }
-                    }
+                    Payload::external(native, *id)
                 };
                 let mut offer = Offer {
                     id: *id,
@@ -251,7 +341,7 @@ impl Transfers {
                     position: *position,
                     action: None,
                     payload,
-                    accepted: false,
+                    accepted: None,
                 };
                 offer.hover(handler, native);
                 self.incoming = Some(offer);
@@ -272,16 +362,17 @@ impl Transfers {
                 // transfer identity prevent stale data from editing a new field.
                 if let Some(offer) = &mut self.incoming
                     && offer.id == *id
-                    && matches!(offer.payload, Payload::Fetching(expected) if expected == *serial)
+                    && let Payload::Fetching(expected, kind) = &offer.payload
+                    && *expected == *serial
                 {
-                    match value.try_as_string() {
-                        Ok(text) => {
-                            offer.payload = Payload::External(text);
+                    match Payload::received(native, *id, kind, value.as_ref()) {
+                        Ok(payload) => {
+                            offer.payload = payload;
                             offer.hover(handler, native);
                         }
-                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => (),
+                        Err(error) if error.kind() == io::ErrorKind::WouldBlock => (),
                         Err(error) => {
-                            diagnostics::report(format_args!("Cannot read dragged text: {error}"))
+                            diagnostics::report(format_args!("Cannot read drag offer: {error}"))
                         }
                     }
                 }
@@ -292,19 +383,19 @@ impl Transfers {
             } => {
                 if let Some(offer) = self.offer(window, *id) {
                     offer.action = proposed_action.or(offer.action);
-                    if (!offer.accepted || !offer.dispatch(handler, native, true))
+                    if (offer.accepted != Some(true) || !offer.dispatch(handler, native, true))
                         && let Err(error) = native.set_valid_dnd_actions(*id, &[])
                     {
-                        diagnostics::report(format_args!("Cannot reject text drop: {error}"));
+                        diagnostics::report(format_args!("Cannot reject drop: {error}"));
                     }
                     self.incoming = None;
-                    handler.text_drag_target(event_loop, window_id(window), TextDragEvent::Leave);
+                    handler.drag_target(event_loop, window_id(window), DragEvent::Leave);
                 }
             }
             WindowEvent::DragLeft { id } => {
                 if self.offer(window, *id).is_some() {
                     self.incoming = None;
-                    handler.text_drag_target(event_loop, window_id(window), TextDragEvent::Leave);
+                    handler.drag_target(event_loop, window_id(window), DragEvent::Leave);
                 }
             }
             WindowEvent::OutgoingDragDropped { id, .. }
@@ -350,6 +441,32 @@ impl Transfers {
 mod tests {
     use super::*;
     use dpi::PhysicalSize;
+
+    #[test]
+    fn uri_offers_preserve_local_names_and_distinguish_links_from_multiple_files() {
+        let file = "file:///tmp/a%20b%23c.png".to_owned();
+        assert!(
+            matches!(uri_offer(&["# comment".into(), file.clone()]), UriOffer::File(path)
+            if path == std::path::Path::new("/tmp/a b#c.png"))
+        );
+        assert!(matches!(
+            uri_offer(&["https://example.com/a.png".into()]),
+            UriOffer::Link
+        ));
+        let link = "https://example.com/image.png".to_owned();
+        assert!(matches!(
+            uri_offer(&[link.clone(), link.clone()]),
+            UriOffer::Link
+        ));
+        for invalid in [
+            vec![link, file.clone()],
+            vec![],
+            vec![file.clone(), file],
+            vec!["file://remote/tmp/a.png".into()],
+        ] {
+            assert!(matches!(uri_offer(&invalid), UriOffer::Unsupported));
+        }
+    }
 
     #[test]
     fn icon_keeps_straight_alpha_and_anchors_the_grabbed_pixel() {

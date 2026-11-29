@@ -43,6 +43,7 @@ impl ChildEventRouter {
         let point = match event {
             Event::InspectLabel(hit) => Some(hit.position()),
             Event::TextDrop(drop) => Some(drop.position()),
+            Event::FileDrop(drop) => Some(drop.position),
             _ => None,
         };
         if let Some(point) = point {

@@ -20,8 +20,18 @@ use crate::{
 use livesplit_core::TimingMethod;
 use livesplit_gui::widgets::ButtonData;
 
+use std::path::PathBuf;
+
+/// Identifies the run image to replace even when another row is selected.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum IconTarget {
+    Game,
+    Row(EditorRowTarget),
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub enum SplitsEditorCommand {
+    DropIcon(IconTarget, PathBuf),
     Segments(SegmentCommand),
     AutoSplitter(AutoSplitterCommand),
     Comparisons(ComparisonsCommand),
@@ -74,6 +84,13 @@ impl ButtonData for SplitsEditorAction {
         let lang = self.language.get();
 
         match &self.command {
+            SplitsEditorCommand::DropIcon(row, _) => resolve(
+                match row {
+                    IconTarget::Game => Label::ChooseGameIconTitle,
+                    IconTarget::Row(_) => Label::SetSegmentIcon,
+                },
+                lang,
+            ),
             SplitsEditorCommand::Segments(command) => command.label(lang),
             SplitsEditorCommand::AutoSplitter(command) => command.label(lang),
             SplitsEditorCommand::Comparisons(command) => command.label(lang),

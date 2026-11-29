@@ -9,7 +9,8 @@
 
 use crate::{
     NativeModalHost, WindowId, WindowKey, WindowLevel, WindowTheme,
-    graphics::{Point, WindowFrame, text::TextAntialiasing},
+    appearance::theme::{COMPACT_CONTROL_RADIUS, FOCUS_BORDER_WIDTH},
+    graphics::{Color, Paint, Point, Rect, WindowFrame, drawing, text::TextAntialiasing},
     host::{file_chooser::ModalState, switch::Frame as NativeSwitchFrame, wake::WakeHandle},
     interaction::events::{
         CursorIcon, ElementState, ImeCursorArea, ImeHint, ImeSurrounding, ModifiersState,
@@ -64,6 +65,13 @@ pub(crate) struct WindowStateOptions {
     pub(crate) text_antialiasing: TextAntialiasing,
 }
 
+/// Feedback drawn after the content so pointer tracking never changes keyboard focus.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum DropIndicator {
+    Caret(Rect, Color),
+    File(Rect, Color),
+}
+
 pub(crate) struct WindowState {
     // Drop the native accessibility adapter before releasing its window handle.
     pub(crate) accessibility: Option<AccessibilityWindowState>,
@@ -104,7 +112,7 @@ pub(crate) struct WindowState {
     pub(crate) frame_clock: WindowFrameClock,
     current_cursor_icon: CursorIcon,
     pub(crate) current_cursor_position: Option<Point>,
-    pub(crate) drop_caret: Option<(crate::graphics::Rect, crate::graphics::Color)>,
+    pub(crate) drop_indicator: Option<DropIndicator>,
     pub(crate) label_tooltip: Hover,
     pub(crate) modifiers: ModifiersState,
     pointer_buttons: PointerButtons,
@@ -176,7 +184,7 @@ impl WindowState {
             frame_clock: WindowFrameClock::new(Instant::now(), preferences.caret_blink()),
             current_cursor_icon: CursorIcon::Default,
             current_cursor_position: None,
-            drop_caret: None,
+            drop_indicator: None,
             label_tooltip: Hover::default(),
             modifiers: ModifiersState::empty(),
             pointer_buttons: PointerButtons::default(),
@@ -352,15 +360,26 @@ impl WindowState {
             );
 
             canvas.restore_to_count(saved);
-            if let Some((rect, color)) = self.drop_caret {
-                // The destination caret stays steady during tracking, even
-                // over an inactive window. All coordinates are window-local.
+            if let Some(indicator) = self.drop_indicator {
+                // Native drags can hover over inactive windows. Paint the
+                // steady destination feedback above their ordinary content.
                 let saved = canvas.save();
                 canvas.reset_matrix();
                 canvas.scale((scale, scale));
-                let mut paint = crate::graphics::Paint::default();
-                paint.set_color(color);
-                canvas.draw_rect(rect, &paint);
+                match indicator {
+                    DropIndicator::Caret(rect, color) => {
+                        let mut paint = Paint::default();
+                        paint.set_color(color);
+                        canvas.draw_rect(rect, &paint);
+                    }
+                    DropIndicator::File(rect, color) => drawing::draw_control_outline(
+                        canvas,
+                        rect,
+                        COMPACT_CONTROL_RADIUS,
+                        FOCUS_BORDER_WIDTH,
+                        color,
+                    ),
+                }
                 canvas.restore_to_count(saved);
             }
             result

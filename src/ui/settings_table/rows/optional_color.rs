@@ -128,7 +128,7 @@ pub fn row<M: Clone + 'static>(
             face.draw(value, canvas, fonts, appearance, props)
         },
         move |appearance| form(&selection, appearance, lang, &controls),
-        move |result| (result == editor_popup::EDITED).then(|| apply.clone()),
+        move |result| (result == PopupValue::Custom(editor_popup::EDITED)).then(|| apply.clone()),
     )
     .with_color_editing(row.controls, lang, |value| Some(value));
     (

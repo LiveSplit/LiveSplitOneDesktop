@@ -9,7 +9,7 @@
 use crate::{
     localization::{Label, LanguageHandle, resolve},
     ui::{
-        editor_controls::fixed_size::FixedSize,
+        editor_controls::{fixed_size::FixedSize, image_target::ImageTarget},
         windows::editors::splits::{
             segments::{
                 EditorRowTarget,
@@ -18,7 +18,7 @@ use crate::{
                     menu_cell::{MenuCell, Popup},
                 },
             },
-            shell::action::SplitsEditorAction,
+            shell::action::{IconTarget, SplitsEditorAction, SplitsEditorCommand},
         },
     },
 };
@@ -46,7 +46,20 @@ pub fn segments_table_icon_cell(
     appearance: Appearance,
 ) -> FixedSize<SplitsEditorAction> {
     FixedSize::new(
-        icon_cell(index, icon, has_explicit_icon, menu, language, appearance),
+        ImageTarget::new(
+            icon_cell(
+                index,
+                icon,
+                has_explicit_icon,
+                menu,
+                language.clone(),
+                appearance,
+            ),
+            move |path| {
+                SplitsEditorCommand::DropIcon(IconTarget::Row(index), path.to_owned())
+                    .with_language(&language)
+            },
+        ),
         SEGMENT_TABLE_ICON_CELL_WIDTH,
         SEGMENT_TABLE_ROW_HEIGHT,
     )

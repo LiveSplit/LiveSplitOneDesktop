@@ -171,6 +171,7 @@ impl<T: TextInputChrome> TextInput<T> {
             Event::Frame { .. }
             | Event::PresentNativeSwitches(_)
             | Event::NativeSwitchActivated(_)
+            | Event::FileDrop(_)
             | Event::InspectLabel(_) => Update::none(),
         };
 

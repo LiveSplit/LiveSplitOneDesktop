@@ -332,7 +332,7 @@ fn comparison_header_actions_preserve_drafts_under_the_original_column_names() {
             .with_field_mut(|field| field.input.set_text_and_reset_history("17".into()));
 
         let id = PopupValue::Menu(action.id());
-        editor.popup_result(&PopupResult::new(PopupSourceId::new(), id));
+        editor.popup_result(&PopupResult::new(PopupSourceId::new(), id.clone()));
         assert_ne!(editor.run().segment(1).name(), "Checkpoint");
 
         let target = match action {

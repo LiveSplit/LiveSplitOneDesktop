@@ -40,6 +40,8 @@ impl<'a> crate::NativeSwitches<'a> {
 pub enum Event<'a> {
     /// A native text drag is hovering over, or being dropped into, a field.
     TextDrop(crate::TextDrop<'a>),
+    /// A local file offered for copying at its native drag position.
+    FileDrop(crate::FileDrop<'a>),
     /// Complete an accepted move in the field that initiated the drag.
     TextMoved(&'a std::rc::Rc<crate::TextDragOrigin>),
     /// Presentation-only hit test for the full value of a clipped label.

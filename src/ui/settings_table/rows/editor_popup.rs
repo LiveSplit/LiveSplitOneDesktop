@@ -46,11 +46,11 @@ impl<D> SwatchEditing<D> {
     fn apply<M>(
         edit: ColorButtonEdit,
         target: &dyn EditableSwatch,
-        result: &dyn Fn(usize) -> Option<M>,
+        result: &dyn Fn(PopupValue) -> Option<M>,
     ) -> Update<M> {
         match edit {
             ColorButtonEdit::Paste(color) if target.replace(color) => Update {
-                message: result(EDITED),
+                message: result(PopupValue::Custom(EDITED)),
                 ..Update::redraw()
             },
             ColorButtonEdit::Menu(redraw) => Update::redraw_if(redraw),
@@ -63,7 +63,7 @@ pub struct EditorButton<M, D> {
     swatch: Option<Box<SwatchEditing<D>>>,
     button: ActionButton<D>,
     source: PopupSourceId,
-    result: Box<dyn Fn(usize) -> Option<M>>,
+    result: Box<dyn Fn(PopupValue) -> Option<M>>,
 }
 
 impl<M, D: ButtonData + Clone + 'static> EditorButton<M, D> {
@@ -83,7 +83,7 @@ impl<M, D: ButtonData + Clone + 'static> EditorButton<M, D> {
         ) -> GuiResult<Option<Rc<str>>>
         + 'static,
         build: impl Fn(Appearance) -> PopupPanel<T> + 'static,
-        result: impl Fn(usize) -> Option<M> + 'static,
+        result: impl Fn(PopupValue) -> Option<M> + 'static,
     ) -> Self {
         let current = appearance.get();
         // Painted faces use only the button's sizing and focus geometry. Each
@@ -157,7 +157,7 @@ impl<M, D: ButtonData + Clone + 'static> Widget<M> for EditorButton<M, D> {
             }
         }
         if let Event::PopupResult(result) = &event
-            && let Some(PopupValue::Custom(action)) = result.for_source(&self.source)
+            && let Some(action) = result.for_source(&self.source)
         {
             return Update {
                 message: (self.result)(action),

@@ -251,6 +251,19 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
 
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match event {
+            Event::FileDrop(drop) => {
+                if !self.scroll.is_dragging()
+                    && !self
+                        .layout
+                        .is_some_and(|layout| layout.scrollbar_track_contains(drop.position))
+                    && self.rect.contains(drop.position)
+                {
+                    self.child
+                        .handle_event(Event::FileDrop(drop.clipped(self.rect)))
+                } else {
+                    Update::none()
+                }
+            }
             Event::TextDrop(drop) => {
                 let point = drop.position();
                 if self.rect.contains(point)

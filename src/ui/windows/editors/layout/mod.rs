@@ -26,6 +26,7 @@ use livesplit_gui::{
         SlotHandle, Table,
     },
 };
+use std::path::PathBuf;
 use view::layout_editor_root;
 
 mod controller;
@@ -235,7 +236,7 @@ impl SettingsTab {
 
 #[derive(Clone, PartialEq, Eq)]
 enum LayoutEditorCommand {
-    ChooseImage(ImageSelectButtonHandle),
+    ChooseImage(ImageSelectButtonHandle, Option<PathBuf>),
     OpenAddComponentMenu,
     MoveComponentTo(usize),
     RemoveComponent,
@@ -264,7 +265,7 @@ impl LayoutEditorAction {
 impl ButtonData for LayoutEditorAction {
     fn label(&self) -> &str {
         let label = match self.command {
-            LayoutEditorCommand::ChooseImage(_) => Label::ChooseImage,
+            LayoutEditorCommand::ChooseImage(..) => Label::ChooseImage,
             LayoutEditorCommand::OpenAddComponentMenu => Label::AddComponent,
             LayoutEditorCommand::MoveComponentTo(_) => Label::MoveComponent,
             LayoutEditorCommand::RemoveComponent => Label::RemoveComponent,

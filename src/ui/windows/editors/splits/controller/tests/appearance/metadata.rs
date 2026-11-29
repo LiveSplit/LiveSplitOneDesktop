@@ -96,7 +96,7 @@ fn metadata_cards_capture_each_palette_for_images_and_placeholders_without_resty
                 PopupMenuHandle::new(Vec::<PopupMenuEntry>::new()),
                 PopupSourceId::new(),
                 inputs.clone(),
-                Lang::Japanese,
+                LiveLanguage::new(Lang::Japanese).reader(),
                 appearance,
                 &EditorControls::for_tests(),
             )

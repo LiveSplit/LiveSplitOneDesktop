@@ -280,7 +280,7 @@ fn settings_panel_assembly_delivers_live_readers_and_keeps_other_rows_captured()
         let build = |appearance: &AppearanceHandle| {
             build_settings_panel(
                 &description,
-                SettingsPanelMessages::new((), |_| ()),
+                SettingsPanelMessages::new((), |_, _| ()),
                 None,
                 Lang::English,
                 &SettingsUiContext::new(&EditorControls::for_tests()),
@@ -405,7 +405,7 @@ fn picker_row(
     build_setting_row(
         0,
         &Field::new("fixture".into(), "".into(), value),
-        &SettingsPanelMessages::new((), |_| ()),
+        &SettingsPanelMessages::new((), |_, _| ()),
         None,
         lang,
         &SettingsUiContext::new(controls),
@@ -607,7 +607,7 @@ fn changing_the_optional_color_mode_repaints_the_same_field_without_relayout() {
         build_setting_row(
             0,
             &Field::new("fixture".into(), "".into(), value),
-            &SettingsPanelMessages::new((), |_| ()),
+            &SettingsPanelMessages::new((), |_, _| ()),
             None,
             Lang::English,
             &SettingsUiContext::new(&controls),

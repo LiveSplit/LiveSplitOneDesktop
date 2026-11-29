@@ -133,6 +133,7 @@ impl WindowWidget for LayoutEditorWindow {
             && !matches!(
                 event,
                 Event::CursorMoved { .. }
+                    | Event::FileDrop(_)
                     | Event::CursorLeft
                     | Event::MouseInput { .. }
                     | Event::MouseWheel { .. }

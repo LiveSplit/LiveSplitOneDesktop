@@ -475,7 +475,7 @@ impl SplitsEditorWindow {
                     offset: self.metadata.offset.clone(),
                     attempts: self.metadata.attempts.clone(),
                 },
-                self.language.get(),
+                self.language.clone(),
                 self.appearance.get(),
                 &self.controls,
             ));

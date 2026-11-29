@@ -1,16 +1,28 @@
 //! Builds the image chooser shared by icon and background selection.
 //!
 //! Callers provide localized titles and own image interpretation and error
-//! dialogs. Showing the
-//! chooser and routing its answer belong to the application's file choices.
+//! dialogs. The application owns chooser presentation and routes its answer.
 
 use crate::localization::{Label, resolve};
 use livesplit_core::Lang;
 use livesplit_gui::file_chooser::FileChooser;
 
+use std::path::Path;
+
 // The supported image formats are identical for icons and layout backgrounds;
 // decoding and size limits belong to their respective image consumers.
 const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "bmp", "gif", "webp", "ico"];
+
+/// Match the chooser on every platform, including upper-case camera filenames.
+pub fn accepts_image(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            IMAGE_EXTENSIONS
+                .iter()
+                .any(|known| ext.eq_ignore_ascii_case(known))
+        })
+}
 
 /// A chooser for one image file, titled by the caller.
 pub fn image_chooser(title: &str, lang: Lang) -> FileChooser {
@@ -24,6 +36,18 @@ mod tests {
         ui::image_chooser::*,
     };
     use livesplit_gui::file_chooser::Mode;
+
+    #[test]
+    fn file_feedback_accepts_the_same_extensions_as_the_chooser() {
+        for ext in IMAGE_EXTENSIONS {
+            assert!(accepts_image(Path::new(&format!(
+                "icon.{}",
+                ext.to_uppercase()
+            ))));
+        }
+        assert!(!accepts_image(Path::new("icon")));
+        assert!(!accepts_image(Path::new("icon.png.txt")));
+    }
 
     #[test]
     fn image_choosers_open_one_localized_image_filter() {

@@ -56,9 +56,9 @@ impl LayoutEditorWindow {
                 ),
                 {
                     let language = self.language.clone();
-                    move |handle| {
+                    move |handle, path| {
                         LayoutEditorAction::new(
-                            LayoutEditorCommand::ChooseImage(handle),
+                            LayoutEditorCommand::ChooseImage(handle, path),
                             language.clone(),
                         )
                     }

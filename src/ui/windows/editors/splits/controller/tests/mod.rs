@@ -17,12 +17,12 @@ use crate::{
             editors::splits::{
                 SplitsEditorWindow, SplitsEditorWindowUiInputs,
                 comparisons::{ComparisonHeaderMenuAction, ComparisonsMenuAction},
-                controller::{IconTarget, SplitsEditorFile},
+                controller::SplitsEditorFile,
                 segments::{
                     EditorRowTarget, SegmentCellChrome, SegmentCommand,
                     selection::RunEditorStateExt,
                 },
-                shell::action::{SplitsEditorCommand, SplitsEditorTab},
+                shell::action::{IconTarget, SplitsEditorCommand, SplitsEditorTab},
             },
         },
     },
@@ -153,6 +153,65 @@ fn editor_menu_focus_tracks_segment_cells_and_excludes_the_icon() {
     let time = WindowPresentation::editing(&window).unwrap();
     assert!(!time.target.matches(&name.target));
     assert!(!name.target.is_live());
+}
+
+#[test]
+fn file_drops_highlight_and_replace_only_the_icon_under_the_pointer() {
+    use livesplit_gui::{FileDrop, accesskit::Role, graphics::Point};
+    use std::cell::Cell;
+
+    let mut editor = window();
+    let fonts = FontContext::new(FontMgr::new());
+    let directory = tempfile::tempdir().unwrap();
+    let image = directory.path().join("Game Image.PNG");
+    let bytes = include_bytes!(concat!(env!("OUT_DIR"), "/app-icon.png"));
+    fs::write(&image, bytes).unwrap();
+    for (label, index) in [(Label::ChooseGameIconTitle, 0), (Label::SetSegmentIcon, 1)] {
+        let (tree, _) = editor
+            .accessibility_tree("fixture", &fonts, 1000.0, 700.0)
+            .unwrap()
+            .into_parts();
+        let bounds = tree
+            .nodes
+            .iter()
+            .filter(|(_, n)| n.role() == Role::Button && n.label() == Some(editor.resolve(label)))
+            .nth(index)
+            .unwrap()
+            .1
+            .bounds()
+            .unwrap();
+        let point = Point::new(
+            (bounds.x0 + bounds.width() / 2.0) as f32,
+            (bounds.y0 + bounds.height() / 2.0) as f32,
+        );
+        let icon = |w: &SplitsEditorWindow| {
+            if index == 0 {
+                *w.run().game_icon().id()
+            } else {
+                *w.run().segment(index).icon().id()
+            }
+        };
+        let before = icon(&editor);
+        for released in [false, true] {
+            let target = Cell::new(None);
+            let update = WindowWidget::handle_event(
+                &mut editor,
+                Event::FileDrop(FileDrop::new(point, &image, released, &target)),
+            );
+            assert!(target.get().is_some_and(|rect| rect.contains(point)));
+            assert!(update.message.is_none());
+            assert_eq!(before != icon(&editor), released);
+            assert!(editor.run().segment(0).icon().is_empty());
+        }
+    }
+    let previous = *editor.run().game_icon().id();
+    fs::write(&image, b"not an image").unwrap();
+    let failed = editor.handle_action(SplitsEditorCommand::DropIcon(IconTarget::Game, image));
+    assert!(matches!(
+        failed.message,
+        Some(SplitsEditorWindowCommand::OpenMessageDialog { .. })
+    ));
+    assert_eq!(*editor.run().game_icon().id(), previous);
 }
 
 #[test]

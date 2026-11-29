@@ -73,7 +73,7 @@ raw-window-handle = "0.6.2"
 # `dpi` lives in the winit repository. It must come from exactly the same
 # source as winit's own dependency, or its sizes and positions become distinct
 # types; keep this revision identical to the `winit` revision below.
-dpi = { git = "https://github.com/CryZe/winit", rev = "46475b348135e3b6078bca46c7f66dcec7eae654" }
+dpi = { git = "https://github.com/CryZe/winit", rev = "5750108ee31ff4825b681c9097af356fded1f151" }
 
 [target.'cfg(not(target_os = "windows"))'.dependencies]
 # Upstream master (including the Wayland stale-update fix) plus Windows
@@ -99,10 +99,11 @@ dpi = { git = "https://github.com/CryZe/winit", rev = "46475b348135e3b6078bca46c
 # switching applications while a menu is open.
 # The fork also implements X11 drag sources and keeps Wayland transfers alive
 # until the destination acknowledges a drop, so a failed move preserves its source.
-# AppKit preserves straight alpha in custom cursors and drag images.
+# AppKit preserves straight alpha in drag images and cursors and resolves Finder
+# file references to path URLs so image drop targets can inspect the filename.
 # Windows uses the GUI's own Win32 backend and does not build winit; the
 # fork keeps its Windows fixes regardless.
-winit = { git = "https://github.com/CryZe/winit", rev = "46475b348135e3b6078bca46c7f66dcec7eae654" }
+winit = { git = "https://github.com/CryZe/winit", rev = "5750108ee31ff4825b681c9097af356fded1f151" }
 
 # The renderer on every platform but Windows, which uses it only with the
 # `skia-windows` feature (see the Windows dependency below).

@@ -23,7 +23,8 @@ pub(crate) mod win32;
 pub(crate) mod winit;
 
 use crate::{
-    GuiResult, WakeHandle, WindowDefinition, WindowId, WindowLevel, WindowTheme,
+    FileDrop, GuiResult, TextDrop, WakeHandle, WindowDefinition, WindowId, WindowLevel,
+    WindowTheme,
     host::window::{ResizeDirection, anchor::PopupAnchor},
     interaction::events::{
         CursorIcon, ElementState, Ime, ImeHint, ImeSurrounding, KeyEvent, ModifiersState,
@@ -407,8 +408,9 @@ pub(crate) enum WindowEvent {
 /// Synchronous drag input. Unlike queued native events, the drop must be
 /// acknowledged during this callback or rejected without changing the model.
 #[derive(Clone, Copy)]
-pub(crate) enum TextDragEvent<'a> {
-    At(crate::TextDrop<'a>),
+pub(crate) enum DragEvent<'a> {
+    Text(TextDrop<'a>),
+    File(FileDrop<'a>),
     Leave,
 }
 
@@ -422,13 +424,7 @@ pub(crate) trait EventHandler {
 
     /// Hit-test or insert synchronously so native drag negotiation uses the
     /// same clipped geometry and editing policy as pointer input.
-    fn text_drag_target(
-        &mut self,
-        _event_loop: &EventLoop,
-        _window: WindowId,
-        _event: crate::platform::windowing::TextDragEvent<'_>,
-    ) {
-    }
+    fn drag_target(&mut self, _event_loop: &EventLoop, _window: WindowId, _event: DragEvent<'_>) {}
 
     /// The application started or resumed.
     fn resumed(&mut self, event_loop: &EventLoop);

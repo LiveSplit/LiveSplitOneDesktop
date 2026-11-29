@@ -54,8 +54,8 @@ impl LiveSplitOne {
             WindowCommand::TextPrompt(command) => self.handle_text_prompt_command(command),
             WindowCommand::LayoutEditor(command) => match command {
                 LayoutEditorWindowCommand::Close { apply } => self.close_layout_editor(apply),
-                LayoutEditorWindowCommand::ChooseImage(handle) => {
-                    self.begin_image_choice(LAYOUT_EDITOR_WINDOW_KEY, handle);
+                LayoutEditorWindowCommand::ChooseImage(handle, path) => {
+                    self.select_background_image(LAYOUT_EDITOR_WINDOW_KEY, handle, path);
                 }
             },
             WindowCommand::About(AboutWindowCommand::Close) => self.close_window(ABOUT_WINDOW_KEY),

@@ -63,7 +63,7 @@ pub(crate) struct PopupAccessibilityInputs<'a> {
 
 /// Explicitly leave an editable suggestion list and return the current key to
 /// its owner. An optional selection is delivered before normal editing resumes.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) struct KeyboardReturn {
     pub result: Option<crate::PopupValue>,
 }

@@ -22,7 +22,7 @@ use crate::{
     },
 };
 use livesplit_gui::{
-    FontContext, PopupCommandProducer, PopupPanel,
+    FontContext, PopupCommandProducer, PopupPanel, PopupValue,
     graphics::Color,
     widgets::{Card, CardStyle, Insets, SegmentedControl},
 };
@@ -54,7 +54,9 @@ pub fn build_font_row<Message: Clone + 'static>(
             face.draw(value, canvas, fonts, appearance, props)
         },
         move |appearance| font_form(&model, appearance, lang, &popups, fonts.as_ref()),
-        move |action| (action == editor_popup::EDITED).then(|| apply_message.clone()),
+        move |action| {
+            (action == PopupValue::Custom(editor_popup::EDITED)).then(|| apply_message.clone())
+        },
     );
 
     (

@@ -97,7 +97,7 @@ fn picker_rows_schedule_help_only_on_labels_with_a_description() {
             let (mut row, _) = build_setting_row(
                 0,
                 &Field::new("fixture.label".into(), description.into(), value),
-                &SettingsPanelMessages::new((), |_| ()),
+                &SettingsPanelMessages::new((), |_, _| ()),
                 None,
                 Lang::English,
                 &SettingsUiContext::new(&controls),

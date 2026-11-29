@@ -9,9 +9,11 @@ use crate::{
     PopupSourceId, graphics::color::editing::ColorValue, text::editor::TextInputContextMenuAction,
 };
 
+use std::{path::Path, rc::Rc};
+
 /// A committed value, independent of popup lifetime and redraw requests.
 /// Menu IDs are local to the mapping captured by the opener when building entries.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum PopupValue {
     Menu(usize),
     Dropdown(usize),
@@ -19,6 +21,8 @@ pub enum PopupValue {
     /// A custom editor's source-local action. The opener interprets it using
     /// the same mapping it supplied to the panel for this opening.
     Custom(usize),
+    /// Local file dropped into an owner-supplied panel control.
+    File(Rc<Path>),
     TextInput(TextInputContextMenuAction),
 }
 
@@ -36,6 +40,6 @@ impl PopupResult {
 
     /// Ignore results for another control, including one that currently has focus.
     pub fn for_source(&self, source: &PopupSourceId) -> Option<PopupValue> {
-        self.source.matches(source).then_some(self.value)
+        self.source.matches(source).then(|| self.value.clone())
     }
 }

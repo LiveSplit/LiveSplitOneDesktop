@@ -556,6 +556,7 @@ fn image_requests_from_rows_not_shown_are_ignored_and_applying_publishes_preview
             .set_selected(Some(theme_dropdown_selected_index(ThemePreference::Light)));
         // The hotkey settings have no image row, so this button is no row's.
         let update = window.handle_action(SettingsWindowAction::ChooseImage {
+            path: None,
             lang: Lang::English,
             handle: ImageSelectButtonHandle::new(ImageId::default()),
         });

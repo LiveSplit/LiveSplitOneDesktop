@@ -174,7 +174,7 @@ fn build(
 ) -> BuiltSettingsPanel<()> {
     build_settings_panel(
         description,
-        SettingsPanelMessages::new((), |_| ()),
+        SettingsPanelMessages::new((), |_, _| ()),
         None,
         Lang::German,
         &SettingsUiContext {
@@ -295,7 +295,7 @@ fn empty_and_unavailable_variable_rows_capture_the_supplied_appearance() {
         let build = |owner: &AppearanceHandle| {
             build_settings_panel(
                 description,
-                SettingsPanelMessages::new((), |_| ()),
+                SettingsPanelMessages::new((), |_, _| ()),
                 None,
                 Lang::Japanese,
                 &SettingsUiContext::new(&EditorControls::for_tests()),

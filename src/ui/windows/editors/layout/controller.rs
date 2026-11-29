@@ -68,12 +68,12 @@ impl LayoutEditorWindow {
     pub fn request_shown_image(&mut self) -> Option<ImageRow> {
         let button = self.shown_image()?;
         let update = self.handle_action(LayoutEditorAction::new(
-            LayoutEditorCommand::ChooseImage(button),
+            LayoutEditorCommand::ChooseImage(button, None),
             self.language.clone(),
         ));
 
         match update.message? {
-            LayoutEditorWindowCommand::ChooseImage(row) => Some(row),
+            LayoutEditorWindowCommand::ChooseImage(row, _) => Some(row),
             LayoutEditorWindowCommand::Close { .. } => None,
         }
     }
@@ -99,7 +99,7 @@ impl LayoutEditorWindow {
             // the request survives any rebuild and wins this event's message
             // slot. The row is named while the rows that showed the button
             // still exist.
-            LayoutEditorCommand::ChooseImage(handle) => {
+            LayoutEditorCommand::ChooseImage(handle, path) => {
                 let Some(row) = image_row(&self.setting_bindings, &handle) else {
                     diagnostics::report(format_args!(
                         "Ignored an image request from a settings row that no longer exists"
@@ -108,7 +108,7 @@ impl LayoutEditorWindow {
                 };
 
                 self.apply_non_action_update(
-                    Update::with_message(LayoutEditorWindowCommand::ChooseImage(row)),
+                    Update::with_message(LayoutEditorWindowCommand::ChooseImage(row, path)),
                     false,
                 )
             }

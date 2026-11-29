@@ -369,6 +369,21 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             event
         };
         let mut update = match event {
+            Event::FileDrop(drop) => {
+                if self.thumb_drag.is_some() || self.scrollbar_at(drop.position).is_some() {
+                    return Update::none();
+                }
+                if self.header_rect.contains(drop.position) {
+                    self.handle_header_event(Event::FileDrop(drop.clipped(self.header_rect)), false)
+                } else if self.visible_cells_rect().contains(drop.position) {
+                    self.handle_body_event(
+                        Event::FileDrop(drop.clipped(self.visible_cells_rect())),
+                        false,
+                    )
+                } else {
+                    Update::none()
+                }
+            }
             Event::TextDrop(drop) if self.thumb_drag.is_none() => {
                 let point = drop.position();
                 let header = self.header_rect.contains(point);

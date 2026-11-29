@@ -114,8 +114,8 @@ impl LiveSplitOne {
                 }
             }
             SettingsWindowCommand::Close => self.close_window(SETTINGS_WINDOW_KEY),
-            SettingsWindowCommand::ChooseImage(handle) => {
-                self.begin_image_choice(SETTINGS_WINDOW_KEY, handle);
+            SettingsWindowCommand::ChooseImage(handle, path) => {
+                self.select_background_image(SETTINGS_WINDOW_KEY, handle, path);
             }
             SettingsWindowCommand::OpenMessageDialog {
                 title,

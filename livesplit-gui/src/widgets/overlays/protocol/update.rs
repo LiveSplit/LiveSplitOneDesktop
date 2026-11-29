@@ -20,7 +20,7 @@ pub enum PopupClose {
     Hierarchy,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct PopupUpdate {
     pub result: Option<crate::PopupValue>,
     pub redraw_popup: bool,
@@ -30,7 +30,7 @@ pub struct PopupUpdate {
 
 impl PopupUpdate {
     /// Publish one bounded result; hover, dismissal and redraw alone publish none.
-    pub const fn with_result(mut self, result: crate::PopupValue) -> Self {
+    pub fn with_result(mut self, result: crate::PopupValue) -> Self {
         self.result = Some(result);
         self
     }
@@ -91,7 +91,7 @@ impl PopupUpdate {
 
     /// Whether this update can enter deferred blur resolution. Redraw requests
     /// are independent and never imply closure, including owner reconciliation.
-    pub const fn should_close(self) -> bool {
+    pub const fn should_close(&self) -> bool {
         !matches!(self.close, PopupClose::None)
     }
 }

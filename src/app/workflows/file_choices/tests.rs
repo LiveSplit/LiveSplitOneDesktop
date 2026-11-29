@@ -651,6 +651,47 @@ fn browsing_returns_to_the_current_image_swatch_on_open_and_cancel() {
 }
 
 #[test]
+fn dropping_a_background_switches_from_color_and_keeps_its_adjustments() {
+    use crate::ui::settings_table::fills::gradient::Fill;
+
+    let fonts = FontContext::new(FontMgr::new());
+    let mut app = application(Lang::English);
+    let row = request_background_image(&mut app, &fonts);
+    let owner = LAYOUT_EDITOR_WINDOW_KEY;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("background.PNG");
+    let bytes = include_bytes!(concat!(env!("OUT_DIR"), "/app-icon.png"));
+    fs::write(&path, bytes).unwrap();
+    app.image_control(owner, row)
+        .unwrap()
+        .colors
+        .select(Fill::Transparent);
+    app.apply_settings_controls(owner);
+    assert!(matches!(
+        app.shared_layout.settings().general.background,
+        LayoutBackground::Gradient(_)
+    ));
+
+    app.select_background_image(owner, row, Some(path.clone()));
+    let LayoutBackground::Image(background) = app.shared_layout.settings().general.background
+    else {
+        panic!("the drop must activate the image background");
+    };
+    assert_eq!(background.brightness, 0.57);
+    assert!(!background.image.is_empty());
+    assert!(app.file_choice.is_none());
+    assert!(app.dialogs.is_empty());
+
+    fs::write(&path, b"invalid image").unwrap();
+    app.select_background_image(owner, row, Some(path));
+    assert_eq!(
+        app.shared_layout.settings().general.background,
+        LayoutBackground::Image(background)
+    );
+    assert_eq!(app.dialogs.len(), 1);
+}
+
+#[test]
 fn chosen_images_are_selected_and_unreadable_ones_reported() {
     let fonts = FontContext::new(FontMgr::new());
     let directory = tempfile::tempdir().unwrap();

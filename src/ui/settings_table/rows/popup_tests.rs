@@ -540,6 +540,47 @@ fn color_edits_target_the_selected_stop_in_place() {
 }
 
 #[test]
+fn image_form_accepts_a_file_on_the_image_button_and_excludes_the_sliders() {
+    use livesplit_gui::{FileDrop, graphics::Point};
+    use std::{cell::Cell, path::Path};
+
+    let lang = Lang::English;
+    let fonts = FontContext::new(FontMgr::new());
+    let model = LayoutBackgroundBinding::new(SettingsLayoutBackground::Image(Default::default()));
+    let mut panel = fill_editor::form(
+        &FillEditor::background(&model, None),
+        Appearance::Light,
+        lang,
+        &crate::ui::editor_controls::EditorControls::for_tests(),
+    );
+    let (tree, _) = panel.tree_for_tests(&fonts).unwrap().into_parts();
+    let path = Path::new("test.png");
+    for (role, label, release, accept) in [
+        (Role::Slider, Label::Brightness, false, false),
+        (Role::Button, Label::ChooseImage, false, true),
+        (Role::Button, Label::ChooseImage, true, true),
+    ] {
+        let rect = find(&tree, role, tr(label, lang)).1.bounds().unwrap();
+        let point = Point::new(
+            (rect.x0 + rect.width() / 2.0) as f32,
+            (rect.y0 + rect.height() / 2.0) as f32,
+        );
+        let target = Cell::new(None);
+        let update = panel.event_for_tests(Event::FileDrop(FileDrop::new(
+            point, path, release, &target,
+        )));
+        assert_eq!(target.get().is_some(), accept);
+        if release {
+            assert_eq!(update.close, PopupClose::Subtree);
+            assert_eq!(update.result, Some(PopupValue::File(path.into())));
+        } else {
+            assert_eq!(update.close, PopupClose::None);
+            assert_eq!(update.result, None);
+        }
+    }
+}
+
+#[test]
 fn image_form_fits_both_captions_and_keeps_adjustments_when_browsing() {
     let fonts = FontContext::new(FontMgr::new());
     for &lang in SUPPORTED_LANGUAGES {

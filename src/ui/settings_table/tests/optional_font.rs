@@ -23,7 +23,7 @@ fn description(value: Value) -> SettingsDescription {
 fn build(value: Value, lang: Lang, appearance: Appearance) -> BuiltSettingsPanel<()> {
     build_settings_panel(
         &description(value),
-        SettingsPanelMessages::new((), |_| ()),
+        SettingsPanelMessages::new((), |_, _| ()),
         None,
         lang,
         &SettingsUiContext::new(&EditorControls::for_tests()),

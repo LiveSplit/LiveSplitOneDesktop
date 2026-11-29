@@ -8,6 +8,7 @@ pub mod images;
 
 use crate::ui::windows::dialogs::buttons::confirmation_row;
 pub mod fixed_size;
+pub mod image_target;
 
 use livesplit_gui::{
     PopupCommandProducer, RichClipboard, TextClipboard,

@@ -397,6 +397,65 @@ fn shown_image(editor: &LayoutEditorWindow) -> ImageSelectButtonHandle {
 }
 
 #[test]
+fn the_background_value_cell_accepts_files_and_its_name_cell_does_not() {
+    use livesplit_core::settings::Value;
+    use livesplit_gui::{FileDrop, graphics::Point, widgets::Event};
+    use std::{cell::Cell, path::Path};
+
+    let fonts = FontContext::new(FontMgr::new());
+    let mut editor = window(&LiveLanguage::new(Lang::English), &fonts);
+    let state = editor.editor_state();
+    let label = state
+        .general_settings
+        .fields
+        .iter()
+        .find(|f| matches!(f.value, Value::LayoutBackground(_)))
+        .unwrap()
+        .text
+        .as_ref();
+    let (tree, _) = editor
+        .accessibility_tree("fixture", &fonts, 900.0, 850.0)
+        .unwrap()
+        .into_parts();
+    let path = Path::new("background.webp");
+    for (is_swatch, release) in [(false, false), (true, false), (true, true)] {
+        let bounds = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| {
+                if is_swatch {
+                    matches!(node.role(), Role::ColorWell | Role::Button)
+                        && node.label() == Some(label)
+                } else {
+                    node.role() == Role::Label && node.value() == Some(label)
+                }
+            })
+            .expect("the layout background exposes its caption and its swatch")
+            .1
+            .bounds()
+            .unwrap();
+        let position = Point::new(
+            (bounds.x0 + bounds.width() / 2.0) as f32,
+            (bounds.y0 + bounds.height() / 2.0) as f32,
+        );
+        let target = Cell::new(None);
+        let update = WindowWidget::handle_event(
+            &mut editor,
+            Event::FileDrop(FileDrop::new(position, path, release, &target)),
+        );
+        assert_eq!(target.get().is_some(), is_swatch);
+        if release {
+            assert!(
+                matches!(update.message, Some(LayoutEditorWindowCommand::ChooseImage(row, Some(dropped)))
+                if dropped == path && editor.image_control(row).is_some())
+            );
+        } else {
+            assert!(update.message.is_none());
+        }
+    }
+}
+
+#[test]
 fn image_chooser_request_survives_selection_rebuilding_and_does_not_replace_the_next_action() {
     let fonts = FontContext::new(FontMgr::new());
 
@@ -407,12 +466,12 @@ fn image_chooser_request_survives_selection_rebuilding_and_does_not_replace_the_
         editor.component_list.set_selected(Some(1));
         editor.settings_tab.set_selected(1);
         let update = editor.handle_action(LayoutEditorAction::new(
-            LayoutEditorCommand::ChooseImage(button),
+            LayoutEditorCommand::ChooseImage(button, None),
             language.reader(),
         ));
         assert!(matches!(
             update.message,
-            Some(LayoutEditorWindowCommand::ChooseImage(_))
+            Some(LayoutEditorWindowCommand::ChooseImage(..))
         ));
         assert_eq!(editor.editor_state().selected_component, 1);
         assert!(editor.active_settings_tab == SettingsTab::Component);
@@ -434,10 +493,10 @@ fn a_chosen_image_reaches_its_row_after_a_theme_change_rebuilt_the_rows() {
     let mut editor = window(&language, &fonts);
     let button = shown_image(&editor);
     let update = editor.handle_action(LayoutEditorAction::new(
-        LayoutEditorCommand::ChooseImage(button.clone()),
+        LayoutEditorCommand::ChooseImage(button.clone(), None),
         language.reader(),
     ));
-    let Some(LayoutEditorWindowCommand::ChooseImage(row)) = update.message else {
+    let Some(LayoutEditorWindowCommand::ChooseImage(row, None)) = update.message else {
         panic!("an image button asks for a chooser");
     };
 
@@ -458,7 +517,7 @@ fn a_chosen_image_reaches_its_row_after_a_theme_change_rebuilt_the_rows() {
 
     // A request from a row no panel shows is not passed on.
     let update = editor.handle_action(LayoutEditorAction::new(
-        LayoutEditorCommand::ChooseImage(button),
+        LayoutEditorCommand::ChooseImage(button, None),
         language.reader(),
     ));
     assert!(update.message.is_none());

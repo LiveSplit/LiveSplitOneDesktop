@@ -9,7 +9,10 @@ mod ramp;
 use crate::{
     localization::color_picker_labels,
     ui::{
-        editor_controls::{EditorControls, compact_action_icon_style, compact_action_style},
+        editor_controls::{
+            EditorControls, compact_action_icon_style, compact_action_style,
+            image_target::ImageTarget,
+        },
         settings_table::{
             Appearance, AppearanceHandle, Column, Label, Lang, Row, SettingsImage, TextBlock,
             VerticalAlign,
@@ -41,7 +44,7 @@ use livesplit_gui::{
         Widget,
     },
 };
-use std::{cell::Cell, rc::Rc};
+use std::{cell::Cell, path::Path, rc::Rc};
 
 // Logical points. Four translated palette choices fit on one row at this
 // width, while a two-stop ramp remains legible in either direction.
@@ -126,7 +129,7 @@ pub fn button<M: 'static>(
     live: &AppearanceHandle,
     editor: FillEditor,
     return_to: Option<PanelReturn>,
-    result: impl Fn(usize) -> Option<M> + 'static,
+    result: impl Fn(PopupValue) -> Option<M> + 'static,
 ) -> impl Widget<M> + 'static {
     let appearance = row.appearance;
     let value = Swatch {
@@ -158,11 +161,12 @@ pub fn button<M: 'static>(
     })
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Action {
     Rotate(QuarterTurn),
     Swap,
     Browse,
+    DropImage(Rc<Path>),
 }
 
 #[derive(Clone)]
@@ -293,45 +297,50 @@ impl Form<'_> {
             .image
             .as_ref()
             .expect("only a layout background offers image mode");
-        if !image.handle.image_id().is_empty() {
-            page = if image.available() {
-                page.push(
-                    Flexible::new(ImagePreview::new(image.clone(), self.appearance, self.lang))
-                        .grow(1.0),
-                )
-            } else {
-                page.push(TextBlock::new(
-                    tr(Label::ImagePreviewUnavailable, self.lang),
-                    self.appearance.body_text_style(),
-                ))
-            };
-        }
         let label = if image.handle.image_id().is_empty() {
             Label::ChooseImage
         } else {
             Label::ChangeImage
         };
+        let caption = tr(label, self.lang);
+        let on_drop = move |path: &Path| Command {
+            action: Action::DropImage(path.into()),
+            label: caption,
+        };
+        if !image.handle.image_id().is_empty() {
+            page = if image.available() {
+                let preview = ImagePreview::new(image.clone(), self.appearance, self.lang);
+                page.push(Flexible::new(ImageTarget::new(preview, on_drop)).grow(1.0))
+            } else {
+                let unavailable = TextBlock::new(
+                    tr(Label::ImagePreviewUnavailable, self.lang),
+                    self.appearance.body_text_style(),
+                );
+                page.push(ImageTarget::new(unavailable, on_drop))
+            };
+        }
         let browse = Button::with_style(
             self.command(Action::Browse, label),
             self.styles.button(self.appearance.dialog_button_style()),
         )
         .wrap_label();
         let rows = [Label::Brightness, Label::Opacity, Label::Blur];
-        page.push(browse).push(editor_popup::options(
-            self.appearance,
-            std::array::from_fn::<_, 3, _>(|i| {
-                let label = tr(rows[i], self.lang);
-                (
-                    label,
-                    PercentageSlider::new(
-                        image.fields[i].clone(),
+        page.push(ImageTarget::new(browse, on_drop))
+            .push(editor_popup::options(
+                self.appearance,
+                std::array::from_fn::<_, 3, _>(|i| {
+                    let label = tr(rows[i], self.lang);
+                    (
                         label,
-                        tr(Label::PercentSuffix, self.lang),
-                        self.styles.slider(self.appearance.slider_style()),
-                    ),
-                )
-            }),
-        ))
+                        PercentageSlider::new(
+                            image.fields[i].clone(),
+                            label,
+                            tr(Label::PercentSuffix, self.lang),
+                            self.styles.slider(self.appearance.slider_style()),
+                        ),
+                    )
+                }),
+            ))
     }
 }
 
@@ -476,6 +485,10 @@ pub fn form(
                     }
                 }
                 Some(Action::Swap) => fields.swap(),
+                Some(Action::DropImage(path)) => {
+                    return PopupUpdate::close_with_owner_redraw()
+                        .with_result(PopupValue::File(path));
+                }
                 Some(Action::Browse) => {
                     return PopupUpdate::close_with_owner_redraw()
                         .with_result(PopupValue::Custom(editor_popup::BROWSE));

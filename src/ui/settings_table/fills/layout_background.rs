@@ -36,6 +36,17 @@ impl LayoutBackgroundBinding {
         }
     }
 
+    /// A file can arrive directly on the swatch while it still shows a
+    /// gradient. Keep the existing adjustments when activating the image.
+    pub fn select_image(&self, bytes: Vec<u8>) -> bool {
+        let changed = self.image.select_image_bytes(bytes);
+        if self.colors.kind() == Fill::Image {
+            return changed;
+        }
+        self.colors.select(Fill::Image);
+        true
+    }
+
     pub fn current_value(
         &self,
         current: &Value,

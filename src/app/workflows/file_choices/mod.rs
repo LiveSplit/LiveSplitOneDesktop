@@ -132,10 +132,19 @@ impl LiveSplitOne {
         self.sync_main_window_dialog_state();
     }
 
-    /// Show the image chooser for a settings row of `owner`.
-    pub fn begin_image_choice(&mut self, owner: WindowKey, row: ImageRow) {
-        let chooser = background_image_chooser(self.ui_state.effective_language());
-        self.begin_file_choice(owner, chooser, FilePurpose::Image(row));
+    /// Import a dropped image immediately or ask for a file for this row.
+    pub fn select_background_image(
+        &mut self,
+        owner: WindowKey,
+        row: ImageRow,
+        dropped: Option<PathBuf>,
+    ) {
+        if let Some(path) = dropped {
+            self.apply_background_image(owner, row, images::read_dropped_image(&path));
+        } else {
+            let chooser = background_image_chooser(self.ui_state.effective_language());
+            self.begin_file_choice(owner, chooser, FilePurpose::Image(row));
+        }
     }
 
     /// Continue the open chooser's purpose if its answer arrived.
@@ -292,28 +301,40 @@ impl LiveSplitOne {
         }
     }
 
-    fn finish_image_choice(&mut self, owner: WindowKey, row: ImageRow, path: Option<PathBuf>) {
+    fn apply_background_image(
+        &mut self,
+        owner: WindowKey,
+        row: ImageRow,
+        bytes: Result<Vec<u8>, String>,
+    ) -> bool {
         let Some(control) = self.image_control(owner, row) else {
-            return;
+            return false;
         };
-        if let Some(path) = path {
-            let bytes = match images::read_image(&path) {
-                Ok(bytes) => bytes,
-                Err(description) => {
-                    self.open_message_dialog(
-                        owner,
-                        self.ui_state
-                            .resolve(Label::FailedToOpenImageTitle)
-                            .to_owned(),
-                        description,
-                        MessageDialogKind::Error,
-                    );
-                    return;
-                }
-            };
-            if control.image.select_image_bytes(bytes) {
-                self.apply_settings_controls(owner);
+        let bytes = match bytes {
+            Ok(bytes) => bytes,
+            Err(description) => {
+                self.open_message_dialog(
+                    owner,
+                    self.ui_state
+                        .resolve(Label::FailedToOpenImageTitle)
+                        .to_owned(),
+                    description,
+                    MessageDialogKind::Error,
+                );
+                return false;
             }
+        };
+        if control.select_image(bytes) {
+            self.apply_settings_controls(owner);
+        }
+        true
+    }
+
+    fn finish_image_choice(&mut self, owner: WindowKey, row: ImageRow, path: Option<PathBuf>) {
+        if let Some(path) = path
+            && !self.apply_background_image(owner, row, images::read_image(&path))
+        {
+            return;
         }
 
         // The native modal has released focus. Open a fresh image page at the

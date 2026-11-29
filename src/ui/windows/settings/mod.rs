@@ -40,6 +40,7 @@ use livesplit_gui::{
         ToggleHandle, Update, Widget,
     },
 };
+use std::path::PathBuf;
 use view::{
     GeneralPanelControls, build_general_panel, build_settings_sections, hotkey_permission_controls,
     settings_window_root, theme_dropdown_items, theme_dropdown_selected_index,
@@ -244,7 +245,7 @@ impl SettingsWindow {
             &description,
             SettingsPanelMessages::new(
                 SettingsWindowAction::ApplySettingsControls(lang),
-                move |handle| SettingsWindowAction::ChooseImage { lang, handle },
+                move |handle, path| SettingsWindowAction::ChooseImage { lang, handle, path },
             ),
             self.hotkey_display_resolver.clone(),
             lang,
@@ -366,9 +367,11 @@ impl SettingsWindow {
                 Update::redraw_with(SettingsWindowCommand::RequestHotkeyAccess)
             }
             // The row is named while the rows that showed the button exist.
-            SettingsWindowAction::ChooseImage { handle, .. } => {
+            SettingsWindowAction::ChooseImage { handle, path, .. } => {
                 match image_row(&self.setting_bindings, &handle) {
-                    Some(row) => Update::with_message(SettingsWindowCommand::ChooseImage(row)),
+                    Some(row) => {
+                        Update::with_message(SettingsWindowCommand::ChooseImage(row, path))
+                    }
                     None => {
                         diagnostics::report(format_args!(
                             "Ignored an image request from a settings row that no longer exists"
@@ -572,6 +575,7 @@ enum SettingsWindowAction {
     ChooseImage {
         lang: Lang,
         handle: ImageSelectButtonHandle,
+        path: Option<PathBuf>,
     },
     OpenTheRunSetup(Lang),
     ApplySettingsControls(Lang),

@@ -26,7 +26,7 @@ pub(crate) mod wake;
 use crate::{
     GuiResult, WakeHandle, WindowId, WindowTheme, diagnostics,
     platform::windowing::{
-        EventHandler, EventLoopOps, PopupSpec, WindowEvent, WindowSpec,
+        DragEvent, EventHandler, EventLoopOps, PopupSpec, WindowEvent, WindowSpec,
         win32::{
             NativeWindow,
             event_loop::{wait::Timer, wake::WakeTarget},
@@ -228,18 +228,14 @@ impl EventLoop {
         }
     }
 
-    pub(crate) fn text_drag_target(
-        &self,
-        window: WindowId,
-        event: crate::platform::windowing::TextDragEvent<'_>,
-    ) {
+    pub(crate) fn drag_target(&self, window: WindowId, event: DragEvent<'_>) {
         // A nested OLE call cannot edit a tree already borrowed by its own
         // handler. Decline immediately rather than apply an unreported drop.
         let Ok(mut slot) = self.handler.try_borrow_mut() else {
             return;
         };
         if let Some(handler) = slot.as_deref_mut() {
-            self.guard(|| handler.text_drag_target(self, window, event));
+            self.guard(|| handler.drag_target(self, window, event));
             self.deliver_queued(handler);
         }
     }

@@ -258,6 +258,7 @@ impl State {
                 }
             }
             Event::InspectLabel(_)
+            | Event::FileDrop(_)
             | Event::TextDrop(_)
             | Event::TextMoved(_)
             | Event::Focused(true)

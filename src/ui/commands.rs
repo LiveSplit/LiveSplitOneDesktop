@@ -58,8 +58,8 @@ pub enum SettingsWindowCommand {
         description: String,
         kind: MessageDialogKind,
     },
-    /// Show an image chooser and select its answer in this settings row.
-    ChooseImage(ImageRow),
+    /// Import a dropped file into the row, or open the chooser when no path was supplied.
+    ChooseImage(ImageRow, Option<PathBuf>),
     Close,
 }
 
@@ -69,8 +69,8 @@ pub enum LayoutEditorWindowCommand {
     Close {
         apply: bool,
     },
-    /// Show an image chooser and select its answer in this settings row.
-    ChooseImage(ImageRow),
+    /// Import a dropped file into the row, or open the chooser when no path was supplied.
+    ChooseImage(ImageRow, Option<PathBuf>),
 }
 
 /// Apply publishes pending settings to the same running module. Close discards

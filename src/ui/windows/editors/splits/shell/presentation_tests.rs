@@ -87,7 +87,7 @@ fn metadata_icon_text_uses_supplied_language_without_changing_field_drafts_or_hi
                 PopupMenuHandle::new(Vec::<PopupMenuEntry>::new()),
                 PopupSourceId::new(),
                 inputs.clone(),
-                lang,
+                LiveLanguage::new(lang).reader(),
                 Appearance::Dark,
                 &EditorControls::for_tests(),
             );

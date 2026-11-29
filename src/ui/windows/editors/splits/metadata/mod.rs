@@ -10,13 +10,13 @@
 pub mod fields;
 
 use crate::{
-    localization::{Label, resolve, text_input_action_labels},
+    localization::{Label, LanguageHandle, resolve, text_input_action_labels},
     ui::{
-        editor_controls::{EditorControls, fixed_size::FixedSize},
+        editor_controls::{EditorControls, fixed_size::FixedSize, image_target::ImageTarget},
         windows::editors::splits::{
             metadata::fields::sync_metadata_text_input,
             shell::{
-                action::SplitsEditorAction,
+                action::{IconTarget, SplitsEditorAction, SplitsEditorCommand},
                 layout::{SPLITS_EDITOR_COLUMN_GAP, SPLITS_EDITOR_COLUMN_WIDTH},
                 style::{
                     metadata_icon_card_style, metadata_input_row_table_style,
@@ -157,10 +157,11 @@ pub fn build_splits_editor_metadata_section(
     game_icon_menu: PopupMenuHandle,
     game_icon_menu_source: PopupSourceId,
     inputs: MetadataInputHandles,
-    lang: Lang,
+    language: LanguageHandle,
     appearance: Appearance,
     controls: &EditorControls,
 ) -> Row<SplitsEditorAction> {
+    let lang = language.get();
     // Each mount installs the current language's explanations, including
     // when a language switch keeps the same invalid draft and undo history.
     for (field, hint) in [
@@ -174,13 +175,19 @@ pub fn build_splits_editor_metadata_section(
         .spacing(SPLITS_EDITOR_COLUMN_GAP)
         .vertical_align(VerticalAlign::Start)
         .push(FixedSize::new(
-            game_icon_card(
-                game_icon,
-                game_icon_menu,
-                game_icon_menu_source,
-                lang,
-                appearance,
-                &controls.popups,
+            ImageTarget::new(
+                game_icon_card(
+                    game_icon,
+                    game_icon_menu,
+                    game_icon_menu_source,
+                    lang,
+                    appearance,
+                    &controls.popups,
+                ),
+                move |path| {
+                    SplitsEditorCommand::DropIcon(IconTarget::Game, path.to_owned())
+                        .with_language(&language)
+                },
             ),
             SPLITS_EDITOR_COLUMN_WIDTH,
             SPLITS_EDITOR_COLUMN_WIDTH,

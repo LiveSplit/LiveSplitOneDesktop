@@ -96,9 +96,10 @@ pub(crate) fn finish_input_update<C, I: Copy>(
     sync_ime: impl FnOnce(&mut C, I),
     sync_cursor: impl FnOnce(&mut C, I),
 ) {
+    let redraw_popup = update.redraw_popup;
     apply(context, popup_window_id, update);
 
-    if update.redraw_popup {
+    if redraw_popup {
         reset_caret_if_present(context, popup_window_id);
     }
 
