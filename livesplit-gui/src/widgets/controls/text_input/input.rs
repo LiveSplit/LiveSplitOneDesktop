@@ -209,6 +209,17 @@ impl<T: TextInputChrome> TextInput<T> {
             self.controller.set_pointer_position(position);
         }
 
+        // Retry handles its press before the text body. A press on passive
+        // progress should leave the caret alone, including during a refresh.
+        if state == ElementState::Pressed
+            && self
+                .pointer_layouts()
+                .iter()
+                .any(|layout| layout.status_hit_test(self.cursor_position))
+        {
+            return ControlFlow::Break(Update::none());
+        }
+
         if bindings::context_menu_mouse_requested(state, button) {
             return self.interpret_context_press(state, button, window);
         }

@@ -68,7 +68,7 @@ pub struct TextInputLayout {
 pub(crate) struct TextInputControlsLayout {
     pub spin_buttons: Option<TextInputSpinButtonLayout>,
     pub suggestion_button: Option<Rect>,
-    /// The status mark, in the suggestion button's slot instead of it.
+    /// Bounds of the status mark when the field reports background work.
     pub status: Option<Rect>,
     /// Where a press belongs to the text body (see [`TextInputLayout::pointer_area`]).
     pub pointer_area: Rect,
@@ -190,9 +190,13 @@ impl TextInputLayout {
         self.suggestion_button.map(|button| button.rect)
     }
 
-    /// Where the status mark is drawn in place of the suggestion button.
+    /// Where the status mark is drawn, independently of the suggestion button.
     pub(crate) fn status_rect(&self) -> Option<Rect> {
         self.status
+    }
+
+    pub(crate) fn status_hit_test(&self, point: Point) -> bool {
+        self.status.is_some_and(|rect| rect.contains(point))
     }
     /// Current caret geometry from the retained paragraph, before another paint.
     /// Page movement changes selection only, so this layout still matches text.

@@ -97,7 +97,10 @@ impl TextInputLayout {
     /// Resolve both the byte offset and the visible drag caret from the same
     /// shaped hit. The drop must not disturb an active IME composition.
     pub(crate) fn drop_caret(&self, input: &TextInput, point: Point) -> Option<(usize, Rect)> {
-        if !self.pointer_area.contains(point) || input.has_active_preedit() {
+        if !self.pointer_area.contains(point)
+            || self.status_hit_test(point)
+            || input.has_active_preedit()
+        {
             return None;
         }
         let local = self.paragraph_point(point);

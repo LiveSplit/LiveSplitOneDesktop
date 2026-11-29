@@ -456,7 +456,10 @@ impl Mounted {
         if !pointer.intersect(geometry.viewport) {
             pointer = crate::graphics::Rect::default();
         }
-        self.clip.set_pointer(frame_in(&self.root, pointer));
+        self.clip.set_pointer(
+            frame_in(&self.root, pointer),
+            geometry.status.map(|rect| frame_in(&self.root, rect)),
+        );
         self.editor.layout(geometry, visible, font);
         self.geometry = Some(geometry);
     }

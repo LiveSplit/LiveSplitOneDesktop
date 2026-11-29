@@ -153,6 +153,7 @@ impl NativeBody {
         let geometry = Geometry {
             text: layout.text_bounds(),
             pointer: layout.pointer_area(),
+            status: layout.status_rect(),
             viewport,
             color: if style.invalid {
                 style.colors.invalid_text

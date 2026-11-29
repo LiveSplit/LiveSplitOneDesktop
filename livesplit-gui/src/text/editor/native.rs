@@ -48,6 +48,9 @@ pub(crate) struct Geometry {
     /// controls), so a press on the padding or label also reaches the native
     /// view and places its caret. Clipped by `viewport` like the text.
     pub(crate) pointer: Rect,
+    /// A status in the caption can lie inside the otherwise editable pointer
+    /// area. Its hover help and retry action belong to the retained widget.
+    pub(crate) status: Option<Rect>,
     pub(crate) viewport: Rect,
     pub(crate) color: Color,
     pub(crate) font_size: f32,

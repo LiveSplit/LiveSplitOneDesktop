@@ -79,12 +79,18 @@ pub(crate) struct State {
     editor: Retained<NSView>,
     /// The field's pointer area in the retained view's coordinates.
     pointer: Cell<NSRect>,
+    status: Cell<Option<NSRect>>,
     forwarded: RefCell<Option<Forwarded>>,
     drop_caret: Cell<Option<NSRect>>,
     drag_edits: Rc<RefCell<VecDeque<Edit>>>,
 }
 
 impl State {
+    fn accepts_pointer(&self, point: NSPoint) -> bool {
+        contains(self.pointer.get(), point)
+            && !self.status.get().is_some_and(|rect| contains(rect, point))
+    }
+
     fn editing(&self) -> bool {
         self.activity.get().is_editing()
     }
@@ -160,7 +166,7 @@ define_class!(
         fn hit_test(&self, point: NSPoint) -> Option<Retained<NSView>> {
             // AppKit passes the point in the superview's coordinates, the
             // same space as the pointer area.
-            if !contains(self.ivars().pointer.get(), point) {
+            if !self.ivars().accepts_pointer(point) {
                 None
             } else if self.ivars().editing() {
                 // The whole body, padding included, belongs to the editor.
@@ -264,6 +270,7 @@ impl Clip {
             activity,
             editor,
             pointer: Cell::new(NSRect::ZERO),
+            status: Cell::new(None),
             forwarded: RefCell::new(None),
             drop_caret: Cell::default(),
             drag_edits,
@@ -296,7 +303,7 @@ impl Clip {
             return NSDragOperation::None;
         };
         let point = root.convertPoint_fromView(sender.draggingLocation(), None);
-        if !contains(self.ivars().pointer.get(), point) {
+        if !self.ivars().accepts_pointer(point) {
             return NSDragOperation::None;
         }
         let allowed = sender.draggingSourceOperationMask();
@@ -462,8 +469,9 @@ impl Clip {
     }
 
     /// Where presses belong to the field, in the superview's coordinates.
-    pub(crate) fn set_pointer(&self, pointer: NSRect) {
+    pub(crate) fn set_pointer(&self, pointer: NSRect, status: Option<NSRect>) {
         self.ivars().pointer.set(pointer);
+        self.ivars().status.set(status);
     }
 
     /// Deliver a press to the retained view, which focuses the field and

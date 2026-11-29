@@ -552,3 +552,75 @@ fn a_status_mark_takes_the_suggestion_buttons_slot_and_leaves_the_text() {
     assert_ne!(marks[0], marks[2]);
     assert_ne!(marks[0], marks[4]);
 }
+
+#[test]
+fn a_caption_keeps_progress_above_the_value_and_dropdown() {
+    let fonts = FontContext::new(FontMgr::new());
+    let style = style();
+    let mut input = TextInput::new("Game".into(), false);
+    let labeled = TextInputProps {
+        caption: TextInputCaption::Label("Game name"),
+        suggestion_button: true,
+        ..props()
+    };
+    let (ready, _) = rasterize(&fonts, &mut input, &style, labeled);
+    let arrow = ready.suggestion_button_rect().unwrap();
+
+    for suggestion_button in [false, true] {
+        let field = TextInputProps {
+            suggestion_button,
+            ..labeled
+        };
+        let (idle, idle_pixels) = rasterize(&fonts, &mut input, &style, field);
+        for mark in [
+            TextInputStatusMark::Busy { turn: 0.25 },
+            TextInputStatusMark::Failed,
+        ] {
+            let (layout, pixels) = rasterize(
+                &fonts,
+                &mut input,
+                &style,
+                TextInputProps {
+                    status: Some(mark),
+                    ..field
+                },
+            );
+            let corner = layout.status_rect().unwrap();
+            // Before the first match, and while matches are usable, the
+            // spinner must be on exactly the same axis as the final arrow.
+            assert_eq!(corner.center_x(), arrow.center_x());
+            assert_eq!(corner.top, field.outer_rect.top);
+            assert!(corner.bottom <= layout.text_bounds().top);
+            assert!(layout.status_hit_test(corner.center()));
+            #[cfg(not(native_text))]
+            assert!(layout.drop_caret(&input, corner.center()).is_none());
+            assert_eq!(layout.text_bounds(), idle.text_bounds());
+            assert_eq!(
+                layout.suggestion_button_rect(),
+                idle.suggestion_button_rect()
+            );
+            assert!(!layout.suggestion_button_hit_test(corner.center()));
+
+            // The mark is the only paint change. Its corners stay clear of
+            // dividers, and the text and dropdown rows are pixel-identical.
+            let mut changed = false;
+            for (index, (before, after)) in idle_pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(pixels.as_chunks::<4>().0)
+                .enumerate()
+            {
+                if before != after {
+                    let point = Point::new(
+                        (index % SURFACE_SIZE.0 as usize) as f32 + 0.5,
+                        (index / SURFACE_SIZE.0 as usize) as f32 + 0.5,
+                    );
+                    assert!(corner.contains(point) && point.x > corner.left + 1.0);
+                    changed = true;
+                }
+            }
+            assert!(changed);
+        }
+    }
+}

@@ -37,6 +37,7 @@ pub use field::{
 #[cfg(not(native_text))]
 pub use layout::TextInputHit;
 pub use layout::TextInputLayout;
+pub(crate) use layout::geometry::CaptionStatus;
 pub use render::draw_text_input;
 
 /// Whether the platform's own text system edits every text box (see

@@ -19,9 +19,10 @@ use crate::{
             layout::{
                 TextInputContentLayout, TextInputControlsLayout, TextInputSpinButtonLayout,
                 geometry::{
-                    LABEL_TO_TEXT_GAP, adjust_single_line_scroll, align_secret_editing_rect,
-                    aligned_single_line_text_x, offset_rect, sanitized_paragraph_width,
-                    secret_text_origin_y, snap_caret_rect_horizontally,
+                    CaptionStatus, LABEL_TO_TEXT_GAP, MIN_CONTROL_WIDTH, adjust_single_line_scroll,
+                    align_secret_editing_rect, aligned_single_line_text_x, offset_rect,
+                    sanitized_paragraph_width, secret_text_origin_y, snap_caret_rect_horizontally,
+                    suggestion_slot_width, trailing_slot,
                 },
                 paragraph::{build_paragraph, make_text_style},
             },
@@ -32,11 +33,8 @@ use crate::{
 };
 use std::ops::Range;
 
-// Logical-pixel gaps and minimum control width preserve the text/control spacing
-// when small fonts would otherwise make the spinner or suggestion target tiny.
+// Logical pixels between a numeric stepper and the value it edits.
 const SPIN_BUTTON_GAP: f32 = 6.0;
-const SUGGESTION_BUTTON_GAP: f32 = 6.0;
-const MIN_CONTROL_WIDTH: f32 = 16.0;
 
 pub(crate) struct PositionedParagraph {
     pub(crate) paragraph: Paragraph,
@@ -63,7 +61,7 @@ pub(crate) struct Adornments {
     pub(crate) trailing_text: Option<PositionedParagraph>,
     pub(crate) spin_buttons: Option<TextInputSpinButtonLayout>,
     pub(crate) suggestion_button: Option<Rect>,
-    /// The status mark drawn in the suggestion button's slot instead.
+    /// The status and its own paint, hover and accessibility bounds.
     pub(crate) status: Option<(Rect, TextInputStatusMark)>,
     /// The part of the field where a press belongs to the text body rather
     /// than to one of its controls (spin sections, the suggestion button or a
@@ -186,13 +184,20 @@ fn prepare_adornments(
         props.outer_rect.top + style.padding_y,
     );
 
+    let available_width = props.outer_rect.width() - props.trailing_button_width;
+    let corner = props
+        .status
+        .filter(|_| !input.is_multiline())
+        .and_then(|_| CaptionStatus::for_caption(props.caption, style, available_width));
+    let label_width =
+        props.outer_rect.width() - style.padding_x * 2.0 - corner.map_or(0.0, |slot| slot.width);
     let label = props.caption.label().map(|label| PositionedParagraph {
         paragraph: build_paragraph(
             fonts,
             label,
             style.label_font_size,
             style.colors.label,
-            props.outer_rect.width() - style.padding_x * 2.0,
+            label_width,
             false,
             style,
         ),
@@ -229,20 +234,15 @@ fn prepare_adornments(
         0.0
     };
 
-    // A status mark takes the suggestion button's slot, so the text keeps its
-    // place when one replaces the other.
-    let suggestion_slot = props.suggestion_button || props.status.is_some();
-    let suggestion_button_width = if suggestion_slot && !input.is_multiline() {
-        (style.text_font_size + style.padding_y * 2.0).max(MIN_CONTROL_WIDTH)
-    } else {
-        0.0
-    };
-
-    let suggestion_section_width = if suggestion_button_width > 0.0 {
-        suggestion_button_width + SUGGESTION_BUTTON_GAP
-    } else {
-        0.0
-    };
+    // A field with an internal caption keeps progress above the editable row.
+    // Without a caption, status temporarily replaces the arrow in its slot.
+    let inline_status = props.status.is_some() && corner.is_none();
+    let suggestion_section_width =
+        if !input.is_multiline() && (props.suggestion_button || inline_status) {
+            suggestion_slot_width(style, available_width)
+        } else {
+            0.0
+        };
 
     let text_left_inset = if spin_section_width > 0.0 {
         spin_section_width + style.padding_x
@@ -321,18 +321,21 @@ fn prepare_adornments(
         increment_enabled: buttons.increment_enabled,
         decrement_enabled: buttons.decrement_enabled,
     });
-    let suggestion_slot = (suggestion_section_width > 0.0).then(|| {
-        Rect::from_xywh(
-            (props.outer_rect.right - suggestion_section_width).round(),
-            button_top,
+    let slot = (suggestion_section_width > 0.0).then(|| {
+        trailing_slot(
+            props.outer_rect.right,
             suggestion_section_width,
-            button_height,
+            button_top,
+            button_top + button_height,
         )
     });
-    let (suggestion_button, status) = match props.status {
-        Some(mark) => (None, suggestion_slot.map(|rect| (rect, mark))),
-        None => (suggestion_slot.filter(|_| props.suggestion_button), None),
-    };
+    let suggestion_button = slot.filter(|_| props.suggestion_button && !inline_status);
+    let status = props.status.and_then(|mark| {
+        corner
+            .map(|slot| slot.rect(props.outer_rect))
+            .or(slot)
+            .map(|rect| (rect, mark))
+    });
     // The same sections the text insets reserve: the decrement section on the
     // left, then the caller's button and the suggestion or increment section
     // on the right. Suffix text stays part of the body, as it is not a control.

@@ -35,7 +35,7 @@ pub struct TextInputSpinButtons {
     pub decrement_enabled: bool,
 }
 
-/// Background work a field reports in its suggestion button's place, such as
+/// Background work a field reports at its trailing edge, such as
 /// loading the suggestions themselves. Callers supply localized text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextInputStatus<'a> {
@@ -83,8 +83,7 @@ impl SelectionAppearance {
     }
 }
 
-/// What a single-line field draws in its suggestion button's place, instead
-/// of the button, while it reports background work.
+/// Visual feedback for background work reported by a single-line field.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TextInputStatusMark {
     /// Work in progress: a spinner, turned this fraction of a revolution.
@@ -128,8 +127,8 @@ pub struct TextInputProps<'a> {
     pub trailing_text: &'a str,
     pub spin_buttons: Option<TextInputSpinButtons>,
     pub suggestion_button: bool,
-    /// Replaces the suggestion button, whose slot it takes even when there is
-    /// nothing to suggest. Suggestions still open from the keyboard.
+    /// Uses the caption's upper-right corner. On a field without a caption,
+    /// the mark temporarily replaces the suggestion button.
     pub status: Option<TextInputStatusMark>,
     /// Space for caller-owned inline controls. Reserve this before shaping so
     /// scrolling, selection, and the IME caret cannot overlap the control.

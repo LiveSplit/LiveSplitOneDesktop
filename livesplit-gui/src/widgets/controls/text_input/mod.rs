@@ -9,17 +9,18 @@
 //! with_field_mut holds its borrow. Preserve field/drop and callback order
 //! across edit notifications and popup cleanup.
 
-use crate::widgets::controls::text_input::chrome::trailing_button::{
-    TrailingButton, TrailingButtonKind,
-};
 use crate::{
     TextClipboard,
     graphics::{Point, Rect},
     text::editor::{
-        KillBuffer, TextInputController, TextInputField, TextInputLayout, body::NativeBody,
+        CaptionStatus, KillBuffer, TextInputController, TextInputField, TextInputLayout,
+        body::NativeBody,
     },
     widgets::{
         OverlayProducer, PopupMenuActionMap, PopupMenuHandle, TooltipStyle, Widget,
+        controls::text_input::chrome::trailing_button::{
+            BUTTON_WIDTH, TrailingButton, TrailingButtonKind,
+        },
         overlays::anchored::AnchoredPopup,
     },
 };
@@ -340,16 +341,24 @@ where
         pointer_geometry(&self.layouts, self.painted_rect, self.rect)
     }
 
-    /// Where the status mark is: its slot in the last paint, or before the
-    /// first paint shows it, a provisional square at the trailing edge, so
-    /// accessibility and Tab navigation see the status before it is drawn.
+    /// Accessibility and retry focus need bounds before the first paint. The
+    /// caption corner is known at layout, while a captionless field uses a
+    /// provisional trailing target until its value row has been shaped.
     fn status_rect(&self) -> Rect {
         self.pointer_layouts()
             .first()
             .and_then(|layout| layout.status_rect())
             .unwrap_or_else(|| {
+                let field = self.model.0.field.borrow();
+                if let Some(corner) = CaptionStatus::for_caption(
+                    field.data.caption(),
+                    &field.data.style(&field.input),
+                    self.rect.width(),
+                ) {
+                    return corner.rect(self.rect);
+                }
                 Rect::new(
-                    (self.rect.right - crate::widgets::controls::text_input::chrome::trailing_button::BUTTON_WIDTH).max(self.rect.left),
+                    (self.rect.right - BUTTON_WIDTH).max(self.rect.left),
                     self.rect.top,
                     self.rect.right,
                     self.rect.bottom,

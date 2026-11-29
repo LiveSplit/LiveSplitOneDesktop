@@ -6,12 +6,61 @@
 
 use crate::{
     graphics::{Rect, text::Paragraph},
-    text::editor::TextInputSingleLineAlign,
+    text::editor::{TextInputCaption, TextInputSingleLineAlign, TextInputStyle},
 };
 
 // Logical pixels between an internal label and the editable row. Measurement and
 // preparation share this gap so the reported height agrees with actual placement.
 pub(crate) const LABEL_TO_TEXT_GAP: f32 = 10.0;
+
+// Logical pixels of spacing and minimum target width for inline controls.
+const SUGGESTION_BUTTON_GAP: f32 = 6.0;
+pub(crate) const MIN_CONTROL_WIDTH: f32 = 16.0;
+
+/// The arrow and the status above it share this column, even before any
+/// suggestions arrive. Keep room for the text at narrow widths.
+pub(crate) fn suggestion_slot_width(style: &TextInputStyle, width: f32) -> f32 {
+    let natural = (style.text_font_size + style.padding_y * 2.0).max(MIN_CONTROL_WIDTH)
+        + SUGGESTION_BUTTON_GAP;
+    let available = (width - style.padding_x * 2.0 - 1.0).max(0.0);
+    natural.min(available)
+}
+
+/// Snap the horizontal edges identically in both rows at fractional positions.
+pub(crate) fn trailing_slot(right: f32, width: f32, top: f32, bottom: f32) -> Rect {
+    Rect::new((right - width).round(), top, right.round(), bottom)
+}
+
+/// Caption measurement uses the logical width; paint and hit testing then
+/// snap its edges at the field's actual position, just like the arrow below.
+#[derive(Clone, Copy)]
+pub(crate) struct CaptionStatus {
+    pub(crate) width: f32,
+    height: f32,
+}
+
+impl CaptionStatus {
+    pub(crate) fn for_caption(
+        caption: TextInputCaption<'_>,
+        style: &TextInputStyle,
+        width: f32,
+    ) -> Option<Self> {
+        caption.label()?;
+        Some(Self {
+            width: suggestion_slot_width(style, width),
+            height: style.label_font_size + 2.0 * style.padding_y.min(LABEL_TO_TEXT_GAP),
+        })
+    }
+
+    pub(crate) fn rect(self, bounds: Rect) -> Rect {
+        trailing_slot(
+            bounds.right,
+            self.width,
+            bounds.top,
+            (bounds.top + self.height).min(bounds.bottom),
+        )
+    }
+}
 
 pub(crate) fn align_secret_editing_rect(mut rect: Rect, secret_line_bounds: Option<Rect>) -> Rect {
     if let Some(bounds) = secret_line_bounds {

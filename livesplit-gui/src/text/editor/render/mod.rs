@@ -171,7 +171,7 @@ fn draw_controls(canvas: &Canvas, style: &TextInputStyle, prepared: &PreparedTex
         );
     }
 
-    if let Some(rect) = prepared.adornments.suggestion_button {
+    let draw_divider = |rect: Rect| {
         let mut divider = Paint::default();
         divider.set_anti_alias(false);
         divider.set_color(style.colors.border);
@@ -180,21 +180,19 @@ fn draw_controls(canvas: &Canvas, style: &TextInputStyle, prepared: &PreparedTex
             Rect::from_xywh(rect.left.round(), rect.top, 1.0, rect.height()),
             &divider,
         );
+    };
 
+    if let Some(rect) = prepared.adornments.suggestion_button {
+        draw_divider(rect);
         draw_suggestion_symbol(canvas, rect, style.colors.text);
     }
 
     if let Some((rect, mark)) = prepared.adornments.status {
-        // The same divider the suggestion button has, so replacing one with
-        // the other changes only the symbol.
-        let mut divider = Paint::default();
-        divider.set_anti_alias(false);
-        divider.set_color(style.colors.border);
-
-        canvas.draw_rect(
-            Rect::from_xywh(rect.left.round(), rect.top, 1.0, rect.height()),
-            &divider,
-        );
+        // A status replacing the arrow shares its divider. A status above the
+        // editable row stands on its own, even before suggestions arrive.
+        if prepared.adornments.label.is_none() {
+            draw_divider(rect);
+        }
 
         match mark {
             TextInputStatusMark::Busy { turn } => {

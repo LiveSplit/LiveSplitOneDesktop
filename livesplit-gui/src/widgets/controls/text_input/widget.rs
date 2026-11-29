@@ -13,8 +13,8 @@ use crate::{
     graphics::{Canvas, Point, Rect},
     interaction::events::CursorIcon,
     text::editor::{
-        SelectionAppearance, TextInputCaption, TextInputField, TextInputProps, TextInputStatus,
-        TextInputStatusMark, draw_text_input, measure_text_input_height,
+        CaptionStatus, SelectionAppearance, TextInputCaption, TextInputField, TextInputProps,
+        TextInputStatus, TextInputStatusMark, draw_text_input, measure_text_input_height,
     },
     widgets::{
         Event, Measure, Update, Widget,
@@ -346,14 +346,21 @@ where
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         let field = self.model.0.field.borrow();
         let style = field.data.style(&field.input);
+        let caption = field.data.caption();
+        // Only a single-line field can report status. Its value is measured
+        // at the single-line shaping width, so this reduction affects only
+        // caption wrapping, exactly as it does when painted.
+        let corner_width = shown_status(&field)
+            .and_then(|_| CaptionStatus::for_caption(caption, &style, available_width))
+            .map_or(0.0, |slot| slot.width);
         Ok(Measure {
             width: available_width,
             height: measure_text_input_height(
                 fonts,
                 &field.input,
                 &style,
-                field.data.caption(),
-                available_width,
+                caption,
+                available_width - corner_width,
             ),
         })
     }
@@ -414,25 +421,28 @@ where
             }
         }
 
-        let status_rect = self.status_rect();
+        let initial_button_rect = self
+            .trailing_button
+            .as_ref()
+            .filter(|toggle| bounds_changed || toggle.rect.is_empty())
+            .map(|toggle| match toggle.kind {
+                TrailingButtonKind::Retry => self.status_rect(),
+                TrailingButtonKind::Visibility(_) => Rect::new(
+                    (rect.right - BUTTON_WIDTH).max(rect.left),
+                    rect.top,
+                    rect.right,
+                    rect.bottom,
+                ),
+            });
 
         if let Some(toggle) = self.trailing_button.as_mut() {
             // Accessibility and tab navigation must see the button before the
-            // first paint. Drawing refines its bounds to the actual text row
-            // when the field also contains an internal label. Retain those final
+            // first paint. Drawing refines any provisional bounds. Retain those final
             // bounds on unchanged layouts: substituting provisional bounds on
             // every frame makes passive pointer refresh close a visible tooltip
             // before its popup can paint, then drawing restores the same target.
-            if bounds_changed || toggle.rect.is_empty() {
-                toggle.rect = match toggle.kind {
-                    TrailingButtonKind::Retry => status_rect,
-                    TrailingButtonKind::Visibility(_) => Rect::new(
-                        (rect.right - BUTTON_WIDTH).max(rect.left),
-                        rect.top,
-                        rect.right,
-                        rect.bottom,
-                    ),
-                };
+            if let Some(rect) = initial_button_rect {
+                toggle.rect = rect;
             }
 
             toggle.button.layout(fonts, toggle.rect)?;
@@ -669,11 +679,10 @@ impl<T: TextInputChrome> TextInput<T> {
         }
 
         // A busy spinner is no text and no control.
-        if layouts.iter().any(|layout| {
-            layout
-                .status_rect()
-                .is_some_and(|rect| rect.contains(position))
-        }) {
+        if layouts
+            .iter()
+            .any(|layout| layout.status_hit_test(position))
+        {
             return CursorIcon::Default;
         }
 

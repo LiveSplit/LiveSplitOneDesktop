@@ -57,8 +57,7 @@ pub struct MetadataFieldChrome {
     pub stored_value: Rc<RefCell<String>>,
     pub suggestions: Rc<RefCell<Vec<String>>>,
     pub suggestion_order: SuggestionOrder,
-    /// Background work shown in the suggestion button's place, in the
-    /// editor's language.
+    /// Localized progress or failure for the field's source of suggestions.
     pub status: Option<MetadataFieldStatus>,
     /// Set when the user activates a failed status's retry button. The
     /// window takes it after the event and restarts the work.

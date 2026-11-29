@@ -102,7 +102,7 @@ pub trait TextInputChrome {
         Some(SuggestionPopup::from_items(&items))
     }
 
-    /// Background work to show in the suggestion button's place. Only plain
+    /// Background work shown in the caption or suggestion slot. Only plain
     /// single-line fields show it: multiline fields have no slot for it, and
     /// a secret field's visibility button and a numeric field's spin buttons
     /// take the same edge, so it is not shown there rather than drawn over
