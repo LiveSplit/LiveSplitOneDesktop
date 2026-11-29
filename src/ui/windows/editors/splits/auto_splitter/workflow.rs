@@ -1,5 +1,5 @@
 //! Synchronizes the path field, module-provided settings and editor controls.
-//! The draft owns pending edits. Only matching module settings may be displayed
+//! The selected runtime owns its live map. Only matching settings may be displayed
 //! while a manual path change is debounced or its replacement is prepared.
 
 use crate::{

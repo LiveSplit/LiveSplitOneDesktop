@@ -1,5 +1,5 @@
-//! Synchronizes module-provided widgets with one owner's draft. Callers route
-//! settings buttons and decide when changes are published to the running timer.
+//! Synchronizes module-provided widgets with their live settings. Compare input
+//! with the last displayed snapshot so a refresh cannot become a new user edit.
 
 use crate::{
     localization::{Label, LanguageHandle, resolve},

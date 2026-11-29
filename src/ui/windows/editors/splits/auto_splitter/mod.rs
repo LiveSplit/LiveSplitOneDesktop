@@ -38,8 +38,8 @@ pub fn build_auto_splitter_editor_content(
     )
 }
 
-/// Owns the editor's selected module and controls. Only a successful OK may
-/// publish the draft to the timer. Presentation handles stay on the UI thread.
+/// Owns the editor's selected module and controls. Settings are live, but only
+/// a successful OK installs a replacement. Presentation stays on the UI thread.
 pub struct AutoSplitterEditor {
     pub catalog: catalog::AutoSplitterSelection,
     pub auto_splitter_path: TextInputHandle<AutoSplitterSettingTextChrome>,

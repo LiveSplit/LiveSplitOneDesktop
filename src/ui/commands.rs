@@ -73,8 +73,8 @@ pub enum LayoutEditorWindowCommand {
     ChooseImage(ImageRow, Option<PathBuf>),
 }
 
-/// Apply publishes pending settings to the same running module. Close discards
-/// remaining edits and focus changes update timer hotkey registration.
+/// Apply accepts live edits for this module instance. Close undoes outstanding
+/// user edits, and focus changes update timer hotkey registration.
 #[derive(Clone)]
 pub enum AutoSplitterWindowCommand {
     FocusChanged,

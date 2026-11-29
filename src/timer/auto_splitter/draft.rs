@@ -1,9 +1,12 @@
-//! Owns the editor's selection and pending settings. The timer's current module
-//! keeps running until the application accepts the edited run. A replacement
-//! belongs to this draft and its command sink stays gated until adoption.
+//! Owns the editor's module selection. Settings always belong to the selected
+//! runtime. A replacement previews them with timer commands gated until OK.
 
 use crate::timer::{
-    auto_splitter::prepared::PreparedAutoSplitter, commands::MainWindowCommandSink,
+    auto_splitter::{
+        prepared::PreparedAutoSplitter,
+        settings::{self, RunningSettings},
+    },
+    commands::MainWindowCommandSink,
 };
 use livesplit_core::auto_splitting::{
     Runtime,
@@ -27,66 +30,19 @@ pub enum ModuleDraft {
     #[default]
     Unloaded,
     Disabled,
-    Current {
-        runtime: Arc<Runtime<MainWindowCommandSink>>,
-        edits: SettingsEdits,
-        // Map identity is cheap to compare. Keep the merged view so polling an
-        // unchanged module after an edit does not copy entries every 100 ms.
-        cached: Option<(Map, Map)>,
-    },
+    Current(RunningSettings),
     Prepared(PreparedAutoSplitter),
-}
-
-/// Untouched keys follow runtime updates. Reset explicitly removes *all* keys,
-/// including module-owned ones that were never represented by a widget.
-#[derive(Default)]
-pub struct SettingsEdits {
-    reset: bool,
-    values: Map,
-}
-
-impl SettingsEdits {
-    fn merge(&self, base: &Map) -> Map {
-        if self.reset {
-            return self.values.clone();
-        }
-
-        let mut result = base.clone();
-        for (key, value) in self.values.iter() {
-            result.insert(key.into(), value.clone());
-        }
-
-        result
-    }
-
-    fn publish(&self, runtime: &Runtime<MainWindowCommandSink>) {
-        if !self.reset && self.values.is_empty() {
-            return;
-        }
-
-        // A module may write between the read and publication. Reapply only the
-        // user's choices to its latest map so unrelated writes survive OK.
-        while let Some(old) = runtime.settings_map() {
-            if runtime.set_settings_map_if_unchanged(&old, self.merge(&old)) != Some(false) {
-                break;
-            }
-        }
-    }
 }
 
 impl ModuleDraft {
     pub fn current(runtime: Arc<Runtime<MainWindowCommandSink>>) -> Self {
-        Self::Current {
-            runtime,
-            edits: SettingsEdits::default(),
-            cached: None,
-        }
+        Self::Current(RunningSettings::new(runtime))
     }
 
     fn runtime(&self) -> Option<&Runtime<MainWindowCommandSink>> {
         match self {
             Self::Unloaded | Self::Disabled => None,
-            Self::Current { runtime, .. } => Some(runtime),
+            Self::Current(settings) => Some(settings.runtime()),
             Self::Prepared(module) => Some(module.runtime()),
         }
     }
@@ -96,77 +52,55 @@ impl ModuleDraft {
     }
 
     pub fn settings(&mut self) -> Option<Map> {
-        let live = self.runtime()?.settings_map()?;
-        let Self::Current { edits, cached, .. } = self else {
-            return Some(live);
-        };
-
-        if let Some((base, merged)) = cached
-            && base.is_unchanged(&live)
-        {
-            return Some(merged.clone());
+        if let Self::Current(settings) = self {
+            settings.read()
+        } else {
+            self.runtime()?.settings_map()
         }
-
-        let merged = edits.merge(&live);
-        *cached = Some((live, merged.clone()));
-        Some(merged)
     }
 
     pub fn set(&mut self, key: &str, value: Value) {
-        self.edit(|edits| edits.values.insert(key.into(), value));
-    }
-
-    pub fn reset(&mut self) {
-        self.edit(|edits| {
-            edits.reset = true;
-            edits.values = Map::new();
+        self.edit(|live| {
+            let mut next = live.clone();
+            if live.get(key) != Some(&value) {
+                next.insert(key.into(), value.clone());
+            }
+            next
         });
     }
 
-    fn edit(&mut self, change: impl FnOnce(&mut SettingsEdits)) {
+    pub fn reset(&mut self) {
+        self.edit(|_| Map::new());
+    }
+
+    fn edit(&mut self, change: impl Fn(&Map) -> Map) {
         match self {
-            Self::Unloaded | Self::Disabled => {}
-            Self::Current { edits, cached, .. } => {
-                change(edits);
-                *cached = None;
-            }
+            Self::Current(settings) => settings.edit(change),
             Self::Prepared(module) => {
-                // Private previews can react to settings (and rebuild their
-                // widgets) without sending commands to the running timer.
-                let mut edits = SettingsEdits::default();
-                change(&mut edits);
-                edits.publish(module.runtime());
+                settings::update(module.runtime(), change);
             }
+            Self::Unloaded | Self::Disabled => {}
         }
     }
 
     /// The settings window may outlive a document switch or module reload.
     /// Path equality is insufficient when two runs select the same file.
     pub fn applies_to(&self, active: &Arc<Runtime<MainWindowCommandSink>>) -> bool {
-        matches!(self, Self::Current { runtime, .. } if Arc::ptr_eq(runtime, active) && runtime.settings_widgets().is_some())
+        matches!(self, Self::Current(settings) if Arc::ptr_eq(settings.runtime(), active) && active.settings_widgets().is_some())
     }
 
-    /// Apply without replacing the run, and start the next group of edits
-    /// against the same module instance so its timing state survives.
+    /// Apply starts a new undo boundary. The module already has the edits.
     pub fn apply_current(&mut self) {
-        if let Self::Current {
-            runtime,
-            edits,
-            cached,
-        } = self
-        {
-            edits.publish(runtime);
-            *edits = SettingsEdits::default();
-            *cached = None;
+        if let Self::Current(settings) = self {
+            settings.accept();
         }
     }
 
-    /// Called only after successful run replacement. Dropping the draft on
-    /// any other close path leaves the original module and timer untouched.
+    /// Accept the selection only after the application has replaced the run.
     pub fn commit(self) -> AcceptedAutoSplitter {
         match self {
-            Self::Current { runtime, edits, .. } => {
-                edits.publish(&runtime);
+            Self::Current(mut settings) => {
+                settings.accept();
                 AcceptedAutoSplitter::KeepCurrent
             }
             Self::Prepared(module) => AcceptedAutoSplitter::Activate(module),

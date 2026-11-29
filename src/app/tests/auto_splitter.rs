@@ -29,9 +29,15 @@ use std::{
 };
 use tokio::runtime::Builder;
 
-// The module exports memory and update(). Each tick registers a single bool,
-// using "Route" as both key and description with a default of false.
-const WASM: &[u8] = b"\0asm\x01\0\0\0\x01\x0d\x02`\x05\x7f\x7f\x7f\x7f\x7f\x01\x7f`\0\0\x02\x1e\x01\x03env\x16user_settings_add_bool\0\0\x03\x02\x01\x01\x05\x03\x01\0\x01\x07\x13\x02\x06memory\x02\0\x06update\0\x01\x0a\x11\x01\x0f\0A\0A\x05A\0A\x05A\0\x10\0\x1a\x0b\x0b\x0b\x01\0A\0\x0b\x05Route";
+// The first update registers one Route switch. A mutable global skips later
+// registrations: the runtime retains widgets across ticks, and a value-only
+// refresh must keep the same widget definition and editing handle.
+const WASM: &[u8] = b"\0asm\x01\0\0\0\x01\x0d\x02\x60\x05\x7f\x7f\x7f\x7f\x7f\x01\x7f\x60\0\0\
+    \x02\x1e\x01\x03env\x16user_settings_add_bool\0\0\x03\x02\x01\x01\
+    \x05\x03\x01\0\x01\x06\x06\x01\x7f\x01A\0\x0b\
+    \x07\x13\x02\x06memory\x02\0\x06update\0\x01\
+    \x0a\x1b\x01\x19\0\x23\0\x04\x40\x0f\x0bA\x01\x24\0A\0A\x05A\0A\x05A\0\x10\0\x1a\x0b\x0b\
+    \x0b\x01\0A\0\x0b\x05Route";
 
 #[track_caller]
 fn click(app: &mut LiveSplitOne, fonts: &FontContext, role: Role, label: &str) {
@@ -200,12 +206,10 @@ fn cancel_close_and_ok_own_settings_reset_and_module_deactivation() {
     for cancel_button in [true, false] {
         open_editor(&mut app, &fonts);
         click(&mut app, &fonts, Role::Switch, "Route");
-        // Saving during the edit must serialize the still-active module.
-        app.main_window
-            .as_ref()
-            .unwrap()
-            .sync_live_auto_splitter_settings_into_timer();
-        assert!(runtime.settings_map().unwrap().is_empty());
+        assert_eq!(
+            runtime.settings_map().unwrap().get("Route"),
+            Some(&Value::Bool(true))
+        );
         click(
             &mut app,
             &fonts,
@@ -219,6 +223,7 @@ fn cancel_close_and_ok_own_settings_reset_and_module_deactivation() {
             assert!(app.on_window_close_requested(SPLITS_EDITOR_WINDOW_KEY));
         }
         assert!(app.splits_editor.is_none());
+        assert!(runtime.settings_map().unwrap().is_empty());
         let timer = timer.read().unwrap();
         assert_eq!(
             timer.run().stored_auto_splitter_settings().unwrap(),
@@ -230,8 +235,8 @@ fn cancel_close_and_ok_own_settings_reset_and_module_deactivation() {
     open_editor(&mut app, &fonts);
     click(&mut app, &fonts, Role::Switch, "Route");
     click(&mut app, &fonts, Role::Switch, "Route");
-    // Simulate a module-side write after the last editor poll. OK must merge
-    // with the current map and preserve exact text and an explicit default.
+    // OK must preserve a module-side write after the last editor poll, along
+    // with the user's explicit choice to return to the widget default.
     let mut map = runtime.settings_map().unwrap();
     for (key, text) in [("empty", ""), ("spaces", "  ")] {
         map.insert(key.into(), Value::String(text.into()));
@@ -246,7 +251,7 @@ fn cancel_close_and_ok_own_settings_reset_and_module_deactivation() {
     let error = support::question(&app);
     app.close_window(error);
     click(&mut app, &fonts, Role::Button, resolve(Label::Ok, lang));
-    map.insert("Route".into(), Value::Bool(false));
+    assert_eq!(map.get("Route"), Some(&Value::Bool(false)));
     assert_eq!(runtime.settings_map().unwrap(), map);
     assert_eq!(stored_settings(&timer).settings_map(), &map);
 
@@ -258,7 +263,7 @@ fn cancel_close_and_ok_own_settings_reset_and_module_deactivation() {
             Role::Button,
             resolve(Label::ResetToDefaults, lang),
         );
-        assert_eq!(runtime.settings_map().unwrap(), map);
+        assert!(runtime.settings_map().unwrap().is_empty());
         click(&mut app, &fonts, Role::Button, resolve(action, lang));
         let stored = stored_settings(&timer);
         assert_eq!(stored.settings_map().is_empty(), reset);
@@ -344,6 +349,10 @@ fn settings_apply_and_cancel_preserve_the_attempt_and_module() {
 
     for expected in [true, false] {
         click_window(&mut app, &fonts, key, Role::Switch, "Route");
+        assert_eq!(
+            runtime.settings_map().unwrap().get("Route"),
+            Some(&Value::Bool(expected))
+        );
         click_window(
             &mut app,
             &fonts,
@@ -393,6 +402,98 @@ fn settings_apply_and_cancel_preserve_the_attempt_and_module() {
         Some(&Value::Bool(false))
     );
     assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Running);
+}
+
+#[test]
+fn module_writes_refresh_the_same_control_and_survive_cancel() {
+    use crate::{
+        timer::auto_splitter::draft::ModuleDraft,
+        ui::{
+            auto_splitter_form::{AutoSplitterSettingBinding, AutoSplitterSettingsEditor},
+            windows::editors::splits::shell::action::SplitsEditorAction,
+        },
+    };
+
+    let lang = Lang::French;
+    let (app, _files) = application_with_module(lang);
+    let runtime = app.main_window.as_ref().unwrap().auto_splitting_runtime();
+    let appearance = app.ui_state.appearance.reader().get();
+    let mut module = ModuleDraft::current(runtime.clone());
+    let mut form = AutoSplitterSettingsEditor::<SplitsEditorAction>::new(runtime.loaded_path());
+    assert!(form.sync(&mut module, lang, appearance).structure_changed);
+    let [AutoSplitterSettingBinding::Bool { handle, .. }] = form.bindings.as_slice() else {
+        panic!("expected the fixture's Route switch");
+    };
+    let switch = handle.clone();
+
+    switch.set(true);
+    let (key, value) = form.pending_change().unwrap();
+    module.set(&key, value);
+    form.sync(&mut module, lang, appearance);
+    assert_eq!(
+        runtime.settings_map().unwrap().get("Route"),
+        Some(&Value::Bool(true))
+    );
+
+    // Simulate two stores by the module. Even though the second value matches
+    // the user's former edit, observing the first relinquishes ownership. The
+    // retained handle must update without a widget rebuild or another edit.
+    for value in [false, true] {
+        let mut map = runtime.settings_map().unwrap();
+        map.insert("Route".into(), Value::Bool(value));
+        runtime.set_settings_map(map).unwrap();
+        let update = form.sync(&mut module, lang, appearance);
+        assert!(update.values_changed);
+        assert!(!update.structure_changed);
+        assert_eq!(switch.get(), value);
+        assert!(form.pending_change().is_none());
+    }
+
+    drop(module);
+    assert_eq!(
+        runtime.settings_map().unwrap().get("Route"),
+        Some(&Value::Bool(true))
+    );
+}
+
+#[test]
+fn cancelling_reset_preserves_module_writes_after_the_last_refresh() {
+    let lang = Lang::German;
+    let (mut app, _files) = application_with_module(lang);
+    let fonts = FontContext::new(FontMgr::new());
+    let main = app.main_window.as_ref().unwrap();
+    let timer = main.shared_timer();
+    let runtime = main.auto_splitting_runtime();
+    let mut original = runtime.settings_map().unwrap();
+    original.insert("Route".into(), Value::Bool(true));
+    original.insert("module".into(), Value::I64(1));
+    runtime.set_settings_map(original.clone()).unwrap();
+    app.handle_main_window_command(MainWindowCommand::OpenWindow(AuxiliaryWindow::AutoSplitter));
+    click_window(
+        &mut app,
+        &fonts,
+        AUTO_SPLITTER_WINDOW_KEY,
+        Role::Button,
+        resolve(Label::ResetToDefaults, lang),
+    );
+    assert!(runtime.settings_map().unwrap().is_empty());
+    // A save can take a snapshot during editing. Cancel must recover the
+    // removed user value, while keeping both the module's new and rewritten keys.
+    runtime.store_settings();
+    let mut changed = runtime.settings_map().unwrap();
+    changed.insert("module".into(), Value::I64(2));
+    changed.insert("new".into(), Value::I64(3));
+    runtime.set_settings_map(changed.clone()).unwrap();
+    click_window(
+        &mut app,
+        &fonts,
+        AUTO_SPLITTER_WINDOW_KEY,
+        Role::Button,
+        resolve(Label::Cancel, lang),
+    );
+    changed.insert("Route".into(), Value::Bool(true));
+    assert_eq!(runtime.settings_map().unwrap(), changed);
+    assert_eq!(stored_settings(&timer).settings_map(), &changed);
 }
 
 #[test]

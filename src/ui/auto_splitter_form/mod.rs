@@ -1,6 +1,6 @@
 //! Shared form for the settings published by a selected auto-splitter.
 //! The splits editor and the running-module window supply their own button
-//! actions and apply a draft only after verifying the runtime they opened with.
+//! actions. Both display snapshots from the runtime whose settings they edit.
 
 pub mod binding;
 mod controls;

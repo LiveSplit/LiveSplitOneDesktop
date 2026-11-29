@@ -1,5 +1,5 @@
 //! Modeless settings for the running auto splitter. The window owns only
-//! widget state and overrides for one module instance. Run replacement and
+//! widget state and undo history for one module instance. Run replacement and
 //! module installation stay with the idle splits editor.
 
 use crate::{
@@ -73,8 +73,8 @@ impl ButtonData for Action {
     }
 }
 
-/// Edits remain local until Apply, which keeps the window and runtime alive
-/// for the next test. Dropping this window discards only outstanding edits.
+/// Edits reach the running module immediately. Apply accepts them and starts
+/// a new Cancel boundary without interrupting the attempt or reloading the module.
 pub struct AutoSplitterWindow {
     root: DialogScaffold<Action>,
     settings: AutoSplitterSettingsEditor<Action>,
@@ -334,7 +334,7 @@ impl WindowWidget for AutoSplitterWindow {
             && *now >= self.next_poll
         {
             // An open/new splits document can unload this module at any time.
-            // Never rebind unapplied edits to another run, even at the same path.
+            // Its undo history belongs to that instance, even at the same path.
             if self.draft.widgets().is_none() {
                 return Update::redraw_with(AutoSplitterWindowCommand::Close);
             }
