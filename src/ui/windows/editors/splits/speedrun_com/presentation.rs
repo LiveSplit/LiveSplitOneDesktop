@@ -1,10 +1,9 @@
 //! Rules-tab visibility, localized status and explicit retry/link actions.
 //! Metadata jobs and document/image state stay in their respective services;
-//! this boundary only projects them into the editor's retained slots and the
-//! game name field's status, whose suggestions the metadata jobs load.
+//! this boundary projects them into the rules and the Game and Category fields.
 
 use crate::{
-    integrations::speedrun_com::Status,
+    integrations::speedrun_com::{CatalogueProgress, Status},
     localization::{Label, link_menu_labels, resolve},
     ui::{
         commands::{MessageDialogKind, SplitsEditorWindowCommand},
@@ -67,11 +66,10 @@ impl Presentation {
 }
 
 /// The statuses of the game name and category fields while speedrun.com's
-/// metadata loads, in `lang`. Each field shows the work its suggestions come
-/// from where its suggestion button would be: the game list for the game
-/// name, the chosen game's details for the category. A failure there is a
-/// retry button whose help says so.
+/// metadata loads. Catalogue progress and the chosen game's details can be
+/// visible simultaneously if the name was found on an early page.
 fn field_statuses(
+    catalogue: Option<CatalogueProgress>,
     status: Status,
     lang: Lang,
 ) -> (Option<MetadataFieldStatus>, Option<MetadataFieldStatus>) {
@@ -83,13 +81,16 @@ fn field_statuses(
         retry: resolve(Label::RetrySpeedrunCom, lang).into(),
     };
 
-    match status {
-        Status::LoadingCatalogue => (Some(busy(Label::LoadingSpeedrunCatalogue)), None),
-        Status::CatalogueFailed => (Some(failed()), None),
-        Status::LoadingGame => (None, Some(busy(Label::LoadingSpeedrunGame))),
-        Status::GameFailed => (None, Some(failed())),
-        Status::Disabled | Status::Ready | Status::UnknownGame | Status::ChooseGame => (None, None),
-    }
+    let game = catalogue.map(|progress| match progress {
+        CatalogueProgress::Loading => busy(Label::LoadingSpeedrunCatalogue),
+        CatalogueProgress::Failed => failed(),
+    });
+    let category = match status {
+        Status::LoadingGame => Some(busy(Label::LoadingSpeedrunGame)),
+        Status::GameFailed => Some(failed()),
+        _ => None,
+    };
+    (game, category)
 }
 
 impl SplitsEditorWindow {
@@ -146,7 +147,11 @@ impl SplitsEditorWindow {
         );
 
         let status = self.speedrun_com.status();
-        let (game_status, category_status) = field_statuses(status, self.language.get());
+        let (game_status, category_status) = field_statuses(
+            self.speedrun_com.catalogue_progress(),
+            status,
+            self.language.get(),
+        );
 
         for (field, status) in [
             (&self.metadata.game_name, game_status),
@@ -313,23 +318,37 @@ mod tests {
                 retry: resolve(Label::RetrySpeedrunCom, lang).into(),
             });
 
-            for (status, expected) in [
+            for (catalogue, status, expected) in [
                 (
+                    Some(CatalogueProgress::Loading),
                     Status::LoadingCatalogue,
                     (busy(Label::LoadingSpeedrunCatalogue), None),
                 ),
-                (Status::CatalogueFailed, (failed.clone(), None)),
                 (
+                    Some(CatalogueProgress::Failed),
+                    Status::CatalogueFailed,
+                    (failed.clone(), None),
+                ),
+                (
+                    Some(CatalogueProgress::Loading),
+                    Status::LoadingGame,
+                    (
+                        busy(Label::LoadingSpeedrunCatalogue),
+                        busy(Label::LoadingSpeedrunGame),
+                    ),
+                ),
+                (
+                    None,
                     Status::LoadingGame,
                     (None, busy(Label::LoadingSpeedrunGame)),
                 ),
-                (Status::GameFailed, (None, failed.clone())),
-                (Status::Disabled, (None, None)),
-                (Status::ChooseGame, (None, None)),
-                (Status::UnknownGame, (None, None)),
-                (Status::Ready, (None, None)),
+                (None, Status::GameFailed, (None, failed.clone())),
+                (None, Status::Disabled, (None, None)),
+                (None, Status::ChooseGame, (None, None)),
+                (None, Status::UnknownGame, (None, None)),
+                (None, Status::Ready, (None, None)),
             ] {
-                assert!(field_statuses(status, lang) == expected);
+                assert!(field_statuses(catalogue, status, lang) == expected);
             }
         }
     }

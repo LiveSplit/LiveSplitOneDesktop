@@ -1,20 +1,28 @@
-//! Optional editor metadata downloads and session caches, without UI or HTTP code.
+//! Optional editor metadata downloads and local name lookup, without UI or HTTP code.
 //!
 //! Core owns the API; this module owns consent, task cancellation and name lookup.
-//! Service clones share completed data only on the UI thread. Windows own their
-//! tasks, so closing one cancels unfinished requests without retaining a window.
+//! Windows share completed data but own their tasks, so closing one cancels
+//! unfinished requests. The public game-name catalogue also survives restarts.
 
+mod catalogue;
 pub mod metadata;
 pub mod rules;
 
+use crate::integrations::speedrun_com::catalogue::{Catalogue, Ranking, Work};
+use futures_util::future;
 use livesplit_core::{
     RunEditor,
     networking::speedrun_com::{self, Category, CategoryKind, Client, Game},
-    run::editor::FuzzyList,
 };
 use livesplit_gui::{BackgroundExecutor, BackgroundTask, diagnostics};
-use std::{cell::RefCell, collections::HashMap, future::Future, rc::Rc, sync::Arc};
-use tokio::task::{self, JoinError};
+use std::{
+    cell::RefCell, collections::HashMap, fmt::Display, future::Future, io, rc::Rc, sync::Arc,
+    time::SystemTime,
+};
+use tokio::{
+    sync::OnceCell,
+    task::{self, JoinError},
+};
 
 // Match the web editor's bound. Only these candidates cross back to the UI;
 // category lists are small and can retain every available choice.
@@ -23,29 +31,24 @@ const MAX_GAME_SUGGESTIONS: usize = 15;
 // Evaluate the identity in the application crate so requests name this timer.
 const USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
 
-#[derive(Default)]
-struct Catalogue {
-    games: HashMap<String, String>,
-    names: FuzzyList,
+// Only an exact game's details need these dictionaries. Fetch them on demand
+// so their latency or failure never holds up game-name suggestions.
+struct Dictionaries {
     platforms: HashMap<String, String>,
     regions: HashMap<String, String>,
 }
 
-impl Catalogue {
+impl Dictionaries {
     async fn download(client: &Client) -> Result<Self, speedrun_com::Error> {
-        let games = client.collect(client.game_headers().await?).await?;
-        let platforms = client.collect(client.platforms().await?).await?;
-        let regions = client.collect(client.regions().await?).await?;
-        let mut catalogue = Self::default();
-
-        for game in games {
-            catalogue.names.push(&game.names.international);
-            catalogue.games.insert(game.names.international, game.id);
-        }
-
-        catalogue.platforms = platforms.into_iter().map(|p| (p.id, p.name)).collect();
-        catalogue.regions = regions.into_iter().map(|r| (r.id, r.name)).collect();
-        Ok(catalogue)
+        let (platforms, regions) = future::try_join(
+            async { client.collect(client.platforms().await?).await },
+            async { client.collect(client.regions().await?).await },
+        )
+        .await?;
+        Ok(Self {
+            platforms: platforms.into_iter().map(|p| (p.id, p.name)).collect(),
+            regions: regions.into_iter().map(|r| (r.id, r.name)).collect(),
+        })
     }
 }
 
@@ -58,6 +61,42 @@ pub struct GameInfo {
 }
 
 impl GameInfo {
+    async fn download(
+        client: &Client,
+        id: &str,
+        dictionaries: &OnceCell<Dictionaries>,
+    ) -> Result<Self, speedrun_com::Error> {
+        // Independent requests share the client's connections. The dictionaries
+        // are needed by every game, so retain the first successful result for
+        // the session. Cancellation or a failure lets the next request retry.
+        let (game, categories, dictionaries) = future::try_join3(
+            client.game(id),
+            client.categories(id),
+            dictionaries.get_or_try_init(|| Dictionaries::download(client)),
+        )
+        .await?;
+        let categories = categories
+            .into_iter()
+            .filter(|category| category.kind == CategoryKind::PerGame)
+            .collect();
+        let platforms = game
+            .platforms
+            .iter()
+            .filter_map(|id| dictionaries.platforms.get(id).cloned())
+            .collect();
+        let regions = game
+            .regions
+            .iter()
+            .filter_map(|id| dictionaries.regions.get(id).cloned())
+            .collect();
+        Ok(Self {
+            game,
+            categories,
+            platforms,
+            regions,
+        })
+    }
+
     pub fn category(&self, name: &str) -> Option<&Category> {
         self.categories
             .iter()
@@ -106,11 +145,12 @@ fn prepare_metadata_change(
 #[derive(Default)]
 struct Cache {
     catalogue: Option<Arc<Catalogue>>,
+    dictionaries: Arc<OnceCell<Dictionaries>>,
     games: HashMap<String, Arc<GameInfo>>,
 }
 
-/// Completed results shared by editors in one application session. No requests
-/// run at construction, and no process-global state or persistence is involved.
+/// Editors share the most recent searchable catalogue and completed game
+/// details. Construction performs no disk or network I/O.
 #[derive(Clone, Default)]
 pub struct Service(Rc<RefCell<Cache>>);
 
@@ -120,15 +160,15 @@ type MetadataTask<T> = BackgroundTask<Result<T, speedrun_com::Error>>;
 /// this state prevents a redraw, language change or repeated configure call
 /// from silently restarting downloads or erasing the reason controls are absent.
 #[derive(Default)]
-enum Request<T> {
+enum Request<T, E = speedrun_com::Error> {
     #[default]
     Idle,
-    Loading(MetadataTask<T>),
+    Loading(BackgroundTask<Result<T, E>>),
     Loaded,
     Failed,
 }
 
-impl<T> Request<T> {
+impl<T, E: Display> Request<T, E> {
     fn take_result(&mut self) -> Option<Result<T, ()>> {
         let Self::Loading(task) = self else {
             return None;
@@ -157,10 +197,11 @@ pub enum Status {
     Ready,
 }
 
-impl Status {
-    pub const fn can_retry(self) -> bool {
-        matches!(self, Self::CatalogueFailed | Self::GameFailed)
-    }
+/// Work still needed before the editor has a complete game list to search.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CatalogueProgress {
+    Loading,
+    Failed,
 }
 
 /// A window-owned, cancellable integration. No background future borrows this
@@ -171,11 +212,12 @@ pub struct Integration {
     executor: Option<BackgroundExecutor>,
     client: Option<Client>,
     enabled: bool,
-    catalogue_task: Request<Catalogue>,
+    catalogue_task: Request<catalogue::Update, io::Error>,
     game_task: Request<GameInfo>,
     observed_name: Option<String>,
-    search_task: Option<BackgroundTask<Result<Vec<String>, JoinError>>>,
-    suggestions: Vec<String>,
+    search_task: Option<BackgroundTask<Result<Ranking, JoinError>>>,
+    rerank_on_completion: bool,
+    ranking: Ranking,
     requested_id: Option<String>,
     current: Option<Arc<GameInfo>>,
 }
@@ -202,7 +244,8 @@ impl Integration {
             self.current = None;
             self.observed_name = None;
             self.search_task = None;
-            self.suggestions.clear();
+            self.rerank_on_completion = false;
+            self.ranking = Ranking::default();
             self.requested_id = None;
             self.enabled = enabled;
         }
@@ -211,9 +254,9 @@ impl Integration {
             return;
         }
 
-        let Some(executor) = &self.executor else {
+        if self.executor.is_none() {
             return;
-        };
+        }
 
         if self.client.is_none() && !matches!(self.catalogue_task, Request::Failed) {
             match Client::new(USER_AGENT) {
@@ -226,16 +269,24 @@ impl Integration {
             }
         }
 
-        if matches!(self.catalogue_task, Request::Idle)
-            && self.service.0.borrow().catalogue.is_none()
-        {
-            let Some(client) = &self.client else { return };
-            let client = client.clone();
-            self.catalogue_task =
-                Request::Loading(executor.spawn(async move { Catalogue::download(&client).await }));
+        if matches!(self.catalogue_task, Request::Idle) {
+            let next = Work::needed(
+                self.service.0.borrow().catalogue.as_deref(),
+                SystemTime::now(),
+            );
+            if let Some(work) = next {
+                self.start_catalogue_work(work);
+            }
         }
 
         self.sync_game(name);
+    }
+
+    fn start_catalogue_work(&mut self, work: Work) {
+        if let (Some(executor), Some(client)) = (&self.executor, self.client.clone()) {
+            self.catalogue_task =
+                Request::Loading(executor.spawn(async move { work.run(&client).await }));
+        }
     }
 
     /// Returns the current result without cloning its collections.
@@ -247,13 +298,39 @@ impl Integration {
         self.enabled
     }
 
+    /// A partial list can already contain the selected game. Its details may
+    /// be ready while other game names are still arriving. A complete cached
+    /// list, even during a refresh, already covers the whole catalogue.
+    pub fn catalogue_progress(&self) -> Option<CatalogueProgress> {
+        if !self.enabled
+            || self
+                .service
+                .0
+                .borrow()
+                .catalogue
+                .as_ref()
+                .is_some_and(|list| !list.is_partial())
+        {
+            return None;
+        }
+
+        Some(if matches!(self.catalogue_task, Request::Failed) {
+            CatalogueProgress::Failed
+        } else {
+            CatalogueProgress::Loading
+        })
+    }
+
     pub fn status(&self) -> Status {
         if !self.enabled {
             Status::Disabled
-        } else if matches!(self.catalogue_task, Request::Failed) {
-            Status::CatalogueFailed
-        } else if self.service.0.borrow().catalogue.is_none() {
-            Status::LoadingCatalogue
+        } else if self.requested_id.is_none()
+            && let Some(progress) = self.catalogue_progress()
+        {
+            match progress {
+                CatalogueProgress::Loading => Status::LoadingCatalogue,
+                CatalogueProgress::Failed => Status::CatalogueFailed,
+            }
         } else if matches!(self.game_task, Request::Failed) {
             Status::GameFailed
         } else if matches!(self.game_task, Request::Loading(_)) {
@@ -267,10 +344,17 @@ impl Integration {
         }
     }
 
+    /// Catalogue pages can fail even when the selected game's details are ready.
+    fn can_retry(&self) -> bool {
+        self.enabled
+            && (matches!(self.game_task, Request::Failed)
+                || self.catalogue_progress() == Some(CatalogueProgress::Failed))
+    }
+
     /// Retry only failed metadata work, retaining completed session caches and
     /// the run's values. Changing language, tabs or focus never invokes this.
     pub fn retry(&mut self, name: &str) -> bool {
-        if !self.status().can_retry() || self.executor.is_none() {
+        if self.executor.is_none() || !self.can_retry() {
             return false;
         }
 
@@ -278,8 +362,11 @@ impl Integration {
             self.catalogue_task = Request::Idle;
         }
 
-        self.game_task = Request::Idle;
-        self.observed_name = None;
+        if matches!(self.game_task, Request::Failed) {
+            self.game_task = Request::Idle;
+            self.requested_id = None;
+            self.observed_name = None;
+        }
         self.configure(true, name);
         true
     }
@@ -301,23 +388,21 @@ impl Integration {
 
     /// Last completed candidates remain available while a replacement is ranked.
     pub fn suggestions(&self) -> &[String] {
-        &self.suggestions
+        &self.ranking.titles
     }
 
-    fn search(&self, name: &str) -> Vec<String> {
+    fn search(&self, name: &str) -> Ranking {
         if !self.enabled || name.is_empty() {
-            return Vec::new();
+            return Ranking::default();
         }
 
         let cache = self.service.0.borrow();
-        cache.catalogue.as_ref().map_or_else(Vec::new, |catalogue| {
-            catalogue
-                .names
-                .search_similar(name, MAX_GAME_SUGGESTIONS)
-                .into_iter()
-                .map(str::to_owned)
-                .collect()
-        })
+        cache
+            .catalogue
+            .as_ref()
+            .map_or_else(Ranking::default, |catalogue| {
+                catalogue.rank(name, MAX_GAME_SUGGESTIONS, &self.ranking)
+            })
     }
 
     /// Prepare owned ranking work independently of the runtime that executes it.
@@ -325,11 +410,11 @@ impl Integration {
     fn prepare_search(
         &mut self,
         name: &str,
-    ) -> Option<impl Future<Output = Result<Vec<String>, JoinError>> + Send + use<>> {
+    ) -> Option<impl Future<Output = Result<Ranking, JoinError>> + Send + use<>> {
         self.search_task = None;
 
         if name.is_empty() {
-            self.suggestions.clear();
+            self.ranking = Ranking::default();
             return None;
         }
 
@@ -338,6 +423,7 @@ impl Integration {
         // can keep showing the remaining suffix without a blank loading frame.
         let catalogue = self.service.0.borrow().catalogue.clone()?;
         let query = name.to_owned();
+        let previous = self.ranking.previous_for(name);
 
         // Catalogue ranking is CPU work, not a UI operation or HTTP
         // request. Use the blocking pool so scanning a large catalogue
@@ -345,15 +431,8 @@ impl Integration {
         // scan owns only immutable data; cancellation drops delivery
         // even if that bounded scan has already started.
         Some(async move {
-            task::spawn_blocking(move || {
-                catalogue
-                    .names
-                    .search_similar(&query, MAX_GAME_SUGGESTIONS)
-                    .into_iter()
-                    .map(str::to_owned)
-                    .collect()
-            })
-            .await
+            task::spawn_blocking(move || catalogue.rank(&query, MAX_GAME_SUGGESTIONS, &previous))
+                .await
         })
     }
 
@@ -363,64 +442,54 @@ impl Integration {
             return false;
         }
 
+        self.start_search(name);
+        self.observed_name = Some(name.to_owned());
+        self.sync_details(name);
+        true
+    }
+
+    fn start_search(&mut self, name: &str) {
+        self.rerank_on_completion = false;
         let search = self.prepare_search(name);
         self.search_task = if let Some(executor) = &self.executor {
             search.map(|search| executor.spawn(search))
         } else {
-            self.suggestions = self.search(name);
+            self.ranking = self.search(name);
             None
         };
+    }
 
-        self.observed_name = Some(name.to_owned());
+    fn sync_details(&mut self, name: &str) {
+        let cache = self.service.0.borrow();
+        let id = cache
+            .catalogue
+            .as_ref()
+            .and_then(|catalogue| catalogue.game_id(name));
+        // Refreshing the name index reranks the current draft. Leave its
+        // independent metadata request alone if it still names the same game.
+        if id == self.requested_id.as_ref() {
+            return;
+        }
+
         self.game_task = Request::Idle;
         self.current = None;
-        self.requested_id = None;
-        let cache = self.service.0.borrow();
-        let Some(catalogue) = &cache.catalogue else {
-            return true;
-        };
-        let Some(id) = catalogue.games.get(name) else {
-            return true;
-        };
-        self.requested_id = Some(id.clone());
+        self.requested_id = id.cloned();
+        let Some(id) = id else { return };
         self.current = cache.games.get(id).cloned();
 
         if self.current.is_some() {
-            return true;
+            return;
         }
 
         let (Some(executor), Some(client)) = (&self.executor, &self.client) else {
-            return true;
+            return;
         };
         let client = client.clone();
         let id = id.clone();
-        let catalogue = catalogue.clone();
-        self.game_task = Request::Loading(executor.spawn(async move {
-            let game = client.game(&id).await?;
-            let categories = client
-                .categories(&id)
-                .await?
-                .into_iter()
-                .filter(|category| category.kind == CategoryKind::PerGame)
-                .collect();
-            let platforms = game
-                .platforms
-                .iter()
-                .filter_map(|id| catalogue.platforms.get(id).cloned())
-                .collect();
-            let regions = game
-                .regions
-                .iter()
-                .filter_map(|id| catalogue.regions.get(id).cloned())
-                .collect();
-            Ok(GameInfo {
-                game,
-                categories,
-                platforms,
-                regions,
-            })
-        }));
-        true
+        let dictionaries = cache.dictionaries.clone();
+        self.game_task = Request::Loading(
+            executor.spawn(async move { GameInfo::download(&client, &id, &dictionaries).await }),
+        );
     }
 
     /// Consumes event-driven completions once, reporting changed metadata or
@@ -430,13 +499,28 @@ impl Integration {
         let mut changed = false;
 
         if let Some(result) = self.catalogue_task.take_result() {
-            if let Ok(catalogue) = result {
-                self.service.0.borrow_mut().catalogue = Some(Arc::new(catalogue));
-                let name = self.observed_name.take().unwrap_or_default();
-                self.sync_game(&name);
+            if let Ok(update) = result {
+                if let Some(catalogue) = update.catalogue {
+                    self.service.0.borrow_mut().catalogue = Some(Arc::new(catalogue));
+                    if let Some(name) = self.observed_name.take() {
+                        // A burst of pages must not continually cancel a slow
+                        // search. Deliver it, then rank the newest snapshot.
+                        if self.search_task.is_some() {
+                            self.rerank_on_completion = true;
+                        } else {
+                            self.start_search(&name);
+                        }
+                        self.sync_details(&name);
+                        self.observed_name = Some(name);
+                    }
+                    changed = true;
+                }
+                if let Some(work) = update.next {
+                    self.start_catalogue_work(work);
+                }
+            } else {
+                changed = true;
             }
-
-            changed = true;
         }
 
         if let Some(result) = self.game_task.take_result() {
@@ -465,12 +549,18 @@ impl Integration {
             self.search_task = None;
 
             match result {
-                Ok(Ok(suggestions)) => self.suggestions = suggestions,
+                Ok(Ok(ranking)) => self.ranking = ranking,
                 Ok(Err(error)) | Err(error) => {
                     diagnostics::report(format_args!("Speedrun.com catalogue search: {error}"))
                 }
             }
 
+            if self.rerank_on_completion
+                && let Some(name) = self.observed_name.take()
+            {
+                self.start_search(&name);
+                self.observed_name = Some(name);
+            }
             changed = true;
         }
 
@@ -478,7 +568,7 @@ impl Integration {
     }
 }
 
-fn report_result<T>(result: Result<Result<T, speedrun_com::Error>, JoinError>) -> Result<T, ()> {
+fn report_result<T, E: Display>(result: Result<Result<T, E>, JoinError>) -> Result<T, ()> {
     match result {
         Ok(Ok(value)) => Ok(value),
         Ok(Err(error)) => {

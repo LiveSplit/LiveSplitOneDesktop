@@ -25,7 +25,8 @@ url = "2.5.8"
 # key labels and permission APIs cannot drift. Desktop uses suspended runtime
 # creation to enable timer commands before the first update and relies on the
 # WASM host to request that an auto-splitter reset records the attempt.
-livesplit-core = { git = "https://github.com/LiveSplit/livesplit-core", rev = "44e01d6bc51db213ec5773dfc4d3d85451014297", features = ["rendering"] }
+# The Speedrun.com game catalogue resumes from Core's continuation offset.
+livesplit-core = { git = "https://github.com/LiveSplit/livesplit-core", rev = "79c90d3884cfd9cf515258bdfb2373aa52d5e688", features = ["rendering"] }
 # Decoders shared by the app, its build script and the GUI's Direct2D backend;
 # each crate enables only the formats it reads or writes.
 image = { version = "0.25.10", default-features = false }
@@ -48,6 +49,8 @@ directories = "6.0.0"
 # Store downloaded catalogues and resumable pages as gzip. The PNG decoder
 # already brings this compression library into the application.
 flate2 = "1.1.11"
+# Poll independent metadata requests together; each is cancelled with the editor.
+futures-util = { version = "0.3", default-features = false }
 mime_guess = "2.0.5"
 serde.workspace = true
 serde_json = "1.0.154"

@@ -5,7 +5,7 @@ use crate::{
         Status,
         tests::{
             Downloads, cached_service, downloads, failed_game_integration, failed_integration,
-            info, with_executor,
+            failed_partial_integration, info, with_executor,
         },
     },
     localization::SUPPORTED_LANGUAGES,
@@ -14,7 +14,7 @@ use crate::{
             appearance::{PIXEL_BYTES, WIDTH, paint, tree},
             *,
         },
-        metadata::GameIconMenuAction,
+        metadata::{GameIconMenuAction, MetadataFieldStatus},
         shell::{
             action::SplitsEditorAction, layout::SPLITS_EDITOR_MIN_WIDTH,
             style::variables_table_style,
@@ -519,10 +519,11 @@ fn loading_status_spins_on_the_game_name_and_rules_stay_beside_variables() {
         assert!(loading.next().is_none(), "loading shows only once");
         assert_eq!(spinner.role(), Role::ProgressIndicator);
         assert_eq!(spinner.live(), Some(Live::Polite));
-        assert!(contains(
-            field_bounds(&tree.nodes, Label::Game, lang),
-            spinner.bounds().unwrap()
-        ));
+        let field = field_bounds(&tree.nodes, Label::Game, lang);
+        let corner = spinner.bounds().unwrap();
+        assert!(contains(field, corner));
+        assert_eq!((corner.x1, corner.y0), (field.x1, field.y0));
+        assert!(corner.y1 < field.y1);
 
         editor
             .editor
@@ -647,6 +648,92 @@ fn failed_downloads_retry_from_the_field_they_load_suggestions_for() {
             SplitsEditorCommand::SpeedrunCom(Command::Retry).with_language(&language.reader());
         assert_eq!(action.label(), resolve(Label::RetrySpeedrunCom, lang));
     }
+}
+
+#[test]
+fn a_failed_partial_download_keeps_the_dropdown_and_retries_from_the_game_field() {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut editor = window();
+    editor.editor.set_game_name("First");
+    editor
+        .metadata
+        .game_name
+        .with_field_mut(|field| field.input.set_text_and_reset_history("First".into()));
+    editor.speedrun_com = failed_partial_integration();
+    editor.refresh_speedrun_com();
+    editor.sync_speedrun_presentation();
+    editor.shell.active_tab = SplitsEditorTab::Rules;
+    editor.rebuild_root();
+    assert_eq!(editor.speedrun_com.status(), Status::CatalogueFailed);
+    editor.metadata.game_name.with_field_mut(|field| {
+        assert_eq!(
+            field.data.suggestions.borrow().as_slice(),
+            ["First page game"]
+        );
+        assert!(matches!(
+            field.data.status,
+            Some(MetadataFieldStatus::Failed { .. })
+        ));
+    });
+
+    let (tree, paths) = editor
+        .accessibility_tree("fixture", &fonts, 800.0, 700.0)
+        .unwrap()
+        .into_parts();
+    let retry = editor.resolve(Label::RetrySpeedrunCom);
+    let game_bounds = field_bounds(&tree.nodes, Label::Game, editor.language.get());
+    let mut retries = tree
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role() == Role::Button && node.label() == Some(retry));
+    let (id, button) = retries.next().expect("the game field offers retry");
+    assert!(retries.next().is_none());
+    assert!(contains(game_bounds, button.bounds().unwrap()));
+    assert!(button.supports_action(Action::Click));
+    let (executor, _runtime) = BackgroundExecutor::idle_for_tests().unwrap();
+    editor.speedrun_com = with_executor(editor.speedrun_com, executor);
+    editor.handle_accessibility_action(
+        &paths[id],
+        &ActionRequest {
+            action: Action::Click,
+            target_tree: TreeId::ROOT,
+            target_node: *id,
+            data: None,
+        },
+    );
+    assert!(downloads(&editor.speedrun_com).catalogue);
+    assert_eq!(editor.speedrun_com.suggestions(), ["First page game"]);
+    assert_eq!(editor.metadata.game_name.text(), "First");
+    let (tree, paths) = editor
+        .accessibility_tree("fixture", &fonts, 800.0, 700.0)
+        .unwrap()
+        .into_parts();
+    let (id, game) = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| {
+            node.label() == Some(editor.resolve(Label::Game))
+                && node.role() == Role::EditableComboBox
+        })
+        .expect("the game field offers suggestions");
+    assert!(game.supports_action(Action::Expand));
+    assert!(
+        tree.nodes
+            .iter()
+            .any(|(_, node)| node.role() == Role::ProgressIndicator
+                && node.label() == Some(editor.resolve(Label::LoadingSpeedrunCatalogue)))
+    );
+    let open = editor.handle_accessibility_action(
+        &paths[id],
+        &ActionRequest {
+            action: Action::Expand,
+            target_tree: TreeId::ROOT,
+            target_node: *id,
+            data: None,
+        },
+    );
+    assert!(open.needs_redraw);
+    assert!(editor.shell.root.frame_request().deadline.is_some());
 }
 
 #[test]
