@@ -74,7 +74,10 @@ pub fn stage(
     let Some(original) = original else {
         return NamedTempFile::new_in(parent);
     };
-    stage_with(parent, |info| security_descriptor(original, info))
+    stage_with(
+        |info| security_descriptor(original, info),
+        |descriptor| create(parent, descriptor),
+    )
 }
 
 /// Windows lets a caller make a new file's owner only its own account, a
@@ -86,17 +89,21 @@ pub fn stage(
 /// overwriting the file in place used to work. Keep the access rules, which
 /// protect the data, and let this user and its default group own the copy.
 /// The primary group can be refused the same way.
+///
+/// Both steps are parameters so tests can reproduce the refusal: whether
+/// Windows refuses an owner depends on the test process's token, and an
+/// elevated CI runner may assign owners that an ordinary user cannot.
 fn stage_with(
-    parent: &Path,
     mut descriptor: impl FnMut(OBJECT_SECURITY_INFORMATION) -> io::Result<Vec<u32>>,
+    mut create: impl FnMut(Vec<u32>) -> io::Result<NamedTempFile>,
 ) -> io::Result<NamedTempFile> {
-    match create(parent, descriptor(PRESERVED)?) {
+    match create(descriptor(PRESERVED)?) {
         Err(error)
             if [ERROR_INVALID_OWNER, ERROR_INVALID_PRIMARY_GROUP]
                 .map(|code| Some(code as i32))
                 .contains(&error.raw_os_error()) =>
         {
-            create(parent, descriptor(DACL_SECURITY_INFORMATION)?)
+            create(descriptor(DACL_SECURITY_INFORMATION)?)
         }
         result => result,
     }
@@ -148,7 +155,7 @@ mod tests {
         ptr::null_mut,
     };
     use windows_sys::Win32::{
-        Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_OWNER},
+        Foundation::{ERROR_ACCESS_DENIED, ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_OWNER},
         Security::{
             CreateWellKnownSid, DACL_SECURITY_INFORMATION, GetSecurityDescriptorControl,
             InitializeSecurityDescriptor, MakeSelfRelativeSD, OWNER_SECURITY_INFORMATION,
@@ -164,8 +171,8 @@ mod tests {
     const SECURITY_DESCRIPTOR_REVISION: u32 = 1;
 
     /// A self-relative descriptor naming LocalSystem as owner. An ordinary
-    /// or elevated user token may not assign it, as with files owned by an
-    /// account from another computer.
+    /// user token may not assign it, as with files owned by an account from
+    /// another computer.
     fn system_owned_descriptor() -> Vec<u32> {
         let mut sid = vec![0u32; (SECURITY_MAX_SID_SIZE as usize).div_ceil(size_of::<u32>())];
         let mut sid_size = SECURITY_MAX_SID_SIZE;
@@ -207,31 +214,46 @@ mod tests {
         }
     }
 
+    /// Documents the refusal that the fallback handles. A token holding an
+    /// enabled restore privilege, such as some CI runners' elevated tokens,
+    /// may assign any owner, so the default run cannot depend on it.
+    #[test]
+    #[ignore = "depends on the token: privileged processes may assign any owner"]
+    fn an_ordinary_user_cannot_create_a_file_owned_by_local_system() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(
+            create(dir.path(), system_owned_descriptor())
+                .unwrap_err()
+                .raw_os_error(),
+            Some(ERROR_INVALID_OWNER as i32)
+        );
+    }
+
     #[test]
     fn an_unassignable_owner_keeps_the_access_rules_and_saves_as_this_user() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("current.lss");
         fs::write(&path, b"original").unwrap();
         let original = File::open(&path).unwrap();
-        let foreign = system_owned_descriptor();
-
-        // The premise: Windows refuses to create a file with this owner.
-        assert_eq!(
-            create(dir.path(), foreign.clone())
-                .unwrap_err()
-                .raw_os_error(),
-            Some(ERROR_INVALID_OWNER as i32)
-        );
 
         let mut requested = Vec::new();
-        let staged = stage_with(dir.path(), |info| {
-            requested.push(info);
-            if info & OWNER_SECURITY_INFORMATION != 0 {
-                Ok(foreign.clone())
-            } else {
+        let mut attempts = 0;
+        // Refuse the full descriptor the way Windows refuses a foreign owner
+        // for an unprivileged token, then create the fallback for real.
+        let staged = stage_with(
+            |info| {
+                requested.push(info);
                 security_descriptor(&original, info)
-            }
-        })
+            },
+            |descriptor| {
+                attempts += 1;
+                if attempts == 1 {
+                    Err(io::Error::from_raw_os_error(ERROR_INVALID_OWNER as i32))
+                } else {
+                    create(dir.path(), descriptor)
+                }
+            },
+        )
         .unwrap();
 
         assert_eq!(requested, [PRESERVED, DACL_SECURITY_INFORMATION]);
@@ -253,6 +275,22 @@ mod tests {
             descriptor(staged.as_file(), OWNER_SECURITY_INFORMATION),
             descriptor(&original, OWNER_SECURITY_INFORMATION)
         );
+    }
+
+    #[test]
+    fn other_staging_failures_do_not_drop_the_owner() {
+        let mut requested = Vec::new();
+        let error = stage_with(
+            |info| {
+                requested.push(info);
+                Ok(Vec::new())
+            },
+            |_| Err(io::Error::from_raw_os_error(ERROR_ACCESS_DENIED as i32)),
+        )
+        .unwrap_err();
+
+        assert_eq!(error.raw_os_error(), Some(ERROR_ACCESS_DENIED as i32));
+        assert_eq!(requested, [PRESERVED]);
     }
 
     #[test]
