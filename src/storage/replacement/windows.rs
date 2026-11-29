@@ -1,6 +1,8 @@
 //! Creates a Win32 staging file with the original security descriptor. A
 //! replacement inherits the staging file's ACL, so it must already protect
 //! the data when the first byte is written. Same-directory rename commits it.
+//! The owner and primary group are kept only where Windows lets this user
+//! assign them; the access rules are always kept.
 
 use crate::storage::replacement::Contents;
 use std::{
@@ -16,10 +18,13 @@ use std::{
 };
 use tempfile::{Builder, NamedTempFile};
 use windows_sys::Win32::{
-    Foundation::{ERROR_INSUFFICIENT_BUFFER, INVALID_HANDLE_VALUE},
+    Foundation::{
+        ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_OWNER, ERROR_INVALID_PRIMARY_GROUP,
+        INVALID_HANDLE_VALUE,
+    },
     Security::{
         DACL_SECURITY_INFORMATION, GROUP_SECURITY_INFORMATION, GetKernelObjectSecurity,
-        OWNER_SECURITY_INFORMATION, SECURITY_ATTRIBUTES,
+        OBJECT_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION, SECURITY_ATTRIBUTES,
     },
     Storage::FileSystem::{
         CREATE_NEW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_GENERIC_READ, FILE_GENERIC_WRITE,
@@ -27,10 +32,13 @@ use windows_sys::Win32::{
     },
 };
 
+/// Everything a replacement takes over from the original when it can.
+const PRESERVED: OBJECT_SECURITY_INFORMATION =
+    OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+
 // A self-relative security descriptor requires DWORD alignment. Query its
 // size first so files with long explicit ACLs work without a fixed limit.
-fn security_descriptor(file: &File) -> io::Result<Vec<u32>> {
-    let info = OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+fn security_descriptor(file: &File, info: OBJECT_SECURITY_INFORMATION) -> io::Result<Vec<u32>> {
     let mut needed = 0;
     // SAFETY: The file owns a live handle, and a null, zero-length descriptor
     // buffer requests only the required size through the valid output pointer.
@@ -66,7 +74,35 @@ pub fn stage(
     let Some(original) = original else {
         return NamedTempFile::new_in(parent);
     };
-    let mut descriptor = security_descriptor(original)?;
+    stage_with(parent, |info| security_descriptor(original, info))
+}
+
+/// Windows lets a caller make a new file's owner only its own account, a
+/// token group marked as a possible owner, or anyone while holding the restore
+/// privilege. A file copied from another computer, or created by an elevated
+/// process and owned by the Administrators group, is often owned by an account
+/// this user cannot assign, even though its DACL lets them edit it. Creating
+/// the staging file with that owner fails with ERROR_INVALID_OWNER, where
+/// overwriting the file in place used to work. Keep the access rules, which
+/// protect the data, and let this user and its default group own the copy.
+/// The primary group can be refused the same way.
+fn stage_with(
+    parent: &Path,
+    mut descriptor: impl FnMut(OBJECT_SECURITY_INFORMATION) -> io::Result<Vec<u32>>,
+) -> io::Result<NamedTempFile> {
+    match create(parent, descriptor(PRESERVED)?) {
+        Err(error)
+            if [ERROR_INVALID_OWNER, ERROR_INVALID_PRIMARY_GROUP]
+                .map(|code| Some(code as i32))
+                .contains(&error.raw_os_error()) =>
+        {
+            create(parent, descriptor(DACL_SECURITY_INFORMATION)?)
+        }
+        result => result,
+    }
+}
+
+fn create(parent: &Path, mut descriptor: Vec<u32>) -> io::Result<NamedTempFile> {
     let attributes = SECURITY_ATTRIBUTES {
         nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
         lpSecurityDescriptor: descriptor.as_mut_ptr().cast(),
@@ -101,21 +137,123 @@ pub fn stage(
 #[cfg(test)]
 mod tests {
     use crate::storage::replacement::{
-        self as file_replacement, Contents, windows::security_descriptor,
+        self as file_replacement, Contents,
+        windows::{PRESERVED, create, security_descriptor, stage_with},
     };
     use std::{
         fs::{self, File},
         io::{self, Write},
+        mem::size_of,
         os::windows::{ffi::OsStrExt, fs::OpenOptionsExt},
+        ptr::null_mut,
     };
     use windows_sys::Win32::{
+        Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_OWNER},
         Security::{
-            DACL_SECURITY_INFORMATION, GetSecurityDescriptorControl,
-            PROTECTED_DACL_SECURITY_INFORMATION, SE_DACL_PROTECTED, SetFileSecurityW,
-            SetSecurityDescriptorControl,
+            CreateWellKnownSid, DACL_SECURITY_INFORMATION, GetSecurityDescriptorControl,
+            InitializeSecurityDescriptor, MakeSelfRelativeSD, OWNER_SECURITY_INFORMATION,
+            PROTECTED_DACL_SECURITY_INFORMATION, SE_DACL_PROTECTED, SECURITY_DESCRIPTOR,
+            SECURITY_MAX_SID_SIZE, SetFileSecurityW, SetSecurityDescriptorControl,
+            SetSecurityDescriptorOwner, WinLocalSystemSid,
         },
         Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE},
     };
+
+    /// winnt.h's only descriptor revision. windows-sys exposes the constant
+    /// only behind an otherwise unused SystemServices feature.
+    const SECURITY_DESCRIPTOR_REVISION: u32 = 1;
+
+    /// A self-relative descriptor naming LocalSystem as owner. An ordinary
+    /// or elevated user token may not assign it, as with files owned by an
+    /// account from another computer.
+    fn system_owned_descriptor() -> Vec<u32> {
+        let mut sid = vec![0u32; (SECURITY_MAX_SID_SIZE as usize).div_ceil(size_of::<u32>())];
+        let mut sid_size = SECURITY_MAX_SID_SIZE;
+        let mut absolute = SECURITY_DESCRIPTOR::default();
+        let absolute_ptr = (&raw mut absolute).cast();
+        // SAFETY: Every buffer outlives the calls and has the stated size. The
+        // absolute descriptor only points at `sid`, which outlives the copy
+        // that MakeSelfRelativeSD makes into `relative`.
+        unsafe {
+            assert_ne!(
+                CreateWellKnownSid(
+                    WinLocalSystemSid,
+                    null_mut(),
+                    sid.as_mut_ptr().cast(),
+                    &mut sid_size,
+                ),
+                0
+            );
+            assert_ne!(
+                InitializeSecurityDescriptor(absolute_ptr, SECURITY_DESCRIPTOR_REVISION),
+                0
+            );
+            assert_ne!(
+                SetSecurityDescriptorOwner(absolute_ptr, sid.as_mut_ptr().cast(), 0),
+                0
+            );
+            let mut size = 0;
+            assert_eq!(MakeSelfRelativeSD(absolute_ptr, null_mut(), &mut size), 0);
+            assert_eq!(
+                io::Error::last_os_error().raw_os_error(),
+                Some(ERROR_INSUFFICIENT_BUFFER as i32)
+            );
+            let mut relative = vec![0u32; (size as usize).div_ceil(size_of::<u32>())];
+            assert_ne!(
+                MakeSelfRelativeSD(absolute_ptr, relative.as_mut_ptr().cast(), &mut size),
+                0
+            );
+            relative
+        }
+    }
+
+    #[test]
+    fn an_unassignable_owner_keeps_the_access_rules_and_saves_as_this_user() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("current.lss");
+        fs::write(&path, b"original").unwrap();
+        let original = File::open(&path).unwrap();
+        let foreign = system_owned_descriptor();
+
+        // The premise: Windows refuses to create a file with this owner.
+        assert_eq!(
+            create(dir.path(), foreign.clone())
+                .unwrap_err()
+                .raw_os_error(),
+            Some(ERROR_INVALID_OWNER as i32)
+        );
+
+        let mut requested = Vec::new();
+        let staged = stage_with(dir.path(), |info| {
+            requested.push(info);
+            if info & OWNER_SECURITY_INFORMATION != 0 {
+                Ok(foreign.clone())
+            } else {
+                security_descriptor(&original, info)
+            }
+        })
+        .unwrap();
+
+        assert_eq!(requested, [PRESERVED, DACL_SECURITY_INFORMATION]);
+        let descriptor =
+            |file: &File, info| security_descriptor(file, info).expect("query the descriptor");
+        // Compare the access entries, not the control word: CreateFileW does
+        // not carry SE_DACL_AUTO_INHERITED over to any staged file, with or
+        // without the original owner. Its low half is the revision.
+        let entries = |mut descriptor: Vec<u32>| {
+            descriptor[0] &= 0xFFFF;
+            descriptor
+        };
+        assert_eq!(
+            entries(descriptor(staged.as_file(), DACL_SECURITY_INFORMATION)),
+            entries(descriptor(&original, DACL_SECURITY_INFORMATION))
+        );
+        // This process created the original too, so both have its default owner.
+        assert_eq!(
+            descriptor(staged.as_file(), OWNER_SECURITY_INFORMATION),
+            descriptor(&original, OWNER_SECURITY_INFORMATION)
+        );
+    }
 
     #[test]
     fn an_open_reader_blocking_rename_preserves_the_original_and_allows_retry() {
@@ -155,7 +293,7 @@ mod tests {
         let path = dir.path().join("settings.yml");
         fs::write(&path, b"original").unwrap();
         let name: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
-        let mut descriptor = security_descriptor(&File::open(&path).unwrap()).unwrap();
+        let mut descriptor = security_descriptor(&File::open(&path).unwrap(), PRESERVED).unwrap();
         // SAFETY: Windows returned a writable, self-relative security
         // descriptor. Protect its DACL when installing it on the fixture.
         assert_ne!(
@@ -182,7 +320,7 @@ mod tests {
             "{}",
             io::Error::last_os_error()
         );
-        let before = security_descriptor(&File::open(&path).unwrap()).unwrap();
+        let before = security_descriptor(&File::open(&path).unwrap(), PRESERVED).unwrap();
         let mut control = 0;
         let mut revision = 0;
         // SAFETY: The self-relative descriptor is valid and the two outputs
@@ -202,7 +340,7 @@ mod tests {
         file_replacement::write(&path, Contents::Preferences, |file| file.write_all(b"new"))
             .unwrap();
         assert_eq!(
-            security_descriptor(&File::open(path).unwrap()).unwrap(),
+            security_descriptor(&File::open(path).unwrap(), PRESERVED).unwrap(),
             before
         );
     }
