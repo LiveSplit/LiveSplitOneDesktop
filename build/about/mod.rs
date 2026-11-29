@@ -11,6 +11,12 @@ use time::OffsetDateTime;
 
 const SKIP_CREDITS: &str = "LIVESPLIT_SKIP_CONTRIBUTORS";
 const PUBLIC_PROJECTS: [&str; 2] = ["LiveSplit/LiveSplitOne", "LiveSplit/livesplit-core"];
+/// The contributors endpoint's largest page size. A shorter page is the last.
+const PAGE_SIZE: usize = 100;
+/// Bounds each API request, including the connection. GitHub normally
+/// answers within a second; an unreachable host should fail the build with
+/// the offline hint below instead of stalling it indefinitely.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 
 fn fetch_credits() -> Result<Vec<(u64, String)>, Box<dyn Error>> {
     match env::var(SKIP_CREDITS).as_deref() {
@@ -20,15 +26,15 @@ fn fetch_credits() -> Result<Vec<(u64, String)>, Box<dyn Error>> {
     }
     let client = Client::builder()
         .user_agent("LiveSplitOne-build")
-        .timeout(Duration::from_secs(20))
+        .timeout(REQUEST_TIMEOUT)
         .build()?;
     let mut accounts = Vec::new();
-    // The endpoint caps each page at 100. Only retain the complete pair: a
-    // transport failure must never produce plausible but incomplete credits.
+    // Only retain the complete pair: a transport failure must never produce
+    // plausible but incomplete credits.
     for project in PUBLIC_PROJECTS {
         for page in 1.. {
             let url = format!(
-                "https://api.github.com/repos/{project}/contributors?per_page=100&page={page}"
+                "https://api.github.com/repos/{project}/contributors?per_page={PAGE_SIZE}&page={page}"
             );
             let mut request = client.get(&url);
             if let Ok(token) = env::var("GITHUB_TOKEN") {
@@ -38,7 +44,7 @@ fn fetch_credits() -> Result<Vec<(u64, String)>, Box<dyn Error>> {
                 .send()?
                 .error_for_status()?
                 .json::<Vec<credits::Account>>()?;
-            let last = batch.len() < 100;
+            let last = batch.len() < PAGE_SIZE;
             accounts.extend(batch);
             if last {
                 break;

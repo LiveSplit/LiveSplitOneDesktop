@@ -38,11 +38,19 @@ use windows_sys::{
     core::w,
 };
 
-/// Odd dimensions put a single source pixel under the center reticle.
+/// Desktop pixels across the loupe. Odd dimensions put a single source pixel
+/// under the center reticle.
 const CELLS: i32 = 11;
+/// Screen pixels per magnified desktop pixel. Eight makes each cell large
+/// enough to tell neighboring colors apart while keeping the loupe small.
 const ZOOM: i32 = 8;
+/// The loupe's side in physical screen pixels (88 with the values above).
 const SIDE: i32 = CELLS * ZOOM;
+/// Physical pixels between the cursor hotspot and the loupe, so the loupe
+/// never hides the pixel being picked or the crosshair cursor itself.
 const GAP: i32 = 16;
+/// SetWindowSubclass identifies a subclass by its procedure and this ID. The
+/// overlay installs only one subclass, so any fixed value is unique.
 const SUBCLASS: usize = 1;
 
 pub(crate) fn pick_color(
