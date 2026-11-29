@@ -19,11 +19,10 @@ use crate::{
     localization,
     storage::{
         config::{appearance::ThemePreference, the_run::TheRunSettings},
-        documents as document,
+        documents as document, project_dirs,
         replacement::{self as file_replacement, Contents},
     },
 };
-use directories::ProjectDirs;
 use livesplit_core::{HotkeyConfig, Lang, Run, Timer, TimingMethod};
 use livesplit_gui::{diagnostics, dpi::LogicalSize};
 use serde::{Deserialize, Serialize};
@@ -587,7 +586,7 @@ impl Config {
 }
 
 fn config_path() -> PathBuf {
-    ProjectDirs::from("org", "LiveSplit", "LiveSplit One")
+    project_dirs()
         .map(|dirs| dirs.data_local_dir().join("config.json"))
         .unwrap_or_else(|| PathBuf::from("config.json"))
 }

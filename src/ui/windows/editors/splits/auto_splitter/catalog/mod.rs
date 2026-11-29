@@ -397,7 +397,7 @@ impl AutoSplitterEdit<'_> {
 
                     // Refine the cheap directory check once discovery finishes.
                     // An active module with a different canonical path is local,
-                    // even if the user picked a file from our cache directory.
+                    // even if the user picked a file from our managed installations.
                     if let Some(path) = &self.state.auto_splitter_settings.active_runtime_path {
                         let local = !self.state.catalog.entry.as_ref().is_some_and(|entry| {
                             auto_splitter_catalog::is_managed_installation(path, entry)

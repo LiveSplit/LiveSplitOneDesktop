@@ -8,8 +8,9 @@ use livesplit_gui::diagnostics;
 mod preparation;
 #[cfg(test)]
 pub mod test_support;
-use crate::timer::{
-    auto_splitter::prepared::PreparedAutoSplitter, commands::MainWindowCommandSink,
+use crate::{
+    storage::{cache, project_dirs},
+    timer::{auto_splitter::prepared::PreparedAutoSplitter, commands::MainWindowCommandSink},
 };
 use livesplit_core::auto_splitting::list::{DEFAULT_LIST_URL, Downloader, List};
 pub use preparation::PreparationGate;
@@ -27,6 +28,7 @@ use std::{
 use tokio::{sync::OnceCell, task, time};
 
 type Error = Box<dyn error::Error + Send + Sync>;
+const CATALOG_FILENAME: &str = "auto-splitters.xml.gz";
 
 /// Structured service failures; Display is a locale-independent diagnostic.
 #[derive(Debug)]
@@ -157,15 +159,13 @@ impl CatalogService {
                 })
                 .await;
                 task::spawn_blocking(move || -> Result<Arc<Catalog>, Error> {
-                    let path = data_directory()?.join("catalog.xml");
-
                     let fresh = match downloaded {
                         Ok(Ok(source)) => Catalog::parse(source),
                         Ok(Err(error)) => Err(error.into()),
                         Err(error) => Err(error.into()),
                     };
 
-                    cache_catalog(&path, fresh).map(Arc::new)
+                    cache_catalog(cache::path(CATALOG_FILENAME).as_deref(), fresh).map(Arc::new)
                 })
                 .await
                 .map_err(|error| CatalogError::Diagnostic(error.to_string()))?
@@ -180,11 +180,14 @@ impl CatalogService {
     }
 }
 
-fn cache_catalog(path: &Path, fresh: Result<Catalog, Error>) -> Result<Catalog, Error> {
+fn cache_catalog(path: Option<&Path>, fresh: Result<Catalog, Error>) -> Result<Catalog, Error> {
+    let Some(path) = path else { return fresh };
     match fresh {
         Ok(catalog) => {
             // A read-only cache must not hide a valid online result.
-            if let Err(error) = atomic_write(path, catalog.source.as_bytes()) {
+            if let Err(error) =
+                cache::write(path, |writer| writer.write_all(catalog.source.as_bytes()))
+            {
                 diagnostics::report(format_args!("Auto splitter catalog cache: {error}"));
             }
 
@@ -194,12 +197,18 @@ fn cache_catalog(path: &Path, fresh: Result<Catalog, Error>) -> Result<Catalog, 
             diagnostics::report(format_args!(
                 "Auto splitter catalog refresh failed; trying cached list: {error}"
             ));
-            fs::read_to_string(path)
-                .ok()
-                .and_then(|source| Catalog::parse(source).ok())
-                .ok_or(error)
+            read_cached_catalog(path).map_err(|cache_error| {
+                diagnostics::report(format_args!(
+                    "Reading auto splitter catalog cache: {cache_error}"
+                ));
+                error
+            })
         }
     }
+}
+
+fn read_cached_catalog(path: &Path) -> Result<Catalog, Error> {
+    Catalog::parse(String::from_utf8(cache::read(path)?)?)
 }
 
 pub fn is_web_url(url: &str) -> bool {
@@ -207,7 +216,7 @@ pub fn is_web_url(url: &str) -> bool {
 }
 
 pub fn data_directory() -> Result<PathBuf, CatalogError> {
-    directories::ProjectDirs::from("org", "LiveSplit", "LiveSplit One")
+    project_dirs()
         .map(|dirs| dirs.data_local_dir().join("auto-splitters"))
         .ok_or(CatalogError::NoDataDirectory)
 }
@@ -258,7 +267,7 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-/// A usable candidate with any warning about falling back to a cached file.
+/// A usable candidate with any warning about falling back to an installed module.
 pub struct Installation {
     pub module: PreparedAutoSplitter,
     pub warning: Option<CatalogError>,
@@ -353,8 +362,8 @@ fn update_and_prepare(
     }
 }
 
-/// Startup restores the run's selection. No path means disabled; the cache
-/// path must match the current entry's canonical managed path before updating.
+/// Startup restores the run's selection. No path means disabled. Updates require
+/// the stored path to match the current entry's canonical installation path.
 /// A failed catalog refresh must not prevent an installed module from loading.
 pub async fn prepare_configured(
     game: String,
@@ -377,7 +386,7 @@ pub async fn prepare_configured(
                 download_and_prepare(entry, sink.clone(), settings.clone(), preparation.clone())
                     .await
             }
-            // A different module in the cache is still an explicit local
+            // A different installed module is still an explicit local
             // selection. Never replace it with the module for another game.
             Ok(_) => {
                 return prepare_local(path, sink, settings, preparation)
@@ -518,8 +527,8 @@ mod tests {
     #[test]
     fn failed_catalog_refresh_keeps_a_valid_offline_list() {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("catalog.xml");
-        cache_catalog(&path, Catalog::parse(CATALOG.into())).unwrap();
+        let path = directory.path().join("cache").join(CATALOG_FILENAME);
+        cache_catalog(Some(&path), Catalog::parse(CATALOG.into())).unwrap();
 
         for xml in [
             "",
@@ -529,9 +538,9 @@ mod tests {
         ] {
             let invalid = Catalog::parse(xml.into());
             assert!(invalid.is_err(), "{xml}");
-            let cached = cache_catalog(&path, invalid).unwrap();
+            let cached = cache_catalog(Some(&path), invalid).unwrap();
             assert!(cached.for_game("alias").unwrap().is_some());
-            assert_eq!(fs::read_to_string(&path).unwrap(), CATALOG);
+            assert_eq!(cache::read(&path).unwrap(), CATALOG.as_bytes());
         }
     }
 

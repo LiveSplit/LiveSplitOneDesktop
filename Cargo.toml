@@ -45,6 +45,9 @@ image = { workspace = true, features = ["bmp", "gif", "hdr", "ico", "jpeg", "png
 livesplit-core = { workspace = true, features = ["auto-splitting", "networking", "therun-gg", "speedrun-com"] }
 livesplit-gui = { path = "livesplit-gui" }
 directories = "6.0.0"
+# Store downloaded catalogues and resumable pages as gzip. The PNG decoder
+# already brings this compression library into the application.
+flate2 = "1.1.11"
 mime_guess = "2.0.5"
 serde.workspace = true
 serde_json = "1.0.154"
