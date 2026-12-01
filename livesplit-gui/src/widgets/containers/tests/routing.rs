@@ -6,13 +6,13 @@
 //! supply a Canvas for render's pointer refresh without native input or windows.
 
 use crate::{
-    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
-    PopupCommandQueue, RichClipboard,
+    AccessibilityBuilder, ClickSettings, EditingContext, FontContext, FrameRequest, GuiResult,
+    ImeCursorArea, PopupCommandQueue, RichClipboard, Window,
     appearance::theme::Appearance,
     graphics::{Point, Rect, surfaces, text::FontMgr},
     interaction::events::{
         CursorIcon, ElementState, Ime, ImeHint, Key, KeyEvent, KeyLocation, ModifiersState,
-        NamedKey, PhysicalKey,
+        MouseButton, NamedKey, PhysicalKey,
     },
     text::{
         editor::{EditCommand, ScrollTarget, editing},
@@ -135,6 +135,15 @@ impl Widget<usize> for Control {
                     message: Some(self.id),
                     ..Update::none()
                 }
+            }
+            Event::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Left,
+                position: Some(position),
+                ..
+            } if state.focus_on_click && state.focusable && state.rect.contains(position) => {
+                state.focused = true;
+                Update::redraw()
             }
             Event::PointerPosition { position } => {
                 let hovered = state.rect.contains(position);
@@ -303,31 +312,31 @@ enum Kind {
 }
 const KINDS: [Kind; 4] = [Kind::Column, Kind::Row, Kind::Wrap, Kind::Table];
 
-fn container(kind: Kind, controls: &[Control; 4]) -> Box<dyn Widget<usize>> {
-    match kind {
-        Kind::Column => Box::new(
+fn container(kind: Kind, controls: &[Control; 4]) -> Slot<usize> {
+    Slot::new(match kind {
+        Kind::Column => SlotHandle::new(
             controls
                 .iter()
                 .fold(Column::new(), |parent, child| parent.push(child.clone())),
         ),
-        Kind::Row => Box::new(
+        Kind::Row => SlotHandle::new(
             controls
                 .iter()
                 .fold(Row::new(), |parent, child| parent.push(child.clone())),
         ),
-        Kind::Wrap => Box::new(
+        Kind::Wrap => SlotHandle::new(
             controls
                 .iter()
                 .fold(Wrap::new(WrapLayoutStyle::default()), |parent, child| {
                     parent.push(child.clone())
                 }),
         ),
-        Kind::Table => Box::new(
+        Kind::Table => SlotHandle::new(
             Table::with_style(Appearance::Dark.table_style())
                 .push_row(controls[0].clone(), controls[1].clone())
                 .push_row(controls[2].clone(), controls[3].clone()),
         ),
-    }
+    })
 }
 
 fn key(name: NamedKey, state: ElementState) -> KeyEvent {
@@ -406,6 +415,320 @@ fn markdown_focus_reversal_keeps_one_focused_branch() {
             expected,
             "backwards={backwards}"
         );
+    }
+}
+
+#[track_caller]
+fn click(parent: &mut dyn Widget<usize>, position: Option<Point>) {
+    let window = Window::for_widget_test();
+    for state in [ElementState::Pressed, ElementState::Released] {
+        parent.handle_event(Event::MouseInput {
+            state,
+            button: MouseButton::Left,
+            position,
+            window: &window,
+            click_settings: ClickSettings::SINGLE,
+        });
+    }
+}
+
+#[track_caller]
+fn tab(parent: &mut dyn Widget<usize>, backwards: bool) {
+    parent.handle_event(Event::ModifiersChanged(if backwards {
+        ModifiersState::SHIFT
+    } else {
+        ModifiersState::empty()
+    }));
+    assert!(
+        parent
+            .handle_event(Event::KeyboardInput(&key(
+                NamedKey::Tab,
+                ElementState::Pressed,
+            )))
+            .needs_redraw
+    );
+}
+
+#[track_caller]
+fn check_label_click(backwards: bool) {
+    let fonts = FontContext::new(FontMgr::new());
+    for kind in KINDS {
+        let controls = array::from_fn(Control::new);
+        controls[2].state.borrow_mut().focusable = false;
+
+        let mut root = Column::new()
+            .push(Control::new(4))
+            .push(container(kind, &controls))
+            .push(Control::new(5));
+        root.layout(&fonts, Rect::from_wh(VIEWPORT, VIEWPORT))
+            .unwrap();
+        assert!(root.focus_last());
+        let label = controls[2].state.borrow().rect.center();
+        click(&mut root, Some(label));
+        assert!(!root.has_focus());
+        tab(&mut root, backwards);
+        assert_eq!(focused(&controls), [if backwards { 1 } else { 3 }]);
+    }
+}
+
+#[test]
+fn tab_after_label_click_stays_in_nested_group() {
+    check_label_click(false);
+}
+
+#[test]
+fn shift_tab_after_label_click_stays_in_nested_group() {
+    check_label_click(true);
+}
+
+#[derive(Clone, Copy)]
+enum ClickedWidget {
+    Label,
+    Button,
+    Group,
+}
+
+#[track_caller]
+fn check_removed_click(backwards: bool, insert_replacement: bool, clicked: ClickedWidget) {
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_wh(VIEWPORT, VIEWPORT);
+    let controls = array::from_fn(Control::new);
+    let takes_focus = matches!(clicked, ClickedWidget::Button);
+    controls[2].state.borrow_mut().focusable = takes_focus;
+    controls[2].state.borrow_mut().focus_on_click = takes_focus;
+    let slot = match clicked {
+        ClickedWidget::Label | ClickedWidget::Button => SlotHandle::new(controls[2].clone()),
+        ClickedWidget::Group => SlotHandle::new(container(Kind::Table, &controls)),
+    };
+    let neighbors: [Control; 3] = array::from_fn(Control::new);
+    let [before, inserted, after] = &neighbors;
+    let group = Column::new()
+        .push(before.clone())
+        .push(Slot::new(slot.clone()))
+        .push(after.clone());
+    // The outer controls distinguish the nearest surviving parent from a
+    // restart at either end of the window.
+    let mut root = Column::new()
+        .push(Control::new(3))
+        .push(group)
+        .push(Control::new(4));
+    root.layout(&fonts, bounds).unwrap();
+    let point = controls[2].state.borrow().rect.center();
+    click(&mut root, Some(point));
+    assert_eq!(root.has_focus(), takes_focus);
+    slot.set_child(Column::new());
+    if insert_replacement {
+        slot.set_child(Row::new().push(inserted.clone()));
+    }
+    root.layout(&fonts, bounds).unwrap();
+    assert!(!root.has_focus());
+    tab(&mut root, backwards);
+    let expected = if backwards {
+        before
+    } else if insert_replacement {
+        inserted
+    } else {
+        after
+    };
+    assert_eq!(focused(&neighbors), [expected.id]);
+}
+
+#[test]
+fn removing_the_clicked_widget_keeps_the_gap_in_its_parent() {
+    for backwards in [false, true] {
+        for clicked in [
+            ClickedWidget::Label,
+            ClickedWidget::Button,
+            ClickedWidget::Group,
+        ] {
+            check_removed_click(backwards, false, clicked);
+        }
+    }
+}
+
+#[test]
+fn inserting_controls_in_the_gap_enters_them_only_going_forward() {
+    for backwards in [false, true] {
+        for clicked in [
+            ClickedWidget::Label,
+            ClickedWidget::Button,
+            ClickedWidget::Group,
+        ] {
+            check_removed_click(backwards, true, clicked);
+        }
+    }
+}
+
+#[test]
+fn replacing_a_slot_from_its_own_press_keeps_the_gap() {
+    struct OnPress<F>(F);
+
+    impl<F: Fn()> Widget<usize> for OnPress<F> {
+        fn handle_event(&mut self, event: Event<'_>) -> Update<usize> {
+            if matches!(
+                event,
+                Event::MouseInput {
+                    state: ElementState::Pressed,
+                    ..
+                }
+            ) {
+                (self.0)();
+            }
+            Update::none()
+        }
+    }
+
+    let inserted = Control::new(0);
+    let handle = Rc::new(SlotHandle::new(Row::new()));
+    let target = Rc::downgrade(&handle);
+    let replacement = inserted.clone();
+    handle.set_child(OnPress(move || {
+        target.upgrade().unwrap().set_child(replacement.clone());
+    }));
+    let mut slot = Slot::new((*handle).clone());
+    let bounds = Rect::from_wh(VIEWPORT, VIEWPORT);
+    slot.layout(&FontContext::new(FontMgr::new()), bounds)
+        .unwrap();
+    click(&mut slot, Some(bounds.center()));
+    assert!(slot.advance_focus_within(false));
+    assert!(inserted.has_focus());
+}
+
+#[test]
+fn a_new_press_or_real_focus_supersedes_the_label() {
+    let fonts = FontContext::new(FontMgr::new());
+    let controls = array::from_fn(Control::new);
+    controls[1].state.borrow_mut().focusable = false;
+    controls[2].state.borrow_mut().focus_on_click = true;
+    let mut root = container(Kind::Row, &controls);
+    root.layout(&fonts, Rect::from_wh(VIEWPORT, VIEWPORT))
+        .unwrap();
+    let label = controls[1].state.borrow().rect.center();
+    let button = controls[2].state.borrow().rect.center();
+
+    for backwards in [false, true] {
+        click(&mut root, Some(label));
+        click(&mut root, None);
+        tab(&mut root, backwards);
+        assert_eq!(focused(&controls), [if backwards { 3 } else { 0 }]);
+    }
+
+    click(&mut root, Some(label));
+    click(&mut root, Some(button));
+    assert_eq!(focused(&controls), [2]);
+    tab(&mut root, false);
+    assert_eq!(focused(&controls), [3]);
+
+    click(&mut root, Some(label));
+    controls[3].clone().focus_first();
+    tab(&mut root, false);
+    assert_eq!(focused(&controls), [0]);
+}
+
+#[test]
+fn tab_from_a_scrolled_form_label_uses_the_row_at_press_time() {
+    use crate::widgets::ScrollViewport;
+
+    // More rows than the viewport can display. Reveal a middle row through
+    // normal keyboard navigation and use its actual laid-out label position.
+    let rows: [(Control, Control); 16] = array::from_fn(|i| {
+        let label = Control::new(i);
+        label.state.borrow_mut().focusable = false;
+        (label, Control::new(i))
+    });
+    let table = rows.iter().fold(
+        Table::with_style(Appearance::Dark.table_style()),
+        |table, (label, field)| table.push_row(label.clone(), field.clone()),
+    );
+    let mut root = ScrollViewport::new(Appearance::Dark.panel_style(), table);
+    let bounds = Rect::from_wh(VIEWPORT, VIEWPORT);
+    let fonts = FontContext::new(FontMgr::new());
+    let middle = rows.len() / 2;
+    root.layout(&fonts, bounds).unwrap();
+    assert!(!bounds.contains(rows[middle].0.state.borrow().rect.center()));
+    for _ in 0..=middle {
+        tab(&mut root, false);
+        root.layout(&fonts, bounds).unwrap();
+    }
+
+    for backwards in [true, false] {
+        let label = rows[middle].0.state.borrow().rect.center();
+        assert!(bounds.contains(label));
+        click(&mut root, Some(label));
+        assert!(!root.has_focus());
+        // Relayout at a different origin and refresh hover. Neither is another
+        // press, so neither should change the starting point.
+        root.layout(&fonts, bounds.with_offset((0.0, CONTROL_HEIGHT)))
+            .unwrap();
+        root.handle_event(Event::PointerPosition {
+            position: bounds.center(),
+        });
+        tab(&mut root, backwards);
+        assert!(rows[middle - usize::from(backwards)].1.has_focus());
+        root.layout(&fonts, bounds).unwrap();
+    }
+}
+
+#[test]
+fn the_row_background_precedes_its_controls_in_tree_order() {
+    let before = Control::new(0);
+    let first = Control::new(1);
+    let second = Control::new(2);
+    let mut root = Column::new()
+        .push(before.clone())
+        .push(
+            Row::new()
+                .spacing(ROW_GAP)
+                .push(first.clone())
+                .push(second.clone()),
+        )
+        .push(Control::new(3));
+    root.layout(
+        &FontContext::new(FontMgr::new()),
+        Rect::from_wh(VIEWPORT, VIEWPORT),
+    )
+    .unwrap();
+    let first_rect = first.state.borrow().rect;
+    let gap = Point::new(first_rect.right + ROW_GAP / 2.0, first_rect.center_y());
+    for backwards in [false, true] {
+        click(&mut root, Some(gap));
+        tab(&mut root, backwards);
+        assert_eq!(
+            (before.has_focus(), first.has_focus()),
+            (backwards, !backwards)
+        );
+    }
+}
+
+#[test]
+fn traversal_leaves_a_clicked_group_at_its_edge() {
+    let fonts = FontContext::new(FontMgr::new());
+    let controls = array::from_fn(Control::new);
+    controls[0].state.borrow_mut().focusable = false;
+    controls[3].state.borrow_mut().focusable = false;
+    let before = Control::new(4);
+    let after = Control::new(5);
+    let mut root = Column::new()
+        .push(before.clone())
+        .push(container(Kind::Wrap, &controls))
+        .push(after.clone());
+    root.layout(&fonts, Rect::from_wh(VIEWPORT, VIEWPORT))
+        .unwrap();
+
+    for (backwards, index) in [(true, 0), (false, 3)] {
+        let label = controls[index].state.borrow().rect.center();
+        click(&mut root, Some(label));
+        root.handle_event(Event::Edit {
+            command: EditCommand::NextField { backwards },
+            repeat: false,
+            kill_buffer: &Default::default(),
+            viewport: None,
+        });
+        assert_eq!(
+            (before.has_focus(), after.has_focus()),
+            (backwards, !backwards)
+        );
+        assert!(focused(&controls).is_empty());
     }
 }
 

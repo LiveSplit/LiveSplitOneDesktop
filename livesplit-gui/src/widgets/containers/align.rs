@@ -8,7 +8,7 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     graphics::{Canvas, Point, Rect},
     interaction::events::CursorIcon,
-    widgets::{Event, Measure, Update, Widget},
+    widgets::{Event, Measure, TabStart, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
 
@@ -96,6 +96,10 @@ impl<Message> Widget<Message> for Align<Message> {
 
     fn captures_pointer(&self) -> bool {
         self.child.captures_pointer()
+    }
+
+    fn tab_start(&self) -> Option<TabStart> {
+        self.child.tab_start()
     }
 
     fn has_focus(&self) -> bool {

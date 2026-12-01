@@ -12,7 +12,7 @@ use crate::{
     graphics::{Point, Rect},
     host::window::anchor::RectAnchor,
     interaction::events::CursorIcon,
-    widgets::{Event, Measure, OverlayProducer, Update, Widget},
+    widgets::{Event, Measure, OverlayProducer, TabStart, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
 use dpi::PhysicalPosition;
@@ -151,6 +151,10 @@ impl<Message> Widget<Message> for Tooltip<Message> {
 
     fn captures_pointer(&self) -> bool {
         self.child.captures_pointer()
+    }
+
+    fn tab_start(&self) -> Option<TabStart> {
+        self.child.tab_start()
     }
 
     fn has_focus(&self) -> bool {

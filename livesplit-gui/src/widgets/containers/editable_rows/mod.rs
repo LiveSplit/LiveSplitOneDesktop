@@ -11,7 +11,7 @@ use crate::{
     graphics::{Canvas, Point, Rect},
     interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     text::editor::{EditCommand, Movement},
-    widgets::{Column, Event, Measure, Slot, SlotHandle, Update, Widget},
+    widgets::{Column, Event, Measure, Slot, SlotHandle, TabStart, Update, Widget},
 };
 
 #[cfg(test)]
@@ -241,13 +241,15 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
 
                 let mut update = self.clear_pointer_state_except(active_row);
 
-                if let Some(row_index) = active_row {
-                    let row_update = self.row_handles[row_index].handle_event(event);
-                    update.needs_redraw |= row_update.needs_redraw;
-
-                    if update.message.is_none() {
-                        update.message = row_update.message;
-                    }
+                let row_update = match state {
+                    ElementState::Pressed => self.root.press_child(active_row, event),
+                    ElementState::Released => active_row.map_or_else(Update::none, |index| {
+                        self.row_handles[index].handle_event(event)
+                    }),
+                };
+                update.needs_redraw |= row_update.needs_redraw;
+                if update.message.is_none() {
+                    update.message = row_update.message;
                 }
 
                 return update;
@@ -332,6 +334,10 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
         // O(row count) search on every pointer move through a large split list.
         self.pressed_row
             .is_some_and(|row| self.row_handles[row].captures_pointer())
+    }
+
+    fn tab_start(&self) -> Option<TabStart> {
+        self.root.tab_start()
     }
 
     fn has_focus(&self) -> bool {

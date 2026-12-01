@@ -31,7 +31,7 @@ use livesplit_gui::{
     theme::{Appearance, AppearanceHandle, FONT_SIZE_BODY},
     widgets::{
         Align, Event, Flexible, HorizontalAlign, Insets, Measure, MenuTarget, Padding,
-        PopupMenuHandle, Row, TextBlock, TextBlockStyle, Update, VerticalAlign, Widget,
+        PopupMenuHandle, Row, TabStart, TextBlock, TextBlockStyle, Update, VerticalAlign, Widget,
     },
 };
 use std::{cell::RefCell, rc::Rc};
@@ -174,6 +174,10 @@ impl Widget<SplitsEditorAction> for SegmentsTableHeaderWidget {
 
     fn frame_request(&self) -> FrameRequest {
         self.content.frame_request()
+    }
+
+    fn tab_start(&self) -> Option<TabStart> {
+        self.content.tab_start()
     }
 
     fn has_focus(&self) -> bool {
@@ -426,7 +430,7 @@ mod tests {
     #[test]
     fn headings_use_supplied_language_and_preserve_authored_comparison_order() {
         let fonts = FontContext::new(FontMgr::new());
-        let comparisons = ["  authored.比較 <tag>  ", "second.comparison"];
+        let comparisons = ["  authored.æ¯”è¼ƒ <tag>  ", "second.comparison"];
 
         let data = SegmentsTableData {
             comparison_names: comparisons.map(str::to_owned).to_vec(),

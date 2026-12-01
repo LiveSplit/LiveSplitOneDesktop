@@ -16,7 +16,7 @@ use crate::{
     widgets::Measure,
 };
 use accesskit::{Action, ActionRequest, NodeId, TreeId};
-use std::time::Instant;
+use std::{rc::Rc, time::Instant};
 
 // Widget updates carry the shared request unchanged. Its public widget path is
 // retained while the geometry depends only on the lower scrolling vocabulary.
@@ -301,6 +301,28 @@ pub(crate) fn merge_updates<Message>(
     merged
 }
 
+/// Identity of one pointer starting point in a retained widget tree. Ancestors
+/// can compare positions across dispatch or subtree replacement. Keeping this
+/// identity never retains the widget, its data, or keyboard focus.
+#[derive(Clone, Debug)]
+pub struct TabStart(Rc<()>);
+
+impl TabStart {
+    // A deepest hit publishes one identity. Enclosing groups
+    // share it. Drawing, hit testing on motion and ordinary Tab need no allocation.
+    pub(crate) fn new() -> Self {
+        Self(Rc::new(()))
+    }
+}
+
+impl PartialEq for TabStart {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for TabStart {}
+
 pub trait Widget<Message = ()> {
     /// Publish the final visible window-space clip after layout. This carries
     /// geometry only: it must not dispatch actions or change document content.
@@ -364,6 +386,14 @@ pub trait Widget<Message = ()> {
         }
 
         *self = next;
+    }
+
+    /// Position of the last primary press in this subtree's traversal order.
+    /// Actual focus takes precedence. Wrappers forward the position alongside
+    /// `advance_focus_within`; a surviving parent may retain a gap when its
+    /// clicked child is removed.
+    fn tab_start(&self) -> Option<TabStart> {
+        None
     }
 
     fn has_focus(&self) -> bool {

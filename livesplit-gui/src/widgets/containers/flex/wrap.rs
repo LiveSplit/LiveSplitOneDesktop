@@ -8,7 +8,7 @@ use crate::{
     graphics::{Canvas, Point, Rect},
     interaction::events::CursorIcon,
     widgets::{
-        Event, Measure, Update, Widget, WrapLayoutStyle,
+        Event, Measure, TabStart, Update, Widget, WrapLayoutStyle,
         containers::{
             child_dispatch::{self, ChildEventRouter},
             flex::layout::{FlexKind, FlexLayoutCache, compute_flex_child_rects},
@@ -48,8 +48,12 @@ impl<Message> Wrap<Message> {
 
 impl<Message> Widget<Message> for Wrap<Message> {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
-        self.event_router
-            .dispatch_in(&mut self.children, self.layout_cache.child_rects(), event)
+        self.event_router.dispatch_in(
+            &mut self.children,
+            self.rect,
+            self.layout_cache.child_rects(),
+            event,
+        )
     }
 
     fn append_accessibility(
@@ -77,24 +81,29 @@ impl<Message> Widget<Message> for Wrap<Message> {
         child_dispatch::captures_pointer_in_children(&self.children)
     }
 
+    fn tab_start(&self) -> Option<TabStart> {
+        self.event_router.tab_start()
+    }
+
     fn has_focus(&self) -> bool {
         child_dispatch::has_focus_in_children(&self.children)
     }
 
     fn clear_focus(&mut self) -> bool {
-        child_dispatch::clear_focus_in_children(&mut self.children)
+        self.event_router.clear_focus(&mut self.children)
     }
 
     fn focus_first(&mut self) -> bool {
-        child_dispatch::focus_first_in_children(&mut self.children)
+        self.event_router.focus_first(&mut self.children)
     }
 
     fn focus_last(&mut self) -> bool {
-        child_dispatch::focus_last_in_children(&mut self.children)
+        self.event_router.focus_last(&mut self.children)
     }
 
     fn advance_focus_within(&mut self, backwards: bool) -> bool {
-        child_dispatch::advance_focus_in_children(&mut self.children, backwards)
+        self.event_router
+            .advance_focus_within(&mut self.children, backwards)
     }
 
     fn should_dispatch_tab_to_focused_child(&self, backwards: bool) -> bool {

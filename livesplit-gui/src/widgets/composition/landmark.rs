@@ -7,7 +7,7 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     graphics::{Canvas, Point, Rect},
     interaction::events::CursorIcon,
-    widgets::{Event, FlexProperties, Measure, Update, Widget},
+    widgets::{Event, FlexProperties, Measure, TabStart, Update, Widget},
 };
 use accesskit::{ActionRequest, Node, NodeId, Role};
 use std::borrow::Cow;
@@ -120,6 +120,10 @@ impl<Message, W: Widget<Message>> Widget<Message> for Landmark<W> {
 
     fn captures_pointer(&self) -> bool {
         self.child.captures_pointer()
+    }
+
+    fn tab_start(&self) -> Option<TabStart> {
+        self.child.tab_start()
     }
 
     fn has_focus(&self) -> bool {

@@ -13,7 +13,7 @@ use crate::{
     interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     widgets::{
         ButtonProps, ButtonStyle, ButtonVisualState, Event, Icon, IconDefinition, IconStyle,
-        Insets, Measure, Update, Widget, draw_button, merge_updates,
+        Insets, Measure, TabStart, Update, Widget, draw_button, merge_updates,
     },
 };
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
@@ -448,6 +448,12 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
         self.header.captures_pointer() || (self.is_expanded() && self.content.captures_pointer())
     }
 
+    fn tab_start(&self) -> Option<TabStart> {
+        self.is_expanded()
+            .then(|| self.content.tab_start())
+            .flatten()
+    }
+
     fn has_focus(&self) -> bool {
         self.focused || self.content.has_focus()
     }
@@ -469,7 +475,9 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
     }
 
     fn advance_focus_within(&mut self, backwards: bool) -> bool {
-        if self.is_expanded() && self.content.has_focus() {
+        if self.is_expanded()
+            && (self.content.has_focus() || (!self.focused && self.content.tab_start().is_some()))
+        {
             if self.content.advance_focus_within(backwards) {
                 return true;
             }

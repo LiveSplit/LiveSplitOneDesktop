@@ -34,8 +34,8 @@ use livesplit_gui::{
     input::{CursorIcon, ElementState, ModifiersState, MouseButton},
     theme::AppearanceHandle,
     widgets::{
-        Event, Flexible, Insets, Measure, Padding, Row, Slot, SlotHandle, TextInputHandle, Update,
-        VerticalAlign, Widget,
+        Event, Flexible, Insets, Measure, Padding, Row, Slot, SlotHandle, TabStart,
+        TextInputHandle, Update, VerticalAlign, Widget,
     },
 };
 
@@ -339,6 +339,10 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
     fn set_viewport(&mut self, viewport: Rect) {
         self.cell_viewport = Some(viewport);
         self.content.set_viewport(viewport);
+    }
+
+    fn tab_start(&self) -> Option<TabStart> {
+        self.content.tab_start()
     }
 
     fn has_focus(&self) -> bool {

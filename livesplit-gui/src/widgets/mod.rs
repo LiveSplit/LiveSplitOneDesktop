@@ -114,4 +114,4 @@ pub use containers::{
 // Popup menus outside this module lay out their row labels on one line too.
 pub use crate::widgets::content::typography::build_ellipsized_line;
 pub(crate) use widget::merge_updates;
-pub use widget::{Event, FlexProperties, RenderState, ScrollRequest, Update, Widget};
+pub use widget::{Event, FlexProperties, RenderState, ScrollRequest, TabStart, Update, Widget};

@@ -8,7 +8,7 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     graphics::{Canvas, Point, Rect},
     interaction::events::CursorIcon,
-    widgets::{Event, FlexProperties, Measure, Update, Widget},
+    widgets::{Event, FlexProperties, Measure, TabStart, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
 
@@ -81,6 +81,10 @@ impl<Message> Widget<Message> for Flexible<Message> {
 
     fn captures_pointer(&self) -> bool {
         self.child.captures_pointer()
+    }
+
+    fn tab_start(&self) -> Option<TabStart> {
+        self.child.tab_start()
     }
 
     fn has_focus(&self) -> bool {

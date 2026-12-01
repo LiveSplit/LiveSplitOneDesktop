@@ -31,7 +31,7 @@ use crate::{
         scroll::Glide,
     },
     widgets::{
-        Event, Measure, PanelStyle, Update, Widget,
+        Event, Measure, PanelStyle, TabStart, Update, Widget,
         containers::{
             layout::geometry,
             viewports::{
@@ -63,6 +63,12 @@ pub struct TableViewportColors {
     pub border: Color,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum TablePart {
+    Header,
+    Body,
+}
+
 /// Two-axis table viewport with a vertically fixed, horizontally scrolling header.
 /// Children own their content and focus; this wrapper translates their coordinates
 /// and reveals focused cells without changing the children's accessible paths.
@@ -74,6 +80,9 @@ pub struct TableViewport<Message, P> {
     child_height: f32,
     header: Box<dyn Widget<Message>>,
     body: Box<dyn Widget<Message>>,
+    // Only the visible header or body receives a primary press. The other can
+    // retain an older starting point, even when both occupy the same geometry.
+    tab_start: Option<TablePart>,
     wheel_gesture: WheelGesture<WheelTarget>,
     // The window's native scroll region for both axes, where there is one.
     native: Binding,
@@ -123,6 +132,7 @@ impl<Message, P> TableViewport<Message, P> {
             child_height: 0.0,
             header: Box::new(header),
             body: Box::new(body),
+            tab_start: None,
             wheel_gesture: WheelGesture::default(),
             native: Binding::new(),
             glide_x: Glide::default(),
@@ -575,15 +585,24 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         self.thumb_drag.is_some() || self.header.captures_pointer() || self.body.captures_pointer()
     }
 
+    fn tab_start(&self) -> Option<TabStart> {
+        match self.tab_start? {
+            TablePart::Header => self.header.tab_start(),
+            TablePart::Body => self.body.tab_start(),
+        }
+    }
+
     fn has_focus(&self) -> bool {
         self.header.has_focus() || self.body.has_focus()
     }
 
     fn clear_focus(&mut self) -> bool {
+        self.tab_start = None;
         self.header.clear_focus() | self.body.clear_focus()
     }
 
     fn focus_first(&mut self) -> bool {
+        self.tab_start = None;
         let changed = self.header.focus_first() || self.body.focus_first();
 
         if changed {
@@ -594,6 +613,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
     }
 
     fn focus_last(&mut self) -> bool {
+        self.tab_start = None;
         let changed = self.body.focus_last() || self.header.focus_last();
 
         if changed {
@@ -606,14 +626,24 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
     fn advance_focus_within(&mut self, backwards: bool) -> bool {
         // Traverse the current group before crossing the fixed header/body
         // boundary. Dispatching Tab to both would create two focused controls.
-        let changed = if self.header.has_focus() {
-            self.header.advance_focus_within(backwards) || (!backwards && self.body.focus_first())
+        let start = self.tab_start.take();
+        let group = if self.header.has_focus() {
+            Some(TablePart::Header)
         } else if self.body.has_focus() {
-            self.body.advance_focus_within(backwards) || (backwards && self.header.focus_last())
-        } else if backwards {
-            self.focus_last()
+            Some(TablePart::Body)
         } else {
-            self.focus_first()
+            start
+        };
+        let changed = match group {
+            Some(TablePart::Header) => {
+                self.header.advance_focus_within(backwards)
+                    || (!backwards && self.body.focus_first())
+            }
+            Some(TablePart::Body) => {
+                self.body.advance_focus_within(backwards) || (backwards && self.header.focus_last())
+            }
+            None if backwards => self.focus_last(),
+            None => self.focus_first(),
         };
 
         if changed {

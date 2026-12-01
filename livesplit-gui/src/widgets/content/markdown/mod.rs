@@ -23,7 +23,7 @@ use crate::{
     text::markdown::{Document, Kind},
     widgets::{
         Column, ContextMenuTrigger, Event, Flexible, Insets, Measure, OverlayProducer, Padding,
-        Row, Update, VerticalAlign, Widget,
+        Row, TabStart, Update, VerticalAlign, Widget,
         content::markdown::{link_area::Intent, paragraph::ParagraphView},
         overlays::link_menu::{Choice, Menu},
     },
@@ -248,6 +248,10 @@ impl<T> Widget<T> for Markdown<T> {
             ),
             _ => Update::none(),
         }
+    }
+
+    fn tab_start(&self) -> Option<TabStart> {
+        self.content.tab_start()
     }
 
     fn has_focus(&self) -> bool {

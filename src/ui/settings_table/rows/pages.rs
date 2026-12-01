@@ -8,7 +8,7 @@ use livesplit_gui::{
     accesskit::{ActionRequest, NodeId},
     graphics::{Canvas, Point, Rect},
     input::CursorIcon,
-    widgets::{Event, Measure, Update, Widget},
+    widgets::{Event, Measure, TabStart, Update, Widget},
 };
 
 struct Page<K: 'static, M> {
@@ -113,6 +113,10 @@ impl<K: PartialEq + 'static, M: 'static> Widget<M> for Pages<K, M> {
         } else {
             Update::none()
         }
+    }
+
+    fn tab_start(&self) -> Option<TabStart> {
+        self.active().and_then(Widget::tab_start)
     }
 
     fn has_focus(&self) -> bool {

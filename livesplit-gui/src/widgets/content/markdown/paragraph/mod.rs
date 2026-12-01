@@ -279,19 +279,20 @@ impl<T> Widget<Intent<T>> for ParagraphView<T> {
     }
 
     fn clear_focus(&mut self) -> bool {
-        child_dispatch::clear_focus_in_children(&mut self.children)
+        self.router.clear_focus(&mut self.children)
     }
 
     fn focus_first(&mut self) -> bool {
-        child_dispatch::focus_first_in_children(&mut self.children)
+        self.router.focus_first(&mut self.children)
     }
 
     fn focus_last(&mut self) -> bool {
-        child_dispatch::focus_last_in_children(&mut self.children)
+        self.router.focus_last(&mut self.children)
     }
 
     fn advance_focus_within(&mut self, backwards: bool) -> bool {
-        child_dispatch::advance_focus_in_children(&mut self.children, backwards)
+        self.router
+            .advance_focus_within(&mut self.children, backwards)
     }
 
     fn focused_rect(&self) -> Option<Rect> {

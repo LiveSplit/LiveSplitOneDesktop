@@ -6,15 +6,29 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     graphics::{Canvas, Point, Rect},
-    interaction::events::CursorIcon,
-    widgets::{Event, FlexProperties, Measure, Update, Widget},
+    interaction::events::{CursorIcon, ElementState, MouseButton},
+    widgets::{
+        Event, FlexProperties, Measure, TabStart, Update, Widget,
+        containers::child_dispatch::{ChildEventRouter, PressHit},
+    },
 };
 use accesskit::{ActionRequest, NodeId};
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, mem, rc::Rc, slice};
 
 struct SlotState<Message> {
     child: Option<Box<dyn Widget<Message>>>,
     replacement: Option<Box<dyn Widget<Message>>>,
+    // The slot outlives its mounted widget. Its one-child traversal order
+    // preserves the boundary when that widget is removed during a rebuild.
+    router: ChildEventRouter,
+    rect: Rect,
+}
+
+impl<Message> SlotState<Message> {
+    fn replace(&mut self, next: Box<dyn Widget<Message>>) {
+        self.router.child_replaced(0);
+        self.child = Some(next);
+    }
 }
 
 pub struct SlotHandle<Message>(Rc<RefCell<SlotState<Message>>>);
@@ -30,10 +44,33 @@ impl<Message> SlotHandle<Message> {
         Self(Rc::new(RefCell::new(SlotState {
             child: Some(Box::new(child)),
             replacement: None,
+            router: ChildEventRouter::default(),
+            rect: Rect::new_empty(),
         })))
     }
 
     pub fn handle_event(&self, event: Event<'_>) -> Update<Message> {
+        if let Event::MouseInput {
+            state: ElementState::Pressed,
+            button: MouseButton::Left,
+            position,
+            ..
+        } = event
+        {
+            let hit = position
+                .filter(|&point| self.0.borrow().rect.contains(point))
+                .map(|_| PressHit::Child(0));
+            return self.with_router(|router, child| {
+                router.primary_press(slice::from_mut(child), hit, |children| {
+                    children[0].handle_event(event)
+                })
+            });
+        }
+
+        if matches!(event, Event::Focused(false)) {
+            self.0.borrow_mut().router.forget_tab_start();
+        }
+
         self.with_child(|child| child.handle_event(event))
     }
 
@@ -42,7 +79,7 @@ impl<Message> SlotHandle<Message> {
         let next_child = Box::new(child);
 
         if state.child.is_some() {
-            state.child = Some(next_child);
+            state.replace(next_child);
         } else {
             // Rebuilds can swap the slot's child from inside the active child's
             // own event handling. Queue the replacement until the callback
@@ -64,6 +101,7 @@ impl<Message> SlotHandle<Message> {
     }
 
     pub fn clear_focus(&self) -> bool {
+        self.0.borrow_mut().router.forget_tab_start();
         self.with_child(|child| child.clear_focus())
     }
 
@@ -72,18 +110,44 @@ impl<Message> SlotHandle<Message> {
     }
 
     pub fn focus_first(&self) -> bool {
+        self.0.borrow_mut().router.forget_tab_start();
         self.with_child(|child| child.focus_first())
     }
 
     pub fn focus_last(&self) -> bool {
+        self.0.borrow_mut().router.forget_tab_start();
         self.with_child(|child| child.focus_last())
     }
 
     pub fn advance_focus_within(&self, backwards: bool) -> bool {
-        self.with_child(|child| child.advance_focus_within(backwards))
+        self.with_router(|router, child| {
+            if router.tab_start().is_some() {
+                router.advance_focus_within(slice::from_mut(child), backwards)
+            } else {
+                child.advance_focus_within(backwards)
+            }
+        })
     }
 
     fn with_child<R>(&self, apply: impl FnOnce(&mut dyn Widget<Message>) -> R) -> R {
+        self.with_boxed_child(|child| apply(child.as_mut()))
+    }
+
+    fn with_router<R>(
+        &self,
+        apply: impl FnOnce(&mut ChildEventRouter, &mut Box<dyn Widget<Message>>) -> R,
+    ) -> R {
+        // Restore the press position before with_boxed_child installs a queued
+        // replacement. Input callbacks can rebuild their own slot.
+        self.with_boxed_child(|child| {
+            let mut router = mem::take(&mut self.0.borrow_mut().router);
+            let result = apply(&mut router, child);
+            self.0.borrow_mut().router = router;
+            result
+        })
+    }
+
+    fn with_boxed_child<R>(&self, apply: impl FnOnce(&mut Box<dyn Widget<Message>>) -> R) -> R {
         let mut child = {
             let mut state = self.0.borrow_mut();
             state.child.take().expect(
@@ -91,10 +155,14 @@ impl<Message> SlotHandle<Message> {
             )
         };
 
-        let result = apply(child.as_mut());
+        let result = apply(&mut child);
 
         let mut state = self.0.borrow_mut();
-        state.child = Some(state.replacement.take().unwrap_or(child));
+        if let Some(next) = state.replacement.take() {
+            state.replace(next);
+        } else {
+            state.child = Some(child);
+        }
         result
     }
 }
@@ -111,7 +179,7 @@ impl<Message> Slot<Message> {
 
 impl<Message> Widget<Message> for Slot<Message> {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
-        self.handle.with_child(|child| child.handle_event(event))
+        self.handle.handle_event(event)
     }
 
     fn flex_properties(&self) -> FlexProperties {
@@ -145,25 +213,28 @@ impl<Message> Widget<Message> for Slot<Message> {
         self.handle.set_viewport(viewport);
     }
 
+    fn tab_start(&self) -> Option<TabStart> {
+        self.handle.0.borrow().router.tab_start()
+    }
+
     fn has_focus(&self) -> bool {
-        self.handle.with_child(|child| child.has_focus())
+        self.handle.has_focus()
     }
 
     fn clear_focus(&mut self) -> bool {
-        self.handle.with_child(|child| child.clear_focus())
+        self.handle.clear_focus()
     }
 
     fn focus_first(&mut self) -> bool {
-        self.handle.with_child(|child| child.focus_first())
+        self.handle.focus_first()
     }
 
     fn focus_last(&mut self) -> bool {
-        self.handle.with_child(|child| child.focus_last())
+        self.handle.focus_last()
     }
 
     fn advance_focus_within(&mut self, backwards: bool) -> bool {
-        self.handle
-            .with_child(|child| child.advance_focus_within(backwards))
+        self.handle.advance_focus_within(backwards)
     }
 
     fn should_dispatch_tab_to_focused_child(&self, backwards: bool) -> bool {
@@ -181,6 +252,7 @@ impl<Message> Widget<Message> for Slot<Message> {
     }
 
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
+        self.handle.0.borrow_mut().rect = rect;
         self.handle.with_child(|child| child.layout(fonts, rect))
     }
 

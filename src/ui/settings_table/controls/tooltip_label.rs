@@ -8,7 +8,7 @@ use livesplit_gui::{
     EditingContext, FrameRequest,
     accesskit::NodeId,
     graphics::Point,
-    widgets::{FlexProperties, Measure},
+    widgets::{FlexProperties, Measure, TabStart},
 };
 
 pub enum TooltipLabel<Message> {
@@ -65,6 +65,13 @@ impl<Message> Widget<Message> for TooltipLabel<Message> {
         match self {
             Self::Plain(widget) => widget.captures_pointer(),
             Self::WithTooltip(widget) => widget.captures_pointer(),
+        }
+    }
+
+    fn tab_start(&self) -> Option<TabStart> {
+        match self {
+            Self::Plain(widget) => widget.tab_start(),
+            Self::WithTooltip(widget) => widget.tab_start(),
         }
     }
 

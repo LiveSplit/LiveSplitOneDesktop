@@ -9,7 +9,7 @@ use livesplit_gui::{
     EditingContext, FrameRequest,
     accesskit::NodeId,
     graphics::Point,
-    widgets::{FlexProperties, Measure},
+    widgets::{FlexProperties, Measure, TabStart},
 };
 
 pub struct ToggleVisibility<Message> {
@@ -83,6 +83,10 @@ impl<Message> Widget<Message> for ToggleVisibility<Message> {
 
     fn captures_pointer(&self) -> bool {
         self.is_visible() && self.child.captures_pointer()
+    }
+
+    fn tab_start(&self) -> Option<TabStart> {
+        self.is_visible().then(|| self.child.tab_start()).flatten()
     }
 
     fn has_focus(&self) -> bool {

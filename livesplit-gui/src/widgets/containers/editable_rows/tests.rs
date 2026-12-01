@@ -4,9 +4,11 @@
 //! synthetic platform key event, popup or GPU participates in these contracts.
 
 use crate::{
-    accesskit::{Action, TreeId},
-    graphics::text::FontMgr,
-    widgets::{Row, containers::editable_rows::*},
+    AccessibilityBuilder, ClickSettings, Window,
+    accesskit::{Action, Role, TreeId},
+    graphics::{Color, text::FontMgr},
+    theme::Appearance,
+    widgets::{Row, TableViewport, TableViewportColors, TextBlock, containers::editable_rows::*},
 };
 use std::{cell::Cell, mem, rc::Rc};
 
@@ -116,6 +118,75 @@ fn interpreted_vertical_navigation_selects_the_row_and_preserves_the_column() {
         );
 
         assert_eq!(body.focused_cell(), Some((row, 0)));
+    }
+}
+
+#[test]
+fn label_clicks_follow_editable_rows_across_the_fixed_header() {
+    let appearance = Appearance::Dark;
+    let header = SlotHandle::new(CellWidget { focused: false });
+    let interaction = Interaction::default();
+    let captions = ["fixture.first", "fixture.middle", "fixture.last"];
+    let cells = captions.map(|_| SlotHandle::new(CellWidget { focused: false }));
+    let rows = captions.into_iter().zip(&cells).map(|(caption, cell)| {
+        let row = Row::new()
+            .push(TextBlock::label(caption, appearance.body_text_style()))
+            .push(Slot::new(cell.clone()));
+        EditableTableRow::new(SlotHandle::new(row), vec![cell.clone()]).unwrap()
+    });
+    let panel = TableViewport::new(
+        appearance.panel_style(),
+        320.0,
+        Slot::new(header.clone()),
+        EditableTableBody::new(ROW_HEIGHT, rows, interaction.clone()),
+        || TableViewportColors {
+            fill: Color::TRANSPARENT,
+            border: Color::TRANSPARENT,
+        },
+    );
+    let mut root = Column::new().push(panel);
+    let bounds = Rect::from_wh(320.0, 240.0);
+    root.layout(&FontContext::new(FontMgr::new()), bounds)
+        .unwrap();
+    let mut builder = AccessibilityBuilder::new("", bounds);
+    let mut nodes = Vec::new();
+    root.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
+    let (tree, _) = builder.finish(nodes).into_parts();
+    let window = Window::for_widget_test();
+
+    for (row, backwards, expected) in [(1, false, Some(1)), (1, true, Some(0)), (0, true, None)] {
+        let label = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == Role::TextRun && node.value() == Some(captions[row]))
+            .unwrap()
+            .1
+            .bounds()
+            .unwrap();
+        let point = Point::new(
+            ((label.x0 + label.x1) / 2.0) as f32,
+            ((label.y0 + label.y1) / 2.0) as f32,
+        );
+        for state in [ElementState::Pressed, ElementState::Released] {
+            root.handle_event(Event::MouseInput {
+                state,
+                button: MouseButton::Left,
+                position: Some(point),
+                window: &window,
+                click_settings: ClickSettings::SINGLE,
+            });
+        }
+        assert!(!root.has_focus());
+        interaction.focused.set(None);
+        root.handle_event(Event::Edit {
+            command: EditCommand::NextField { backwards },
+            repeat: false,
+            kill_buffer: &Default::default(),
+            viewport: None,
+        });
+        assert_eq!(cells.iter().position(SlotHandle::has_focus), expected);
+        assert_eq!(interaction.focused.get(), expected);
+        assert_eq!(header.has_focus(), expected.is_none());
     }
 }
 

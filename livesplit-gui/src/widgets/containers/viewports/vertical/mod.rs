@@ -11,7 +11,7 @@ use crate::{
     interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     text::editor::EditCommand,
     widgets::{
-        Event, FlexProperties, Measure, PanelStyle, ScrollState, Update, Widget,
+        Event, FlexProperties, Measure, PanelStyle, ScrollState, TabStart, Update, Widget,
         containers::{
             layout::geometry,
             viewports::{
@@ -490,6 +490,10 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
 
     fn captures_pointer(&self) -> bool {
         self.scroll.is_dragging() || self.child.captures_pointer()
+    }
+
+    fn tab_start(&self) -> Option<TabStart> {
+        self.child.tab_start()
     }
 
     fn has_focus(&self) -> bool {

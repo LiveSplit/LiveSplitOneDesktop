@@ -463,6 +463,15 @@ mod tests {
         }
     }
 
+    impl Window {
+        /// Lend pointer events a window identity without creating a native window.
+        /// The probe rejects geometry and desktop operations, which makes these
+        /// tests exercise only the widget's own laid-out rectangles.
+        pub(crate) fn for_widget_test() -> Self {
+            Self::new(Rc::new(Probe(std::cell::Cell::new(0))))
+        }
+    }
+
     #[test]
     fn dispatch_reuses_the_registered_view_without_querying_native_state() {
         let probe = Rc::new(Probe(std::cell::Cell::new(0)));

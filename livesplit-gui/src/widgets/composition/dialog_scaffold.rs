@@ -10,7 +10,7 @@ use crate::{
     interaction::events::{CursorIcon, ElementState, Key, NamedKey},
     widgets::{
         Card, CardStyle, Column, Event, FlexProperties, Flexible, Measure, PanelStyle, ScrollPanel,
-        Slot, SlotHandle, Update, Widget,
+        Slot, SlotHandle, TabStart, Update, Widget,
     },
 };
 use accesskit::{ActionRequest, NodeId};
@@ -115,6 +115,10 @@ impl<Message> Widget<Message> for DialogScaffold<Message> {
 
     fn captures_pointer(&self) -> bool {
         self.root.captures_pointer()
+    }
+
+    fn tab_start(&self) -> Option<TabStart> {
+        self.root.tab_start()
     }
 
     fn has_focus(&self) -> bool {

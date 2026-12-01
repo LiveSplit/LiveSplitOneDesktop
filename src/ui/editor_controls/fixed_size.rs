@@ -7,7 +7,7 @@ use livesplit_gui::{
     accesskit::{ActionRequest, NodeId},
     graphics::{Canvas, Point, Rect},
     input::CursorIcon,
-    widgets::{Event, FlexProperties, Measure, Update, Widget},
+    widgets::{Event, FlexProperties, Measure, TabStart, Update, Widget},
 };
 
 pub struct FixedSize<Message> {
@@ -66,6 +66,10 @@ impl<Message> Widget<Message> for FixedSize<Message> {
 
     fn captures_pointer(&self) -> bool {
         self.child.captures_pointer()
+    }
+
+    fn tab_start(&self) -> Option<TabStart> {
+        self.child.tab_start()
     }
 
     fn has_focus(&self) -> bool {

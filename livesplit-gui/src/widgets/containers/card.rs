@@ -14,7 +14,7 @@ use crate::{
     appearance::styles::SurfaceStyle,
     graphics::{Canvas, Paint, Point, Rect, drawing::draw_round_rect_stroke, paint},
     interaction::events::CursorIcon,
-    widgets::{Event, Measure, Update, Widget},
+    widgets::{Event, Measure, TabStart, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
 
@@ -67,6 +67,10 @@ impl<Message> Widget<Message> for Card<Message> {
 
     fn captures_pointer(&self) -> bool {
         self.child.captures_pointer()
+    }
+
+    fn tab_start(&self) -> Option<TabStart> {
+        self.child.tab_start()
     }
 
     fn has_focus(&self) -> bool {

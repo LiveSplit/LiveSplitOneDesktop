@@ -9,9 +9,9 @@ use crate::{
     graphics::{Canvas, Point, Rect},
     interaction::events::CursorIcon,
     widgets::{
-        Event, Measure, SegmentedControl, Update, Widget,
+        Event, Measure, SegmentedControl, TabStart, Update, Widget,
         containers::{
-            child_dispatch::{self, ChildEventRouter},
+            child_dispatch::{self, ChildEventRouter, PressHit},
             flex::layout::{FlexKind, FlexLayoutCache, compute_flex_child_rects},
             form_field,
         },
@@ -53,6 +53,16 @@ impl<Message> Column<Message> {
         }
     }
 
+    /// Uniform editable rows already resolve the pressed row to preserve pointer
+    /// capture. Keep that targeted delivery and record its place in column order.
+    pub(crate) fn press_child(&mut self, hit: Option<usize>, event: Event<'_>) -> Update<Message> {
+        self.event_router
+            .primary_press(&mut self.children, hit.map(PressHit::Child), |children| {
+                hit.and_then(|index| children.get_mut(index))
+                    .map_or_else(Update::none, |child| child.handle_event(event))
+            })
+    }
+
     /// Group this form field for assistive technology. Its first child holds
     /// the visible caption, and subsequent children hold the controls.
     pub fn as_form_field(mut self) -> Self {
@@ -88,8 +98,12 @@ impl<Message> Column<Message> {
 
 impl<Message> Widget<Message> for Column<Message> {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
-        self.event_router
-            .dispatch_in(&mut self.children, self.layout_cache.child_rects(), event)
+        self.event_router.dispatch_in(
+            &mut self.children,
+            self.rect,
+            self.layout_cache.child_rects(),
+            event,
+        )
     }
 
     fn append_accessibility(
@@ -146,24 +160,29 @@ impl<Message> Widget<Message> for Column<Message> {
         child_dispatch::captures_pointer_in_children(&self.children)
     }
 
+    fn tab_start(&self) -> Option<TabStart> {
+        self.event_router.tab_start()
+    }
+
     fn has_focus(&self) -> bool {
         child_dispatch::has_focus_in_children(&self.children)
     }
 
     fn clear_focus(&mut self) -> bool {
-        child_dispatch::clear_focus_in_children(&mut self.children)
+        self.event_router.clear_focus(&mut self.children)
     }
 
     fn focus_first(&mut self) -> bool {
-        child_dispatch::focus_first_in_children(&mut self.children)
+        self.event_router.focus_first(&mut self.children)
     }
 
     fn focus_last(&mut self) -> bool {
-        child_dispatch::focus_last_in_children(&mut self.children)
+        self.event_router.focus_last(&mut self.children)
     }
 
     fn advance_focus_within(&mut self, backwards: bool) -> bool {
-        child_dispatch::advance_focus_in_children(&mut self.children, backwards)
+        self.event_router
+            .advance_focus_within(&mut self.children, backwards)
     }
 
     fn should_dispatch_tab_to_focused_child(&self, backwards: bool) -> bool {

@@ -15,7 +15,7 @@ use crate::{
         Event, SCROLL_LINE_DISTANCE, Update,
         containers::viewports::{
             scrollbar::{Direction, Press},
-            table::TableViewport,
+            table::{TablePart, TableViewport},
         },
         merge_updates,
     },
@@ -127,6 +127,7 @@ impl<Message, P> TableViewport<Message, P> {
     ) -> Update<Message> {
         match state {
             ElementState::Pressed => {
+                self.tab_start = None;
                 if let Some((direction, press)) =
                     self.scrollbar_at(self.cursor_position)
                         .and_then(|(direction, bar)| {
@@ -146,8 +147,10 @@ impl<Message, P> TableViewport<Message, P> {
                 }
 
                 if self.cursor_in_viewport {
+                    self.tab_start = Some(TablePart::Body);
                     self.handle_body_event(event, true)
                 } else if self.cursor_in_header {
+                    self.tab_start = Some(TablePart::Header);
                     self.handle_header_event(event, true)
                 } else {
                     Update::none()

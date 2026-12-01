@@ -3,7 +3,7 @@
 //! [`crate::widgets::containers::flex::wrap::Wrap`]).
 //!
 //! Each container retains its children and placement; its event router owns only
-//! modifier state and borrows the slice for each dispatch. Collection queries
+//! modifier and traversal state and borrows the slice for each dispatch. Collection queries
 //! preserve child order and short-circuiting. This module does not own geometry,
 //! native focus or frame scheduling, and callers must not reenter slice mutation.
 //! Painting borrows the container's laid-out child rectangles only to skip
@@ -18,13 +18,35 @@ use crate::{
         ScrollSource, TouchPhase,
     },
     text::editor::EditCommand,
-    widgets::{Event, Update, Widget, merge_updates},
+    widgets::{Event, TabStart, Update, Widget, merge_updates},
 };
 use accesskit::{ActionRequest, NodeId};
 
 #[derive(Default)]
 pub(crate) struct ChildEventRouter {
     modifiers: ModifiersState,
+    // These collections retain their child order for their lifetime. Remember
+    // the hit at press time so scrolling or a later layout cannot retarget Tab.
+    tab_start: Option<Origin>,
+}
+
+pub(crate) enum PressHit {
+    Background,
+    Child(usize),
+}
+
+struct Origin {
+    start: TabStart,
+    position: Position,
+}
+
+#[derive(Clone, Copy)]
+enum Position {
+    // A group precedes its children. Removing a child likewise leaves a gap
+    // immediately before whatever now occupies its position in the parent.
+    Before(usize),
+    At(usize),
+    Within(usize),
 }
 
 // Cancellation carries no movement. Keep its immutable borrowed payload here
@@ -32,14 +54,43 @@ pub(crate) struct ChildEventRouter {
 const CANCELLED_WHEEL_DELTA: MouseScrollDelta = MouseScrollDelta::wheel_steps(0.0, 0.0);
 
 impl ChildEventRouter {
-    /// A geometry query only visits the topmost child under the pointer.
-    /// In particular, off-screen settings rows need no widget dispatch.
+    /// Hit-test against the last layout. Geometry queries dispatch only to the
+    /// topmost hit. A button press also uses that hit for traversal, while the
+    /// usual pointer dispatch still lets siblings end editing and gestures.
     pub(crate) fn dispatch_in<Message>(
         &mut self,
         children: &mut [Box<dyn Widget<Message>>],
+        bounds: Rect,
         rects: &[Rect],
         event: Event<'_>,
     ) -> Update<Message> {
+        if let Event::MouseInput {
+            state: ElementState::Pressed,
+            button: MouseButton::Left,
+            position,
+            ..
+        } = event
+        {
+            let hit = position
+                .filter(|_| rects.len() == children.len())
+                .and_then(|point| {
+                    rects
+                        .iter()
+                        .rposition(|rect| rect.contains(point))
+                        .map(PressHit::Child)
+                        .or_else(|| bounds.contains(point).then_some(PressHit::Background))
+                });
+            return self.primary_press(children, hit, |children| {
+                dispatch_mouse_input_to_children(
+                    children,
+                    event,
+                    ElementState::Pressed,
+                    MouseButton::Left,
+                    position,
+                )
+            });
+        }
+
         let point = match event {
             Event::InspectLabel(hit) => Some(hit.position()),
             Event::TextDrop(drop) => Some(drop.position()),
@@ -66,6 +117,45 @@ impl ChildEventRouter {
         self.dispatch(children, event)
     }
 
+    /// Remember the deepest hit from this press. Some owners send pointer input
+    /// only to the selected row while flex and form containers broadcast it.
+    /// Both use the same traversal order. Recording the position must preserve
+    /// their event routing, blur hooks and returned messages.
+    pub(crate) fn primary_press<Message>(
+        &mut self,
+        children: &mut [Box<dyn Widget<Message>>],
+        hit: Option<PressHit>,
+        dispatch: impl FnOnce(&mut [Box<dyn Widget<Message>>]) -> Update<Message>,
+    ) -> Update<Message> {
+        let previous = match hit {
+            Some(PressHit::Child(index)) => children.get(index).and_then(|child| child.tab_start()),
+            _ => None,
+        };
+        let update = dispatch(children);
+        self.tab_start = hit.map(|hit| {
+            let PressHit::Child(index) = hit else {
+                return Origin {
+                    start: TabStart::new(),
+                    position: Position::Before(0),
+                };
+            };
+
+            // A viewport can consume a press, for example on its scrollbar.
+            // Descend only when this very press established a new position.
+            match children.get(index).and_then(|child| child.tab_start()) {
+                Some(start) if Some(&start) != previous.as_ref() => Origin {
+                    start,
+                    position: Position::Within(index),
+                },
+                _ => Origin {
+                    start: TabStart::new(),
+                    position: Position::At(index),
+                },
+            }
+        });
+        update
+    }
+
     /// Select the common collection policy without taking ownership of children.
     /// Modifier events still reach every child; only pressed Tab traverses, and
     /// ordinary keyboard events go to the first focused child. Pointer refresh
@@ -90,7 +180,7 @@ impl ChildEventRouter {
                 if key_event.state == ElementState::Pressed
                     && matches!(key_event.logical_key.as_ref(), Key::Named(NamedKey::Tab)) =>
             {
-                handle_tab_key(
+                self.handle_tab_key(
                     children,
                     event,
                     self.modifiers.contains(ModifiersState::SHIFT),
@@ -100,7 +190,7 @@ impl ChildEventRouter {
             Event::Edit {
                 command: EditCommand::NextField { backwards },
                 ..
-            } => handle_tab_key(children, event.clone(), *backwards),
+            } => self.handle_tab_key(children, event.clone(), *backwards),
             Event::KeyboardInput(_) | Event::Edit { .. } | Event::ContextMenu { .. } => {
                 dispatch_keyboard_to_focused_child(children, event)
             }
@@ -117,6 +207,10 @@ impl ChildEventRouter {
                 *position,
             ),
             Event::Focused(focused) | Event::WindowFocused(focused) => {
+                if matches!(event, Event::Focused(false)) {
+                    self.tab_start = None;
+                }
+
                 // End gestures throughout the tree without turning native
                 // activation into logical control blur. Text-service panels
                 // retain a field's insertion target while their window is key.
@@ -407,7 +501,7 @@ pub(crate) fn dispatch_focus_to_children<Message>(
     }
 }
 
-pub(crate) fn clear_focus_in_children<Message>(children: &mut [Box<dyn Widget<Message>>]) -> bool {
+fn clear_focus_in_children<Message>(children: &mut [Box<dyn Widget<Message>>]) -> bool {
     let mut changed = false;
 
     for child in children {
@@ -419,7 +513,7 @@ pub(crate) fn clear_focus_in_children<Message>(children: &mut [Box<dyn Widget<Me
     changed
 }
 
-pub(crate) fn focus_first_in_children<Message>(children: &mut [Box<dyn Widget<Message>>]) -> bool {
+fn focus_first_in_children<Message>(children: &mut [Box<dyn Widget<Message>>]) -> bool {
     for child in children {
         if child.focus_first() {
             return true;
@@ -429,7 +523,7 @@ pub(crate) fn focus_first_in_children<Message>(children: &mut [Box<dyn Widget<Me
     false
 }
 
-pub(crate) fn focus_last_in_children<Message>(children: &mut [Box<dyn Widget<Message>>]) -> bool {
+fn focus_last_in_children<Message>(children: &mut [Box<dyn Widget<Message>>]) -> bool {
     for child in children.iter_mut().rev() {
         if child.focus_last() {
             return true;
@@ -439,51 +533,108 @@ pub(crate) fn focus_last_in_children<Message>(children: &mut [Box<dyn Widget<Mes
     false
 }
 
-fn advance_focus<Message>(children: &mut [Box<dyn Widget<Message>>], backwards: bool) -> bool {
-    if advance_focus_in_children(children, backwards) {
-        return true;
+impl ChildEventRouter {
+    pub(crate) fn clear_focus<Message>(
+        &mut self,
+        children: &mut [Box<dyn Widget<Message>>],
+    ) -> bool {
+        self.tab_start = None;
+        clear_focus_in_children(children)
     }
 
-    if backwards {
-        focus_last_in_children(children)
-    } else {
+    pub(crate) fn focus_first<Message>(
+        &mut self,
+        children: &mut [Box<dyn Widget<Message>>],
+    ) -> bool {
+        self.tab_start = None;
         focus_first_in_children(children)
     }
-}
 
-pub(crate) fn advance_focus_in_children<Message>(
-    children: &mut [Box<dyn Widget<Message>>],
-    backwards: bool,
-) -> bool {
-    if children.is_empty() {
-        return false;
+    pub(crate) fn focus_last<Message>(
+        &mut self,
+        children: &mut [Box<dyn Widget<Message>>],
+    ) -> bool {
+        self.tab_start = None;
+        focus_last_in_children(children)
     }
 
-    let focused_index = children.iter().position(|child| child.has_focus());
+    pub(crate) fn tab_start(&self) -> Option<TabStart> {
+        // This group's own position survives even when a deeper group is gone.
+        // Its parent can therefore descend as far as the surviving tree allows.
+        self.tab_start.as_ref().map(|origin| origin.start.clone())
+    }
 
-    if let Some(index) = focused_index {
-        if children[index].advance_focus_within(backwards) {
-            return true;
+    pub(crate) fn forget_tab_start(&mut self) {
+        self.tab_start = None;
+    }
+
+    /// Replacing a child is removal followed by insertion at the same boundary.
+    /// The new subtree may be entered going forward, starting at its first
+    /// control. Going backward begins with the preceding sibling.
+    pub(crate) fn child_replaced(&mut self, index: usize) {
+        if let Some(origin) = &mut self.tab_start
+            && matches!(origin.position, Position::At(i) | Position::Within(i) if i == index)
+        {
+            origin.position = Position::Before(index);
         }
+    }
 
-        if backwards {
-            for child in children[..index].iter_mut().rev() {
-                if child.focus_last() {
-                    return true;
+    /// Exhaust the current branch before searching its siblings. Only the
+    /// router receiving Tab wraps, so nesting never traps focus in one row.
+    pub(crate) fn advance_focus_within<Message>(
+        &mut self,
+        children: &mut [Box<dyn Widget<Message>>],
+        backwards: bool,
+    ) -> bool {
+        let start = self.tab_start.take();
+        let position = if let Some(i) = children.iter().position(|child| child.has_focus()) {
+            Position::Within(i)
+        } else if let Some(origin) = start {
+            match origin.position {
+                Position::Within(i)
+                    if children.get(i).and_then(|child| child.tab_start()).as_ref()
+                        != Some(&origin.start) =>
+                {
+                    Position::Before(i)
                 }
+                position => position,
             }
         } else {
-            for child in &mut children[index + 1..] {
-                if child.focus_first() {
-                    return true;
-                }
-            }
-        }
+            return false;
+        };
 
-        return false;
+        let boundary = match position {
+            Position::Before(i) => i,
+            Position::Within(i) if children[i].advance_focus_within(backwards) => return true,
+            Position::Within(i) | Position::At(i) => i + usize::from(!backwards),
+        };
+        let (before, after) = children.split_at_mut(boundary.min(children.len()));
+        if backwards {
+            focus_last_in_children(before)
+        } else {
+            focus_first_in_children(after)
+        }
     }
 
-    false
+    fn handle_tab_key<Message>(
+        &mut self,
+        children: &mut [Box<dyn Widget<Message>>],
+        event: Event<'_>,
+        backwards: bool,
+    ) -> Update<Message> {
+        if should_dispatch_tab_to_focused_child(children, backwards) {
+            self.tab_start = None;
+            return dispatch_keyboard_to_focused_child(children, event);
+        }
+
+        let moved = self.advance_focus_within(children, backwards)
+            || if backwards {
+                focus_last_in_children(children)
+            } else {
+                focus_first_in_children(children)
+            };
+        Update::redraw_if(moved)
+    }
 }
 
 pub(crate) fn should_dispatch_tab_to_focused_child<Message>(
@@ -494,16 +645,4 @@ pub(crate) fn should_dispatch_tab_to_focused_child<Message>(
         .iter()
         .find(|child| child.has_focus())
         .is_some_and(|child| child.should_dispatch_tab_to_focused_child(backwards))
-}
-
-pub(crate) fn handle_tab_key<Message>(
-    children: &mut [Box<dyn Widget<Message>>],
-    event: Event<'_>,
-    backwards: bool,
-) -> Update<Message> {
-    if should_dispatch_tab_to_focused_child(children, backwards) {
-        dispatch_keyboard_to_focused_child(children, event)
-    } else {
-        Update::redraw_if(advance_focus(children, backwards))
-    }
 }
