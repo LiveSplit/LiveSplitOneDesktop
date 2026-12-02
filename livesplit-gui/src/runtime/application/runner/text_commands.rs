@@ -47,11 +47,16 @@ impl<A: Application> Runner<A> {
     /// that lost its lease meanwhile, or for a window behind a modal dialog,
     /// is dropped. Returns whether anything was delivered.
     pub(crate) fn drain_native_text(&mut self, key: WindowKey) -> bool {
+        if crate::runtime::application::WindowState::RETAINED_TEXT_STORE
+            && let Some(popup) = self.hosted_popup(key)
+        {
+            return self.drain_popup_native_text(popup.id());
+        }
         let mut delivered = false;
         while let Some((id, edit)) = self
             .windows
             .get(&key)
-            .and_then(|window| Some((window.id(), window.text_editor.drain()?)))
+            .and_then(|window| Some((window.id(), window.next_native_edit()?)))
         {
             if self.blocked_dialog_target(key).is_some()
                 || !edit.target.admits_focus(
@@ -73,7 +78,7 @@ impl<A: Application> Runner<A> {
             // it changed anything visible. Composition text is the native
             // view's own, and a composition starting or ending changes the
             // widget's placeholder and preview, so both always repaint.
-            let projected = edit.value.is_some()
+            let projected = edit.has_field_update()
                 && content_dispatch::dispatch_window_event(
                     &mut self.app,
                     key,
@@ -98,10 +103,15 @@ impl<A: Application> Runner<A> {
     pub(crate) fn drain_popup_native_text(&mut self, popup_id: WindowId) -> bool {
         let mut delivered = false;
         while let Some(edit) = self
-            .popups
-            .iter()
-            .find(|popup| popup.id() == popup_id)
-            .and_then(|popup| popup.window_state.text_editor.drain())
+            .host_for_popup(popup_id)
+            .and_then(|key| self.windows.get(&key)?.next_native_edit())
+            .or_else(|| {
+                self.popups
+                    .iter()
+                    .find(|popup| popup.id() == popup_id)?
+                    .window_state
+                    .next_native_edit()
+            })
         {
             let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == popup_id) else {
                 break;
@@ -127,7 +137,7 @@ impl<A: Application> Runner<A> {
             if edit.value.is_none() || edit.composition_changed {
                 popup.window_state.request_redraw();
             }
-            if edit.value.is_some() {
+            if edit.has_field_update() {
                 let update = popup.popup.native_text(&edit);
                 self.finish_popup_input_update(popup_id, update);
             }
@@ -169,15 +179,17 @@ impl<A: Application> Runner<A> {
     /// events (menu commands, quit, close requests) run only after this, so
     /// marked text is never lost or applied after them.
     pub(crate) fn commit_native_text(&mut self) {
-        if !crate::platform::controls::text_editor::SUPPORTED {
+        if !crate::platform::controls::text_editor::SUPPORTED
+            && !crate::runtime::application::WindowState::RETAINED_TEXT_STORE
+        {
             return;
         }
 
         for window in self.windows.values() {
-            window.text_editor.finish_composition();
+            window.finish_native_composition();
         }
         for popup in self.popups.iter() {
-            popup.window_state.text_editor.finish_composition();
+            popup.window_state.finish_native_composition();
         }
         self.deliver_native_input();
     }
@@ -214,12 +226,39 @@ impl<A: Application> Runner<A> {
     /// Commit the composition of the native text editor of one window or
     /// popup, if any. The committed text arrives as an ordinary edit.
     pub(crate) fn finish_native_composition(&self, window_id: WindowId) {
-        if let Some(key) = self.windows.key_for_native(window_id)
+        if let Some(key) = self
+            .windows
+            .key_for_native(window_id)
+            .or_else(|| self.host_for_popup(window_id))
             && let Some(window) = self.windows.get(&key)
         {
-            window.text_editor.finish_composition();
+            window.finish_native_composition();
         } else if let Some(popup) = self.popups.iter().find(|popup| popup.id() == window_id) {
-            popup.window_state.text_editor.finish_composition();
+            popup.window_state.finish_native_composition();
+        }
+    }
+
+    /// Assistive technology can move focus or edit text without a pointer
+    /// press. Publish the old document before the action changes its lease.
+    pub(crate) fn finish_accessibility_composition(
+        &mut self,
+        id: WindowId,
+        action: accesskit::Action,
+    ) {
+        use accesskit::Action;
+        if crate::runtime::application::WindowState::RETAINED_TEXT_STORE
+            && matches!(
+                action,
+                Action::Focus
+                    | Action::Blur
+                    | Action::Click
+                    | Action::SetValue
+                    | Action::SetTextSelection
+                    | Action::ReplaceSelectedText
+            )
+        {
+            self.finish_native_composition(id);
+            self.deliver_native_input();
         }
     }
 

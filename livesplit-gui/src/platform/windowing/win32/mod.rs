@@ -46,6 +46,8 @@ mod keyboard;
 #[cfg(win32_backend)]
 mod pointer;
 #[cfg(win32_backend)]
+pub mod tsf;
+#[cfg(win32_backend)]
 mod window;
 
 #[cfg(all(test, win32_backend))]

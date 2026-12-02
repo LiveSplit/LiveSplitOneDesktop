@@ -26,17 +26,14 @@ pub(crate) mod theme;
 use crate::{
     GuiResult, WindowButtons, WindowId, WindowLevel, WindowTheme, diagnostics,
     host::window::ResizeDirection,
-    interaction::events::{CursorIcon, ModifiersState},
+    interaction::events::{CursorIcon, ImeHint, ModifiersState},
     platform::windowing::{
         ImeRequest, ImeRequestError, MonitorBounds, NativeWindowOps, PopupSpec, WindowSpec,
         win32::{
             EventLoop,
             accessibility::Provider,
             event_loop::failure_run::FailureRun,
-            keyboard::{
-                Keyboard,
-                ime::{self, ImeSession},
-            },
+            keyboard::Keyboard,
             pointer::{self, PointerState, cursor, touchpad::Touchpad},
             window::{
                 icon::Icon,
@@ -117,7 +114,7 @@ pub(crate) struct WindowData {
     pub(crate) modifiers: Cell<ModifiersState>,
     pub(crate) pointer: PointerState,
     pub(crate) keyboard: Keyboard,
-    pub(crate) ime: ImeSession,
+    pub(crate) tsf: crate::tsf::live::Host,
     /// Where a popup is anchored; None for application windows.
     pub(crate) anchor: Cell<Option<Anchor>>,
     /// Whether `placement::replace` is moving this popup right now. Moving it
@@ -154,6 +151,8 @@ impl WindowData {
         min_surface_size: Option<Size>,
         parent: Option<&NativeWindow>,
     ) -> Self {
+        let tsf =
+            crate::tsf::live::Host::new(event_loop.upgrade().and_then(|e| e.text_services.clone()));
         Self {
             event_loop,
             text_drag: Cell::new(None),
@@ -170,7 +169,7 @@ impl WindowData {
             modifiers: Cell::new(ModifiersState::empty()),
             pointer: PointerState::default(),
             keyboard: Keyboard::default(),
-            ime: ImeSession::default(),
+            tsf,
             anchor: Cell::new(None),
             placing: Cell::new(false),
             placement_failures: FailureRun::default(),
@@ -406,9 +405,8 @@ fn create(
         return Err(error.into());
     }
 
-    // Windows start with the thread's input method; the runner enables a
-    // session when a text input takes focus.
-    ime::disallow(hwnd);
+    data.tsf
+        .associate(windows::Win32::Foundation::HWND(hwnd), true);
 
     match text_drag::Registration::new(hwnd, Rc::downgrade(&data)) {
         Ok(target) => data.drop_target.set(Some(target)),
@@ -512,6 +510,10 @@ impl NativeWindow {
             self.data().accessibility.set(provider).is_ok(),
             "each live window has a single accessibility adapter"
         );
+    }
+
+    pub(crate) fn text_store(&self) -> &crate::tsf::live::Host {
+        &self.data().tsf
     }
 
     fn data(&self) -> &WindowData {
@@ -638,6 +640,14 @@ impl NativeWindow {
 }
 
 impl NativeWindowOps for NativeWindow {
+    const RETAINED_TEXT_STORE: bool = true;
+
+    fn retained_text_service(
+        &self,
+    ) -> Option<&dyn crate::platform::windowing::RetainedTextService> {
+        Some(self)
+    }
+
     fn id(&self) -> WindowId {
         procedure::window_id(self.hwnd())
     }
@@ -869,10 +879,11 @@ impl NativeWindowOps for NativeWindow {
         pointer::start_system_drag(&self.data().pointer, self.hwnd(), Some(direction))
     }
 
-    fn request_ime_update(&self, request: ImeRequest) -> Result<(), ImeRequestError> {
-        self.data()
-            .ime
-            .request(self.hwnd(), request, self.scale_factor())
+    const IME_HINTS: ImeHint = ImeHint::NONE;
+
+    fn request_ime_update(&self, _request: ImeRequest) -> Result<(), ImeRequestError> {
+        // TSF reads scope, selection and geometry from the focused document.
+        Err(ImeRequestError::NotSupported)
     }
 }
 

@@ -103,6 +103,8 @@ impl PreparedCaret {
 }
 
 pub(crate) struct PreparedTextInput {
+    #[cfg(win32_backend)]
+    locale_generation: u64,
     pub(crate) text: ShapedText,
     pub(crate) geometry: TextGeometry,
     pub(crate) adornments: Adornments,
@@ -121,6 +123,13 @@ impl PreparedTextInput {
                 bounds: self.geometry.bounds,
                 origin: self.geometry.origin,
                 paragraph: self.text.paragraph,
+                #[cfg(win32_backend)]
+                metrics: crate::text::editor::layout::TextMetrics {
+                    font_size: style.text_font_size,
+                    families: style.font_families,
+                    spacing: style.content.number_spacing(),
+                    locale_generation: self.locale_generation,
+                },
                 ime_cursor_area: self.caret.map(|caret| caret.area()),
             },
             style.line_height(),
@@ -162,6 +171,8 @@ pub(crate) fn prepare(
     let paint = prepare_text_paint(fonts, input, style, props, &text, &geometry, inline_preview);
     let caret = prepare_caret(input, style, &text, &geometry);
     PreparedTextInput {
+        #[cfg(win32_backend)]
+        locale_generation: fonts.locale_generation(),
         text,
         geometry,
         adornments: layout.adornments,

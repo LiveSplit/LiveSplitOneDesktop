@@ -9,7 +9,7 @@
 //! handler sees it; it never calls the handler itself.
 //!
 //! Mouse and wheel messages are translated by `pointer`, keyboard messages
-//! by `keyboard` and input-method messages by `ime`; this module routes them
+//! by `keyboard` and text-service queries by `tsf`. This module routes them
 //! and reports modifier changes ahead of key events.
 
 use crate::{
@@ -37,16 +37,18 @@ use windows_sys::{
         },
         UI::{
             HiDpi::GetDpiForWindow,
+            Input::KeyboardAndMouse::VK_ESCAPE,
             WindowsAndMessaging::{
                 CREATESTRUCTW, DM_POINTERHITTEST, DefWindowProcW, GCLP_WNDPROC, GWLP_USERDATA,
                 GetClassLongPtrW, GetWindowLongPtrW, HTCLIENT, IsZoomed, MA_NOACTIVATE, MINMAXINFO,
                 MNC_CLOSE, NCCALCSIZE_PARAMS, SC_MOVE, SC_SIZE, SIZE_MINIMIZED, SWP_NOACTIVATE,
-                SWP_NOZORDER, SetCursor, SetWindowLongPtrW, SetWindowPos, WM_ACTIVATEAPP, WM_CLOSE,
-                WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_GETMINMAXINFO, WM_INPUTLANGCHANGE,
-                WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_MENUCHAR, WM_MOUSEACTIVATE, WM_MOVE,
-                WM_NCCALCSIZE, WM_NCCREATE, WM_NCDESTROY, WM_PAINT, WM_SETCURSOR, WM_SETFOCUS,
-                WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOLORCHANGE, WM_SYSCOMMAND, WM_SYSKEYDOWN,
-                WM_SYSKEYUP, WM_TIMER,
+                SWP_NOZORDER, SetCursor, SetWindowLongPtrW, SetWindowPos, WM_ACTIVATEAPP, WM_CHAR,
+                WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_GETMINMAXINFO, WM_IME_CHAR,
+                WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION, WM_IME_REQUEST, WM_IME_STARTCOMPOSITION,
+                WM_INPUTLANGCHANGE, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_MENUCHAR,
+                WM_MOUSEACTIVATE, WM_MOVE, WM_NCCALCSIZE, WM_NCCREATE, WM_NCDESTROY, WM_PAINT,
+                WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCHAR,
+                WM_SYSCOLORCHANGE, WM_SYSCOMMAND, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
             },
         },
     },
@@ -223,7 +225,18 @@ unsafe fn handle(
             // the client area.
             Some(0)
         }
+        WM_IME_REQUEST => {
+            // ATOK and Mozc use compatibility requests with a TSF document.
+            // SAFETY: The synchronous message lends the buffer for precisely
+            // the subcommand in wparam. Only recognized structures are accessed.
+            let request =
+                unsafe { crate::tsf::reconversion::Request::from_message(wparam, lparam) }?;
+            Some(data.tsf.ime_request(request))
+        }
         WM_DESTROY => {
+            data.tsf.detach();
+            data.tsf
+                .associate(windows::Win32::Foundation::HWND(hwnd), false);
             drop(data.drop_target.take());
             // DirectManipulation needs the window while it lets go of it.
             if let Some(touchpad) = data.touchpad.get() {
@@ -264,7 +277,7 @@ unsafe fn handle(
 
             // Keys pressed in a composition may be released while another
             // window has focus; their releases never arrive here.
-            data.ime.clear_keys();
+            data.keyboard.clear_processed_keys();
 
             // Modifiers may have changed while another window had focus;
             // report them before the focus, as winit does, so the first input
@@ -313,7 +326,10 @@ unsafe fn handle(
         }
         WM_MOVE => {
             deliver(WindowEvent::Moved);
+            // The focused document may draw in a hosted popup. Publish the
+            // screen transform after the popup has followed its owner.
             placement::follow(hwnd);
+            data.tsf.layout_changed();
             Some(0)
         }
         WM_DPICHANGED => {
@@ -385,6 +401,7 @@ unsafe fn handle(
             // window's position, sending no WM_MOVE, or sent it before the
             // new scale applied, as winit's backend also observed.
             placement::follow(hwnd);
+            data.tsf.layout_changed();
             Some(0)
         }
         WM_PAINT => {
@@ -443,17 +460,15 @@ unsafe fn handle(
             None
         }
         _ => {
-            if let Some(result) = data.ime.handle(
-                hwnd,
+            // Windows can forward compatibility composition messages to the
+            // HWND even after a text service wrote the result into the store.
+            // Let ordinary WM_CHAR input continue through the keyboard path.
+            if matches!(
                 message,
-                wparam,
-                lparam,
-                data.scale_factor.get(),
-                &deliver,
+                WM_IME_STARTCOMPOSITION | WM_IME_COMPOSITION | WM_IME_ENDCOMPOSITION | WM_IME_CHAR
             ) {
-                return Some(result);
+                return Some(0);
             }
-
             let layouts = event_loop.as_deref()?.keyboard_layouts();
             pointer::handle(
                 &data.pointer,
@@ -481,17 +496,16 @@ fn keyboard_message(
     deliver: &dyn Fn(WindowEvent),
 ) -> Option<LRESULT> {
     let transition = matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN | WM_KEYUP | WM_SYSKEYUP);
-    // Whether a composition owns presses is decided as the press arrives;
-    // assembly can end the composition.
-    let composing = matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN) && data.ime.has_preedit();
-
     if transition && let Some(change) = modifiers::changed(&data.modifiers, layouts) {
         deliver(change);
     }
 
-    let outcome = data
-        .keyboard
-        .assemble(layouts, &data.ime, hwnd, message, wparam, lparam, composing);
+    let composition_escape = matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN)
+        && wparam == usize::from(VK_ESCAPE)
+        && data.tsf.owns_escape();
+    let outcome =
+        data.keyboard
+            .assemble(layouts, hwnd, message, wparam, lparam, composition_escape);
 
     for event in outcome.events {
         deliver(WindowEvent::Keyboard(event));
@@ -505,6 +519,14 @@ fn keyboard_message(
         // which a window without a menu bar only shows as a stuck focus.
         WM_SYSKEYUP => Some(0),
         _ if outcome.handled || transition => Some(0),
+        // Only independent character messages reach here. The assembler
+        // consumed characters paired with either ordinary or processor keys.
+        WM_CHAR | WM_SYSCHAR
+            if data.focused.get()
+                && u16::try_from(wparam).is_ok_and(|unit| data.tsf.character(unit)) =>
+        {
+            Some(0)
+        }
         _ => None,
     }
 }

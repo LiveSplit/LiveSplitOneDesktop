@@ -191,7 +191,13 @@ pub fn setting_text_input_handle(
         // host next synchronizes it. Initialize its feedback at construction.
         chrome.read_draft(&value);
     }
-    TextInputHandle::new(chrome, value, false)
+    let handle = TextInputHandle::new(chrome, value, false);
+    handle.with_field_mut(|field| {
+        field
+            .input
+            .set_numeric_input(kind != TextSettingKind::String)
+    });
+    handle
 }
 
 fn setting_text_input_style(kind: TextSettingKind, appearance: Appearance) -> TextInputStyle {

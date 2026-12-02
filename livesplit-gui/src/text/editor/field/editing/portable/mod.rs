@@ -9,7 +9,10 @@ use crate::{
     interaction::events::ImeSurrounding,
     text::{
         boundaries::{clamp_to_char_boundary, next_grapheme_boundary, previous_grapheme_boundary},
-        editor::{KillBuffer, TextInput, field::editing::portable::backspace::backspace_start},
+        editor::{
+            KillBuffer, TextInput, composition::Clause,
+            field::editing::portable::backspace::backspace_start,
+        },
         selection::TextUnits,
         words::{self, platform_policy::POLICY},
     },
@@ -550,6 +553,17 @@ impl TextInput {
     }
 
     pub fn set_preedit(&mut self, text: String, cursor: Option<(usize, usize)>) {
+        self.set_styled_preedit(text, cursor, Vec::new());
+    }
+
+    /// The cursor is the IME's visual target. Runs use validated UTF-8 byte
+    /// offsets within this preedit and live only until the next update.
+    pub(crate) fn set_styled_preedit(
+        &mut self,
+        text: String,
+        cursor: Option<(usize, usize)>,
+        clauses: Vec<Clause>,
+    ) {
         if !text.is_empty() || self.editing.preedit.is_some() {
             self.bump_revision();
             // The composition moves the caret within new text: an earlier
@@ -569,7 +583,11 @@ impl TextInput {
         });
 
         self.editing.break_coalescing();
-        self.editing.preedit = Some(PreeditState { text, cursor });
+        self.editing.preedit = Some(PreeditState {
+            text,
+            cursor,
+            clauses,
+        });
     }
 
     pub fn commit_preedit(&mut self, text: &str) {
@@ -789,6 +807,7 @@ impl TextUnits<usize> for &mut TextInput {
 }
 
 pub(crate) struct PreeditState {
+    pub(crate) clauses: Vec<Clause>,
     pub(crate) text: String,
     pub(crate) cursor: Option<(usize, usize)>,
 }

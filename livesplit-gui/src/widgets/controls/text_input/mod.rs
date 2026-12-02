@@ -13,8 +13,7 @@ use crate::{
     TextClipboard,
     graphics::{Point, Rect},
     text::editor::{
-        CaptionStatus, KillBuffer, TextInputController, TextInputField, TextInputLayout,
-        body::NativeBody,
+        CaptionStatus, TextInputController, TextInputField, TextInputLayout, body::NativeBody,
     },
     widgets::{
         OverlayProducer, PopupMenuActionMap, PopupMenuHandle, TooltipStyle, Widget,
@@ -132,6 +131,8 @@ pub struct TextInput<T> {
     // `rect`, the field moved without being painted (containers skip fields
     // scrolled out of view), and `layouts` no longer shows where it is.
     painted_rect: Rect,
+    #[cfg(win32_backend)]
+    painted_revision: Option<u64>,
     // The visible window-space area the containers last published, so a
     // spinner scrolled out of view stops animating. None until published,
     // when the whole field counts as visible.
@@ -201,7 +202,7 @@ where
             *model.0.view.borrow_mut() = Rc::downgrade(&view);
             view
         });
-        RetainedTextInput { view }
+        RetainedTextInput::from_view(view)
     }
 
     /// Initialize editing state for this model and retain a weak popup producer.
@@ -256,11 +257,14 @@ where
             frame_time: None,
             viewport: None,
             painted_rect: Rect::new_empty(),
+            #[cfg(win32_backend)]
+            painted_revision: None,
         }
     }
 
     /// Supply localized names/help for numeric arrows and the suggestion opener.
     /// These remain subcontrols of the input rather than additional Tab stops.
+    #[cfg(any(test, not(win32_backend)))]
     pub fn with_action_tooltips(
         mut self,
         labels: TextInputActionLabels,
@@ -274,7 +278,8 @@ where
     /// Configure before dispatching input; sharing stores no field or view handle.
     /// Interpreted edits use the session buffer supplied by their event instead.
     /// A platform text editor keeps its own kill ring and ignores the buffer.
-    pub fn with_kill_buffer(mut self, buffer: KillBuffer) -> Self {
+    #[cfg(not(win32_backend))]
+    pub fn with_kill_buffer(mut self, buffer: crate::text::editor::KillBuffer) -> Self {
         self.share_kill_buffer(buffer);
         self
     }
@@ -291,7 +296,13 @@ where
 
     /// Enable help for the password eye using the chrome's live show/hide labels.
     /// The parent retains responsibility for the button's existing focus and name.
+    #[cfg(any(test, not(win32_backend)))]
     pub fn with_secret_tooltip(mut self, style: TooltipStyle) -> Self {
+        self.set_secret_tooltip(style);
+        self
+    }
+
+    fn set_secret_tooltip(&mut self, style: TooltipStyle) {
         self.inline_actions = Some(Box::new(
             crate::widgets::controls::text_input::chrome::actions::State::new(
                 None,
@@ -299,7 +310,6 @@ where
                 &self.popups,
             ),
         ));
-        self
     }
 
     fn clear_focus_state(&mut self) -> bool {
@@ -418,5 +428,35 @@ where
             self.controller.blur(slice::from_mut(field), false);
         });
         toggle.button.focus_first()
+    }
+}
+
+#[cfg(win32_backend)]
+impl<T: TextInputChrome> crate::text::editor::editing::retained::Model
+    for Weak<RefCell<TextInput<T>>>
+{
+    fn token(&self) -> Option<crate::text::editor::editing::Token> {
+        let view = self.upgrade()?;
+        let view = view.try_borrow().ok()?;
+        let field = view.model.0.field.try_borrow().ok()?;
+        Some(view.controller.editing(slice::from_ref(&*field))?.target)
+    }
+
+    fn visit(
+        &self,
+        body: &mut dyn FnMut(
+            &mut crate::text::editor::TextInput,
+            crate::text::editor::editing::retained::Layout<'_>,
+        ),
+    ) -> Option<()> {
+        let view = self.upgrade()?;
+        let view = view.try_borrow().ok()?;
+        let mut field = view.model.0.field.try_borrow_mut().ok()?;
+        let layout = view
+            .pointer_layouts()
+            .first()
+            .filter(|_| view.painted_revision == Some(field.input.revision()));
+        body(&mut field.input, layout.map(|l| (l, view.viewport)));
+        Some(())
     }
 }

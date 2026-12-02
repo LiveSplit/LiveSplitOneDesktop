@@ -9,6 +9,7 @@ use crate::{
         boundaries::utf8_range_to_utf16,
         editor::{
             SelectionAppearance, TextInput, TextInputProps, TextInputStyle,
+            composition::Underline,
             layout::geometry::{align_secret_editing_rect, offset_rect},
             render::{
                 glyphs::Composition,
@@ -34,6 +35,24 @@ pub(crate) fn draw_text(
     selection: SelectionAppearance,
 ) {
     draw_selection(canvas, input, style, prepared, selection);
+    if let Some(preedit) = input.preedit() {
+        let start = input.selection_range().start;
+        for clause in &preedit.clauses {
+            if let Some(color) = clause.style.background {
+                let mut paint = Paint::default();
+                paint.set_color(color);
+                let bytes = start + clause.range.start..start + clause.range.end;
+                let units = utf8_range_to_utf16(&prepared.text.display_text, bytes);
+                for glyphs in prepared.text.paragraph.get_rects_for_range(
+                    units,
+                    RectHeightStyle::Tight,
+                    RectWidthStyle::Tight,
+                ) {
+                    canvas.draw_rect(editing_rect(prepared, glyphs.rect), &paint);
+                }
+            }
+        }
+    }
 
     if let TextPaint::Text { .. } = &prepared.paint {
         prepared
@@ -88,10 +107,25 @@ pub(crate) fn add_runs(
 
     if let Some(preedit) = input.preedit() {
         run(base_text_style, &input.text()[..selection.start]);
-        run(
-            &run_style(base_text_style, preedit_color(style)),
-            &preedit.text,
-        );
+        let ordinary = run_style(base_text_style, preedit_color(style));
+        let mut offset = 0;
+        // Only split shaping runs where the foreground actually changes.
+        // Underline-only clause boundaries must preserve shaping across them.
+        for clause in &preedit.clauses {
+            if let Some(color) = clause.style.text {
+                if offset < clause.range.start {
+                    run(&ordinary, &preedit.text[offset..clause.range.start]);
+                }
+                run(
+                    &run_style(base_text_style, color),
+                    &preedit.text[clause.range.clone()],
+                );
+                offset = clause.range.end;
+            }
+        }
+        if offset < preedit.text.len() {
+            run(&ordinary, &preedit.text[offset..]);
+        }
         run(base_text_style, &input.text()[selection.end..]);
     } else if let Some(selected_color) = style
         .colors
@@ -234,12 +268,59 @@ fn draw_preedit(
 
     let start = input.selection_range().start;
 
+    if !preedit.clauses.is_empty() {
+        let mut at = 0;
+        for clause in &preedit.clauses {
+            if at < clause.range.start {
+                draw_preedit_underline(
+                    canvas,
+                    prepared,
+                    start + at..start + clause.range.start,
+                    style.colors.preedit_text,
+                    PREEDIT_UNDERLINE_HEIGHT,
+                    Underline::Solid,
+                );
+            }
+            let color = clause.style.line.unwrap_or(if clause.style.target {
+                style.colors.preedit_background
+            } else {
+                style.colors.preedit_text
+            });
+            let height = if clause.style.bold || clause.style.target {
+                ACTIVE_PREEDIT_UNDERLINE_HEIGHT
+            } else {
+                PREEDIT_UNDERLINE_HEIGHT
+            };
+            draw_preedit_underline(
+                canvas,
+                prepared,
+                start + clause.range.start..start + clause.range.end,
+                color,
+                height,
+                clause.style.underline,
+            );
+            at = clause.range.end;
+        }
+        if at < preedit.text.len() {
+            draw_preedit_underline(
+                canvas,
+                prepared,
+                start + at..start + preedit.text.len(),
+                style.colors.preedit_text,
+                PREEDIT_UNDERLINE_HEIGHT,
+                Underline::Solid,
+            );
+        }
+        return;
+    }
+
     draw_preedit_underline(
         canvas,
         prepared,
         start..start + preedit.text.len(),
         style.colors.preedit_text,
         PREEDIT_UNDERLINE_HEIGHT,
+        Underline::Solid,
     );
 
     if let Some(range) = active_preedit_range(input, prepared) {
@@ -249,6 +330,7 @@ fn draw_preedit(
             range,
             style.colors.preedit_background,
             ACTIVE_PREEDIT_UNDERLINE_HEIGHT,
+            Underline::Solid,
         );
     }
 }
@@ -259,7 +341,11 @@ fn draw_preedit_underline(
     range: Range<usize>,
     color: Color,
     height: f32,
+    line: Underline,
 ) {
+    if line == Underline::None {
+        return;
+    }
     let mut paint = Paint::default();
     paint.set_anti_alias(true);
     paint.set_color(color);
@@ -279,7 +365,50 @@ fn draw_preedit_underline(
             height,
         );
 
-        canvas.draw_rect(underline, &paint);
+        if line == Underline::Solid {
+            canvas.draw_rect(underline, &paint);
+        } else {
+            draw_pattern(canvas, underline, height, line, &mut paint);
+        }
+    }
+}
+
+/// Bound patterned drawing to the clip even for very long scrolled fields.
+/// Pattern lengths are multiples of stroke thickness, in logical pixels.
+fn draw_pattern(canvas: &Canvas, rect: Rect, height: f32, line: Underline, paint: &mut Paint) {
+    let Some(clip) = canvas.local_clip_bounds() else {
+        return;
+    };
+    let mut visible = rect;
+    if !visible.intersect(clip) {
+        return;
+    }
+    let length = match line {
+        Underline::Dot => height,
+        Underline::Dash => 3.0 * height,
+        Underline::Wave => 2.0 * height,
+        _ => return,
+    };
+    let period = length + height;
+    let first = ((visible.left - rect.left) / period).floor() as usize;
+    let last = ((visible.right - rect.left) / period).ceil() as usize;
+    paint.set_stroke_width(height);
+    for index in first..last {
+        let x = rect.left + index as f32 * period;
+        if line == Underline::Wave {
+            let mid = (x + period * 0.5).min(rect.right);
+            canvas.draw_line((x, rect.bottom), (mid, rect.top), paint);
+            canvas.draw_line(
+                (mid, rect.top),
+                ((x + period).min(rect.right), rect.bottom),
+                paint,
+            );
+        } else {
+            canvas.draw_rect(
+                Rect::from_xywh(x, rect.top, length.min(rect.right - x), height),
+                paint,
+            );
+        }
     }
 }
 

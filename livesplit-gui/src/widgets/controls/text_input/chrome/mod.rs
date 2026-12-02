@@ -40,7 +40,7 @@ impl SuggestionPopup {
     }
 }
 
-pub trait TextInputChrome {
+pub trait TextInputChrome: 'static {
     /// Text drawn inside the field. An external label can name it separately
     /// through `accessibility_label` without taking up an extra line.
     fn caption(&self) -> TextInputCaption<'_> {

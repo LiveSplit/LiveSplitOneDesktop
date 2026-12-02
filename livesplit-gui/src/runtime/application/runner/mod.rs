@@ -14,7 +14,7 @@ use crate::{
     diagnostics,
     graphics::text::{FontMgr, FontStyle},
     host::file_chooser::ModalState,
-    interaction::events::ElementState,
+    interaction::events::{ElementState, Key, NamedKey},
     platform::{
         backend::EventLoop,
         controls::scroll_regions as scroll,
@@ -261,7 +261,11 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
             } | WindowEvent::OtherPointerButton {
                 state: ElementState::Pressed
             } | WindowEvent::CloseRequested
-        ) {
+        ) || (crate::runtime::application::WindowState::RETAINED_TEXT_STORE
+            && (matches!(event, WindowEvent::Focused(false))
+                || matches!(&event, WindowEvent::Keyboard(key)
+                    if key.state == ElementState::Pressed && key.logical_key == Key::Named(NamedKey::Tab))))
+        {
             self.finish_native_composition(window_id);
         }
         self.deliver_native_input();
@@ -506,15 +510,16 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
                             accessibility.node_paths.get(&request.target_node).cloned()
                         });
 
-                    if let Some(path) = path
-                        && content_dispatch::dispatch_accessibility_action(
+                    if let Some(path) = &path {
+                        self.finish_accessibility_composition(pending.window_id, request.action);
+                        if content_dispatch::dispatch_accessibility_action(
                             &mut self.app,
                             key,
-                            &path,
+                            path,
                             &request,
-                        )
-                    {
-                        self.request_window_redraw(key);
+                        ) {
+                            self.request_window_redraw(key);
+                        }
                     }
 
                     if let Err(error) = self.sync_windows(event_loop) {

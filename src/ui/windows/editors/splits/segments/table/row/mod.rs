@@ -543,3 +543,5 @@ fn segments_table_comparison_input_cell(
 
 #[cfg(test)]
 mod appearance_tests;
+#[cfg(all(test, windows))]
+mod tsf_tests;

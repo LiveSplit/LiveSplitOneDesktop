@@ -189,7 +189,7 @@ impl ColorInputFields {
             .iter()
             .map(|&channel| {
                 let text = channel.format(color);
-                TextInputField::new(
+                let mut field = TextInputField::new(
                     ColorInputData {
                         channel,
                         invalid: false,
@@ -197,7 +197,11 @@ impl ColorInputFields {
                     },
                     text,
                     false,
-                )
+                );
+                field
+                    .input
+                    .set_numeric_input(!matches!(channel, ColorChannel::Hex));
+                field
             })
             .collect();
         Self { mode, fields }

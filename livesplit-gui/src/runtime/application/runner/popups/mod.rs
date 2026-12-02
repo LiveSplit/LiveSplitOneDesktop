@@ -15,7 +15,6 @@ mod lifecycle;
 mod screen_pick;
 
 pub(crate) use hierarchy::PopupHierarchy;
-pub(crate) use hosted_input::caret_in_host;
 pub(crate) use screen_pick::ScreenPick;
 
 use crate::{
@@ -183,6 +182,15 @@ impl<A: Application> Runner<A> {
 
                     let native_owner = self.popup_native_owner(popup.owner_window_id());
 
+                    if crate::runtime::application::WindowState::RETAINED_TEXT_STORE
+                        && popup.wants_focus()
+                    {
+                        // A hosted popup can take logical focus without a
+                        // native blur. Finish before prepare_open removes its
+                        // predecessor, while the old document is addressable.
+                        self.finish_native_composition(popup.owner_window_id());
+                        self.deliver_native_input();
+                    }
                     if !self.popups.prepare_open(
                         popup.owner_window_id(),
                         popup.accepts_owner_input(),

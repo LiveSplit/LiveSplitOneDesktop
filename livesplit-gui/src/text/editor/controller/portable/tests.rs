@@ -567,6 +567,9 @@ fn secret_ime_keeps_cjk_composition_and_sensitive_hints_when_revealed() {
         assert!(!field.input.has_active_preedit());
     }
 
+    // Change the grammar after layout. The controller must report the live
+    // field's privacy before its numeric keyboard preference.
+    field.input.set_numeric_input(true);
     for visible in [false, true, false] {
         field.input.set_secret_visible(visible);
         let area = controller
@@ -577,7 +580,15 @@ fn secret_ime_keeps_cjk_composition_and_sensitive_hints_when_revealed() {
     }
 
     field.input.set_secret(false);
+    assert_eq!(
+        controller
+            .ime_cursor_area(slice::from_ref(&field), &layouts)
+            .unwrap()
+            .hint,
+        ImeHint::NUMBER
+    );
 
+    field.input.set_numeric_input(false);
     assert_eq!(
         controller.ime_cursor_area(&[field], &layouts).unwrap().hint,
         ImeHint::NONE

@@ -40,7 +40,10 @@ impl ColorPickerPopup {
         _button: MouseButton,
         _click_settings: ClickSettings,
     ) -> PopupUpdate {
-        let menu_state = self.inputs.prepare_context_menu(self.cursor_position);
+        let menu_state = self
+            .inputs
+            .borrow_mut()
+            .prepare_context_menu(self.cursor_position);
         let Some(menu_state) = menu_state else {
             return PopupUpdate::none();
         };
@@ -61,7 +64,7 @@ impl ColorPickerPopup {
     /// The keyboard menu shortcut opens the focused field's context menu
     /// at its caret. None for any other key.
     pub(crate) fn open_keyboard_context_menu(&mut self, event: &KeyEvent) -> Option<PopupUpdate> {
-        if !self.inputs.context_menu_requested(event) {
+        if !self.inputs.borrow().context_menu_requested(event) {
             return None;
         }
 
@@ -69,7 +72,7 @@ impl ColorPickerPopup {
     }
 
     pub(crate) fn open_focused_context_menu(&mut self) -> Option<PopupUpdate> {
-        let Some(index) = self.inputs.focused() else {
+        let Some(index) = self.inputs.borrow().focused() else {
             return Some(PopupUpdate::none());
         };
 
@@ -82,7 +85,7 @@ impl ColorPickerPopup {
             self.request.logical_width as f32,
             self.popup_height() as f32,
         );
-        let Some((state, position)) = self.inputs.focused_context_menu(rect) else {
+        let Some((state, position)) = self.inputs.borrow_mut().focused_context_menu(rect) else {
             return Some(PopupUpdate::none());
         };
 
@@ -103,7 +106,7 @@ impl ColorPickerPopup {
 
         self.preserve_selection_on_next_blur = false;
 
-        let action_changed = self.inputs.apply_context_menu_action(action);
+        let action_changed = self.inputs.borrow_mut().apply_context_menu_action(action);
 
         if action != TextInputContextMenuAction::Copy && action_changed {
             self.apply_text_input_state()

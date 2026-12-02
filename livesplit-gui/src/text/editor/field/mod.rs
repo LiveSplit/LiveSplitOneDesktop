@@ -159,6 +159,7 @@ pub struct TextInput {
     text: String,
     secret: bool,
     secret_visible: bool,
+    numeric_input: bool,
     caret: usize,
     anchor: usize,
     multiline: bool,
@@ -182,6 +183,7 @@ impl TextInput {
             text,
             secret: false,
             secret_visible: false,
+            numeric_input: false,
             caret,
             anchor: caret,
             multiline,
@@ -231,14 +233,23 @@ impl TextInput {
         self.secret && !self.secret_visible
     }
 
+    /// Request a numeric keyboard for a field whose grammar accepts numbers.
+    /// The caller knows the grammar. Durations and hex colors can share a
+    /// number's visual alignment while still needing punctuation or letters.
+    pub fn set_numeric_input(&mut self, numeric: bool) {
+        if self.numeric_input != numeric {
+            self.numeric_input = numeric;
+            self.bump_revision();
+        }
+    }
+
     pub(crate) fn ime_hint(&self) -> ImeHint {
-        // Revealing is only presentation: credentials must remain sensitive to
-        // an IME even while visible. Keep normal composition available for CJK
-        // input; HIDDEN_TEXT and a restrictive input purpose can suppress layout
-        // switching or conversion. SENSITIVE_DATA asks the IME not to learn or
-        // store typed text on platforms that support the hint.
+        // Revealing changes presentation only. The platform decides how to
+        // protect sensitive input, including whether its IME may compose.
         if self.is_secret() {
             ImeHint::SENSITIVE_DATA
+        } else if self.numeric_input {
+            ImeHint::NUMBER
         } else {
             ImeHint::NONE
         }

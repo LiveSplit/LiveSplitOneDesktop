@@ -140,7 +140,7 @@ impl Hover {
         let geometry = picker.geometry();
         let index = geometry.hit_caption(width, geometry.popup_height() as f32, point)?;
         Some(Self::Caption {
-            mode: picker.inputs.mode(),
+            mode: picker.inputs.borrow().mode(),
             index,
         })
     }
@@ -159,7 +159,7 @@ pub(crate) enum Focus {
 impl ColorPickerPopup {
     pub(crate) fn focused_target(&self) -> Option<Target> {
         match self.focus {
-            Focus::Text => self.inputs.focused().map(Target::Field),
+            Focus::Text => self.inputs.borrow().focused().map(Target::Field),
             Focus::Pointer(target) | Focus::Visible(target) => Some(target),
         }
     }
@@ -188,19 +188,20 @@ impl ColorPickerPopup {
 
     pub(crate) fn focus(&mut self, target: Option<Target>, visible: bool) -> bool {
         let mut changed = self.set_control_focus(target, visible);
-        if let Some(old) = self.inputs.focused()
+        let previous = self.inputs.borrow().focused();
+        if let Some(old) = previous
             && target != Some(Target::Field(old))
         {
             changed |= self.clear_text_input_focus();
         }
         if let Some(Target::Field(index)) = target {
-            changed |= self.inputs.focus(index);
+            changed |= self.inputs.borrow_mut().focus(index);
         }
         changed
     }
 
     pub(crate) fn enter_focus(&mut self, backwards: bool) -> bool {
-        let mut stops = Target::tab_stops(self.inputs.count());
+        let mut stops = Target::tab_stops(self.inputs.borrow().count());
         let target = if backwards {
             stops.next_back()
         } else {
@@ -215,7 +216,7 @@ impl ColorPickerPopup {
         let Some(current) = self.focused_target() else {
             return false;
         };
-        let mut stops = Target::tab_stops(self.inputs.count());
+        let mut stops = Target::tab_stops(self.inputs.borrow().count());
         let stop = current.tab_stop();
         let next = if backwards {
             stops.rfind(|&target| target == stop);
@@ -226,7 +227,7 @@ impl ColorPickerPopup {
         };
         self.focus(next, true);
         if let Some(Target::Field(index)) = next {
-            self.inputs.select_all(index);
+            self.inputs.borrow_mut().select_all(index);
         }
         next.is_some()
     }

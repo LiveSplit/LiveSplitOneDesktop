@@ -9,8 +9,8 @@
 //!
 //! This module owns that assembly, the physical-key and layout lookups
 //! (`scancode`, `layout`) and the order of events across reentrant assembly
-//! (`pending`). It does not own input-method compositions, which only tell it
-//! which presses they own (`ime`), or what the runner does with keys.
+//! (`pending`). TSF owns compositions. The assembler filters keys marked as
+//! processed by the IME before the runner receives ordinary keyboard events.
 //!
 //! No events are synthesized when focus changes. winit reported held keys as
 //! synthetic presses and releases on focus changes, which the runner dropped;
@@ -26,7 +26,6 @@
 //!
 //! The Apache 2.0 license text is in `LICENSE-APACHE`.
 
-pub(crate) mod ime;
 pub(crate) mod modifiers;
 
 mod layout;
@@ -37,7 +36,6 @@ pub(crate) use layout::LayoutCache;
 
 use crate::{
     interaction::events::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
-    platform::windowing::win32::keyboard::ime::ImeSession,
     text::boundaries::graphemes,
 };
 use layout::{KEY_TOGGLED, Layout, WindowsModifiers, scancode_of};
@@ -48,7 +46,9 @@ use std::{cell::RefCell, mem};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, WPARAM},
     UI::{
-        Input::KeyboardAndMouse::{GetKeyboardState, VIRTUAL_KEY, VK_F4, VK_NUMLOCK},
+        Input::KeyboardAndMouse::{
+            GetKeyboardState, VIRTUAL_KEY, VK_ESCAPE, VK_F4, VK_NUMLOCK, VK_PROCESSKEY,
+        },
         WindowsAndMessaging::{
             MSG, PM_NOREMOVE, PeekMessageW, WM_CHAR, WM_DEADCHAR, WM_KEYDOWN, WM_KEYFIRST,
             WM_KEYLAST, WM_KEYUP, WM_SYSCHAR, WM_SYSDEADCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP,
@@ -72,6 +72,9 @@ struct Assembled {
 pub(crate) struct Keyboard {
     /// A press waiting for its character messages.
     partial: RefCell<Option<PartialKey>>,
+    // A processor-owned keydown can have an ordinary matching keyup. Windows
+    // reports the original scancode in both messages, even after conversion.
+    processed: RefCell<std::collections::BTreeSet<(u8, bool, u16)>>,
     pending: PendingEvents<Assembled>,
 }
 
@@ -120,25 +123,47 @@ pub(crate) fn is_keyboard_message(message: u32) -> bool {
 }
 
 impl Keyboard {
+    pub(crate) fn clear_processed_keys(&self) {
+        self.processed.borrow_mut().clear();
+    }
+
+    fn processed_key(
+        &self,
+        vkey: u16,
+        fields: &KeyFields,
+        state: ElementState,
+        composition_escape: bool,
+    ) -> bool {
+        let key = (
+            fields.scancode,
+            fields.extended,
+            if fields.scancode == 0 { vkey } else { 0 },
+        );
+        let mut processed = self.processed.borrow_mut();
+        if state == ElementState::Pressed
+            && (vkey == VK_PROCESSKEY
+                || composition_escape
+                || (vkey == VK_ESCAPE && fields.repeat && processed.contains(&key)))
+        {
+            processed.insert(key);
+            return true;
+        }
+        let was_processed = processed.remove(&key);
+        state == ElementState::Released && was_processed
+    }
+
     /// Assemble a keyboard message for `hwnd`.
     ///
-    /// `composing` is whether a composition showed preedit text when the
-    /// message arrived; it must be read before calling, because peeking at
-    /// the queue can end the composition. No `RefCell` borrow is held while
-    /// peeking, since the window procedure may run inside it.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the message, the window's input states and the shared layouts, all needed per key"
-    )]
+    /// TSF consumes keys before ordinary dispatch. VK_PROCESSKEY and its
+    /// matching release can still reach the window during native translation.
     pub(crate) fn assemble(
         &self,
         layouts: &RefCell<LayoutCache>,
-        ime: &ImeSession,
         hwnd: HWND,
         message: u32,
         wparam: WPARAM,
         lparam: LPARAM,
-        composing: bool,
+        composition_escape: bool,
     ) -> Outcome {
         match message {
             WM_KEYDOWN | WM_SYSKEYDOWN => {
@@ -156,14 +181,8 @@ impl Keyboard {
                 // Peeking can finish a composition before this key's
                 // characters arrive, so its ownership is decided first and
                 // carried with the key.
-                let owned = ime.owns_key(
-                    vkey,
-                    fields.scancode,
-                    fields.extended,
-                    ElementState::Pressed,
-                    composing,
-                    fields.repeat,
-                );
+                let owned =
+                    self.processed_key(vkey, &fields, ElementState::Pressed, composition_escape);
                 let next = next_key_message(hwnd);
 
                 let (key, fake) = {
@@ -211,8 +230,8 @@ impl Keyboard {
                 {
                     let mut partial = self.partial.borrow_mut();
 
-                    // Characters without a press come from input methods or
-                    // other applications; default processing handles them.
+                    // Leave independent characters to the focused text client.
+                    // They must not synthesize a shortcut or a physical key.
                     let Some(key) = partial.as_mut() else {
                         return Outcome::unhandled();
                     };
@@ -239,14 +258,7 @@ impl Keyboard {
                 let token = self.pending.start();
                 let vkey = wparam as VIRTUAL_KEY;
                 let fields = KeyFields::new(lparam);
-                let owned = ime.owns_key(
-                    vkey,
-                    fields.scancode,
-                    fields.extended,
-                    ElementState::Released,
-                    composing,
-                    fields.repeat,
-                );
+                let owned = self.processed_key(vkey, &fields, ElementState::Released, false);
                 let key = PartialKey::from_message(
                     vkey,
                     fields,
@@ -717,48 +729,58 @@ mod tests {
     }
 
     #[test]
-    fn composition_ownership_survives_the_composition_ending_before_a_character() {
-        // Microsoft's Korean IME ends the composition between a key's press
-        // and its character. The press arrived while the composition showed
-        // preedit text, so it, its character and its release belong to the
-        // composition; a later press of the same key is the application's.
+    fn tsf_forwarded_escape_owns_only_the_composition_press_and_its_release() {
+        let keys = Keyboard::default();
+        let press = KeyFields {
+            scancode: 1,
+            extended: false,
+            repeat: false,
+        };
+        let repeat = KeyFields {
+            repeat: true,
+            ..press
+        };
+        assert!(keys.processed_key(VK_ESCAPE, &press, ElementState::Pressed, true));
+        assert!(keys.processed_key(VK_ESCAPE, &repeat, ElementState::Pressed, false));
+        assert!(keys.processed_key(VK_ESCAPE, &press, ElementState::Released, false));
+        assert!(!keys.processed_key(VK_ESCAPE, &press, ElementState::Pressed, false));
+        // A service may consume the release. A nonrepeat press still starts
+        // a new action even when Windows did not deliver the old keyup.
+        assert!(keys.processed_key(VK_ESCAPE, &press, ElementState::Pressed, true));
+        assert!(!keys.processed_key(VK_ESCAPE, &press, ElementState::Pressed, false));
+    }
+
+    #[test]
+    fn processor_key_and_its_character_and_release_are_withheld() {
+        // A service reports VK_PROCESSKEY on press. The character and the
+        // physical release still belong to that press. A fresh ordinary
+        // press of the same key must reach the field again.
         on_fresh_queue(|| {
             let keyboard = Keyboard::default();
             let layouts = RefCell::new(LayoutCache::default());
-            let ime = ImeSession::default();
-            let assemble = |message, wparam, lparam, composing| {
+            let assemble = |message, wparam, lparam| {
                 keyboard
-                    .assemble(
-                        &layouts,
-                        &ime,
-                        ptr::null_mut(),
-                        message,
-                        wparam,
-                        lparam,
-                        composing,
-                    )
+                    .assemble(&layouts, ptr::null_mut(), message, wparam, lparam, false)
                     .events
             };
             let a = WPARAM::from(VK_A);
 
             queue_character();
-            ime.begin_composition_for_test();
-            assert!(assemble(WM_KEYDOWN, a, A_DOWN, true).is_empty());
+            assert!(assemble(WM_KEYDOWN, WPARAM::from(VK_PROCESSKEY), A_DOWN).is_empty());
 
-            ime.end_composition_for_test();
             let character = take_character();
-            assert!(assemble(WM_CHAR, character.wParam, character.lParam, false).is_empty());
-            assert!(assemble(WM_KEYUP, a, A_UP, false).is_empty());
+            assert!(assemble(WM_CHAR, character.wParam, character.lParam).is_empty());
+            assert!(assemble(WM_KEYUP, a, A_UP).is_empty());
 
             queue_character();
-            assert!(assemble(WM_KEYDOWN, a, A_DOWN, false).is_empty());
+            assert!(assemble(WM_KEYDOWN, a, A_DOWN).is_empty());
             let character = take_character();
-            let pressed = assemble(WM_CHAR, character.wParam, character.lParam, false);
+            let pressed = assemble(WM_CHAR, character.wParam, character.lParam);
             assert_eq!(pressed.len(), 1);
             assert_eq!(pressed[0].state, ElementState::Pressed);
             assert_eq!(pressed[0].text.as_deref(), Some("a"));
 
-            let released = assemble(WM_KEYUP, a, A_UP, false);
+            let released = assemble(WM_KEYUP, a, A_UP);
             assert_eq!(released.len(), 1);
             assert_eq!(released[0].state, ElementState::Released);
         });

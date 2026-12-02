@@ -65,14 +65,14 @@ impl ColorEditorHandle {
 
     pub fn select(&self, color: PickedColor) {
         let mut picker = self.0.borrow_mut();
-        let mode = picker.inputs.mode();
+        let mode = picker.inputs.borrow().mode();
         // A result for the old gradient stop cannot recolor its replacement.
         picker.sample_source = crate::PopupSourceId::new();
         picker.sample_deadline = None;
         picker.swatch_editing.reset_target();
         picker.copied_color = None;
         picker.draft = color;
-        picker.inputs.reset(mode, color);
+        picker.inputs.borrow_mut().reset(mode, color);
         picker.drag_target = None;
     }
 }
@@ -107,11 +107,22 @@ impl<M> Widget<M> for ColorEditor {
     }
 
     fn layout(&mut self, fonts: &FontContext, bounds: Rect) -> GuiResult<()> {
-        self.bounds = bounds;
         let mut picker = self.handle.0.borrow_mut();
+        // Windows can query a range between layout and paint. The old
+        // paragraph still has its previous window coordinates until draw.
+        #[cfg(win32_backend)]
+        if self.bounds != bounds {
+            picker.inputs.borrow_mut().invalidate_geometry();
+        }
+        self.bounds = bounds;
         picker.origin = Point::new(bounds.left, bounds.top);
         picker.request.logical_width = f64::from(bounds.width());
         picker.prepare_preview(fonts)
+    }
+
+    #[cfg(win32_backend)]
+    fn set_viewport(&mut self, viewport: Rect) {
+        self.handle.0.borrow().inputs.borrow_mut().viewport = Some(viewport);
     }
 
     fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret: bool) -> GuiResult<()> {
@@ -262,7 +273,7 @@ impl<M> Widget<M> for ColorEditor {
     fn should_dispatch_tab_to_focused_child(&self, _: bool) -> bool {
         // Give an active composition the same first refusal as in a standalone
         // picker, before the parent tries to advance to its next widget.
-        self.handle.0.borrow().inputs.has_active_preedit()
+        self.handle.0.borrow().inputs.borrow().has_active_preedit()
     }
 
     fn advance_focus_within(&mut self, backwards: bool) -> bool {
@@ -362,7 +373,7 @@ mod tests {
             Rect::from_xywh(12.0, 20.0, 300.0, 420.0),
         )
         .unwrap();
-        handle.0.borrow_mut().inputs.select_all(0);
+        handle.0.borrow_mut().inputs.borrow_mut().select_all(0);
         Widget::<()>::draw(&mut editor, surface.canvas(), &fonts, true).unwrap();
         let press = Target::Field(0).rect(&handle.0.borrow()).center();
         assert!(Widget::<()>::contains_focused_text(&editor, press));
@@ -380,7 +391,55 @@ mod tests {
             .borrow_mut()
             .move_pointer(press + Point::new(12.0, 0.0), Some(&receiver));
         assert!(!Widget::<()>::captures_pointer(&editor));
-        assert_eq!(receiver.0.borrow()[0].0, handle.0.borrow().inputs.text(0));
+        assert_eq!(
+            receiver.0.borrow()[0].0,
+            handle.0.borrow().inputs.borrow().text(0)
+        );
+    }
+
+    #[cfg(win32_backend)]
+    #[test]
+    fn tsf_color_range_tracks_embedded_clipping_and_relayout() {
+        use crate::{
+            FontContext,
+            graphics::{surfaces, text::FontMgr},
+            tsf::test_support::Document,
+        };
+        let appearance = Appearance::Light;
+        let style = appearance.color_picker_style();
+        let styles = PopupStyles::new(style.colors.popup_fill);
+        let queue = PopupCommandQueue::new();
+        let handle = ColorEditorHandle::new(
+            ColorValue::default(),
+            style,
+            Rc::new(ColorPickerLabels::for_tests()),
+            Default::default(),
+            &queue.producer(),
+        );
+        let mut editor = ColorEditor::new(handle.clone(), appearance, &styles);
+        let fonts = FontContext::new(FontMgr::new());
+        let mut surface = surfaces::raster_n32_premul((350, 480)).unwrap();
+        let bounds = Rect::from_xywh(12.0, 20.0, 300.0, 420.0);
+        Widget::<()>::layout(&mut editor, &fonts, bounds).unwrap();
+        handle.0.borrow_mut().focus(Some(Target::Field(0)), true);
+        Widget::<()>::draw(&mut editor, surface.canvas(), &fonts, true).unwrap();
+        let doc = Document::attach(&Widget::<()>::editing(&editor).unwrap()).unwrap();
+        let (original, clipped) = doc.read(|e| e.bounds(0..1)).unwrap();
+        assert!(!clipped);
+        assert!(original.right > original.left);
+        Widget::<()>::set_viewport(&mut editor, Rect::new_empty());
+        let (hidden, clipped) = doc.read(|e| e.bounds(0..1)).unwrap();
+        assert!(clipped);
+        assert_eq!(hidden.right, hidden.left);
+
+        let moved = bounds.with_offset(crate::graphics::Point::new(0.0, 10.0));
+        Widget::<()>::set_viewport(&mut editor, moved);
+        Widget::<()>::layout(&mut editor, &fonts, moved).unwrap();
+        assert!(doc.read(|e| e.bounds(0..1)).is_err());
+        Widget::<()>::draw(&mut editor, surface.canvas(), &fonts, true).unwrap();
+        let (updated, clipped) = doc.read(|e| e.bounds(0..1)).unwrap();
+        assert!(!clipped);
+        assert_eq!(updated.top, original.top + 10);
     }
 
     #[test]

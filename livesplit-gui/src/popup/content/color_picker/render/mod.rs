@@ -120,7 +120,7 @@ impl ColorPickerPopup {
         adjusted.input_fill = backdrop.fill(adjusted.input_fill);
         let style = &style;
         let colors = &style.colors;
-        let mode = self.inputs.mode();
+        let mode = self.inputs.borrow().mode();
         let geometry = ColorPickerGeometry::new(style, self.request.logical_width as f32, mode)
             .at(self.origin);
         let color = self.current_color();
@@ -174,7 +174,7 @@ impl ColorPickerPopup {
         draw_pipette(canvas, sampler, colors.text);
         draw_color_sliders(canvas, &geometry, Size::new(width, height), color, h);
 
-        self.inputs.draw(
+        self.inputs.borrow_mut().draw(
             canvas,
             fonts,
             &geometry,

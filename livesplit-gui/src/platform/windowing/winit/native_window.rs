@@ -12,7 +12,7 @@
 use crate::{
     GuiResult, WindowId, WindowLevel, WindowTheme,
     host::window::ResizeDirection,
-    interaction::events::CursorIcon,
+    interaction::events::{CursorIcon, ImeHint},
     platform::windowing::{
         ImeRequest, ImeRequestError, MonitorBounds, NativeWindowOps,
         winit::{definition, input, text_drag::Request, window::window_id},
@@ -215,6 +215,8 @@ impl NativeWindowOps for NativeWindow {
     fn drag_window(&self) -> GuiResult<()> {
         Ok(self.0.window.drag_window()?)
     }
+
+    const IME_HINTS: ImeHint = ImeHint::SENSITIVE_DATA;
 
     fn request_ime_update(&self, request: ImeRequest) -> Result<(), ImeRequestError> {
         self.0

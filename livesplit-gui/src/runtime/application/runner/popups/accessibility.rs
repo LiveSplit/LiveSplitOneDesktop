@@ -103,6 +103,12 @@ impl<A: Application> Runner<A> {
                     return;
                 };
 
+                self.finish_accessibility_composition(window_id, request.action);
+                // Delivering the final edit can dismiss its popup.
+                let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id)
+                else {
+                    return;
+                };
                 let update = popup.popup.handle_accessibility_action(&path, &request);
                 self.apply_popup_update(window_id, update);
                 // A popup that stays open publishes the action's effect even

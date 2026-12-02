@@ -4,6 +4,9 @@
 //! A native menu may retain the weak token, never the controller or its text.
 //! Losing focus invalidates queued work even if the same field regains focus.
 
+#[cfg(win32_backend)]
+pub(crate) mod retained;
+
 pub use crate::text::editing::action::Action;
 use std::{
     cell::OnceCell,
@@ -39,8 +42,8 @@ impl Availability {
     }
 }
 
-/// One continuous focus interval. Allocate only when somebody requests an edit
-/// snapshot; ordinary Windows/Linux input creates no lease allocation. Callers
+/// One continuous focus interval. The first editing client requesting a
+/// snapshot allocates the lease; later snapshots reuse that identity. Callers
 /// must reset before replacing the focused field or moving/clearing focus.
 #[derive(Default)]
 pub(crate) struct Focus(OnceCell<Rc<()>>);
@@ -87,6 +90,8 @@ pub struct Context {
     pub target: Token,
     pub availability: Availability,
     pub(crate) native: Option<crate::text::editor::native::Candidate>,
+    #[cfg(win32_backend)]
+    pub(crate) text_store: Option<Rc<dyn crate::text::editor::editing::retained::Model>>,
 }
 
 impl Context {
@@ -99,6 +104,8 @@ impl Context {
             target,
             availability,
             native: None,
+            #[cfg(win32_backend)]
+            text_store: None,
         }
     }
 

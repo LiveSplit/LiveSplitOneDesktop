@@ -1016,3 +1016,155 @@ fn secret_toggle_pointer_clicks() {
     });
     assert!(completed.get());
 }
+
+#[cfg(win32_backend)]
+#[test]
+fn an_already_applied_store_edit_uses_one_undo_entry_and_one_focus_interval() {
+    let queue = PopupCommandQueue::new();
+    let model = TextInputHandle::new(Chrome, "before".into(), false);
+    let mut widget = TextInput::with_controller(
+        model.clone(),
+        &queue.producer(),
+        controller_without_clipboard(),
+    );
+    assert!(Widget::<()>::focus_first(&mut widget));
+    let token = Widget::<()>::editing(&widget).unwrap().target;
+
+    model.with_field_mut(|f| f.input.replace_text("after"));
+    let notification = native::Edit {
+        target: native::EditTarget::Retained(token),
+        value: None,
+        command: None,
+        composing: false,
+        composition_changed: false,
+    };
+    assert!(notification.has_field_update());
+    assert!(Widget::<()>::handle_event(&mut widget, Event::NativeText(&notification)).needs_redraw);
+    model.with_field_mut(|f| {
+        assert!(f.input.undo());
+        assert_eq!(f.input.text(), "before");
+        assert!(!f.input.can_undo());
+    });
+
+    assert!(Widget::<()>::clear_focus(&mut widget));
+    assert!(Widget::<()>::focus_first(&mut widget));
+    assert!(
+        !Widget::<()>::handle_event(&mut widget, Event::NativeText(&notification)).needs_redraw
+    );
+}
+
+#[cfg(win32_backend)]
+#[test]
+fn tsf_character_after_owner_confirmation_preserves_the_composed_syllable() {
+    use crate::tsf::test_support::Document;
+    for interim in [true, false] {
+        let queue = PopupCommandQueue::new();
+        let model = TextInputHandle::new(Chrome, "AZ".into(), false);
+        let view = TextInput::with_controller(
+            model.clone(),
+            &queue.producer(),
+            controller_without_clipboard(),
+        );
+        let mut field = RetainedTextInput::from_view(Rc::new(RefCell::new(view)));
+        assert!(Widget::<()>::focus_first(&mut field));
+        let doc = Document::attach(&Widget::<()>::editing(&field).unwrap()).unwrap();
+        doc.write(move |e| {
+            e.start_composition(1..1)?;
+            e.replace(1..1, "가")?;
+            if interim {
+                e.select_interim(1..2)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(doc.read(|e| e.selection()).unwrap(), 1..2);
+        // An independent character confirms the mark first. Both a Korean
+        // interim character and an IME's selected conversion clause cease
+        // to be selections when the application confirms them.
+        doc.character(u16::from(b'x')).unwrap();
+        assert_eq!(model.text(), "A가xZ");
+        assert_eq!(doc.read(|e| e.selection()).unwrap(), 3..3);
+    }
+}
+
+#[cfg(win32_backend)]
+#[test]
+fn tsf_arrows_move_the_visible_clause_without_changing_text_or_selection() {
+    use crate::{text::editor::composition::Underline, tsf::test_support::Document};
+    let queue = PopupCommandQueue::new();
+    let model = TextInputHandle::new(Chrome, "X🌲京都".into(), false);
+    let view = TextInput::with_controller(
+        model.clone(),
+        &queue.producer(),
+        controller_without_clipboard(),
+    );
+    let mut field = RetainedTextInput::from_view(Rc::new(RefCell::new(view)));
+    assert!(Widget::<()>::focus_first(&mut field));
+    model.with_field_mut(|f| f.input.set_selection(1, 1));
+    let editing = Widget::<()>::editing(&field).unwrap();
+    let doc = Document::with_clause_fixture(&editing).unwrap();
+    doc.write(|e| e.start_composition(1..5)).unwrap();
+    let caret = doc.read(|e| e.selection()).unwrap();
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_wh(320.0, 50.0);
+    Widget::<()>::layout(&mut field, &fonts, bounds).unwrap();
+    let mut painted = Vec::new();
+    for first in [true, false, true] {
+        doc.write(move |e| {
+            e.decorate(1..3, first)?;
+            e.decorate(3..5, !first)
+        })
+        .unwrap();
+        model.with_field_mut(|f| {
+            let preedit = f.input.preedit().unwrap();
+            assert_eq!(f.input.text(), "X🌲京都");
+            assert_eq!(preedit.text, "🌲京都");
+            assert_eq!(preedit.cursor, Some(if first { (0, 4) } else { (4, 10) }));
+            assert_eq!(preedit.clauses.len(), 2);
+            let active = &preedit.clauses[usize::from(!first)];
+            assert!(active.style.bold);
+            assert_eq!(active.style.underline, Underline::Solid);
+            assert_eq!(
+                preedit.clauses[usize::from(first)].style.underline,
+                Underline::Dot
+            );
+        });
+        assert_eq!(doc.read(|e| e.selection()).unwrap(), caret);
+
+        // A correct store update alone cannot prove the user sees the clause.
+        // Look for the provider's target underline in each actual raster frame.
+        let mut surface = surfaces::raster_n32_premul((320, 50)).unwrap();
+        Widget::<()>::draw(&mut field, surface.canvas(), &fonts, true).unwrap();
+        let pixels = surface.peek_pixels().unwrap();
+        let mut columns = pixels
+            .bytes()
+            .unwrap()
+            .chunks_exact(pixels.row_bytes())
+            .flat_map(|row| row.as_chunks::<4>().0.iter().enumerate())
+            .filter_map(|(x, &[r, g, b, _])| (r > 170 && b > 170 && g < 80).then_some(x));
+        let x = columns
+            .next()
+            .expect("the active clause has a painted magenta underline");
+        painted.push(columns.fold((x, x), |(left, right), x| (left.min(x), right.max(x))));
+    }
+    assert!(painted[0].1 < painted[1].0, "{painted:?}");
+    assert_eq!(painted[0], painted[2]);
+    // The second clause normally requests dots. Blink overrides that pattern
+    // when the processor selects this exact span as an interim character.
+    doc.write(|e| {
+        // The SDK accepts the interim flag only for one character.
+        e.decorate(4..5, true)?;
+        e.select_interim(3..4)
+    })
+    .unwrap();
+    model.with_field_mut(|f| {
+        assert_eq!(
+            f.input.preedit().unwrap().clauses[1].style.underline,
+            Underline::Solid
+        );
+    });
+    doc.write(|e| e.end_composition()).unwrap();
+    model.with_field_mut(|f| assert!(f.input.preedit().is_none()));
+    // A processor that ends its own mark also releases its interim character.
+    assert_eq!(doc.read(|e| e.selection()).unwrap(), 4..4);
+}

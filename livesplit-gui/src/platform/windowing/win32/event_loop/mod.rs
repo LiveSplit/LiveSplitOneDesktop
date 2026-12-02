@@ -96,6 +96,8 @@ pub(crate) struct EventLoop {
     /// The message-only window wakes are posted to. Wakes still queued when
     /// the loop is dropped are discarded with that window.
     wake: WakeTarget,
+    /// Every field uses this STA's single TSF activation.
+    pub(crate) text_services: Option<Rc<crate::tsf::live::ThreadManager>>,
     /// This thread's COM apartment, for DirectManipulation, if it is
     /// single-threaded. Shared with every window's touchpad viewport, so the
     /// apartment is left only after the last COM object that needs it is
@@ -145,6 +147,17 @@ impl EventLoop {
     fn new() -> GuiResult<Rc<Self>> {
         class::register(CLASS, Some(window_procedure))?;
         let com = ComApartment::enter();
+        let text_services = com.clone().and_then(|apartment| {
+            match crate::tsf::live::ThreadManager::new(apartment) {
+                Ok(manager) => Some(manager),
+                Err(error) => {
+                    diagnostics::report(format_args!(
+                        "[tsf] Could not start Windows text services: {error}"
+                    ));
+                    None
+                }
+            }
+        });
 
         // `Rc::new_cyclic` cannot fail, so build the fallible wake target
         // first; its callback reaches the loop through a weak reference that
@@ -172,6 +185,7 @@ impl EventLoop {
             // Read before any key can be typed; see `with_current_layout`.
             keyboard_layouts: RefCell::new(LayoutCache::with_current_layout()),
             wake: wake_target,
+            text_services,
             com,
         });
         *this.borrow_mut() = Rc::downgrade(&event_loop);

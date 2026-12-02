@@ -28,7 +28,7 @@ impl ColorPickerPopup {
         button: MouseButton,
         click_settings: ClickSettings,
     ) -> PopupUpdate {
-        PopupUpdate::from(self.inputs.handle_pointer(
+        PopupUpdate::from(self.inputs.borrow_mut().handle_pointer(
             FieldPointer::Button {
                 position: self.cursor_position,
                 state,

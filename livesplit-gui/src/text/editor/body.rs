@@ -56,6 +56,10 @@ impl NativeBody {
         {
             return false;
         }
+        #[cfg(win32_backend)]
+        if matches!(edit.target, EditTarget::Retained(_)) {
+            return edit.target.admits_focus(focused);
+        }
         edit.target.admits_focus(focused)
             && edit
                 .value

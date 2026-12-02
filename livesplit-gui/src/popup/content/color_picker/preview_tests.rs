@@ -219,7 +219,7 @@ fn each_caption_shows_only_its_expanded_name() {
                 ][..],
             ),
         ] {
-            assert_eq!(picker.inputs.mode(), mode);
+            assert_eq!(picker.inputs.borrow().mode(), mode);
             let mut tree =
                 AccessibilityBuilder::new("fixture", Rect::from_wh(width, origin.y + height));
             let nodes = picker.accessibility_nodes(&mut tree);

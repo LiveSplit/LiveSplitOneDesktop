@@ -13,7 +13,8 @@ use crate::{
     platform::{window::popup::apply_popup_window_theme, windowing::NativeWindowOps},
     popup::PopupPaintInputs,
     runtime::application::{
-        Application, GuiResult, PopupState, Runner, content_dispatch, frame_clock::FrameClock,
+        Application, GuiResult, PopupState, Runner, WindowState, content_dispatch,
+        frame_clock::FrameClock,
     },
     widgets::{Event, RenderState},
 };
@@ -153,6 +154,13 @@ impl<A: Application> Runner<A> {
 
         self.refresh_window_label(key);
         self.sync_ime_allowed_for(key);
+        if let Some(service) = self
+            .windows
+            .get(&key)
+            .and_then(|w| w.window.native().retained_text_service())
+        {
+            service.layout_changed();
+        }
         self.sync_ime_cursor_area_for(key);
         self.sync_cursor_icon_for(key);
         self.sync_accessibility_for(key);
@@ -178,15 +186,11 @@ impl<A: Application> Runner<A> {
     }
 
     fn deliver_native_text(&mut self) {
-        if !crate::platform::controls::text_editor::SUPPORTED {
+        if !crate::platform::controls::text_editor::SUPPORTED && !WindowState::RETAINED_TEXT_STORE {
             return;
         }
 
-        if self
-            .windows
-            .values()
-            .any(|window| window.text_editor.pending())
-        {
+        if self.windows.values().any(WindowState::pending_native_edit) {
             // Only after an edit: dispatch may change the window set.
             let keys = self.windows.keys().copied().collect::<Vec<_>>();
             for key in keys {
@@ -197,7 +201,7 @@ impl<A: Application> Runner<A> {
         if self
             .popups
             .iter()
-            .any(|popup| popup.window_state.text_editor.pending())
+            .any(|popup| popup.window_state.pending_native_edit())
         {
             let popups = self.popups.iter().map(PopupState::id).collect::<Vec<_>>();
             for popup in popups {
@@ -389,6 +393,14 @@ impl<A: Application> Runner<A> {
 
         self.refresh_popup_label(window_id);
         self.sync_popup_ime_allowed(window_id);
+        if WindowState::RETAINED_TEXT_STORE
+            && let Some(host) = self
+                .host_for_popup(window_id)
+                .and_then(|key| self.windows.get(&key))
+            && let Some(service) = host.window.native().retained_text_service()
+        {
+            service.layout_changed();
+        }
         self.sync_popup_ime_cursor_area(window_id);
         self.sync_popup_cursor_icon(window_id);
         // Glide can move rows and the active option without another input

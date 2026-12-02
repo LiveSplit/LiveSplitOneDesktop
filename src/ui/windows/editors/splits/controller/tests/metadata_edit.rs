@@ -34,6 +34,62 @@ fn saved_editor(language: &LiveLanguage, offset: TimeSpan) -> SplitsEditorWindow
     )
 }
 
+/// Use the actual mounted controls and native TSF edit sessions. A service
+/// that retained the old document must never write through the new focus.
+#[cfg(windows)]
+#[test]
+fn tsf_service_cannot_redirect_a_game_edit_to_category() -> Result<(), Box<dyn std::error::Error>> {
+    use livesplit_gui::tsf::test_support::Document;
+
+    let fonts = FontContext::new(FontMgr::new());
+    let language = LiveLanguage::new(Lang::English);
+    let mut editor = saved_editor(&language, TimeSpan::zero());
+
+    let focus = |editor: &mut SplitsEditorWindow, label| -> Result<_, Box<dyn std::error::Error>> {
+        let (tree, paths) = editor
+            .accessibility_tree("fixture", &fonts, 1000.0, 700.0)?
+            .into_parts();
+        let id = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| {
+                node.label() == Some(resolve(label, language.get()))
+                    && matches!(node.role(), Role::EditableComboBox | Role::TextInput)
+            })
+            .ok_or("missing metadata input")?
+            .0;
+        editor.handle_accessibility_action(
+            &paths[&id],
+            &ActionRequest {
+                action: Action::Focus,
+                data: None,
+                target_tree: TreeId::ROOT,
+                target_node: id,
+            },
+        );
+        WindowPresentation::editing(editor)
+            .ok_or("focused metadata field has no editing context".into())
+    };
+
+    let game_context = focus(&mut editor, Label::Game)?;
+    let game = Document::attach(&game_context)?;
+    game.write(|e| e.replace(0..0, "森"))?;
+    let category = Document::attach(&focus(&mut editor, Label::Category)?)?;
+    assert!(!game_context.target.is_live());
+    assert!(game.write(|e| e.replace(0..0, "stale")).is_err());
+    category.write(|e| e.replace(0..0, "山"))?;
+    assert_eq!(editor.metadata.game_name.text(), "森");
+    assert_eq!(editor.metadata.category_name.text(), "山");
+
+    let attempts = focus(&mut editor, Label::Attempts)?;
+    assert_eq!(
+        Document::attach(&attempts)?.read(|e| e.input_scope())?,
+        livesplit_gui::tsf::test_support::IS_NUMBER
+    );
+    assert!(category.write(|e| e.replace(0..0, "stale")).is_err());
+    Ok(())
+}
+
 #[test]
 fn invalid_drafts_publish_a_stable_localized_error_until_corrected() {
     let fonts = FontContext::new(FontMgr::new());

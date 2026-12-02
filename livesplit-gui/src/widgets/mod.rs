@@ -74,8 +74,8 @@ pub use crate::{
             },
             slider::{PercentageHandle, PercentageSlider, SliderStyle},
             text_input::{
-                RetainedTextInput, SuggestionOrder, SuggestionPopup, TextInput,
-                TextInputActionLabels, TextInputChrome, TextInputHandle,
+                RetainedTextInput, SuggestionOrder, SuggestionPopup, TextInputActionLabels,
+                TextInputChrome, TextInputHandle,
             },
             toggle::{Toggle, ToggleColors, ToggleHandle, ToggleStyle},
         },
@@ -115,3 +115,10 @@ pub use containers::{
 pub use crate::widgets::content::typography::build_ellipsized_line;
 pub(crate) use widget::merge_updates;
 pub use widget::{Event, FlexProperties, RenderState, ScrollRequest, TabStart, Update, Widget};
+
+// TSF needs a weak, reentrancy-safe handle to each mounted field. Fresh mounts
+// still construct a fresh controller; only retained mounts reuse a controller.
+#[cfg(win32_backend)]
+pub use controls::text_input::RetainedTextInput as TextInput;
+#[cfg(not(win32_backend))]
+pub use controls::text_input::TextInput;

@@ -26,7 +26,7 @@ use crate::{
         Application, GuiResult, Runner, WindowState,
         accessibility_bridge::{AccessibilityTarget, AccessibilityWindowState},
         content_dispatch,
-        runner::{popups::caret_in_host, windows::removal as window_removal},
+        runner::windows::removal as window_removal,
         windows::state::{WindowStateOptions, sanitize_ime_cursor_area},
     },
     widgets::Event,
@@ -314,29 +314,35 @@ impl<A: Application> Runner<A> {
     pub(crate) fn sync_ime_allowed_for(&mut self, key: WindowKey) {
         if let Some(popup) = self.hosted_popup(key) {
             let allowed = popup.popup.ime_allowed();
-            let hint = popup
-                .popup
-                .ime_cursor_area()
-                .map_or(ImeHint::NONE, |area| area.hint);
+            let editing = (WindowState::RETAINED_TEXT_STORE && allowed)
+                .then(|| popup.popup.editing())
+                .flatten();
+            let geometry = popup.window_state.window.native().clone();
             if let Some(window) = self.windows.get_mut(&key) {
-                window.sync_ime_allowed(allowed, hint);
+                window.sync_retained_text_service(editing.as_ref(), Some(&geometry));
             }
             return;
         }
 
         let ime_allowed = content_dispatch::ime_allowed(&self.app, key);
-        let hint = content_dispatch::ime_cursor_area(&self.app, key)
-            .map_or(ImeHint::NONE, |area| area.hint);
+        let hint = if WindowState::RETAINED_TEXT_STORE {
+            ImeHint::NONE
+        } else {
+            content_dispatch::ime_cursor_area(&self.app, key)
+                .map_or(ImeHint::NONE, |area| area.hint)
+        };
         // A focused field with a published native body edits in the platform's
         // text view; everything else keeps winit's input method. A window
         // behind a modal dialog gets no lease, so presses on its fields reach
         // the runner's modal guard instead of a native editor.
-        let editing =
-            if text_editor::SUPPORTED && ime_allowed && self.deepest_modal_blocker(key).is_none() {
-                self.app.content(key).and_then(|content| content.editing())
-            } else {
-                None
-            };
+        let editing = if (text_editor::SUPPORTED || WindowState::RETAINED_TEXT_STORE)
+            && ime_allowed
+            && self.deepest_modal_blocker(key).is_none()
+        {
+            self.app.content(key).and_then(|content| content.editing())
+        } else {
+            None
+        };
         let Some(window) = self.windows.get_mut(&key) else {
             return;
         };
@@ -345,13 +351,12 @@ impl<A: Application> Runner<A> {
     }
 
     pub(crate) fn sync_ime_cursor_area_for(&mut self, key: WindowKey) {
-        let content = match self.hosted_popup(key) {
-            Some(popup) => popup.popup.ime_cursor_area().and_then(|area| {
-                let host = self.windows.get(&key)?;
-                Some(caret_in_host(area, &popup.window_state, host))
-            }),
-            None => content_dispatch::ime_cursor_area(&self.app, key),
-        };
+        if WindowState::RETAINED_TEXT_STORE {
+            // TSF asks the store for a range when needed. Building a surrounding
+            // text excerpt on each caret move would duplicate that work.
+            return;
+        }
+        let content = content_dispatch::ime_cursor_area(&self.app, key);
         let Some(window) = self.windows.get_mut(&key) else {
             return;
         };

@@ -164,6 +164,7 @@ fn escape_closes_focused_color_fields_without_publishing_valid_or_invalid_drafts
         if invalid {
             picker
                 .inputs
+                .borrow_mut()
                 .apply_context_menu_action(TextInputContextMenuAction::SelectAll);
             picker.handle_ime(Ime::Commit("invalid".into()));
         }
@@ -287,7 +288,10 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
     }
 
     assert!(matches!(
-        picker.inputs.edited_color(PickedColor::new(original)),
+        picker
+            .inputs
+            .borrow_mut()
+            .edited_color(PickedColor::new(original)),
         ColorInputEdit::Invalid
     ));
 
@@ -367,7 +371,7 @@ fn the_menu_key_opens_once_at_the_embedded_fields_caret() {
     };
 
     let (mut picker, queue) = picker();
-    picker.inputs =
+    *picker.inputs.borrow_mut() =
         ColorPickerInputs::without_clipboard(ColorPickerMode::Hex, picker.current_color());
     // Stands in for the popup's opened window, which anchors the menu.
     picker.window_id = Some(WindowId::from_raw(1));
@@ -583,7 +587,7 @@ fn controls_are_named_by_the_callers_labels_and_set_colors() {
 
     // Focusing a field makes it the focus.
     assert!(act(&mut picker, "fixture.blue", Action::Focus, None).redraw_popup);
-    assert_eq!(picker.inputs.focused(), Some(2));
+    assert_eq!(picker.inputs.borrow().focused(), Some(2));
 
     // A swatch chooses its color.
     act(&mut picker, "fixture.preset.Pink", Action::Click, None);
@@ -664,10 +668,11 @@ fn accessibility_field_edits_preserve_the_draft_and_repaint_focus_changes() {
         Action::SetValue,
         Some(ActionData::Value("127.5".into())),
     );
-    assert_eq!(picker.inputs.text(0), "127.5");
+    assert_eq!(picker.inputs.borrow().text(0), "127.5");
     assert_eq!(picker.current_color().r, 0.5);
     picker
         .inputs
+        .borrow_mut()
         .handle_edit_command(EditCommand::SelectAll, &KillBuffer::default());
     picker.apply_text_input_state();
     assert_eq!(picker.current_color().r, 0.5);
@@ -683,5 +688,38 @@ fn accessibility_field_edits_preserve_the_draft_and_repaint_focus_changes() {
     let update = act(&mut picker, "fixture.preset.Red", Action::Click, None);
     assert!(update.redraw_popup);
     assert!(update.result.is_none());
-    assert_eq!(picker.inputs.focused(), None);
+    assert_eq!(picker.inputs.borrow().focused(), None);
+}
+
+#[cfg(win32_backend)]
+#[test]
+fn tsf_color_edit_reaches_the_popup_and_cannot_follow_focus_into_alpha() {
+    use crate::{
+        text::editor::native::{Edit, EditTarget},
+        tsf::test_support::{Document, IS_DEFAULT, IS_NUMBER},
+    };
+    let (mut picker, _queue) = picker();
+    picker.focus(Some(Target::Field(0)), true);
+    let context = PopupContent::editing(&picker).unwrap();
+    let document = Document::attach(&context).unwrap();
+    assert_eq!(document.read(|e| e.input_scope()).unwrap(), IS_DEFAULT);
+    let length = picker.inputs.borrow().text(0).encode_utf16().count() as i32;
+    document
+        .write(move |e| e.replace(0..length, "00ff00"))
+        .unwrap();
+    assert_eq!(picker.inputs.borrow().text(0), "00ff00");
+    let notification = Edit {
+        target: EditTarget::Retained(context.target),
+        value: None,
+        command: None,
+        composing: false,
+        composition_changed: false,
+    };
+    let update = PopupContent::native_text(&mut picker, &notification);
+    assert!(update.result.is_some());
+    assert_eq!(picker.inputs.borrow().text(0), "00ff00");
+    picker.focus(Some(Target::Field(1)), true);
+    assert!(document.write(|e| e.replace(0..1, "X")).is_err());
+    let alpha = Document::attach(&PopupContent::editing(&picker).unwrap()).unwrap();
+    assert_eq!(alpha.read(|e| e.input_scope()).unwrap(), IS_NUMBER);
 }

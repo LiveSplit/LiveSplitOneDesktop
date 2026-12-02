@@ -61,6 +61,9 @@ bitflags::bitflags! {
         /// The content is private, such as a password or token: the input
         /// method must not learn from it, suggest it or keep it in history.
         const SENSITIVE_DATA = 1 << 0;
+        /// The field accepts a number. This describes its input grammar for
+        /// keyboard layout selection and imposes no validation on edits.
+        const NUMBER = 1 << 1;
     }
 }
 

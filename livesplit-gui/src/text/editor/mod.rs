@@ -6,6 +6,8 @@
 
 // Only the portable engine deletes text itself; native editors decide Backspace.
 pub(crate) mod body;
+#[cfg(not(native_text))]
+pub(crate) mod composition;
 mod controller;
 pub mod editing;
 mod field;
@@ -34,6 +36,8 @@ pub use field::{
     TextInputSpinButtons, TextInputSpinDirection, TextInputStatus, TextInputStatusMark,
     TextInputStyle, TextInputSuggestion,
 };
+#[cfg(win32_backend)]
+pub(crate) use layout::RangeLayout;
 #[cfg(not(native_text))]
 pub use layout::TextInputHit;
 pub use layout::TextInputLayout;

@@ -17,6 +17,7 @@ use crate::{
         MouseButton,
     },
     platform::{
+        backend::NativeWindow,
         controls::{scroll_regions as scroll, switch, text_editor},
         desktop::{
             application::{Session as NativeApplication, WindowObserver as EditingObserver},
@@ -414,8 +415,47 @@ impl WindowState {
         self.current_cursor_icon = cursor_icon;
     }
 
+    pub(crate) const RETAINED_TEXT_STORE: bool = NativeWindow::RETAINED_TEXT_STORE;
+
+    pub(crate) fn pending_native_edit(&self) -> bool {
+        self.text_editor.pending()
+            || self
+                .window
+                .native()
+                .retained_text_service()
+                .is_some_and(|s| s.pending())
+    }
+
+    pub(crate) fn next_native_edit(&self) -> Option<crate::text::editor::native::Edit> {
+        self.text_editor
+            .drain()
+            .or_else(|| self.window.native().retained_text_service()?.drain())
+    }
+
+    pub(crate) fn finish_native_composition(&self) {
+        if let Some(service) = self.window.native().retained_text_service() {
+            service.finish();
+        }
+        self.text_editor.finish_composition();
+    }
+
+    pub(crate) fn sync_retained_text_service(
+        &self,
+        editing: Option<&crate::EditingContext>,
+        geometry: Option<&NativeWindow>,
+    ) {
+        let native = self.window.native();
+        if let Some(service) = native.retained_text_service() {
+            service.sync(editing.filter(|_| native.has_focus()), geometry, &self.wake);
+        }
+    }
+
     pub(crate) fn sync_ime_allowed(&mut self, allowed: bool, hint: ImeHint) {
+        if Self::RETAINED_TEXT_STORE {
+            return;
+        }
         let window = &self.window;
+        let hint = hint & NativeWindow::IME_HINTS;
         self.ime.sync_allowed(allowed, hint, |request| {
             window.native().request_ime_update(request)
         });
@@ -436,8 +476,8 @@ impl WindowState {
         hint: ImeHint,
     ) {
         let was_active = self.text_editor.active();
-        if let Some(editing) = editing
-            && let Some(candidate) = editing.native
+        if let Some(editing) = &editing
+            && let Some(candidate) = &editing.native
             && (was_active
                 || candidate
                     .activity
@@ -450,7 +490,7 @@ impl WindowState {
                 match self.text_editor.sync(
                     self.window.native(),
                     &editing.target,
-                    &candidate,
+                    candidate,
                     &self.wake,
                 ) {
                     Ok(true) => {
@@ -469,6 +509,7 @@ impl WindowState {
 
         self.text_editor.detach();
         self.sync_ime_allowed(allowed, hint);
+        self.sync_retained_text_service(editing.as_ref().filter(|_| allowed), None);
         if was_active {
             self.request_redraw();
         }

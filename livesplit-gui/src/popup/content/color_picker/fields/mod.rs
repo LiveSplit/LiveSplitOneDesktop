@@ -55,6 +55,10 @@ pub(crate) struct ColorPickerInputs {
     // view state is presentation, so it stays out of the windowless field model.
     bodies: Vec<NativeBody>,
     layouts: Vec<TextInputLayout>,
+    #[cfg(win32_backend)]
+    painted_revisions: Vec<u64>,
+    #[cfg(win32_backend)]
+    pub(crate) viewport: Option<crate::graphics::Rect>,
 }
 
 fn bodies_for(fields: &ColorInputFields) -> Vec<NativeBody> {
@@ -91,7 +95,16 @@ impl ColorPickerInputs {
             bodies: bodies_for(&fields),
             fields,
             layouts: Vec::new(),
+            #[cfg(win32_backend)]
+            painted_revisions: Vec::new(),
+            #[cfg(win32_backend)]
+            viewport: None,
         }
+    }
+
+    #[cfg(win32_backend)]
+    pub(crate) fn invalidate_geometry(&mut self) {
+        self.painted_revisions.clear();
     }
 
     pub(crate) fn mode(&self) -> ColorPickerMode {
@@ -291,6 +304,8 @@ impl ColorPickerInputs {
         // plain field data invokes no callbacks while the new layouts are built.
         self.layouts.clear();
 
+        #[cfg(win32_backend)]
+        self.painted_revisions.clear();
         for (index, (field, body)) in self
             .fields
             .fields_mut()
@@ -323,6 +338,8 @@ impl ColorPickerInputs {
                 Keys::default(),
             );
 
+            #[cfg(win32_backend)]
+            self.painted_revisions.push(field.input.revision());
             self.layouts.push(layout);
         }
     }
@@ -378,6 +395,40 @@ pub(crate) fn color_picker_text_input_style(
             preedit_text: colors.input_text,
             preedit_background: base_style.colors.preedit_background,
         },
+    }
+}
+
+#[cfg(win32_backend)]
+impl crate::text::editor::editing::retained::Model
+    for std::rc::Weak<std::cell::RefCell<ColorPickerInputs>>
+{
+    fn token(&self) -> Option<crate::text::editor::editing::Token> {
+        Some(self.upgrade()?.try_borrow().ok()?.editing()?.target)
+    }
+
+    fn visit(
+        &self,
+        body: &mut dyn FnMut(
+            &mut crate::text::editor::TextInput,
+            crate::text::editor::editing::retained::Layout<'_>,
+        ),
+    ) -> Option<()> {
+        let inputs = self.upgrade()?;
+        let mut inputs = inputs.try_borrow_mut().ok()?;
+        let index = inputs.focused()?;
+        let ColorPickerInputs {
+            fields,
+            layouts,
+            painted_revisions,
+            viewport,
+            ..
+        } = &mut *inputs;
+        let input = &mut fields.fields_mut().get_mut(index)?.input;
+        let layout = layouts
+            .get(index)
+            .filter(|_| painted_revisions.get(index) == Some(&input.revision()));
+        body(input, layout.map(|l| (l, *viewport)));
+        Some(())
     }
 }
 

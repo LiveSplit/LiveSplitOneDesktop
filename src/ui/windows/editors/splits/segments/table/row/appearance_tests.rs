@@ -36,7 +36,7 @@ use livesplit_gui::{
 };
 
 // Minimum columns plus one comparison, at the 30px row height.
-const BOUNDS: Rect = Rect {
+pub const BOUNDS: Rect = Rect {
     left: 0.0,
     top: 0.0,
     right: 682.0,
@@ -44,7 +44,9 @@ const BOUNDS: Rect = Rect {
 };
 
 #[track_caller]
-fn row(reader: AppearanceHandle) -> (SegmentsTableRowWidget, TextInputHandle<SegmentCellChrome>) {
+pub fn row(
+    reader: AppearanceHandle,
+) -> (SegmentsTableRowWidget, TextInputHandle<SegmentCellChrome>) {
     let mut run = Run::new();
     run.push_segment(Segment::new("start"));
     run.push_segment(Segment::new("editable segment"));

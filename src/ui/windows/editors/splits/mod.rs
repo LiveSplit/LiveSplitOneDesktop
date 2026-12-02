@@ -210,6 +210,8 @@ impl SplitsEditorWindow {
             appearance.get(),
         );
 
+        attempts.with_field_mut(|field| field.input.set_numeric_input(true));
+
         let auto_splitter_path = active_auto_splitting_runtime.loaded_path();
         let module = if auto_splitter_path.is_some() {
             ModuleDraft::current(active_auto_splitting_runtime)

@@ -23,9 +23,26 @@ use std::{cell::RefCell, rc::Rc};
 /// Its model does not keep this view alive after the final mount is dropped.
 pub struct RetainedTextInput<T> {
     pub(crate) view: Rc<RefCell<TextInput<T>>>,
+    #[cfg(win32_backend)]
+    pub(crate) text_store: Rc<dyn crate::text::editor::editing::retained::Model>,
 }
 
 impl<T: TextInputChrome> RetainedTextInput<T> {
+    pub(crate) fn from_view(view: Rc<RefCell<TextInput<T>>>) -> Self {
+        Self {
+            #[cfg(win32_backend)]
+            text_store: Rc::new(Rc::downgrade(&view)),
+            view,
+        }
+    }
+
+    /// Show the caller's localized help for the password reveal button.
+    #[cfg(win32_backend)]
+    pub fn with_secret_tooltip(self, style: TooltipStyle) -> Self {
+        self.view.borrow_mut().set_secret_tooltip(style);
+        self
+    }
+
     /// Inject the owner's shared UI-session buffer before dispatching input.
     /// Reusing a mount keeps its existing controller and other editing state.
     /// Interpreted edits use the session buffer supplied by their event instead.
@@ -133,7 +150,13 @@ impl<T: TextInputChrome, Message> Widget<Message> for RetainedTextInput<T> {
     }
 
     fn editing(&self) -> Option<EditingContext> {
-        self.with_view::<Message, _>(|child| child.editing())
+        let context = self.with_view::<Message, _>(|child| child.editing())?;
+        #[cfg(win32_backend)]
+        let context = EditingContext {
+            text_store: Some(self.text_store.clone()),
+            ..context
+        };
+        Some(context)
     }
 
     fn focused_rect(&self) -> Option<Rect> {

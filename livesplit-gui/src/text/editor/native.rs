@@ -229,6 +229,10 @@ pub(crate) struct Value {
 )]
 pub(crate) enum EditTarget {
     Focus(Token),
+    /// The text store already edited this retained model. Content must see
+    /// the change through its normal event path without applying it twice.
+    #[cfg(win32_backend)]
+    Retained(Token),
     DragSource {
         body: std::rc::Weak<Cell<Activity>>,
         before: String,
@@ -238,6 +242,8 @@ pub(crate) enum EditTarget {
 impl EditTarget {
     pub(crate) fn admits_focus(&self, focused: Option<&Token>) -> bool {
         match self {
+            #[cfg(win32_backend)]
+            Self::Retained(token) => focused.is_some_and(|current| current.matches(token)),
             Self::Focus(token) => focused.is_some_and(|current| current.matches(token)),
             // The receiving widget verifies the mounted field and value.
             Self::DragSource { .. } => true,
@@ -258,6 +264,16 @@ pub struct Edit {
     /// placeholder and suggestion preview while composing, so the field must
     /// repaint even when no committed value changed.
     pub(crate) composition_changed: bool,
+}
+
+impl Edit {
+    pub(crate) fn has_field_update(&self) -> bool {
+        #[cfg(win32_backend)]
+        if matches!(self.target, EditTarget::Retained(_)) {
+            return true;
+        }
+        self.value.is_some()
+    }
 }
 
 #[derive(Debug)]

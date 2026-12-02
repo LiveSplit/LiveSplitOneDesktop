@@ -73,7 +73,7 @@ impl ColorPickerPopup {
         let geometry = self.geometry();
         let mut nodes = Vec::new();
         let mut push = |builder: &mut AccessibilityBuilder, suffix: &[usize], mut node: Node| {
-            let target = Target::from_path(suffix, self.inputs.count(), geometry.palette);
+            let target = Target::from_path(suffix, self.inputs.borrow().count(), geometry.palette);
             if target.is_some() {
                 node.add_action(Action::Focus);
             }
@@ -83,7 +83,9 @@ impl ColorPickerPopup {
                 builder.push_text_input(
                     path,
                     node,
-                    self.inputs.validation_error(index, &self.request.labels),
+                    self.inputs
+                        .borrow()
+                        .validation_error(index, &self.request.labels),
                     &mut nodes,
                 )
             } else {
@@ -125,7 +127,7 @@ impl ColorPickerPopup {
 
         let mut format = Node::new(Role::Button);
         format.set_label(ColorAction::Format.label(labels));
-        format.set_value(match self.inputs.mode() {
+        format.set_value(match self.inputs.borrow().mode() {
             ColorPickerMode::Rgb => "RGB",
             ColorPickerMode::Hsv => "HSV",
             ColorPickerMode::Hex => "HEX",
@@ -156,15 +158,15 @@ impl ColorPickerPopup {
             push(builder, &[COPY_STATUS], status);
         }
 
-        let mode = self.inputs.mode();
+        let mode = self.inputs.borrow().mode();
 
-        for index in 0..self.inputs.count() {
+        for index in 0..self.inputs.borrow().count() {
             let mut node = Node::new(Role::TextInput);
             node.set_label(mode.input_label(index, labels));
             node.set_value(format!(
                 "{}{}",
-                self.inputs.text(index),
-                self.inputs.unit(index)
+                self.inputs.borrow().text(index),
+                self.inputs.borrow().unit(index)
             ));
             node.set_bounds(rect_to_accesskit(geometry.input_rect(index, width, height)));
             node.add_action(Action::SetValue);
@@ -200,7 +202,8 @@ impl ColorPickerPopup {
         path: &[usize],
         request: &ActionRequest,
     ) -> PopupUpdate {
-        let Some(target) = Target::from_path(path, self.inputs.count(), self.geometry().palette)
+        let Some(target) =
+            Target::from_path(path, self.inputs.borrow().count(), self.geometry().palette)
         else {
             return PopupUpdate::none();
         };
@@ -232,7 +235,7 @@ impl ColorPickerPopup {
             }
             (Target::Field(index), Action::SetValue, Some(ActionData::Value(text))) => {
                 self.focus(Some(target), true);
-                self.inputs.replace_text(index, text);
+                self.inputs.borrow_mut().replace_text(index, text);
                 self.apply_text_input_state()
             }
             _ => return PopupUpdate::none(),

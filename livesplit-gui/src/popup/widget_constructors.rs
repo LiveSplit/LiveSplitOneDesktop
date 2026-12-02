@@ -114,7 +114,7 @@ impl<T: TextInputChrome> TextInput<T> {
         model: TextInputHandle<T>,
         popups: &PopupCommandProducer,
     ) -> RetainedTextInput<T> {
-        Self::retained_with_overlays(model, popups)
+        crate::widgets::controls::text_input::TextInput::retained_with_overlays(model, popups)
     }
 
     /// Mount a field that shares clipboard ownership with the rest of its
@@ -124,14 +124,19 @@ impl<T: TextInputChrome> TextInput<T> {
         popups: &PopupCommandProducer,
         clipboard: &TextClipboard,
     ) -> RetainedTextInput<T> {
-        Self::retained_with_overlay_clipboard(model, popups, clipboard)
+        crate::widgets::controls::text_input::TextInput::retained_with_overlay_clipboard(
+            model, popups, clipboard,
+        )
     }
 
     /// Initialize editing state for this model and retain a weak popup producer.
     /// Controller/model callbacks keep their construction order; context menus and
     /// suggestions cannot select an unrelated runtime from ambient state.
     pub fn new(model: TextInputHandle<T>, popups: &PopupCommandProducer) -> Self {
-        Self::with_overlays(model, popups)
+        let view = crate::widgets::controls::text_input::TextInput::with_overlays(model, popups);
+        #[cfg(win32_backend)]
+        let view = Self::from_view(std::rc::Rc::new(std::cell::RefCell::new(view)));
+        view
     }
 
     /// Create a field using the clipboard retained by its caller.
@@ -140,7 +145,12 @@ impl<T: TextInputChrome> TextInput<T> {
         popups: &PopupCommandProducer,
         clipboard: &TextClipboard,
     ) -> Self {
-        Self::with_overlay_clipboard(model, popups, clipboard)
+        let view = crate::widgets::controls::text_input::TextInput::with_overlay_clipboard(
+            model, popups, clipboard,
+        );
+        #[cfg(win32_backend)]
+        let view = Self::from_view(std::rc::Rc::new(std::cell::RefCell::new(view)));
+        view
     }
 }
 

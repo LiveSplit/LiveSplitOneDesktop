@@ -24,6 +24,10 @@ pub use host::file_chooser;
 pub use host::frame::FrameRequest;
 #[doc(hidden)]
 pub use host::scroll::Frame as ScrollFrame;
+#[cfg(all(win32_backend, not(any(test, feature = "test-support"))))]
+pub(crate) use platform::windowing::win32::tsf;
+#[cfg(all(win32_backend, any(test, feature = "test-support")))]
+pub use platform::windowing::win32::tsf;
 pub mod graphics;
 pub use graphics::icons;
 pub use host::menu as menu_bar;

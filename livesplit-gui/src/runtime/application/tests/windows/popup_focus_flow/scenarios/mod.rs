@@ -39,13 +39,9 @@ use crate::{
 use dpi::PhysicalPosition;
 use std::{assert_matches, mem, panic::Location, rc::Rc};
 use windows_sys::Win32::UI::{
-    Input::{
-        Ime::{ImmGetContext, ImmReleaseContext},
-        KeyboardAndMouse::{GetActiveWindow, GetFocus},
-    },
+    Input::KeyboardAndMouse::{GetActiveWindow, GetFocus},
     WindowsAndMessaging::{
-        GetSystemMetrics, HTCLIENT, MA_NOACTIVATE, SM_IMMENABLED, SendMessageW, WM_LBUTTONDOWN,
-        WM_MOUSEACTIVATE,
+        HTCLIENT, MA_NOACTIVATE, SendMessageW, WM_LBUTTONDOWN, WM_MOUSEACTIVATE,
     },
 };
 
@@ -362,31 +358,14 @@ fn check_owner_active(runner: &Runner<TraceApp>, popup_id: WindowId) -> GuiResul
 
 #[track_caller]
 fn check_owner_input_context(runner: &Runner<TraceApp>, expected: bool) -> GuiResult<()> {
-    // SAFETY: Reads a system metric without pointers. On installations without
-    // IMM the fixture can still verify the caption, keyboard and UI Automation.
-    if unsafe { GetSystemMetrics(SM_IMMENABLED) } == 0 {
-        return Ok(());
-    }
-
     let host = runner
         .windows
         .get(&OWNER_KEY)
         .ok_or_else(|| io::Error::other("missing owner"))?;
-    let hwnd =
-        window_hwnd(host.window.native()).ok_or_else(|| io::Error::other("missing owner HWND"))?;
-    // SAFETY: Inspect the fixture's own client on its UI thread. Release the
-    // acquired input context before returning to the event pump.
-    unsafe {
-        let context = ImmGetContext(hwnd);
-        let associated = !context.is_null();
-        if associated {
-            ImmReleaseContext(hwnd, context);
-        }
-        require(
-            associated == expected,
-            "unexpected input context on the native keyboard owner",
-        )
-    }
+    require(
+        host.window.native().text_store().active() == expected,
+        "unexpected TSF document on the native keyboard owner",
+    )
 }
 
 pub(crate) fn check_submenu(runner: &Runner<TraceApp>, session: &MenuSession) -> GuiResult<()> {

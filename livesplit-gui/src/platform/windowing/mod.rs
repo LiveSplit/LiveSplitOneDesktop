@@ -39,6 +39,21 @@ use dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize, Size};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use std::{fmt, rc::Rc, time::Instant};
 
+/// A native service that edits the retained widget directly. It shares the
+/// runner's native edit delivery order, while the widget still draws its caret.
+pub(crate) trait RetainedTextService {
+    fn sync(
+        &self,
+        editing: Option<&crate::EditingContext>,
+        geometry: Option<&NativeWindow>,
+        wake: &WakeHandle,
+    );
+    fn pending(&self) -> bool;
+    fn drain(&self) -> Option<crate::text::editor::native::Edit>;
+    fn finish(&self);
+    fn layout_changed(&self);
+}
+
 /// A native window as the runner and platform services use it.
 ///
 /// Cloning shares the same native window. The raw handle lets OS-specific
@@ -47,6 +62,12 @@ use std::{fmt, rc::Rc, time::Instant};
 /// it. Methods mirror the requests the runner makes; queries the platform
 /// cannot answer return `None`.
 pub(crate) trait NativeWindowOps: HasWindowHandle + Clone {
+    const RETAINED_TEXT_STORE: bool = false;
+
+    fn retained_text_service(&self) -> Option<&dyn RetainedTextService> {
+        None
+    }
+
     fn id(&self) -> WindowId;
 
     /// Physical pixels per logical pixel.
@@ -146,6 +167,10 @@ pub(crate) trait NativeWindowOps: HasWindowHandle + Clone {
     /// button pressed now.
     fn drag_resize_window(&self, direction: ResizeDirection) -> GuiResult<()>;
 
+    /// Hints this backend can convey. The runner compares only these bits so
+    /// switching fields with the same native hints leaves composition alone.
+    const IME_HINTS: ImeHint;
+
     /// Start, update or end the window's input-method session. The backend
     /// reports when the platform's session was already in the other state,
     /// so the caller can repair its own view of it.
@@ -213,13 +238,28 @@ impl MonitorBounds {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum ImeRequestError {
     /// The session was not enabled (for an update or disable).
+    #[cfg_attr(
+        all(win32_backend, not(test)),
+        expect(
+            dead_code,
+            reason = "only a window-system IME negotiates session changes"
+        )
+    )]
     NotEnabled,
     /// The session was already enabled (for an enable).
+    #[cfg_attr(
+        all(win32_backend, not(test)),
+        expect(
+            dead_code,
+            reason = "only a window-system IME negotiates session changes"
+        )
+    )]
     AlreadyEnabled,
     /// The platform's input method cannot do this, which some window systems
     /// legitimately report.
     NotSupported,
     /// Any other refusal, described for diagnostics.
+    #[cfg(winit_backend)]
     Other(String),
 }
 
@@ -229,6 +269,7 @@ impl fmt::Display for ImeRequestError {
             Self::NotEnabled => f.write_str("the input method is not enabled"),
             Self::AlreadyEnabled => f.write_str("the input method is already enabled"),
             Self::NotSupported => f.write_str("the input method does not support this"),
+            #[cfg(winit_backend)]
             Self::Other(error) => f.write_str(error),
         }
     }
@@ -402,6 +443,13 @@ pub(crate) enum WindowEvent {
     },
     Keyboard(KeyEvent),
     ModifiersChanged(ModifiersState),
+    #[cfg_attr(
+        all(win32_backend, not(test)),
+        expect(
+            dead_code,
+            reason = "TSF edits the focused document directly; other backends send IME events"
+        )
+    )]
     Ime(Ime),
 }
 

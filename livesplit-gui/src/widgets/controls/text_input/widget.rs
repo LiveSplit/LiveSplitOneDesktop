@@ -569,6 +569,10 @@ where
         self.layouts.clear();
         self.layouts.push(layout);
         self.painted_rect = self.rect;
+        #[cfg(win32_backend)]
+        {
+            self.painted_revision = Some(self.model.0.field.borrow().input.revision());
+        }
         self.layout_inline_help(fonts);
         Ok(())
     }

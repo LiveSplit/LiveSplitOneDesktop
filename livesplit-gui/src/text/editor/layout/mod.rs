@@ -43,10 +43,36 @@ struct TextInputSuggestionButtonLayout {
     rect: Rect,
 }
 
+/// Shaping inputs that do not already appear in the painted bounds, origin
+/// or field revision. Paint-only changes such as caret blinking do not affect
+/// the rectangle of a document range.
+#[cfg(win32_backend)]
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct TextMetrics {
+    pub(crate) font_size: f32,
+    pub(crate) families: &'static [&'static str],
+    pub(crate) spacing: crate::appearance::styles::NumberSpacing,
+    pub(crate) locale_generation: u64,
+}
+
+#[cfg(win32_backend)]
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct RangeLayout {
+    bounds: Rect,
+    origin: Point,
+    wrap_width: f32,
+    metrics: TextMetrics,
+    line_height: f32,
+    caret_width: f32,
+    viewport: Option<Rect>,
+}
+
 pub(crate) struct TextInputContentLayout {
     pub bounds: Rect,
     pub origin: Point,
     pub paragraph: Paragraph,
+    #[cfg(win32_backend)]
+    pub metrics: TextMetrics,
     pub ime_cursor_area: Option<ImeCursorArea>,
 }
 
@@ -55,6 +81,8 @@ pub struct TextInputLayout {
     text_bounds: Rect,
     text_origin: Point,
     paragraph: Paragraph,
+    #[cfg(win32_backend)]
+    metrics: TextMetrics,
     ime_cursor_area: Option<ImeCursorArea>,
     line_height: f32,
     caret_width: f32,
@@ -104,6 +132,8 @@ impl TextInputLayout {
         let TextInputContentLayout {
             bounds: text_bounds,
             origin: text_origin,
+            #[cfg(win32_backend)]
+            metrics,
             paragraph,
             ime_cursor_area,
         } = content;
@@ -117,6 +147,8 @@ impl TextInputLayout {
             outer_rect,
             text_bounds,
             text_origin,
+            #[cfg(win32_backend)]
+            metrics,
             paragraph,
             ime_cursor_area,
             line_height,
@@ -136,6 +168,71 @@ impl TextInputLayout {
     pub fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         // Layout areas carry no excerpt, so the clone copies no text.
         self.ime_cursor_area.clone()
+    }
+
+    /// Compare the inputs to range geometry without walking the paragraph.
+    #[cfg(win32_backend)]
+    pub(crate) fn range_layout(&self, viewport: Option<Rect>) -> RangeLayout {
+        RangeLayout {
+            bounds: self.text_bounds,
+            origin: self.text_origin,
+            wrap_width: self.paragraph.max_width(),
+            metrics: self.metrics,
+            line_height: self.line_height,
+            caret_width: self.caret_width,
+            viewport,
+        }
+    }
+
+    /// Bounds of a UTF-16 range in the exact paragraph drawn in the field.
+    /// Callers exclude secrets and match the layout and displayed text revisions.
+    #[cfg(win32_backend)]
+    pub(crate) fn range_bounds(
+        &self,
+        input: &TextInput,
+        range: std::ops::Range<usize>,
+        viewport: Option<Rect>,
+    ) -> (Rect, bool) {
+        use crate::graphics::text::{RectHeightStyle, RectWidthStyle};
+        let mut clip = self.text_bounds;
+        if let Some(viewport) = viewport
+            && !clip.intersect(viewport)
+        {
+            return (Rect::new_empty(), true);
+        }
+        if range.is_empty() {
+            let text = input.display_text();
+            let at = crate::text::boundaries::utf16_to_utf8(&text, range.start);
+            let caret = caret_rect_for_display(
+                &self.paragraph,
+                &text,
+                CaretPosition::downstream(at),
+                self.line_height * FALLBACK_CARET_LINE_FRACTION,
+                self.caret_width,
+            )
+            .with_offset(self.text_origin);
+            let mut visible = caret;
+            if !visible.intersect(clip) {
+                return (Rect::new_empty(), true);
+            }
+            return (visible, visible != caret);
+        }
+        let mut bounds = Rect::new_empty();
+        let mut clipped = false;
+        for glyphs in
+            self.paragraph
+                .get_rects_for_range(range, RectHeightStyle::Tight, RectWidthStyle::Tight)
+        {
+            let rect = glyphs.rect.with_offset(self.text_origin);
+            let mut visible = rect;
+            if visible.intersect(clip) {
+                bounds.join(visible);
+                clipped |= visible != rect;
+            } else {
+                clipped = true;
+            }
+        }
+        (bounds, clipped)
     }
 
     pub(crate) fn text_bounds(&self) -> Rect {
