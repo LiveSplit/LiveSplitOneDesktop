@@ -16,6 +16,7 @@ use crate::{
     host::file_chooser::ModalState,
     interaction::events::{ElementState, Key, NamedKey},
     platform::{
+        accessibility::Request,
         backend::EventLoop,
         controls::scroll_regions as scroll,
         desktop::{
@@ -32,7 +33,6 @@ use crate::{
     },
     text::editor::{KillBuffer, TextInputContextMenuLabelsHandle},
 };
-use accesskit_xplat::WindowEvent as AccessKitWindowEvent;
 use std::{error::Error, io, sync::Arc, time::Instant};
 
 mod frames;
@@ -363,7 +363,7 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
                     .find(|p| p.id() == target.id)
                     .and_then(|p| p.window_state.accessibility.as_mut())
                 {
-                    adapter.adapter.set_focus(*focused);
+                    adapter.set_focus(*focused);
                 }
             } else {
                 accessibility.process_window_event(window.window.native(), &event);
@@ -486,7 +486,7 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
             }
 
             match pending.event {
-                AccessKitWindowEvent::InitialTreeRequested => {
+                Request::Activate => {
                     if let Some(accessibility) = self
                         .windows
                         .get_mut(&key)
@@ -500,8 +500,8 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
                 // Assistive technology acts for the user, so its actions
                 // wait for a native modal like any other input. Queued ones
                 // are dropped rather than replayed after the modal closed.
-                AccessKitWindowEvent::ActionRequested(_) if self.native_modal.is_open() => {}
-                AccessKitWindowEvent::ActionRequested(request) => {
+                Request::Action(_) if self.native_modal.is_open() => {}
+                Request::Action(request) => {
                     let path = self
                         .windows
                         .get(&key)
@@ -530,7 +530,7 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
                     self.apply_global_redraw_requests();
                     self.sync_accessibility_for(key);
                 }
-                AccessKitWindowEvent::AccessibilityDeactivated => {
+                Request::Deactivate => {
                     if let Some(accessibility) = self
                         .windows
                         .get_mut(&key)

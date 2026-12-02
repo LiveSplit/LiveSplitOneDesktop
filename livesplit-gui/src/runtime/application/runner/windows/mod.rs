@@ -159,9 +159,8 @@ impl<A: Application> Runner<A> {
             }
 
             if let Some(accessibility) = state.accessibility.as_mut() {
-                // accesskit_xplat does not observe winit events itself. Seed
-                // native bounds before showing the window; window events keep
-                // bounds and focus current after creation.
+                // Supply the initial bounds before a client can query the
+                // visible window. Move and resize events keep them current.
                 accessibility.sync_window_bounds(state.window.native());
             }
 
@@ -402,9 +401,7 @@ impl<A: Application> Runner<A> {
             return;
         };
 
-        let (tree_update, node_paths) = tree_state.into_physical_parts(window.scale_factor);
-        accessibility.node_paths = node_paths;
-        accessibility.adapter.update_if_active(|| tree_update);
+        accessibility.publish(tree_state, window.scale_factor);
     }
 
     pub(crate) fn handle_window_event(

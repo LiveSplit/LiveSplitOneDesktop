@@ -6,17 +6,14 @@
 //! be dropped before its window, as recorded in WindowState's field order.
 
 use crate::{
-    WakeHandle, WindowId, WindowKey,
+    AccessibilityTreeState, GuiResult, WakeHandle, WindowId, WindowKey,
     platform::{
-        accessibility::{self, Adapter},
-        backend::NativeWindow,
-        window::window_known_surface_screen_position,
+        accessibility::{Request, WindowAdapter},
+        backend::{NativeWindow, accessibility::Adapter},
         windowing::{NativeWindowOps, WindowEvent},
     },
 };
-use accesskit::{NodeId, Rect as AccessKitRect};
-use accesskit_xplat::{EventHandler as AccessKitEventHandler, WindowEvent as AccessKitWindowEvent};
-use raw_window_handle::HandleError;
+use accesskit::NodeId;
 use std::{
     cell::Cell,
     collections::HashMap,
@@ -26,7 +23,7 @@ use std::{
 };
 
 pub(crate) struct AccessibilityWindowState {
-    pub(crate) adapter: Adapter,
+    adapter: Adapter,
     pub(crate) node_paths: HashMap<NodeId, Vec<usize>>,
     pub(crate) active: bool,
     /// An observed button's native popup can close without a widget event.
@@ -69,7 +66,7 @@ mod tests {
 pub(crate) struct PendingAccessibilityEvent {
     pub(crate) target: AccessibilityTarget,
     pub(crate) window_id: WindowId,
-    pub(crate) event: AccessKitWindowEvent,
+    pub(crate) event: Request,
 }
 
 #[derive(Default)]
@@ -90,27 +87,6 @@ impl AccessibilityEventQueue {
     }
 }
 
-pub(crate) struct AccessibilityHandler {
-    pub(crate) target: AccessibilityTarget,
-    pub(crate) window_id: WindowId,
-    pub(crate) wake: WakeHandle,
-    pub(crate) events: Arc<AccessibilityEventQueue>,
-}
-
-impl AccessKitEventHandler for AccessibilityHandler {
-    fn handle_accesskit_event(&self, event: AccessKitWindowEvent) {
-        // Callbacks may originate on an accessibility service's thread. Publish
-        // before waking the UI; the runner owns the queue so events cannot leak
-        // into another application instance through process-global state.
-        self.events.push(PendingAccessibilityEvent {
-            target: self.target.clone(),
-            window_id: self.window_id,
-            event,
-        });
-        self.wake.wake();
-    }
-}
-
 impl AccessibilityWindowState {
     /// The adapter for `window`, publishing its events to `events` for the
     /// runner to handle on the UI thread after waking it.
@@ -119,17 +95,25 @@ impl AccessibilityWindowState {
         target: AccessibilityTarget,
         wake: WakeHandle,
         events: Arc<AccessibilityEventQueue>,
-    ) -> Result<Self, HandleError> {
+    ) -> GuiResult<Self> {
+        let window_id = window.id();
+        let recipient = target.clone();
+        let adapter = Adapter::attach(
+            window,
+            Arc::new(move |event| {
+                // This closure can run on a service thread. Each runner owns its
+                // queue so requests reach the right application. Enqueue before
+                // waking to allow coalesced wakes.
+                events.push(PendingAccessibilityEvent {
+                    target: recipient.clone(),
+                    window_id,
+                    event,
+                });
+                wake.wake();
+            }),
+        )?;
         Ok(Self {
-            adapter: accessibility::attach(
-                window,
-                Arc::new(AccessibilityHandler {
-                    target: target.clone(),
-                    window_id: window.id(),
-                    wake,
-                    events,
-                }),
-            )?,
+            adapter,
             node_paths: HashMap::new(),
             active: false,
             popup_changed: Rc::default(),
@@ -137,9 +121,21 @@ impl AccessibilityWindowState {
         })
     }
 
+    pub(crate) fn publish(&mut self, state: AccessibilityTreeState, scale: f64) {
+        // Actions reference the IDs of this publication. Install their routes
+        // before the provider raises events that can prompt a client to act.
+        let (tree, paths) = state.into_physical_parts(scale);
+        self.node_paths = paths;
+        self.adapter.publish(tree);
+    }
+
+    pub(crate) fn set_focus(&mut self, focused: bool) {
+        self.adapter.set_focus(focused);
+    }
+
     pub(crate) fn process_window_event(&mut self, window: &NativeWindow, event: &WindowEvent) {
         match event {
-            WindowEvent::Focused(is_focused) => self.adapter.set_focus(*is_focused),
+            WindowEvent::Focused(is_focused) => self.set_focus(*is_focused),
             WindowEvent::Moved | WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged(_) => {
                 self.sync_window_bounds(window)
             }
@@ -148,30 +144,6 @@ impl AccessibilityWindowState {
     }
 
     pub(crate) fn sync_window_bounds(&mut self, window: &NativeWindow) {
-        // Wayland does not expose global window coordinates. Leave the adapter's
-        // bounds alone there instead of inventing a desktop position. Anchored
-        // AppKit popups also report parent-relative outer positions, so use the
-        // backend's actual surface screen origin before deriving the outer box.
-        let Some(inner_position) = window_known_surface_screen_position(window) else {
-            return;
-        };
-
-        let outer_size = window.outer_size();
-        let inner_size = window.surface_size();
-        let surface_offset = window.surface_position();
-
-        self.adapter.set_window_bounds(
-            AccessKitRect::from_origin_size(
-                (
-                    f64::from(inner_position.x - surface_offset.x),
-                    f64::from(inner_position.y - surface_offset.y),
-                ),
-                (f64::from(outer_size.width), f64::from(outer_size.height)),
-            ),
-            AccessKitRect::from_origin_size(
-                (f64::from(inner_position.x), f64::from(inner_position.y)),
-                (f64::from(inner_size.width), f64::from(inner_size.height)),
-            ),
-        );
+        self.adapter.sync_window_bounds(window);
     }
 }

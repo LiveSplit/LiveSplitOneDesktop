@@ -11,10 +11,10 @@
 
 use crate::{
     WindowId,
+    platform::accessibility::Request,
     popup::PopupAccessibilityInputs,
     runtime::application::{Application, Runner, WindowState},
 };
-use accesskit_xplat::WindowEvent as AccessKitWindowEvent;
 use std::sync::Arc;
 
 impl<A: Application> Runner<A> {
@@ -61,7 +61,7 @@ impl<A: Application> Runner<A> {
         &mut self,
         window_id: WindowId,
         opening: &Arc<()>,
-        event: AccessKitWindowEvent,
+        event: Request,
     ) {
         let current = self
             .popups
@@ -73,7 +73,7 @@ impl<A: Application> Runner<A> {
         }
 
         match event {
-            AccessKitWindowEvent::InitialTreeRequested => {
+            Request::Activate => {
                 if let Some(accessibility) = self
                     .popups
                     .iter_mut()
@@ -87,8 +87,8 @@ impl<A: Application> Runner<A> {
             }
             // As for application windows, assistive technology acts for the
             // user, so its actions wait for a native modal like other input.
-            AccessKitWindowEvent::ActionRequested(_) if self.native_modal.is_open() => {}
-            AccessKitWindowEvent::ActionRequested(request) => {
+            Request::Action(_) if self.native_modal.is_open() => {}
+            Request::Action(request) => {
                 let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id)
                 else {
                     return;
@@ -115,7 +115,7 @@ impl<A: Application> Runner<A> {
                 // when nothing needed painting, such as a focus change.
                 self.sync_popup_accessibility(window_id);
             }
-            AccessKitWindowEvent::AccessibilityDeactivated => {
+            Request::Deactivate => {
                 if let Some(accessibility) = self
                     .popups
                     .iter_mut()
@@ -146,17 +146,13 @@ impl<A: Application> Runner<A> {
 
         let logical_width = state.size.0 as f32 / state.scale_factor as f32;
         let logical_height = state.size.1 as f32 / state.scale_factor as f32;
-        let (tree_update, node_paths) = popup
-            .popup
-            .accessibility_tree(
-                logical_width,
-                logical_height,
-                PopupAccessibilityInputs {
-                    text_input_menu_labels: &self.text_input_menu_labels,
-                },
-            )
-            .into_physical_parts(state.scale_factor);
-        accessibility.node_paths = node_paths;
-        accessibility.adapter.update_if_active(|| tree_update);
+        let tree = popup.popup.accessibility_tree(
+            logical_width,
+            logical_height,
+            PopupAccessibilityInputs {
+                text_input_menu_labels: &self.text_input_menu_labels,
+            },
+        );
+        accessibility.publish(tree, state.scale_factor);
     }
 }

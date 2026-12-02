@@ -48,7 +48,7 @@ impl<A: Application> Runner<A> {
 
             let focused = host.window.native().has_focus();
             if let Some(accessibility) = host.accessibility.as_mut() {
-                accessibility.adapter.set_focus(next.is_none() && focused);
+                accessibility.set_focus(next.is_none() && focused);
             }
 
             for popup in self.popups.iter_mut() {
@@ -56,7 +56,7 @@ impl<A: Application> Runner<A> {
                 if (id == next || id == previous.map(|p| p.id))
                     && let Some(accessibility) = popup.window_state.accessibility.as_mut()
                 {
-                    accessibility.adapter.set_focus(id == next && focused);
+                    accessibility.set_focus(id == next && focused);
                 }
             }
 

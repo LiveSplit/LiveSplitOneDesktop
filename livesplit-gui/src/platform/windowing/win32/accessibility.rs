@@ -5,15 +5,18 @@
 //! Never hold a provider borrow while raising events or returning a UIA object:
 //! either operation can synchronously send another WM_GETOBJECT.
 
-use crate::platform::windowing::win32::NativeWindow;
-use accesskit::{ActionHandler, ActionRequest, ActivationHandler, Rect, TreeUpdate};
+use crate::{
+    GuiResult,
+    platform::{
+        accessibility::{Handlers, RequestSink, WindowAdapter},
+        windowing::win32::NativeWindow,
+    },
+};
+use accesskit::TreeUpdate;
 use accesskit_windows::{Adapter as WindowsAdapter, HWND, LPARAM, WPARAM};
-use accesskit_xplat::{EventHandler, WindowEvent};
-use raw_window_handle::HandleError;
 use std::{
     cell::{Cell, OnceCell, RefCell},
     rc::{Rc, Weak},
-    sync::Arc,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_ENTERMENULOOP, WM_ENTERSIZEMOVE, WM_EXITMENULOOP, WM_EXITSIZEMOVE, WM_GETOBJECT,
@@ -21,67 +24,47 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 pub(crate) type Adapter = Rc<Provider>;
 
-#[derive(Clone)]
-struct Handler(Arc<dyn EventHandler>);
-
-impl ActivationHandler for Handler {
-    fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
-        self.0
-            .handle_accesskit_event(WindowEvent::InitialTreeRequested);
-        None
-    }
-}
-
-impl ActionHandler for Handler {
-    fn do_action(&mut self, request: ActionRequest) {
-        self.0
-            .handle_accesskit_event(WindowEvent::ActionRequested(request));
-    }
-}
-
 pub(crate) struct Provider {
     adapter: RefCell<WindowsAdapter>,
-    handler: Handler,
+    handler: Handlers,
     focused: Cell<bool>,
     system_loops: Cell<u32>,
 }
 
-/// Attach before showing the HWND so the first UIA query finds the provider.
-pub(crate) fn attach(
-    window: &NativeWindow,
-    handler: Arc<dyn EventHandler>,
-) -> Result<Adapter, HandleError> {
-    let handler = Handler(handler);
-    let provider = Rc::new(Provider {
-        adapter: RefCell::new(WindowsAdapter::new(
-            HWND(window.hwnd()),
-            false,
-            handler.clone(),
-        )),
-        handler,
-        focused: Cell::new(false),
-        system_loops: Cell::new(0),
-    });
-    window.attach_accessibility(Rc::downgrade(&provider));
-    Ok(provider)
-}
+impl WindowAdapter for Adapter {
+    fn attach(window: &NativeWindow, requests: RequestSink) -> GuiResult<Self> {
+        let handler = Handlers::new(requests);
+        let provider = Rc::new(Provider {
+            adapter: RefCell::new(WindowsAdapter::new(
+                HWND(window.hwnd()),
+                false,
+                handler.clone(),
+            )),
+            handler,
+            focused: Cell::new(false),
+            system_loops: Cell::new(0),
+        });
+        window.attach_accessibility(Rc::downgrade(&provider));
+        Ok(provider)
+    }
 
-impl Provider {
-    pub(crate) fn update_if_active(&self, update: impl FnOnce() -> TreeUpdate) {
-        let events = self.adapter.borrow_mut().update_if_active(update);
+    fn publish(&mut self, tree: TreeUpdate) {
+        let events = self.adapter.borrow_mut().update_if_active(|| tree);
         if let Some(events) = events {
             events.raise();
         }
     }
 
-    pub(crate) fn set_focus(&self, focused: bool) {
+    fn set_focus(&mut self, focused: bool) {
         self.focused.set(focused);
         self.publish_focus();
     }
 
     // UIA obtains physical bounds directly from the live HWND.
-    pub(crate) fn set_window_bounds(&self, _outer: Rect, _inner: Rect) {}
+    fn sync_window_bounds(&mut self, _window: &NativeWindow) {}
+}
 
+impl Provider {
     fn publish_focus(&self) {
         let focused = self.focused.get() && self.system_loops.get() == 0;
         let events = self.adapter.borrow_mut().update_window_focus_state(focused);

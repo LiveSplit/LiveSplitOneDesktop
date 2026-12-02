@@ -8,10 +8,7 @@
 //! `winit_backend` / `win32_backend` cfg (Win32 on Windows, winit elsewhere) and
 //! named `backend` here, so the rest of the crate never names it directly.
 
-#[cfg(win32_backend)]
-pub(crate) use windowing::win32::accessibility;
-#[cfg(winit_backend)]
-pub(crate) use windowing::winit::accessibility;
+pub(crate) mod accessibility;
 pub(crate) mod controls;
 pub(crate) mod desktop;
 pub(crate) mod input;
