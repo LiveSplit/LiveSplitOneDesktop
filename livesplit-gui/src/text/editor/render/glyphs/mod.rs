@@ -29,6 +29,7 @@ use std::ops::Range;
 pub(crate) struct Composition {
     /// The composed text, which replaces the selection.
     pub(crate) display: Option<Range<usize>>,
-    /// The input method's cursor or highlighted clause inside it.
+    /// An input-method cursor hint inside it. A native document selection
+    /// supplies an ordinary display caret and needs no geometry override.
     pub(crate) cursor: Option<Range<usize>>,
 }

@@ -10,7 +10,8 @@ use crate::{
     text::{
         boundaries::{clamp_to_char_boundary, next_grapheme_boundary, previous_grapheme_boundary},
         editor::{
-            KillBuffer, TextInput, composition::Clause,
+            KillBuffer, TextInput,
+            composition::{Clause, Cursor},
             field::editing::portable::backspace::backspace_start,
         },
         selection::TextUnits,
@@ -553,15 +554,19 @@ impl TextInput {
     }
 
     pub fn set_preedit(&mut self, text: String, cursor: Option<(usize, usize)>) {
+        let cursor = cursor.map_or(Cursor::Caret(text.len()), |(start, end)| {
+            Cursor::Hint(start, end)
+        });
         self.set_styled_preedit(text, cursor, Vec::new());
     }
 
-    /// The cursor is the IME's visual target. Runs use validated UTF-8 byte
-    /// offsets within this preedit and live only until the next update.
+    /// The cursor positions the displayed caret or event-based selection.
+    /// Clause styles can move independently. All offsets are UTF-8 bytes
+    /// within this preedit and live only until the next update.
     pub(crate) fn set_styled_preedit(
         &mut self,
         text: String,
-        cursor: Option<(usize, usize)>,
+        cursor: Cursor,
         clauses: Vec<Clause>,
     ) {
         if !text.is_empty() || self.editing.preedit.is_some() {
@@ -576,11 +581,11 @@ impl TextInput {
             return;
         }
 
-        let cursor = cursor.map(|(begin, end)| {
-            let begin = clamp_to_char_boundary(&text, begin.min(text.len()));
-            let end = clamp_to_char_boundary(&text, end.min(text.len()));
-            (begin, end)
-        });
+        let clamp = |at| clamp_to_char_boundary(&text, at);
+        let cursor = match cursor {
+            Cursor::Caret(at) => Cursor::Caret(clamp(at)),
+            Cursor::Hint(start, end) => Cursor::Hint(clamp(start), clamp(end)),
+        };
 
         self.editing.break_coalescing();
         self.editing.preedit = Some(PreeditState {
@@ -658,13 +663,7 @@ impl TextInput {
         let selection = self.selection_range();
 
         match &self.editing.preedit {
-            Some(preedit) => preedit
-                .cursor
-                .map(|(begin, end)| {
-                    let cursor = if begin == end { end } else { begin };
-                    selection.start + cursor
-                })
-                .or(Some(selection.start + preedit.text.len())),
+            Some(preedit) => Some(selection.start + preedit.cursor.offset()),
             None => Some(self.caret),
         }
     }
@@ -809,7 +808,7 @@ impl TextUnits<usize> for &mut TextInput {
 pub(crate) struct PreeditState {
     pub(crate) clauses: Vec<Clause>,
     pub(crate) text: String,
-    pub(crate) cursor: Option<(usize, usize)>,
+    pub(crate) cursor: Cursor,
 }
 
 #[derive(Clone, Eq, PartialEq)]

@@ -1090,19 +1090,8 @@ fn tsf_character_after_owner_confirmation_preserves_the_composed_syllable() {
 #[cfg(win32_backend)]
 #[test]
 fn tsf_arrows_move_the_visible_clause_without_changing_text_or_selection() {
-    use crate::{text::editor::composition::Underline, tsf::test_support::Document};
-    let queue = PopupCommandQueue::new();
-    let model = TextInputHandle::new(Chrome, "X🌲京都".into(), false);
-    let view = TextInput::with_controller(
-        model.clone(),
-        &queue.producer(),
-        controller_without_clipboard(),
-    );
-    let mut field = RetainedTextInput::from_view(Rc::new(RefCell::new(view)));
-    assert!(Widget::<()>::focus_first(&mut field));
-    model.with_field_mut(|f| f.input.set_selection(1, 1));
-    let editing = Widget::<()>::editing(&field).unwrap();
-    let doc = Document::with_clause_fixture(&editing).unwrap();
+    use crate::text::editor::composition::{Cursor, Underline};
+    let (mut field, model, doc) = tsf_clause_field();
     doc.write(|e| e.start_composition(1..5)).unwrap();
     let caret = doc.read(|e| e.selection()).unwrap();
     let fonts = FontContext::new(FontMgr::new());
@@ -1119,7 +1108,7 @@ fn tsf_arrows_move_the_visible_clause_without_changing_text_or_selection() {
             let preedit = f.input.preedit().unwrap();
             assert_eq!(f.input.text(), "X🌲京都");
             assert_eq!(preedit.text, "🌲京都");
-            assert_eq!(preedit.cursor, Some(if first { (0, 4) } else { (4, 10) }));
+            assert_eq!(preedit.cursor, Cursor::Caret(0));
             assert_eq!(preedit.clauses.len(), 2);
             let active = &preedit.clauses[usize::from(!first)];
             assert!(active.style.bold);
@@ -1163,8 +1152,144 @@ fn tsf_arrows_move_the_visible_clause_without_changing_text_or_selection() {
             Underline::Solid
         );
     });
+    // TSF still owns the interim range, but the field shows a blinking caret
+    // after that character, just as Blink does for Microsoft Korean IME.
+    assert_eq!(doc.read(|e| e.selection()).unwrap(), 3..4);
+    model.with_field_mut(|f| assert_eq!(f.input.preedit().unwrap().cursor, Cursor::Caret(7)));
+    painted_caret_at(&mut field, &fonts, &doc, 4);
     doc.write(|e| e.end_composition()).unwrap();
     model.with_field_mut(|f| assert!(f.input.preedit().is_none()));
     // A processor that ends its own mark also releases its interim character.
     assert_eq!(doc.read(|e| e.selection()).unwrap(), 4..4);
+}
+
+#[cfg(win32_backend)]
+#[test]
+fn tsf_unresolved_display_attributes_preserve_each_clause() {
+    use crate::text::editor::composition::Underline;
+
+    let (_field, model, doc) = tsf_clause_field();
+    doc.write(|e| e.start_composition(1..5)).unwrap();
+    // Before the service assigns attributes, the whole mark has one thin line.
+    model.with_field_mut(|f| {
+        let preedit = f.input.preedit().unwrap();
+        assert_eq!(preedit.clauses.len(), 1);
+        assert_eq!(preedit.clauses[0].range, 0..preedit.text.len());
+        assert_eq!(preedit.clauses[0].style.underline, Underline::Solid);
+    });
+
+    // Distinct atoms expose two ranges through the real TSF property. Neither
+    // has a display provider in this fixture, so only their boundary differs.
+    doc.write(|e| {
+        e.set_display_atom(1..3, i32::MAX - 1)?;
+        e.set_display_atom(3..5, i32::MAX)
+    })
+    .unwrap();
+    model.with_field_mut(|f| {
+        let preedit = f.input.preedit().unwrap();
+        let [first, second] = preedit.clauses.as_slice() else {
+            panic!("each native range must retain its own default marker");
+        };
+        assert_eq!(first.range, 0..4);
+        assert_eq!(second.range, 4..preedit.text.len());
+        assert_eq!(first.style, second.style);
+        assert_eq!(first.style.underline, Underline::Solid);
+        assert!(!first.style.bold);
+    });
+}
+
+#[cfg(win32_backend)]
+#[track_caller]
+fn tsf_clause_field() -> (
+    RetainedTextInput<Chrome>,
+    TextInputHandle<Chrome>,
+    crate::tsf::test_support::Document,
+) {
+    use crate::tsf::test_support::Document;
+    let queue = PopupCommandQueue::new();
+    let model = TextInputHandle::new(Chrome, "X🌲京都".into(), false);
+    let view = TextInput::with_controller(
+        model.clone(),
+        &queue.producer(),
+        controller_without_clipboard(),
+    );
+    let mut field = RetainedTextInput::from_view(Rc::new(RefCell::new(view)));
+    assert!(Widget::<()>::focus_first(&mut field));
+    model.with_field_mut(|f| f.input.set_selection(1, 1));
+    let editing = Widget::<()>::editing(&field).unwrap();
+    let doc = Document::with_clause_fixture(&editing).unwrap();
+    (field, model, doc)
+}
+
+#[cfg(win32_backend)]
+#[test]
+fn tsf_caret_blinks_at_the_service_selection_with_a_target_clause() {
+    let (mut field, model, doc) = tsf_clause_field();
+    let fonts = FontContext::new(FontMgr::new());
+    Widget::<()>::layout(&mut field, &fonts, Rect::from_wh(320.0, 50.0)).unwrap();
+
+    // ACP counts UTF-16 units. The first marked range starts before 🌲,
+    // the second contains only 京 and has two distinct insertion points.
+    for (span, positions) in [
+        (1..5, &[(1, 0), (3, 4), (4, 7), (5, 10)][..]),
+        (3..4, &[(3, 0), (4, 3)][..]),
+    ] {
+        doc.write(move |e| {
+            e.start_composition(span.clone())?;
+            e.decorate(span, true)
+        })
+        .unwrap();
+        let mut previous = None;
+        for &(acp, byte) in positions {
+            doc.write(move |e| e.set_caret(acp)).unwrap();
+            model.with_field_mut(|f| {
+                let preedit = f.input.preedit().unwrap();
+                assert_eq!(preedit.cursor.offset(), byte);
+                assert!(preedit.clauses[0].style.target);
+            });
+
+            // Only the ordinary blink phase changes between these frames.
+            // The clause underline and all glyphs must stay painted in both.
+            let left = painted_caret_at(&mut field, &fonts, &doc, acp);
+            assert!(previous.is_none_or(|x| x < left));
+            previous = Some(left);
+        }
+        doc.write(|e| e.end_composition()).unwrap();
+    }
+}
+
+#[cfg(win32_backend)]
+#[track_caller]
+fn painted_caret_at(
+    field: &mut RetainedTextInput<Chrome>,
+    fonts: &FontContext,
+    doc: &crate::tsf::test_support::Document,
+    acp: i32,
+) -> usize {
+    let pixels = [false, true].map(|visible| {
+        let mut surface = surfaces::raster_n32_premul((320, 50)).unwrap();
+        Widget::<()>::draw(field, surface.canvas(), fonts, visible).unwrap();
+        let frame = surface.peek_pixels().unwrap();
+        assert_eq!(frame.row_bytes(), 320 * 4);
+        frame.bytes().unwrap().to_vec()
+    });
+    let mut changed = pixels[0]
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(pixels[1].as_chunks::<4>().0)
+        .enumerate()
+        .filter_map(|(i, (off, on))| (off != on).then_some(i % 320));
+    let first = changed.next().expect("a blinking caret");
+    let (left, right) = changed.fold((first, first), |(left, right), x| {
+        (left.min(x), right.max(x))
+    });
+    let (extent, _) = doc.read(move |e| e.bounds(acp..acp)).unwrap();
+    assert!(extent.right > extent.left, "{extent:?}");
+    assert!(
+        left.abs_diff(extent.left as usize) <= 1,
+        "{left}, {extent:?}"
+    );
+    assert!(right <= extent.right as usize, "{right}, {extent:?}");
+    left
 }

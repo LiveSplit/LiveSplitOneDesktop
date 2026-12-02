@@ -373,6 +373,75 @@ fn tsf_service_can_confirm_one_character_while_composing_the_next() -> Result<()
     Ok(())
 }
 
+/// A processor can refine a reading, append a combining mark to the preceding
+/// committed scalar, or preserve literal spaces. Use real ACP edits here:
+/// ordinary widget typing goes through a different editing path.
+#[test]
+fn tsf_service_refines_readings_and_partial_graphemes() -> Result<(), Box<dyn Error>> {
+    let (row, name, _) = focused_row();
+    for (before, after, reading, converted) in [
+        ("🌲", "文", "ni", "你"),
+        ("한", "국", "ㄴ", "나"),
+        ("क़", "", "्", "्र"),
+        ("\u{00a0}", "", "வ", "வே"),
+        ("Việt ", " Nam", "a", "ă"),
+        ("س", "م", "ل", "لَ"),
+    ] {
+        let initial = format!("{before}{after}");
+        name.with_field_mut(|f| f.input.set_text_and_reset_history(initial.clone()));
+        let doc = Document::attach(&row.editing().unwrap())?;
+        let start = before.encode_utf16().count() as i32;
+        let reading_end = start + reading.encode_utf16().count() as i32;
+        let end = start + converted.encode_utf16().count() as i32;
+        doc.write(move |e| {
+            e.start_composition(start..start)?;
+            e.replace(start..start, reading)?;
+            e.set_caret(reading_end)
+        })?;
+        doc.write(move |e| {
+            e.replace(start..reading_end, converted)?;
+            e.set_caret(end)
+        })?;
+        assert_eq!(name.text(), initial);
+        let expected = format!("{before}{converted}{after}");
+        let limit = expected.encode_utf16().count() as i32;
+        assert_eq!(doc.read(move |e| e.text(0..limit))?, expected);
+        doc.write(|e| e.end_composition())?;
+        assert_eq!(name.text(), expected);
+        assert_eq!(doc.read(|e| e.selection())?, end..end);
+    }
+    Ok(())
+}
+
+/// Windows voice typing can erase its provisional command and the preceding
+/// committed word in the same grant. The latter is a real deletion even when
+/// the composition ends empty.
+#[test]
+fn tsf_service_can_delete_text_before_its_mark() -> Result<(), Box<dyn Error>> {
+    let (row, name, _) = focused_row();
+    name.with_field_mut(|f| f.input.set_text_and_reset_history("text".into()));
+    let doc = Document::attach(&row.editing().unwrap())?;
+    doc.write(|e| {
+        e.start_composition(4..4)?;
+        e.replace(4..4, " delete that ")?;
+        e.set_caret(17)
+    })?;
+    assert_eq!(name.text(), "text");
+    doc.write(|e| {
+        e.replace(4..17, "")?;
+        // ITfRange refuses a write outside a live composition. Release the
+        // empty mark before deleting the preceding word in this same grant.
+        e.end_composition()?;
+        e.replace(0..4, "")?;
+        e.set_caret(0)
+    })?;
+    assert_eq!(name.text(), "");
+    assert_eq!(doc.read(|e| e.selection())?, 0..0);
+    name.with_field_mut(|f| assert!(f.input.undo()));
+    assert_eq!(name.text(), "text");
+    Ok(())
+}
+
 /// A service can insert its candidate before it asks Windows to mark that
 /// range. Its offsets address the document *after* replacement in this grant.
 #[test]

@@ -84,8 +84,16 @@ impl<A: Application> Runner<A> {
                     key,
                     Event::NativeText(&edit),
                 );
-            if projected || edit.value.is_none() || edit.composition_changed {
-                self.request_window_redraw(key);
+            if (projected || edit.value.is_none() || edit.composition_changed)
+                && let Some(window) = self.windows.get_mut(&key)
+            {
+                // A text service can consume the arrow key before the field
+                // sees it. Restart the retained caret on delivery of its edit,
+                // just as a key handled by the field would.
+                if edit.target.uses_field_caret() {
+                    window.reset_caret_blink();
+                }
+                window.request_redraw();
             }
 
             if let Some(command) = edit.command {
@@ -138,7 +146,11 @@ impl<A: Application> Runner<A> {
                 popup.window_state.request_redraw();
             }
             if edit.has_field_update() {
-                let update = popup.popup.native_text(&edit);
+                let mut update = popup.popup.native_text(&edit);
+                // Changing only the document selection can leave the popup's
+                // value untouched. Its ordinary input path also restarts the
+                // caret when asked to repaint the field.
+                update.redraw_popup |= edit.target.uses_field_caret();
                 self.finish_popup_input_update(popup_id, update);
             }
 

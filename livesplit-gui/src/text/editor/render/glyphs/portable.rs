@@ -24,6 +24,10 @@ use std::ops::Range;
 // Logical pixels: the active composition clause uses the existing heavier line.
 const PREEDIT_UNDERLINE_HEIGHT: f32 = 1.0;
 const ACTIVE_PREEDIT_UNDERLINE_HEIGHT: f32 = 2.0;
+/// Logical pixels trimmed from each end of a clause, as in Blink's
+/// StyleableMarkerPainter::PaintUnderline. Two adjacent clauses with the
+/// same line style must still have a visible break between them.
+const CLAUSE_UNDERLINE_INSET: f32 = 1.0;
 
 /// The selection, then the glyphs and composition over it. A placeholder
 /// shows no text of the field's own.
@@ -95,7 +99,7 @@ pub(crate) fn add_runs(
         selection.start..(selection.start + preedit.text.len()).min(display_text.len())
     });
     let preedit_cursor_range = input.preedit().and_then(|preedit| {
-        preedit.cursor.map(|(begin, end)| {
+        preedit.cursor.hint().map(|(begin, end)| {
             let begin = (selection.start + begin).min(display_text.len());
             let end = (selection.start + end).min(display_text.len());
             begin..end
@@ -171,9 +175,8 @@ fn run_style(base_text_style: &TextStyle, color: Color) -> TextStyle {
 }
 
 /// The caret, over everything else in the text area, while the focused field
-/// shows an insertion point: no selection (a composition replaces it), no
-/// highlighted composition clause, and either the blink phase or a cursor the
-/// input method placed.
+/// shows an insertion point. Native-document compositions use the ordinary
+/// blink phase. An event-based cursor hint owns its selection or steady caret.
 pub(crate) fn draw_caret(
     canvas: &Canvas,
     input: &TextInput,
@@ -188,7 +191,11 @@ pub(crate) fn draw_caret(
     let shown = props.focused
         && (!input.has_selection() || input.preedit().is_some())
         && active_preedit_range(input, prepared).is_none()
-        && (input.preedit().and_then(|preedit| preedit.cursor).is_some() || props.caret_visible);
+        && (input
+            .preedit()
+            .and_then(|preedit| preedit.cursor.hint())
+            .is_some()
+            || props.caret_visible);
     if shown {
         let mut caret_paint = Paint::default();
         caret_paint.set_anti_alias(true);
@@ -197,11 +204,10 @@ pub(crate) fn draw_caret(
     }
 }
 
-/// The composition clause the input method highlights, in the displayed
-/// text. The composition replaces the selection, so it starts where the
-/// selection does.
+/// The visual selection supplied by an event-based preedit cursor hint.
+/// It is relative to the composition replacing the field selection.
 fn active_preedit_range(input: &TextInput, prepared: &PreparedTextInput) -> Option<Range<usize>> {
-    let (begin, end) = input.preedit()?.cursor?;
+    let (begin, end) = input.preedit()?.cursor.hint()?;
     let start = input.selection_range().start;
     let length = prepared.text.display_text.len();
     let range = (start + begin).min(length)..(start + end).min(length);
@@ -268,13 +274,16 @@ fn draw_preedit(
 
     let start = input.selection_range().start;
 
-    if !preedit.clauses.is_empty() {
+    let has_clauses = !preedit.clauses.is_empty();
+    let underline = |range, color, height, line| {
+        draw_preedit_underline(canvas, prepared, range, color, height, line, has_clauses);
+    };
+
+    if has_clauses {
         let mut at = 0;
         for clause in &preedit.clauses {
             if at < clause.range.start {
-                draw_preedit_underline(
-                    canvas,
-                    prepared,
+                underline(
                     start + at..start + clause.range.start,
                     style.colors.preedit_text,
                     PREEDIT_UNDERLINE_HEIGHT,
@@ -291,9 +300,7 @@ fn draw_preedit(
             } else {
                 PREEDIT_UNDERLINE_HEIGHT
             };
-            draw_preedit_underline(
-                canvas,
-                prepared,
+            underline(
                 start + clause.range.start..start + clause.range.end,
                 color,
                 height,
@@ -302,9 +309,7 @@ fn draw_preedit(
             at = clause.range.end;
         }
         if at < preedit.text.len() {
-            draw_preedit_underline(
-                canvas,
-                prepared,
+            underline(
                 start + at..start + preedit.text.len(),
                 style.colors.preedit_text,
                 PREEDIT_UNDERLINE_HEIGHT,
@@ -314,9 +319,7 @@ fn draw_preedit(
         return;
     }
 
-    draw_preedit_underline(
-        canvas,
-        prepared,
+    underline(
         start..start + preedit.text.len(),
         style.colors.preedit_text,
         PREEDIT_UNDERLINE_HEIGHT,
@@ -324,9 +327,7 @@ fn draw_preedit(
     );
 
     if let Some(range) = active_preedit_range(input, prepared) {
-        draw_preedit_underline(
-            canvas,
-            prepared,
+        underline(
             range,
             style.colors.preedit_background,
             ACTIVE_PREEDIT_UNDERLINE_HEIGHT,
@@ -342,6 +343,7 @@ fn draw_preedit_underline(
     color: Color,
     height: f32,
     line: Underline,
+    has_clauses: bool,
 ) {
     if line == Underline::None {
         return;
@@ -351,17 +353,56 @@ fn draw_preedit_underline(
     paint.set_color(color);
     let range = utf8_range_to_utf16(&prepared.text.display_text, range);
 
-    for text_box in prepared.text.paragraph.get_rects_for_range(
-        range,
-        RectHeightStyle::Tight,
-        RectWidthStyle::Tight,
-    ) {
-        let rect = editing_rect(prepared, text_box.rect);
+    let height_style = if has_clauses {
+        RectHeightStyle::Max
+    } else {
+        RectHeightStyle::Tight
+    };
+    let mut boxes =
+        prepared
+            .text
+            .paragraph
+            .get_rects_for_range(range, height_style, RectWidthStyle::Tight);
+    if has_clauses && boxes.len() > 1 {
+        // Font fallback and bidi can split one clause into several boxes.
+        // Trim each contiguous visual fragment once. Keep disjoint fragments
+        // and wrapped lines separate, without allocating a second box list.
+        boxes.sort_unstable_by(|a, b| {
+            a.rect
+                .top
+                .total_cmp(&b.rect.top)
+                .then(a.rect.left.total_cmp(&b.rect.left))
+        });
+        boxes.dedup_by(|next, prev| {
+            if next.rect.top == prev.rect.top
+                && next.rect.bottom == prev.rect.bottom
+                && next.rect.left <= prev.rect.right
+            {
+                prev.rect.right = prev.rect.right.max(next.rect.right);
+                true
+            } else {
+                false
+            }
+        });
+    }
+    for text_box in boxes {
+        let mut rect = editing_rect(prepared, text_box.rect);
+        if has_clauses {
+            rect.left += CLAUSE_UNDERLINE_INSET;
+            rect.right -= CLAUSE_UNDERLINE_INSET;
+            if rect.right <= rect.left {
+                continue;
+            }
+        }
 
         let underline = Rect::from_xywh(
             rect.left,
             (rect.bottom - height).max(rect.top),
-            rect.width().max(1.0),
+            if has_clauses {
+                rect.width()
+            } else {
+                rect.width().max(1.0)
+            },
             height,
         );
 

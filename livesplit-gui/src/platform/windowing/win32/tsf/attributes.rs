@@ -19,6 +19,18 @@ use windows::{
 };
 use windows_sys::Win32::Graphics::Gdi::GetSysColor;
 
+// A TSF composition has a thin solid underline even when the processor
+// registers no display attribute. Chromium uses the default ImeTextSpan for
+// these ranges in TSFTextStore::GetCompositionStatus.
+const DEFAULT_STYLE: ClauseStyle = ClauseStyle {
+    underline: Underline::Solid,
+    bold: false,
+    target: false,
+    text: None,
+    background: None,
+    line: None,
+};
+
 /// An attributed range in the TSF document, including its composition offset.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Run {
@@ -35,7 +47,7 @@ pub(crate) fn project(
     text: &str,
     interim: Option<Range<i32>>,
 ) -> Vec<Clause> {
-    let mut clauses = Vec::with_capacity(runs.len());
+    let mut clauses = Vec::with_capacity(runs.len().max(usize::from(!text.is_empty())));
     let mut position = (0, 0);
     for run in runs {
         let start = run.range.start.max(span.start);
@@ -60,6 +72,14 @@ pub(crate) fn project(
                 },
             });
         }
+    }
+    // A provider can report only an outlying interval, or one that collapses
+    // inside a surrogate. The remaining composition still has a default line.
+    if clauses.is_empty() && !text.is_empty() {
+        clauses.push(Clause {
+            range: 0..text.len(),
+            style: DEFAULT_STYLE,
+        });
     }
     clauses
 }
@@ -161,13 +181,15 @@ pub(crate) fn read(
                 ranges.Next(&mut next, &mut fetched)?;
                 let [Some(range)] = next else { break };
                 let value = property.GetValue(cookie, &range)?;
-                // Unstyled intervals and unresolvable third-party atoms are
-                // valid. Continue so a later targeted clause is still visible.
+                // Keep a registered range even if its provider is unavailable.
+                // Two adjacent clauses with the same fallback style still have
+                // a visible boundary. Unattributed gaps use the ordinary line.
                 let Ok(atom) = i32::try_from(&value) else {
                     continue;
                 };
-                let Ok(Some(attr)) = resolver.resolve(atom as u32) else {
-                    continue;
+                let clause_style = match resolver.resolve(atom as u32) {
+                    Ok(Some(attr)) => style(attr),
+                    Ok(None) | Err(_) => DEFAULT_STYLE,
                 };
                 let (mut begin, mut length) = (0, 0);
                 range
@@ -178,11 +200,37 @@ pub(crate) fn read(
                 {
                     runs.push(Run {
                         range: begin..end,
-                        style: style(attr),
+                        style: clause_style,
                     });
                 }
             }
         }
     }
     Ok(runs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tsf_unprojectable_runs_leave_a_default_marker() {
+        for range in [0..1, 1..2] {
+            let runs = [Run {
+                range,
+                style: ClauseStyle {
+                    bold: true,
+                    ..DEFAULT_STYLE
+                },
+            }];
+            let clauses = project(&runs, 1..3, "🌲", None);
+            assert_eq!(
+                clauses,
+                [Clause {
+                    range: 0..4,
+                    style: DEFAULT_STYLE
+                }]
+            );
+        }
+    }
 }

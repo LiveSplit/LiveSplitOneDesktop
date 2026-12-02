@@ -240,6 +240,16 @@ pub(crate) enum EditTarget {
 }
 
 impl EditTarget {
+    /// A retained document updates the caret painted by the window. Native
+    /// text views manage their own caret and its blink clock.
+    pub(crate) fn uses_field_caret(&self) -> bool {
+        match self {
+            #[cfg(win32_backend)]
+            Self::Retained(_) => true,
+            Self::Focus(_) | Self::DragSource { .. } => false,
+        }
+    }
+
     pub(crate) fn admits_focus(&self, focused: Option<&Token>) -> bool {
         match self {
             #[cfg(win32_backend)]
@@ -268,11 +278,7 @@ pub struct Edit {
 
 impl Edit {
     pub(crate) fn has_field_update(&self) -> bool {
-        #[cfg(win32_backend)]
-        if matches!(self.target, EditTarget::Retained(_)) {
-            return true;
-        }
-        self.value.is_some()
+        self.target.uses_field_caret() || self.value.is_some()
     }
 }
 

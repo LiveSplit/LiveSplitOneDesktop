@@ -404,8 +404,8 @@ fn preedit_and_caret_blink_share_ime_geometry_without_changing_unicode_hit_mappi
                     assert!(scroll > 0.0)
                 };
 
-                // Active clauses suppress the caret; a collapsed preedit cursor is
-                // always painted. Ordinary insertion points alone follow the blink.
+                // An event-based preedit supplies its own steady cursor or
+                // selection. The field's ordinary insertion point blinks.
                 assert_eq!(hidden_pixels == shown_pixels, composition.is_some());
 
                 for y in (10..130).step_by(10) {
@@ -421,6 +421,86 @@ fn preedit_and_caret_blink_share_ime_geometry_without_changing_unicode_hit_mappi
                 }
             }
         }
+    }
+}
+
+// A native document supplies individual display runs to the portable painter.
+#[cfg(not(native_text))]
+#[test]
+fn equally_styled_clauses_paint_separate_underlines() {
+    use crate::text::editor::composition::{Clause, ClauseStyle, Cursor, Underline};
+
+    let fonts = FontContext::new(FontMgr::new());
+    let style = style();
+    let line = ClauseStyle {
+        underline: Underline::Solid,
+        bold: false,
+        target: false,
+        text: None,
+        background: None,
+        line: Some(Color::MAGENTA),
+    };
+    for (words, wrap, expected) in [
+        (&["私は", "日本語を", "話します"][..], false, 3),
+        (&["가"][..], false, 1),
+        (&["A🌲京"][..], false, 1),
+        (&["אב", "גד"][..], false, 2),
+        (&["Aאבa"][..], false, 1),
+        (&["\u{200b}"][..], false, 0),
+        (&["日本語を話します日本語を話します"][..], true, 1),
+    ] {
+        let mut text = String::new();
+        let mut clauses = Vec::new();
+        for word in words {
+            let start = text.len();
+            text.push_str(word);
+            clauses.push(Clause {
+                range: start..text.len(),
+                style: line,
+            });
+        }
+
+        let mut input = TextInput::new(String::new(), wrap);
+        input.set_styled_preedit(text, Cursor::Caret(0), clauses);
+        let mut field = props();
+        if wrap {
+            field.outer_rect = Rect::from_wh(70.0, 144.0);
+        }
+        let (_, pixels) = rasterize(&fonts, &mut input, &style, field);
+
+        // A single antialiased underline may occupy two pixel rows. Within
+        // each band, count distinct horizontal strokes on the fullest row.
+        let row_counts: Vec<_> = pixels
+            .as_chunks::<4>()
+            .0
+            .as_chunks::<{ SURFACE_SIZE.0 as usize }>()
+            .0
+            .iter()
+            .map(|row| {
+                let ink = |p: &[u8; 4]| p[0] > 160 && p[2] > 160 && p[1] < 90;
+                row.chunk_by(|a, b| ink(a) == ink(b))
+                    .filter(|run| ink(&run[0]))
+                    .count()
+            })
+            .collect();
+        let bands: Vec<_> = row_counts
+            .chunk_by(|a, b| (*a == 0) == (*b == 0))
+            .filter(|band| band[0] != 0)
+            .map(|band| *band.iter().max().unwrap())
+            .collect();
+        if wrap {
+            assert!(bands.len() > 1, "{words:?}: {bands:?}");
+        } else {
+            assert_eq!(
+                bands.len(),
+                usize::from(expected != 0),
+                "{words:?}: {bands:?}"
+            );
+        }
+        assert!(
+            bands.iter().all(|count| *count == expected),
+            "{words:?}: {bands:?}"
+        );
     }
 }
 

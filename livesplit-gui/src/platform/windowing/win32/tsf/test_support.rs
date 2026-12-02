@@ -36,6 +36,9 @@ struct ClauseFixture;
 impl Resolver for ClauseFixture {
     fn resolve(&self, atom: u32) -> Result<Option<TF_DISPLAYATTRIBUTE>> {
         let target = atom == TF_ATTR_TARGET_CONVERTED.0 as u32;
+        if !target && atom != TF_ATTR_CONVERTED.0 as u32 {
+            return Ok(None);
+        }
         Ok(Some(TF_DISPLAYATTRIBUTE {
             bAttr: if target {
                 TF_ATTR_TARGET_CONVERTED
@@ -492,20 +495,27 @@ impl Access<'_> {
     /// Change only a range property, as an IME does on clause navigation.
     #[cfg(test)]
     pub(crate) fn decorate(&self, span: Range<i32>, target: bool) -> Result<()> {
-        use windows::Win32::System::Variant::VARIANT;
-        let range = self.range(span)?;
         let atom = if target {
             TF_ATTR_TARGET_CONVERTED
         } else {
             TF_ATTR_CONVERTED
         };
+        self.set_display_atom(span, atom.0)
+    }
+
+    /// Keep range identity independent of whether the fixture's resolver knows
+    /// the provider. Windows stores the atom as a signed integer variant.
+    #[cfg(test)]
+    pub(crate) fn set_display_atom(&self, span: Range<i32>, atom: i32) -> Result<()> {
+        use windows::Win32::System::Variant::VARIANT;
+        let range = self.range(span)?;
         // SAFETY: The service owns this write cookie and both range and
         // property belong to its context. SetValue copies the atom.
         unsafe {
             self.context.GetProperty(&GUID_PROP_ATTRIBUTE)?.SetValue(
                 self.cookie,
                 &range,
-                &VARIANT::from(atom.0),
+                &VARIANT::from(atom),
             )
         }
     }

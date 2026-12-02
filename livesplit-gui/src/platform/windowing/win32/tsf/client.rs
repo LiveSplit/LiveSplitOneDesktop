@@ -8,6 +8,7 @@ use crate::{
         boundaries::{utf8_to_utf16, utf16_to_utf8},
         editor::{
             RangeLayout, TextInput, TextInputLayout,
+            composition::Cursor,
             editing::{Token, retained::Model},
         },
     },
@@ -309,12 +310,6 @@ impl Client for Field {
                     caret = at;
                 }
                 input.set_selection(original.start, original.end);
-                let local = |offset: i32| {
-                    utf16_to_utf8(
-                        &text,
-                        (offset.clamp(span.start, span.end) - span.start) as usize,
-                    )
-                };
                 let interim = buffer
                     .selection
                     .style
@@ -322,17 +317,14 @@ impl Client for Field {
                     .as_bool()
                     .then_some(buffer.selection.acpStart..buffer.selection.acpEnd);
                 let clauses = attributes::project(&runs, span.clone(), &text, interim);
-                let cursor = clauses
-                    .iter()
-                    .find(|c| c.style.target)
-                    .map(|c| (c.range.start, c.range.end))
-                    .unwrap_or_else(|| {
-                        (
-                            local(buffer.selection.acpStart),
-                            local(buffer.selection.acpEnd),
-                        )
-                    });
-                input.set_styled_preedit(text, Some(cursor), clauses);
+                // Clause attributes can change independently of the selection.
+                // Like Chromium's RenderWidgetHostViewAura::SetCompositionText,
+                // paint the field caret at the selection end. Korean IMEs may
+                // select an interim syllable while displaying the caret after
+                // it. Keep the actual selection for TSF's next read below.
+                let at = buffer.selection.acpEnd.clamp(span.start, span.end) - span.start;
+                let cursor = Cursor::Caret(utf16_to_utf8(&text, at as usize));
+                input.set_styled_preedit(text, cursor, clauses);
                 *marked = Some(Marked {
                     runs,
                     span,
