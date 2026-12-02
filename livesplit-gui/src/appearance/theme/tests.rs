@@ -13,6 +13,10 @@ fn scroll_styles_require_both_wheel_glide_support_and_full_motion() {
         for supported in [false, true] {
             let expected = supported && motion == Motion::Full;
             assert_eq!(
+                appearance.panel_style_with_wheel(supported).keyboard_glide,
+                motion == Motion::Full
+            );
+            assert_eq!(
                 appearance.panel_style_with_wheel(supported).wheel_glide,
                 expected
             );

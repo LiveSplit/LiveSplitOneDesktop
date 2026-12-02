@@ -602,6 +602,7 @@ impl Appearance {
             scrollbar_radius: 999.0,
             scrollbar_min_thumb_height: 40.0,
             wheel_glide: self.wheel_glide(wheel_glides),
+            keyboard_glide: self.motion == Motion::Full,
         }
     }
 

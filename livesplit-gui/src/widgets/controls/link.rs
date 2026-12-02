@@ -421,7 +421,7 @@ where
                 if self.enabled
                     && self.focused
                     && event.state == ElementState::Pressed
-                    && is_activation_key(event.logical_key.as_ref()) =>
+                    && event.logical_key == Key::Named(NamedKey::Enter) =>
             {
                 self.pressed = false;
                 Update::redraw_with(self.data.clone())
@@ -712,8 +712,4 @@ where
             CursorIcon::Default
         }
     }
-}
-
-fn is_activation_key(key: Key<&str>) -> bool {
-    matches!(key, Key::Named(NamedKey::Enter) | Key::Character(" "))
 }

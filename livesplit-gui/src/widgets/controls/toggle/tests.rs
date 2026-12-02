@@ -8,7 +8,7 @@ use crate::{
     AccessibilityBuilder, NativeSwitch,
     appearance::theme::{Appearance, Motion},
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
-    interaction::events::{KeyEvent, KeyLocation, PhysicalKey},
+    interaction::events::{KeyEvent, NamedKey},
     widgets::controls::toggle::*,
 };
 use accesskit::TreeId;
@@ -187,16 +187,7 @@ fn explicit_style_matches_original_paint_layout_keyboard_and_accessibility() {
 
             assert_same(&mut actual, &mut reference, &fonts);
 
-            let key = KeyEvent {
-                physical_key: PhysicalKey::Unidentified,
-                logical_key: Key::Named(NamedKey::Enter),
-                text: None,
-                location: KeyLocation::Standard,
-                state: ElementState::Pressed,
-                repeat: false,
-                key_without_modifiers: Key::Named(NamedKey::Enter),
-                text_with_all_modifiers: None,
-            };
+            let key = KeyEvent::press_for_tests(NamedKey::Enter);
 
             for widget in [&mut actual, &mut reference] {
                 let update = widget.handle_event(Event::KeyboardInput(&key));

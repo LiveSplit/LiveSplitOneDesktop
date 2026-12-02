@@ -307,10 +307,7 @@ impl GameIconCardWidget {
 impl Widget<SplitsEditorAction> for GameIconCardWidget {
     fn handle_event(&mut self, event: Event<'_>) -> Update<SplitsEditorAction> {
         let mut update = self.card.handle_event(event.clone());
-        let (changed, invocation) = self.target.handle_event(&event);
-        update.needs_redraw |= changed;
-
-        if let Some(invocation) = invocation {
+        if let Some(invocation) = self.target.update(&event, &mut update) {
             update.needs_redraw |= self.target.open(invocation, &self.popup_menu, 180.0);
         }
 

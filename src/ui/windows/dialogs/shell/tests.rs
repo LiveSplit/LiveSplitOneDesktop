@@ -456,6 +456,34 @@ fn about_focuses_ok_only_once_and_keeps_immediate_escape() {
         .unwrap()
         .0;
     assert_eq!(initial.focus, ok);
+
+    // This is the opening state. The body must scroll from the fixed footer
+    // without activating OK, taking its focus or jumping to the destination.
+    // A compact viewport guarantees overflow even when building from a
+    // source archive without contributor credits or release notes.
+    dialog
+        .accessibility_tree("fixture", &fonts, WIDTH, HEIGHT / 2.0)
+        .unwrap();
+    for (name, animating) in [
+        (NamedKey::ArrowDown, true),
+        (NamedKey::ArrowUp, false),
+        (NamedKey::PageDown, true),
+        (NamedKey::PageUp, false),
+    ] {
+        let update = press(&mut dialog, name, now);
+        assert!(update.key_handled, "{name:?} with the OK button focused");
+        assert!(update.message.is_none());
+        assert!(dialog.root.footer_has_focus());
+        assert_eq!(dialog.frame_request().animation, animating);
+    }
+    let space = key(Key::Character(" ".into()));
+    assert!(matches!(
+        dialog
+            .handle_event_with_clock(Event::KeyboardInput(&space), || now)
+            .message,
+        Some(AboutWindowCommand::Close)
+    ));
+
     press(&mut dialog, NamedKey::Tab, now);
     let traversed = tree(&mut dialog, &fonts).0.focus;
 
@@ -466,6 +494,11 @@ fn about_focuses_ok_only_once_and_keeps_immediate_escape() {
 
     dialog.handle_event_with_clock(Event::Focused(true), || now);
     assert_eq!(tree(&mut dialog, &fonts).0.focus, traversed);
+
+    dialog.root.clear_focus();
+    press(&mut dialog, NamedKey::PageUp, now);
+    assert!(press(&mut dialog, NamedKey::PageDown, now).key_handled);
+    assert!(!dialog.root.has_focus());
     assert!(matches!(
         press(&mut dialog, NamedKey::Escape, now).message,
         Some(AboutWindowCommand::Close)

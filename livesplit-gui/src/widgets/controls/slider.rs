@@ -54,6 +54,10 @@ impl PercentageHandle {
         (self.fraction() * FULL).round() as u8
     }
 
+    fn step(&self, delta: i16) -> bool {
+        self.set_percent(i16::from(self.percent()) + delta)
+    }
+
     fn set_percent(&self, percent: i16) -> bool {
         let next = f32::from(percent.clamp(0, 100)) / FULL;
         self.0.replace(next) != next
@@ -152,18 +156,16 @@ impl PercentageSlider {
         std::mem::replace(&mut self.hovered, hover) != hover
     }
 
-    fn adjust(&self, key: &Key) -> bool {
-        let current = i16::from(self.value.percent());
-        let next = match key {
-            Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowDown) => current - 1,
-            Key::Named(NamedKey::ArrowRight | NamedKey::ArrowUp) => current + 1,
-            Key::Named(NamedKey::PageDown) => current - PAGE,
-            Key::Named(NamedKey::PageUp) => current + PAGE,
-            Key::Named(NamedKey::Home) => 0,
-            Key::Named(NamedKey::End) => 100,
-            _ => return false,
-        };
-        self.value.set_percent(next)
+    fn adjust(&self, key: &Key) -> Option<bool> {
+        Some(match key {
+            Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowDown) => self.value.step(-1),
+            Key::Named(NamedKey::ArrowRight | NamedKey::ArrowUp) => self.value.step(1),
+            Key::Named(NamedKey::PageDown) => self.value.step(-PAGE),
+            Key::Named(NamedKey::PageUp) => self.value.step(PAGE),
+            Key::Named(NamedKey::Home) => self.value.set_percent(0),
+            Key::Named(NamedKey::End) => self.value.set_percent(100),
+            _ => return None,
+        })
     }
 
     fn focus(&mut self, focused: bool) -> bool {
@@ -190,7 +192,10 @@ impl<M> Widget<M> for PercentageSlider {
             Event::Focused(false) => self.focus(false),
             Event::WindowFocused(false) => std::mem::take(&mut self.dragging),
             Event::KeyboardInput(key) if self.focused && key.state == ElementState::Pressed => {
-                self.adjust(&key.logical_key)
+                return match self.adjust(&key.logical_key) {
+                    Some(changed) => Update::redraw_if(changed).handled_key(),
+                    None => Update::none(),
+                };
             }
             _ => false,
         };
@@ -324,8 +329,8 @@ impl<M> Widget<M> for PercentageSlider {
         let changed = match (&request.action, &request.data) {
             (Action::Focus, _) => self.focus(true),
             (Action::Blur, _) => self.focus(false),
-            (Action::Increment, _) => self.adjust(&Key::Named(NamedKey::ArrowRight)),
-            (Action::Decrement, _) => self.adjust(&Key::Named(NamedKey::ArrowLeft)),
+            (Action::Increment, _) => self.value.step(1),
+            (Action::Decrement, _) => self.value.step(-1),
             (Action::SetValue, Some(ActionData::NumericValue(next))) if next.is_finite() => {
                 self.value.set_percent(next.round() as i16)
             }
@@ -432,9 +437,9 @@ mod tests {
             (NamedKey::End, 100),
             (NamedKey::Home, 0),
         ] {
-            assert!(slider.adjust(&Key::Named(key)));
+            assert_eq!(slider.adjust(&Key::Named(key)), Some(true));
             assert_eq!(slider.value.percent(), next);
         }
-        assert!(!slider.adjust(&Key::Named(NamedKey::ArrowDown)));
+        assert_eq!(slider.adjust(&Key::Named(NamedKey::ArrowDown)), Some(false));
     }
 }

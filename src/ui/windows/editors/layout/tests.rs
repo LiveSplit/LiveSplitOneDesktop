@@ -19,8 +19,9 @@ use livesplit_gui::{
     accesskit::{Action, ActionRequest, Role, TreeId},
     dpi::LogicalSize,
     graphics::text::FontMgr,
-    theme::{Appearance, LiveAppearance},
-    widgets::Widget,
+    input::{Key, KeyEvent, ModifiersState, NamedKey},
+    theme::{Appearance, LiveAppearance, Motion},
+    widgets::{Event, Widget},
 };
 
 pub fn window(language: &LiveLanguage, fonts: &FontContext) -> LayoutEditorWindow {
@@ -48,6 +49,76 @@ fn window_with_appearance(
         LiveAppearance::new(appearance).reader(),
         &EditorControls::for_tests(),
     )
+}
+
+#[test]
+fn layout_editor_scrolls_from_opening_state_and_fixed_footer() {
+    let fonts = FontContext::new(FontMgr::new());
+    let language = LiveLanguage::new(Lang::English);
+    let mut editor = window_with_appearance(
+        &language,
+        &fonts,
+        Appearance::Dark.with_motion(Motion::Reduced),
+    );
+    // At the minimum supported height the component list is taller than the
+    // viewport. Its position measures actual movement through the window entry point.
+    let snapshot = |editor: &mut LayoutEditorWindow| {
+        let (tree, paths) = editor
+            .accessibility_tree("fixture", &fonts, 500.0, 325.0)
+            .unwrap()
+            .into_parts();
+        let top = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == Role::ListBox)
+            .unwrap()
+            .1
+            .bounds()
+            .unwrap()
+            .y0;
+        (top, tree, paths)
+    };
+    let (top, initial, paths) = snapshot(&mut editor);
+    let space = KeyEvent::press_for_tests(Key::Character(" ".into()));
+    assert!(
+        editor
+            .handle_event(Event::KeyboardInput(&space))
+            .key_handled
+    );
+    let (paged, current, _) = snapshot(&mut editor);
+    assert!(paged < top);
+    assert_eq!(current.focus, initial.focus);
+    editor.handle_event(Event::ModifiersChanged(ModifiersState::SHIFT));
+    assert!(
+        editor
+            .handle_event(Event::KeyboardInput(&space))
+            .key_handled
+    );
+    assert_eq!(snapshot(&mut editor).0, top);
+    editor.handle_event(Event::ModifiersChanged(ModifiersState::empty()));
+
+    let cancel = initial
+        .nodes
+        .iter()
+        .find(|(_, n)| {
+            n.role() == Role::Button && n.label() == Some(resolve(Label::Cancel, language.get()))
+        })
+        .unwrap()
+        .0;
+    editor.handle_accessibility_action(
+        &paths[&cancel],
+        &ActionRequest {
+            action: Action::Focus,
+            target_tree: TreeId::ROOT,
+            target_node: cancel,
+            data: None,
+        },
+    );
+    let down = KeyEvent::press_for_tests(NamedKey::ArrowDown);
+    assert!(editor.handle_event(Event::KeyboardInput(&down)).key_handled);
+    let (scrolled, current, _) = snapshot(&mut editor);
+    assert!(scrolled < top && scrolled > paged);
+    assert_eq!(current.focus, cancel);
 }
 
 #[test]

@@ -13,18 +13,23 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     context_menu_mouse_requested,
     graphics::{Canvas, Point, Rect},
-    interaction::events::{
-        CursorIcon, ElementState, Key, ModifiersState, MouseButton, MouseScrollDelta, NamedKey,
-        ScrollSource, TouchPhase,
+    interaction::{
+        bindings::scroll,
+        events::{
+            CursorIcon, ElementState, Key, ModifiersState, MouseButton, MouseScrollDelta, NamedKey,
+            ScrollSource, TouchPhase,
+        },
+        scroll::Target,
     },
     text::editor::EditCommand,
-    widgets::{Event, TabStart, Update, Widget, merge_updates},
+    widgets::{Event, ScrollOrigin, TabStart, Update, Widget, merge_updates},
 };
 use accesskit::{ActionRequest, NodeId};
 
 #[derive(Default)]
 pub(crate) struct ChildEventRouter {
     modifiers: ModifiersState,
+    pub(crate) first_child_is_scroll_body: bool,
     // These collections retain their child order for their lifetime. Remember
     // the hit at press time so scrolling or a later layout cannot retarget Tab.
     tab_start: Option<Origin>,
@@ -156,6 +161,32 @@ impl ChildEventRouter {
         update
     }
 
+    /// Use the same press identity as Tab, but only visit ancestors of the hit.
+    /// A removed branch leaves a gap for traversal and no scroll target here.
+    /// Scrolling does not consume the starting point or confer logical focus.
+    fn scroll_from_press<Message>(
+        &self,
+        children: &mut [Box<dyn Widget<Message>>],
+        target: Target,
+    ) -> Update<Message> {
+        let Some(origin) = &self.tab_start else {
+            return Update::none();
+        };
+        match origin.position {
+            Position::At(i) => children[i].handle_event(Event::Scroll {
+                target,
+                origin: ScrollOrigin::Press(None),
+            }),
+            Position::Within(i) if children[i].tab_start().as_ref() == Some(&origin.start) => {
+                children[i].handle_event(Event::Scroll {
+                    target,
+                    origin: ScrollOrigin::Press(Some(&origin.start)),
+                })
+            }
+            _ => Update::none(),
+        }
+    }
+
     /// Select the common collection policy without taking ownership of children.
     /// Modifier events still reach every child; only pressed Tab traverses, and
     /// ordinary keyboard events go to the first focused child. Pointer refresh
@@ -191,7 +222,41 @@ impl ChildEventRouter {
                 command: EditCommand::NextField { backwards },
                 ..
             } => self.handle_tab_key(children, event.clone(), *backwards),
-            Event::KeyboardInput(_) | Event::Edit { .. } | Event::ContextMenu { .. } => {
+            Event::KeyboardInput(key) => {
+                let focused = children.iter().position(|child| child.has_focus());
+                let Some(target) = scroll::target(key, self.modifiers) else {
+                    return focused.map_or_else(Update::none, |i| children[i].handle_event(event));
+                };
+                let update = match focused {
+                    Some(i) => children[i].handle_event(event),
+                    None => self.scroll_from_press(children, target),
+                };
+
+                // A fixed footer and empty window chrome have no scrollable
+                // ancestor. Their window can nominate its primary viewport,
+                // corresponding to Blink's layout view at the end of the chain.
+                if self.first_child_is_scroll_body && focused != Some(0) && !update.owns_key() {
+                    let body = children[0].handle_event(Event::Scroll {
+                        target,
+                        origin: ScrollOrigin::Primary,
+                    });
+                    merge_updates([update, body])
+                } else {
+                    update
+                }
+            }
+            Event::Scroll {
+                target,
+                origin: ScrollOrigin::Press(Some(start)),
+            } if self
+                .tab_start
+                .as_ref()
+                .is_some_and(|origin| &origin.start == *start) =>
+            {
+                self.scroll_from_press(children, *target)
+            }
+            Event::Scroll { .. } => Update::none(),
+            Event::Edit { .. } | Event::ContextMenu { .. } => {
                 dispatch_keyboard_to_focused_child(children, event)
             }
             Event::MouseInput {
@@ -207,6 +272,9 @@ impl ChildEventRouter {
                 *position,
             ),
             Event::Focused(focused) | Event::WindowFocused(focused) => {
+                if matches!(event, Event::WindowFocused(false)) {
+                    self.modifiers = ModifiersState::empty();
+                }
                 if matches!(event, Event::Focused(false)) {
                     self.tab_start = None;
                 }

@@ -10,7 +10,10 @@ use crate::{
         Canvas, Point, Rect,
         icons::{CHEVRON_DOWN_ICON, CHEVRON_RIGHT_ICON},
     },
-    interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+    interaction::{
+        bindings,
+        events::{CursorIcon, ElementState, MouseButton},
+    },
     widgets::{
         ButtonProps, ButtonStyle, ButtonVisualState, Event, Icon, IconDefinition, IconStyle,
         Insets, Measure, TabStart, Update, Widget, draw_button, merge_updates,
@@ -306,14 +309,15 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 }
             }
 
-            Event::KeyboardInput(input)
-                if self.focused
-                    && input.state == ElementState::Pressed
-                    && is_activation_key(input.logical_key.as_ref()) =>
-            {
-                Update::redraw_if(self.set_expanded(!self.is_expanded()))
+            Event::KeyboardInput(input) if self.focused && bindings::button_activation(input) => {
+                Update::redraw_if(self.set_expanded(!self.is_expanded())).handled_key()
             }
 
+            // The header owns its own focus. Its decorative children and an
+            // unfocused body must not replay a scroll from some earlier click.
+            Event::KeyboardInput(_) if self.focused => Update::none(),
+            Event::Scroll { .. } if self.is_expanded() => self.content.handle_event(event),
+            Event::Scroll { .. } => Update::none(),
             _ => {
                 let header_update = self.header.handle_event(event.clone());
                 let content_update = if self.is_expanded() {
@@ -684,11 +688,6 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
             CursorIcon::Default
         }
     }
-}
-
-fn is_activation_key(key: Key<&str>) -> bool {
-    // Winit reports Space as a character, including for keyboard activation.
-    matches!(key, Key::Named(NamedKey::Enter) | Key::Character(" "))
 }
 
 #[cfg(test)]

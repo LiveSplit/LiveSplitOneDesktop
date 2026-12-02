@@ -1,6 +1,16 @@
 //! Keyboard, menu and pointer conventions over normalized input. Native callbacks and text-edit intents have separate owners.
 
-use crate::interaction::events::{ElementState, MouseButton};
+use crate::interaction::events::{ElementState, Key, KeyEvent, MouseButton, NamedKey};
+
+/// Button-like controls claim both Enter and Space, including repeats. Each
+/// control decides whether a held key should activate it again.
+pub(crate) fn button_activation(event: &KeyEvent) -> bool {
+    event.state == ElementState::Pressed
+        && matches!(
+            event.logical_key.as_ref(),
+            Key::Named(NamedKey::Enter) | Key::Character(" ")
+        )
+}
 
 /// The backend's secondary-click transition for opening a context menu. Logical
 /// secondary buttons include macOS Control-click, translated by its backend.
@@ -17,6 +27,7 @@ pub(crate) mod linux;
 #[cfg(any(target_os = "macos", test))]
 pub(crate) mod macos;
 pub(crate) mod popup;
+pub(crate) mod scroll;
 #[cfg(any(target_os = "windows", test))]
 pub(crate) mod windows;
 #[cfg(not(target_os = "macos"))]

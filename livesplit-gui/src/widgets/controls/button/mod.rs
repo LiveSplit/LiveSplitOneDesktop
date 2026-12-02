@@ -13,7 +13,7 @@ use crate::{
         drawing::{draw_control_outline, draw_vertical_gradient_rect},
     },
     interaction::{
-        bindings::popup,
+        bindings::{self, popup},
         events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     },
     widgets::{
@@ -541,14 +541,21 @@ where
             }
 
             Event::KeyboardInput(event)
-                if enabled
-                    && self.focused
-                    && event.state == ElementState::Pressed
-                    && (self.popup != Some(HasPopup::Menu) || !event.repeat)
-                    && is_activation_key(event.logical_key.as_ref()) =>
+                if enabled && self.focused && bindings::button_activation(event) =>
             {
+                // Some actions, such as a website in an editor sidebar, are
+                // presented as buttons but expose a link role and destination.
+                if event.logical_key != Key::Named(NamedKey::Enter)
+                    && self.data.link_url().is_some()
+                {
+                    return Update::none();
+                }
+                // A held menu key must neither reopen the popup nor page its owner.
+                if self.popup == Some(HasPopup::Menu) && event.repeat {
+                    return Update::none().handled_key();
+                }
                 self.pressed = false;
-                Update::redraw_with(self.data.clone())
+                Update::redraw_with(self.data.clone()).handled_key()
             }
 
             Event::ContextMenu { .. }
@@ -871,10 +878,6 @@ pub fn measure_button(fonts: &FontContext, style: &ButtonStyle, label: &str) -> 
     LabelLayout::SingleLine.measure(fonts, style, label, f32::INFINITY)
 }
 
-fn is_activation_key(key: Key<&str>) -> bool {
-    matches!(key, Key::Named(NamedKey::Enter) | Key::Character(" "))
-}
-
 #[cfg(test)]
 mod wrapping_tests;
 
@@ -883,7 +886,10 @@ mod tests {
     use crate::{
         appearance::theme::Appearance,
         graphics::{surfaces, text::FontMgr},
-        interaction::{bindings, events::CursorIcon},
+        interaction::{
+            bindings,
+            events::{CursorIcon, KeyEvent},
+        },
         widgets::{RenderState, controls::button::*},
     };
 
@@ -893,6 +899,34 @@ mod tests {
         fn label(&self) -> &str {
             "Test"
         }
+    }
+
+    #[test]
+    fn button_with_a_link_destination_leaves_space_for_paging() {
+        #[derive(Clone)]
+        struct Website;
+        impl ButtonData for Website {
+            fn label(&self) -> &str {
+                "fixture.website"
+            }
+
+            fn link_url(&self) -> Option<&str> {
+                Some("https://example.org/")
+            }
+        }
+
+        let mut button = Button::with_style(Website, Appearance::Dark.button_style());
+        assert!(button.focus_first());
+        let space = KeyEvent::press_for_tests(Key::Character(" ".into()));
+        let update = button.handle_event(Event::KeyboardInput(&space));
+        assert!(!update.owns_key());
+        let enter = KeyEvent::press_for_tests(NamedKey::Enter);
+        assert!(
+            button
+                .handle_event(Event::KeyboardInput(&enter))
+                .message
+                .is_some()
+        );
     }
 
     #[test]

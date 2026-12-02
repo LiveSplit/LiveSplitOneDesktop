@@ -5,9 +5,8 @@
 use crate::{
     EditingContext, FrameRequest,
     graphics::{Rect, text::Affinity},
-    interaction::events::{CursorIcon, ElementState, MouseButton},
+    interaction::events::{CursorIcon, ElementState, ModifiersState, MouseButton},
     text::{
-        editing::bindings as edit_bindings,
         editor::editing::Availability,
         markdown::selection::{Position, Selection},
     },
@@ -165,7 +164,11 @@ impl State {
             Event::SelectionActive(active) => {
                 return Update::redraw_if(self.view.window_active.replace(*active) != *active);
             }
-            Event::WindowFocused(false) => self.drag = None,
+            Event::WindowFocused(false) => {
+                self.drag = None;
+                // The window can miss a modifier release while inactive.
+                self.modifiers = ModifiersState::empty();
+            }
             Event::Focused(false) => {
                 let changed = self.clear_focus();
                 let mut update = content.handle_event(event);
@@ -234,11 +237,7 @@ impl State {
                 }
             }
             Event::KeyboardInput(key) if self.view.focused.get() || content.has_focus() => {
-                if let Some(command) = edit_bindings::document_command_for_key(key, self.modifiers)
-                    && Self::handles_command(command)
-                {
-                    return self.command(content, command);
-                }
+                return self.key(content, key);
             }
             Event::Edit { command, .. }
                 if (self.view.focused.get() || content.has_focus())

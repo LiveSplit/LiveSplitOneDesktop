@@ -8,13 +8,18 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     graphics::{Canvas, Point, Rect},
-    interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+    interaction::{
+        events::{CursorIcon, ElementState, Key, ModifiersState, MouseButton, NamedKey},
+        scroll::Target,
+    },
     text::editor::EditCommand,
     widgets::{
-        Event, FlexProperties, Measure, PanelStyle, ScrollState, TabStart, Update, Widget,
+        Event, FlexProperties, Measure, PanelStyle, ScrollOrigin, ScrollRequest, ScrollState,
+        TabStart, Update, Widget,
         containers::{
             layout::geometry,
             viewports::{
+                keyboard,
                 panel::{self, Lane, ScrollablePanelLayout},
                 wheel_gesture::WheelGesture,
             },
@@ -47,10 +52,12 @@ pub struct VerticalViewport<Message, const PANEL: bool> {
     style: PanelStyle,
     child: Box<dyn Widget<Message>>,
     scroll: ScrollState,
+    modifiers: ModifiersState,
     wheel_gesture: WheelGesture<bool>,
     layout: Option<ScrollablePanelLayout>,
     rect: Rect,
     cursor_in_bounds: bool,
+    last_press: keyboard::Press<()>,
     pending_scroll_to_focus: bool,
     sizing: ViewportSizing,
 }
@@ -93,10 +100,12 @@ impl<Message, const PANEL: bool> VerticalViewport<Message, PANEL> {
             style,
             child: Box::new(child),
             scroll: ScrollState::new(),
+            modifiers: ModifiersState::empty(),
             wheel_gesture: WheelGesture::default(),
             layout: None,
             rect: Rect::new_empty(),
             cursor_in_bounds: false,
+            last_press: keyboard::Press::Outside,
             pending_scroll_to_focus: false,
             sizing: ViewportSizing::Fill,
         }
@@ -227,12 +236,27 @@ impl<Message, const PANEL: bool> VerticalViewport<Message, PANEL> {
     /// technology selecting text out of view expects it revealed.
     fn consume_scroll_request(&mut self, update: &mut Update<Message>) {
         if let Some(request) = update.scroll_request.take() {
-            let viewport = self
-                .layout
-                .as_ref()
-                .map_or_default(|layout| layout.content_rect());
-            update.needs_redraw |= self.scroll.apply_request(request, viewport);
+            update.needs_redraw |= self.apply_scroll_request(request);
         }
+    }
+
+    fn scroll_from(&mut self, target: Target, origin: ScrollOrigin<'_>) -> Update<Message> {
+        let Some(child) = self
+            .last_press
+            .route(target, origin, |(), event| self.child.handle_event(event))
+        else {
+            return Update::none();
+        };
+        keyboard::finish(child, target, |request| self.apply_scroll_request(request))
+    }
+
+    fn apply_scroll_request(&mut self, request: ScrollRequest) -> bool {
+        let viewport = self
+            .layout
+            .as_ref()
+            .map_or_default(|layout| layout.content_rect());
+        self.scroll
+            .apply_request(request, viewport, self.style.keyboard_glide)
     }
 }
 
@@ -250,6 +274,20 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
     }
 
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
+        if let Event::Scroll { target, origin } = event {
+            return self.scroll_from(target, origin);
+        }
+        if let Some(target) = keyboard::fallback(&event, &mut self.modifiers) {
+            if !self.child.has_focus() {
+                let start = self.tab_start();
+                return self.scroll_from(target, ScrollOrigin::Press(start.as_ref()));
+            }
+
+            let mut update = self.child.handle_event(event);
+            update.needs_redraw |= self.flush_pending_scroll_to_focus();
+            return keyboard::finish(update, target, |request| self.apply_scroll_request(request));
+        }
+
         match event {
             Event::FileDrop(drop) => {
                 if !self.scroll.is_dragging()
@@ -376,6 +414,15 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
                     self.cursor_in_bounds = self.contains_cursor_position(point);
                 }
                 let on_bar = self.pointer_over_track();
+                if button == MouseButton::Left && state == ElementState::Pressed {
+                    self.last_press = if !self.cursor_in_bounds {
+                        keyboard::Press::Outside
+                    } else if on_bar || self.scroll.is_dragging() {
+                        keyboard::Press::Chrome
+                    } else {
+                        keyboard::Press::Content(())
+                    };
+                }
                 let mut update = if button == MouseButton::Left
                     && (self.scroll.is_dragging() || (state == ElementState::Pressed && on_bar))
                 {

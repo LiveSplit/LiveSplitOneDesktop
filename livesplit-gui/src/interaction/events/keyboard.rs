@@ -93,12 +93,13 @@ pub struct KeyEvent {
 
 #[cfg(any(test, feature = "test-support"))]
 impl KeyEvent {
-    /// A named key pressed without modifiers or platform-specific text.
-    pub fn press_for_tests(key: NamedKey) -> Self {
+    /// A key pressed without modifiers or platform-specific text.
+    pub fn press_for_tests(key: impl Into<Key>) -> Self {
+        let key = key.into();
         Self {
             physical_key: PhysicalKey::Unidentified,
-            logical_key: Key::Named(key),
-            key_without_modifiers: Key::Named(key),
+            logical_key: key.clone(),
+            key_without_modifiers: key,
             text: None,
             text_with_all_modifiers: None,
             location: KeyLocation::Standard,

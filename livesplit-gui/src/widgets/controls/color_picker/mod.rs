@@ -17,7 +17,7 @@ use crate::{
     },
     host::window::anchor::RectAnchor,
     interaction::{
-        bindings::popup,
+        bindings,
         events::{CursorIcon, ElementState, MouseButton},
     },
     widgets::{
@@ -374,9 +374,12 @@ impl<Message> Widget<Message> for ColorPicker {
                     }
                 }
             }
-            Event::KeyboardInput(key) if self.focused && popup::opens_from_button(key) => {
+            Event::KeyboardInput(key) if self.focused && bindings::button_activation(key) => {
+                if key.repeat {
+                    return Update::none().handled_key();
+                }
                 self.pending_open.get_or_insert_with(Instant::now);
-                Update::redraw()
+                Update::redraw().handled_key()
             }
             Event::Frame { window, .. } if self.pending_open.take().is_some() => {
                 Update::redraw_if(self.open_popup(window))

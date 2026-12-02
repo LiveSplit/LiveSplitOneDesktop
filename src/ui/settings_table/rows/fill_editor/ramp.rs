@@ -257,7 +257,7 @@ impl Widget<Command> for Ramp {
                     }
                     _ => return Update::none(),
                 };
-                self.selected.replace(stop) != stop
+                return Update::redraw_if(self.selected.replace(stop) != stop).handled_key();
             }
             Event::Focused(true) => self.focus(true, true),
             Event::Focused(false) | Event::WindowFocused(false) => self.focus(false, false),

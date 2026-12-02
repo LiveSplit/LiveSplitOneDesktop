@@ -12,10 +12,10 @@ use crate::{
     accessibility::{context_menu_button, set_popup_expansion},
     graphics::{Canvas, Point, Rect, drawing::draw_control_outline},
     interaction::{
-        bindings::popup,
+        bindings::{self, popup},
         events::{ElementState, MouseButton},
     },
-    widgets::{ButtonStyle, ContextMenuTrigger, Event, OverlayProducer, PopupMenuHandle},
+    widgets::{ButtonStyle, ContextMenuTrigger, Event, OverlayProducer, PopupMenuHandle, Update},
 };
 use accesskit::{Action, ActionRequest, NodeId};
 use std::time::Instant;
@@ -120,9 +120,20 @@ impl MenuTarget {
         changed
     }
 
-    /// Return a redraw flag and optional opening intent. Pointer refresh cannot
-    /// select/open anything, and unfocused keyboard requests have no effect.
+    /// Return a redraw flag and opening intent for hosts without keyboard defaults.
     pub fn handle_event<'a>(&mut self, event: &Event<'a>) -> (bool, Option<MenuInvocation<'a>>) {
+        let mut update = Update::<()>::none();
+        let invocation = self.update(event, &mut update);
+        (update.needs_redraw, invocation)
+    }
+
+    /// Merge menu interaction into the enclosing widget's update. A held
+    /// activation key stays with the menu while the first press awaits a frame.
+    pub fn update<'a, M>(
+        &mut self,
+        event: &Event<'a>,
+        update: &mut Update<M>,
+    ) -> Option<MenuInvocation<'a>> {
         let mut changed = false;
         let mut activation = None;
 
@@ -159,10 +170,13 @@ impl MenuTarget {
                 changed = true;
             }
 
-            Event::KeyboardInput(event) if self.focused && popup::opens_from_button(event) => {
-                self.pending_open = Some(Instant::now());
-                self.focus();
-                changed = true;
+            Event::KeyboardInput(key) if self.focused && bindings::button_activation(key) => {
+                update.key_handled = true;
+                if !key.repeat {
+                    self.pending_open = Some(Instant::now());
+                    self.focus();
+                    changed = true;
+                }
             }
 
             Event::Frame { window, .. } if self.pending_open.is_some() => {
@@ -175,7 +189,8 @@ impl MenuTarget {
             _ => {}
         }
 
-        (changed, activation)
+        update.needs_redraw |= changed;
+        activation
     }
 
     /// Resolve pointer focus separately from the backend's menu-opening edge.

@@ -1,4 +1,4 @@
-//! Bounded vertical destinations and reveal calculations in retained layout space.
+//! Bounded scroll destinations and reveal calculations in retained layout space.
 //!
 //! This module owns no input dispatch or layout mutation. Callers keep the
 //! nonnegative overflow synchronized and publish a new layout origin only after
@@ -79,7 +79,28 @@ impl Axis {
     }
 }
 
-/// Resolve a vertical scroll intention in logical pixels. `max_offset` is the
+/// Logical pixels per keyboard arrow step, matching Blink's line scroll.
+/// Wheel lines represent different device distances on each platform.
+const KEYBOARD_LINE_DISTANCE: f32 = 40.0;
+
+impl Target {
+    /// Resolve a scroll-only destination on its axis. Key repeat measures from
+    /// the outstanding destination, even before the next layout or frame.
+    pub(crate) fn offset(self, base: f32, max: f32, viewport_height: f32) -> f32 {
+        let page = viewport_height.max(0.0);
+        match self {
+            Self::DocumentStart => 0.0,
+            Self::DocumentEnd => max,
+            Self::LineUp | Self::LineLeft => base - KEYBOARD_LINE_DISTANCE,
+            Self::LineDown | Self::LineRight => base + KEYBOARD_LINE_DISTANCE,
+            Self::PageUp => base - page,
+            Self::PageDown => base + page,
+        }
+        .clamp(0.0, max)
+    }
+}
+
+/// Resolve a scroll intention in logical pixels. `max_offset` is the
 /// synchronized nonnegative overflow; a page is the visible content height,
 /// excluding any fixed table header. Every result stays inside those bounds.
 pub(crate) fn request_offset(
@@ -89,13 +110,8 @@ pub(crate) fn request_offset(
     viewport: Rect,
     layout_offset: f32,
 ) -> f32 {
-    let page = viewport.height().max(0.0);
-
     match request {
-        Request::To(Target::DocumentStart) => 0.0,
-        Request::To(Target::DocumentEnd) => max_offset,
-        Request::To(Target::PageUp) => offset - page,
-        Request::To(Target::PageDown) => offset + page,
+        Request::To(target) => target.offset(offset, max_offset, viewport.height()),
         Request::ByAndReveal { delta, rect } => {
             let next = (offset + delta).clamp(0.0, max_offset);
             // Caret rectangles still refer to the most recent child layout.
@@ -107,9 +123,9 @@ pub(crate) fn request_offset(
                 rect.bottom - shift,
                 (viewport.top, viewport.bottom),
             )
+            .clamp(0.0, max_offset)
         }
     }
-    .clamp(0.0, max_offset)
 }
 
 /// The offset that brings the item spanning `top..bottom` into the viewport

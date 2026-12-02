@@ -111,17 +111,6 @@ pub(crate) fn key_action(kind: Kind, event: &KeyEvent) -> KeyAction {
     super::POPUP_POLICY.key_action(kind, event)
 }
 
-/// Menu buttons and select-only combo boxes can open with Return or Space.
-/// Editable combo boxes use downward editing intent instead, preserving typing.
-pub(crate) fn opens_from_button(event: &KeyEvent) -> bool {
-    event.state == ElementState::Pressed
-        && !event.repeat
-        && matches!(
-            event.logical_key.as_ref(),
-            Key::Named(NamedKey::Enter) | Key::Character(" ")
-        )
-}
-
 /// Dedicated menu buttons also open on primary press. A target whose primary
 /// gesture has another purpose (such as dragging a header) opts out of that
 /// shortcut. Secondary clicks always follow the native press/release policy.

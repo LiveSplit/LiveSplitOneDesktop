@@ -164,8 +164,8 @@ impl<M, D: ButtonData + Clone + 'static> Widget<M> for EditorButton<M, D> {
                 ..Update::redraw()
             };
         }
-        let update = self.button.handle_event(event);
-        Update::redraw_if(update.needs_redraw)
+        // The panel publishes its result separately. Opening it still owns Space.
+        self.button.handle_event(event).replace_message(None)
     }
 
     fn append_accessibility(

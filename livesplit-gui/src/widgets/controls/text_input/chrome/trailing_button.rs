@@ -195,10 +195,10 @@ impl TrailingButton {
 impl<T: TextInputChrome> TextInput<T> {
     /// Let the trailing button consume activation before editing sees it.
     /// Unconsumed hover/focus paint is merged only by the ordinary edit path.
-    pub(crate) fn handle_trailing_button_event(
+    pub(crate) fn handle_trailing_button_event<Message>(
         &mut self,
         event: &Event<'_>,
-    ) -> ControlFlow<(), bool> {
+    ) -> ControlFlow<Update<Message>, bool> {
         let mut visibility_redraw = false;
 
         if let Some(toggle) = self.trailing_button.as_mut() {
@@ -263,7 +263,12 @@ impl<T: TextInputChrome> TextInput<T> {
                     self.activate_trailing_button();
                 }
 
-                return ControlFlow::Break(());
+                // The field consumes the private action here. Keep the button's
+                // key ownership so activating it cannot also page a parent.
+                return ControlFlow::Break(Update {
+                    needs_redraw: true,
+                    ..button_update.replace_message(None)
+                });
             }
         }
 

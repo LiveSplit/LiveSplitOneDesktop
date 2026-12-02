@@ -29,7 +29,7 @@ pub struct ScrollState {
     position: Axis,
     native: Binding,
     scrollbar_drag: Option<f32>,
-    // Wheel notches gliding toward their target (see `scroll::Glide`).
+    // Wheel and keyboard scrolling share one target and one frame request.
     glide: Glide,
 }
 
@@ -88,7 +88,7 @@ impl ScrollState {
             .merge(FrameRequest::new(self.glide.is_active(), None))
     }
 
-    /// Advance a wheel glide to the frame at `now`. Returns whether the
+    /// Advance the scroll animation to the frame at `now`. Returns whether the
     /// offset changed.
     pub(crate) fn advance_glide(&mut self, now: Instant) -> bool {
         self.glide
@@ -135,10 +135,26 @@ impl ScrollState {
         self.position.set_offset(scroll_offset)
     }
 
-    /// Apply an explicit scroll request without changing focus or its caret.
-    /// Like any explicit offset, it stops a wheel glide even when the
-    /// destination is where the content already is (Page Up at the top).
-    pub(crate) fn apply_request(&mut self, request: ScrollRequest, viewport: Rect) -> bool {
+    /// Animate scroll-only keys. A caret reveal still uses its retained layout
+    /// immediately so navigation or selection never leaves the caret offscreen.
+    pub(crate) fn apply_request(
+        &mut self,
+        request: ScrollRequest,
+        viewport: Rect,
+        animate: bool,
+    ) -> bool {
+        if request.is_horizontal() {
+            return false;
+        }
+        if animate && let ScrollRequest::To(target) = request {
+            return self.glide.keyboard(
+                target,
+                self.position.offset(),
+                self.position.max_offset(),
+                viewport.height(),
+            );
+        }
+
         self.set_scroll_offset(scroll_request_offset(
             request,
             self.position.offset(),
@@ -269,7 +285,11 @@ mod tests {
     //! Pure axis tests alone cannot detect a caller choosing the wrong operation.
 
     use crate::{
-        interaction::events::{MouseScrollDelta, ScrollSource},
+        graphics::Rect,
+        interaction::{
+            events::{MouseScrollDelta, ScrollSource},
+            scroll::{Request, Target},
+        },
         widgets::containers::viewports::{scroll_state::ScrollState, scrollbar::Press},
     };
     use dpi::PhysicalPosition;
@@ -314,6 +334,45 @@ mod tests {
 
         assert!(!state.handle_mouse_wheel(&delta, ScrollSource::Unknown, false));
         assert_eq!(state.scroll_offset(), INITIAL_OFFSET);
+    }
+
+    #[test]
+    fn keyboard_pages_retarget_from_the_destination_and_caret_reveals_interrupt() {
+        let start = Instant::now();
+        let duration = Duration::from_millis(150);
+        let viewport = Rect::from_wh(200.0, 100.0);
+        let mut state = ScrollState::new();
+        state.sync_bounds(500.0);
+        let down = Request::To(Target::PageDown);
+
+        assert!(state.apply_request(down, viewport, true));
+        assert!(state.apply_request(down, viewport, true));
+        assert_eq!(state.scroll_offset(), 0.0);
+        assert!(state.frame_request().animation);
+        state.advance_glide(start);
+        state.advance_glide(start + duration / 2);
+        assert!((state.scroll_offset() - 100.0).abs() < 0.1);
+
+        // A reversal lands one page back from the queued end, regardless of
+        // where the frame clock was when the new key arrived.
+        assert!(state.apply_request(Request::To(Target::PageUp), viewport, true));
+        state.advance_glide(start + duration / 2);
+        state.advance_glide(start + duration * 2);
+        assert_eq!(state.scroll_offset(), 100.0);
+        assert!(!state.frame_request().animation);
+
+        assert!(state.apply_request(down, viewport, true));
+        state.did_layout();
+        state.apply_request(
+            Request::ByAndReveal {
+                delta: 0.0,
+                rect: viewport,
+            },
+            viewport,
+            true,
+        );
+        assert_eq!(state.scroll_offset(), 100.0);
+        assert!(!state.frame_request().animation);
     }
 
     #[test]

@@ -288,7 +288,8 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
             return match self.move_focus_vertical(up) {
                 Some(row) => Update::redraw_with(self.interaction.select_row(row)),
                 None => Update::none(),
-            };
+            }
+            .handled_key();
         }
 
         self.root.handle_event(event)

@@ -57,7 +57,13 @@ where
         }
 
         let opened = self.open_pending_suggestions(&event);
+        // The text body owns navigation even at a caret boundary or during
+        // composition. Its separately focused trailing button can leave those
+        // same keys to the pane.
+        let field_key =
+            matches!(event, Event::KeyboardInput(_)) && self.controller.focused_field().is_some();
         let mut update = self.handle_input_event(event.clone());
+        update.key_handled |= field_key;
         update.needs_redraw |= self.handle_inline_help(event) || opened;
         update
     }

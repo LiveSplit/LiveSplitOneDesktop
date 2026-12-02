@@ -36,6 +36,14 @@ impl<'a> crate::NativeSwitches<'a> {
     }
 }
 
+/// The primary viewport is addressed directly. A press follows the captured
+/// hit branch; a bare viewport around a leaf need not supply a Tab starting point.
+#[derive(Clone, Copy)]
+pub enum ScrollOrigin<'a> {
+    Primary,
+    Press(Option<&'a TabStart>),
+}
+
 #[derive(Clone)]
 pub enum Event<'a> {
     /// A native text drag is hovering over, or being dropped into, a field.
@@ -94,6 +102,13 @@ pub enum Event<'a> {
         source: ScrollSource,
     },
     KeyboardInput(&'a KeyEvent),
+    /// Follow the last primary press through the surviving widget tree without
+    /// replaying a keystroke into an unfocused control, or address the
+    /// designated main viewport when the window supplies the default.
+    Scroll {
+        target: ScrollTarget,
+        origin: ScrollOrigin<'a>,
+    },
     /// A value the platform text editor committed for one field. The field
     /// whose focus token it carries applies it; every other widget ignores it.
     /// This is input: applications synchronize control-bound state after it.
@@ -191,6 +206,10 @@ pub struct Update<Message> {
     /// A descendant or this widget owns the wheel input. Propagate this to
     /// enclosing viewports even at a scroll limit, where no redraw is needed.
     pub wheel_consumed: bool,
+    /// Suppress fallback scrolling for this navigation key. A focused control
+    /// can own Page or arrow keys even at a limit where it needs no redraw.
+    /// A pane that supplies the fallback sets this when it moves.
+    pub key_handled: bool,
     pub message: Option<Message>,
     /// A focused editor's intention for its nearest enclosing viewport.
     /// The viewport consumes this even at a boundary: no redraw is not the same
@@ -211,6 +230,7 @@ impl<Message> Update<Message> {
         Self {
             needs_redraw: false,
             wheel_consumed: false,
+            key_handled: false,
             message: None,
             scroll_request: None,
         }
@@ -220,6 +240,7 @@ impl<Message> Update<Message> {
         Self {
             needs_redraw: true,
             wheel_consumed: false,
+            key_handled: false,
             message: None,
             scroll_request: None,
         }
@@ -229,6 +250,7 @@ impl<Message> Update<Message> {
         Self {
             needs_redraw: false,
             wheel_consumed: false,
+            key_handled: false,
             message: Some(message),
             scroll_request: None,
         }
@@ -238,6 +260,7 @@ impl<Message> Update<Message> {
         Self {
             needs_redraw: true,
             wheel_consumed: false,
+            key_handled: false,
             message: Some(message),
             scroll_request: None,
         }
@@ -251,11 +274,26 @@ impl<Message> Update<Message> {
         }
     }
 
+    /// Test the outcome of keyboard dispatch before running a default action.
+    /// Older controls may report their action as a message or an explicit
+    /// scroll request. A redraw alone can also mean a changed focus outline.
+    pub(crate) fn owns_key(&self) -> bool {
+        self.key_handled || self.message.is_some() || self.scroll_request.is_some()
+    }
+
+    /// Suppress the enclosing pane's keyboard default, even when the action
+    /// emits no message and needs no repaint (for example the last list row).
+    pub const fn handled_key(mut self) -> Self {
+        self.key_handled = true;
+        self
+    }
+
     /// Ask the nearest viewport to scroll without changing the editor's caret.
     pub const fn scroll(target: ScrollTarget) -> Self {
         Self {
             needs_redraw: false,
             wheel_consumed: false,
+            key_handled: false,
             message: None,
             scroll_request: Some(ScrollRequest::To(target)),
         }
@@ -267,6 +305,7 @@ impl<Message> Update<Message> {
         Update {
             needs_redraw: self.needs_redraw,
             wheel_consumed: self.wheel_consumed,
+            key_handled: self.key_handled,
             message,
             scroll_request: self.scroll_request,
         }
@@ -289,6 +328,7 @@ pub(crate) fn merge_updates<Message>(
     for update in updates {
         merged.needs_redraw |= update.needs_redraw;
         merged.wheel_consumed |= update.wheel_consumed;
+        merged.key_handled |= update.key_handled;
         if merged.message.is_none() {
             merged.message = update.message;
         }

@@ -425,7 +425,7 @@ impl<Message> Widget<Message> for SelectableList<Message> {
                     )
                 };
 
-                Update::redraw_if(self.handle.set_selected(next))
+                Update::redraw_if(self.handle.set_selected(next)).handled_key()
             }
             _ => Update::none(),
         }

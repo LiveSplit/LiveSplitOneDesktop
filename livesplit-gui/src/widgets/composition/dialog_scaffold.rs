@@ -33,14 +33,13 @@ impl<Message: 'static> DialogScaffold<Message> {
         let footer = SlotHandle::new(footer);
         Self {
             footer: footer.clone(),
-            root: Column::new()
-                .push(
-                    Flexible::new(ScrollPanel::new(scroll_style, content))
-                        .grow(1.0)
-                        .shrink(1.0)
-                        .min_height(0.0),
-                )
-                .push(dialog_footer(Slot::new(footer), footer_style)),
+            root: Column::with_scroll_body(
+                Flexible::new(ScrollPanel::new(scroll_style, content))
+                    .grow(1.0)
+                    .shrink(1.0)
+                    .min_height(0.0),
+            )
+            .push(dialog_footer(Slot::new(footer), footer_style)),
         }
     }
 
@@ -63,25 +62,22 @@ impl<Message> Widget<Message> for DialogScaffold<Message> {
             && key_event.state == ElementState::Pressed
             && self.footer.has_focus()
         {
-            let handled = match key_event.logical_key.as_ref() {
-                Key::Named(NamedKey::ArrowLeft) => {
-                    self.footer.advance_focus_within(true) || self.footer.focus_last()
-                }
-                Key::Named(NamedKey::ArrowRight) => {
-                    self.footer.advance_focus_within(false) || self.footer.focus_first()
-                }
-                _ => false,
+            let backwards = match key_event.logical_key.as_ref() {
+                Key::Named(NamedKey::ArrowLeft) => Some(true),
+                Key::Named(NamedKey::ArrowRight) => Some(false),
+                _ => None,
             };
-
-            if handled {
-                return Update::redraw();
-            }
-
-            if matches!(
-                key_event.logical_key.as_ref(),
-                Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowRight)
-            ) {
-                return Update::none();
+            if let Some(backwards) = backwards {
+                let mut update = self.footer.handle_event(event);
+                if !update.owns_key() {
+                    update.needs_redraw |= self.footer.advance_focus_within(backwards)
+                        || if backwards {
+                            self.footer.focus_last()
+                        } else {
+                            self.footer.focus_first()
+                        };
+                }
+                return update.handled_key();
             }
         }
 

@@ -27,21 +27,21 @@ use crate::{
     graphics::{Canvas, Color, Paint, Point, Rect, drawing::draw_rect_stroke, paint},
     host::scroll::Binding,
     interaction::{
-        events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
-        scroll::Glide,
+        events::{CursorIcon, ElementState, Key, ModifiersState, MouseButton, NamedKey},
+        scroll::{Glide, Target},
     },
     widgets::{
-        Event, Measure, PanelStyle, TabStart, Update, Widget,
+        Event, Measure, PanelStyle, ScrollOrigin, ScrollRequest, TabStart, Update, Widget,
         containers::{
             layout::geometry,
             viewports::{
-                scroll_state::scroll_request_offset, scrollbar::Direction,
+                keyboard, scroll_state::scroll_request_offset, scrollbar::Direction,
                 table::input::WheelTarget, wheel_gesture::WheelGesture,
             },
         },
     },
 };
-use std::time::Instant;
+use std::{mem, time::Instant};
 
 mod input;
 mod scrollbar;
@@ -82,11 +82,12 @@ pub struct TableViewport<Message, P> {
     body: Box<dyn Widget<Message>>,
     // Only the visible header or body receives a primary press. The other can
     // retain an older starting point, even when both occupy the same geometry.
-    tab_start: Option<TablePart>,
+    last_press: keyboard::Press<TablePart>,
     wheel_gesture: WheelGesture<WheelTarget>,
+    modifiers: ModifiersState,
     // The window's native scroll region for both axes, where there is one.
     native: Binding,
-    // Wheel notches gliding toward their target on each axis (see
+    // Wheel and keyboard input share the glide on each axis (see
     // `scroll::Glide`). Explicit moves cancel both through `cancel_glides`.
     glide_x: Glide,
     glide_y: Glide,
@@ -132,8 +133,9 @@ impl<Message, P> TableViewport<Message, P> {
             child_height: 0.0,
             header: Box::new(header),
             body: Box::new(body),
-            tab_start: None,
+            last_press: keyboard::Press::Outside,
             wheel_gesture: WheelGesture::default(),
+            modifiers: ModifiersState::empty(),
             native: Binding::new(),
             glide_x: Glide::default(),
             glide_y: Glide::default(),
@@ -213,15 +215,15 @@ impl<Message, P> TableViewport<Message, P> {
         changed_x || changed_y
     }
 
-    /// Stop any wheel glide where the content is. Explicit moves (scrollbar
-    /// drags and clicks, focus reveal, scroll requests) call this so a glide
+    /// Stop any scroll animation where the content is. Explicit moves (scrollbar
+    /// drags and clicks, caret or focus reveal) call this so a glide
     /// cannot carry the content away from where they put it.
     pub(crate) fn cancel_glides(&mut self) {
         self.glide_x.cancel();
         self.glide_y.cancel();
     }
 
-    /// Advance both wheel glides to the frame at `now`. Returns whether the
+    /// Advance both scroll axes to the frame at `now`. Returns whether the
     /// visible offset changed.
     fn advance_glides(&mut self, now: Instant) -> bool {
         let mut changed = false;
@@ -292,20 +294,63 @@ impl<Message, P> TableViewport<Message, P> {
     /// expects it revealed.
     fn consume_scroll_request(&mut self, update: &mut Update<Message>) {
         if let Some(request) = update.scroll_request.take() {
-            let next = scroll_request_offset(
-                request,
-                self.scroll_offset_y,
-                self.max_scroll_offset_y,
-                self.content_rect,
-                self.layout_scroll_offset_y,
-            );
-
-            // An explicit request stops a glide even when it does not move
-            // the content (Page Up at the top), so the glide cannot move on.
-            self.cancel_glides();
-            update.needs_redraw |= (next - self.scroll_offset_y).abs() > f32::EPSILON;
-            self.scroll_offset_y = next;
+            update.needs_redraw |= self.apply_scroll_request(request);
         }
+    }
+
+    fn press_start(&self) -> Option<TabStart> {
+        match self.last_press.content()? {
+            TablePart::Header => self.header.tab_start(),
+            TablePart::Body => self.body.tab_start(),
+        }
+    }
+
+    fn scroll_from(&mut self, target: Target, origin: ScrollOrigin<'_>) -> Update<Message> {
+        let Some(child) = self
+            .last_press
+            .route(target, origin, |part, event| match part {
+                TablePart::Header => self.header.handle_event(event),
+                TablePart::Body => self.body.handle_event(event),
+            })
+        else {
+            return Update::none();
+        };
+        keyboard::finish(child, target, |request| self.apply_scroll_request(request))
+    }
+
+    fn apply_scroll_request(&mut self, request: ScrollRequest) -> bool {
+        let (glide, offset, max) = if request.is_horizontal() {
+            (
+                &mut self.glide_x,
+                &mut self.scroll_offset_x,
+                self.max_scroll_offset_x,
+            )
+        } else {
+            (
+                &mut self.glide_y,
+                &mut self.scroll_offset_y,
+                self.max_scroll_offset_y,
+            )
+        };
+        if self.style.keyboard_glide
+            && let ScrollRequest::To(target) = request
+        {
+            return glide.keyboard(target, *offset, max, self.content_rect.height());
+        }
+
+        // A caret reveal uses the last completed layout and interrupts any
+        // motion that might otherwise take the caret back out of view.
+        let next = scroll_request_offset(
+            request,
+            *offset,
+            max,
+            self.content_rect,
+            self.layout_scroll_offset_y,
+        );
+        let changed = (next - *offset).abs() > f32::EPSILON;
+        *offset = next;
+        self.cancel_glides();
+        changed
     }
 
     fn handle_body_event(
@@ -358,6 +403,13 @@ impl<Message, P> TableViewport<Message, P> {
 
 impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<Message, P> {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
+        if let Event::Scroll { target, origin } = event {
+            return self.scroll_from(target, origin);
+        }
+        if let Some(target) = keyboard::fallback(&event, &mut self.modifiers) {
+            return self.handle_scroll_key(event, target);
+        }
+
         // Introduce the table to the window's native scroll host; its body
         // registers nested viewports one level deeper. Wheel glides advance
         // on the same frame, before layout places the content.
@@ -586,10 +638,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
     }
 
     fn tab_start(&self) -> Option<TabStart> {
-        match self.tab_start? {
-            TablePart::Header => self.header.tab_start(),
-            TablePart::Body => self.body.tab_start(),
-        }
+        self.press_start()
     }
 
     fn has_focus(&self) -> bool {
@@ -597,12 +646,12 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
     }
 
     fn clear_focus(&mut self) -> bool {
-        self.tab_start = None;
+        self.last_press = keyboard::Press::Outside;
         self.header.clear_focus() | self.body.clear_focus()
     }
 
     fn focus_first(&mut self) -> bool {
-        self.tab_start = None;
+        self.last_press = keyboard::Press::Outside;
         let changed = self.header.focus_first() || self.body.focus_first();
 
         if changed {
@@ -613,7 +662,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
     }
 
     fn focus_last(&mut self) -> bool {
-        self.tab_start = None;
+        self.last_press = keyboard::Press::Outside;
         let changed = self.body.focus_last() || self.header.focus_last();
 
         if changed {
@@ -626,7 +675,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
     fn advance_focus_within(&mut self, backwards: bool) -> bool {
         // Traverse the current group before crossing the fixed header/body
         // boundary. Dispatching Tab to both would create two focused controls.
-        let start = self.tab_start.take();
+        let start = mem::take(&mut self.last_press).content();
         let group = if self.header.has_focus() {
             Some(TablePart::Header)
         } else if self.body.has_focus() {

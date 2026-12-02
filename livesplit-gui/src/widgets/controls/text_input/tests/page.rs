@@ -171,23 +171,8 @@ fn caret_page_commands_reveal_the_new_position_and_keep_the_selection_anchor() {
 #[cfg(not(target_os = "macos"))]
 #[test]
 fn raw_page_keys_reveal_the_caret_like_page_commands() {
-    use crate::interaction::events::{
-        ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey,
-    };
+    use crate::interaction::events::{KeyEvent, NamedKey};
 
-    let key = |named| {
-        let logical_key = Key::Named(named);
-        KeyEvent {
-            physical_key: PhysicalKey::Unidentified,
-            key_without_modifiers: logical_key.clone(),
-            logical_key,
-            text: None,
-            location: KeyLocation::Standard,
-            state: ElementState::Pressed,
-            repeat: false,
-            text_with_all_modifiers: None,
-        }
-    };
     let fonts = FontContext::new(FontMgr::new());
     let bounds = Rect::from_xywh(7.0, 11.0, WIDTH as f32 - 20.0, HEIGHT as f32 - 20.0);
     let queue = PopupCommandQueue::new();
@@ -205,7 +190,7 @@ fn raw_page_keys_reveal_the_caret_like_page_commands() {
         // A few pages down the tall field: the caret moves a page at a time,
         // never to the field's end, and stays in view.
         for _ in 0..3 {
-            let event = key(NamedKey::PageDown);
+            let event = KeyEvent::press_for_tests(NamedKey::PageDown);
             let update = widget.handle_event(Event::KeyboardInput(&event));
             assert!(update.needs_redraw, "{kind:?}");
             assert!(update.scroll_request.is_none(), "{kind:?}");
@@ -216,13 +201,30 @@ fn raw_page_keys_reveal_the_caret_like_page_commands() {
             assert!(area.position.y + area.size.1 <= bounds.bottom, "{kind:?}");
         }
 
-        model.with_field_mut(|field| {
-            let caret = field.input.display_caret().unwrap();
-            assert!(
-                caret > start && caret < field.input.text().len(),
-                "{kind:?}"
-            );
-        });
+        let caret = model.with_field_mut(|field| field.input.display_caret().unwrap());
+        assert!(
+            caret > start && caret < model.with_field_mut(|field| field.input.text().len()),
+            "{kind:?}"
+        );
+
+        // The raw arrow belongs to the field too. With marked text even an
+        // inert key must stay there instead of scrolling the surrounding pane.
+        let arrow = KeyEvent::press_for_tests(NamedKey::ArrowUp);
+        let update = widget.handle_event(Event::KeyboardInput(&arrow));
+        assert!(update.key_handled);
+        assert!(model.with_field_mut(|field| field.input.display_caret().unwrap()) < caret);
+        model.with_field_mut(|field| field.input.set_preedit("x".into(), Some((0, 1))));
+        paint(&mut *widget, &mut surface, &fonts, bounds);
+        let before = widget.ime_cursor_area().unwrap().position;
+
+        for event in [arrow, KeyEvent::press_for_tests(NamedKey::PageDown)] {
+            let update = widget.handle_event(Event::KeyboardInput(&event));
+            assert!(update.key_handled, "{kind:?}");
+            assert!(!update.needs_redraw, "{kind:?}");
+            paint(&mut *widget, &mut surface, &fonts, bounds);
+            assert_eq!(widget.ime_cursor_area().unwrap().position, before);
+            assert!(model.with_field_mut(|field| field.input.has_active_preedit()));
+        }
     }
 }
 

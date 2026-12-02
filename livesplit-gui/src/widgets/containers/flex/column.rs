@@ -53,6 +53,15 @@ impl<Message> Column<Message> {
         }
     }
 
+    /// Make this scrollable body the window's default viewport. Fixed siblings
+    /// still receive their own keys first. The body must forward scroll events
+    /// to its viewport, including when it has no focused child.
+    pub fn with_scroll_body(body: impl Widget<Message> + 'static) -> Self {
+        let mut column = Self::new().push(body);
+        column.event_router.first_child_is_scroll_body = true;
+        column
+    }
+
     /// Uniform editable rows already resolve the pressed row to preserve pointer
     /// capture. Keep that targeted delivery and record its place in column order.
     pub(crate) fn press_child(&mut self, hit: Option<usize>, event: Event<'_>) -> Update<Message> {

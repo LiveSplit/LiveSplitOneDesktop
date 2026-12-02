@@ -5,12 +5,15 @@
 //! fixed headers and clamping without a display, clipboard or frame loop.
 
 use crate::{
-    FontContext, GuiResult,
-    appearance::theme::Appearance,
-    graphics::{Color, Rect, text::FontMgr},
+    ClickSettings, FontContext, GuiResult, Window,
+    appearance::theme::{Appearance, Motion},
+    graphics::{Color, Point, Rect, text::FontMgr},
+    interaction::events::{ElementState, Key, KeyEvent, ModifiersState, MouseButton, NamedKey},
     text::editor::{EditCommand, Movement, ScrollTarget},
     widgets::{
-        Event, Insets, Measure, ScrollRequest, Update, Widget,
+        Column, Event, Flexible, Insets, Measure, PanelStyle, PercentageHandle, PercentageSlider,
+        ScrollRequest, SelectableList, SelectableListHandle, SelectableListItem, TabStart, Toggle,
+        ToggleHandle, Update, Widget,
         containers::{ScrollPanel, ScrollViewport, TableViewport, TableViewportColors},
     },
 };
@@ -140,6 +143,10 @@ impl Widget<()> for Nested {
         self.viewport.handle_event(event)
     }
 
+    fn tab_start(&self) -> Option<TabStart> {
+        self.viewport.tab_start()
+    }
+
     fn has_focus(&self) -> bool {
         self.viewport.has_focus()
     }
@@ -164,11 +171,17 @@ impl Widget<()> for Nested {
     }
 }
 
-fn viewport(kind: Kind, child: impl Widget<()> + 'static) -> Box<dyn Widget<()>> {
-    let mut style = Appearance::Dark.panel_style();
+fn scroll_style() -> PanelStyle {
+    // These checks observe destinations immediately. Animation timing and
+    // ownership during a glide are tested with explicit frame timestamps.
+    let mut style = Appearance::Dark.with_motion(Motion::Reduced).panel_style();
     style.viewport_padding = 0.0;
     style.content_padding = Insets::default();
+    style
+}
 
+fn viewport(kind: Kind, child: impl Widget<()> + 'static) -> Box<dyn Widget<()>> {
+    let style = scroll_style();
     match kind {
         Kind::Viewport => Box::new(ScrollViewport::new(style, child)),
         Kind::Panel => Box::new(ScrollPanel::new(style, child)),
@@ -306,6 +319,344 @@ fn nested_viewports_stop_scroll_requests_even_at_boundaries_or_without_overflow(
                 assert_eq!(body.get(), initial_body);
             }
         }
+    }
+}
+
+fn press(widget: &mut dyn Widget<()>, key: NamedKey) -> Update<()> {
+    widget.handle_event(Event::KeyboardInput(&KeyEvent::press_for_tests(key)))
+}
+
+#[test]
+fn unhandled_navigation_scrolls_the_innermost_pane_that_can_move() {
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_wh(WIDTH, HEIGHT);
+
+    for outer in KINDS {
+        for inner in KINDS {
+            let body = Rc::new(Cell::new(Rect::new_empty()));
+            let nested = Rc::new(Cell::new(Rect::new_empty()));
+            let mut widget = viewport(
+                outer,
+                Nested {
+                    viewport: viewport(
+                        inner,
+                        Editor {
+                            placed: body.clone(),
+                            height: CONTENT_HEIGHT,
+                            focused: true,
+                        },
+                    ),
+                    placed: nested.clone(),
+                },
+            );
+            widget.layout(&fonts, bounds).unwrap();
+            let outer_start = nested.get();
+            let inner_start = body.get();
+
+            // The first step moves only the inner body. A second step must
+            // keep going even after its focused descendant has left the clip.
+            for steps in [1.0, 2.0] {
+                assert!(press(&mut *widget, NamedKey::ArrowDown).key_handled);
+                widget.layout(&fonts, bounds).unwrap();
+                assert_eq!(nested.get(), outer_start);
+                assert_eq!(body.get().top, inner_start.top - steps * 40.0);
+            }
+            assert!(press(&mut *widget, NamedKey::ArrowUp).needs_redraw);
+
+            // Deliver an explicit request to put just the inner pane at its
+            // lower limit. The next unhandled page can reach the outer pane.
+            scroll(&mut *widget, ScrollTarget::DocumentEnd);
+            widget.layout(&fonts, bounds).unwrap();
+            let inner_end = body.get().top - nested.get().top;
+            let outer_page = bounds.bottom
+                - outer_start.top
+                - if matches!(outer, Kind::Table) {
+                    TABLE_BORDER
+                } else {
+                    0.0
+                };
+            assert!(press(&mut *widget, NamedKey::PageDown).key_handled);
+            widget.layout(&fonts, bounds).unwrap();
+            assert_eq!(nested.get().top, outer_start.top - outer_page);
+            assert_eq!(body.get().top - nested.get().top, inner_end);
+
+            // Reversing can move the inner pane again.
+            assert!(press(&mut *widget, NamedKey::PageUp).key_handled);
+            widget.layout(&fonts, bounds).unwrap();
+            assert_eq!(nested.get().top, outer_start.top - outer_page);
+            assert!(body.get().top - nested.get().top > inner_end);
+        }
+    }
+}
+
+#[track_caller]
+fn click(widget: &mut dyn Widget<()>, window: &Window, position: Point) {
+    for state in [ElementState::Pressed, ElementState::Released] {
+        widget.handle_event(Event::MouseInput {
+            state,
+            button: MouseButton::Left,
+            position: Some(position),
+            window,
+            click_settings: ClickSettings::SINGLE,
+        });
+    }
+}
+
+#[test]
+fn focused_pane_takes_precedence_over_a_press_in_its_sibling() {
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_wh(WIDTH, HEIGHT * 2.0);
+    let first = Rc::new(Cell::new(Rect::new_empty()));
+    let second = Rc::new(Cell::new(Rect::new_empty()));
+    let toggle = ToggleHandle::new(false);
+    let pane = |content: Column<()>, placed: Rc<Cell<Rect>>| {
+        Flexible::new(ScrollViewport::new(
+            scroll_style(),
+            content.push(Editor {
+                placed,
+                height: CONTENT_HEIGHT,
+                focused: false,
+            }),
+        ))
+        .grow(1.0)
+        .shrink(1.0)
+        .min_height(0.0)
+    };
+    let mut root = Column::with_scroll_body(pane(
+        Column::new().push(Toggle::new_with_style(
+            "",
+            toggle.clone(),
+            Appearance::Dark.toggle_style(),
+        )),
+        first.clone(),
+    ))
+    .push(pane(Column::new(), second.clone()));
+    root.layout(&fonts, bounds).unwrap();
+    let first_top = first.get().top;
+    let second_top = second.get().top;
+    click(
+        &mut root,
+        &Window::for_widget_test(),
+        Point::new(WIDTH / 2.0, second_top + 1.0),
+    );
+    root.handle_event(Event::PointerPosition {
+        position: Point::new(WIDTH / 2.0, 1.0),
+    });
+    assert!(press(&mut root, NamedKey::ArrowDown).key_handled);
+    root.layout(&fonts, bounds).unwrap();
+    assert_eq!(first.get().top, first_top);
+    assert_eq!(second.get().top, second_top - 40.0);
+
+    // Focusing the toggle via accessibility does not generate another press.
+    // Its ancestor now owns unhandled arrows, while the toggle itself owns Space.
+    root.handle_accessibility_action(
+        &[0, 0],
+        &ActionRequest {
+            action: Action::Focus,
+            target_tree: TreeId::ROOT,
+            target_node: NodeId(0),
+            data: None,
+        },
+    );
+    assert!(press(&mut root, NamedKey::ArrowDown).key_handled);
+    root.layout(&fonts, bounds).unwrap();
+    assert_eq!(first.get().top, first_top - 40.0);
+    assert_eq!(second.get().top, second_top - 40.0);
+    let space = KeyEvent::press_for_tests(Key::Character(" ".into()));
+    assert!(root.handle_event(Event::KeyboardInput(&space)).key_handled);
+    assert!(toggle.get());
+    root.layout(&fonts, bounds).unwrap();
+    assert_eq!(first.get().top, first_top - 40.0);
+}
+
+#[test]
+fn clicked_content_routes_pages_through_its_ancestors_without_taking_focus() {
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_wh(WIDTH, HEIGHT);
+    let window = Window::for_widget_test();
+    for inner in KINDS {
+        let placed = Rc::new(Cell::new(Rect::new_empty()));
+        let outer = Rc::new(Cell::new(Rect::new_empty()));
+        let mut root = Column::with_scroll_body(
+            Flexible::new(ScrollViewport::new(
+                scroll_style(),
+                Nested {
+                    viewport: viewport(
+                        inner,
+                        Editor {
+                            placed: placed.clone(),
+                            height: CONTENT_HEIGHT,
+                            focused: false,
+                        },
+                    ),
+                    placed: outer.clone(),
+                },
+            ))
+            .grow(1.0)
+            .shrink(1.0)
+            .min_height(0.0),
+        );
+        root.layout(&fonts, bounds).unwrap();
+        let initial_outer = outer.get().top;
+        let initial_inner = placed.get().top;
+
+        // A table's header and body are separate hit regions. Start inside
+        // the body, then move the pointer away before pressing any keys.
+        let position = Point::new(WIDTH / 2.0, HEIGHT / 2.0);
+        click(&mut root, &window, position);
+        let start = root
+            .tab_start()
+            .expect("the press has an in-tree starting point");
+        root.handle_event(Event::CursorLeft);
+        let space = KeyEvent::press_for_tests(Key::Character(" ".into()));
+        assert!(root.handle_event(Event::KeyboardInput(&space)).key_handled);
+        root.layout(&fonts, bounds).unwrap();
+        assert_eq!(outer.get().top, initial_outer);
+        assert!(placed.get().top < initial_inner);
+        root.handle_event(Event::ModifiersChanged(ModifiersState::SHIFT));
+        assert!(root.handle_event(Event::KeyboardInput(&space)).key_handled);
+        root.layout(&fonts, bounds).unwrap();
+        assert_eq!(placed.get().top, initial_inner);
+        root.handle_event(Event::ModifiersChanged(ModifiersState::empty()));
+
+        // The inner pane reaches its edge first. Only then may its ancestor
+        // consume a subsequent page, even though no control acquired focus.
+        for step in 0..8 {
+            if outer.get().top < initial_outer {
+                break;
+            }
+            let update = press(&mut root, NamedKey::PageDown);
+            assert!(
+                update.key_handled,
+                "{inner:?} page {step}, outer {:?} from {initial_outer}, inner {:?} from {initial_inner}",
+                outer.get(),
+                placed.get()
+            );
+            root.layout(&fonts, bounds).unwrap();
+        }
+        assert!(outer.get().top < initial_outer, "{inner:?}");
+        assert!(!root.has_focus());
+        assert_eq!(root.tab_start(), Some(start));
+    }
+}
+
+#[test]
+fn pane_navigation_requires_focus_and_an_unmodified_press() {
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_wh(WIDTH, HEIGHT);
+    for kind in KINDS {
+        for focused in [false, true] {
+            let placed = Rc::new(Cell::new(Rect::new_empty()));
+            let mut widget = viewport(
+                kind,
+                Editor {
+                    placed: placed.clone(),
+                    height: CONTENT_HEIGHT,
+                    focused,
+                },
+            );
+            widget.layout(&fonts, bounds).unwrap();
+            let initial = placed.get();
+            for modifiers in [
+                ModifiersState::SHIFT,
+                ModifiersState::CONTROL,
+                ModifiersState::ALT,
+                ModifiersState::META,
+            ] {
+                widget.handle_event(Event::ModifiersChanged(modifiers));
+                assert!(!press(&mut *widget, NamedKey::PageDown).needs_redraw);
+                assert!(!press(&mut *widget, NamedKey::ArrowDown).needs_redraw);
+            }
+            widget.handle_event(Event::ModifiersChanged(ModifiersState::empty()));
+            let mut release = KeyEvent::press_for_tests(NamedKey::PageDown);
+            release.state = ElementState::Released;
+            assert!(
+                !widget
+                    .handle_event(Event::KeyboardInput(&release))
+                    .needs_redraw
+            );
+            assert!(!press(&mut *widget, NamedKey::PageUp).needs_redraw);
+            widget.layout(&fonts, bounds).unwrap();
+            assert_eq!(placed.get(), initial);
+            assert_eq!(
+                press(&mut *widget, NamedKey::PageDown).needs_redraw,
+                focused
+            );
+        }
+    }
+}
+
+#[test]
+fn controls_keep_activation_and_navigation_even_at_their_limits() {
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_wh(WIDTH, HEIGHT);
+    let look = Appearance::Dark;
+    for kind in KINDS {
+        let toggle = ToggleHandle::new(false);
+        let value = PercentageHandle::new(0.01);
+        let rows = SelectableListHandle::new(
+            [SelectableListItem::new("a"), SelectableListItem::new("b")],
+            Some(0),
+        );
+        let marker = Rc::new(Cell::new(Rect::new_empty()));
+        let mut widget = viewport(
+            kind,
+            Column::new()
+                .push(Toggle::new_with_style(
+                    "",
+                    toggle.clone(),
+                    look.toggle_style(),
+                ))
+                .push(PercentageSlider::new(
+                    value.clone(),
+                    "",
+                    "%",
+                    look.slider_style(),
+                ))
+                .push(SelectableList::new_with_style(
+                    rows.clone(),
+                    look.selectable_list_style(),
+                ))
+                .push(Editor {
+                    placed: marker.clone(),
+                    height: CONTENT_HEIGHT,
+                    focused: false,
+                }),
+        );
+        widget.layout(&fonts, bounds).unwrap();
+        assert!(widget.focus_first());
+        let initial = marker.get();
+        let space = KeyEvent::press_for_tests(Key::Character(" ".into()));
+        widget.handle_event(Event::KeyboardInput(&space));
+        assert!(toggle.get());
+        widget.layout(&fonts, bounds).unwrap();
+        assert_eq!(marker.get(), initial);
+
+        assert!(widget.advance_focus_within(false));
+        widget.layout(&fonts, bounds).unwrap();
+        let initial = marker.get();
+        for key in [NamedKey::ArrowDown, NamedKey::PageDown, NamedKey::ArrowDown] {
+            assert!(press(&mut *widget, key).key_handled);
+            assert_eq!(value.fraction(), 0.0);
+        }
+        widget.layout(&fonts, bounds).unwrap();
+        assert_eq!(marker.get(), initial);
+
+        assert!(widget.advance_focus_within(false));
+        widget.layout(&fonts, bounds).unwrap();
+        assert!(press(&mut *widget, NamedKey::ArrowDown).key_handled);
+        assert_eq!(rows.selected(), Some(1));
+        widget.layout(&fonts, bounds).unwrap();
+
+        // A table may reveal the newly focused row. At the final row another
+        // arrow should do nothing, even with more content below the list.
+        let initial = marker.get();
+        assert!(!press(&mut *widget, NamedKey::ArrowDown).needs_redraw);
+        widget.layout(&fonts, bounds).unwrap();
+        assert_eq!(marker.get(), initial);
+        assert!(press(&mut *widget, NamedKey::PageDown).needs_redraw);
+        widget.layout(&fonts, bounds).unwrap();
+        assert!(marker.get().top < initial.top);
     }
 }
 

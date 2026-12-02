@@ -5,7 +5,7 @@
 use crate::{
     appearance::theme::Appearance,
     graphics::text::FontMgr,
-    interaction::events::{MouseScrollDelta, ScrollSource, TouchPhase},
+    interaction::events::{KeyEvent, MouseScrollDelta, ScrollSource, TouchPhase},
     widgets::{
         Button, ButtonData,
         containers::viewports::{scrollbar::Direction, table::*},
@@ -364,6 +364,61 @@ impl Widget<Target> for TrailingCell {
             CELL_HEIGHT,
         ))
     }
+}
+
+#[test]
+fn keyboard_steps_animate_each_axis_and_bubble_at_the_pending_bound() {
+    let appearance = Appearance::Dark;
+    let mut panel = TableViewport::new(
+        appearance.panel_style(),
+        WIDE_CONTENT_WIDTH,
+        Button::with_style(Target("fixture.header"), appearance.button_style()),
+        TrailingCell {
+            rect: Rect::new_empty(),
+        },
+        || TableViewportColors {
+            fill: Color::TRANSPARENT,
+            border: Color::TRANSPARENT,
+        },
+    );
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_wh(SCROLLED_VIEWPORT_SIZE.0, SCROLLED_VIEWPORT_SIZE.1 / 2.0);
+    panel.layout(&fonts, bounds).unwrap();
+    let page = panel.content_rect.height();
+    assert!(page > 0.0 && page < panel.max_scroll_offset_y);
+    let now = Instant::now();
+    // Chromium's keyboard curve takes 150 ms from rest, independently on each axis.
+    let duration = Duration::from_millis(150);
+    let press = |panel: &mut TableViewport<_, _>, key: NamedKey| {
+        panel
+            .handle_event(Event::KeyboardInput(&KeyEvent::press_for_tests(key)))
+            .key_handled
+    };
+
+    assert!(press(&mut panel, NamedKey::ArrowRight));
+    assert!(press(&mut panel, NamedKey::PageDown));
+    assert_eq!((panel.scroll_offset_x, panel.scroll_offset_y), (0.0, 0.0));
+    assert!(panel.frame_request().animation);
+    panel.advance_glides(now);
+    assert!(panel.advance_glides(now + duration / 2));
+    assert!((panel.scroll_offset_x - 20.0).abs() < 0.1);
+    assert!((panel.scroll_offset_y - page / 2.0).abs() < 0.1);
+    panel.advance_glides(now + duration);
+    assert_eq!((panel.scroll_offset_x, panel.scroll_offset_y), (40.0, page));
+    assert!(!panel.frame_request().animation);
+
+    // Repeats ahead of the first frame accumulate against the destination.
+    // Once that destination reaches the top an enclosing pane can consume
+    // the next repeat, even if the inner pane has not painted its final frame.
+    assert!(press(&mut panel, NamedKey::ArrowLeft));
+    assert!(press(&mut panel, NamedKey::PageUp));
+    assert!(!press(&mut panel, NamedKey::PageUp));
+    panel.advance_glides(now + duration);
+    panel.advance_glides(now + duration * 2);
+    assert_eq!((panel.scroll_offset_x, panel.scroll_offset_y), (0.0, 0.0));
+    assert!(!press(&mut panel, NamedKey::PageUp));
+    assert!(!press(&mut panel, NamedKey::ArrowLeft));
+    assert!(!panel.frame_request().animation);
 }
 
 #[test]

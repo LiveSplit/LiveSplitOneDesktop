@@ -30,6 +30,9 @@ pub struct PanelStyle {
     /// platform's wheel policy (`interaction::scroll::wheel`). When false, wheel
     /// input scrolls at once.
     pub wheel_glide: bool,
+    /// Animate keyboard scrolling when full motion is requested. Keyboard
+    /// input is discrete even on platforms that deliver native wheel momentum.
+    pub keyboard_glide: bool,
 }
 
 impl PanelStyle {

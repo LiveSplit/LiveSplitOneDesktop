@@ -22,7 +22,7 @@ use std::{ops::ControlFlow, slice};
 impl<T: TextInputChrome> TextInput<T> {
     pub(crate) fn handle_input_event<Message>(&mut self, event: Event<'_>) -> Update<Message> {
         let visibility_redraw = match self.handle_trailing_button_event(&event) {
-            ControlFlow::Break(()) => return Update::redraw(),
+            ControlFlow::Break(update) => return update,
             ControlFlow::Continue(redraw) => redraw,
         };
 
@@ -169,6 +169,7 @@ impl<T: TextInputChrome> TextInput<T> {
                 Update::redraw_if(self.finish_field_edit(changed))
             }
             Event::Frame { .. }
+            | Event::Scroll { .. }
             | Event::PresentNativeSwitches(_)
             | Event::NativeSwitchActivated(_)
             | Event::FileDrop(_)

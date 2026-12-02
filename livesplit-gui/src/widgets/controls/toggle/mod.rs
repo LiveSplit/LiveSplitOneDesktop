@@ -19,7 +19,10 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     graphics::{Canvas, Color, Paint, Point, Rect, drawing::draw_control_outline},
     host::switch::{Candidate, Frame as SwitchFrame, Geometry as SwitchGeometry, Slot},
-    interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+    interaction::{
+        bindings,
+        events::{CursorIcon, ElementState, MouseButton},
+    },
     widgets::{
         Event, FlexProperties, Measure, Update, Widget,
         containers::layout::geometry::clipped_rect,
@@ -376,11 +379,7 @@ where
                 }
             }
 
-            Event::KeyboardInput(event)
-                if self.focused
-                    && event.state == ElementState::Pressed
-                    && is_activation_key(event.logical_key.as_ref()) =>
-            {
+            Event::KeyboardInput(event) if self.focused && bindings::button_activation(event) => {
                 self.handle.toggle();
                 self.start_animation_to_current_state(Instant::now());
                 self.pressed = false;
@@ -390,6 +389,7 @@ where
                 } else {
                     Update::redraw()
                 }
+                .handled_key()
             }
 
             _ => Update::none(),
@@ -719,10 +719,6 @@ fn lerp_color(from: Color, to: Color, t: f32) -> Color {
 
 fn lerp_channel(from: u8, to: u8, t: f32) -> u8 {
     (from as f32 + (to as f32 - from as f32) * t).round() as u8
-}
-
-fn is_activation_key(key: Key<&str>) -> bool {
-    matches!(key, Key::Named(NamedKey::Enter) | Key::Character(" "))
 }
 
 #[cfg(test)]

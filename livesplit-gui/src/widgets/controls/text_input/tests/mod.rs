@@ -766,6 +766,46 @@ fn keyboard_focus_reaches_the_toggle_without_losing_selection() {
 }
 
 #[test]
+fn password_toggle_owns_space_and_leaves_arrows_to_the_viewport() {
+    use crate::{
+        appearance::theme::{Appearance, Motion},
+        interaction::events::{Key, KeyEvent, ModifiersState},
+        widgets::{Column, ScrollViewport, Spacer},
+    };
+
+    let (field, model) = secret_widget();
+    let bounds = Rect::from_wh(320.0, 80.0);
+    let content = Column::<()>::new()
+        .push(field)
+        .push(Spacer::new(4.0 * bounds.height()));
+    let style = Appearance::Dark.with_motion(Motion::Full).panel_style();
+    let mut pane = ScrollViewport::new(style, content);
+    pane.layout(&FontContext::new(FontMgr::new()), bounds)
+        .unwrap();
+    assert!(pane.focus_first());
+    assert!(pane.advance_focus_within(false));
+
+    let space = KeyEvent::press_for_tests(Key::Character(" ".into()));
+    for (modifiers, visible) in [
+        (ModifiersState::empty(), true),
+        (ModifiersState::SHIFT, false),
+    ] {
+        pane.handle_event(Event::ModifiersChanged(modifiers));
+        assert!(pane.handle_event(Event::KeyboardInput(&space)).key_handled);
+        assert_eq!(
+            model.with_field_mut(|field| field.input.is_secret_visible()),
+            visible
+        );
+        assert!(!pane.frame_request().animation);
+    }
+
+    pane.handle_event(Event::ModifiersChanged(ModifiersState::empty()));
+    let down = KeyEvent::press_for_tests(NamedKey::ArrowDown);
+    pane.handle_event(Event::KeyboardInput(&down));
+    assert!(pane.frame_request().animation);
+}
+
+#[test]
 fn secret_button_layout_retains_state_without_sampling_input_style() {
     use crate::{
         appearance::theme::{Appearance, AppearanceHandle, LiveAppearance},

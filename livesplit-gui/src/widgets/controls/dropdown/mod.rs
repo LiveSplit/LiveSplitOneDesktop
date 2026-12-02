@@ -15,7 +15,7 @@ use crate::{
     graphics::{Canvas, Color, Paint, Point, Rect, drawing::draw_control_outline, paint},
     host::window::anchor::RectAnchor,
     interaction::{
-        bindings::popup,
+        bindings::{self, popup},
         events::{CursorIcon, ElementState, MouseButton},
         list_navigation::{RowBoundary, RowDirection, adjacent_row},
     },
@@ -520,18 +520,21 @@ impl<Message> Widget<Message> for Dropdown {
             }
 
             Event::KeyboardInput(event) if self.focused && event.state == ElementState::Pressed => {
-                if popup::opens_from_button(event) && !self.handle.0.borrow().items.is_empty() {
+                if bindings::button_activation(event) && !self.handle.0.borrow().items.is_empty() {
+                    if event.repeat {
+                        return Update::none().handled_key();
+                    }
                     self.pending_open.get_or_insert_with(Instant::now);
                     self.focus_visible = true;
-                    return Update::redraw();
+                    return Update::redraw().handled_key();
                 }
 
                 match popup::key_action(popup::Kind::Selection, event) {
                     popup::KeyAction::Next => {
-                        Update::redraw_if(self.move_selection(RowDirection::Next))
+                        Update::redraw_if(self.move_selection(RowDirection::Next)).handled_key()
                     }
                     popup::KeyAction::Previous => {
-                        Update::redraw_if(self.move_selection(RowDirection::Previous))
+                        Update::redraw_if(self.move_selection(RowDirection::Previous)).handled_key()
                     }
                     popup::KeyAction::First => {
                         let changed = self.handle.set_selected(Some(0));

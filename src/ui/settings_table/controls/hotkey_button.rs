@@ -12,7 +12,7 @@ use livesplit_gui::{
     FrameRequest, PopupCommandProducer,
     accesskit::{Action, NodeId},
     graphics::paint,
-    input::{KeyEvent, PhysicalKey},
+    input::{Key, KeyEvent, PhysicalKey},
     theme::COMPACT_ICON_SIZE,
     widgets::{ActionButton, Button, ButtonData, ButtonStyle},
 };
@@ -245,10 +245,13 @@ impl HotkeyButtonWidget {
 
     fn apply<Message>(&mut self, update: Update<Recorder>) -> Update<Message> {
         let mut changed = update.needs_redraw;
-        if let Some(recorder) = update.message {
+        if let Some(recorder) = &update.message {
             changed |= recorder.handle.set_recording(!recorder.handle.recording());
         }
-        Update::redraw_if(changed)
+        Update {
+            needs_redraw: changed,
+            ..update.replace_message(None)
+        }
     }
 }
 
@@ -258,10 +261,14 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
             Event::ModifiersChanged(modifiers) => self.modifiers = *modifiers,
             Event::KeyboardInput(key) => {
                 if let Some(changed) = self.button.data().handle.record_key(key, self.modifiers) {
-                    return Update::redraw_if(changed);
+                    return Update::redraw_if(changed).handled_key();
                 }
                 if key.repeat {
-                    return Update::none();
+                    return Update {
+                        key_handled: self.button.has_focus()
+                            && matches!(key.logical_key.as_ref(), Key::Character(" ")),
+                        ..Update::none()
+                    };
                 }
             }
             _ => {}
@@ -406,7 +413,10 @@ impl HotkeyClearWidget {
             changed |= self.button.handle_event(Event::Focused(false)).needs_redraw;
         }
 
-        Update::redraw_if(changed)
+        Update {
+            needs_redraw: changed,
+            ..update.replace_message(None)
+        }
     }
 }
 

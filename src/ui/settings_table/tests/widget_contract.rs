@@ -11,6 +11,7 @@ use crate::ui::{
 use livesplit_gui::{
     FontContext, PopupCommandQueue,
     graphics::{Rect, text::FontMgr},
+    input::{Key, KeyEvent},
     theme::{Appearance, LiveAppearance},
     widgets::{Align, Event, ToggleHandle, Tooltip, Update, Widget},
 };
@@ -115,5 +116,36 @@ fn picker_rows_schedule_help_only_on_labels_with_a_description() {
                 assert_eq!(cell.frame_request().deadline.is_some(), shows_help);
             }
         }
+    }
+}
+
+#[test]
+fn settings_popup_buttons_claim_space_when_scheduling_their_panel() {
+    let fonts = FontContext::new(FontMgr::new());
+    let controls = EditorControls::for_tests();
+    let owner = LiveAppearance::new(Appearance::Light);
+    let space = KeyEvent::press_for_tests(Key::Character(" ".into()));
+    for value in [
+        Value::OptionalColor(None),
+        Value::Gradient(SettingsGradient::Transparent),
+        Value::Font(None),
+    ] {
+        let (mut row, _) = build_setting_row(
+            0,
+            &Field::new("fixture.label".into(), "".into(), value),
+            &SettingsPanelMessages::new((), |_, _| ()),
+            None,
+            Lang::English,
+            &SettingsUiContext::new(&controls),
+            &SettingsPanelAppearance::capture(&owner.reader()),
+        );
+        row.value
+            .layout(&fonts, Rect::from_wh(180.0, 32.0))
+            .unwrap();
+        assert!(row.value.focus_first());
+        let update = row.value.handle_event(Event::KeyboardInput(&space));
+        assert!(update.key_handled);
+        assert!(update.message.is_none());
+        assert!(row.value.frame_request().deadline.is_some());
     }
 }

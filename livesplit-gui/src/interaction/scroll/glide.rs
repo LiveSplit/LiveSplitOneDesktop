@@ -1,27 +1,16 @@
-//! Animated wheel scrolling ("glide") toward a moving target offset, with
-//! Chrome's curve and timing.
+//! Animated wheel and keyboard scrolling on one axis. The caller supplies
+//! clamped bounds, motion policy and frame times. No clock or window is owned here.
 //!
-//! A glide owns only the motion of one scroll axis: the wheel distance waiting
-//! for the next frame, and the eased movement from where the content was to
-//! where the wheel wants it. It does not decide which input glides (that is
-//! platform policy, see `interaction::scroll::wheel`), it clamps only to the bounds
-//! the caller passes, and it reads no clock: every step receives the frame
-//! time from the caller, so it is deterministic in tests.
+//! Chromium uses the same ease-in-out curve for wheel and keyboard scrolling.
+//! Wheel duration decreases with distance. Keyboard duration is constant, so a
+//! line or a whole page takes the same time from rest. Both accumulate input
+//! against the desired destination and retain velocity when retargeted mid-flight.
+//! See cc/animation/scroll_offset_animation_curve{,_factory}.cc.
 //!
-//! The motion follows Chromium's mouse wheel scroll animation, so a notch moves
-//! like it does in a browser page: an ease-in-out cubic Bézier curve whose
-//! duration shrinks as the distance grows ("inverse delta"), and retargeting
-//! that keeps the current velocity when another notch arrives mid-glide.
-//! cc/animation/scroll_offset_animation_curve.cc and
-//! scroll_offset_animation_curve_factory.cc (`ScrollType::kMouseWheel`).
-//!
-//! Each wheel event queues its target with `push`, clamped to the document as
-//! Chrome clamps each event's target, so a notch against a bound is dropped
-//! rather than cancelling a later notch the other way. The queued target is
-//! applied on the next frame, because input events carry no frame time.
-//! Explicit moves (keyboard, scrollbar drags, focus reveal) `cancel` the glide
-//! so they are never overridden by it.
+//! Each input queues a bounded target for the next frame. Thumb drags, direct
+//! manipulation and caret/focus reveals cancel it so it cannot undo them.
 
+use crate::interaction::scroll::Target;
 use std::time::{Duration, Instant};
 
 /// Chrome's ease-in-out control points for user scroll animations.
@@ -36,6 +25,17 @@ const INVERSE_DELTA_MIN_FRAMES: f32 = 6.0;
 const INVERSE_DELTA_MAX_FRAMES: f32 = 12.0;
 const FRAMES_PER_SECOND: f32 = 60.0;
 
+/// Chromium uses nine nominal 60 Hz frames for keyboard scrolling from rest,
+/// independent of the display refresh rate or the number of pixels in a page.
+const KEYBOARD_DURATION: Duration = Duration::from_millis(150);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Timing {
+    #[default]
+    Wheel,
+    Keyboard,
+}
+
 /// A retargeted glide lasts at most this many times the remaining distance
 /// divided by the current speed, so it never slows down sharply.
 const VELOCITY_DURATION_FACTOR: f32 = 2.5;
@@ -48,10 +48,11 @@ const EPSILON: f32 = 0.01;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Glide {
-    // The target wheel input set since the last frame, in logical pixels,
+    // The target input set since the last frame, in logical pixels,
     // already clamped to the document when each event arrived.
     pending: Option<f32>,
     motion: Option<Motion>,
+    timing: Timing,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -99,16 +100,39 @@ impl Glide {
     /// needs a frame. A notch into a bound still belongs to this viewport.
     pub(crate) fn push(&mut self, distance: f32, current: f32, max: f32) -> bool {
         let max = max.max(0.0);
-        let previous = self
-            .pending
-            .or(self.motion.map(|motion| motion.to))
-            .unwrap_or(current);
+        let previous = self.target(current);
         let base = previous.clamp(0.0, max);
         let target = (base + distance).clamp(0.0, max);
+        self.queue(previous, target, Timing::Wheel)
+    }
+
+    /// Like Blink's ScrollAnimator::ComputeDeltaToConsume, measure from the
+    /// desired end. An unchanged target leaves a repeat free to scroll the
+    /// parent, including before the inner animation has finished.
+    pub(crate) fn keyboard(&mut self, step: Target, current: f32, max: f32, page: f32) -> bool {
+        let previous = self.target(current);
+        let target = step.offset(previous.clamp(0.0, max), max, page);
+        if self.motion.is_none() && target == current {
+            // Opposite keys before the first frame can cancel exactly. Consume
+            // that reversal without scheduling an animation from here to here.
+            self.pending = None;
+            return target != previous;
+        }
+        self.queue(previous, target, Timing::Keyboard)
+    }
+
+    fn target(&self, current: f32) -> f32 {
+        self.pending
+            .or(self.motion.map(|motion| motion.to))
+            .unwrap_or(current)
+    }
+
+    fn queue(&mut self, previous: f32, target: f32, timing: Timing) -> bool {
         if target == previous {
             return false;
         }
 
+        self.timing = timing;
         self.pending = Some(target);
         true
     }
@@ -190,7 +214,11 @@ impl Glide {
             return;
         }
 
-        let duration = segment_duration(delta).min(velocity_bound(velocity, delta));
+        let duration = match self.timing {
+            Timing::Wheel => segment_duration(delta),
+            Timing::Keyboard => KEYBOARD_DURATION,
+        }
+        .min(velocity_bound(velocity, delta));
         if duration.as_secs_f32() < EPSILON {
             self.motion = Some(Motion {
                 from,

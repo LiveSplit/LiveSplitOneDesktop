@@ -1,9 +1,14 @@
 //! CPU-only layout, link activation and immutable paragraph-cache checks.
 
 use crate::{
-    appearance::theme::Appearance,
+    appearance::theme::{Appearance, Motion},
     graphics::{surfaces, text::FontMgr},
-    widgets::content::markdown::{paragraph::ParagraphView, *},
+    interaction::events::{ElementState, Key, KeyEvent, ModifiersState, NamedKey},
+    text::markdown::selection::Position,
+    widgets::{
+        ScrollViewport,
+        content::markdown::{paragraph::ParagraphView, *},
+    },
 };
 use accesskit::{Action, ActionRequest, Role, TreeId};
 
@@ -115,6 +120,153 @@ fn accessible_link_focus_releases_document_selection_and_keeps_link_order() {
     let (_, focused) = tree.nodes.iter().find(|(id, _)| *id == tree.focus).unwrap();
 
     assert_eq!(focused.label(), Some("two"));
+}
+
+#[test]
+fn space_pages_focused_text_without_disturbing_its_selection_or_activating_a_link() {
+    // Several pages keep repeated presses away from the boundary. A backwards
+    // selection catches a swap of anchor and focus even if Copy looks identical.
+    let mut document = Markdown::with_overlays(
+        Arc::new(Document::parse(
+            &"Read [the guide](https://example.org/).\n\n".repeat(32),
+        )),
+        MarkdownImageHandle::default(),
+        Appearance::Dark.markdown_style(),
+        &crate::PopupCommandQueue::new().producer(),
+        LABELS,
+        RichClipboard::default(),
+        |_, _| (),
+    );
+    let mut space = KeyEvent::press_for_tests(Key::Character(" ".into()));
+    assert!(
+        document
+            .handle_event(Event::KeyboardInput(&space))
+            .scroll_request
+            .is_none()
+    );
+
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_wh(240.0, 100.0);
+    document.layout(&fonts, bounds).unwrap();
+    assert!(document.focus_first());
+    for modifiers in [ModifiersState::empty(), ModifiersState::SHIFT] {
+        document.handle_event(Event::ModifiersChanged(modifiers));
+        let update = document.handle_event(Event::KeyboardInput(&space));
+        assert!(update.message.is_none());
+        assert!(!update.owns_key());
+        assert!(document.content.has_focus());
+    }
+
+    document.clear_focus();
+    document.selection.focus();
+    document.selection.select(
+        Position {
+            block: 1,
+            offset: 3,
+        },
+        Position {
+            block: 0,
+            offset: 1,
+        },
+    );
+    let view = document.selection.view.clone();
+    let selection = view.selection.get();
+    let first = document.selection.layouts[0].clone();
+    let mut style = Appearance::Dark.with_motion(Motion::Reduced).panel_style();
+    style.content_padding = Insets::default();
+    style.viewport_padding = 0.0;
+    let mut pane = ScrollViewport::new(style, document);
+    pane.layout(&fonts, bounds).unwrap();
+    let top = first.borrow().rect.top;
+    pane.handle_event(Event::ModifiersChanged(ModifiersState::empty()));
+    for (key, offset) in [(NamedKey::ArrowDown, 40.0), (NamedKey::ArrowUp, 0.0)] {
+        let update = pane.handle_event(Event::KeyboardInput(&KeyEvent::press_for_tests(key)));
+        assert!(update.key_handled);
+        pane.layout(&fonts, bounds).unwrap();
+        assert_eq!(first.borrow().rect.top, top - offset);
+        assert_eq!(view.selection.get(), selection);
+        assert!(view.focused.get());
+    }
+
+    for (modifiers, repeat, pages) in [
+        (ModifiersState::empty(), false, 1.0),
+        (ModifiersState::empty(), true, 2.0),
+        (ModifiersState::SHIFT, false, 1.0),
+        (ModifiersState::SHIFT, true, 0.0),
+    ] {
+        space.repeat = repeat;
+        pane.handle_event(Event::ModifiersChanged(modifiers));
+        let update = pane.handle_event(Event::KeyboardInput(&space));
+        assert!(update.needs_redraw);
+        assert!(update.message.is_none());
+        pane.layout(&fonts, bounds).unwrap();
+        assert_eq!(first.borrow().rect.top, top - pages * bounds.height());
+        assert_eq!(view.selection.get(), selection);
+        assert!(view.focused.get());
+    }
+
+    // Leave room on either side so an accidental page in either direction
+    // would be visible, including for Shift combined with a command modifier.
+    space.repeat = false;
+    pane.handle_event(Event::ModifiersChanged(ModifiersState::empty()));
+    assert!(pane.handle_event(Event::KeyboardInput(&space)).needs_redraw);
+    pane.layout(&fonts, bounds).unwrap();
+    let before = first.borrow().rect;
+    for modifiers in [
+        ModifiersState::CONTROL,
+        ModifiersState::ALT,
+        ModifiersState::META,
+        ModifiersState::ALT_GRAPH,
+        ModifiersState::SHIFT | ModifiersState::CONTROL,
+    ] {
+        pane.handle_event(Event::ModifiersChanged(modifiers));
+        assert!(!pane.handle_event(Event::KeyboardInput(&space)).needs_redraw);
+    }
+    pane.handle_event(Event::ModifiersChanged(ModifiersState::empty()));
+    space.state = ElementState::Released;
+    assert!(!pane.handle_event(Event::KeyboardInput(&space)).needs_redraw);
+    pane.layout(&fonts, bounds).unwrap();
+    assert_eq!(first.borrow().rect, before);
+    assert_eq!(view.selection.get(), selection);
+
+    // Shift still extends the existing range from its original anchor.
+    pane.handle_event(Event::ModifiersChanged(ModifiersState::SHIFT));
+    let down = KeyEvent::press_for_tests(NamedKey::ArrowDown);
+    assert!(pane.handle_event(Event::KeyboardInput(&down)).key_handled);
+    assert_eq!(view.selection.get().anchor, selection.anchor);
+    assert_ne!(view.selection.get().focus, selection.focus);
+
+    // Neither arrow nor page scrolling takes focus from a link. Enter still
+    // activates the same destination after it has moved out of the viewport.
+    pane.handle_event(Event::WindowFocused(false));
+    pane.handle_event(Event::WindowFocused(true));
+    pane.clear_focus();
+    assert!(pane.focus_first());
+    pane.layout(&fonts, bounds).unwrap();
+    let before = first.borrow().rect.top;
+    assert!(pane.handle_event(Event::KeyboardInput(&down)).key_handled);
+    pane.layout(&fonts, bounds).unwrap();
+    assert_eq!(first.borrow().rect.top, before - 40.0);
+    assert!(!view.focused.get());
+    space.state = ElementState::Pressed;
+    for (modifiers, expected) in [(ModifiersState::empty(), 1.0), (ModifiersState::SHIFT, 0.0)] {
+        pane.handle_event(Event::ModifiersChanged(modifiers));
+        let update = pane.handle_event(Event::KeyboardInput(&space));
+        assert!(update.key_handled);
+        assert!(update.message.is_none());
+        pane.layout(&fonts, bounds).unwrap();
+        assert_eq!(
+            first.borrow().rect.top,
+            before - 40.0 - expected * bounds.height()
+        );
+        assert!(!view.focused.get());
+    }
+    pane.handle_event(Event::ModifiersChanged(ModifiersState::empty()));
+    let enter = KeyEvent::press_for_tests(NamedKey::Enter);
+    assert_eq!(
+        pane.handle_event(Event::KeyboardInput(&enter)).message,
+        Some(())
+    );
 }
 
 #[test]
@@ -353,30 +505,14 @@ fn native_markdown_exposes_headings_and_activatable_links() {
 
     // Link activation must reach the embedded control rather than be swallowed
     // as the document's read-only InsertNewline editing intention.
-    use crate::interaction::events::{
-        ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey,
-    };
-
-    for logical_key in [Key::Named(NamedKey::Enter), Key::Character(" ".into())] {
-        let key = KeyEvent {
-            physical_key: PhysicalKey::Unidentified,
-            key_without_modifiers: logical_key.clone(),
-            logical_key,
-            text: None,
-            location: KeyLocation::Standard,
-            state: ElementState::Pressed,
-            repeat: false,
-            text_with_all_modifiers: None,
-        };
-
-        assert_eq!(
-            widget
-                .handle_event(Event::KeyboardInput(&key))
-                .message
-                .as_deref(),
-            Some("https://example.org/guide")
-        );
-    }
+    let enter = KeyEvent::press_for_tests(NamedKey::Enter);
+    assert_eq!(
+        widget
+            .handle_event(Event::KeyboardInput(&enter))
+            .message
+            .as_deref(),
+        Some("https://example.org/guide")
+    );
 
     let update = widget.handle_accessibility_action(
         &paths[id],

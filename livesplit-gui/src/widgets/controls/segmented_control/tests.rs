@@ -182,6 +182,7 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
                         Widget::<()>::handle_event(&mut actual, Event::KeyboardInput(&key));
                     let expected_update =
                         Widget::<()>::handle_event(&mut reference, Event::KeyboardInput(&key));
+                    assert_eq!(actual_update.key_handled, !items.is_empty());
                     assert_eq!(actual_update.needs_redraw, expected_update.needs_redraw);
                     assert!(actual_update.message.is_none() && expected_update.message.is_none());
 

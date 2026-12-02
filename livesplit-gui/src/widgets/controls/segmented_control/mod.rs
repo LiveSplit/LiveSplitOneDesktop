@@ -397,10 +397,10 @@ impl<Message> Widget<Message> for SegmentedControl {
                     Key::Named(NamedKey::ArrowRight) => self
                         .handle
                         .set_selected((selected + 1).min(items.len() - 1)),
-                    _ => false,
+                    _ => return Update::none(),
                 };
 
-                Update::redraw_if(changed)
+                Update::redraw_if(changed).handled_key()
             }
             _ => Update::none(),
         }

@@ -3,13 +3,20 @@
 
 use crate::{
     graphics::text::Affinity,
+    interaction::{
+        bindings::scroll,
+        events::{ElementState, KeyEvent},
+    },
     text::{
         editing::bindings as edit_bindings,
         editor::{EditCommand, Movement},
         markdown::selection::Position,
         words::platform_policy::POLICY,
     },
-    widgets::{Column, ScrollRequest, Update, Widget, content::markdown::selection::State},
+    widgets::{
+        Column, Event, ScrollRequest, Update, Widget, content::markdown::selection::State,
+        merge_updates,
+    },
 };
 
 impl State {
@@ -25,14 +32,43 @@ impl State {
         )
     }
 
+    pub fn key<T>(&mut self, content: &mut Column<T>, key: &KeyEvent) -> Update<T> {
+        // The text and its embedded links have exclusive focus. Deliver the
+        // physical key to a focused link before considering document defaults.
+        let text_focus = self.view.focused.get();
+        let child = if text_focus {
+            Update::none()
+        } else {
+            content.handle_event(Event::KeyboardInput(key))
+        };
+        if child.owns_key() {
+            return child.handled_key();
+        }
+        if key.state != ElementState::Pressed {
+            return child;
+        }
+
+        // Leave physical reading keys to the scroll chain, including at a
+        // document boundary. They must never relocate a selection or a link.
+        if scroll::target(key, self.modifiers).is_some() {
+            self.reveal = false;
+            return child;
+        }
+
+        let command = edit_bindings::document_command_for_key(key, self.modifiers)
+            .filter(|command| Self::handles_command(*command));
+        if let Some(command) = command {
+            merge_updates([child, self.command(content, command).handled_key()])
+        } else {
+            child
+        }
+    }
+
     pub fn command<T>(&mut self, content: &mut Column<T>, command: EditCommand) -> Update<T> {
         match command {
             EditCommand::Scroll(target) => {
                 self.reveal = false;
-                Update {
-                    scroll_request: Some(ScrollRequest::To(target)),
-                    ..Update::none()
-                }
+                Update::scroll(target)
             }
             EditCommand::Copy => {
                 self.copy();

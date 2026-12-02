@@ -8,12 +8,13 @@ use crate::{
     graphics::Point,
     interaction::{
         events::{ElementState, MouseScrollDelta, ScrollSource, TouchPhase},
-        scroll::wheel,
+        scroll::{Target, wheel},
     },
     text::editor::{EditCommand, Movement},
     widgets::{
-        Event, SCROLL_LINE_DISTANCE, Update,
+        Event, SCROLL_LINE_DISTANCE, ScrollOrigin, Update,
         containers::viewports::{
+            keyboard,
             scrollbar::{Direction, Press},
             table::{TablePart, TableViewport},
         },
@@ -127,7 +128,11 @@ impl<Message, P> TableViewport<Message, P> {
     ) -> Update<Message> {
         match state {
             ElementState::Pressed => {
-                self.tab_start = None;
+                self.last_press = if self.cursor_in_bounds {
+                    keyboard::Press::Chrome
+                } else {
+                    keyboard::Press::Outside
+                };
                 if let Some((direction, press)) =
                     self.scrollbar_at(self.cursor_position)
                         .and_then(|(direction, bar)| {
@@ -147,10 +152,10 @@ impl<Message, P> TableViewport<Message, P> {
                 }
 
                 if self.cursor_in_viewport {
-                    self.tab_start = Some(TablePart::Body);
+                    self.last_press = keyboard::Press::Content(TablePart::Body);
                     self.handle_body_event(event, true)
                 } else if self.cursor_in_header {
-                    self.tab_start = Some(TablePart::Header);
+                    self.last_press = keyboard::Press::Content(TablePart::Header);
                     self.handle_header_event(event, true)
                 } else {
                     Update::none()
@@ -308,6 +313,33 @@ impl<Message, P> TableViewport<Message, P> {
         }
 
         changed
+    }
+
+    pub(crate) fn handle_scroll_key(
+        &mut self,
+        event: Event<'_>,
+        target: Target,
+    ) -> Update<Message> {
+        let child = if self.header.has_focus() {
+            &mut self.header
+        } else if self.body.has_focus() {
+            &mut self.body
+        } else {
+            let start = self.press_start();
+            return self.scroll_from(target, ScrollOrigin::Press(start.as_ref()));
+        };
+
+        // Row navigation can focus a different cell. Reveal that new cell,
+        // but do not snap back to an old cell while paging away from it or
+        // after a nested pane has scrolled.
+        let line = matches!(target, Target::LineUp | Target::LineDown);
+        let before = if line { child.focused_rect() } else { None };
+        let mut update = child.handle_event(event);
+        if line && update.key_handled && before != child.focused_rect() {
+            self.request_scroll_to_focus();
+        }
+        update.needs_redraw |= self.flush_pending_scroll_to_focus();
+        keyboard::finish(update, target, |request| self.apply_scroll_request(request))
     }
 
     pub(crate) fn handle_focused_event(&mut self, event: Event<'_>) -> Update<Message> {
