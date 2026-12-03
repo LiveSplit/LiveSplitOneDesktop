@@ -60,6 +60,7 @@ impl WindowAdapter for Adapter {
     const DOCUMENT: DocumentOptions = DocumentOptions {
         embedded_controls: true,
         marked_text: true,
+        masked_text: true,
     };
 
     fn attach(window: &NativeWindow, requests: RequestSink) -> GuiResult<Self> {

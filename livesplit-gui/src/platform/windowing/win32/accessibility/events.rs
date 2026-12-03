@@ -3,8 +3,10 @@
 //! Chromium suppresses CompositionFinalized because Narrator would speak the
 //! normal commit twice (ax_platform_node_win.cc, crbug.com/493951242).
 use super::{array::Array, context::Context, patterns, report};
-use accesskit::{Live, Role};
-use accesskit_consumer::{FilterResult, FullNodeId, NodeRef, TreeChangeHandler, common_filter};
+use accesskit::{Live, Rect, Role};
+use accesskit_consumer::{
+    FilterResult, FullNodeId, NodeRef, TreeChangeHandler, TreeState, common_filter,
+};
 use std::{collections::HashSet, sync::Arc};
 use windows::{
     Win32::{System::Variant::VARIANT, UI::Accessibility::*},
@@ -37,6 +39,49 @@ impl<'a> Changes<'a> {
 
     pub(crate) fn marked(&mut self, field: FullNodeId, text: &str) {
         self.events.push(Event::Composition(field, text.to_owned()));
+    }
+
+    /// The OS indicator re-queries GetSelection on a selection event. Paint
+    /// can supply the first box after the logical edit was already announced,
+    /// or move the same insertion offset when a field scrolls or wraps.
+    pub(crate) fn caret_bounds_changed(
+        &mut self,
+        before: Option<(FullNodeId, Option<Rect>)>,
+        tree: &TreeState,
+        deferred: Option<FullNodeId>,
+        composing: bool,
+    ) -> Option<FullNodeId> {
+        let after = focused_caret(tree)?;
+        let (field, bounds) = after;
+        let queued = self.events.iter().position(|event| {
+            matches!(event, Event::Simple(id, kind) if *id == field && *kind == UIA_Text_TextSelectionChangedEventId)
+        });
+        let previous_bounds = before.filter(|(id, _)| *id == field).map(|(_, rect)| rect);
+        if let Some(index) = queued {
+            // IME clients receive the selection together with the composition
+            // event from this snapshot, even before its paragraph is painted.
+            // An already clipped field may receive no further paint. Deliver
+            // its logical moves immediately even though there is no box.
+            if bounds.is_none()
+                && previous_bounds.flatten().is_some()
+                && deferred != Some(field)
+                && !composing
+            {
+                // An accessibility edit can publish before its requested paint.
+                // Announce the new position with its box on the next snapshot.
+                // If it remains clipped, still deliver the logical selection.
+                self.events.remove(index);
+                return Some(field);
+            }
+        } else if deferred == Some(field)
+            // Focus entry already prompts a query. Only an existing focused
+            // field needs an extra notification when its geometry changes.
+            || previous_bounds.is_some_and(|previous| previous != bounds)
+        {
+            self.events
+                .push(Event::Simple(field, UIA_Text_TextSelectionChangedEventId));
+        }
+        None
     }
 
     fn text_run(&mut self, node: &NodeRef) {
@@ -256,6 +301,22 @@ impl TreeChangeHandler for Changes<'_> {
     }
 }
 
+// Inspect only the active insertion point. This performs one run geometry
+// query per snapshot while a UIA client listens, independent of document size.
+pub(crate) fn focused_caret(tree: &TreeState) -> Option<(FullNodeId, Option<Rect>)> {
+    let node = tree.focus().filter(NodeRef::is_text_input)?;
+    let selection = node.raw_text_selection()?;
+    if selection.anchor != selection.focus {
+        return None;
+    }
+    let range = node.text_selection_focus()?.to_degenerate_range();
+    let bounds = range
+        .bounding_boxes()
+        .into_iter()
+        .find(|r| r.height() > 0.0);
+    Some((node.id(), bounds))
+}
+
 fn selection_changed(old: &NodeRef, new: &NodeRef) -> bool {
     if !new.is_text_input() {
         return old.raw_text_selection() != new.raw_text_selection();
@@ -275,10 +336,17 @@ fn selection_changed(old: &NodeRef, new: &NodeRef) -> bool {
 #[cfg(test)]
 mod tests {
     use crate::{
+        graphics::Rect,
         platform::windowing::win32::accessibility::{
-            context::Context, events::Event, tests::publication,
+            context::Context,
+            events::Event,
+            tests::{painted_publication, publication},
         },
-        text::editor::{TextInput, accessibility::EditorDocument},
+        text::editor::{
+            TextInput,
+            accessibility::{EditorDocument, FieldDocument},
+            test_layout,
+        },
     };
     use std::sync::Arc;
     use windows::Win32::{
@@ -372,6 +440,137 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn cursor_indicator_requeries_after_paint_and_clipping_only_while_focused() {
+        let mut input = TextInput::new(String::new(), false);
+        let mut doc = EditorDocument::default();
+        let layout = test_layout(&mut input);
+        let (tree, _, _) = publication(&doc, &input, true);
+        let ctx = Context::new(HWND::default(), Arc::new(|_| {}), tree, true, false);
+        doc.painted(&input.document_owner, input.revision());
+        let update = |viewport, focused: bool| {
+            let (mut tree, mark, _) = painted_publication(&input, &doc, &layout, viewport);
+            if !focused {
+                tree.focus = tree.tree.as_ref().unwrap().root;
+            }
+            ctx.update(tree, mark, true)
+                .events
+                .iter()
+                .filter(|e| matches!(e, Event::Simple(_, SELECTION)))
+                .count()
+        };
+        assert_eq!(update(None, true), 1);
+        assert_eq!(update(None, true), 0);
+        assert_eq!(update(Some(Rect::new_empty()), true), 1);
+        assert_eq!(update(None, true), 1);
+        assert_eq!(update(Some(Rect::new_empty()), false), 0);
+        assert_eq!(update(None, false), 0);
+    }
+
+    #[test]
+    fn entering_a_field_announces_focus_without_reannouncing_its_selection() {
+        use crate::{AccessibilityBuilder, accessibility::rect_to_accesskit};
+        use accesskit::{Node, Role, TextPosition, TextSelection};
+
+        let publish = |focus: usize| {
+            let bounds = Rect::from_wh(100.0, 30.0);
+            let mut builder = AccessibilityBuilder::new("", bounds);
+            let button = builder.push_node(&[0], Node::new(Role::Button), Vec::new());
+            let mut roots = vec![button];
+            for index in 1..=2 {
+                let mut run = Node::new(Role::TextRun);
+                run.set_value("a");
+                run.set_character_lengths([1]);
+                run.set_character_positions([0.0]);
+                run.set_character_widths([10.0]);
+                run.set_text_direction(accesskit::TextDirection::LeftToRight);
+                run.set_bounds(rect_to_accesskit(bounds));
+                let run = builder.push_node(&[index, 0], run, Vec::new());
+                let caret = TextPosition {
+                    node: run,
+                    character_index: 0,
+                };
+                let mut field = Node::new(Role::TextInput);
+                field.set_text_selection(TextSelection {
+                    anchor: caret,
+                    focus: caret,
+                });
+                roots.push(builder.push_node(&[index], field, vec![run]));
+            }
+            builder.set_focus(roots[focus]);
+            builder.finish(roots).into_parts().0
+        };
+        let ctx = Context::new(HWND::default(), Arc::new(|_| {}), publish(0), true, false);
+        for focus in [1, 2] {
+            let events = ctx.update(publish(focus), None, true).events;
+            assert_eq!(
+                events
+                    .iter()
+                    .filter(|e| matches!(e, Event::Simple(_, FOCUS)))
+                    .count(),
+                1
+            );
+            assert!(
+                !events
+                    .iter()
+                    .any(|e| matches!(e, Event::Simple(_, SELECTION)))
+            );
+        }
+    }
+
+    #[test]
+    fn an_already_clipped_field_announces_a_logical_caret_move_immediately() {
+        let mut input = TextInput::new("abc".into(), false);
+        let mut doc = EditorDocument::default();
+        let layout = test_layout(&mut input);
+        doc.painted(&input.document_owner, input.revision());
+        let clipped = Some(Rect::new_empty());
+        let (tree, _, _) = painted_publication(&input, &doc, &layout, clipped);
+        let ctx = Context::new(HWND::default(), Arc::new(|_| {}), tree, true, false);
+        input.set_caret(0, false);
+        let layout = test_layout(&mut input);
+        doc.painted(&input.document_owner, input.revision());
+        let (tree, mark, _) = painted_publication(&input, &doc, &layout, clipped);
+        let events = ctx.update(tree, mark, true).events;
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(e, Event::Simple(_, SELECTION)))
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn one_edit_announces_the_caret_once_with_its_new_geometry() {
+        let mut input = TextInput::new("abc".into(), false);
+        let mut doc = EditorDocument::default();
+        let layout = test_layout(&mut input);
+        doc.painted(&input.document_owner, input.revision());
+        let (tree, _, _) = painted_publication(&input, &doc, &layout, None);
+        let ctx = Context::new(HWND::default(), Arc::new(|_| {}), tree, true, false);
+        let update = |input: &TextInput, doc: &EditorDocument, layout| {
+            let (tree, mark, _) = painted_publication(input, doc, layout, None);
+            ctx.update(tree, mark, true)
+                .events
+                .iter()
+                .filter(|e| matches!(e, Event::Simple(_, SELECTION)))
+                .count()
+        };
+        input.replace_selection("x");
+        assert_eq!(update(&input, &doc, &layout), 0);
+        let layout = test_layout(&mut input);
+        doc.painted(&input.document_owner, input.revision());
+        assert_eq!(update(&input, &doc, &layout), 1);
+        assert_eq!(update(&input, &doc, &layout), 0);
+        // A field that still lacks its paint on the next publication can
+        // nevertheless report its logical offset to a screen reader.
+        input.replace_selection("y");
+        assert_eq!(update(&input, &doc, &layout), 0);
+        assert_eq!(update(&input, &doc, &layout), 1);
+        assert_eq!(update(&input, &doc, &layout), 0);
     }
 
     #[test]

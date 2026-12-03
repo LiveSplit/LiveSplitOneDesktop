@@ -668,6 +668,38 @@ fn revealing_preserves_unicode_selection_undo_and_accessibility() {
     });
 }
 
+#[cfg(not(native_text))]
+#[test]
+fn painting_the_custom_widget_publishes_the_focused_caret_bounds() {
+    let (mut widget, model) = secret_widget();
+    model.with_field_mut(|field| field.input.set_secret(false));
+    assert!(Widget::<()>::focus_first(&mut widget));
+    model.with_field_mut(|field| field.input.set_caret(0, false));
+    render(&mut widget);
+
+    // Exercise the same draw and tree-building entry points as a real frame.
+    // The provider-only tests also construct unpainted or stale documents.
+    let mut builder = AccessibilityBuilder::new("", widget.rect);
+    let mut nodes = Vec::new();
+    Widget::<()>::append_accessibility(&widget, &mut builder, &mut Vec::new(), &mut nodes);
+    let tree = builder.finish(nodes).into_parts().0;
+    let field = &tree
+        .nodes
+        .iter()
+        .find(|(id, _)| *id == tree.focus)
+        .unwrap()
+        .1;
+    let caret = field.text_selection().unwrap().focus;
+    let run = &tree
+        .nodes
+        .iter()
+        .find(|(id, _)| *id == caret.node)
+        .unwrap()
+        .1;
+    assert!(run.bounds().unwrap().height() > 0.0);
+    assert_eq!(caret.character_index, 0);
+}
+
 #[test]
 fn masked_accessibility_hides_segmentation_and_selects_mask_positions() {
     let (mut widget, model) = secret_widget();
@@ -693,7 +725,24 @@ fn masked_accessibility_hides_segmentation_and_selects_mask_positions() {
         assert_eq!(input.1.value(), Some("●●●●●●●●"));
         // No text runs derived from the underlying words or lines may escape
         // alongside the mask, even when the two values have different structure.
-        assert!(input.1.children().is_empty());
+        let masks: String = input
+            .1
+            .children()
+            .iter()
+            .map(|id| {
+                let run = &tree.nodes.iter().find(|(child, _)| child == id).unwrap().1;
+                assert_eq!(run.role(), Role::TextRun);
+                assert!(
+                    run.character_lengths()
+                        .iter()
+                        .all(|&length| usize::from(length) == "●".len())
+                );
+                run.value().unwrap()
+            })
+            .collect();
+        if !input.1.children().is_empty() {
+            assert_eq!(masks, "●●●●●●●●");
+        }
     }
 
     model.with_field_mut(|field| field.input.set_text_and_reset_history("aé中z".to_owned()));

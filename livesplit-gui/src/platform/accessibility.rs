@@ -33,6 +33,7 @@ pub(crate) trait WindowAdapter: Sized {
     const DOCUMENT: DocumentOptions = DocumentOptions {
         embedded_controls: false,
         marked_text: false,
+        masked_text: false,
     };
 
     /// Register the callbacks before the native window becomes visible.

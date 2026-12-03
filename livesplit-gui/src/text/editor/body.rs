@@ -82,10 +82,6 @@ impl NativeBody {
         }
     }
 
-    pub(crate) fn enabled(&self) -> bool {
-        self.enabled
-    }
-
     /// The final visible window-space clip; the native body never extends
     /// beyond it. Without one, the field's own bounds are the visible area.
     pub(crate) fn set_viewport(&mut self, viewport: Rect) {
@@ -137,7 +133,7 @@ impl NativeBody {
     }
 
     /// Publish the body of the frame just painted from `layout`.
-    pub(crate) fn publish(
+    fn publish(
         &mut self,
         input: &TextInput,
         layout: &TextInputLayout,

@@ -43,7 +43,9 @@ pub(crate) trait FieldDocument: Default {
 
     /// Existing platform adapters address the field directly. A platform
     /// publishing child runs resolves those run-local character positions
-    /// against its last document before applying the selection.
+    /// against its last document before applying the selection. Both paths
+    /// return UTF-8 bytes for public text and UTF-16 mask units for passwords,
+    /// the units accepted by TextInput::set_accessibility_selection.
     fn selection(
         &self,
         _input: &TextInput,
@@ -78,13 +80,15 @@ impl FieldSource for EditableField<'_> {
         path: &mut Vec<usize>,
         field: &mut Node,
     ) -> Option<(Range<usize>, String)> {
-        if self.input.is_secret() {
+        if self.input.is_secret() && !(builder.masked_text && self.input.is_secret_masked()) {
             self.document.forget_text();
             return None;
         }
         self.document
             .append(builder, path, field, self.input, self.layout, self.viewport);
-        if !builder.marked_text {
+        // A private composition never enters a text-edit event, even when UIA
+        // can read the committed mask to locate its insertion point.
+        if self.input.is_secret() || !builder.marked_text {
             return None;
         }
         let mark = self.input.composing_text()?;

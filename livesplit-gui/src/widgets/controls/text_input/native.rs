@@ -9,37 +9,12 @@
 //! [`NativeBody`]: crate::text::editor::body::NativeBody
 
 use crate::{
-    text::editor::{
-        TextInputLayout, TextInputStyle,
-        native::{Edit, Frame, Keys},
-    },
+    text::editor::native::{Edit, Frame},
     widgets::controls::text_input::{TextInput, TextInputChrome},
 };
 use std::slice;
 
 impl<T: TextInputChrome> TextInput<T> {
-    pub(crate) fn publish_native_area(
-        &mut self,
-        layout: &TextInputLayout,
-        style: &TextInputStyle,
-        inline: bool,
-        choices: bool,
-    ) {
-        let field = self.model.0.field.borrow();
-        self.native.publish(
-            &field.input,
-            layout,
-            style,
-            self.rect,
-            Keys {
-                inline,
-                choices,
-                list_open: self.suggestion_popup.requested(),
-                grid: field.data.vertical_navigation(),
-            },
-        );
-    }
-
     pub(crate) fn collect_native_text(&self, frame: &Frame) {
         let field = self.model.0.field.borrow();
         self.native

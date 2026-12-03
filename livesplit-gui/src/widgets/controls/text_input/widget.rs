@@ -16,7 +16,8 @@ use crate::{
         CaptionStatus, SelectionAppearance, TextInputCaption, TextInputField, TextInputProps,
         TextInputStatus, TextInputStatusMark,
         accessibility::{EditableField, FieldDocument},
-        draw_text_input, measure_text_input_height,
+        measure_text_input_height,
+        native::Keys,
     },
     widgets::{
         Event, Measure, Update, Widget,
@@ -496,7 +497,7 @@ where
             .is_some_and(|toggle| matches!(toggle.kind, TrailingButtonKind::Visibility(_)));
         let frame_time = self.frame_time;
         let spinner_started = &mut self.spinner_started;
-        let (layout, publication) = self.model.with_field_mut(|field| {
+        let layout = self.model.with_field_mut(|field| {
             let style = field.data.style(&field.input);
             let spin_buttons = field.data.spin_buttons(&field.input);
             let suggestion_button =
@@ -543,21 +544,23 @@ where
                 focused: self.window_active && self.controller.focused_field().is_some(),
                 caret_visible,
             };
-            let layout = draw_text_input(canvas, fonts, &mut field.input, &style, props);
-            // Only a platform with a native text editor publishes the body.
-            let publication = self.native.enabled().then(|| {
-                (
-                    style.clone(),
-                    props.inline_preview.is_some(),
-                    props.suggestion_button,
-                )
-            });
-            (layout, publication)
+            // The accessibility document needs a paint stamp even on platforms
+            // that draw the editor themselves. The body records it before
+            // deciding whether this platform also needs a native editing area.
+            self.native.draw(
+                canvas,
+                fonts,
+                &mut field.input,
+                &style,
+                props,
+                Keys {
+                    inline: props.inline_preview.is_some(),
+                    choices: props.suggestion_button,
+                    list_open: self.suggestion_popup.requested(),
+                    grid: field.data.vertical_navigation(),
+                },
+            )
         });
-
-        if let Some((style, inline, choices)) = publication {
-            self.publish_native_area(&layout, &style, inline, choices);
-        }
 
         if let Some(toggle) = self.trailing_button.as_mut() {
             let field = self.model.0.field.borrow();

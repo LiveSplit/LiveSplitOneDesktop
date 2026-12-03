@@ -64,8 +64,7 @@ impl SavedPosition {
             Self::Document(range) => range.upgrade(tree),
             Self::Editor { bookmark, offsets } => {
                 let node = bookmark.upgrade_node(tree)?;
-                if !node.is_text_input() || node.is_password_input() || !node.supports_text_ranges()
-                {
+                if !node.is_text_input() || !node.supports_text_ranges() {
                     return None;
                 }
                 if let Some(range) = bookmark.upgrade(tree)

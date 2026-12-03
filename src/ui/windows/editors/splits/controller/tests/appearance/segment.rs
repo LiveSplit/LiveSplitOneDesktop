@@ -94,6 +94,9 @@ fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_input
         field.input.set_selection(0, 8);
     });
     let slot = Slot::new(editor.shell.editor_panel.clone());
+    // Capture the reference run bounds after painting the edited draft. An
+    // intervening publication deliberately withholds the previous text's boxes.
+    let dark = paint_slot(&editor.shell.editor_panel, &fonts);
     let before_tree = tree(&slot).into_parts().0;
 
     let bounds = |state: &TreeUpdate| {
@@ -151,7 +154,6 @@ fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_input
             .collect()
     };
 
-    let dark = paint_slot(&editor.shell.editor_panel, &fonts);
     let dark_samples = samples(&dark);
 
     for appearance in [Appearance::Light, Appearance::Dark, Appearance::Light] {

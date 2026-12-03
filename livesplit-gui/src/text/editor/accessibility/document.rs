@@ -5,10 +5,17 @@
 
 use crate::{
     AccessibilityBuilder,
-    graphics::{Rect, text::Paragraph},
+    graphics::{
+        Rect,
+        text::{Affinity, Paragraph},
+    },
     text::{
-        accessible::{self, Glyph, Run, runs},
-        editor::{RangeLayout, TextInput, TextInputLayout, accessibility::FieldDocument},
+        accessible::{self, Glyph, PasswordMetrics, Run},
+        boundaries::utf8_to_utf16,
+        editor::{
+            RangeLayout, TextInput, TextInputLayout, accessibility::FieldDocument,
+            field::PASSWORD_MASK,
+        },
     },
 };
 use accesskit::{Action, Node, NodeId, TextPosition, TextSelection};
@@ -59,6 +66,55 @@ struct Cached {
     glyphs: Vec<Glyph>,
 }
 
+impl Cached {
+    /// Address a model offset in the published runs, preserving the visual
+    /// side of a wrap even when both endpoints have the same logical offset.
+    fn position(&self, input: &TextInput, byte: usize, affinity: Affinity) -> TextPosition {
+        let byte = if input.is_secret_masked() {
+            utf8_to_utf16(input.text(), byte) * PASSWORD_MASK.len()
+        } else {
+            byte
+        };
+        let mut index = self
+            .runs
+            .partition_point(|r| r.bytes.end <= byte)
+            .min(self.ids.len() - 1);
+        if index > 0 && self.runs[index].bytes.start == byte {
+            let previous = &self.runs[index - 1];
+            let next = &self.runs[index];
+            let visible = |run: &Run| run.node.bounds().is_some_and(|rect| rect.height() > 0.0);
+            let upstream = if previous.line == next.line && visible(previous) != visible(next) {
+                // Both positions lie on this viewport edge. The offscreen run
+                // has empty bounds and cannot supply the insertion rectangle.
+                visible(previous)
+            } else {
+                // Bidi boundaries and soft wraps have two visual positions.
+                // Match the painter's affinity; a hard break starts a new line.
+                affinity == Affinity::Upstream
+                    && !previous.node.value().unwrap_or_default().ends_with('\n')
+            };
+            if upstream {
+                index -= 1;
+            }
+        }
+        let run = &self.runs[index];
+        let mut end = run.bytes.start;
+        let character_index = run
+            .node
+            .character_lengths()
+            .iter()
+            .take_while(|&&len| {
+                end += usize::from(len);
+                end <= byte
+            })
+            .count();
+        TextPosition {
+            node: self.ids[index],
+            character_index,
+        }
+    }
+}
+
 impl FieldDocument for EditorDocument {
     fn forget_text(&self) {
         if let Some(data) = self.cache.borrow_mut().as_mut() {
@@ -93,7 +149,7 @@ impl FieldDocument for EditorDocument {
         if !input.document_owner.matches(&data.owner)
             || data.revision != input.revision()
             || data.showing_mark
-            || input.is_secret()
+            || input.has_active_preedit() && input.is_secret_masked()
         {
             return None;
         }
@@ -103,7 +159,13 @@ impl FieldDocument for EditorDocument {
                 .node
                 .character_lengths()
                 .get(..position.character_index)?;
-            Some(run.bytes.start + prefix.iter().map(|len| usize::from(*len)).sum::<usize>())
+            let byte = run.bytes.start + prefix.iter().map(|len| usize::from(*len)).sum::<usize>();
+            // set_accessibility_selection takes UTF-16 mask units for passwords.
+            Some(if input.is_secret_masked() {
+                byte / PASSWORD_MASK.len()
+            } else {
+                byte
+            })
         };
         Some((offset(selection.anchor)?, offset(selection.focus)?))
     }
@@ -125,12 +187,15 @@ impl FieldDocument for EditorDocument {
             }
             field.set_text_align(layout.format.align);
         }
-        let mark = input.composing_text().filter(|_| builder.marked_text);
+        let mark = input
+            .composing_text()
+            .filter(|_| builder.marked_text && !input.is_secret());
         // AT-SPI reads the committed buffer while the IME draws its preedit
         // over the selection. That paragraph has different character offsets.
         // Publish the committed selection immediately and resume reporting its
         // geometry as soon as the committed buffer is painted again.
-        let hide_preedit = input.has_active_preedit() && !builder.marked_text;
+        let hide_preedit =
+            input.has_active_preedit() && (input.is_secret() || !builder.marked_text);
         let painted = layout
             .filter(|_| {
                 !hide_preedit
@@ -168,7 +233,7 @@ impl FieldDocument for EditorDocument {
             let text = if mark.is_some() {
                 Cow::Owned(input.display_text())
             } else {
-                Cow::Borrowed(input.text())
+                input.presentation_text(input.text())
             };
             data.showing_mark = mark.is_some();
             let shaping_changed = match (data.layout, key) {
@@ -187,11 +252,34 @@ impl FieldDocument for EditorDocument {
                     painted.map(|(_, (paragraph, _, _))| paragraph),
                 );
             }
-            let new_runs = runs(
+            let password = input.is_secret_masked().then(|| PasswordMetrics {
+                line: layout
+                    .and_then(TextInputLayout::ime_cursor_area)
+                    .filter(|_| !input.is_multiline())
+                    .map(|area| (area.position.y, area.position.y + area.size.1)),
+            });
+            let mut new_runs = accessible::placed_runs(
                 &text,
                 &data.glyphs,
                 painted.map(|(_, (_, origin, clip))| (origin, clip)),
+                password,
             );
+            // An empty SkParagraph can have no line metrics. Both renderers
+            // already know the insertion point they positioned for the IME.
+            if text.is_empty()
+                && let Some((_, (_, _, clip))) = painted
+                && let Some(area) = layout.and_then(TextInputLayout::ime_cursor_area)
+            {
+                let x = area.position.x;
+                let top = area.position.y.max(clip.top);
+                let bottom = (area.position.y + area.size.1).min(clip.bottom);
+                let bounds = if x >= clip.left && x <= clip.right && top < bottom {
+                    accesskit::Rect::new(x.into(), top.into(), x.into(), bottom.into())
+                } else {
+                    accesskit::Rect::ZERO
+                };
+                new_runs[0].node.set_bounds(bounds);
+            }
             // Scrolling can translate all rectangles without changing which
             // characters a run-local selection addresses. Keep those IDs so
             // a queued client selection remains valid across that repaint.
@@ -219,40 +307,18 @@ impl FieldDocument for EditorDocument {
         );
         path.truncate(path.len() - 2);
         data.ids.clone_from(&ids);
-        let position = |byte: usize| {
-            let index = data
-                .runs
-                .partition_point(|r| r.bytes.end <= byte)
-                .min(ids.len() - 1);
-            let run = &data.runs[index];
-            let mut end = run.bytes.start;
-            let character_index = run
-                .node
-                .character_lengths()
-                .iter()
-                .take_while(|&&len| {
-                    end += usize::from(len);
-                    end <= byte
-                })
-                .count();
-            TextPosition {
-                node: ids[index],
-                character_index,
-            }
-        };
         let caret = if mark.is_some() {
             input.display_caret().unwrap_or(input.anchor())
         } else {
             input.caret()
         };
-        field.set_text_selection(TextSelection {
-            anchor: position(if mark.is_some() {
-                caret
-            } else {
-                input.anchor()
-            }),
-            focus: position(caret),
-        });
+        let focus = data.position(input, caret, input.caret_affinity());
+        let anchor = if mark.is_some() || input.anchor() == caret {
+            focus
+        } else {
+            data.position(input, input.anchor(), Affinity::Downstream)
+        };
+        field.set_text_selection(TextSelection { anchor, focus });
         // A field's readable document owns its children. Inline buttons and
         // validation errors have sibling paths so they remain separate controls.
         debug_assert!(

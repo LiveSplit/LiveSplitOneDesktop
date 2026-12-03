@@ -5,7 +5,10 @@
 use crate::{
     AccessibilityBuilder,
     accessibility::{Composition, rect_to_accesskit},
-    graphics::Rect,
+    graphics::{
+        Rect,
+        text::{Affinity, RectHeightStyle, RectWidthStyle},
+    },
     platform::windowing::win32::accessibility::{context::Context, text, text_attributes},
     text::editor::{
         TextInput, TextInputLayout,
@@ -160,9 +163,37 @@ fn retained_ranges_cannot_query_a_newly_private_field_even_when_revealed() {
                 UIA_E_ELEMENTNOTAVAILABLE as i32
             );
         }
-        let state = context.state.read().unwrap();
-        assert!(state.composition.is_none());
-        assert!(!state.tree.state().focus().unwrap().supports_text_ranges());
+        assert!(context.state.read().unwrap().composition.is_none());
+        let focused = context
+            .state
+            .read()
+            .unwrap()
+            .tree
+            .state()
+            .focus_id()
+            .unwrap();
+        let element: IRawElementProviderSimple = context.element(focused).into_interface();
+        // SAFETY: Each call borrows a live provider owned by this test.
+        let text = unsafe { element.GetPatternProvider(UIA_TextPatternId) };
+        if revealed {
+            assert!(text.is_err());
+        } else {
+            // A new TextPattern can locate the caret using only the committed
+            // circles. Neither the old public range nor the IME string survives.
+            let text: ITextProvider = text.unwrap().cast().unwrap();
+            // SAFETY: The new masked field publishes a valid document range.
+            let masked = unsafe { text.DocumentRange() }.unwrap();
+            // SAFETY: The range is live. It can only read the displayed mask.
+            assert_eq!(unsafe { masked.GetText(-1) }.unwrap(), "●●●●●●");
+            input.set_secret_visible(true);
+            let (tree, mark, _) = publication(&document, &input, true);
+            context.update(tree, mark, false);
+            // SAFETY: The handle remains live after its source was withdrawn.
+            assert_eq!(
+                unsafe { masked.GetText(-1) }.unwrap_err().code().0,
+                UIA_E_ELEMENTNOTAVAILABLE as i32
+            );
+        }
     }
 }
 
@@ -224,7 +255,7 @@ fn removing_and_reusing_an_editor_path_invalidates_its_retained_ranges() {
 }
 
 /// Match the outer rectangle used by the windowless editor layout fixture.
-fn painted_publication(
+pub(crate) fn painted_publication(
     input: &TextInput,
     document: &EditorDocument,
     layout: &TextInputLayout,
@@ -233,7 +264,13 @@ fn painted_publication(
     let bounds = Rect::from_wh(320.0, 80.0);
     let mut builder = AccessibilityBuilder::new("fixture", bounds);
     let mut children = Vec::new();
-    let mut node = Node::new(Role::MultilineTextInput);
+    let mut node = Node::new(if input.is_secret_masked() {
+        Role::PasswordInput
+    } else if input.is_multiline() {
+        Role::MultilineTextInput
+    } else {
+        Role::TextInput
+    });
     node.set_bounds(rect_to_accesskit(bounds));
     let id = builder.push_text_input(
         &mut vec![0],
@@ -250,6 +287,147 @@ fn painted_publication(
     builder.set_focus(id);
     let (tree, _, mark) = builder.finish(children).into_physical_parts(1.0);
     (tree, mark, id)
+}
+
+#[test]
+fn empty_and_scrolled_masked_fields_report_the_painted_insertion_point() {
+    for value in ["", "a🔒".repeat(40).as_str()] {
+        for masked in [false, true] {
+            let mut input = TextInput::new(value.into(), false);
+            input.set_secret(masked);
+            let layout = test_layout(&mut input);
+            let area = layout.ime_cursor_area().unwrap();
+            let mut document = EditorDocument::default();
+            document.painted(&input.document_owner, input.revision());
+            let (tree, _, id) = painted_publication(&input, &document, &layout, None);
+            let tree = accesskit_consumer::Tree::new(tree, true);
+            let field = tree.state().focus().unwrap();
+            let range = field.text_selection().unwrap();
+            assert!(range.is_degenerate());
+            let rects = text::visible_rectangles(&range);
+            assert_eq!(
+                rects.len(),
+                1,
+                "masked {masked}, value length {}",
+                value.len()
+            );
+            assert!(
+                (rects[0].x0 - f64::from(area.position.x)).abs() <= 1.0,
+                "{rects:?}, expected x {}",
+                area.position.x
+            );
+            assert!(rects[0].height() > 0.0);
+            if masked {
+                let units = value.encode_utf16().count();
+                assert_eq!(field.document_range().text(), "●".repeat(units));
+                assert_eq!(range.start().to_global_utf16_index(), units);
+                assert_eq!(
+                    document.selection(&input, id, field.raw_text_selection().unwrap()),
+                    Some((units, units))
+                );
+                assert!((rects[0].y0 - f64::from(area.position.y)).abs() <= 1.0);
+            }
+        }
+    }
+}
+
+#[test]
+fn masking_a_painted_field_withdraws_its_public_text_and_geometry_immediately() {
+    let mut input = TextInput::new("x🔒 z".into(), false);
+    let mut document = EditorDocument::default();
+    let layout = test_layout(&mut input);
+    document.painted(&input.document_owner, input.revision());
+    let _ = painted_publication(&input, &document, &layout, None);
+    input.set_secret(true);
+    for composing in [false, true] {
+        if composing {
+            input.set_preedit("private".into(), None);
+        }
+        let (tree, mark, id) = painted_publication(&input, &document, &layout, None);
+        assert!(mark.is_none());
+        let tree = accesskit_consumer::Tree::new(tree, true);
+        let field = tree.state().focus().unwrap();
+        assert_eq!(field.document_range().text(), "●●●●●");
+        assert!(text::visible_rectangles(&field.document_range()).is_empty());
+        if composing {
+            assert!(
+                document
+                    .selection(&input, id, field.raw_text_selection().unwrap())
+                    .is_none()
+            );
+        }
+    }
+}
+
+#[test]
+fn masked_caret_uses_the_visible_side_of_a_viewport_edge() {
+    let mut input = TextInput::new("abcdefgh".into(), false);
+    input.set_secret(true);
+    input.set_caret(3, false);
+    input.set_caret_affinity(Affinity::Upstream);
+    let layout = test_layout(&mut input);
+    let mut doc = EditorDocument::default();
+    doc.painted(&input.document_owner, input.revision());
+    let boxes = |viewport| {
+        let (tree, _, _) = painted_publication(&input, &doc, &layout, viewport);
+        let tree = accesskit_consumer::Tree::new(tree, true);
+        let field = tree.state().focus().unwrap();
+        text::visible_rectangles(&field.text_selection().unwrap())
+    };
+    // Clip at the actual fourth glyph, before the consumer normalizes the
+    // preceding circles to the first circle's advance. Skia can round those
+    // advances differently by a small fraction of a logical pixel.
+    let (paragraph, origin) = layout
+        .document_paragraph(Rect::from_wh(320.0, 80.0))
+        .unwrap();
+    let x = origin.x
+        + paragraph.get_rects_for_range(3..4, RectHeightStyle::Max, RectWidthStyle::Tight)[0]
+            .rect
+            .left;
+    // At the exact boundary the preceding circle is fully clipped. Half a
+    // pixel earlier its partial advance must not affect its full neighbors.
+    for left in [x, x - 0.5] {
+        let visible = boxes(Some(Rect::from_ltrb(left, 0.0, 320.0, 80.0)));
+        assert_eq!(visible.len(), 1);
+        assert!(
+            (visible[0].x0 - f64::from(x)).abs() < 0.05,
+            "{visible:?}, expected {x}"
+        );
+    }
+}
+
+#[test]
+fn the_same_soft_wrap_offset_has_two_visual_caret_positions() {
+    let mut input = TextInput::new("abcdef ".repeat(20), true);
+    let mut document = EditorDocument::default();
+    let layout = test_layout(&mut input);
+    let (paragraph, _) = layout
+        .document_paragraph(Rect::from_wh(320.0, 80.0))
+        .unwrap();
+    // ASCII makes the metrics' UTF-16 line offset also a model byte index.
+    let at = paragraph.get_line_metrics()[1].start_index;
+    input.set_caret(at, false);
+    let mut lines = Vec::new();
+    for affinity in [Affinity::Upstream, Affinity::Downstream] {
+        input.set_caret_affinity(affinity);
+        let layout = test_layout(&mut input);
+        let area = layout.ime_cursor_area().unwrap();
+        document.painted(&input.document_owner, input.revision());
+        let (tree, _, _) = painted_publication(&input, &document, &layout, None);
+        let tree = accesskit_consumer::Tree::new(tree, true);
+        let field = tree.state().focus().unwrap();
+        let selection = field.text_selection().unwrap();
+        assert_eq!(selection.start().to_global_utf16_index(), at);
+        let boxes = text::visible_rectangles(&selection);
+        assert_eq!(boxes.len(), 1);
+        assert!(
+            (boxes[0].x0 - f64::from(area.position.x)).abs() <= 1.0,
+            "{affinity:?}: {boxes:?} vs {}",
+            area.position.x
+        );
+        lines.push(boxes[0].y0);
+    }
+    assert!(lines[0] < lines[1]);
 }
 
 #[test]

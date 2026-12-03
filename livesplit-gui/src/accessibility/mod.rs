@@ -36,6 +36,8 @@ pub(crate) struct Composition {
 /// provisional text separately from the committed value.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct DocumentOptions {
+    /// Whether masked fields expose their displayed circles as a text document.
+    pub(crate) masked_text: bool,
     pub(crate) embedded_controls: bool,
     pub(crate) marked_text: bool,
 }
@@ -153,6 +155,7 @@ pub(crate) trait FieldSource {
 pub(crate) struct RunLine(Option<(usize, usize, NodeId)>);
 
 pub struct AccessibilityBuilder {
+    pub(crate) masked_text: bool,
     pub(crate) marked_text: bool,
     embedded_bounds: Option<HashMap<NodeId, AccessKitRect>>,
     field_runs: Vec<NodeId>,
@@ -174,6 +177,7 @@ impl AccessibilityBuilder {
     ) -> Self {
         Self {
             marked_text: options.marked_text,
+            masked_text: options.masked_text,
             embedded_bounds: options.embedded_controls.then(HashMap::new),
             field_runs: Vec::new(),
             text_background: None,

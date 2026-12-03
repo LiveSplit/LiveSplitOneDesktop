@@ -26,6 +26,9 @@ use std::{borrow::Cow, ops::Range};
 
 mod editing;
 
+/// One displayed circle per UTF-16 code unit keeps password layout and selection aligned.
+pub(crate) const PASSWORD_MASK: &str = "●";
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TextInputSpinDirection {
     Increment,
@@ -280,7 +283,7 @@ impl TextInput {
             // Paragraphs index their text in UTF-16. One circle per UTF-16 unit
             // preserves all existing caret, selection, hit-test and IME index
             // conversions, including when a pasted value contains Unicode.
-            Cow::Owned("●".repeat(text.encode_utf16().count()))
+            Cow::Owned(PASSWORD_MASK.repeat(text.encode_utf16().count()))
         } else {
             Cow::Borrowed(text)
         }

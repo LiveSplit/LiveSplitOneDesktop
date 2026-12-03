@@ -5,7 +5,10 @@ use crate::{
     accessibility::Composition,
     platform::{
         accessibility::RequestSink,
-        windowing::win32::accessibility::{element::Element, events::Changes},
+        windowing::win32::accessibility::{
+            element::Element,
+            events::{Changes, focused_caret},
+        },
     },
 };
 use accesskit::{Point, TreeUpdate};
@@ -32,6 +35,7 @@ pub(crate) fn unavailable() -> Error {
 
 pub(crate) struct Snapshot {
     placeholder: bool,
+    deferred_caret: Option<FullNodeId>,
     pub(crate) tree: Tree,
     pub(crate) composition: Option<Composition>,
 }
@@ -65,6 +69,7 @@ impl Context {
             state: RwLock::new(Snapshot {
                 tree,
                 placeholder,
+                deferred_caret: None,
                 composition: None,
             }),
             elements: Mutex::default(),
@@ -151,7 +156,19 @@ impl Context {
             }
             return changes;
         }
+        let previous_caret = listening
+            .then(|| focused_caret(state.tree.state()))
+            .flatten();
         state.tree.update_and_process_changes(tree, &mut changes);
+        let deferred = state.deferred_caret.take();
+        if listening {
+            state.deferred_caret = changes.caret_bounds_changed(
+                previous_caret,
+                state.tree.state(),
+                deferred,
+                state.composition.is_some(),
+            );
+        }
         if listening
             && state.tree.state().is_host_focused()
             && previous != state.composition
@@ -171,6 +188,9 @@ impl Context {
         let listening = Changes::listening();
         let mut state = self.state.write().expect("accessibility tree poisoned");
         let mut changes = Changes::new(self, listening);
+        if !focused {
+            state.deferred_caret = None;
+        }
         state
             .tree
             .update_host_focus_state_and_process_changes(focused, &mut changes);

@@ -269,19 +269,54 @@ pub(crate) fn measure<'a>(
     glyphs
 }
 
+/// Password geometry uses uniformly spaced advances within each AccessKit
+/// run. Single-line editors can also align the entire run to their painted
+/// caret's vertical extent, in window coordinates.
+pub(crate) struct PasswordMetrics {
+    pub(crate) line: Option<(f32, f32)>,
+}
+
 pub(crate) fn runs(text: &str, measured: &[Glyph], geometry: Option<(Point, Rect)>) -> Vec<Run> {
+    placed_runs(text, measured, geometry, None)
+}
+
+pub(crate) fn placed_runs(
+    text: &str,
+    measured: &[Glyph],
+    geometry: Option<(Point, Rect)>,
+    password: Option<PasswordMetrics>,
+) -> Vec<Run> {
     let mut runs = Vec::new();
     let mut glyphs = Vec::new();
     let (measured, empty) = match measured.split_last() {
         Some((last, rest)) if last.len == 0 => (rest, Some(last)),
         _ => (measured, None),
     };
+    let mut previous_partial = false;
     for &local in measured {
-        let visible = local.visible.and_then(|rect| placed_glyph(rect, geometry?));
+        let visible = local.visible.and_then(|mut rect| {
+            let (origin, clip) = geometry?;
+            if let Some((top, bottom)) = password.as_ref().and_then(|metrics| metrics.line) {
+                rect.top = top - origin.y;
+                rect.bottom = bottom - origin.y;
+            }
+            placed_glyph(rect, (origin, clip))
+        });
+        // The consumer repeats the first password advance for a run. A partially
+        // clipped circle must not change its full-width neighbors' advances.
+        let partial = password.is_some()
+            && visible.is_some()
+            && local
+                .visible
+                .zip(geometry)
+                .is_some_and(|(rect, (origin, clip))| {
+                    rect.left + origin.x < clip.left || rect.right + origin.x > clip.right
+                });
         let glyph = Glyph { visible, ..local };
         // Word indices are u8 in AccessKit. Splitting also at a visibility or
         // direction edge keeps one run's coordinates monotonic in its own axis.
-        if glyphs.len() == usize::from(u8::MAX)
+        if !glyphs.is_empty() && (previous_partial || partial)
+            || glyphs.len() == usize::from(u8::MAX)
             || glyphs.last().is_some_and(|last: &Glyph| {
                 last.line != glyph.line
                     || last.direction != glyph.direction
@@ -292,6 +327,7 @@ pub(crate) fn runs(text: &str, measured: &[Glyph], geometry: Option<(Point, Rect
             glyphs.clear();
         }
         glyphs.push(glyph);
+        previous_partial = partial;
     }
     if !glyphs.is_empty() || empty.is_none() {
         runs.push(finish_run(text, &glyphs));
