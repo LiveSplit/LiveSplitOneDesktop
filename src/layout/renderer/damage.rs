@@ -2,7 +2,7 @@
 //! its age. The painter restores the device rectangles before drawing live ink.
 //! All bounds are in the window's uniform scale, with its origin at (0, 0).
 
-use crate::layout::renderer::{TimerEntity, scene::SHADOW_OFFSET};
+use crate::layout::renderer::{TimerEntity, shadows};
 use livesplit_core::rendering::Entity;
 use livesplit_gui::graphics::{Backend, IRect, Paint, Rect};
 use std::{
@@ -53,8 +53,8 @@ impl Viewport {
                     return IRect::default();
                 }
                 if shadow.is_some() {
-                    bounds.right += SHADOW_OFFSET;
-                    bounds.bottom += SHADOW_OFFSET;
+                    bounds.join(bounds.with_offset((shadows::OFFSET, shadows::OFFSET)));
+                    fringe += shadows::halo(t.scale_x.abs().min(t.scale_y.abs()) * self.scale);
                 }
                 (bounds, t)
             }

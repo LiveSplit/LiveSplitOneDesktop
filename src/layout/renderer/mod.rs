@@ -12,6 +12,7 @@ mod labels;
 mod layers;
 mod resources;
 mod scene;
+mod shadows;
 #[cfg(test)]
 mod tests;
 
@@ -43,6 +44,7 @@ struct RendererPathBuilder(PathBuilder);
 struct RendererImage(Rc<DecodedImage>);
 
 struct RendererFont {
+    shadow_scratch: shadows::Scratch,
     shader_vertical_bounds: [f32; 2],
     text_style: TextStyle,
     font_collection: FontCollection,
@@ -55,6 +57,7 @@ struct RendererLabel(Rc<RendererLabelData>);
 struct RendererLabelData {
     foreground: PaintedParagraph,
     shadow: PaintedParagraph,
+    shadow_image: shadows::Cache,
     text: String,
     font: Rc<RendererFont>,
     max_width: Option<f32>,

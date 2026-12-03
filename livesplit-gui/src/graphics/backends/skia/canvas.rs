@@ -170,6 +170,25 @@ impl Canvas {
         self.0.concat(&skia::matrix(matrix));
     }
 
+    /// Full device-pixel extent of the target, independent of the current clip.
+    pub fn device_bounds(&self) -> Rect {
+        let size = self.0.base_layer_size();
+        Rect::from_wh(size.width as f32, size.height as f32)
+    }
+
+    /// The current mapping from local units to device pixels.
+    pub fn local_to_device(&self) -> Matrix {
+        let m = self.0.local_to_device_as_3x3();
+        Matrix {
+            scale_x: m.scale_x(),
+            skew_x: m.skew_x(),
+            translate_x: m.translate_x(),
+            scale_y: m.scale_y(),
+            skew_y: m.skew_y(),
+            translate_y: m.translate_y(),
+        }
+    }
+
     /// Return the transform to the identity.
     pub fn reset_matrix(&self) {
         self.0.reset_matrix();

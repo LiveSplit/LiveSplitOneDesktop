@@ -661,10 +661,11 @@ impl Canvas {
     fn local_target_bounds(&self) -> Option<Rect> {
         let transform = self.state.borrow().transform;
         let inverse = invert(&transform)?;
-        Some(map_rect(&inverse, &self.target_rect()))
+        Some(map_rect(&inverse, &self.device_bounds()))
     }
 
-    fn target_rect(&self) -> Rect {
+    /// Full device-pixel extent of the target, independent of the current clip.
+    pub fn device_bounds(&self) -> Rect {
         // SAFETY: The context is live and has a target.
         let size = unsafe { self.context.GetPixelSize() };
         Rect::from_wh(size.width as f32, size.height as f32)
@@ -868,6 +869,11 @@ impl Canvas {
         state.transform = multiply(&state.transform, matrix);
     }
 
+    /// The current mapping from local units to device pixels.
+    pub fn local_to_device(&self) -> Matrix {
+        self.state.borrow().transform
+    }
+
     /// Return the transform to the identity.
     pub fn reset_matrix(&self) {
         self.state.borrow_mut().transform = Matrix::new_identity();
@@ -876,7 +882,7 @@ impl Canvas {
     /// The clip's bounds in local coordinates, or `None` when it is empty.
     pub fn local_clip_bounds(&self) -> Option<Rect> {
         let state = self.state.borrow();
-        let mut device = self.target_rect();
+        let mut device = self.device_bounds();
         for clip in &state.clips {
             let local = match &clip.kind {
                 ClipKind::Rect(rect) => *rect,

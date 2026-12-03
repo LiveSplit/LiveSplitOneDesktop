@@ -8,7 +8,7 @@
 
 use crate::layout::renderer::{
     RendererImage, RendererLabel, RendererLabelData, RendererPath, TimerEntity,
-    labels::label_bounds,
+    labels::label_bounds, shadows,
 };
 use image::{ImageBuffer, imageops::FilterType};
 use livesplit_core::{
@@ -20,8 +20,6 @@ use livesplit_gui::graphics::{
     Paint, PaintStyle, Path, Point, Rect, Sampling, Shader,
 };
 use std::hash::{DefaultHasher, Hash, Hasher};
-
-pub const SHADOW_OFFSET: f32 = 0.05;
 
 pub fn render_background(
     canvas: &Canvas,
@@ -130,7 +128,7 @@ pub fn render_layer<'a>(canvas: &Canvas, layer: impl IntoIterator<Item = &'a Tim
 }
 
 /// Draw both passes at the core-provided baseline. Only the final ink is a
-/// paragraph input; scaling and the shadow offset belong to the canvas.
+/// paragraph input. Both passes share the same transform and layout origin.
 pub fn draw_label(
     canvas: &Canvas,
     label: &RendererLabelData,
@@ -146,24 +144,19 @@ pub fn draw_label(
     // from their layout origin, including when truncation inserts an ellipsis.
     let origin = (0.0, -label.baseline);
 
-    if let Some(mut color) = text_shadow {
-        color[3] *= shader_alpha(shader);
-        let paragraph = label
-            .shadow
-            .get(label, &FillShader::SolidColor(color), || solid_paint(color));
-        with_transform(
-            canvas,
-            &transform.pre_translate(SHADOW_OFFSET, SHADOW_OFFSET),
-            |canvas| {
-                paragraph.paint(canvas, origin);
-            },
-        );
-    }
+    with_transform(canvas, transform, |canvas| {
+        if let Some(mut color) = text_shadow {
+            color[3] *= shader_alpha(shader);
+            if color[3] > 0.0 {
+                shadows::paint(canvas, label, color);
+            }
+        }
 
-    let paragraph = label.foreground.get(label, shader, || {
-        paint_for_shader(shader, label_bounds(label))
+        let foreground = label.foreground.get(label, shader, || {
+            paint_for_shader(shader, label_bounds(label))
+        });
+        foreground.paint(canvas, origin);
     });
-    with_transform(canvas, transform, |canvas| paragraph.paint(canvas, origin));
 }
 
 fn with_transform(canvas: &Canvas, transform: &Transform, draw: impl FnOnce(&Canvas)) {

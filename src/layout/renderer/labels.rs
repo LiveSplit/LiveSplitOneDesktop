@@ -79,6 +79,7 @@ pub fn build_label(text: &str, font: &Rc<RendererFont>, max_width: Option<f32>) 
         return RendererLabel(Rc::new(RendererLabelData {
             foreground: PaintedParagraph::default(),
             shadow: PaintedParagraph::default(),
+            shadow_image: Default::default(),
             text: String::new(),
             font: font.clone(),
             max_width: None,
@@ -137,6 +138,7 @@ pub fn build_label(text: &str, font: &Rc<RendererFont>, max_width: Option<f32>) 
     RendererLabel(Rc::new(RendererLabelData {
         foreground: PaintedParagraph::default(),
         shadow: PaintedParagraph::default(),
+        shadow_image: Default::default(),
         text: text.to_owned(),
         font: font.clone(),
         max_width: effective_max_width,

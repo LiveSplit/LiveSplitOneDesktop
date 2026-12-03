@@ -140,6 +140,7 @@ impl RendererFont {
     /// Resolve both with the same style and fallback collection used to paint.
     pub fn new(kind: FontKind, text_style: TextStyle, font_collection: FontCollection) -> Rc<Self> {
         Rc::new(Self {
+            shadow_scratch: Default::default(),
             shader_vertical_bounds: font_collection.font_vertical_bounds(&text_style),
             digit_spacing: layout_fonts::DigitSpacing::measure(kind, &text_style, &font_collection),
             text_style,
