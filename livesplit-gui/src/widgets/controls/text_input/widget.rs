@@ -14,7 +14,9 @@ use crate::{
     interaction::events::CursorIcon,
     text::editor::{
         CaptionStatus, SelectionAppearance, TextInputCaption, TextInputField, TextInputProps,
-        TextInputStatus, TextInputStatusMark, draw_text_input, measure_text_input_height,
+        TextInputStatus, TextInputStatusMark,
+        accessibility::{EditableField, FieldDocument},
+        draw_text_input, measure_text_input_height,
     },
     widgets::{
         Event, Measure, Update, Widget,
@@ -119,7 +121,18 @@ where
                 node.add_action(Action::Collapse);
             }
         }
-        let node_id = builder.push_text_input(path, node, field.data.validation_error(), nodes);
+        let node_id = builder.push_text_input(
+            path,
+            node,
+            EditableField {
+                input: &field.input,
+                document: &self.native.document,
+                layout: self.pointer_layouts().first(),
+                viewport: self.viewport,
+            },
+            field.data.validation_error(),
+            nodes,
+        );
 
         if self.controller.focused_field().is_some() {
             builder.set_focus(node_id);
@@ -252,13 +265,16 @@ where
                 Update::redraw()
             }
             (Action::SetTextSelection, Some(ActionData::SetTextSelection(selection))) => {
+                let Some((anchor, caret)) = self.native.document.selection(
+                    &self.model.0.field.borrow().input,
+                    request.target_node,
+                    selection,
+                ) else {
+                    return Update::none();
+                };
                 self.focus_for_accessible_edit();
-                self.model.with_field_mut(|field| {
-                    field.input.set_accessibility_selection(
-                        selection.anchor.character_index,
-                        selection.focus.character_index,
-                    );
-                });
+                self.model
+                    .with_field_mut(|field| field.input.set_accessibility_selection(anchor, caret));
                 Update::redraw()
             }
             _ => Update::none(),

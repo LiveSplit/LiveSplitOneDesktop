@@ -4,18 +4,46 @@
 //! screen coordinates and actions. Publish through the window's current scale
 //! exactly once, after layout, rather than changing individual widget geometry.
 
-use crate::{graphics::Rect, text::boundaries::graphemes};
+pub(crate) mod document_breaks;
+pub(crate) mod geometry;
+
+pub use geometry::{is_accessible_rect, rect_to_accesskit};
+
+use crate::{
+    graphics::{Color, Point, Rect},
+    text::accessible,
+};
 use accesskit::{
     Action, Affine, HasPopup, Invalid, Live, Node, NodeId, Rect as AccessKitRect, Role, TreeId,
     TreeInfo, TreeUpdate,
 };
-use std::{collections::HashMap, num::NonZeroUsize};
+use std::{collections::HashMap, num::NonZeroUsize, ops::Range};
 
 pub const ROOT_NODE_ID: NodeId = NodeId(0);
 pub const DOCUMENT_NODE_ID: NodeId = NodeId(1);
 
+/// Provisional text from the same publication as the field document. UTF-16
+/// offsets match both TSF and UI Automation. A private field never seeds this.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Composition {
+    pub(crate) field: NodeId,
+    pub(crate) range: Range<usize>,
+    pub(crate) text: String,
+}
+
+/// Select the text a native accessibility protocol can describe. A UIA
+/// document represents embedded controls and its TextEdit pattern can report
+/// provisional text separately from the committed value.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct DocumentOptions {
+    pub(crate) embedded_controls: bool,
+    pub(crate) marked_text: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct AccessibilityTreeState {
+    embedded_bounds: Option<HashMap<NodeId, AccessKitRect>>,
+    composition: Option<Composition>,
     tree_update: TreeUpdate,
     node_paths: HashMap<NodeId, Vec<usize>>,
 }
@@ -30,7 +58,10 @@ impl AccessibilityTreeState {
     pub(crate) fn into_physical_parts(
         mut self,
         scale_factor: f64,
-    ) -> (TreeUpdate, HashMap<NodeId, Vec<usize>>) {
+    ) -> (TreeUpdate, HashMap<NodeId, Vec<usize>>, Option<Composition>) {
+        if let Some(bounds) = self.embedded_bounds {
+            document_breaks::publish(&mut self.tree_update, bounds);
+        }
         if scale_factor != 1.0 {
             // AccessKit applies ancestor transforms to bounds, text geometry and
             // hit testing. Without this conversion Retina targets occupy half
@@ -46,7 +77,7 @@ impl AccessibilityTreeState {
             root.set_transform(Affine::scale(scale_factor));
         }
 
-        self.into_parts()
+        (self.tree_update, self.node_paths, self.composition)
     }
 }
 
@@ -105,21 +136,29 @@ pub(crate) fn text_node(text: &str, heading: Option<NonZeroUsize>) -> Node {
     }
 }
 
-/// UTF-8 lengths of the individual characters exposed in an AccessKit text run.
-pub(crate) fn text_run_lengths(text: &str) -> impl Iterator<Item = u8> + '_ {
-    graphemes(text).flat_map(|grapheme| {
-        // AccessKit stores a unit length in one byte. An unusually long combining
-        // sequence must fall back to scalar boundaries instead of truncating its
-        // length or making arbitrary web text panic during accessibility export.
-        let whole = u8::try_from(grapheme.len()).ok();
-        let split = if whole.is_none() { grapheme } else { "" };
-        whole
-            .into_iter()
-            .chain(split.chars().map(|character| character.len_utf8() as u8))
-    })
+/// A field can supply a readable document and a provisional span. The builder
+/// assigns the final control ID after registering its children.
+pub(crate) trait FieldSource {
+    fn append(
+        self,
+        builder: &mut AccessibilityBuilder,
+        path: &mut Vec<usize>,
+        field: &mut Node,
+    ) -> Option<(Range<usize>, String)>;
 }
 
+/// Previous inline box of the same shaped paragraph. Carry this across semantic
+/// children (for example text, link, text) so line navigation follows the paint.
+#[derive(Default)]
+pub(crate) struct RunLine(Option<(usize, usize, NodeId)>);
+
 pub struct AccessibilityBuilder {
+    pub(crate) marked_text: bool,
+    embedded_bounds: Option<HashMap<NodeId, AccessKitRect>>,
+    field_runs: Vec<NodeId>,
+    text_background: Option<Color>,
+    text_clip: Rect,
+    compositions: Vec<Composition>,
     title: String,
     window_bounds: Rect,
     nodes: Vec<(NodeId, Node)>,
@@ -128,8 +167,18 @@ pub struct AccessibilityBuilder {
 }
 
 impl AccessibilityBuilder {
-    pub fn new(title: impl Into<String>, window_bounds: Rect) -> Self {
+    pub(crate) fn with_document_options(
+        title: impl Into<String>,
+        window_bounds: Rect,
+        options: DocumentOptions,
+    ) -> Self {
         Self {
+            marked_text: options.marked_text,
+            embedded_bounds: options.embedded_controls.then(HashMap::new),
+            field_runs: Vec::new(),
+            text_background: None,
+            text_clip: window_bounds,
+            compositions: Vec::new(),
             title: title.into(),
             window_bounds,
             nodes: Vec::new(),
@@ -139,6 +188,11 @@ impl AccessibilityBuilder {
     }
 
     pub fn push_node(&mut self, path: &[usize], mut node: Node, children: Vec<NodeId>) -> NodeId {
+        if node.background_color().is_none()
+            && let Some(fill) = self.text_background
+        {
+            node.set_background_color(accessible::color(fill));
+        }
         let node_id = self.node_id_for_path(path);
 
         if !children.is_empty() {
@@ -148,6 +202,156 @@ impl AccessibilityBuilder {
         self.node_paths.insert(node_id, path.to_vec());
         self.nodes.push((node_id, node));
         node_id
+    }
+
+    /// A painted atomic control can occupy one character in the native form
+    /// document. Capture its window-local layout bounds while the viewport is
+    /// known. Virtual interaction targets and decorative icons use push_node,
+    /// since their hit areas need not correspond to anything a reader sees.
+    pub(crate) fn push_atomic_control(&mut self, path: &[usize], node: Node) -> NodeId {
+        let bounds = node.bounds();
+        let id = self.push_node(path, node, Vec::new());
+        if let (Some(embedded), Some(bounds)) = (&mut self.embedded_bounds, bounds) {
+            embedded.insert(id, bounds.intersect(rect_to_accesskit(self.text_clip)));
+        }
+        id
+    }
+
+    /// Carry the painted surface through transparent containers. In particular,
+    /// the scrollbar viewport can clip half a word while every byte remains
+    /// available to an assistive reader.
+    pub(crate) fn with_text_surface<R>(
+        &mut self,
+        fill: Option<Color>,
+        clip: Rect,
+        publish: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let old_fill = self.text_background;
+        let old_clip = self.text_clip;
+        if let Some(fill) = fill.filter(|c| c.a() != 0) {
+            self.text_background = Some(fill);
+        }
+        if !self.text_clip.intersect(clip) {
+            self.text_clip = Rect::new_empty();
+        }
+        let result = publish(self);
+        self.text_clip = old_clip;
+        self.text_background = old_fill;
+        result
+    }
+
+    /// Attach the painted caption to its semantic owner. Use widget-local
+    /// clipping here and the enclosing viewport clip in `push_inline_run`.
+    pub(crate) fn push_caption(
+        &mut self,
+        path: &mut Vec<usize>,
+        runs: &[accessible::Run],
+        origin: Point,
+        clip: Rect,
+    ) -> Vec<NodeId> {
+        let mut line = RunLine::default();
+        runs.iter()
+            .enumerate()
+            .map(|(i, run)| {
+                let mut node = run.placed(origin);
+                accessible::clip_run(&mut node, rect_to_accesskit(clip));
+                path.push(i);
+                let id = self.push_inline_run(path, node, run.line, &mut line);
+                path.pop();
+                id
+            })
+            .collect()
+    }
+
+    pub(crate) fn push_inline_run(
+        &mut self,
+        path: &[usize],
+        mut node: Node,
+        line: usize,
+        previous: &mut RunLine,
+    ) -> NodeId {
+        accessible::clip_run(&mut node, rect_to_accesskit(self.text_clip));
+        let neighbor = previous
+            .0
+            .filter(|(_, preceding_line, _)| *preceding_line == line);
+        if let Some((_, _, id)) = neighbor {
+            node.set_previous_on_line(id);
+        }
+        let index = self.nodes.len();
+        let id = self.push_node(path, node, Vec::new());
+        if let Some((index, _, _)) = neighbor {
+            self.nodes[index].1.set_next_on_line(id);
+        }
+        previous.0 = Some((index, line, id));
+        id
+    }
+
+    pub(crate) fn separator_after(&self, value: &str, line: &RunLine) -> Node {
+        let previous = line.0.map(|(index, _, _)| &self.nodes[index].1);
+        document_breaks::separator(value, previous)
+    }
+
+    /// Publish text runs in logical reading order under a dedicated field path.
+    /// Runs on the same visual line link across direction and attribute changes.
+    #[cfg(not(native_text))]
+    pub(crate) fn push_text_runs(
+        &mut self,
+        path: &mut Vec<usize>,
+        runs: impl ExactSizeIterator<Item = (Node, usize)>,
+    ) -> Vec<NodeId> {
+        let mut ids = Vec::with_capacity(runs.len());
+        let mut previous: Option<(usize, usize, NodeId)> = None;
+        for (ordinal, (mut node, line)) in runs.enumerate() {
+            let neighbor = previous.filter(|(_, preceding_line, _)| *preceding_line == line);
+            if let Some((_, _, id)) = neighbor {
+                node.set_previous_on_line(id);
+            }
+            path.push(ordinal);
+            let index = self.nodes.len();
+            let id = self.node_id_for_path(path);
+            // Ranges reference these IDs as endpoints, but their actions always
+            // target the owning field. Reserve the IDs against collisions during
+            // construction without copying a widget path that cannot be routed.
+            self.node_paths.insert(id, Vec::new());
+            self.nodes.push((id, node));
+            path.pop();
+            if let Some((index, _, _)) = neighbor {
+                self.nodes[index].1.set_next_on_line(id);
+            }
+            previous = Some((index, line, id));
+            ids.push(id);
+        }
+        self.field_runs.extend_from_slice(&ids);
+        ids
+    }
+
+    /// Expose a composite control's painted caption to text-range clients.
+    /// The control already owns its name, role and actions. Transparent
+    /// ancestors retain inherited typography without introducing a second
+    /// announcement or focus target for the decorative widget.
+    pub(crate) fn decorative_caption(
+        &mut self,
+        publish: impl FnOnce(&mut Self, &mut Vec<NodeId>),
+    ) -> Vec<NodeId> {
+        let start = self.nodes.len();
+        let focus = self.focus;
+        let mut roots = Vec::new();
+        publish(self, &mut roots);
+        self.focus = focus;
+        for (id, node) in &mut self.nodes[start..] {
+            if let Some(embedded) = &mut self.embedded_bounds {
+                embedded.remove(id);
+            }
+            if node.role() != Role::TextRun {
+                node.set_role(Role::GenericContainer);
+                node.clear_actions();
+                node.clear_child_actions();
+                node.clear_label();
+                node.clear_value();
+                node.clear_description();
+            }
+        }
+        roots
     }
 
     /// Publish a control and the panel it labels. Panel contents keep their
@@ -266,6 +470,7 @@ impl AccessibilityBuilder {
         &mut self,
         path: &mut Vec<usize>,
         mut field: Node,
+        editor: impl FieldSource,
         error: Option<&str>,
         siblings: &mut Vec<NodeId>,
     ) -> NodeId {
@@ -286,7 +491,15 @@ impl AccessibilityBuilder {
             id
         });
 
+        let mark = editor.append(self, path, &mut field);
         let field_id = self.push_node(path, field, Vec::new());
+        if let Some((range, text)) = mark {
+            self.compositions.push(Composition {
+                field: field_id,
+                range,
+                text,
+            });
+        }
         siblings.push(field_id);
         siblings.extend(error_id);
         field_id
@@ -391,7 +604,17 @@ impl AccessibilityBuilder {
         self.nodes.insert(0, (DOCUMENT_NODE_ID, document));
         self.nodes.insert(0, (ROOT_NODE_ID, root));
 
+        // Editing or rewrapping can replace every run while the field keeps
+        // exactly the same widget action routes.
+        for id in self.field_runs {
+            self.node_paths.remove(&id);
+        }
         AccessibilityTreeState {
+            embedded_bounds: self.embedded_bounds,
+            composition: self
+                .compositions
+                .into_iter()
+                .find(|mark| Some(mark.field) == self.focus),
             tree_update: TreeUpdate {
                 nodes: self.nodes,
                 tree: Some(TreeInfo::new(ROOT_NODE_ID)),
@@ -444,26 +667,90 @@ pub(crate) fn add_tooltip_description(node: &mut Node, help: &str) {
     }
 }
 
-pub fn rect_to_accesskit(rect: Rect) -> AccessKitRect {
-    AccessKitRect {
-        x0: rect.left as f64,
-        y0: rect.top as f64,
-        x1: rect.right as f64,
-        y1: rect.bottom as f64,
-    }
-}
-
-pub fn is_accessible_rect(rect: Rect) -> bool {
-    rect.width() > 0.0 && rect.height() > 0.0
-}
-
 #[cfg(test)]
 mod tests {
     use crate::{
-        accessibility::{AccessibilityBuilder, ROOT_NODE_ID, rect_to_accesskit},
+        accessibility::{
+            AccessibilityBuilder, DocumentOptions, FieldSource, ROOT_NODE_ID, rect_to_accesskit,
+        },
         graphics::Rect,
+        text::editor::{
+            TextInput,
+            accessibility::{EditableField, EditorDocument},
+        },
     };
     use accesskit::{Affine, Node, Role};
+
+    #[test]
+    fn embedded_objects_and_synthetic_breaks_follow_the_window_document_policy() {
+        let bounds = Rect::from_wh(100.0, 40.0);
+        for embedded_controls in [false, true] {
+            let mut builder = AccessibilityBuilder::with_document_options(
+                "",
+                bounds,
+                DocumentOptions {
+                    embedded_controls,
+                    ..Default::default()
+                },
+            );
+            let ids = (0..2)
+                .map(|i| {
+                    let mut control = Node::new(Role::Button);
+                    control.set_bounds(rect_to_accesskit(bounds));
+                    builder.push_atomic_control(&[i], control)
+                })
+                .collect();
+            let (tree, _, _) = builder.finish(ids).into_physical_parts(1.0);
+            let mut runs: Vec<_> = tree
+                .nodes
+                .iter()
+                .filter(|(_, n)| n.role() == Role::TextRun)
+                .map(|(_, n)| n.value().unwrap())
+                .collect();
+            runs.sort_unstable();
+            if embedded_controls {
+                assert_eq!(runs, ["\n", "\u{fffc}", "\u{fffc}"]);
+            } else {
+                assert!(runs.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_focused_fields_mark_is_published() {
+        struct Mark(&'static str);
+        impl FieldSource for Mark {
+            fn append(
+                self,
+                _: &mut AccessibilityBuilder,
+                _: &mut Vec<usize>,
+                _: &mut Node,
+            ) -> Option<(std::ops::Range<usize>, String)> {
+                Some((0..self.0.len(), self.0.into()))
+            }
+        }
+        let mut builder = AccessibilityBuilder::new("", Rect::new_empty());
+        let mut children = Vec::new();
+        let first = builder.push_text_input(
+            &mut vec![0],
+            Node::new(Role::TextInput),
+            Mark("a"),
+            None,
+            &mut children,
+        );
+        builder.set_focus(first);
+        builder.push_text_input(
+            &mut vec![1],
+            Node::new(Role::TextInput),
+            Mark("b"),
+            None,
+            &mut children,
+        );
+        let (_, _, mark) = builder.finish(children).into_physical_parts(1.0);
+        let mark = mark.unwrap();
+        assert_eq!(mark.field, first);
+        assert_eq!(mark.text, "a");
+    }
 
     #[test]
     fn field_help_follows_the_input_without_displacing_its_validation_error() {
@@ -472,7 +759,18 @@ mod tests {
             let mut roots = Vec::new();
             let mut path = vec![0];
             builder.with_tooltip(&mut roots, "fixture.help", |builder, roots| {
-                builder.push_text_input(&mut path, Node::new(Role::TextInput), error, roots);
+                builder.push_text_input(
+                    &mut path,
+                    Node::new(Role::TextInput),
+                    EditableField {
+                        input: &TextInput::new(String::new(), false),
+                        document: &EditorDocument::default(),
+                        layout: None,
+                        viewport: None,
+                    },
+                    error,
+                    roots,
+                );
                 // A text field can also publish an independently named trailing button.
                 roots.push(builder.push_node(&[0, 0], Node::new(Role::Button), Vec::new()));
             });
@@ -512,7 +810,7 @@ mod tests {
             builder.set_focus(target);
             let logical = builder.finish(vec![target]);
             let (logical_tree, logical_paths) = logical.clone().into_parts();
-            let (native_tree, native_paths) = logical.into_physical_parts(scale);
+            let (native_tree, native_paths, _) = logical.into_physical_parts(scale);
 
             assert_eq!(native_tree.nodes[0].0, ROOT_NODE_ID);
             assert_eq!(native_tree.focus, target);

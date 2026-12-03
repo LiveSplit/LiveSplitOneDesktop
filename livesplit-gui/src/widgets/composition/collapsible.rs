@@ -358,6 +358,12 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
         // content widget. Give the panel its own structural path so inserting
         // this reading boundary keeps the focused control and its actions stable.
         const PANEL_PATH: usize = 2;
+        path.extend([0, 0]);
+        node.set_children(builder.decorative_caption(|builder, roots| {
+            self.header.append_accessibility(builder, path, roots);
+        }));
+        path.truncate(path.len() - 2);
+
         let mut children = Vec::new();
         if expanded {
             path.push(1);
@@ -414,6 +420,10 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 _ => Update::none(),
             };
         };
+
+        if index == 0 && request.action == Action::ScrollIntoView {
+            return Update::reveal(self.header_rect);
+        }
 
         if index == 1 && self.is_expanded() {
             let mut update = self.content.handle_accessibility_action(rest, request);
@@ -843,6 +853,13 @@ mod tests {
             .iter()
             .find(|(_, n)| n.role() == Role::Button)
             .unwrap();
+        let caption: String = tree
+            .nodes
+            .iter()
+            .filter(|(_, n)| n.role() == Role::TextRun)
+            .filter_map(|(_, n)| n.value())
+            .collect();
+        assert_eq!(caption, "fixture.section");
         let [initial_panel] = disclosure.controls() else {
             panic!("the expanded disclosure controls one panel");
         };

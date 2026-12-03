@@ -311,7 +311,7 @@ impl<M> Widget<M> for PercentageSlider {
         ] {
             node.add_action(action);
         }
-        let id = builder.push_node(path, node, Vec::new());
+        let id = builder.push_atomic_control(path, node);
         if self.focused {
             builder.set_focus(id);
         }

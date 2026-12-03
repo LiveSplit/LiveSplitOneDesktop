@@ -668,6 +668,10 @@ impl TextInput {
         }
     }
 
+    pub(crate) fn composing_text(&self) -> Option<&str> {
+        self.preedit().map(|mark| mark.text.as_str())
+    }
+
     pub(crate) fn preedit(&self) -> Option<&PreeditState> {
         self.editing.preedit.as_ref()
     }

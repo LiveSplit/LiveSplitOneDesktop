@@ -60,7 +60,11 @@ impl TextInput {
         self.text.clone()
     }
 
+    pub(crate) fn composing_text(&self) -> Option<&str> {
+        None
+    }
+
     pub(crate) fn display_caret(&self) -> Option<usize> {
-        Some(self.caret)
+        Some(self.caret())
     }
 }

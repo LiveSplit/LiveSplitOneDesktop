@@ -1118,11 +1118,30 @@ fn tsf_character_after_owner_confirmation_preserves_the_composed_syllable() {
         })
         .unwrap();
         assert_eq!(doc.read(|e| e.selection()).unwrap(), 1..2);
+        // TSF writes this mark inside a real edit session. Verify the widget
+        // publishes the same document the Windows automation provider consumes.
+        let bounds = Rect::from_wh(320.0, 50.0);
+        let fonts = FontContext::new(FontMgr::new());
+        Widget::<()>::layout(&mut field, &fonts, bounds).unwrap();
+        let publication = || {
+            let mut builder = AccessibilityBuilder::new("fixture", bounds);
+            let mut nodes = Vec::new();
+            Widget::<()>::append_accessibility(&field, &mut builder, &mut Vec::new(), &mut nodes);
+            builder.finish(nodes).into_physical_parts(1.0)
+        };
+        let (tree, _, mark) = publication();
+        let mark = mark.unwrap();
+        assert_eq!((mark.text.as_str(), mark.range), ("가", 1..2));
+        let tree = accesskit_consumer::Tree::new(tree, true);
+        let focused = tree.state().focus().unwrap();
+        assert_eq!(focused.raw_value(), Some("AZ"));
+        assert_eq!(focused.document_range().text(), "A가Z");
         // An independent character confirms the mark first. Both a Korean
         // interim character and an IME's selected conversion clause cease
         // to be selections when the application confirms them.
         doc.character(u16::from(b'x')).unwrap();
         assert_eq!(model.text(), "A가xZ");
+        assert!(publication().2.is_none());
         assert_eq!(doc.read(|e| e.selection()).unwrap(), 3..3);
     }
 }

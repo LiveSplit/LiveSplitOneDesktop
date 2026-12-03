@@ -4,9 +4,8 @@
 
 use crate::{
     AccessibilityBuilder,
-    accessibility::{rect_to_accesskit, text_run_lengths},
-    graphics::Rect,
-    text::markdown::selection::Position,
+    accessibility::rect_to_accesskit,
+    text::{accessible::text_run_lengths, markdown::selection::Position},
     widgets::{
         Column, Update, Widget,
         content::markdown::selection::{BlockSelection, State},
@@ -22,28 +21,26 @@ use std::ops::Range;
 pub(crate) struct PublishedRun {
     id: NodeId,
     bytes: Range<usize>,
+    separator: bool,
 }
 
 impl BlockSelection {
-    pub(crate) fn publish_run(
-        &self,
-        block: usize,
-        bytes: Range<usize>,
-        bounds: Rect,
-        builder: &mut AccessibilityBuilder,
-        path: &[usize],
-    ) -> NodeId {
-        let text = &self.index.body(block)[bytes.clone()];
-        let mut node = Node::new(Role::TextRun);
-        node.set_value(text);
-        node.set_bounds(rect_to_accesskit(bounds));
-        node.set_character_lengths(text_run_lengths(text).collect::<Vec<_>>());
-        let id = builder.push_node(path, node, Vec::new());
-        self.layout
-            .borrow_mut()
-            .text_runs
-            .push(PublishedRun { id, bytes });
-        id
+    pub(crate) fn register_run(&self, id: NodeId, bytes: Range<usize>) {
+        self.layout.borrow_mut().text_runs.push(PublishedRun {
+            id,
+            bytes,
+            separator: false,
+        });
+    }
+
+    /// A separator belongs between two source blocks. Either endpoint must
+    /// round-trip to the corresponding block without adding bytes to its text.
+    pub(crate) fn register_separator(&self, id: NodeId, end: usize) {
+        self.layout.borrow_mut().text_runs.push(PublishedRun {
+            id,
+            bytes: end..end,
+            separator: true,
+        });
     }
 }
 
@@ -56,7 +53,7 @@ impl State {
             .text_runs
             .iter()
             .find(|run| position.offset < run.bytes.end)
-            .or_else(|| layout.text_runs.last())?;
+            .or_else(|| layout.text_runs.iter().rev().find(|r| !r.separator))?;
         let text = &self.index.body(position.block)[run.bytes.clone()];
         let mut offset = run.bytes.start;
         let character_index = text_run_lengths(text)
@@ -78,11 +75,28 @@ impl State {
                 .text_runs
                 .iter()
                 .find(|run| run.id == position.node)?;
+            if run.separator {
+                if position.character_index > 1 {
+                    return None;
+                }
+                return Some(if position.character_index == 0 {
+                    Position {
+                        block,
+                        offset: run.bytes.start,
+                    }
+                } else {
+                    Position {
+                        block: block + 1,
+                        offset: 0,
+                    }
+                });
+            }
             let text = &self.index.body(block)[run.bytes.clone()];
-            let bytes: usize = text_run_lengths(text)
-                .take(position.character_index)
-                .map(usize::from)
-                .sum();
+            let mut lengths = text_run_lengths(text);
+            let mut bytes = 0;
+            for _ in 0..position.character_index {
+                bytes += usize::from(lengths.next()?);
+            }
             Some(Position {
                 block,
                 offset: run.bytes.start + bytes,

@@ -288,6 +288,15 @@ impl<Message> Update<Message> {
         self
     }
 
+    /// A reading cursor can move independently of keyboard focus. Reveal
+    /// its laid-out line through the usual enclosing viewport.
+    pub(crate) fn reveal(rect: Rect) -> Self {
+        Self {
+            scroll_request: Some(ScrollRequest::ByAndReveal { delta: 0.0, rect }),
+            ..Self::none()
+        }
+    }
+
     /// Ask the nearest viewport to scroll without changing the editor's caret.
     pub const fn scroll(target: ScrollTarget) -> Self {
         Self {

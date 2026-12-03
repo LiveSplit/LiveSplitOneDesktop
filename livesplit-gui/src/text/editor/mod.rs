@@ -4,8 +4,9 @@
 //! supplies menu text explicitly. Controllers and shared label handles stay on
 //! the UI thread; callers preserve field focus and secret-input export policies.
 
-// Only the portable engine deletes text itself; native editors decide Backspace.
+pub(crate) mod accessibility;
 pub(crate) mod body;
+// The portable engine owns composition decoration; native editors draw their own mark.
 #[cfg(not(native_text))]
 pub(crate) mod composition;
 mod controller;
@@ -36,7 +37,7 @@ pub use field::{
     TextInputSpinButtons, TextInputSpinDirection, TextInputStatus, TextInputStatusMark,
     TextInputStyle, TextInputSuggestion,
 };
-#[cfg(win32_backend)]
+#[cfg(not(native_text))]
 pub(crate) use layout::RangeLayout;
 #[cfg(not(native_text))]
 pub use layout::TextInputHit;

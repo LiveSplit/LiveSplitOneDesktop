@@ -6,6 +6,14 @@
 //! immediately after painting; all temporary adornments are released this frame.
 //! Callers paint and retain the resulting paragraph against the same input/style.
 
+#[cfg(not(native_text))]
+use crate::text::{
+    accessible::Font,
+    editor::{
+        TextInputSingleLineAlign,
+        layout::{FieldFormat, TextMetrics},
+    },
+};
 use crate::{
     FontContext, ImeCursorArea,
     graphics::{
@@ -32,6 +40,8 @@ use crate::{
     },
 };
 use std::ops::Range;
+#[cfg(not(native_text))]
+use std::rc::Rc;
 
 // Logical pixels between a numeric stepper and the value it edits.
 const SPIN_BUTTON_GAP: f32 = 6.0;
@@ -103,8 +113,10 @@ impl PreparedCaret {
 }
 
 pub(crate) struct PreparedTextInput {
-    #[cfg(win32_backend)]
+    #[cfg(not(native_text))]
     locale_generation: u64,
+    #[cfg(not(native_text))]
+    language: Rc<str>,
     pub(crate) text: ShapedText,
     pub(crate) geometry: TextGeometry,
     pub(crate) adornments: Adornments,
@@ -123,12 +135,33 @@ impl PreparedTextInput {
                 bounds: self.geometry.bounds,
                 origin: self.geometry.origin,
                 paragraph: self.text.paragraph,
-                #[cfg(win32_backend)]
-                metrics: crate::text::editor::layout::TextMetrics {
+                #[cfg(not(native_text))]
+                metrics: TextMetrics {
                     font_size: style.text_font_size,
                     families: style.font_families,
                     spacing: style.content.number_spacing(),
                     locale_generation: self.locale_generation,
+                },
+                #[cfg(not(native_text))]
+                format: FieldFormat {
+                    language: self.language,
+                    font: Font {
+                        families: style.font_families,
+                        size: style.text_font_size,
+                        foreground: if style.invalid {
+                            style.colors.invalid_text
+                        } else {
+                            style.colors.text
+                        },
+                        bold: false,
+                        italic: false,
+                    },
+                    fill: style.colors.fill,
+                    align: match style.content.alignment() {
+                        TextInputSingleLineAlign::Start => accesskit::TextAlign::Left,
+                        TextInputSingleLineAlign::Center => accesskit::TextAlign::Center,
+                        TextInputSingleLineAlign::End => accesskit::TextAlign::Right,
+                    },
                 },
                 ime_cursor_area: self.caret.map(|caret| caret.area()),
             },
@@ -171,8 +204,10 @@ pub(crate) fn prepare(
     let paint = prepare_text_paint(fonts, input, style, props, &text, &geometry, inline_preview);
     let caret = prepare_caret(input, style, &text, &geometry);
     PreparedTextInput {
-        #[cfg(win32_backend)]
+        #[cfg(not(native_text))]
         locale_generation: fonts.locale_generation(),
+        #[cfg(not(native_text))]
+        language: fonts.locale(),
         text,
         geometry,
         adornments: layout.adornments,

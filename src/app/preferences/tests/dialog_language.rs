@@ -44,6 +44,17 @@ fn tree(window: &mut dyn WindowContent, fonts: &FontContext) -> Tree {
     state.into_parts()
 }
 
+/// Translations can wrap to a different number of visual lines. The controls
+/// and their action paths must retain their identities across that reflow.
+fn widget_paths(tree: &Tree) -> HashMap<NodeId, &[usize]> {
+    tree.0
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role() != Role::TextRun)
+        .filter_map(|(id, _)| Some((*id, tree.1.get(id)?.as_slice())))
+        .collect()
+}
+
 #[track_caller]
 fn buttons(tree: &TreeUpdate) -> Vec<&str> {
     tree.nodes
@@ -320,7 +331,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
         about.theme_changed();
         let about_tree = tree(&mut about, &fonts);
         assert_eq!(about_tree.0.focus, initial_about.0.focus);
-        assert_eq!(about_tree.1, initial_about.1);
+        assert_eq!(widget_paths(&about_tree), widget_paths(&initial_about));
         assert_eq!(buttons(&about_tree.0), [resolve(Label::Ok, lang)]);
 
         let description = resolve(Label::AboutDescription, lang);

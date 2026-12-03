@@ -2324,7 +2324,7 @@ name = "livesplit-gui"
 version = "0.1.0"
 dependencies = [
  "accesskit",
- "accesskit_windows",
+ "accesskit_consumer",
  "accesskit_xplat",
  "arboard",
  "bitflags",

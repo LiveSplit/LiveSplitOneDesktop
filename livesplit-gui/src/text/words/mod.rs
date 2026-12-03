@@ -231,6 +231,15 @@ impl Words {
         }
     }
 
+    /// Word starts for accessibility are independent of whether keyboard word
+    /// movement on this platform stops before or after trailing whitespace.
+    pub(crate) fn starts(&self) -> impl Iterator<Item = usize> + '_ {
+        self.runs
+            .iter()
+            .filter(|r| r.kind != Kind::Space)
+            .map(|r| r.range.start)
+    }
+
     /// Where backward word movement from `offset` lands: the start of the
     /// nearest word, punctuation run or line break before it. All Blink
     /// platforms agree on this.

@@ -25,6 +25,7 @@ use crate::{
             palette::{Palette, Preset},
         },
     },
+    text::editor::accessibility::FieldDocument,
     widgets::ColorButtonEditing,
 };
 
@@ -80,12 +81,12 @@ impl ColorPickerPopup {
             let depth = path.len();
             path.extend_from_slice(suffix);
             let id = if let Some(Target::Field(index)) = target {
+                let inputs = self.inputs.borrow();
                 builder.push_text_input(
                     path,
                     node,
-                    self.inputs
-                        .borrow()
-                        .validation_error(index, &self.request.labels),
+                    inputs.accessible_field(index),
+                    inputs.validation_error(index, &self.request.labels),
                     &mut nodes,
                 )
             } else {
@@ -232,6 +233,27 @@ impl ColorPickerPopup {
                     return PopupUpdate::none();
                 };
                 self.apply_swatch_edit(edit)
+            }
+            (
+                Target::Field(index),
+                Action::SetTextSelection,
+                Some(ActionData::SetTextSelection(selection)),
+            ) => {
+                let offsets = {
+                    let inputs = self.inputs.borrow();
+                    let field = inputs.accessible_field(index);
+                    field
+                        .document
+                        .selection(field.input, request.target_node, selection)
+                };
+                let Some((anchor, caret)) = offsets else {
+                    return PopupUpdate::none();
+                };
+                self.focus(Some(target), true);
+                self.inputs
+                    .borrow_mut()
+                    .set_accessibility_selection(index, anchor, caret);
+                PopupUpdate::from(true)
             }
             (Target::Field(index), Action::SetValue, Some(ActionData::Value(text))) => {
                 self.focus(Some(target), true);

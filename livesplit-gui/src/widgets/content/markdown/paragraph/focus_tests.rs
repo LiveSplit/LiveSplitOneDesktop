@@ -189,6 +189,28 @@ fn standalone_focus_and_hit_testing_follow_the_caption_when_the_row_resizes() {
         let rect = Rect::from_xywh(3.0, 4.0, width, height);
         link.layout(&fonts, rect).unwrap();
         link.focus_first();
+        let mut builder = crate::AccessibilityBuilder::new("fixture", rect);
+        let mut roots = Vec::new();
+        link.append_accessibility(&mut builder, &mut vec![0], &mut roots);
+        let (tree, _) = builder.finish(roots).into_parts();
+        let runs: Vec<_> = tree
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.role() == accesskit::Role::TextRun)
+            .map(|(_, node)| node)
+            .collect();
+        assert_eq!(
+            runs.iter()
+                .filter_map(|run| run.value())
+                .collect::<String>(),
+            format!("{prefix} end")
+        );
+        assert_eq!(
+            runs.iter()
+                .filter_map(|run| run.bounds())
+                .any(|r| r.y0 > runs[0].bounds().unwrap().y0),
+            wraps
+        );
         let target = link.focused_rect().unwrap();
         if !wraps {
             assert!(target.right < rect.right - style.font_size);

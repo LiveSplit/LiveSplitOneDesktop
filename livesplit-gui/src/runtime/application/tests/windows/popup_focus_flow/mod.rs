@@ -141,7 +141,7 @@ impl Harness {
     }
 
     fn advance(&mut self, event_loop: &RunnerEventLoop) -> GuiResult<()> {
-        let next = match &self.phase {
+        let next = match &mut self.phase {
             Phase::Child { session, deadline } => {
                 require(Instant::now() < *deadline, "timed out checking the submenu")?;
 
@@ -159,8 +159,7 @@ impl Harness {
                     "timed out checking the color picker",
                 )?;
 
-                scenarios::check_color(&self.runner, session)?;
-                if session.field_has_uia_focus()? {
+                if session.exercise_field(&mut self.runner, event_loop)? {
                     let session = scenarios::focus_external(&mut self.runner, event_loop, session)?;
                     Some(Phase::External {
                         session,

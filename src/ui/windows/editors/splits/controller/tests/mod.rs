@@ -87,7 +87,7 @@ fn interpreted_metadata_edits_reach_the_run_and_undo_without_another_event() {
     let (id, _) = tree
         .nodes
         .iter()
-        .find(|(_, node)| node.value() == Some(GAME))
+        .find(|(_, node)| node.value() == Some(GAME) && node.supports_action(Action::Focus))
         .expect("the game input is exposed to accessibility");
 
     WindowWidget::handle_accessibility_action(

@@ -6,18 +6,19 @@
 pub use crate::appearance::styles::{TextBlockAlign, TextBlockStyle};
 use crate::{
     AccessibilityBuilder, FontContext,
-    accessibility::{is_accessible_rect, rect_to_accesskit, text_node, text_run_lengths},
+    accessibility::{is_accessible_rect, rect_to_accesskit, text_node},
     graphics::{
         Canvas, Color, Point, Rect,
-        text::{LayoutFonts, TextAlign},
+        text::{LayoutFonts, Paragraph, TextAlign},
     },
+    text::accessible::{self, Font, Run},
     widgets::{
         Event, Measure, Update, Widget,
         content::typography::{build_paragraph, build_paragraph_aligned, measure_text},
     },
 };
-use accesskit::{Live, Node, NodeId, Role};
-use std::num::NonZeroUsize;
+use accesskit::{Action, ActionRequest, Live, NodeId};
+use std::{cell::OnceCell, num::NonZeroUsize};
 
 impl TextBlockAlign {
     const fn to_text_align(self) -> TextAlign {
@@ -40,6 +41,10 @@ pub struct TextBlock {
     rect: Rect,
     live: Option<Live>,
     heading: Option<NonZeroUsize>,
+    // Geometry belongs to the paragraph, so moving a caption leaves both
+    // caches valid. Layout and paint share the same shaped paragraph.
+    shape: Option<(LayoutFonts, f32, Paragraph)>,
+    runs: OnceCell<Vec<Run>>,
     /// Measurements by available width, most recently used last. Layout caches
     /// revalidate by remeasuring every child on each frame, which for a long
     /// settings list meant shaping thousands of paragraphs per scrolled frame.
@@ -57,8 +62,27 @@ impl TextBlock {
             rect: Rect::new_empty(),
             live: None,
             heading: None,
+            shape: None,
+            runs: OnceCell::new(),
             measures: Vec::new(),
             measure_fonts: None,
+        }
+    }
+
+    fn prepare(&mut self, fonts: &FontContext, rect: Rect) {
+        self.rect = rect;
+        if !self.text.is_empty()
+            && !self
+                .shape
+                .as_ref()
+                .is_some_and(|(cached, width, _)| cached.matches(fonts) && *width == rect.width())
+        {
+            self.shape = Some((
+                LayoutFonts::new(fonts),
+                rect.width(),
+                shape_text_block(fonts, &self.style, &self.text, rect.width()),
+            ));
+            self.runs.take();
         }
     }
 
@@ -88,6 +112,19 @@ impl<Message> Widget<Message> for TextBlock {
         Update::none()
     }
 
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> Update<Message> {
+        if let (Action::ScrollIntoView, [i]) = (request.action, path)
+            && let Some(run) = self.runs.get().and_then(|runs| runs.get(*i))
+        {
+            return Update::reveal(run.bounds_at(Point::new(self.rect.left, self.rect.top)));
+        }
+        Update::none()
+    }
+
     fn append_accessibility(
         &self,
         builder: &mut AccessibilityBuilder,
@@ -98,23 +135,36 @@ impl<Message> Widget<Message> for TextBlock {
             return;
         }
 
-        let mut text_run = Node::new(Role::TextRun);
-        text_run.set_value(self.text.as_str());
-        text_run.set_bounds(rect_to_accesskit(self.rect));
-        text_run.set_character_lengths(text_run_lengths(&self.text).collect::<Vec<_>>());
-
-        path.push(0);
-        let text_run_id = builder.push_node(path, text_run, Vec::new());
-        path.pop();
+        let Some((fonts, _, paragraph)) = &self.shape else {
+            return;
+        };
+        let origin = Point::new(self.rect.left, self.rect.top);
+        let runs = self
+            .runs
+            .get_or_init(|| accessible::caption_runs(&self.text, paragraph));
+        let children = builder.push_caption(path, runs, origin, self.rect);
 
         let mut node = text_node(&self.text, self.heading);
+        Font {
+            families: self.style.font_families,
+            size: self.style.font_size,
+            foreground: self.style.color,
+            bold: self.style.bold_hint,
+            italic: self.style.italic_hint,
+        }
+        .apply(&mut node);
+        node.set_language(fonts.fonts().locale().as_ref());
+        node.set_text_align(match self.style.align {
+            TextBlockAlign::Start => accesskit::TextAlign::Left,
+            TextBlockAlign::Center => accesskit::TextAlign::Center,
+        });
         node.set_bounds(rect_to_accesskit(self.rect));
 
         if let Some(live) = self.live {
             node.set_live(live);
         }
 
-        nodes.push(builder.push_node(path, node, vec![text_run_id]));
+        nodes.push(builder.push_node(path, node, children));
     }
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> crate::GuiResult<Measure> {
@@ -147,8 +197,8 @@ impl<Message> Widget<Message> for TextBlock {
         Ok(measure)
     }
 
-    fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> crate::GuiResult<()> {
-        self.rect = rect;
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> crate::GuiResult<()> {
+        self.prepare(fonts, rect);
         Ok(())
     }
 
@@ -158,7 +208,10 @@ impl<Message> Widget<Message> for TextBlock {
         fonts: &FontContext,
         _caret_visible: bool,
     ) -> crate::GuiResult<()> {
-        draw_text_block(canvas, fonts, &self.style, &self.text, self.rect);
+        self.prepare(fonts, self.rect);
+        if let Some((_, _, paragraph)) = &self.shape {
+            paragraph.paint(canvas, Point::new(self.rect.left, self.rect.top));
+        }
         Ok(())
     }
 }
@@ -209,19 +262,27 @@ pub fn draw_text_block(
         return;
     }
 
-    let paragraph = build_paragraph_aligned(
+    shape_text_block(fonts, style, text, rect.width())
+        .paint(canvas, Point::new(rect.left, rect.top));
+}
+
+fn shape_text_block(
+    fonts: &FontContext,
+    style: &TextBlockStyle,
+    text: &str,
+    width: f32,
+) -> Paragraph {
+    build_paragraph_aligned(
         fonts,
         text,
         style.font_size,
         style.font_families,
         style.color,
-        if style.wrap { rect.width() } else { 100_000.0 },
+        if style.wrap { width } else { 100_000.0 },
         style.italic_hint,
         style.bold_hint,
         style.align.to_text_align(),
-    );
-
-    paragraph.paint(canvas, Point::new(rect.left, rect.top));
+    )
 }
 
 #[cfg(test)]
@@ -229,6 +290,7 @@ mod tests {
     use crate::{
         appearance::theme::Appearance, graphics::text::FontMgr, widgets::content::text_block::*,
     };
+    use accesskit::Role;
 
     #[test]
     fn heading_navigation_is_independent_of_text_size() {
@@ -259,13 +321,88 @@ mod tests {
             assert_eq!(node.level(), level);
             assert_eq!(node.live(), Some(Live::Polite));
 
-            let [run_id] = node.children() else {
-                panic!("both roles expose their text as one readable run");
-            };
-            let (_, run) = tree.nodes.iter().find(|(id, _)| id == run_id).unwrap();
-            assert_eq!(run.role(), Role::TextRun);
-            assert_eq!(run.value(), Some(text));
+            let value: String = node
+                .children()
+                .iter()
+                .map(|id| {
+                    let (_, run) = tree.nodes.iter().find(|(rid, _)| id == rid).unwrap();
+                    assert_eq!(run.role(), Role::TextRun);
+                    run.value().unwrap()
+                })
+                .collect();
+            assert_eq!(value, text);
         }
+    }
+
+    #[test]
+    fn word_geometry_follows_the_painted_line_through_a_scrolling_viewport() {
+        let fonts = FontContext::new(FontMgr::new());
+        let viewport = Rect::from_wh(240.0, 60.0);
+        let mut block = TextBlock::new("one two", Appearance::Dark.body_text_style());
+        for top in [100.0, 10.0] {
+            let allocation = Rect::from_xywh(5.0, top, 180.0, 36.0);
+            Widget::<()>::layout(&mut block, &fonts, allocation).unwrap();
+            let mut builder = AccessibilityBuilder::new("fixture", viewport);
+            let mut nodes = Vec::new();
+            Widget::<()>::append_accessibility(&block, &mut builder, &mut vec![0], &mut nodes);
+            let (tree, paths) = builder.finish(nodes).into_parts();
+            let (id, run) = tree
+                .nodes
+                .iter()
+                .find(|(_, n)| n.role() == Role::TextRun)
+                .unwrap();
+            assert_eq!(run.word_starts(), &[0, 4]);
+            let rect = run.bounds().unwrap();
+            let expected = top < viewport.bottom;
+            assert_eq!(rect.height() > 0.0, expected);
+
+            let positions = run.character_positions().unwrap();
+            assert!(positions[4] > positions[0]);
+            let request = ActionRequest {
+                target_tree: accesskit::TreeId::ROOT,
+                target_node: *id,
+                action: Action::ScrollIntoView,
+                data: None,
+            };
+            let update =
+                Widget::<()>::handle_accessibility_action(&mut block, &paths[id][1..], &request);
+            let Some(crate::widgets::ScrollRequest::ByAndReveal { rect, .. }) =
+                update.scroll_request
+            else {
+                panic!("a reading cursor can reveal an offscreen line without moving focus");
+            };
+            assert!(rect.top >= top && rect.height() > 0.0);
+            assert!(!Widget::<()>::has_focus(&block));
+        }
+    }
+
+    #[test]
+    fn line_breaks_retain_the_caret_geometry_of_blank_and_trailing_lines() {
+        let fonts = FontContext::new(FontMgr::new());
+        let mut style = Appearance::Dark.body_text_style();
+        style.wrap = true;
+        let mut block = TextBlock::new("x\n\ny\n", style);
+        let bounds = Rect::from_xywh(12.0, 18.0, 180.0, 200.0);
+        Widget::<()>::layout(&mut block, &fonts, bounds).unwrap();
+        let mut builder = AccessibilityBuilder::new("fixture", bounds);
+        let mut roots = Vec::new();
+        Widget::<()>::append_accessibility(&block, &mut builder, &mut vec![0], &mut roots);
+        let (tree, _) = builder.finish(roots).into_parts();
+        let runs: Vec<_> = tree
+            .nodes
+            .iter()
+            .map(|(_, n)| n)
+            .filter(|n| n.role() == Role::TextRun)
+            .collect();
+        let lines: Vec<_> = runs.iter().map(|r| r.value().unwrap()).collect();
+        assert_eq!(lines, ["x\n", "\n", "y\n", ""]);
+        let boxes: Vec<_> = runs.iter().map(|r| r.bounds().unwrap()).collect();
+        assert!(boxes.iter().all(|b| b.height() > 0.0 && b.x0 >= 12.0));
+        assert!(boxes.windows(2).all(|p| p[0].y0 < p[1].y0));
+        assert_eq!(boxes[1].width(), 0.0);
+        assert_eq!(boxes[3].width(), 0.0);
+        assert!(runs[0].character_positions().unwrap()[1] > 0.0);
+        assert_eq!(runs[0].character_widths().unwrap()[1], 0.0);
     }
 
     #[test]

@@ -757,6 +757,16 @@ fn accessible_document_is_read_only_and_selection_uses_grapheme_positions() {
             .needs_redraw
     );
 
+    let mut invalid = request.clone();
+    if let Some(ActionData::SetTextSelection(s)) = &mut invalid.data {
+        s.focus.character_index = usize::MAX;
+    }
+    assert!(
+        !widget
+            .handle_accessibility_action(&paths[document_id], &invalid)
+            .needs_redraw
+    );
+
     assert_eq!(
         widget.selection.view.selection.get().anchor,
         Position {
@@ -808,6 +818,28 @@ fn selection_across_link_and_image_uses_the_document_offsets() {
             .unwrap()
             .0
     };
+    let bold = run("bold");
+    let plain = run(" link");
+    let bold = &tree.nodes.iter().find(|(id, _)| *id == bold).unwrap().1;
+    let plain = &tree.nodes.iter().find(|(id, _)| *id == plain).unwrap().1;
+    assert_eq!(bold.font_weight(), Some(700.0));
+    assert_eq!(plain.font_weight(), Some(400.0));
+    assert_eq!(plain.word_starts(), &[1]);
+    assert!(bold.bounds().unwrap().x1 <= plain.bounds().unwrap().x0 + 1.0);
+    // A translated or resized window can rewrap between a range query
+    // and its selection action. A retained run still starts at the same
+    // source character, or its ID disappears from the new layout.
+    widget.layout(&fonts, Rect::from_wh(65.0, 400.0)).unwrap();
+    let (narrow, _) = publish(&widget);
+    for (id, earlier) in tree.nodes.iter().filter(|(_, n)| n.role() == Role::TextRun) {
+        if let Some((_, now)) = narrow.nodes.iter().find(|(candidate, _)| candidate == id) {
+            let previous = earlier.value().unwrap();
+            let current = now.value().unwrap();
+            assert!(previous.starts_with(current) || current.starts_with(previous));
+        }
+    }
+    widget.layout(&fonts, bounds).unwrap();
+    publish(&widget);
     let (doc, _) = tree
         .nodes
         .iter()
@@ -821,7 +853,7 @@ fn selection_across_link_and_image_uses_the_document_offsets() {
             character_index: 2,
         },
         focus: TextPosition {
-            node: run("bold link"),
+            node: run("bold"),
             character_index: 1,
         },
     };

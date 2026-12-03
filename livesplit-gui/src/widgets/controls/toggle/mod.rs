@@ -421,7 +421,7 @@ where
         node.set_toggled(Toggled::from(self.handle.get()));
         node.add_action(Action::Click);
         node.add_action(Action::Focus);
-        let node_id = builder.push_node(path, node, Vec::new());
+        let node_id = builder.push_atomic_control(path, node);
 
         if self.focused {
             builder.set_focus(node_id);

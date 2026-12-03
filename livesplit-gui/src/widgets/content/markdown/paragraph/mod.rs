@@ -41,6 +41,7 @@ struct Cache {
     // Local rectangles for mixed text/link blocks. Native range queries can
     // allocate, so perform them only when accessibility first needs this shape.
     accessible_bounds: OnceCell<Vec<Rect>>,
+    accessible_runs: OnceCell<Vec<Vec<crate::text::accessible::Run>>>,
 }
 
 pub struct ParagraphView<T> {
@@ -211,6 +212,7 @@ impl<T> ParagraphView<T> {
             images,
             shape: Rc::new(shape),
             accessible_bounds: OnceCell::new(),
+            accessible_runs: OnceCell::new(),
         });
         #[cfg(test)]
         {
@@ -308,6 +310,11 @@ impl<T> Widget<Intent<T>> for ParagraphView<T> {
         path: &[usize],
         request: &ActionRequest,
     ) -> Update<Intent<T>> {
+        if request.action == accesskit::Action::ScrollIntoView
+            && let Some(bounds) = self.run_bounds(path)
+        {
+            return Update::reveal(bounds);
+        }
         child_dispatch::route_accessibility_action(&mut self.children, path, request)
     }
 

@@ -51,7 +51,6 @@ mod kills {
             layouts: Vec::new(),
             #[cfg(win32_backend)]
             painted_revisions: Vec::new(),
-            #[cfg(win32_backend)]
             viewport: None,
         }
     }

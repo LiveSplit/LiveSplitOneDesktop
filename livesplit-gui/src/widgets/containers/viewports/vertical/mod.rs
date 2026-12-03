@@ -489,7 +489,13 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
         path: &mut Vec<usize>,
         nodes: &mut Vec<NodeId>,
     ) {
-        self.child.append_accessibility(builder, path, nodes);
+        let clip = self
+            .layout
+            .as_ref()
+            .map_or(self.rect, |layout| layout.panel_rect());
+        builder.with_text_surface(PANEL.then_some(self.style.fill), clip, |b| {
+            self.child.append_accessibility(b, path, nodes)
+        });
     }
 
     fn handle_accessibility_action(

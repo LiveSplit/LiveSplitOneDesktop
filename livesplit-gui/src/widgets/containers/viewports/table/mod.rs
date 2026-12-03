@@ -570,10 +570,15 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         // Header controls and body cells are separate focus groups. Prefix both
         // paths so a comparison header cannot alias the first editable row.
         path.push(0);
-        self.header.append_accessibility(builder, path, nodes);
+        let fill = Some((self.colors)().fill);
+        builder.with_text_surface(fill, self.header_rect, |b| {
+            self.header.append_accessibility(b, path, nodes)
+        });
         path.pop();
         path.push(1);
-        self.body.append_accessibility(builder, path, nodes);
+        builder.with_text_surface(fill, self.content_rect, |b| {
+            self.body.append_accessibility(b, path, nodes)
+        });
         path.pop();
     }
 

@@ -11,7 +11,10 @@ use crate::{
             TextStyle,
         },
     },
-    text::markdown::{Block, Content, Kind},
+    text::{
+        accessible::Font,
+        markdown::{Block, Content, Kind, Span},
+    },
     widgets::{
         MarkdownImages, MarkdownStyle,
         content::{
@@ -57,6 +60,36 @@ impl Shape {
     }
 }
 
+fn font_size(block: &Block, style: &MarkdownStyle) -> f32 {
+    match block.kind {
+        Kind::Heading(level) => {
+            style.heading_sizes
+                [usize::from(level.saturating_sub(1)).min(style.heading_sizes.len() - 1)]
+        }
+        _ => style.body.font_size,
+    }
+}
+
+/// The same authored span controls both painting and the attributes exposed
+/// for its accessible range, including code fonts embedded inside a link.
+pub(crate) fn span_font(block: &Block, span: &Span, style: &MarkdownStyle) -> Font {
+    Font {
+        families: if span.format.code {
+            style.code_families
+        } else {
+            style.body.font_families
+        },
+        size: font_size(block, style),
+        foreground: if span.format.link.is_some() {
+            style.link.colors.text
+        } else {
+            style.body.color
+        },
+        bold: span.format.bold || matches!(block.kind, Kind::Heading(_)),
+        italic: span.format.italic,
+    }
+}
+
 pub fn shape(
     fonts: &FontContext,
     block: &Block,
@@ -66,13 +99,7 @@ pub fn shape(
     links: &[Anchor],
     hints: &[Hint],
 ) -> Shape {
-    let size = match block.kind {
-        Kind::Heading(level) => {
-            style.heading_sizes
-                [usize::from(level.saturating_sub(1)).min(style.heading_sizes.len() - 1)]
-        }
-        _ => style.body.font_size,
-    };
+    let size = font_size(block, style);
 
     let mut base = TextStyle::new();
     base.set_font_size(size)
@@ -91,23 +118,19 @@ pub fn shape(
 
     for span in &block.spans {
         let mut text_style = base.clone();
-        let bold = span.format.bold || matches!(block.kind, Kind::Heading(_));
-        text_style.set_font_style(match (bold, span.format.italic) {
+        let font = span_font(block, span, style);
+        text_style.set_font_style(match (font.bold, font.italic) {
             (true, true) => FontStyle::bold_italic(),
             (true, false) => FontStyle::bold(),
             (false, true) => FontStyle::italic(),
             (false, false) => FontStyle::normal(),
         });
 
-        if span.format.code {
-            text_style.set_font_families(style.code_families);
-        }
+        text_style.set_font_families(font.families);
 
         let mut decoration = TextDecoration::NO_DECORATION;
 
-        if span.format.link.is_some() {
-            text_style.set_color(style.link.colors.text);
-        }
+        text_style.set_color(font.foreground);
 
         if span.format.strike {
             decoration |= TextDecoration::LINE_THROUGH;

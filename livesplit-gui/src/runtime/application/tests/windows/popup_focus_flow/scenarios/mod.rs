@@ -53,6 +53,9 @@ const FALLBACK_POSITION: PhysicalPosition<i32> = PhysicalPosition::new(0, 0);
 const FIRST_ACTION: usize = 1;
 const SECOND_ACTION: usize = 2;
 const RED_HEX: &str = "#FF0000";
+/// Bounds scripted key presses if keyboard focus gets stuck. The picker has
+/// fewer than a dozen Tab stops. Its widget tests cover their exact order.
+const PICKER_TAB_LIMIT: usize = 16;
 const EXTERNAL_SIZE: PhysicalSize<u32> = PhysicalSize::new(80, 60);
 type Pending = (WindowId, (bool, bool, bool, bool));
 
@@ -70,17 +73,52 @@ pub(crate) struct ColorSession {
     source: PopupSourceId,
     window: WeakNativeWindow,
     handle: ColorPickerHandle,
-    automation: std::sync::mpsc::Receiver<Result<(), String>>,
+    automation: uia::Observer,
 }
 
 impl ColorSession {
-    pub(crate) fn field_has_uia_focus(&self) -> GuiResult<bool> {
-        use std::sync::mpsc::TryRecvError;
-        match self.automation.try_recv() {
-            Ok(Ok(())) => Ok(true),
-            Ok(Err(error)) => Err(io::Error::other(error).into()),
-            Err(TryRecvError::Empty) => Ok(false),
-            Err(error) => Err(error.into()),
+    pub(crate) fn exercise_field(
+        &mut self,
+        runner: &mut Runner<TraceApp>,
+        event_loop: &EventLoop,
+    ) -> GuiResult<bool> {
+        match self.automation.poll()? {
+            Some(uia::Step::Finished) => Ok(true),
+            Some(step) => {
+                let owner = owner(runner)?;
+                let event = match step {
+                    uia::Step::Start => {
+                        check_owner_active(runner, source_popup(runner, &self.source)?.id())?;
+                        check_owner_input_context(runner, true)?;
+                        route(
+                            runner,
+                            event_loop,
+                            owner,
+                            modifiers_changed(ModifiersState::CONTROL),
+                        )?;
+                        route(
+                            runner,
+                            event_loop,
+                            owner,
+                            keyboard(Key::Character("a".into())),
+                        )?;
+                        route(
+                            runner,
+                            event_loop,
+                            owner,
+                            modifiers_changed(ModifiersState::empty()),
+                        )?;
+                        Ime::Preedit(uia::MARK.into(), None)
+                    }
+                    uia::Step::Restart => Ime::Preedit(uia::MARK.into(), None),
+                    uia::Step::Update => Ime::Preedit(uia::UPDATED.into(), None),
+                    uia::Step::Commit => Ime::Commit(uia::COMMIT.into()),
+                    uia::Step::Finished => unreachable!(),
+                };
+                route(runner, event_loop, owner, ime(event))?;
+                Ok(false)
+            }
+            None => Ok(false),
         }
     }
 }
@@ -698,7 +736,19 @@ pub(crate) fn complete_menu_and_open_color(
     )?;
     let window = color.window_state.window.native().downgrade();
     check_owner_active(runner, color.id())?;
-    key(runner, event_loop, owner, NamedKey::Tab)?;
+
+    // TSF and UIA should agree once an editable field actually has focus.
+    // Sliders and buttons also receive Tab and legitimately have no document.
+    for _ in 0..PICKER_TAB_LIMIT {
+        key(runner, event_loop, owner, NamedKey::Tab)?;
+        if source_popup(runner, &source)?.popup.ime_allowed() {
+            break;
+        }
+    }
+    require(
+        source_popup(runner, &source)?.popup.ime_allowed(),
+        "the color field was unreachable from its keyboard owner",
+    )?;
     callbacks(runner, &[])?;
     check_owner_input_context(runner, true)?;
     key(runner, event_loop, owner, NamedKey::ContextMenu)?;
@@ -756,16 +806,11 @@ pub(crate) fn complete_menu_and_open_color(
     let hwnd = window_hwnd(source_popup(runner, &source)?.window_state.window.native())
         .ok_or_else(|| io::Error::other("missing color-picker HWND"))?;
     Ok(ColorSession {
-        automation: uia::observe_field(hwnd),
+        automation: uia::observe_field(hwnd)?,
         source,
         window,
         handle,
     })
-}
-
-pub(crate) fn check_color(runner: &Runner<TraceApp>, session: &ColorSession) -> GuiResult<()> {
-    check_owner_active(runner, source_popup(runner, &session.source)?.id())?;
-    check_owner_input_context(runner, true)
 }
 
 pub(crate) fn focus_external(
@@ -774,7 +819,7 @@ pub(crate) fn focus_external(
     session: &ColorSession,
 ) -> GuiResult<ExternalSession> {
     require(
-        session.handle.get() == ColorValue::new(1.0, 0.0, 0.0, 1.0),
+        session.handle.get() == ColorValue::new(0.0, 1.0, 0.0, 1.0),
         "native pumping changed the committed color",
     )?;
     runner.app.effects.clear();

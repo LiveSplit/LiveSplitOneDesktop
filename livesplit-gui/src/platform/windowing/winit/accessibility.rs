@@ -3,14 +3,17 @@
 
 use crate::{
     GuiResult,
+    accessibility::Composition,
     platform::{
-        accessibility::{Handlers, RequestSink, WindowAdapter},
+        accessibility::{Request, RequestSink, WindowAdapter},
         backend::NativeWindow,
         window::window_known_surface_screen_position,
         windowing::NativeWindowOps,
     },
 };
-use accesskit::{Rect, TreeUpdate};
+use accesskit::{
+    ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler, Rect, TreeUpdate,
+};
 use accesskit_xplat::Adapter as AccessKitAdapter;
 use raw_window_handle::HasWindowHandle;
 
@@ -28,7 +31,7 @@ impl WindowAdapter for Adapter {
         )))
     }
 
-    fn publish(&mut self, tree: TreeUpdate) {
+    fn publish(&mut self, tree: TreeUpdate, _composition: Option<Composition>) {
         self.0.update_if_active(|| tree);
     }
 
@@ -61,6 +64,70 @@ impl WindowAdapter for Adapter {
                 (f64::from(inner_position.x), f64::from(inner_position.y)),
                 (f64::from(inner_size.width), f64::from(inner_size.height)),
             ),
+        );
+    }
+}
+
+/// AccessKit can request activation or deliver actions from service threads.
+/// Each callback only enqueues work for its window's UI thread.
+#[derive(Clone)]
+struct Handlers(RequestSink);
+
+impl Handlers {
+    fn new(requests: RequestSink) -> Self {
+        Self(requests)
+    }
+}
+
+impl ActivationHandler for Handlers {
+    fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
+        (self.0)(Request::Active(true));
+        // Only the UI thread may traverse widgets. Its wake supplies the first
+        // full tree after this synchronous native request has returned.
+        None
+    }
+}
+
+impl ActionHandler for Handlers {
+    fn do_action(&mut self, request: ActionRequest) {
+        (self.0)(Request::Action(request));
+    }
+}
+
+impl DeactivationHandler for Handlers {
+    fn deactivate_accessibility(&mut self) {
+        (self.0)(Request::Active(false));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use accesskit::{Action, ActionData, NodeId, TreeId};
+    use std::sync::{Arc, mpsc};
+
+    #[test]
+    fn native_callbacks_defer_activation_and_preserve_action_payload_and_order() {
+        let (send, receive) = mpsc::channel();
+        let mut handler = Handlers::new(Arc::new(move |request| send.send(request).unwrap()));
+        let action = ActionRequest {
+            action: Action::SetValue,
+            target_tree: TreeId::ROOT,
+            target_node: NodeId(42),
+            data: Some(ActionData::Value("日本語".into())),
+        };
+
+        assert!(handler.request_initial_tree().is_none());
+        // Native adapters keep separate clones for activation and actions.
+        handler.clone().do_action(action.clone());
+        handler.deactivate_accessibility();
+        assert_eq!(
+            receive.try_iter().collect::<Vec<_>>(),
+            [
+                Request::Active(true),
+                Request::Action(action),
+                Request::Active(false)
+            ]
         );
     }
 }

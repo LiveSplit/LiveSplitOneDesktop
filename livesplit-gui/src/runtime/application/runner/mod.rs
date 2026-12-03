@@ -486,7 +486,7 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
             }
 
             match pending.event {
-                Request::Activate => {
+                Request::Active(true) => {
                     if let Some(accessibility) = self
                         .windows
                         .get_mut(&key)
@@ -530,7 +530,7 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
                     self.apply_global_redraw_requests();
                     self.sync_accessibility_for(key);
                 }
-                Request::Deactivate => {
+                Request::Active(false) => {
                     if let Some(accessibility) = self
                         .windows
                         .get_mut(&key)

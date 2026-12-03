@@ -1,5 +1,6 @@
 //! Text editing, selection and document models. Callers supply presentation and native services.
 
+pub(crate) mod accessible;
 pub(crate) mod boundaries;
 pub(crate) mod drag_preview;
 pub(crate) mod editing;

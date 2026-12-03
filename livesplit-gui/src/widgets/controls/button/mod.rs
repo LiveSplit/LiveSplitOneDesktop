@@ -438,7 +438,7 @@ impl<T: ButtonData + Clone> Button<T> {
             node.set_disabled();
         }
 
-        let node_id = builder.push_node(path, node, Vec::new());
+        let node_id = builder.push_atomic_control(path, node);
 
         if self.is_enabled() && self.focused {
             builder.set_focus(node_id);

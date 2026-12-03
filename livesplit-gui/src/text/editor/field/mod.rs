@@ -16,7 +16,10 @@ pub use crate::appearance::styles::{
 use crate::{
     graphics::Rect,
     interaction::events::ImeHint,
-    text::boundaries::{clamp_to_char_boundary, utf16_to_utf8},
+    text::{
+        boundaries::{clamp_to_char_boundary, utf16_to_utf8},
+        editor::accessibility::DocumentOwner,
+    },
 };
 use editing::Editing;
 use std::{borrow::Cow, ops::Range};
@@ -156,6 +159,7 @@ impl<T> TextInputField<T> {
 }
 
 pub struct TextInput {
+    pub(crate) document_owner: DocumentOwner,
     text: String,
     secret: bool,
     secret_visible: bool,
@@ -177,6 +181,7 @@ impl TextInput {
     pub fn new(text: String, multiline: bool) -> Self {
         let caret = text.len();
         Self {
+            document_owner: DocumentOwner::default(),
             text,
             secret: false,
             secret_visible: false,
@@ -279,6 +284,11 @@ impl TextInput {
         } else {
             Cow::Borrowed(text)
         }
+    }
+
+    /// The active endpoint in the committed UTF-8 text, including during composition.
+    pub(crate) fn caret(&self) -> usize {
+        self.caret
     }
 
     pub fn anchor(&self) -> usize {

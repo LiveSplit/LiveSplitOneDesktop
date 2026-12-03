@@ -13,6 +13,7 @@ use crate::{
         text::{LayoutFonts, LineMetrics, Paragraph, RectHeightStyle, RectWidthStyle},
     },
     interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+    text::accessible::{self, Font, Run},
     widgets::{
         ButtonData, ContextMenuTrigger, Event, Icon, LinkMenuLabels, Measure, OverlayProducer,
         Update, Widget,
@@ -20,7 +21,7 @@ use crate::{
         overlays::link_menu::{Choice, Destination, Menu},
     },
 };
-use accesskit::{Action, ActionRequest, NodeId};
+use accesskit::{Action, ActionRequest, NodeId, TextDecoration, TextDecorationStyle};
 use std::{cell::OnceCell, ops::Range, rc::Rc};
 
 /// The visible parts of a UTF-16 link range in a shaped paragraph. A soft
@@ -59,6 +60,7 @@ struct Caption {
     width: f32,
     paragraph: Paragraph,
     hovered: OnceCell<Paragraph>,
+    accessible: OnceCell<Vec<Run>>,
     fragments: Vec<Rect>,
 }
 
@@ -456,7 +458,39 @@ where
             node.add_action(Action::Focus);
         }
 
-        let node_id = builder.push_node(path, node, Vec::new());
+        // A standalone caption owns this paragraph. Embedded Markdown links
+        // receive their text runs from the paragraph that shapes the whole line.
+        let children = if let Some(caption) = &self.caption {
+            let foreground = if self.is_hovered() {
+                self.style.colors.hover_text
+            } else if self.enabled {
+                self.style.colors.text
+            } else {
+                self.style.colors.disabled_text
+            };
+            Font {
+                families: self.style.font_families,
+                size: self.style.font_size,
+                foreground,
+                bold: false,
+                italic: false,
+            }
+            .apply(&mut node);
+            node.set_language(caption.fonts.fonts().locale().as_ref());
+            if self.is_hovered() {
+                node.set_underline(TextDecoration {
+                    style: TextDecorationStyle::Solid,
+                    color: accessible::color(foreground),
+                });
+            }
+            let runs = caption
+                .accessible
+                .get_or_init(|| accessible::caption_runs(&caption.text, &caption.paragraph));
+            builder.push_caption(path, runs, self.layout.origin, self.layout.allocation)
+        } else {
+            Vec::new()
+        };
+        let node_id = builder.push_node(path, node, children);
 
         if self.enabled && self.focused {
             builder.set_focus(node_id);
@@ -470,6 +504,15 @@ where
         path: &[usize],
         request: &ActionRequest,
     ) -> Update<T> {
+        if let (Action::ScrollIntoView, [i]) = (request.action, path)
+            && let Some(run) = self
+                .caption
+                .as_ref()
+                .and_then(|c| c.accessible.get())
+                .and_then(|r| r.get(*i))
+        {
+            return Update::reveal(run.bounds_at(self.layout.origin));
+        }
         if !self.enabled || !path.is_empty() {
             return Update::none();
         }
@@ -606,6 +649,7 @@ where
                 width,
                 paragraph,
                 hovered: OnceCell::new(),
+                accessible: OnceCell::new(),
                 fragments,
             }));
         }

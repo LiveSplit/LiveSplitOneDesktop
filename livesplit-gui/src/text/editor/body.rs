@@ -21,6 +21,7 @@ use crate::{
         boundaries::{utf8_to_utf16, utf16_to_utf8},
         editor::{
             TextInput, TextInputLayout, TextInputProps, TextInputStyle,
+            accessibility::{EditorDocument, FieldDocument},
             editing::Token,
             native::{Activity, Candidate, Edit, EditTarget, Frame, Geometry, Keys, Value},
             render::draw_text_input,
@@ -33,6 +34,7 @@ use std::{
 };
 
 pub(crate) struct NativeBody {
+    pub(crate) document: EditorDocument,
     enabled: bool,
     viewport: Option<Rect>,
     candidate: RefCell<Option<Candidate>>,
@@ -71,6 +73,7 @@ impl NativeBody {
     /// retained-only field skips publication and never creates a native seed.
     pub(crate) fn bind(enabled: bool) -> Self {
         Self {
+            document: EditorDocument::default(),
             enabled,
             viewport: None,
             candidate: RefCell::default(),
@@ -142,6 +145,8 @@ impl NativeBody {
         bounds: Rect,
         keys: Keys,
     ) {
+        self.document
+            .painted(&input.document_owner, input.revision());
         if !self.enabled {
             self.candidate.get_mut().take();
             return;

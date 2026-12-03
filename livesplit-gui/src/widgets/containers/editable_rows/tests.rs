@@ -158,7 +158,7 @@ fn label_clicks_follow_editable_rows_across_the_fixed_header() {
         let label = tree
             .nodes
             .iter()
-            .find(|(_, node)| node.role() == Role::TextRun && node.value() == Some(captions[row]))
+            .find(|(_, node)| node.role() == Role::Label && node.value() == Some(captions[row]))
             .unwrap()
             .1
             .bounds()

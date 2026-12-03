@@ -46,7 +46,7 @@ struct TextInputSuggestionButtonLayout {
 /// Shaping inputs that do not already appear in the painted bounds, origin
 /// or field revision. Paint-only changes such as caret blinking do not affect
 /// the rectangle of a document range.
-#[cfg(win32_backend)]
+#[cfg(not(native_text))]
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) struct TextMetrics {
     pub(crate) font_size: f32,
@@ -55,7 +55,7 @@ pub(crate) struct TextMetrics {
     pub(crate) locale_generation: u64,
 }
 
-#[cfg(win32_backend)]
+#[cfg(not(native_text))]
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) struct RangeLayout {
     bounds: Rect,
@@ -67,12 +67,35 @@ pub(crate) struct RangeLayout {
     viewport: Option<Rect>,
 }
 
+#[cfg(not(native_text))]
+impl RangeLayout {
+    /// Scrolling and clipping translate existing paragraph-local boxes. Only
+    /// these inputs can change shaping for the same editor revision.
+    pub(crate) fn same_shaping(self, other: Self) -> bool {
+        self.wrap_width == other.wrap_width
+            && self.metrics == other.metrics
+            && self.line_height == other.line_height
+    }
+}
+
+/// Text appearance from the same paint as the geometry. A theme change can
+/// update the colors without invalidating the paragraph's character boxes.
+#[cfg(not(native_text))]
+pub(crate) struct FieldFormat {
+    pub(crate) language: std::rc::Rc<str>,
+    pub(crate) font: crate::text::accessible::Font,
+    pub(crate) fill: crate::graphics::Color,
+    pub(crate) align: accesskit::TextAlign,
+}
+
 pub(crate) struct TextInputContentLayout {
     pub bounds: Rect,
     pub origin: Point,
     pub paragraph: Paragraph,
-    #[cfg(win32_backend)]
+    #[cfg(not(native_text))]
     pub metrics: TextMetrics,
+    #[cfg(not(native_text))]
+    pub format: FieldFormat,
     pub ime_cursor_area: Option<ImeCursorArea>,
 }
 
@@ -81,8 +104,10 @@ pub struct TextInputLayout {
     text_bounds: Rect,
     text_origin: Point,
     paragraph: Paragraph,
-    #[cfg(win32_backend)]
+    #[cfg(not(native_text))]
     metrics: TextMetrics,
+    #[cfg(not(native_text))]
+    pub(crate) format: FieldFormat,
     ime_cursor_area: Option<ImeCursorArea>,
     line_height: f32,
     caret_width: f32,
@@ -132,8 +157,10 @@ impl TextInputLayout {
         let TextInputContentLayout {
             bounds: text_bounds,
             origin: text_origin,
-            #[cfg(win32_backend)]
+            #[cfg(not(native_text))]
             metrics,
+            #[cfg(not(native_text))]
+            format,
             paragraph,
             ime_cursor_area,
         } = content;
@@ -147,8 +174,10 @@ impl TextInputLayout {
             outer_rect,
             text_bounds,
             text_origin,
-            #[cfg(win32_backend)]
+            #[cfg(not(native_text))]
             metrics,
+            #[cfg(not(native_text))]
+            format,
             paragraph,
             ime_cursor_area,
             line_height,
@@ -170,8 +199,15 @@ impl TextInputLayout {
         self.ime_cursor_area.clone()
     }
 
+    /// The published document measures against the positioned paragraph from
+    /// the last matching paint. A field moved before repaint has no valid boxes.
+    #[cfg(not(native_text))]
+    pub(crate) fn document_paragraph(&self, bounds: Rect) -> Option<(&Paragraph, Point)> {
+        (self.outer_rect == bounds).then_some((&self.paragraph, self.text_origin))
+    }
+
     /// Compare the inputs to range geometry without walking the paragraph.
-    #[cfg(win32_backend)]
+    #[cfg(not(native_text))]
     pub(crate) fn range_layout(&self, viewport: Option<Rect>) -> RangeLayout {
         RangeLayout {
             bounds: self.text_bounds,

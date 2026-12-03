@@ -23,8 +23,9 @@ use crate::{
         geometry::ColorPickerGeometry,
     },
     text::editor::{
-        FieldPointer, SelectionAppearance, TextInputCaption, TextInputColors, TextInputContent,
-        TextInputController, TextInputLayout, TextInputProps, TextInputStyle,
+        FieldPointer, SelectionAppearance, TextInput, TextInputCaption, TextInputColors,
+        TextInputContent, TextInputController, TextInputLayout, TextInputProps, TextInputStyle,
+        accessibility::EditableField,
         body::NativeBody,
         native::{Edit as NativeTextEdit, Frame as NativeTextFrame, Keys},
     },
@@ -57,7 +58,6 @@ pub(crate) struct ColorPickerInputs {
     layouts: Vec<TextInputLayout>,
     #[cfg(win32_backend)]
     painted_revisions: Vec<u64>,
-    #[cfg(win32_backend)]
     pub(crate) viewport: Option<crate::graphics::Rect>,
 }
 
@@ -97,7 +97,6 @@ impl ColorPickerInputs {
             layouts: Vec::new(),
             #[cfg(win32_backend)]
             painted_revisions: Vec::new(),
-            #[cfg(win32_backend)]
             viewport: None,
         }
     }
@@ -149,9 +148,33 @@ impl ColorPickerInputs {
         self.fields.fields().len()
     }
 
+    pub(crate) fn input(&self, index: usize) -> &TextInput {
+        &self.fields.fields()[index].input
+    }
+
+    pub(crate) fn set_accessibility_selection(
+        &mut self,
+        index: usize,
+        anchor: usize,
+        caret: usize,
+    ) {
+        self.fields.fields_mut()[index]
+            .input
+            .set_accessibility_selection(anchor, caret);
+    }
+
+    pub(crate) fn accessible_field(&self, index: usize) -> EditableField<'_> {
+        EditableField {
+            input: self.input(index),
+            document: &self.bodies[index].document,
+            layout: self.layouts.get(index),
+            viewport: self.viewport,
+        }
+    }
+
     /// The text of the input at `index`, a draft while it is focused.
     pub(crate) fn text(&self, index: usize) -> &str {
-        self.fields.fields()[index].input.text()
+        self.input(index).text()
     }
 
     pub(crate) fn unit(&self, index: usize) -> &'static str {

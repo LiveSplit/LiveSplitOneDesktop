@@ -157,9 +157,9 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 objc2-core-text = { version = "0.3.2", default-features = false, features = ["std", "CTFont", "CTFontDescriptor", "CTFontManager", "SFNTLayoutTypes", "objc2"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-# The Win32 backend serves UI Automation requests from its own window procedure
-# and supplies logical focus for nonactivating popups.
-accesskit_windows = "0.35.2"
+# Use the semantic tree and text-position algorithms already used by the
+# other adapters. LiveSplit owns the Win32 UI Automation provider and events.
+accesskit_consumer = "0.39.2"
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Registry", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_Controls", "Win32_UI_HiDpi", "Win32_UI_Input_Ime", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Input_Pointer", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 # Skia draws on Windows only with the `skia-windows` feature, presenting
@@ -175,7 +175,7 @@ optional = true
 # windowing backend precision touchpad scrolling.
 [target.'cfg(target_os = "windows")'.dependencies.windows]
 version = "0.62.2"
-features = ["Foundation_Numerics", "Win32_Foundation", "Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Direct3D12", "Win32_Graphics_DirectComposition", "Win32_Graphics_DirectManipulation", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_Graphics_Imaging", "Win32_Security", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_TextServices"]
+features = ["Foundation_Numerics", "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Direct3D12", "Win32_Graphics_DirectComposition", "Win32_Graphics_DirectManipulation", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_Graphics_Imaging", "Win32_Security", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Accessibility", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_TextServices", "Win32_UI_WindowsAndMessaging"]
 
 # windows' COM implementation macros expand to windows-core paths: Direct2D
 # implements text renderers with them and the Win32 backend
@@ -193,8 +193,3 @@ version = "0.3.1"
 [target.'cfg(target_os = "windows")'.dependencies.image]
 workspace = true
 features = ["bmp", "gif", "ico", "jpeg", "png", "webp"]
-
-# The popup desktop test queries its focused field as an actual UIA client.
-[target.'cfg(target_os = "windows")'.dev-dependencies.windows]
-version = "0.62.2"
-features = ["Win32_UI_Accessibility"]

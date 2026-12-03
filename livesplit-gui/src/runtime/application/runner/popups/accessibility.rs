@@ -73,7 +73,7 @@ impl<A: Application> Runner<A> {
         }
 
         match event {
-            Request::Activate => {
+            Request::Active(true) => {
                 if let Some(accessibility) = self
                     .popups
                     .iter_mut()
@@ -115,7 +115,7 @@ impl<A: Application> Runner<A> {
                 // when nothing needed painting, such as a focus change.
                 self.sync_popup_accessibility(window_id);
             }
-            Request::Deactivate => {
+            Request::Active(false) => {
                 if let Some(accessibility) = self
                     .popups
                     .iter_mut()

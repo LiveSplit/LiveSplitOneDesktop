@@ -50,7 +50,9 @@ impl<Message> Widget<Message> for Card<Message> {
         path: &mut Vec<usize>,
         nodes: &mut Vec<NodeId>,
     ) {
-        self.child.append_accessibility(builder, path, nodes);
+        builder.with_text_surface(Some(self.style.fill), self.rect, |b| {
+            self.child.append_accessibility(b, path, nodes)
+        });
     }
 
     fn handle_accessibility_action(
