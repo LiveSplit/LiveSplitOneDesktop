@@ -1129,6 +1129,64 @@ fn tsf_character_after_owner_confirmation_preserves_the_composed_syllable() {
 
 #[cfg(win32_backend)]
 #[test]
+fn tsf_composition_survives_horizontal_caret_scrolling() {
+    // Preserve committed text on both sides of the mark; losing the document
+    // during paint used to let the next keystroke replace the whole reading.
+    let (mut field, model, doc) = tsf_clause_field();
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_wh(96.0, 50.0);
+    Widget::<()>::layout(&mut field, &fonts, bounds).unwrap();
+    let mut surface = surfaces::raster_n32_premul((96, 50)).unwrap();
+    let mut end = 1;
+    doc.write(|e| e.start_composition(1..1)).unwrap();
+    for reading in [
+        "わ",
+        "わたしはにほんごをはなし",
+        "わたしはにほんごをはなします",
+    ] {
+        let next = 1 + reading.encode_utf16().count() as i32;
+        doc.write(move |e| {
+            e.replace(1..end, reading)?;
+            e.set_caret(next)
+        })
+        .unwrap();
+        Widget::<()>::draw(&mut field, surface.canvas(), &fonts, true).unwrap();
+        model.with_field_mut(|f| {
+            assert_eq!(f.input.horizontal_scroll() > 0.0, reading != "わ");
+            assert_eq!(f.input.text(), "X🌲京都");
+        });
+        doc.field_changed()
+            .expect("painting must keep the marked TSF document connected");
+        assert!(doc.layout_changed((0, 0), 1.0).unwrap());
+        assert_eq!(doc.read(move |e| e.text(1..next)).unwrap(), reading);
+        assert_eq!(doc.read(|e| e.selection()).unwrap(), next..next);
+        let (caret, _) = doc.read(move |e| e.bounds(next..next)).unwrap();
+        assert!(
+            caret.left >= 0 && caret.right > caret.left && caret.right <= 96,
+            "{caret:?}"
+        );
+        end = next;
+    }
+
+    // Move only the paragraph origin while the caret is still in view. TSF
+    // must receive the new range geometry even without a text or selection edit.
+    let (before, _) = doc.read(move |e| e.bounds(end..end)).unwrap();
+    model.with_field_mut(|f| {
+        f.input
+            .set_horizontal_scroll(f.input.horizontal_scroll() + 4.0)
+    });
+    Widget::<()>::draw(&mut field, surface.canvas(), &fonts, true).unwrap();
+    assert!(doc.layout_changed((0, 0), 1.0).unwrap());
+    assert!(!doc.layout_changed((0, 0), 1.0).unwrap());
+    let (after, _) = doc.read(move |e| e.bounds(end..end)).unwrap();
+    assert_eq!(after.left, before.left - 4);
+
+    doc.write(|e| e.end_composition()).unwrap();
+    assert_eq!(model.text(), "Xわたしはにほんごをはなします🌲京都");
+}
+
+#[cfg(win32_backend)]
+#[test]
 fn tsf_arrows_move_the_visible_clause_without_changing_text_or_selection() {
     use crate::text::editor::composition::{Cursor, Underline};
     let (mut field, model, doc) = tsf_clause_field();

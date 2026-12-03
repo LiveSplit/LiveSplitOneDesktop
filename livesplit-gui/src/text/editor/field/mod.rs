@@ -164,9 +164,6 @@ pub struct TextInput {
     anchor: usize,
     multiline: bool,
     horizontal_scroll: f32,
-    // Changes whenever the text, selection, composition or presentation may
-    // have changed, so a native editor can tell that the value it was seeded
-    // with is stale without comparing text. Never a native mount generation.
     revision: u64,
     // Counts deliberate history resets (`set_text_and_reset_history`), so a
     // native editor that keeps its own undo history can discard it as well.
@@ -435,16 +432,20 @@ impl TextInput {
     }
 
     pub(crate) fn set_horizontal_scroll(&mut self, horizontal_scroll: f32) {
-        if self.horizontal_scroll != horizontal_scroll {
-            self.bump_revision();
-            self.horizontal_scroll = horizontal_scroll;
-        }
+        // Painting scrolls a single-line field to follow the composition caret.
+        // TSF uses the document revision to detect edits from outside its lock.
+        // Advancing it here would revoke the active mark on the next keystroke.
+        // The painted paragraph origin already reports the move to range clients.
+        self.horizontal_scroll = horizontal_scroll;
     }
 
     pub fn text(&self) -> &str {
         &self.text
     }
 
+    /// Versions the field value, selection, composition and input settings used
+    /// by native editors. Paint-only changes such as horizontal scrolling are
+    /// tracked by the painted layout. A revision is local to this field.
     pub(crate) fn revision(&self) -> u64 {
         self.revision
     }
@@ -461,5 +462,21 @@ pub fn normalize_paste_text(text: &str, multiline: bool) -> String {
         text.replace("\r\n", "\n").replace('\r', "\n")
     } else {
         text.lines().collect::<Vec<_>>().join(" ")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TextInput;
+
+    #[test]
+    fn horizontal_scrolling_preserves_the_document_revision() {
+        let mut input = TextInput::new("text".into(), false);
+        let revision = input.revision();
+        for offset in [8.0, 0.0] {
+            input.set_horizontal_scroll(offset);
+            assert_eq!(input.horizontal_scroll(), offset);
+            assert_eq!(input.revision(), revision);
+        }
     }
 }
