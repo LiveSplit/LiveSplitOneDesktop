@@ -20,9 +20,6 @@ mod render;
 #[cfg(test)]
 mod tests;
 
-use crate::widgets::overlays::popup_menu::geometry::{
-    MENU_PADDING, WHEEL_LINE_HEIGHT, menu_height_limit,
-};
 use crate::{
     AccessibilityBuilder, ClickSettings, FontContext, PopupValue, Window, WindowId,
     accesskit::{ActionRequest, NodeId},
@@ -38,25 +35,32 @@ use crate::{
     },
     popup::{
         PopupCommandProducer, PopupUpdate,
-        content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
+        content::{
+            PopupAccessibilityInputs, PopupContent, PopupPaintInputs,
+            menu_pointer::{MenuPointer, MenuTarget, PointerMenu},
+        },
         drawing::material::PopupSurface,
     },
     widgets::{
         Icon, PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest,
-        TooltipDelay, overlays::source::PopupSourceId,
+        TooltipDelay,
+        overlays::{
+            popup_menu::geometry::{
+                LABEL_MARGIN, MENU_PADDING, SEPARATOR_HEIGHT, WHEEL_LINE_HEIGHT, label_x,
+                menu_height_limit,
+            },
+            source::PopupSourceId,
+        },
     },
 };
 use dpi::{LogicalSize, PhysicalPosition};
 use std::time::{Duration, Instant};
 
 pub(crate) struct MenuPopup {
-    pointer: popup::Pointer,
+    pointer: MenuPointer<usize>,
     pub(crate) request: PopupMenuPopupRequest,
     hovered_index: Option<usize>,
     keyboard_selection: Option<KeyboardSelection>,
-    cursor_position: Point,
-    /// Hover can be absent over a separator while the pointer is still inside.
-    pointer_inside: bool,
     /// How far the rows are scrolled up, in logical pixels; zero unless the
     /// entries are taller than the menu may be.
     scroll_offset: f32,
@@ -104,6 +108,28 @@ pub(crate) struct MenuPopup {
     entry_icons: Option<Vec<Option<Icon>>>,
 }
 
+impl PointerMenu for MenuPopup {
+    type Command = usize;
+
+    fn menu_pointer(&mut self) -> &mut MenuPointer<Self::Command> {
+        &mut self.pointer
+    }
+
+    fn track_menu_pointer(&mut self, position: Point) -> PopupUpdate {
+        self.handle_cursor_moved(position)
+    }
+
+    fn activate_menu_target(&mut self, target: MenuTarget<Self::Command>) -> PopupUpdate {
+        target.activate(menu_action, |index| {
+            PopupUpdate::from(self.open_submenu(index, PopupMenuInitialSelection::None))
+        })
+    }
+
+    fn dismiss_pointer_help(&mut self) {
+        self.close_tooltip();
+    }
+}
+
 impl PopupContent for MenuPopup {
     fn panel_fill(&self, appearance: Appearance) -> Color {
         appearance.panel_fill_color()
@@ -135,7 +161,7 @@ impl PopupContent for MenuPopup {
     }
 
     fn handle_cursor_left(&mut self) -> PopupUpdate {
-        self.pointer_inside = false;
+        self.pointer.leave();
         // Preserve the highlighted parent row while entering its submenu, but
         // never show delayed help for a pointer that has left this surface.
         // A pointer that crossed other rows on its way into the submenu has
@@ -155,11 +181,11 @@ impl PopupContent for MenuPopup {
         &mut self,
         state: ElementState,
         button: MouseButton,
-        _position: Option<Point>,
+        position: Option<Point>,
         _click_settings: ClickSettings,
         _source: Option<&dyn crate::TextDragSource>,
     ) -> PopupUpdate {
-        Self::handle_mouse_input(self, state, button)
+        self.menu_mouse_input(state, button, position)
     }
 
     fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
@@ -215,7 +241,7 @@ impl PopupContent for MenuPopup {
     }
 
     fn cursor_icon(&self) -> CursorIcon {
-        Self::cursor_icon(self)
+        self.pointer.cursor_icon()
     }
 }
 
@@ -294,13 +320,11 @@ impl MenuPopup {
         );
 
         let mut menu = Self {
-            pointer: popup::Pointer::default(),
+            pointer: MenuPointer::default(),
             screen_position: request.screen_position,
             request,
             hovered_index: None,
             keyboard_selection: None,
-            cursor_position: Point::new(0.0, 0.0),
-            pointer_inside: false,
             scroll_offset: 0.0,
             open_submenu_index: None,
             child_source_id: None,
@@ -356,12 +380,21 @@ impl MenuPopup {
             .or(self.monitor_bounds);
 
         if let Some(bounds) = self.monitor_bounds {
-            let limit = menu_height_limit((bounds.bottom - bounds.top) as u32, self.scale_factor);
-            self.request.max_logical_height = Some(
-                self.request
-                    .max_logical_height
-                    .map_or(limit, |current| current.min(limit)),
-            );
+            self.limit_height(menu_height_limit(
+                (bounds.bottom - bounds.top) as u32,
+                self.scale_factor,
+            ));
+        }
+    }
+
+    fn limit_height(&mut self, limit: f64) {
+        if self
+            .request
+            .max_logical_height
+            .is_none_or(|current| limit < current)
+        {
+            self.request.max_logical_height = Some(limit);
+            self.refresh_pointer_target();
         }
     }
 
@@ -411,9 +444,9 @@ impl MenuPopup {
         self.close_child_popup();
         self.close_tooltip();
 
-        if self.pointer_inside {
-            self.hovered_index = self.hit_test(self.cursor_position);
+        if self.pointer.position().is_some() {
             self.keyboard_selection = None;
+            self.refresh_pointer_target();
         }
 
         PopupUpdate::from(true)
@@ -452,12 +485,10 @@ impl MenuPopup {
     }
 
     pub(crate) fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
-        self.pointer_inside = true;
+        let previous = self.pointer.position();
         let previous_hover_detail = self
             .hovered_index
-            .and_then(|index| self.hover_detail_at(index, self.cursor_position));
-        let previous = self.cursor_position;
-        self.cursor_position = position;
+            .and_then(|index| previous.and_then(|point| self.hover_detail_at(index, point)));
         let hovered_index = self.hit_test(position);
         let next_hover_detail =
             hovered_index.and_then(|index| self.hover_detail_at(index, position));
@@ -466,58 +497,21 @@ impl MenuPopup {
             || self.keyboard_selection.is_some();
         self.hovered_index = hovered_index;
 
+        self.pointer.update(
+            position,
+            self.target_for_row(hovered_index, next_hover_detail),
+        );
+
         if hovered_index.is_some() {
             self.keyboard_selection = None;
         }
 
-        let submenu_changed =
-            self.sync_hover_submenu_at(Instant::now(), Some((previous, position)));
+        let submenu_changed = self.sync_hover_submenu_at(
+            Instant::now(),
+            Some((previous.unwrap_or(position), position)),
+        );
         let tooltip_changed = self.sync_tooltip();
         PopupUpdate::from(changed || submenu_changed || tooltip_changed)
-    }
-
-    pub(crate) fn handle_mouse_input(
-        &mut self,
-        state: ElementState,
-        button: MouseButton,
-    ) -> PopupUpdate {
-        match self.pointer.action(popup::Kind::Menu, state, button) {
-            popup::PointerAction::None => return PopupUpdate::none(),
-            popup::PointerAction::Cancel => return PopupUpdate::close(),
-            popup::PointerAction::Track => {
-                self.close_tooltip();
-                return self.handle_cursor_moved(self.cursor_position);
-            }
-            popup::PointerAction::Accept => {}
-        }
-
-        self.close_tooltip();
-
-        let Some(index) = self.hit_test(self.cursor_position) else {
-            return PopupUpdate::close();
-        };
-
-        if let Some(button_index) = self.action_grid_button_at(index, self.cursor_position) {
-            return self.activate_action_grid_button(index, button_index);
-        }
-
-        if let Some(side) = self.toggle_side_at(index, self.cursor_position) {
-            return self.activate_toggle(index, side);
-        }
-
-        if self.open_submenu(index, PopupMenuInitialSelection::None) {
-            return PopupUpdate::redraw_popup();
-        }
-
-        let Some((id, enabled)) = self.entry_action(index) else {
-            return PopupUpdate::none();
-        };
-
-        if !enabled {
-            return PopupUpdate::none();
-        }
-
-        PopupUpdate::close_hierarchy_with_owner_redraw().with_result(PopupValue::Menu(id))
     }
 
     pub(crate) fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
@@ -581,7 +575,9 @@ impl MenuPopup {
                     Some(PopupMenuEntry::ButtonGrid { .. })
                 ) {
                     return self
-                        .action_grid_button_at(index, self.cursor_position)
+                        .pointer
+                        .position()
+                        .and_then(|point| self.action_grid_button_at(index, point))
                         .map_or_else(PopupUpdate::none, |button| {
                             self.activate_action_grid_button(index, button)
                         });
@@ -599,7 +595,7 @@ impl MenuPopup {
                     return PopupUpdate::none();
                 }
 
-                PopupUpdate::close_hierarchy_with_owner_redraw().with_result(PopupValue::Menu(id))
+                menu_action(id)
             }
             _ => PopupUpdate::none(),
         }
@@ -615,7 +611,9 @@ impl MenuPopup {
             let current = self
                 .keyboard_grid_button(index)
                 .or_else(|| {
-                    self.action_grid_button_at(index, self.cursor_position)
+                    self.pointer
+                        .position()
+                        .and_then(|point| self.action_grid_button_at(index, point))
                         .filter(|&button| buttons[button].enabled)
                 })
                 .or_else(|| grid_navigation::enabled_edge(buttons, RowDirection::Next));
@@ -663,18 +661,6 @@ impl MenuPopup {
         PopupUpdate::from(changed || tooltip_changed)
     }
 
-    pub(crate) fn cursor_icon(&self) -> CursorIcon {
-        if self
-            .hovered_index
-            .and_then(|index| self.entry_clickable(index))
-            .unwrap_or(false)
-        {
-            CursorIcon::Pointer
-        } else {
-            CursorIcon::Default
-        }
-    }
-
     fn item_rect(&self, index: usize, width: f32) -> Rect {
         let top = MENU_PADDING + self.entry_top(index) - self.scroll_offset;
         Rect::from_xywh(
@@ -695,10 +681,11 @@ impl MenuPopup {
     }
 
     fn hit_test(&self, point: Point) -> Option<usize> {
-        // Rows scrolled under the padding are not visible there.
+        // Scrolled rows stop at the padding. Half-open bounds assign every
+        // shared edge to the row or control painted below or to its right.
         if !self
             .rows_viewport(self.request.logical_width as f32)
-            .contains_point_inclusive(point)
+            .contains(point)
         {
             return None;
         }
@@ -714,7 +701,7 @@ impl MenuPopup {
                 | PopupMenuEntry::Toggle { .. }
                     if self
                         .item_rect(index, self.request.logical_width as f32)
-                        .contains_point_inclusive(point) =>
+                        .contains(point) =>
                 {
                     Some(index)
                 }
@@ -734,18 +721,28 @@ impl MenuPopup {
         }
     }
 
-    fn entry_clickable(&self, index: usize) -> Option<bool> {
-        match self.request.entries.get(index)? {
-            PopupMenuEntry::Action { enabled, .. } => Some(*enabled),
-            PopupMenuEntry::ButtonGrid { buttons, .. } => Some(
-                self.action_grid_button_at(index, self.cursor_position)
-                    .and_then(|button_index| buttons.get(button_index))
-                    .is_some_and(|button| button.enabled),
-            ),
-            PopupMenuEntry::Toggle { .. } => Some(true),
-            PopupMenuEntry::Submenu { .. }
-            | PopupMenuEntry::Header { .. }
-            | PopupMenuEntry::Separator => None,
+    fn target_for_row(&self, row: Option<usize>, detail: Option<HoverDetail>) -> MenuTarget<usize> {
+        MenuTarget::at(row, |index| match detail {
+            Some(HoverDetail::Toggle(side)) => self.toggle_action(index, side),
+            Some(HoverDetail::GridButton(button)) => self.grid_button_action(index, button),
+            None => self
+                .entry_action(index)
+                .and_then(|(id, enabled)| enabled.then_some(id)),
+        })
+    }
+
+    /// Scrolling or resizing can change what a stationary pointer will click.
+    fn refresh_pointer_target(&mut self) {
+        let Some(point) = self.pointer.position() else {
+            return;
+        };
+        let row = self.hit_test(point);
+        let detail = row.and_then(|index| self.hover_detail_at(index, point));
+        self.pointer.update(point, self.target_for_row(row, detail));
+
+        // Resizing or scrolling must not transfer focus from the keyboard.
+        if self.keyboard_selection.is_none() {
+            self.hovered_index = row;
         }
     }
 
@@ -792,7 +789,12 @@ impl MenuPopup {
             self.scroll_into_view(selection.index());
         }
 
-        changed || (self.scroll_offset - offset).abs() > f32::EPSILON
+        let scrolled = (self.scroll_offset - offset).abs() > f32::EPSILON;
+        if scrolled {
+            self.refresh_pointer_target();
+        }
+
+        changed || scrolled
     }
 
     fn keyboard_index(&self) -> Option<usize> {
@@ -845,7 +847,7 @@ impl MenuPopup {
         )
         .iter()
         .enumerate()
-        .find_map(|(index, rect)| rect.contains_point_inclusive(point).then_some(index))
+        .find_map(|(index, rect)| rect.contains(point).then_some(index))
     }
 
     fn hover_detail_at(&self, index: usize, point: Point) -> Option<HoverDetail> {
@@ -860,21 +862,17 @@ impl MenuPopup {
         }
     }
 
-    fn activate_action_grid_button(&mut self, index: usize, button_index: usize) -> PopupUpdate {
-        let Some(PopupMenuEntry::ButtonGrid { buttons, .. }) = self.request.entries.get(index)
-        else {
-            return PopupUpdate::none();
+    fn grid_button_action(&self, index: usize, button_index: usize) -> Option<usize> {
+        let PopupMenuEntry::ButtonGrid { buttons, .. } = self.request.entries.get(index)? else {
+            return None;
         };
+        let button = buttons.get(button_index)?;
+        button.enabled.then_some(button.id)
+    }
 
-        let Some(button) = buttons.get(button_index) else {
-            return PopupUpdate::none();
-        };
-
-        if !button.enabled {
-            return PopupUpdate::none();
-        }
-
-        PopupUpdate::close_hierarchy_with_owner_redraw().with_result(PopupValue::Menu(button.id))
+    fn activate_action_grid_button(&self, index: usize, button_index: usize) -> PopupUpdate {
+        self.grid_button_action(index, button_index)
+            .map_or_else(PopupUpdate::none, menu_action)
     }
 
     fn toggle_side_at(&self, index: usize, point: Point) -> Option<MenuToggleSide> {
@@ -885,7 +883,7 @@ impl MenuPopup {
         let toggle_rect =
             menu_control_rect(self.item_rect(index, self.request.logical_width as f32));
 
-        if !toggle_rect.contains_point_inclusive(point) {
+        if !toggle_rect.contains(point) {
             return None;
         }
 
@@ -896,24 +894,23 @@ impl MenuPopup {
         })
     }
 
-    fn activate_toggle(&mut self, index: usize, side: MenuToggleSide) -> PopupUpdate {
-        let Some(entry) = self.request.entries.get(index) else {
-            return PopupUpdate::none();
-        };
-
+    fn toggle_action(&self, index: usize, side: MenuToggleSide) -> Option<usize> {
         let PopupMenuEntry::Toggle {
             left_id, right_id, ..
-        } = entry
+        } = self.request.entries.get(index)?
         else {
-            return PopupUpdate::none();
+            return None;
         };
 
-        let action = match side {
+        Some(match side {
             MenuToggleSide::Left => *left_id,
             MenuToggleSide::Right => *right_id,
-        };
+        })
+    }
 
-        PopupUpdate::close_hierarchy_with_owner_redraw().with_result(PopupValue::Menu(action))
+    fn activate_toggle(&self, index: usize, side: MenuToggleSide) -> PopupUpdate {
+        self.toggle_action(index, side)
+            .map_or_else(PopupUpdate::none, menu_action)
     }
 
     fn toggle_selected_side(&self, index: usize) -> Option<MenuToggleSide> {
@@ -927,6 +924,10 @@ impl MenuPopup {
             MenuToggleSide::Left
         })
     }
+}
+
+fn menu_action(id: usize) -> PopupUpdate {
+    PopupUpdate::close_hierarchy_with_owner_redraw().with_result(PopupValue::Menu(id))
 }
 
 /// The monitor showing a menu, in physical screen pixels.
@@ -947,13 +948,7 @@ const SUBMENU_OVERLAP: f32 = 8.0;
 /// diagonal move continue while keeping a deliberate row switch responsive.
 const SUBMENU_AIM_TIMEOUT: Duration = Duration::from_millis(40);
 
-/// Where a row's label starts, in logical pixels: after the left margin, and
-/// after the icon column when any row of the menu has an icon.
-const LABEL_X: f32 = 14.0;
-const ICON_LABEL_X: f32 = 42.0;
-/// The space right of a label: the row's margin, wider in a submenu row,
-/// whose chevron sits there.
-const LABEL_TRAILING: f32 = 14.0;
+/// Extra trailing space in submenu rows accommodates the chevron.
 const SUBMENU_LABEL_TRAILING: f32 = 28.0;
 /// The space a dirty indicator takes beside its row's label.
 const DIRTY_INDICATOR_WIDTH: f32 = 14.0;
@@ -966,11 +961,6 @@ const LABEL_FONT_SIZE: f32 = 14.0;
 /// to its own width.
 const MAX_SUBMENU_WIDTH: f64 = 480.0;
 
-/// Where `entry`'s label starts.
-fn label_x(has_icons: bool) -> f32 {
-    if has_icons { ICON_LABEL_X } else { LABEL_X }
-}
-
 /// The part of a row's width its label cannot use. Rendering subtracts it
 /// from the row's width and submenu sizing adds it to the label's, so a
 /// submenu sized for a label lays that label out on one line without cutting
@@ -979,7 +969,7 @@ fn label_inset(entry: &PopupMenuEntry, has_icons: bool) -> f32 {
     let trailing = if matches!(entry, PopupMenuEntry::Submenu { .. }) {
         SUBMENU_LABEL_TRAILING
     } else {
-        LABEL_TRAILING
+        LABEL_MARGIN
     };
     let indicator = if entry.dirty() {
         DIRTY_INDICATOR_WIDTH
@@ -999,7 +989,7 @@ fn menu_entry_height(entry: &PopupMenuEntry) -> f32 {
             28.0 * rows as f32 + 8.0 * rows.saturating_sub(1) as f32 + 8.0
         }
         PopupMenuEntry::Toggle { .. } => 40.0,
-        PopupMenuEntry::Separator => 10.0,
+        PopupMenuEntry::Separator => SEPARATOR_HEIGHT,
     }
 }
 

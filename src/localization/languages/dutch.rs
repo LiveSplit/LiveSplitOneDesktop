@@ -137,7 +137,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Yes => "Ja",
         Label::No => "Nee",
         Label::Ok => "OK",
-        Label::Undo => "Herstel",
+        Label::Undo => "Ongedaan maken",
         Label::Redo => "Opnieuw",
         Label::Cut => "Knippen",
         Label::OpenLink => "Link openen",

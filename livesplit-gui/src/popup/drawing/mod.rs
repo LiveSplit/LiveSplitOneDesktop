@@ -11,18 +11,20 @@
 //! control colors over the panel come from `material` as well.
 
 pub(crate) mod material;
+pub(crate) mod menu_icon;
 
 use crate::{
     FontContext,
     appearance::theme::{Appearance, RowHighlight},
     graphics::{
-        AutoCanvasRestore, Canvas, Color, Paint, RRect, Rect,
+        AutoCanvasRestore, Canvas, Color, Paint, Point, RRect, Rect,
         canvas::AutoRestoredCanvas,
         drawing,
         paint::Style,
         text::{Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
     },
     popup::drawing::material::{Backdrop, PopupSurface},
+    widgets::overlays::popup_menu::geometry::LABEL_MARGIN,
 };
 
 #[cfg(test)]
@@ -101,6 +103,21 @@ pub(crate) fn draw_menu_panel(
         backdrop,
     );
     (clip, backdrop)
+}
+
+/// Center an inset rule in the gap between groups without giving it a label
+/// or a selectable target.
+pub(crate) fn draw_menu_separator(canvas: &Canvas, row: Rect, color: Color) {
+    let mut line = Paint::default();
+    line.set_anti_alias(true);
+    line.set_color(color);
+    line.set_stroke_width(1.0);
+    let left = row.left + LABEL_MARGIN;
+    canvas.draw_line(
+        Point::new(left, row.center_y()),
+        Point::new((row.right - LABEL_MARGIN).max(left), row.center_y()),
+        &line,
+    );
 }
 
 /// Paint a solid row highlight and return the ink for its label and icons.

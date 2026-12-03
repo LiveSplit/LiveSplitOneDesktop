@@ -14,7 +14,7 @@ use std::{cell::RefCell, rc::Rc};
 pub struct TextInputContextMenuLabelsHandle(Rc<RefCell<Rc<TextInputContextMenuLabels>>>);
 
 impl TextInputContextMenuLabelsHandle {
-    /// Initialize all five caller-supplied labels; no default language is implied.
+    /// Initialize all caller-supplied labels; no default language is implied.
     pub fn new(labels: TextInputContextMenuLabels) -> Self {
         Self(Rc::new(RefCell::new(Rc::new(labels))))
     }
@@ -36,6 +36,8 @@ impl TextInputContextMenuLabelsHandle {
 #[cfg(test)]
 pub(crate) fn test_context_menu_labels() -> TextInputContextMenuLabelsHandle {
     TextInputContextMenuLabelsHandle::new(TextInputContextMenuLabels {
+        undo: "fixture.undo".into(),
+        redo: "fixture.redo".into(),
         cut: "fixture.cut".into(),
         copy: "fixture.copy".into(),
         paste: "fixture.paste".into(),

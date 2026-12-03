@@ -187,7 +187,11 @@ fn pointer_takeover_replaces_grid_focus_and_escape_does_not_activate() {
         buttons,
     );
 
+    let gap = Point::new((rects[0].right + rects[1].left) * 0.5, rects[0].center_y());
+    menu.handle_cursor_moved(gap);
+    assert_eq!(menu.cursor_icon(), CursorIcon::Default);
     menu.handle_cursor_moved(rects[1].center());
+    assert_eq!(menu.cursor_icon(), CursorIcon::Default);
     assert_eq!(menu.keyboard_grid_button(0), None);
 
     assert!(
@@ -197,9 +201,10 @@ fn pointer_takeover_replaces_grid_focus_and_escape_does_not_activate() {
     );
 
     menu.handle_cursor_moved(rects[2].center());
-    let press = menu.handle_mouse_input(ElementState::Pressed, MouseButton::Left);
+    assert_eq!(menu.cursor_icon(), CursorIcon::Pointer);
+    let press = menu.menu_mouse_input(ElementState::Pressed, MouseButton::Left, None);
     assert!(press.result.is_none() && !press.should_close());
-    let update = menu.handle_mouse_input(ElementState::Released, MouseButton::Left);
+    let update = menu.menu_mouse_input(ElementState::Released, MouseButton::Left, None);
     assert_eq!(update.close, PopupClose::Hierarchy);
     assert_eq!(update.result, Some(PopupValue::Menu(2)));
     assert!(queue.drain().is_empty());

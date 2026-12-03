@@ -83,6 +83,12 @@ fn explicit_submenu_entry_and_pointer_hover_keep_their_opening_contracts() {
     let point = menu
         .item_rect(0, menu.request.logical_width as f32)
         .center();
+    let release = menu.menu_mouse_input(ElementState::Released, MouseButton::Right, Some(point));
+    assert!(!release.redraw_popup && !release.should_close());
+    assert!(
+        queue.drain().is_empty(),
+        "the opening release must leave the submenu closed"
+    );
     assert!(menu.handle_cursor_moved(point).redraw_popup);
     assert_eq!(menu.open_submenu_index, Some(0));
     let [
@@ -277,14 +283,22 @@ fn leaving_a_toggle_discards_its_draft_and_pointer_clicks_commit_on_release() {
     // Pointer movement takes over focus and clicking the right half applies it
     // on release, regardless of the discarded keyboard draft.
     let rect = menu_control_rect(menu.item_rect(0, menu.request.logical_width as f32));
+    let margin = Point::new(rect.left * 0.5, rect.center_y());
+    menu.handle_cursor_moved(margin);
+    assert_eq!(menu.cursor_icon(), CursorIcon::Default);
+    menu.menu_mouse_input(ElementState::Pressed, MouseButton::Left, Some(margin));
+    let click = menu.menu_mouse_input(ElementState::Released, MouseButton::Left, Some(margin));
+    assert!(!click.should_close() && click.result.is_none());
+
     menu.handle_cursor_moved(Point::new(
         rect.right - rect.width() * 0.25,
         rect.center_y(),
     ));
     assert_eq!(menu.keyboard_toggle_side(0), None);
-    let press = menu.handle_mouse_input(ElementState::Pressed, MouseButton::Left);
+    assert_eq!(menu.cursor_icon(), CursorIcon::Pointer);
+    let press = menu.menu_mouse_input(ElementState::Pressed, MouseButton::Left, None);
     assert!(press.result.is_none() && !press.should_close());
-    let click = menu.handle_mouse_input(ElementState::Released, MouseButton::Left);
+    let click = menu.menu_mouse_input(ElementState::Released, MouseButton::Left, None);
     assert_eq!(click.close, PopupClose::Hierarchy);
     assert!(click.redraw_owner);
     assert_eq!(click.result, Some(PopupValue::Menu(20)));
@@ -458,6 +472,65 @@ fn wheel(lines: f32) -> MouseScrollDelta {
 /// 20 action rows of 32 and the padding are 652 tall; the menu may be 200,
 /// so it scrolls by 452 at most.
 const LONG_MENU_SCROLL: f32 = 20.0 * 32.0 + 2.0 * MENU_PADDING - 200.0;
+
+#[test]
+fn command_cursor_tracks_the_row_under_a_stationary_pointer() {
+    let queue = PopupCommandQueue::new();
+    let mut menu = long_menu(&queue, 20, false, 200.0);
+    menu.request.entries[1] = PopupMenuEntry::disabled_action(1, "module.disabled");
+    menu.request.entries[2] = PopupMenuEntry::separator();
+    menu.request.entries[3] = PopupMenuEntry::header("module.header");
+    let point = menu.item_rect(0, 200.0).center();
+    menu.handle_cursor_moved(point);
+    assert_eq!(menu.cursor_icon(), CursorIcon::Pointer);
+
+    let disabled = menu.item_rect(1, 200.0);
+    menu.handle_cursor_moved(Point::new(disabled.center_x(), disabled.top));
+    assert_eq!(menu.cursor_icon(), CursorIcon::Default);
+    menu.handle_cursor_moved(point);
+
+    menu.handle_mouse_wheel(&wheel(-1.0));
+    assert_eq!(menu.cursor_icon(), CursorIcon::Default);
+    menu.menu_mouse_input(ElementState::Pressed, MouseButton::Left, Some(point));
+    let click = menu.menu_mouse_input(ElementState::Released, MouseButton::Left, Some(point));
+    assert!(!click.should_close() && click.result.is_none());
+
+    for row in [2, 3] {
+        menu.handle_cursor_moved(menu.item_rect(row, 200.0).center());
+        assert_eq!(menu.cursor_icon(), CursorIcon::Default);
+    }
+
+    // End scrolls an enabled row under the pointer. The keyboard's active
+    // row is elsewhere; the cursor and click still describe the physical hit.
+    menu.handle_keyboard_input(&key(NamedKey::End));
+    assert_ne!(
+        menu.keyboard_index(),
+        menu.hit_test(menu.pointer.position().unwrap())
+    );
+    assert_eq!(menu.cursor_icon(), CursorIcon::Pointer);
+    menu.handle_cursor_left();
+    assert_eq!(menu.cursor_icon(), CursorIcon::Default);
+}
+
+#[test]
+fn shrinking_the_menu_clears_a_clipped_hover_and_preserves_keyboard_selection() {
+    let queue = PopupCommandQueue::new();
+
+    for keyboard in [false, true] {
+        let mut menu = long_menu(&queue, 20, false, 200.0);
+        let point = menu.item_rect(2, 200.0).center();
+        menu.handle_cursor_moved(point);
+        assert_eq!(menu.hovered_index, Some(2));
+        if keyboard {
+            menu.handle_keyboard_input(&key(NamedKey::Home));
+        }
+
+        menu.limit_height(f64::from(point.y));
+        assert_eq!(menu.cursor_icon(), CursorIcon::Default);
+        assert_eq!(menu.hovered_index, None);
+        assert_eq!(menu.keyboard_index(), keyboard.then_some(0));
+    }
+}
 
 #[test]
 fn a_menu_taller_than_its_limit_scrolls_its_rows() {

@@ -26,9 +26,11 @@ pub(crate) use crate::text::editor::controller::context_menu_labels::test_contex
 pub use crate::text::editor::layout::paragraph::measure_text_input_height;
 #[cfg(test)]
 pub(crate) use controller::fixtures::{controller_without_clipboard, layout as test_layout};
-pub use controller::{
-    FieldPointer, TextInputContextMenuAction, TextInputContextMenuLabels,
-    TextInputContextMenuState, TextInputController,
+pub use controller::{FieldPointer, TextInputContextMenuLabels, TextInputController};
+// Both menu styles use the focused field's standard actions and availability.
+// Keep the public context-menu names for callers.
+pub use editing::{
+    Action as TextInputContextMenuAction, Availability as TextInputContextMenuState,
 };
 pub use field::normalize_paste_text;
 pub use field::{

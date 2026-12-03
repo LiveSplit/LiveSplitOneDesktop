@@ -166,7 +166,7 @@ impl ColorButtonEditing {
         trigger: ContextMenuTrigger,
         can_copy: bool,
     ) -> ColorButtonEdit {
-        // Logical width shared by the short edit menus for text and color.
+        // Logical width of the color clipboard menu, in pixels.
         const WIDTH: f64 = 188.0;
         let make_copy = if can_copy {
             PopupMenuEntry::action

@@ -1,6 +1,26 @@
 //! Menu row and screen clearances shared by opening requests and scrollable menu content.
 //! Measurements use logical pixels after conversion from the monitor's physical size.
 
+/// Horizontal padding around ordinary text labels, in logical pixels.
+pub(crate) const LABEL_MARGIN: f32 = 14.0;
+
+/// The leading column including the gap between a menu icon and its label.
+const ICON_COLUMN_WIDTH: f32 = 28.0;
+
+pub(crate) const fn label_x(has_icons: bool) -> f32 {
+    LABEL_MARGIN + if has_icons { ICON_COLUMN_WIDTH } else { 0.0 }
+}
+
+/// Compact text and link menus reserve the icon column in addition to their
+/// usual label space so adding artwork cannot shorten localized captions.
+pub(crate) const fn compact_menu_width(has_icons: bool) -> f64 {
+    const LABEL_WIDTH: f32 = 160.0;
+    (label_x(has_icons) + LABEL_WIDTH + LABEL_MARGIN) as f64
+}
+
+/// Logical height of the gap containing a divider between action groups.
+pub(crate) const SEPARATOR_HEIGHT: f32 = 10.0;
+
 /// The space above the first row and below the last, in logical pixels.
 pub(crate) const MENU_PADDING: f32 = 6.0;
 

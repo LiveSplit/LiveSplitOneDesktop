@@ -44,27 +44,11 @@ use crate::{
     },
 };
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum TextInputContextMenuAction {
-    Cut,
-    Copy,
-    Paste,
-    Delete,
-    SelectAll,
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-pub struct TextInputContextMenuState {
-    pub can_cut: bool,
-    pub can_copy: bool,
-    pub can_paste: bool,
-    pub can_delete: bool,
-    pub can_select_all: bool,
-}
-
-/// Complete caller-supplied text for the five standard editing actions.
+/// Caller-supplied labels for every standard editing action.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TextInputContextMenuLabels {
+    pub undo: String,
+    pub redo: String,
     pub cut: String,
     pub copy: String,
     pub paste: String,

@@ -10,7 +10,7 @@ use crate::{
     interaction::events::ModifiersState,
     text::{
         editor::{
-            Deletion, Movement, SelectionAppearance, TextInputCaption, TextInputProps,
+            Deletion, EditCommand, Movement, SelectionAppearance, TextInputCaption, TextInputProps,
             controller::{
                 fixtures::{controller_without_clipboard, layout},
                 portable::*,
@@ -50,6 +50,26 @@ fn edit_context_tracks_history_and_invalidates_focus_without_native_services() {
     controller.set_focused_field(&mut fields, None);
     assert!(controller.editing(&fields).is_none());
     assert!(!refocused.target.is_live());
+}
+
+#[test]
+fn context_menu_undo_and_redo_follow_the_focused_fields_history() {
+    let mut fields = [TextInputField::new((), "before".into(), false)];
+    let mut controller = controller_without_clipboard();
+    let before = controller.focused_context_menu_state(&fields).unwrap();
+    assert!(!before.can_undo && !before.can_redo);
+
+    fields[0].input.set_selection(0, "before".len());
+    fields[0].input.insert_text("after");
+    let edited = controller.focused_context_menu_state(&fields).unwrap();
+    assert!(edited.can_undo && !edited.can_redo);
+    assert!(controller.apply_context_menu_action(&mut fields, TextInputContextMenuAction::Undo));
+    assert_eq!(fields[0].input.text(), "before");
+
+    let undone = controller.focused_context_menu_state(&fields).unwrap();
+    assert!(!undone.can_undo && undone.can_redo);
+    assert!(controller.apply_context_menu_action(&mut fields, TextInputContextMenuAction::Redo));
+    assert_eq!(fields[0].input.text(), "after");
 }
 
 #[test]

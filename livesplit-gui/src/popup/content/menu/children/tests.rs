@@ -8,7 +8,7 @@ use crate::{
     FontContext, WindowId,
     appearance::theme::{Appearance, AppearanceHandle, LiveAppearance},
     graphics::text::FontMgr,
-    interaction::events::NamedKey,
+    interaction::events::{ElementState, MouseButton, NamedKey},
     popup::{
         PopupCommandProducer,
         commands::{PopupCommand, PopupCommandQueue, PopupOpen},
@@ -19,6 +19,7 @@ use crate::{
                 children::*,
                 tests::{grid_menu, key},
             },
+            menu_pointer::PointerMenu,
         },
     },
     widgets,
@@ -361,6 +362,33 @@ fn submenu_requests_and_closes_keep_fifo_and_the_originating_queue() {
     }] if *owner_window_id == child_owner && request.is_submenu()));
     assert!(independent.drain().is_empty());
     assert!(queue.drain().is_empty());
+}
+
+#[test]
+fn release_on_a_disabled_row_keeps_its_help_dismissed() {
+    let queue = PopupCommandQueue::new();
+    let mut popup = menu(
+        Some(FontContext::new(FontMgr::new())),
+        LiveAppearance::new(Appearance::Dark).reader(),
+        queue.producer(),
+    );
+    popup.window_id = Some(WindowId::from_raw(46));
+    popup.request.entries[0] =
+        PopupMenuEntry::disabled_action(7, "fixture.action").with_tooltip("fixture.help");
+    let point = popup
+        .item_rect(0, popup.request.logical_width as f32)
+        .center();
+    popup.handle_cursor_moved(point);
+    assert!(popup.pending_tooltip_deadline().is_some());
+    popup.menu_mouse_input(
+        ElementState::Pressed,
+        MouseButton::Left,
+        Some(Point::default()),
+    );
+    let release = popup.menu_mouse_input(ElementState::Released, MouseButton::Left, Some(point));
+    assert!(!release.should_close() && release.result.is_none());
+    assert!(popup.pending_tooltip_deadline().is_none());
+    assert!(popup.open_tooltip_target.is_none());
 }
 
 #[test]
@@ -832,7 +860,7 @@ fn a_degenerate_triangle_does_not_keep_a_flipped_submenu_open() {
     let queue = PopupCommandQueue::new();
     let (mut parent, _) = aiming_menu(&queue);
     parent.child_rect = Some(Rect::from_xywh(-192.0, -171.0, 200.0, 172.0));
-    parent.cursor_position = Point::new(6.0, 22.0);
+    parent.handle_cursor_moved(Point::new(6.0, 22.0));
     parent.handle_cursor_moved(Point::new(8.0, 54.0));
     assert!(parent.child_source_id.is_none());
     assert!(parent.next_update_at().is_none());

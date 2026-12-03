@@ -24,21 +24,17 @@ use crate::{
             grids, label_inset, label_x, menu_control_rect, menu_entry_height,
         },
         drawing::{
-            build_paragraph, draw_menu_highlight, draw_menu_panel, material::PopupSurface,
-            menu_entry_text_color,
+            build_paragraph, draw_menu_highlight, draw_menu_panel, draw_menu_separator,
+            material::PopupSurface, menu_entry_text_color, menu_icon,
         },
     },
     widgets::{
-        Icon, IconStyle, PopupMenuButton, PopupMenuEntry, SegmentedControlStyle, Widget,
-        build_ellipsized_line,
+        Icon, PopupMenuButton, PopupMenuEntry, SegmentedControlStyle, build_ellipsized_line,
     },
 };
 
 #[cfg(test)]
 mod tests;
-
-/// Logical side of a menu entry's icon square.
-const ENTRY_ICON_SIZE: f32 = 16.0;
 
 /// Hit testing uses precisely the line and available width that a row paints.
 pub(crate) fn entry_line(fonts: &FontContext, label: &str, color: Color, width: f32) -> Paragraph {
@@ -52,31 +48,11 @@ pub(crate) fn entry_line(fonts: &FontContext, label: &str, color: Color, width: 
     )
 }
 
-/// Absolute logical stroke width of menu entry icons.
-const ENTRY_ICON_STROKE_WIDTH: f32 = 2.0;
-
-/// Offset of an entry icon's square from the row's left edge and top, in
-/// logical pixels: it sits in the row's leading gutter, vertically centered
-/// in the standard row height.
-const ENTRY_ICON_OFFSET: Point = Point::new(13.0, 8.0);
-
-/// The compiled icon of each entry that shows one, in entry order. Colors are
-/// set per paint (see `draw_menu_icon`); geometry and stroke stay fixed.
+/// Keep entry order so an iconless row still shares its neighbors' label column.
 fn entry_icons(entries: &[PopupMenuEntry]) -> Vec<Option<Icon>> {
     entries
         .iter()
-        .map(|entry| {
-            entry.icon().map(|definition| {
-                Icon::from_definition(definition)
-                    .expect("popup menu icon definitions are valid static vectors")
-                    .with_style(IconStyle {
-                        size: ENTRY_ICON_SIZE,
-                        stroke_width: ENTRY_ICON_STROKE_WIDTH,
-                        absolute_stroke_width: true,
-                        ..IconStyle::default()
-                    })
-            })
-        })
+        .map(|entry| entry.icon().map(menu_icon::new))
         .collect()
 }
 
@@ -196,7 +172,9 @@ impl MenuPopup {
                 ..
             } => {
                 let highlight = if self.hovered_index == Some(index) {
-                    self.toggle_side_at(index, self.cursor_position)
+                    self.pointer
+                        .position()
+                        .and_then(|point| self.toggle_side_at(index, point))
                         .map(ControlHighlight::Pointer)
                 } else {
                     self.keyboard_toggle_side(index)
@@ -217,7 +195,9 @@ impl MenuPopup {
             }
             PopupMenuEntry::ButtonGrid { columns, buttons } => {
                 let highlight = if self.hovered_index == Some(index) {
-                    self.action_grid_button_at(index, self.cursor_position)
+                    self.pointer
+                        .position()
+                        .and_then(|point| self.action_grid_button_at(index, point))
                         .map(ControlHighlight::Pointer)
                 } else {
                     self.keyboard_grid_button(index)
@@ -239,16 +219,7 @@ impl MenuPopup {
                 )?;
             }
             PopupMenuEntry::Separator => {
-                let mut line = Paint::default();
-                line.set_anti_alias(true);
-                line.set_color(backdrop.edge(appearance.border_color()));
-                line.set_stroke_width(1.0);
-
-                canvas.draw_line(
-                    Point::new(14.0, item_rect.center_y()),
-                    Point::new((width - 14.0).max(14.0), item_rect.center_y()),
-                    &line,
-                );
+                draw_menu_separator(canvas, item_rect, backdrop.edge(appearance.border_color()));
             }
 
             PopupMenuEntry::Action {
@@ -313,7 +284,7 @@ impl MenuPopup {
                     .and_then(|icons| icons.get_mut(index))
                     .and_then(Option::as_mut)
                 {
-                    draw_menu_icon(canvas, fonts, item_rect, icon, text_color)?;
+                    menu_icon::draw(canvas, fonts, item_rect, icon, text_color)?;
                 }
 
                 if entry.dirty() {
@@ -373,26 +344,6 @@ fn draw_menu_dirty_indicator(
     paint.set_anti_alias(true);
     paint.set_color(color);
     canvas.draw_circle((center_x, center_y), 3.5, &paint);
-}
-
-/// Paint a retained entry icon in `color` at its place in `item_rect`. Only
-/// the color and the square change between paints, so this allocates nothing.
-fn draw_menu_icon(
-    canvas: &Canvas,
-    fonts: &FontContext,
-    item_rect: Rect,
-    icon: &mut Icon,
-    color: Color,
-) -> GuiResult<()> {
-    let icon_rect = Rect::from_xywh(
-        ENTRY_ICON_OFFSET.x,
-        item_rect.top + ENTRY_ICON_OFFSET.y,
-        ENTRY_ICON_SIZE,
-        ENTRY_ICON_SIZE,
-    );
-    icon.set_color(color);
-    <Icon as Widget<()>>::layout(icon, fonts, icon_rect)?;
-    <Icon as Widget<()>>::draw(icon, canvas, fonts, false)
 }
 
 fn draw_menu_toggle(

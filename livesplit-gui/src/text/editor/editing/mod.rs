@@ -13,9 +13,10 @@ use std::{
     rc::{Rc, Weak},
 };
 
-/// Pure field/controller admission. Paste additionally requires a supported
-/// native pasteboard format; the backend checks that when validating the menu,
-/// rather than reading clipboard contents on frames or exporting any field text.
+/// Actions available for one focused field. When publishing to a native Edit
+/// menu, `can_paste` describes field policy and the backend validates the
+/// pasteboard format. The portable context menu resolves pasteability when it
+/// opens so ordinary frames never need to read the clipboard.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Availability {
     pub can_undo: bool,

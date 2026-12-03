@@ -26,7 +26,7 @@ use crate::{
     text::{
         editing::bindings as edit_bindings,
         editor::{
-            EditCommand, FieldPointer, KillBuffer, TextInput, TextInputContextMenuAction,
+            FieldPointer, KillBuffer, TextInput, TextInputContextMenuAction,
             TextInputContextMenuState, TextInputController, TextInputField, TextInputLayout,
             editing, normalize_paste_text,
         },
@@ -245,11 +245,8 @@ impl TextInputController {
         let can_paste = self.clipboard_has_pasteable_text(field.input.is_multiline());
 
         Some(TextInputContextMenuState {
-            can_cut: actions.can_cut,
-            can_copy: actions.can_copy,
             can_paste,
-            can_delete: actions.can_delete,
-            can_select_all: actions.can_select_all,
+            ..actions
         })
     }
 
@@ -288,15 +285,7 @@ impl TextInputController {
             return false;
         }
 
-        let command = match action {
-            TextInputContextMenuAction::Cut => EditCommand::Cut,
-            TextInputContextMenuAction::Copy => EditCommand::Copy,
-            TextInputContextMenuAction::Paste => EditCommand::Paste,
-            TextInputContextMenuAction::Delete => EditCommand::DeleteSelection,
-            TextInputContextMenuAction::SelectAll => EditCommand::SelectAll,
-        };
-
-        self.apply_edit_command(fields, &[], command)
+        self.apply_edit_command(fields, &[], action.command())
     }
 
     pub fn handle_keyboard_input<T>(

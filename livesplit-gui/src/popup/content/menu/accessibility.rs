@@ -19,7 +19,7 @@ use crate::{
         PopupUpdate,
         content::menu::{
             KeyboardSelection, MENU_PADDING, MenuPopup, MenuToggleSide, action_grid_button_rects,
-            menu_control_rect, menu_entry_height,
+            menu_action, menu_control_rect, menu_entry_height,
         },
     },
     widgets::{PopupMenuEntry, PopupMenuInitialSelection},
@@ -237,8 +237,7 @@ impl MenuPopup {
             (Action::Click, Some(PopupMenuEntry::Action { id, enabled, .. })) if *enabled => {
                 let id = *id;
                 self.close_tooltip();
-                PopupUpdate::close_hierarchy_with_owner_redraw()
-                    .with_result(crate::PopupValue::Menu(id))
+                menu_action(id)
             }
             _ => PopupUpdate::none(),
         }

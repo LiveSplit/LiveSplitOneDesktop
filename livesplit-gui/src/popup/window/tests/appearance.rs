@@ -76,6 +76,8 @@ fn text_menu() -> PopupWindow {
         TextInputContextMenuPopup::new(TextInputContextMenuPopupRequest {
             initial_selection: PopupMenuInitialSelection::None,
             state: TextInputContextMenuState {
+                can_undo: true,
+                can_redo: false,
                 can_cut: false,
                 can_copy: true,
                 can_paste: true,
@@ -190,6 +192,8 @@ fn text_menu_paint_uses_live_labels_and_appearance_for_existing_and_future_menus
     let theme_only = pixels(&mut existing, &fonts, &reader, &labels)?;
     assert_ne!(before, theme_only);
     labels.set(TextInputContextMenuLabels {
+        undo: "u".into(),
+        redo: "r".into(),
         cut: "1".into(),
         copy: "2".into(),
         paste: "3".into(),

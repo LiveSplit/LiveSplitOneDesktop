@@ -8,6 +8,7 @@
 pub(crate) mod color_picker;
 pub(crate) mod dropdown;
 pub(crate) mod menu;
+pub(crate) mod menu_pointer;
 pub(crate) mod panel;
 pub(crate) mod text_input_context_menu;
 pub(crate) mod tooltip;

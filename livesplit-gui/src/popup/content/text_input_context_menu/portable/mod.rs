@@ -1,11 +1,10 @@
 //! Text-input context-menu content, enabled actions, hit testing and painting,
 //! for fields edited by the portable engine.
 //!
-//! The request supplies editor capabilities; actions are returned in input updates.
-//! Paint callers supply
-//! a current immutable label snapshot and resolved appearance. Neither depends
-//! on process-current preferences. This module does not edit text or
-//! manage native focus, and pointer positions must be popup-local logical units.
+//! The request captures the field's editing capabilities. Paint and accessibility
+//! read live label snapshots. Row geometry includes decorative group dividers
+//! so painting, hit testing and accessible bounds agree. Pointer coordinates
+//! are popup-local logical units. The owning field executes the selected edit.
 
 use crate::{
     AccessibilityBuilder, ClickSettings, FontContext, GuiResult, PopupValue,
@@ -17,25 +16,103 @@ use crate::{
     interaction::{
         bindings::popup,
         events::{CursorIcon, ElementState, KeyEvent, MouseButton},
+        list_navigation::{RowDirection, wrapping_matching_row},
     },
     popup::{
         PopupUpdate,
-        content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
+        content::{
+            PopupAccessibilityInputs, PopupContent, PopupPaintInputs,
+            menu_pointer::{MenuPointer, MenuTarget, PointerMenu},
+        },
         drawing::{
-            build_paragraph, draw_menu_highlight, draw_menu_panel, material::PopupSurface,
-            menu_entry_text_color,
+            build_paragraph, draw_menu_highlight, draw_menu_panel, draw_menu_separator,
+            material::PopupSurface, menu_entry_text_color, menu_icon,
         },
     },
-    text::editor::{TextInputContextMenuAction, TextInputContextMenuLabels},
-    widgets::{PopupMenuInitialSelection, overlays::text_menu::TextInputContextMenuPopupRequest},
+    text::editor::{
+        TextInputContextMenuAction as EditAction, TextInputContextMenuLabels,
+        TextInputContextMenuState,
+    },
+    widgets::{
+        Icon, PopupMenuInitialSelection,
+        overlays::{
+            popup_menu::geometry::{LABEL_MARGIN, MENU_PADDING, SEPARATOR_HEIGHT, label_x},
+            text_menu::TextInputContextMenuPopupRequest,
+        },
+    },
 };
 use dpi::{LogicalSize, PhysicalPosition};
 
+/// As in the Edit menu, history, clipboard/selection edits and Select All
+/// form separate groups. A gap occupies space but cannot receive an action.
+const ROW_ACTIONS: [Option<EditAction>; 9] = [
+    Some(EditAction::Undo),
+    Some(EditAction::Redo),
+    None,
+    Some(EditAction::Cut),
+    Some(EditAction::Copy),
+    Some(EditAction::Paste),
+    Some(EditAction::Delete),
+    None,
+    Some(EditAction::SelectAll),
+];
+
+/// Text fields use a 34-logical-pixel hit target for each command.
+const ACTION_HEIGHT: f32 = 34.0;
+
+struct Row {
+    top: f32,
+    // Retain the compiled paths with their command for the entire opening.
+    // Repainting a highlight or changing language needs only the new ink.
+    item: Option<(EditAction, Icon)>,
+}
+
+impl Row {
+    fn height(&self) -> f32 {
+        if self.item.is_some() {
+            ACTION_HEIGHT
+        } else {
+            SEPARATOR_HEIGHT
+        }
+    }
+
+    fn rect(&self, width: f32) -> Rect {
+        Rect::from_xywh(0.0, self.top, width, self.height())
+    }
+
+    fn enabled_action(&self, state: TextInputContextMenuState) -> Option<EditAction> {
+        let (action, _) = self.item.as_ref()?;
+        state.allows(*action).then_some(*action)
+    }
+}
+
 pub(crate) struct TextInputContextMenuPopup {
-    pointer: popup::Pointer,
+    pointer: MenuPointer<EditAction>,
     pub(crate) request: TextInputContextMenuPopupRequest,
     hovered_index: Option<usize>,
-    cursor_position: Point,
+    rows: Vec<Row>,
+    height: f32,
+}
+
+impl PointerMenu for TextInputContextMenuPopup {
+    type Command = EditAction;
+
+    fn menu_pointer(&mut self) -> &mut MenuPointer<Self::Command> {
+        &mut self.pointer
+    }
+
+    fn track_menu_pointer(&mut self, position: Point) -> PopupUpdate {
+        self.handle_cursor_moved(position)
+    }
+
+    fn activate_menu_target(&mut self, target: MenuTarget<Self::Command>) -> PopupUpdate {
+        target.activate(
+            |action| {
+                PopupUpdate::close_with_owner_redraw().with_result(PopupValue::TextInput(action))
+            },
+            |_| PopupUpdate::none(),
+        )
+    }
 }
 
 impl PopupContent for TextInputContextMenuPopup {
@@ -51,6 +128,11 @@ impl PopupContent for TextInputContextMenuPopup {
         Self::handle_cursor_moved(self, position)
     }
 
+    fn handle_cursor_left(&mut self) -> PopupUpdate {
+        self.pointer.leave();
+        PopupUpdate::none()
+    }
+
     /// The field's editing actions as menu items, named as painted. The row
     /// keyboard and pointer select alike is the focus, since Enter acts on
     /// it; actions go through the same result as choosing the row.
@@ -62,15 +144,16 @@ impl PopupContent for TextInputContextMenuPopup {
         let labels = inputs.text_input_menu_labels.snapshot();
         let width = self.request.logical_width as f32;
         let items = self
-            .items()
+            .rows
             .iter()
             .enumerate()
-            .map(|(index, item)| {
+            .filter_map(|(index, row)| {
+                let (action, _) = row.item.as_ref()?;
                 let mut node = Node::new(Role::MenuItem);
-                node.set_label(labels.for_action(item.action));
-                node.set_bounds(rect_to_accesskit(self.item_rect(index, width)));
+                node.set_label(labels.for_action(*action));
+                node.set_bounds(rect_to_accesskit(row.rect(width)));
 
-                if item.enabled {
+                if self.request.state.allows(*action) {
                     node.add_action(Action::Click);
                     node.add_action(Action::Focus);
                 } else {
@@ -83,7 +166,7 @@ impl PopupContent for TextInputContextMenuPopup {
                     builder.set_focus(id);
                 }
 
-                id
+                Some(id)
             })
             .collect();
 
@@ -102,17 +185,21 @@ impl PopupContent for TextInputContextMenuPopup {
         path: &[usize],
         request: &ActionRequest,
     ) -> PopupUpdate {
-        let Some((index, item)) = path
-            .first()
-            .and_then(|&index| Some((index, self.items().get(index)?.clone())))
-            .filter(|(_, item)| item.enabled)
+        let Some(&index) = path.first() else {
+            return PopupUpdate::none();
+        };
+        let Some(action) = self
+            .rows
+            .get(index)
+            .and_then(|row| row.enabled_action(self.request.state))
         else {
             return PopupUpdate::none();
         };
 
         match request.action {
-            Action::Click => PopupUpdate::close_with_owner_redraw()
-                .with_result(PopupValue::TextInput(item.action)),
+            Action::Click => {
+                PopupUpdate::close_with_owner_redraw().with_result(PopupValue::TextInput(action))
+            }
             Action::Focus => {
                 let changed = self.hovered_index != Some(index);
                 self.hovered_index = Some(index);
@@ -126,11 +213,11 @@ impl PopupContent for TextInputContextMenuPopup {
         &mut self,
         state: ElementState,
         button: MouseButton,
-        _position: Option<Point>,
+        position: Option<Point>,
         _click_settings: ClickSettings,
         _source: Option<&dyn crate::TextDragSource>,
     ) -> PopupUpdate {
-        Self::handle_mouse_input(self, state, button)
+        self.menu_mouse_input(state, button, position)
     }
 
     fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
@@ -138,24 +225,22 @@ impl PopupContent for TextInputContextMenuPopup {
             return PopupUpdate::none();
         }
 
-        let items = self.items();
-        use crate::interaction::list_navigation::{RowDirection, wrapping_matching_row};
+        let enabled = |row: &Row| row.enabled_action(self.request.state).is_some();
 
         let edge = |direction| match direction {
-            RowDirection::Next => items.iter().position(|item| item.enabled),
-            RowDirection::Previous => items.iter().rposition(|item| item.enabled),
+            RowDirection::Next => self.rows.iter().position(enabled),
+            RowDirection::Previous => self.rows.iter().rposition(enabled),
         };
 
         let next = match popup::key_action(popup::Kind::Menu, event) {
             popup::KeyAction::Cancel => return PopupUpdate::close(),
             popup::KeyAction::Accept => {
-                if let Some(item) = self
+                if let Some(action) = self
                     .hovered_index
-                    .and_then(|index| items.get(index))
-                    .filter(|item| item.enabled)
+                    .and_then(|index| self.rows[index].enabled_action(self.request.state))
                 {
                     return PopupUpdate::close_with_owner_redraw()
-                        .with_result(PopupValue::TextInput(item.action));
+                        .with_result(PopupValue::TextInput(action));
                 }
 
                 return PopupUpdate::none();
@@ -171,7 +256,7 @@ impl PopupContent for TextInputContextMenuPopup {
 
                 self.hovered_index.map_or_else(
                     || edge(direction),
-                    |index| wrapping_matching_row(&items, index, direction, |item| item.enabled),
+                    |index| wrapping_matching_row(&self.rows, index, direction, enabled),
                 )
             }
             _ => return PopupUpdate::none(),
@@ -208,7 +293,7 @@ impl PopupContent for TextInputContextMenuPopup {
     }
 
     fn cursor_icon(&self) -> CursorIcon {
-        Self::cursor_icon(self)
+        self.pointer.cursor_icon()
     }
 }
 
@@ -219,18 +304,34 @@ impl TextInputContextMenuPopup {
             PopupMenuInitialSelection::FirstSelectable
         );
 
-        let mut popup = Self {
-            pointer: popup::Pointer::default(),
-            request,
-            hovered_index: None,
-            cursor_position: Point::new(0.0, 0.0),
+        // Lay out the fixed action groups and compile each glyph once per
+        // opening. Later frames reuse both, including when a label changes.
+        let mut top = MENU_PADDING;
+        let rows: Vec<_> = ROW_ACTIONS
+            .into_iter()
+            .map(|action| {
+                let row = Row {
+                    top,
+                    item: action.map(|action| (action, menu_icon::new(action.icon()))),
+                };
+                top += row.height();
+                row
+            })
+            .collect();
+
+        let hovered_index = if select_first {
+            rows.iter()
+                .position(|row| row.enabled_action(request.state).is_some())
+        } else {
+            None
         };
-
-        if select_first {
-            popup.hovered_index = popup.items().iter().position(|item| item.enabled);
+        Self {
+            pointer: MenuPointer::default(),
+            request,
+            hovered_index,
+            rows,
+            height: top + MENU_PADDING,
         }
-
-        popup
     }
 
     pub(crate) fn placement(&self) -> (PopupAnchor, PhysicalPosition<i32>) {
@@ -241,41 +342,18 @@ impl TextInputContextMenuPopup {
     }
 
     pub(crate) fn popup_height(&self) -> f64 {
-        (self.items().len() as f64 * 34.0 + 12.0).max(1.0)
+        f64::from(self.height)
     }
 
     pub(crate) fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
-        self.cursor_position = position;
         let hovered_index = self.hit_test(position);
+        let target = MenuTarget::at(hovered_index, |index| {
+            self.rows[index].enabled_action(self.request.state)
+        });
+        self.pointer.update(position, target);
         let changed = hovered_index != self.hovered_index;
         self.hovered_index = hovered_index;
         PopupUpdate::from(changed)
-    }
-
-    pub(crate) fn handle_mouse_input(
-        &mut self,
-        state: ElementState,
-        button: MouseButton,
-    ) -> PopupUpdate {
-        match self.pointer.action(popup::Kind::Menu, state, button) {
-            popup::PointerAction::None => return PopupUpdate::none(),
-            popup::PointerAction::Cancel => return PopupUpdate::close(),
-            popup::PointerAction::Track => return self.handle_cursor_moved(self.cursor_position),
-            popup::PointerAction::Accept => {}
-        }
-
-        let Some(index) = self.hit_test(self.cursor_position) else {
-            return PopupUpdate::close();
-        };
-
-        let items = self.items();
-        let item = &items[index];
-
-        if !item.enabled {
-            return PopupUpdate::none();
-        }
-
-        PopupUpdate::close_with_owner_redraw().with_result(PopupValue::TextInput(item.action))
     }
 
     pub(crate) fn render(
@@ -290,91 +368,59 @@ impl TextInputContextMenuPopup {
         let appearance = surface.appearance;
         let (_panel, backdrop) = draw_menu_panel(canvas, Rect::from_wh(width, height), surface);
 
-        for (index, item) in self.items().iter().enumerate() {
-            let item_rect = self.item_rect(index, width);
-
-            let text_color = if self.hovered_index == Some(index) && item.enabled {
-                draw_menu_highlight(canvas, item_rect, appearance, backdrop, RowHighlight::Hover)
-            } else {
-                menu_entry_text_color(appearance, backdrop, item.enabled, false)
+        let text_x = label_x(true);
+        for (index, row) in self.rows.iter_mut().enumerate() {
+            let item_rect = row.rect(width);
+            let Some((action, icon)) = &mut row.item else {
+                draw_menu_separator(canvas, item_rect, backdrop.edge(appearance.border_color()));
+                continue;
             };
 
+            let enabled = self.request.state.allows(*action);
+            let text_color = if self.hovered_index == Some(index) && enabled {
+                draw_menu_highlight(canvas, item_rect, appearance, backdrop, RowHighlight::Hover)
+            } else {
+                menu_entry_text_color(appearance, backdrop, enabled, false)
+            };
+
+            menu_icon::draw(canvas, fonts, item_rect, icon, text_color)?;
             let paragraph = build_paragraph(
                 fonts,
-                labels.for_action(item.action),
+                labels.for_action(*action),
                 14.0,
                 theme::FONT_FAMILIES,
                 text_color,
-                (width - 28.0).max(1.0),
+                (width - text_x - LABEL_MARGIN).max(1.0),
             );
 
             let text_y = item_rect.top + ((item_rect.height() - paragraph.height()) * 0.5).max(0.0);
-            paragraph.paint(canvas, Point::new(14.0, text_y));
+            paragraph.paint(canvas, Point::new(text_x, text_y));
         }
 
         Ok(())
     }
 
-    pub(crate) fn cursor_icon(&self) -> CursorIcon {
-        CursorIcon::Pointer
-    }
-
-    fn items(&self) -> [TextInputContextMenuItem; 5] {
-        [
-            TextInputContextMenuItem {
-                action: TextInputContextMenuAction::Cut,
-                enabled: self.request.state.can_cut,
-            },
-            TextInputContextMenuItem {
-                action: TextInputContextMenuAction::Copy,
-                enabled: self.request.state.can_copy,
-            },
-            TextInputContextMenuItem {
-                action: TextInputContextMenuAction::Paste,
-                enabled: self.request.state.can_paste,
-            },
-            TextInputContextMenuItem {
-                action: TextInputContextMenuAction::Delete,
-                enabled: self.request.state.can_delete,
-            },
-            TextInputContextMenuItem {
-                action: TextInputContextMenuAction::SelectAll,
-                enabled: self.request.state.can_select_all,
-            },
-        ]
-    }
-
-    fn item_rect(&self, index: usize, width: f32) -> Rect {
-        Rect::from_xywh(0.0, 6.0 + index as f32 * 34.0, width, 34.0)
-    }
-
     fn hit_test(&self, point: Point) -> Option<usize> {
-        self.items().iter().enumerate().find_map(|(index, _)| {
-            self.item_rect(index, self.request.logical_width as f32)
-                .contains_point_inclusive(point)
-                .then_some(index)
-        })
+        self.rows
+            .iter()
+            .position(|row| row.rect(self.request.logical_width as f32).contains(point))
     }
 }
 
 // Only this menu names actions with their labels, so the lookup stays with it
 // and is not compiled where a native text editor shows the platform's menu.
 impl TextInputContextMenuLabels {
-    pub(crate) fn for_action(&self, action: TextInputContextMenuAction) -> &str {
+    pub(crate) fn for_action(&self, action: EditAction) -> &str {
         match action {
-            TextInputContextMenuAction::Cut => &self.cut,
-            TextInputContextMenuAction::Copy => &self.copy,
-            TextInputContextMenuAction::Paste => &self.paste,
-            TextInputContextMenuAction::Delete => &self.delete,
-            TextInputContextMenuAction::SelectAll => &self.select_all,
+            EditAction::Undo => &self.undo,
+            EditAction::Redo => &self.redo,
+            EditAction::Cut => &self.cut,
+            EditAction::Copy => &self.copy,
+            EditAction::Paste => &self.paste,
+            EditAction::Delete => &self.delete,
+            EditAction::SelectAll => &self.select_all,
         }
     }
-}
-
-#[derive(Clone)]
-struct TextInputContextMenuItem {
-    action: TextInputContextMenuAction,
-    enabled: bool,
 }
 
 #[cfg(test)]

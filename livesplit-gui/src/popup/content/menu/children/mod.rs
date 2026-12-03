@@ -13,7 +13,7 @@ use crate::{
     popup::{
         PopupWindow,
         content::menu::{
-            LABEL_FONT_SIZE, LABEL_X, MAX_SUBMENU_WIDTH, MENU_PADDING, MenuPopup,
+            LABEL_FONT_SIZE, LABEL_MARGIN, MAX_SUBMENU_WIDTH, MENU_PADDING, MenuPopup,
             MenuTooltipTarget, PendingTooltip, SUBMENU_AIM_TIMEOUT, SUBMENU_OVERLAP, SubmenuAim,
             action_grid_button_rects, label_inset, menu_entry_height, menu_height_limit, render,
         },
@@ -351,7 +351,9 @@ impl MenuPopup {
     fn tooltip_target(&self) -> Option<MenuTooltipTarget> {
         let index = self.selected_entry()?;
         let button = if self.hovered_index.is_some() {
-            self.action_grid_button_at(index, self.cursor_position)
+            self.pointer
+                .position()
+                .and_then(|point| self.action_grid_button_at(index, point))
         } else {
             self.keyboard_grid_button(index)
         };
@@ -484,7 +486,9 @@ impl MenuPopup {
                     Some(label_width(fonts, label) + label_inset(entry, has_icons))
                 }
                 // Headers are centered with a margin on either side.
-                PopupMenuEntry::Header { label } => Some(label_width(fonts, label) + 2.0 * LABEL_X),
+                PopupMenuEntry::Header { label } => {
+                    Some(label_width(fonts, label) + 2.0 * LABEL_MARGIN)
+                }
                 PopupMenuEntry::ButtonGrid { .. }
                 | PopupMenuEntry::Toggle { .. }
                 | PopupMenuEntry::Separator => None,

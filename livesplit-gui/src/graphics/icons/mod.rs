@@ -50,6 +50,46 @@ pub const COPY_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"),
 ]);
 
+/// Lucide: `scissors`.
+pub(crate) const SCISSORS_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::circle(6.0, 6.0, 3.0),
+    IconElement::path("M8.12 8.12 12 12"),
+    IconElement::path("M20 4 8.12 15.88"),
+    IconElement::circle(6.0, 18.0, 3.0),
+    IconElement::path("M14.8 14.8 20 20"),
+]);
+
+/// Lucide: `clipboard`.
+pub(crate) const CLIPBOARD_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::round_rect(8.0, 2.0, 8.0, 4.0, 1.0),
+    IconElement::path("M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"),
+]);
+
+/// Lucide: `trash`.
+pub(crate) const TRASH_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path("M10 11v6"),
+    IconElement::path("M14 11v6"),
+    IconElement::path("M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"),
+    IconElement::path("M3 6h18"),
+    IconElement::path("M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"),
+]);
+
+/// Lucide: `square-dashed`.
+pub(crate) const SQUARE_DASHED_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path("M5 3a2 2 0 0 0-2 2"),
+    IconElement::path("M19 3a2 2 0 0 1 2 2"),
+    IconElement::path("M21 19a2 2 0 0 1-2 2"),
+    IconElement::path("M5 21a2 2 0 0 1-2-2"),
+    IconElement::path("M9 3h1"),
+    IconElement::path("M9 21h1"),
+    IconElement::path("M14 3h1"),
+    IconElement::path("M14 21h1"),
+    IconElement::path("M3 9v1"),
+    IconElement::path("M21 9v1"),
+    IconElement::path("M3 14v1"),
+    IconElement::path("M21 14v1"),
+]);
+
 /// Lucide: `arrow-up`.
 pub const ARROW_UP_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("m5 12 7-7 7 7"),

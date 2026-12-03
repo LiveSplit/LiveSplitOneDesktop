@@ -4,8 +4,10 @@
 
 use crate::{
     PopupResult, PopupSourceId, PopupValue, RichClipboard, Window, diagnostics,
+    text::editing::action::Action as TextAction,
     widgets::{
         ContextMenuTrigger, OverlayProducer, PopupMenuActionMap, PopupMenuEntry, PopupMenuHandle,
+        overlays::popup_menu::geometry::compact_menu_width,
     },
 };
 use std::rc::Rc;
@@ -66,16 +68,17 @@ impl<T> Opening<T> {
             if !entries.is_empty() {
                 entries.push(PopupMenuEntry::separator());
             }
-            for ((label, enabled), action) in [
-                (text.copy, Choice::CopySelection),
-                (text.select_all, Choice::SelectAll),
+            for ((label, enabled), choice, action) in [
+                (text.copy, Choice::CopySelection, TextAction::Copy),
+                (text.select_all, Choice::SelectAll, TextAction::SelectAll),
             ] {
-                let id = actions.insert(Item::Deliver(action));
-                entries.push(if enabled {
+                let id = actions.insert(Item::Deliver(choice));
+                let entry = if enabled {
                     PopupMenuEntry::action(id, label)
                 } else {
                     PopupMenuEntry::disabled_action(id, label)
-                });
+                };
+                entries.push(entry.with_icon(action.icon()));
             }
         }
         (
@@ -112,14 +115,13 @@ impl<T> Menu<T> {
         target: Option<Destination<T>>,
         document: Option<DocumentActions>,
     ) -> bool {
-        // Logical pixels, matching the compact text-editing menus.
-        const WIDTH: f64 = 188.0;
+        let width = compact_menu_width(document.is_some());
         let (opening, menu) = Opening::prepare(self.labels, target, document);
         if menu.open_overlay_context_menu(
             window,
             opening.source.clone(),
             trigger,
-            WIDTH,
+            width,
             &self.popups,
         ) {
             self.opening = Some(opening);
@@ -201,16 +203,18 @@ mod tests {
                     PopupMenuEntry::action(0, LABELS.open),
                     PopupMenuEntry::action(1, LABELS.copy_address),
                     PopupMenuEntry::separator(),
-                    PopupMenuEntry::disabled_action(2, "selection"),
-                    PopupMenuEntry::action(3, "all")
+                    PopupMenuEntry::disabled_action(2, "selection")
+                        .with_icon(TextAction::Copy.icon()),
+                    PopupMenuEntry::action(3, "all").with_icon(TextAction::SelectAll.icon())
                 ]
         );
         let (_, plain) = Opening::<usize>::prepare(LABELS, None, Some(text()));
         assert!(
             plain.entries()
                 == [
-                    PopupMenuEntry::disabled_action(0, "selection"),
-                    PopupMenuEntry::action(1, "all")
+                    PopupMenuEntry::disabled_action(0, "selection")
+                        .with_icon(TextAction::Copy.icon()),
+                    PopupMenuEntry::action(1, "all").with_icon(TextAction::SelectAll.icon())
                 ]
         );
         let (_, standalone) = Opening::prepare(LABELS, Some(link()), None);

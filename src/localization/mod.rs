@@ -680,6 +680,8 @@ pub fn link_menu_labels(lang: Lang) -> LinkMenuLabels {
 /// Resolving labels does not change the current application language or GUI context.
 pub fn text_input_context_menu_labels(lang: Lang) -> TextInputContextMenuLabels {
     TextInputContextMenuLabels {
+        undo: resolve(Label::Undo, lang).to_owned(),
+        redo: resolve(Label::Redo, lang).to_owned(),
         cut: resolve(Label::Cut, lang).to_owned(),
         copy: resolve(Label::Copy, lang).to_owned(),
         paste: resolve(Label::Paste, lang).to_owned(),
