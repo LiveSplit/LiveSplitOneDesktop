@@ -84,7 +84,7 @@ pub fn generate() -> Result<(), Box<dyn Error>> {
             OffsetDateTime::from_unix_timestamp(entry.timestamp)?.to_calendar_date();
         writeln!(
             out,
-            "Change {{ commit: {:?}, date: ({year}, {}, {day}), messages: &{:?} }},",
+            "Change {{ commit: {:?}, date: CalendarDate {{ year: {year}, month: {}, day: {day} }}, messages: &{:?} }},",
             entry.commit, month as u8, entry.messages
         )?;
     }

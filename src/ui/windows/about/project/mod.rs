@@ -1,7 +1,7 @@
 //! Project information embedded by Cargo. This module selects a translation
 //! and builds a selectable document, without opening windows or making requests.
 
-use crate::localization::{Label, locale, long_date, resolve};
+use crate::localization::{CalendarDate, Label, locale, long_date, resolve};
 use livesplit_core::Lang;
 use livesplit_gui::markdown::{Block, Content, Document, Format, Kind, SoftBreaks, Span};
 
@@ -9,7 +9,7 @@ pub const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 
 pub struct Change {
     pub commit: &'static str,
-    pub date: (i32, u8, u8),
+    pub date: CalendarDate,
     pub messages: &'static [(&'static str, &'static str)],
 }
 
@@ -113,7 +113,11 @@ mod tests {
     fn localized_notes_keep_links_structure_and_utc_date() {
         let change = Change {
             commit: "deadbeef",
-            date: (2026, 3, 9),
+            date: CalendarDate {
+                year: 2026,
+                month: 3,
+                day: 9,
+            },
             messages: &[
                 ("en", "Fallback"),
                 ("pt", "**Mudança**"),
@@ -147,7 +151,11 @@ mod tests {
     fn changelog_reflows_commit_wrapping_and_preserves_authored_breaks() {
         let change = Change {
             commit: "deadbeef",
-            date: (2026, 3, 9),
+            date: CalendarDate {
+                year: 2026,
+                month: 3,
+                day: 9,
+            },
             messages: &[(
                 "en",
                 "**LiveSplit One**\ncontinues here.  \nNext line.\\\nLast line.\n\n```\none\ntwo\n```",

@@ -79,8 +79,28 @@ pub fn from_locale_opt(locale: Option<&str>) -> Option<Lang> {
     locale.map(Lang::parse_locale)
 }
 
-/// Format a valid Gregorian date supplied by the build metadata.
-pub fn long_date(lang: Lang, (year, month, day): (i32, u8, u8)) -> String {
+/// A day in the Gregorian calendar, as the build metadata records a change.
+///
+/// The fields are not validated here. Callers must pass a real date: a month
+/// from 1 to 12 and a day that exists in that month. The language modules
+/// index their month names with `month - 1`, so another month panics. In
+/// production every value comes from the build script, which derives it from
+/// a real timestamp.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CalendarDate {
+    pub year: i32,
+    /// January is 1.
+    pub month: u8,
+    /// The first day of the month is 1.
+    pub day: u8,
+}
+
+/// Format a date in the language's long date format. Most languages spell the
+/// month out; others, such as Japanese, Chinese and Korean, write it as a
+/// number, as their long form does.
+pub fn long_date(lang: Lang, date: CalendarDate) -> String {
+    let CalendarDate { year, month, day } = date;
+
     match lang {
         Lang::ChineseSimplified => languages::chinese_simplified::long_date(year, month, day),
         Lang::ChineseTraditional => languages::chinese_traditional::long_date(year, month, day),
