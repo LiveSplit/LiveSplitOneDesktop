@@ -194,7 +194,8 @@ fn grid_keyboard_focus_marks_only_the_enabled_target_and_follows_arrow_keys() {
             panic!("the fixture starts with a grid");
         };
 
-        let rects = action_grid_button_rects(menu.item_rect(0, WIDTH as f32), *columns, buttons);
+        let rects: Vec<_> =
+            action_grid_button_rects(menu.item_rect(0, WIDTH as f32), *columns, buttons).collect();
         let baseline = pixels(&mut menu, &fonts, appearance);
 
         for (named, target) in [

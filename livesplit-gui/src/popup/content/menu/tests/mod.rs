@@ -590,6 +590,72 @@ fn a_menu_taller_than_its_limit_scrolls_its_rows() {
 }
 
 #[test]
+fn the_pointer_hits_the_row_item_rect_reports_in_a_scrolled_mixed_menu() {
+    let queue = PopupCommandQueue::new();
+    let mut menu = long_menu(&queue, 20, false, 200.0);
+
+    // Headers and separators are shorter than actions, so every later row's
+    // offset depends on the sum of differing heights before it.
+    menu.request.entries[2] = PopupMenuEntry::header("module.header");
+    menu.request.entries[5] = PopupMenuEntry::separator();
+    menu.request.entries[11] = PopupMenuEntry::separator();
+    menu.handle_mouse_wheel(&wheel(-3.0));
+    assert!(menu.scroll_offset > 0.0);
+
+    let viewport = menu.rows_viewport(200.0);
+
+    for index in 0..menu.request.entries.len() {
+        let row = menu.item_rect(index, 200.0);
+        let interactive = !matches!(
+            menu.request.entries[index],
+            PopupMenuEntry::Header { .. } | PopupMenuEntry::Separator
+        );
+
+        // The top edge belongs to the row itself, so this also checks that
+        // the hit test's offsets match item_rect's exactly.
+        for point in [Point::new(10.0, row.top), row.center()] {
+            let expected = (interactive && viewport.contains(point)).then_some(index);
+            assert_eq!(menu.hit_test(point), expected, "row {index} at {point:?}");
+        }
+    }
+}
+
+#[test]
+fn an_action_below_a_header_owns_its_top_edge_at_a_fractional_text_scale() {
+    let queue = PopupCommandQueue::new();
+    let mut menu = MenuPopup::new(
+        PopupMenuPopupRequest {
+            entries: vec![
+                PopupMenuEntry::action(0, "module.first"),
+                PopupMenuEntry::header("module.header"),
+                PopupMenuEntry::action(1, "module.second"),
+            ],
+            anchor: PopupAnchor::Point(Point::new(0.0, 0.0)),
+            screen_position: PhysicalPosition::new(0, 0),
+            logical_width: 200.0,
+            max_logical_height: None,
+            initial_selection: PopupMenuInitialSelection::None,
+        },
+        None,
+        LiveAppearance::new(Appearance::Dark.with_text_scale(TextScale::new(1.2).unwrap()))
+            .reader(),
+        queue.producer(),
+    );
+    // At 120% the header's rounded bottom edge lands a fraction above the
+    // following action's top. A hit test that gave up at the first row whose
+    // bottom lies below the pointer missed the action at its own top edge.
+    menu.scroll_offset = 32.0;
+    let action = menu.item_rect(2, 200.0);
+    let header = menu.item_rect(1, 200.0);
+    assert!(
+        header.bottom > action.top,
+        "fixture lost the rounding overlap"
+    );
+
+    assert_eq!(menu.hit_test(Point::new(10.0, action.top)), Some(2));
+}
+
+#[test]
 fn a_menu_that_fits_does_not_scroll() {
     let queue = PopupCommandQueue::new();
     let mut menu = long_menu(&queue, 3, false, 200.0);

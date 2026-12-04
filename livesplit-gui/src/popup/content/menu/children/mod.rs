@@ -451,8 +451,7 @@ impl MenuPopup {
                     *columns,
                     buttons,
                 )
-                .get(button_index)
-                .copied()?
+                .nth(button_index)?
             }
         };
 

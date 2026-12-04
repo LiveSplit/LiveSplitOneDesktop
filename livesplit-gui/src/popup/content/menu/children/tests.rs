@@ -44,7 +44,9 @@ fn grid_button_help_anchors_to_its_own_cell_at_the_menu_scale() {
         popup.item_rect(0, popup.request.logical_width as f32),
         *columns,
         buttons,
-    )[0];
+    )
+    .next()
+    .expect("the fixture's grid has buttons");
 
     let anchor = rect.with_outset((0.0, request.style.offset_y));
     assert_eq!(request.anchor.rect, anchor);

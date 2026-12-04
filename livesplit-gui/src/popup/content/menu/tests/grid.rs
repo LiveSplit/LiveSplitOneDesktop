@@ -181,11 +181,12 @@ fn pointer_takeover_replaces_grid_focus_and_escape_does_not_activate() {
         panic!("the fixture starts with a grid");
     };
 
-    let rects = action_grid_button_rects(
+    let rects: Vec<_> = action_grid_button_rects(
         menu.item_rect(0, menu.request.logical_width as f32),
         *columns,
         buttons,
-    );
+    )
+    .collect();
 
     let gap = Point::new((rects[0].right + rects[1].left) * 0.5, rects[0].center_y());
     menu.handle_cursor_moved(gap);

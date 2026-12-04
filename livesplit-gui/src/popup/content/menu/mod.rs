@@ -704,24 +704,45 @@ impl MenuPopup {
             return None;
         }
 
-        self.request
-            .entries
-            .iter()
-            .enumerate()
-            .find_map(|(index, entry)| match entry {
+        // Walk the row offsets once, as painting does. Asking item_rect for
+        // each row would sum every earlier row's height again, which makes a
+        // pointer move over a long history menu quadratic in its length. The
+        // running sum adds the same heights in the same order as entry_top,
+        // so each row's rectangle is bit-identical to item_rect's.
+        let width = self.request.logical_width as f32;
+        let mut offset = 0.0;
+
+        for (index, entry) in self.request.entries.iter().enumerate() {
+            let height = menu_entry_height(entry, self.text_scale);
+            let row = Rect::from_xywh(
+                0.0,
+                MENU_PADDING + offset - self.scroll_offset,
+                width,
+                height,
+            );
+            offset += height;
+
+            match entry {
                 PopupMenuEntry::Action { .. }
                 | PopupMenuEntry::Submenu { .. }
                 | PopupMenuEntry::ButtonGrid { .. }
                 | PopupMenuEntry::Toggle { .. }
-                    if self
-                        .item_rect(index, self.request.logical_width as f32)
-                        .contains(point) =>
+                    if row.contains(point) =>
                 {
-                    Some(index)
+                    return Some(index);
                 }
 
-                _ => None,
-            })
+                // Row tops only increase, so once a row starts below the
+                // pointer no later row can contain it. Its bottom edge is not
+                // a safe bound: at fractional text scales a row's rounded
+                // bottom can lie a hair below the next row's top, and stopping
+                // there would miss the next row's own top edge.
+                _ if point.y < row.top => return None,
+                _ => {}
+            }
+        }
+
+        None
     }
 
     fn entry_action(&self, index: usize) -> Option<(usize, bool)> {
@@ -859,9 +880,7 @@ impl MenuPopup {
             *columns,
             buttons,
         )
-        .iter()
-        .enumerate()
-        .find_map(|(index, rect)| rect.contains(point).then_some(index))
+        .position(|rect| rect.contains(point))
     }
 
     fn hover_detail_at(&self, index: usize, point: Point) -> Option<HoverDetail> {
@@ -962,6 +981,11 @@ const SUBMENU_OVERLAP: f32 = 8.0;
 /// diagonal move continue while keeping a deliberate row switch responsive.
 const SUBMENU_AIM_TIMEOUT: Duration = Duration::from_millis(40);
 
+/// The space between neighboring buttons of a button grid, horizontally and
+/// vertically, in logical pixels, so that adjacent buttons read and hit test
+/// as separate targets.
+const GRID_BUTTON_GAP: f32 = 8.0;
+
 /// Extra trailing space in submenu rows accommodates the chevron.
 const SUBMENU_LABEL_TRAILING: f32 = 28.0;
 /// The space a dirty indicator takes beside its row's label.
@@ -1049,48 +1073,48 @@ fn next_selectable_index(
     wrapping_matching_row(entries, current, direction, is_selectable_entry)
 }
 
+/// The rectangles of a button grid's buttons, in button order.
+///
+/// This yields them lazily rather than collecting them. Hit testing runs on
+/// every pointer move over a grid and only needs the first match, and
+/// painting and accessibility pair each rectangle with its button, so none of
+/// them needs a list of its own.
 fn action_grid_button_rects(
     item_rect: Rect,
     columns: usize,
     buttons: &[PopupMenuButton],
-) -> Vec<Rect> {
-    if buttons.is_empty() {
-        return Vec::new();
-    }
-
+) -> impl Iterator<Item = Rect> {
+    let count = buttons.len();
     let grid_rect = menu_control_rect(item_rect);
-    let columns = columns.max(1).min(buttons.len());
-    let rows = buttons.len().div_ceil(columns);
-    let gap_x = 8.0;
-    let gap_y = 8.0;
-    let button_width = ((grid_rect.width() - gap_x * (columns.saturating_sub(1) as f32))
-        / columns as f32)
-        .max(1.0);
+
+    // Without buttons the range below is empty. Keep at least one column and
+    // row anyway, so the unused sizes stay finite instead of dividing by zero.
+    let columns = columns.clamp(1, count.max(1));
+    let rows = count.div_ceil(columns).max(1);
+    let button_width =
+        ((grid_rect.width() - GRID_BUTTON_GAP * (columns - 1) as f32) / columns as f32).max(1.0);
     let button_height =
-        ((grid_rect.height() - gap_y * (rows.saturating_sub(1) as f32)) / rows as f32).max(1.0);
-    buttons
-        .iter()
-        .enumerate()
-        .map(|(index, _)| {
-            let row = index / columns;
-            let column = index % columns;
-            let left = grid_rect.left + column as f32 * (button_width + gap_x);
-            let top = grid_rect.top + row as f32 * (button_height + gap_y);
-            let right = if column + 1 == columns {
-                grid_rect.right
-            } else {
-                left + button_width
-            };
+        ((grid_rect.height() - GRID_BUTTON_GAP * (rows - 1) as f32) / rows as f32).max(1.0);
 
-            let bottom = if row + 1 == rows {
-                grid_rect.bottom
-            } else {
-                top + button_height
-            };
+    (0..count).map(move |index| {
+        let row = index / columns;
+        let column = index % columns;
+        let left = grid_rect.left + column as f32 * (button_width + GRID_BUTTON_GAP);
+        let top = grid_rect.top + row as f32 * (button_height + GRID_BUTTON_GAP);
+        let right = if column + 1 == columns {
+            grid_rect.right
+        } else {
+            left + button_width
+        };
 
-            Rect::from_xywh(left, top, (right - left).max(1.0), (bottom - top).max(1.0))
-        })
-        .collect()
+        let bottom = if row + 1 == rows {
+            grid_rect.bottom
+        } else {
+            top + button_height
+        };
+
+        Rect::from_xywh(left, top, (right - left).max(1.0), (bottom - top).max(1.0))
+    })
 }
 
 fn menu_control_rect(item_rect: Rect) -> Rect {
