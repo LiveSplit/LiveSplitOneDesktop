@@ -363,6 +363,52 @@ pub struct EditorShell {
     pub timing_tabs: SegmentedControlHandle,
 }
 
+impl EditorShell {
+    /// The window's root layout showing `active_tab`, with empty panels that
+    /// the window fills when it first rebuilds its root.
+    pub fn new(
+        active_tab: SplitsEditorTab,
+        confirm_enabled: ButtonEnabledHandle,
+        language: &LanguageHandle,
+        appearance: Appearance,
+    ) -> Self {
+        let action_panel = SlotHandle::new(Column::new());
+        let editor_panel = SlotHandle::new(Column::new());
+        let metadata_panel = SlotHandle::new(Column::new());
+
+        let lang = language.get();
+        let timing_tabs = SegmentedControlHandle::new(
+            [
+                resolve(Label::RealTime, lang),
+                resolve(Label::GameTime, lang),
+                resolve(Label::Variables, lang),
+                resolve(Label::AutoSplitter, lang),
+            ],
+            active_tab.index(false),
+        );
+
+        let root = splits_editor_root(
+            action_panel.clone(),
+            editor_panel.clone(),
+            metadata_panel.clone(),
+            timing_tabs.clone(),
+            confirm_enabled,
+            language,
+            appearance,
+        );
+
+        Self {
+            root,
+            active_tab,
+            active_side_panel: None,
+            action_panel,
+            editor_panel,
+            metadata_panel,
+            timing_tabs,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     //! Real localized menu buttons keep hover quiet while retaining activation.

@@ -216,6 +216,20 @@ pub struct ComparisonsEditor {
 }
 
 impl ComparisonsEditor {
+    /// The comparison and cleaning menus. The column header menu starts empty;
+    /// the table header fills it when it opens for a comparison column.
+    pub fn new(lang: Lang) -> Self {
+        Self {
+            comparisons_menu: PopupMenuHandle::new(build_comparisons_menu_entries(lang)),
+            comparisons_menu_source: PopupSourceId::new(),
+            cleaning_menu: PopupMenuHandle::new(build_cleaning_menu_entries(lang)),
+            cleaning_menu_source: PopupSourceId::new(),
+            comparison_header_menu: PopupMenuHandle::new(Vec::new()),
+            comparison_header_menu_source: PopupSourceId::new(),
+            comparison_header_menu_name: Rc::new(RefCell::new(None)),
+        }
+    }
+
     pub fn menu_action(
         &self,
         result: &livesplit_gui::PopupResult,

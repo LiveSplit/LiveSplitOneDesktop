@@ -12,9 +12,15 @@ pub mod fields;
 use crate::{
     localization::{Label, LanguageHandle, resolve, text_input_action_labels},
     ui::{
-        editor_controls::{EditorControls, fixed_size::FixedSize, image_target::ImageTarget},
+        editor_controls::{
+            EditorControls, fixed_size::FixedSize, image_target::ImageTarget,
+            images::decode_cached_icon,
+        },
         windows::editors::splits::{
-            metadata::fields::sync_metadata_text_input,
+            metadata::fields::{
+                default_category_suggestions, set_metadata_input_suggestions,
+                sync_metadata_text_input,
+            },
             shell::{
                 action::{IconTarget, SplitsEditorAction, SplitsEditorCommand},
                 layout::{SPLITS_EDITOR_COLUMN_GAP, SPLITS_EDITOR_COLUMN_WIDTH},
@@ -26,7 +32,9 @@ use crate::{
         },
     },
 };
-use livesplit_core::{Lang, RunEditor, TimeSpan, run::editor::State as RunEditorState};
+use livesplit_core::{
+    Lang, RunEditor, TimeSpan, run::editor::State as RunEditorState, settings::ImageCache,
+};
 use livesplit_gui::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, PopupSourceId,
     PopupValue,
@@ -501,6 +509,66 @@ pub struct MetadataEditor {
 }
 
 impl MetadataEditor {
+    /// The game, category, timer offset and attempt fields and the game icon
+    /// menu, filled from the run as the editor opened it.
+    pub fn new(
+        state: &RunEditorState,
+        image_cache: &ImageCache,
+        lang: Lang,
+        appearance: Appearance,
+    ) -> Self {
+        let game_icon_menu = PopupMenuHandle::new(build_game_icon_menu_entries(
+            decode_cached_icon(image_cache, &state.icon).is_some(),
+            lang,
+        ));
+
+        let game_name = metadata_text_input_handle(
+            resolve(Label::Game, lang),
+            state.game.clone(),
+            TextInputContent::Text,
+            appearance,
+        );
+
+        let category_name = metadata_text_input_handle(
+            resolve(Label::Category, lang),
+            state.category.clone(),
+            TextInputContent::Text,
+            appearance,
+        );
+
+        // Every category stays visible. Query-dependent ranking would move the
+        // whole menu whenever another category is selected, so keep it alphabetical.
+        category_name.with_field_mut(|field| {
+            field.data.suggestion_order = SuggestionOrder::Alphabetical;
+        });
+        set_metadata_input_suggestions(&category_name, default_category_suggestions());
+
+        let offset = metadata_text_input_handle(
+            resolve(Label::StartTimerAt, lang),
+            state.offset.clone(),
+            TextInputContent::Number,
+            appearance,
+        );
+
+        let attempts = metadata_text_input_handle(
+            resolve(Label::Attempts, lang),
+            state.attempts.to_string(),
+            TextInputContent::Number,
+            appearance,
+        );
+
+        attempts.with_field_mut(|field| field.input.set_numeric_input(true));
+
+        Self {
+            game_icon_menu,
+            game_icon_menu_source: PopupSourceId::new(),
+            game_name,
+            category_name,
+            offset,
+            attempts,
+        }
+    }
+
     pub fn icon_action(&self, result: &livesplit_gui::PopupResult) -> Option<GameIconMenuAction> {
         let PopupValue::Menu(id) = result.for_source(&self.game_icon_menu_source)? else {
             return None;

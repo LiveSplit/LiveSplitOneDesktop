@@ -260,6 +260,18 @@ pub struct VariablesEditor {
 }
 
 impl VariablesEditor {
+    /// One input row per permanent custom variable of the run as the editor
+    /// opened it.
+    pub fn new(state: &RunEditorState, appearance: Appearance) -> Self {
+        Self {
+            variable_rows: permanent_custom_variables(state)
+                .map(|(name, value)| {
+                    variable_row_input_handles_from_values(name, value, appearance)
+                })
+                .collect(),
+        }
+    }
+
     pub fn sync_variable_inputs_from_editor(
         &mut self,
         state: &RunEditorState,

@@ -14,16 +14,15 @@ use crate::{
     localization::{Label, LanguageHandle, resolve},
     storage::config::SharedConfig,
     timer::{
-        auto_splitter::draft::{AcceptedAutoSplitter, ModuleDraft},
+        auto_splitter::draft::AcceptedAutoSplitter,
         commands::{AttemptStartGuard, MainWindowCommandSink, SplitsEditSession},
     },
     ui::{
-        auto_splitter_form::{AutoSplitterSettingsEditor, auto_splitter_compact_text_input_handle},
         commands::SplitsEditorWindowCommand,
         editor_controls::{EditorControls, images::decode_cached_icon},
         windows::editors::splits::{
             auto_splitter::{
-                AutoSplitterEdit, AutoSplitterEditor, build_auto_splitter_editor_content, catalog,
+                AutoSplitterEdit, AutoSplitterEditor, build_auto_splitter_editor_content,
             },
             comparisons::{
                 ComparisonsEditor, build_cleaning_menu_entries, build_comparisons_menu_entries,
@@ -31,45 +30,24 @@ use crate::{
             metadata::{
                 MetadataEditor, MetadataInputHandles, build_game_icon_menu_entries,
                 build_splits_editor_metadata_section,
-                fields::{default_category_suggestions, set_metadata_input_suggestions},
-                metadata_text_input_handle,
             },
             segments::{
-                SegmentActionHandles, SegmentIconMenu, SegmentsEdit, SegmentsEditor,
-                SelectedSegmentHandle, segment_row_input_handles_from_values,
-                selection::RunEditorStateExt,
+                SegmentsEdit, SegmentsEditor,
                 table::{SegmentsTableHandles, build_segments_table},
             },
             shell::{
                 action::SplitsEditorTab,
-                layout::{EditorShell, build_active_side_panel, splits_editor_root},
+                layout::{EditorShell, build_active_side_panel},
             },
-            variables::{
-                VariablesEditor, VariablesTable, permanent_custom_variables,
-                variable_row_input_handles_from_values,
-            },
+            variables::{VariablesEditor, VariablesTable},
         },
     },
 };
 use livesplit_core::{
     RunEditor, auto_splitting, run::editor::State as RunEditorState, settings::ImageCache,
 };
-use livesplit_gui::{
-    PopupSourceId,
-    text_input::TextInputContent,
-    theme::AppearanceHandle,
-    widgets::{
-        Column, PopupMenuEntry, PopupMenuHandle, SegmentedControlHandle, SlotHandle,
-        SuggestionOrder, Update,
-    },
-};
-use std::{
-    cell::RefCell,
-    mem,
-    rc::Rc,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use livesplit_gui::{theme::AppearanceHandle, widgets::Update};
+use std::{mem, sync::Arc, time::Duration};
 
 mod auto_splitter;
 mod comparisons;
@@ -132,120 +110,27 @@ impl SplitsEditorWindow {
         let editor =
             RunEditor::new(session.run).expect("current run should open in the run editor");
         let mut image_cache = ImageCache::new();
-        let initial_state = editor.state(&mut image_cache, language.get());
+        let lang = language.get();
+        let initial_state = editor.state(&mut image_cache, lang);
         let active_tab = SplitsEditorTab::from_timing_method(initial_state.timing_method);
-        let action_buttons = SegmentActionHandles::new();
-        let action_panel = SlotHandle::new(Column::new());
-        let editor_panel = SlotHandle::new(Column::new());
-        let metadata_panel = SlotHandle::new(Column::new());
-        let game_icon_menu = PopupMenuHandle::new(build_game_icon_menu_entries(
-            decode_cached_icon(&image_cache, &initial_state.icon).is_some(),
-            language.get(),
-        ));
-        let comparisons_menu = PopupMenuHandle::new(build_comparisons_menu_entries(language.get()));
-        let cleaning_menu = PopupMenuHandle::new(build_cleaning_menu_entries(language.get()));
-        let comparison_header_menu = PopupMenuHandle::new(Vec::<PopupMenuEntry>::new());
 
-        let timing_tabs = SegmentedControlHandle::new(
-            [
-                resolve(Label::RealTime, language.get()),
-                resolve(Label::GameTime, language.get()),
-                resolve(Label::Variables, language.get()),
-                resolve(Label::AutoSplitter, language.get()),
-            ],
-            active_tab.index(false),
+        let metadata = MetadataEditor::new(&initial_state, &image_cache, lang, appearance.get());
+        let segments = SegmentsEditor::new(&initial_state, &appearance);
+        let variables = VariablesEditor::new(&initial_state, appearance.get());
+        let comparisons = ComparisonsEditor::new(lang);
+        let auto_splitter = AutoSplitterEditor::new(
+            active_auto_splitting_runtime,
+            preparation,
+            language.clone(),
+            appearance.clone(),
+            controls.clone(),
         );
-
-        // The initial root rebuild publishes core's selection before drawing.
-        let selected_segment = SelectedSegmentHandle::default();
-
-        let segment_rows = initial_state
-            .segments()
-            .map(|segment| {
-                segment_row_input_handles_from_values(
-                    segment,
-                    selected_segment.clone(),
-                    &appearance,
-                )
-            })
-            .collect();
-        let variable_rows = permanent_custom_variables(&initial_state)
-            .map(|(name, value)| {
-                variable_row_input_handles_from_values(name, value, appearance.get())
-            })
-            .collect();
-
-        let game_name = metadata_text_input_handle(
-            resolve(Label::Game, language.get()),
-            initial_state.game.clone(),
-            TextInputContent::Text,
-            appearance.get(),
-        );
-
-        let category_name = metadata_text_input_handle(
-            resolve(Label::Category, language.get()),
-            initial_state.category.clone(),
-            TextInputContent::Text,
-            appearance.get(),
-        );
-
-        // Every category stays visible. Query-dependent ranking would move the
-        // whole menu whenever another category is selected, so keep it alphabetical.
-        category_name.with_field_mut(|field| {
-            field.data.suggestion_order = SuggestionOrder::Alphabetical;
-        });
-        set_metadata_input_suggestions(&category_name, default_category_suggestions());
-
-        let offset = metadata_text_input_handle(
-            resolve(Label::StartTimerAt, language.get()),
-            initial_state.offset.clone(),
-            TextInputContent::Number,
-            appearance.get(),
-        );
-
-        let attempts = metadata_text_input_handle(
-            resolve(Label::Attempts, language.get()),
-            initial_state.attempts.to_string(),
-            TextInputContent::Number,
-            appearance.get(),
-        );
-
-        attempts.with_field_mut(|field| field.input.set_numeric_input(true));
-
-        let auto_splitter_path = active_auto_splitting_runtime.loaded_path();
-        let module = if auto_splitter_path.is_some() {
-            ModuleDraft::current(active_auto_splitting_runtime)
-        } else {
-            ModuleDraft::Unloaded
-        };
-        let initial_auto_splitter_path = auto_splitter_path.clone();
-
-        let auto_splitter_path = auto_splitter_compact_text_input_handle(
-            resolve(Label::AutoSplitterPathPlaceholder, language.get()),
-            auto_splitter_path
-                .as_ref()
-                .map(|path| path.to_string_lossy().into_owned())
-                .unwrap_or_default(),
-            appearance.get(),
-        );
-
-        let catalog = catalog::AutoSplitterSelection::new(preparation);
-
-        let root = splits_editor_root(
-            action_panel.clone(),
-            editor_panel.clone(),
-            metadata_panel.clone(),
-            timing_tabs.clone(),
-            catalog.confirm_enabled.clone(),
+        let shell = EditorShell::new(
+            active_tab,
+            auto_splitter.catalog.confirm_enabled.clone(),
             &language,
             appearance.get(),
         );
-
-        let auto_splitter_settings = AutoSplitterSettingsEditor::new(initial_auto_splitter_path);
-
-        let auto_splitter_language = language.clone();
-        let auto_splitter_appearance = appearance.clone();
-        let auto_splitter_controls = controls.clone();
 
         let mut window = Self {
             controls,
@@ -260,52 +145,13 @@ impl SplitsEditorWindow {
             speedrun_fields: speedrun_com::Fields::default(),
             speedrun_presentation: speedrun_com::Presentation::default(),
             speedrun_rules: speedrun_com::rules::View::default(),
-            metadata: MetadataEditor {
-                game_icon_menu,
-                game_icon_menu_source: PopupSourceId::new(),
-                game_name,
-                category_name,
-                offset,
-                attempts,
-            },
-            variables: VariablesEditor { variable_rows },
+            metadata,
+            variables,
             variables_table: None,
-            segments: SegmentsEditor {
-                action_buttons,
-                selected_segment,
-                segment_rows,
-                group_names: Vec::new(),
-                segment_icon_menu: SegmentIconMenu::new(),
-            },
-            auto_splitter: AutoSplitterEditor {
-                catalog,
-                auto_splitter_path,
-                module,
-                auto_splitter_settings,
-                next_auto_splitter_settings_poll_at: Instant::now(),
-                auto_splitter_path_edit_deadline: None,
-                language: auto_splitter_language,
-                appearance: auto_splitter_appearance,
-                controls: auto_splitter_controls,
-            },
-            comparisons: ComparisonsEditor {
-                comparisons_menu,
-                comparisons_menu_source: PopupSourceId::new(),
-                cleaning_menu,
-                cleaning_menu_source: PopupSourceId::new(),
-                comparison_header_menu,
-                comparison_header_menu_source: PopupSourceId::new(),
-                comparison_header_menu_name: Rc::new(RefCell::new(None)),
-            },
-            shell: EditorShell {
-                root,
-                active_tab,
-                active_side_panel: None,
-                action_panel,
-                editor_panel,
-                metadata_panel,
-                timing_tabs,
-            },
+            segments,
+            auto_splitter,
+            comparisons,
+            shell,
         };
 
         // Initial synchronization is followed by a complete panel/root rebuild.

@@ -16,7 +16,9 @@ pub mod table;
 mod command;
 use crate::{
     localization::{Label, LanguageHandle, resolve},
-    ui::windows::editors::splits::shell::style::segment_cell_input_style,
+    ui::windows::editors::splits::{
+        segments::selection::RunEditorStateExt, shell::style::segment_cell_input_style,
+    },
 };
 pub use command::{EditorRowTarget, SegmentCommand};
 use livesplit_core::{
@@ -490,6 +492,27 @@ pub struct SegmentsEdit<'a> {
 }
 
 impl SegmentsEditor {
+    /// One input row per segment of the run as the editor opened it.
+    pub fn new(state: &RunEditorState, appearance: &AppearanceHandle) -> Self {
+        // The initial root rebuild publishes core's selection before drawing.
+        let selected_segment = SelectedSegmentHandle::default();
+
+        let segment_rows = state
+            .segments()
+            .map(|segment| {
+                segment_row_input_handles_from_values(segment, selected_segment.clone(), appearance)
+            })
+            .collect();
+
+        Self {
+            action_buttons: SegmentActionHandles::new(),
+            selected_segment,
+            segment_rows,
+            group_names: Vec::new(),
+            segment_icon_menu: SegmentIconMenu::new(),
+        }
+    }
+
     pub fn edit<'a>(
         &'a mut self,
         editor: &'a mut RunEditor,
