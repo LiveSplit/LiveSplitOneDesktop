@@ -296,8 +296,8 @@ impl Presenter {
         draw: impl FnOnce(&Canvas) -> GuiResult<T>,
     ) -> GuiResult<T> {
         // Tests have no running app event loop to receive the frame-ready wake.
-        // Production never sleeps here: it returns to winit until the worker's
-        // single notification arrives. Bound this oracle so regressions fail.
+        // Production never sleeps here: it returns to the event loop until the
+        // worker's single notification arrives. Bound this oracle so regressions fail.
         let timeout = Instant::now() + Duration::from_secs(2);
 
         while !self.frame_ready()? {

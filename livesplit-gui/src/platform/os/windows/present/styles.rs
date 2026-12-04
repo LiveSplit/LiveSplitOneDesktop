@@ -27,8 +27,9 @@ use windows_sys::Win32::{
 pub(crate) fn set_gpu_composition_style(window: &NativeWindow) -> GuiResult<()> {
     let hwnd = window_hwnd(window).ok_or_else(|| io::Error::other("window has no HWND"))?;
     // DirectComposition provides alpha without layered-window hit testing.
-    // GPU HWNDs are created with NOREDIRECTIONBITMAP; retain it when winit
-    // changes unrelated native flags and never mix this with a layered bitmap.
+    // GPU HWNDs are created with NOREDIRECTIONBITMAP; retain it when the
+    // windowing backend changes unrelated native flags and never mix this with
+    // a layered bitmap.
     //
     // SAFETY: `window` keeps `hwnd` alive for the whole block, and these calls
     // run on the UI thread that owns it. They only read and write the window's
@@ -216,15 +217,18 @@ unsafe extern "system" fn software_style_proc(
     // invariants. WM_STYLECHANGING supplies a writable STYLESTRUCT for the
     // duration of the synchronous call; modifying it never exposes an interim
     // caption or removes the layered surface. Do not render or reenter Rust UI
-    // state here: winit may be updating its own window state during this call.
+    // state here: the backend's window procedure may be updating its own window
+    // state during this call.
     if flags & BORDERLESS != 0 {
         match message {
             // Even with WS_CAPTION removed, DefWindowProc can paint a classic
             // caption over the GDI client bitmap during activation/deactivation.
             // A borderless Skia surface owns the entire window, so native frame
-            // painting is never appropriate. Still forward activation to winit
-            // for its focus bookkeeping: the documented lParam=-1 suppresses
-            // only DefWindowProc's non-client repaint.
+            // painting is never appropriate. Still forward activation down the
+            // procedure chain so the default activation result is kept; the
+            // backend tracks focus on WM_SETFOCUS and WM_KILLFOCUS, not here.
+            // The documented lParam=-1 suppresses only DefWindowProc's
+            // non-client repaint.
             WM_NCPAINT => return 0,
             // SAFETY: Forwards the message this subclass procedure is
             // handling, as Windows requires of it; only lParam changes, to its

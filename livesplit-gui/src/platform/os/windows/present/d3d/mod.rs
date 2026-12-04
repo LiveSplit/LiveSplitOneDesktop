@@ -370,7 +370,7 @@ impl Presenter {
 
             // D3D texture coordinates originate at the top left. A bottom-left
             // origin here silently flips content and breaks correspondence with
-            // winit's pointer coordinates. Skia's analytic AA handles our 2D UI
+            // the backend's top-left pointer coordinates. Skia's analytic AA handles our 2D UI
             // without a multisampled offscreen surface and extra resolve pass.
             let surface = gpu::surfaces::wrap_backend_render_target(
                 &mut device.context,
