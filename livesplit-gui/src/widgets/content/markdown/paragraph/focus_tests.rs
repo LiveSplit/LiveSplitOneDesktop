@@ -8,8 +8,10 @@ use crate::{
     FontContext, PopupCommandQueue,
     appearance::theme::Appearance,
     graphics::{
-        AlphaType, Canvas, Color, ColorType, ImageInfo, Point, Rect, drawing::draw_control_outline,
-        surfaces, text::FontMgr,
+        AlphaType, Canvas, Color, ColorType, ImageInfo, Point, Rect,
+        drawing::draw_control_outline,
+        surfaces,
+        text::{FontMgr, FontStyle},
     },
     interaction::events::CursorIcon,
     text::markdown::Document,
@@ -75,8 +77,7 @@ fn wrapped_links_underline_each_line_only_as_far_as_its_text() {
             style.link.font_families,
             style.link.colors.text,
             f32::INFINITY,
-            false,
-            false,
+            FontStyle::normal(),
         )
         .longest_line()
     };
@@ -165,8 +166,7 @@ fn standalone_focus_and_hit_testing_follow_the_caption_when_the_row_resizes() {
         style.font_families,
         style.colors.text,
         f32::INFINITY,
-        false,
-        false,
+        FontStyle::normal(),
     )
     .longest_line();
     let mut link = Link::with_style(

@@ -3,6 +3,7 @@
 
 use crate::{
     FontContext,
+    graphics::text::FontStyle,
     widgets::{TooltipStyle, content::typography::measure_text},
 };
 
@@ -13,8 +14,7 @@ pub(crate) fn measure(fonts: &FontContext, text: &str, style: &TooltipStyle) -> 
         style.font_size,
         style.font_families,
         (style.max_width - style.padding_x * 2.0).max(1.0),
-        false,
-        false,
+        FontStyle::normal(),
     );
 
     (

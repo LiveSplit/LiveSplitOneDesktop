@@ -10,7 +10,7 @@ use crate::{
     graphics::{
         Canvas, Color, Image, Paint, Point, RRect, Rect, Sampling,
         drawing::draw_control_outline,
-        text::{LayoutFonts, LineMetrics, Paragraph, RectHeightStyle, RectWidthStyle},
+        text::{FontStyle, LayoutFonts, LineMetrics, Paragraph, RectHeightStyle, RectWidthStyle},
     },
     interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     text::accessible::{self, Font, Run},
@@ -78,8 +78,7 @@ fn shape_caption(
         style.font_families,
         color,
         width,
-        false,
-        false,
+        FontStyle::normal(),
     )
 }
 
@@ -587,8 +586,7 @@ where
             self.style.font_size,
             self.style.font_families,
             (available_width - self.style.padding_x * 2.0).max(0.0),
-            false,
-            false,
+            FontStyle::normal(),
         );
 
         let (width, height) = match self.visual {

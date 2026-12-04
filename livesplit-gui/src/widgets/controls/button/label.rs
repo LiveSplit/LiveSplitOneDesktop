@@ -3,7 +3,10 @@
 
 use crate::{
     FontContext,
-    graphics::{Canvas, Color, Point, Rect, text::TextAlign},
+    graphics::{
+        Canvas, Color, Point, Rect,
+        text::{FontStyle, TextAlign},
+    },
     widgets::{
         ButtonProps, ButtonStyle, Measure,
         content::typography::{
@@ -41,8 +44,7 @@ impl LabelLayout {
                     style.font_size,
                     style.font_families,
                     (width - style.padding_x * 2.0).max(1.0),
-                    false,
-                    false,
+                    FontStyle::normal(),
                 );
                 let available = (max_height - 2.0 * style.padding_y).max(0.0);
                 if wrapped.height > available {
@@ -80,13 +82,10 @@ impl LabelLayout {
             let paragraph = build_paragraph_aligned(
                 fonts,
                 props.label,
-                style.font_size,
-                style.font_families,
-                color,
                 bounds.width(),
-                false,
-                false,
                 TextAlign::Center,
+                make_text_style(style.font_size, style.font_families, color),
+                FontStyle::normal(),
             );
             // A parent can still allocate less height than requested. Avoid
             // showing fragments of a second line in that case.

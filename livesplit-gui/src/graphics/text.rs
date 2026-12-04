@@ -271,6 +271,22 @@ impl FontStyle {
         Self::new(Weight::BOLD, Width::NORMAL, Slant::Italic)
     }
 
+    /// The normal-width style for text that is bold, italic, both or
+    /// neither, for styles that keep the two emphases as separate flags.
+    /// Weight and slant are one value, so setting them one at a time would
+    /// let the second replace the first.
+    pub const fn from_emphasis(bold: bool, italic: bool) -> Self {
+        Self::new(
+            if bold { Weight::BOLD } else { Weight::NORMAL },
+            Width::NORMAL,
+            if italic {
+                Slant::Italic
+            } else {
+                Slant::Upright
+            },
+        )
+    }
+
     pub const fn weight(self) -> Weight {
         self.weight
     }
@@ -590,6 +606,17 @@ mod tests {
     /// Values reported by SkParagraph, which layout code was written against,
     /// match to this precision (logical units).
     const METRIC_TOLERANCE: f32 = 0.01;
+
+    #[test]
+    fn emphasis_flags_pick_the_matching_named_style() {
+        assert_eq!(FontStyle::from_emphasis(false, false), FontStyle::normal());
+        assert_eq!(FontStyle::from_emphasis(true, false), FontStyle::bold());
+        assert_eq!(FontStyle::from_emphasis(false, true), FontStyle::italic());
+        assert_eq!(
+            FontStyle::from_emphasis(true, true),
+            FontStyle::bold_italic()
+        );
+    }
 
     #[track_caller]
     fn paragraph(fonts: &FontContext, family: &str, size: f32, text: &str) -> Paragraph {

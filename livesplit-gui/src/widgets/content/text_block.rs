@@ -15,7 +15,7 @@ use crate::{
     widgets::{
         Event, Measure, Update, Widget,
         content::typography::{
-            build_paragraph, build_paragraph_aligned, font_style, intrinsic_size, make_text_style,
+            build_paragraph, build_paragraph_aligned, intrinsic_size, make_text_style,
             measure_text, single_line,
         },
     },
@@ -87,7 +87,7 @@ impl TextBlock {
     fn bounded_line(&self, fonts: &FontContext, width: f32) -> Paragraph {
         let style = &self.style;
         let mut run = make_text_style(style.font_size, style.font_families, style.color);
-        run.set_font_style(font_style(style.italic_hint, style.bold_hint));
+        run.set_font_style(style.font_style());
         single_line(
             fonts,
             &self.text,
@@ -277,8 +277,7 @@ pub fn measure_text_block(
             style.font_size,
             style.font_families,
             max_width,
-            style.italic_hint,
-            style.bold_hint,
+            style.font_style(),
         )
     } else {
         let paragraph = build_paragraph(
@@ -288,8 +287,7 @@ pub fn measure_text_block(
             style.font_families,
             Color::WHITE,
             100_000.0,
-            style.italic_hint,
-            style.bold_hint,
+            style.font_style(),
         );
 
         Measure {
@@ -323,13 +321,10 @@ fn shape_text_block(
     build_paragraph_aligned(
         fonts,
         text,
-        style.font_size,
-        style.font_families,
-        style.color,
         if style.wrap { width } else { 100_000.0 },
-        style.italic_hint,
-        style.bold_hint,
         style.align.to_text_align(),
+        make_text_style(style.font_size, style.font_families, style.color),
+        style.font_style(),
     )
 }
 

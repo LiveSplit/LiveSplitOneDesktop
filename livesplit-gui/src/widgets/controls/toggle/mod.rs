@@ -17,7 +17,7 @@ pub use crate::appearance::styles::{ToggleColors, ToggleStyle};
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest,
     accessibility::{is_accessible_rect, rect_to_accesskit},
-    graphics::{Canvas, Color, Paint, Point, Rect, drawing::draw_control_outline},
+    graphics::{Canvas, Color, Paint, Point, Rect, drawing::draw_control_outline, text::FontStyle},
     host::switch::{Candidate, Frame as SwitchFrame, Geometry as SwitchGeometry, Slot},
     interaction::{
         bindings,
@@ -520,8 +520,7 @@ where
             self.style.font_size,
             self.style.font_families,
             available_width.max(1.0),
-            false,
-            false,
+            FontStyle::normal(),
         );
 
         Ok(Measure {
@@ -599,8 +598,7 @@ where
                 self.style.font_families,
                 self.style.colors.label,
                 layout.label_rect.width().max(1.0),
-                false,
-                false,
+                FontStyle::normal(),
             );
 
             let text_y = layout.label_rect.top

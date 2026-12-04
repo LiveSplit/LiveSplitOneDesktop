@@ -13,10 +13,9 @@ use crate::{
     widgets::Measure,
 };
 
-// Paragraph building requires several orthogonal parameters (font, color, size,
-// layout width, font style hints). Grouping them into a struct would add boilerplate
-// at every call site without improving clarity, so we suppress the lint here.
-#[allow(clippy::too_many_arguments)]
+/// Lay out left-aligned `text` wrapped at `width` in one font, size, color
+/// and style. Callers needing another alignment build the text style with
+/// [`make_text_style`] and use [`build_paragraph_aligned`].
 pub(crate) fn build_paragraph(
     fonts: &FontContext,
     text: &str,
@@ -24,54 +23,10 @@ pub(crate) fn build_paragraph(
     font_families: &[&str],
     color: Color,
     width: f32,
-    italic_hint: bool,
-    bold_hint: bool,
-) -> Paragraph {
-    build_paragraph_aligned(
-        fonts,
-        text,
-        font_size,
-        font_families,
-        color,
-        width,
-        italic_hint,
-        bold_hint,
-        TextAlign::Left,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn build_paragraph_aligned(
-    fonts: &FontContext,
-    text: &str,
-    font_size: f32,
-    font_families: &[&str],
-    color: Color,
-    width: f32,
-    italic_hint: bool,
-    bold_hint: bool,
-    text_align: TextAlign,
+    font_style: FontStyle,
 ) -> Paragraph {
     let style = make_text_style(font_size, font_families, color);
-    // FontStyle encodes weight and slant together; setting them separately would
-    // overwrite each other, so we must combine them in a single call.
-    aligned_run(
-        fonts,
-        text,
-        width,
-        text_align,
-        style,
-        font_style(italic_hint, bold_hint),
-    )
-}
-
-pub(crate) fn font_style(italic: bool, bold: bool) -> FontStyle {
-    match (italic, bold) {
-        (true, true) => FontStyle::bold_italic(),
-        (true, false) => FontStyle::italic(),
-        (false, true) => FontStyle::bold(),
-        (false, false) => FontStyle::normal(),
-    }
+    build_paragraph_aligned(fonts, text, width, TextAlign::Left, style, font_style)
 }
 
 pub(crate) fn numeric_readout(
@@ -84,7 +39,7 @@ pub(crate) fn numeric_readout(
 ) -> Paragraph {
     let mut style = make_text_style(font_size, families, color);
     NumberSpacing::Tabular.apply(&mut style);
-    aligned_run(
+    build_paragraph_aligned(
         fonts,
         text,
         width,
@@ -94,7 +49,9 @@ pub(crate) fn numeric_readout(
     )
 }
 
-fn aligned_run(
+/// Lay out `text` wrapped at `width` with `align`, in `style` with its weight,
+/// width and slant all replaced by `font_style`.
+pub(crate) fn build_paragraph_aligned(
     fonts: &FontContext,
     text: &str,
     width: f32,
@@ -185,8 +142,7 @@ pub(crate) fn measure_text(
     font_size: f32,
     font_families: &[&str],
     max_width: f32,
-    italic_hint: bool,
-    bold_hint: bool,
+    font_style: FontStyle,
 ) -> Measure {
     if text.is_empty() {
         return Measure::default();
@@ -203,8 +159,7 @@ pub(crate) fn measure_text(
         font_families,
         Color::WHITE,
         100_000.0,
-        italic_hint,
-        bold_hint,
+        font_style,
     );
 
     let paragraph = build_paragraph(
@@ -214,8 +169,7 @@ pub(crate) fn measure_text(
         font_families,
         Color::WHITE,
         effective_width,
-        italic_hint,
-        bold_hint,
+        font_style,
     );
 
     Measure {

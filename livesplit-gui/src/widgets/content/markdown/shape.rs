@@ -119,12 +119,7 @@ pub fn shape(
     for span in &block.spans {
         let mut text_style = base.clone();
         let font = span_font(block, span, style);
-        text_style.set_font_style(match (font.bold, font.italic) {
-            (true, true) => FontStyle::bold_italic(),
-            (true, false) => FontStyle::bold(),
-            (false, true) => FontStyle::italic(),
-            (false, false) => FontStyle::normal(),
-        });
+        text_style.set_font_style(FontStyle::from_emphasis(font.bold, font.italic));
 
         text_style.set_font_families(font.families);
 
@@ -152,8 +147,7 @@ pub fn shape(
                     style.body.font_families,
                     style.body.color,
                     width,
-                    false,
-                    false,
+                    FontStyle::normal(),
                 );
 
                 let image = images.get(source).cloned();
@@ -252,8 +246,7 @@ pub fn shape(
             style.body.font_families,
             style.body.color,
             style.list_indent.max(width),
-            false,
-            false,
+            FontStyle::normal(),
         )
     });
 

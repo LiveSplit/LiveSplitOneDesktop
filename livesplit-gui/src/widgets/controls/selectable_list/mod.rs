@@ -15,6 +15,7 @@ use crate::{
         Canvas, Color, Paint, Point, Rect,
         drawing::{draw_control_outline, draw_rect_stroke, draw_vertical_gradient_rect},
         paint,
+        text::FontStyle,
     },
     interaction::{
         events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
@@ -525,8 +526,7 @@ impl<Message> Widget<Message> for SelectableList<Message> {
                     self.style.font_size,
                     self.style.font_families,
                     100_000.0,
-                    item.is_placeholder,
-                    false,
+                    placeholder_style(item.is_placeholder),
                 )
                 .width
                     + self.style.padding_x * 2.0
@@ -631,8 +631,7 @@ impl<Message> Widget<Message> for SelectableList<Message> {
                     - self.style.padding_x * 2.0
                     - item.indent_level as f32 * self.style.indent_width)
                     .max(1.0),
-                item.is_placeholder,
-                false,
+                placeholder_style(item.is_placeholder),
             );
 
             paragraph.paint(
@@ -763,4 +762,10 @@ mod drawing_tests {
             true,
         )
     }
+}
+
+/// Placeholder rows are set in italics so that they read as a hint rather
+/// than as one of the values.
+fn placeholder_style(is_placeholder: bool) -> FontStyle {
+    FontStyle::from_emphasis(false, is_placeholder)
 }
