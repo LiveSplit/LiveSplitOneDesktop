@@ -29,6 +29,10 @@ pub(crate) fn set_gpu_composition_style(window: &NativeWindow) -> GuiResult<()> 
     // DirectComposition provides alpha without layered-window hit testing.
     // GPU HWNDs are created with NOREDIRECTIONBITMAP; retain it when winit
     // changes unrelated native flags and never mix this with a layered bitmap.
+    //
+    // SAFETY: `window` keeps `hwnd` alive for the whole block, and these calls
+    // run on the UI thread that owns it. They only read and write the window's
+    // style words and ask Windows to recompute its frame; no memory is shared.
     unsafe {
         let old = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         let next = (old & !(WS_EX_LAYERED as isize)) | WS_EX_NOREDIRECTIONBITMAP as isize;
@@ -77,7 +81,10 @@ pub(crate) struct SoftwareWindowStyle {
 impl SoftwareWindowStyle {
     pub(crate) fn new(window: NativeWindow, transparent: bool) -> GuiResult<Self> {
         let hwnd = window_hwnd(&window).ok_or_else(|| io::Error::other("window has no HWND"))?;
+        // SAFETY: `window` keeps `hwnd` alive, and reading a style word of a
+        // live window of this thread has no other requirement.
         let old_style = unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32;
+        // SAFETY: As above.
         let old_ex_style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
         let recovery = old_ex_style & WS_EX_NOREDIRECTIONBITMAP != 0;
         let flags = if transparent || !window.is_decorated() {
@@ -94,6 +101,11 @@ impl SoftwareWindowStyle {
         if flags != 0 {
             // The callback stores only immutable policy bits, not a pointer to
             // this movable Rust object. No borrowed state crosses the Win32 ABI.
+            //
+            // SAFETY: `hwnd` is alive and owned by this thread, as the subclass
+            // API requires. `software_style_proc` is a `'static` function, and
+            // the guard removes it in `Drop` (or the procedure removes itself
+            // at WM_NCDESTROY), so it is never called for a reused handle.
             if unsafe {
                 SetWindowSubclass(
                     hwnd,
@@ -119,10 +131,16 @@ impl SoftwareWindowStyle {
             (GWL_EXSTYLE, old_ex_style, ex_style),
         ] {
             if new != old {
+                // SAFETY: Clearing this thread's last-error value has no
+                // preconditions. It lets a zero return below, which is also a
+                // valid previous style, be told apart from a failure.
                 unsafe {
                     SetLastError(0);
                 }
 
+                // SAFETY: `hwnd` is a live window of this thread, and only one
+                // of its style words is replaced. Reading the last error has no
+                // preconditions.
                 if unsafe { SetWindowLongPtrW(hwnd, index, new as isize) } == 0
                     && unsafe { GetLastError() } != 0
                 {
@@ -131,6 +149,9 @@ impl SoftwareWindowStyle {
             }
         }
 
+        // SAFETY: `hwnd` is a live window of this thread. With these flags the
+        // call neither moves, sizes, reorders nor activates it; it only makes
+        // Windows apply the changed styles to the frame.
         if (style != old_style || ex_style != old_ex_style)
             && unsafe {
                 SetWindowPos(
@@ -151,6 +172,9 @@ impl SoftwareWindowStyle {
         // fallback windows system-managed layered redirection once; preserving
         // LAYERED afterwards also preserves this constant-alpha configuration.
         // Per-pixel-alpha windows instead supply their bitmap with ULW_ALPHA.
+        //
+        // SAFETY: `hwnd` is a live window of this thread that has just been
+        // given WS_EX_LAYERED, which this call requires.
         if recovery
             && !transparent
             && unsafe { SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA) } == 0
@@ -170,6 +194,16 @@ fn software_style(index: i32, style: u32, flags: usize) -> u32 {
     }
 }
 
+/// The subclass procedure that enforces a software-presented window's style
+/// flags: it keeps the window borderless if `BORDERLESS` is set and layered
+/// if `LAYERED` is set. The flags are independent; a decorated window can be
+/// layered and keep its caption.
+///
+/// # Safety
+///
+/// Only Windows may call this, as the subclass procedure installed by
+/// [`SoftwareWindowStyle::new`], with the arguments of a message sent to the
+/// live window `hwnd` on its own thread.
 unsafe extern "system" fn software_style_proc(
     hwnd: HWND,
     message: u32,
@@ -192,20 +226,31 @@ unsafe extern "system" fn software_style_proc(
             // for its focus bookkeeping: the documented lParam=-1 suppresses
             // only DefWindowProc's non-client repaint.
             WM_NCPAINT => return 0,
+            // SAFETY: Forwards the message this subclass procedure is
+            // handling, as Windows requires of it; only lParam changes, to its
+            // documented value.
             WM_NCACTIVATE => return unsafe { DefSubclassProc(hwnd, message, wparam, -1) },
             _ => {}
         }
     }
 
     if message == WM_NCDESTROY {
+        // SAFETY: Removing this procedure from its own window while it handles
+        // that window's last message is how Windows expects a subclass to
+        // detach; the message is still forwarded below.
         unsafe {
             RemoveWindowSubclass(hwnd, Some(software_style_proc), subclass_id);
         }
     }
 
+    // SAFETY: Forwards the unmodified message this procedure was called with.
     let result = unsafe { DefSubclassProc(hwnd, message, wparam, lparam) };
 
     if message == WM_STYLECHANGING {
+        // SAFETY: WM_STYLECHANGING is sent, not posted, and its contract makes
+        // lParam point to a writable STYLESTRUCT that stays valid until the
+        // window procedure returns. Windows supplies one from SetWindowLong; a
+        // sender on this thread must provide the same.
         if let Some(styles) = unsafe { (lparam as *mut STYLESTRUCT).as_mut() } {
             styles.styleNew = software_style(wparam as i32, styles.styleNew, flags);
         }
@@ -221,6 +266,9 @@ impl Drop for SoftwareWindowStyle {
         if self.installed
             && let Some(hwnd) = window_hwnd(&self.window)
         {
+            // SAFETY: `self.window` still keeps `hwnd` alive, and this runs on
+            // its UI thread. Removing a subclass that the procedure already
+            // removed at WM_NCDESTROY only fails, harmlessly.
             unsafe {
                 RemoveWindowSubclass(hwnd, Some(software_style_proc), SOFTWARE_STYLE_SUBCLASS);
             }

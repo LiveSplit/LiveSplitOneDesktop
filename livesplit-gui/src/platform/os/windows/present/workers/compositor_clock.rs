@@ -78,6 +78,11 @@ pub(crate) struct CompositorClock {
 impl CompositorClock {
     pub(crate) fn new(wake: WakeHandle) -> GuiResult<Option<Self>> {
         type Wait = unsafe extern "system" fn(u32, *const HANDLE, u32) -> u32;
+        // SAFETY: The module name is a NUL-terminated wide string constant.
+        // If no module of that name is loaded yet, only System32 is searched,
+        // so a DLL planted beside the executable is not picked up; a module
+        // named dcomp.dll that is already loaded is returned as it is.
+        // `Library` owns the reference and frees it in `Drop`.
         let library = Library(unsafe {
             LoadLibraryExW(
                 core::w!("dcomp.dll"),
@@ -90,6 +95,8 @@ impl CompositorClock {
             return Err(io::Error::last_os_error().into());
         }
 
+        // SAFETY: `library` is a loaded module, and the export name is a
+        // NUL-terminated C string literal.
         let Some(export) = (unsafe {
             GetProcAddress(
                 library.0,
@@ -100,6 +107,9 @@ impl CompositorClock {
         };
         // SAFETY: This is the documented ABI of the named dcomp.dll export.
         let wait: Wait = unsafe { mem::transmute(export) };
+        // SAFETY: `wait` receives one handle, `stop`, which `start` keeps open
+        // until the worker making this call has joined, and the library stays
+        // loaded (`clock._library`) until after that join as well.
         let mut clock = Self::start(wake, move |stop| unsafe {
             // Including cancellation makes shutdown independent of refresh.
             // Bound the native wait as well: disconnected adapters can stop
@@ -117,6 +127,8 @@ impl CompositorClock {
         wake: WakeHandle,
         wait: impl Fn(HANDLE) -> u32 + Send + 'static,
     ) -> GuiResult<Self> {
+        // SAFETY: An unnamed manual-reset event with default security has no
+        // preconditions; `StopEvent` owns and closes the handle.
         let stop = unsafe { CreateEventW(ptr::null(), 1, 0, ptr::null()) };
 
         if stop.is_null() {
@@ -346,6 +358,8 @@ pub(crate) mod tests {
 
     #[test]
     fn clock_shares_ticks_retains_permits_and_parks_when_idle() {
+        // SAFETY: An unnamed auto-reset event has no preconditions; the
+        // `StopEvent` and its worker clone keep it open while either uses it.
         let signal = Arc::new(StopEvent(unsafe {
             CreateEventW(ptr::null(), 0, 0, ptr::null())
         }));
@@ -354,6 +368,8 @@ pub(crate) mod tests {
         let (started, waits) = mpsc::channel();
         let clock = CompositorClock::start(WakeHandle::from_callback(|| {}), move |stop| {
             started.send(()).unwrap();
+            // SAFETY: `start` keeps `stop` open until this callback returns,
+            // and `worker_signal` keeps the test's event open.
             unsafe { WaitForMultipleObjects(2, [stop, worker_signal.0].as_ptr(), 0, 2000) }
         })
         .unwrap();
@@ -367,6 +383,7 @@ pub(crate) mod tests {
         }
 
         waits.recv_timeout(Duration::from_secs(1)).unwrap();
+        // SAFETY: `signal` keeps its event handle open.
         unsafe { SetEvent(signal.0) };
         until(|| clock.frame_ready(&mut first));
         assert!(clock.frame_ready(&mut second));

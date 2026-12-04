@@ -115,6 +115,11 @@ pub(crate) fn show_popup_window(
 }
 
 fn sanitize_popup_window_style(hwnd: isize) {
+    // SAFETY: These calls only read and replace the window's style words and
+    // ask Windows to recompute its frame; no memory is shared with them. The
+    // caller passes a popup it keeps alive on this UI thread. That guarantee is
+    // what makes the handle name this popup: Windows reuses the values of
+    // destroyed windows, so a stale handle could restyle another window.
     unsafe {
         let style = GetWindowLongW(hwnd as _, GWL_STYLE) as u32;
         let style = (style | WS_POPUP)

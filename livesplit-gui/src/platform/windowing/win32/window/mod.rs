@@ -359,11 +359,8 @@ fn create(
     let reference = Rc::into_raw(data.clone());
     let title = wide(title);
 
-    // SAFETY: The class is registered with the backend's window procedure,
-    // which takes `reference` from the creation parameter in WM_NCCREATE.
-    // The title is NUL-terminated and alive for the call. `owner` is null or
-    // a live window of this thread. CW_USEDEFAULT lets Windows choose the
-    // initial placement; the caller sizes application windows next.
+    // CW_USEDEFAULT lets Windows choose the initial placement; the caller
+    // sizes application windows next.
     let (x, y, width, height) = placement.map_or(
         (CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT),
         |placement| {
@@ -375,6 +372,11 @@ fn create(
             )
         },
     );
+
+    // SAFETY: The class is registered with the backend's window procedure,
+    // which takes `reference` from the creation parameter in WM_NCCREATE.
+    // The title is NUL-terminated and alive for the call. `owner` is null or
+    // a live window of this thread.
     let hwnd = unsafe {
         CreateWindowExW(
             styles.ex_style,

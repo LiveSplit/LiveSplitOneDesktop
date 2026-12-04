@@ -61,6 +61,8 @@ impl FrameWaiter {
         let latency = OwnedHandle(latency);
         let shared = Arc::new(Shared {
             latency,
+            // SAFETY: An unnamed manual-reset event with default security has
+            // no preconditions; `OwnedHandle` owns and closes it.
             stop: OwnedHandle(unsafe { CreateEventW(None, true, false, None)? }),
             state: Mutex::new(State::default()),
             changed: Condvar::new(),
@@ -85,6 +87,9 @@ impl FrameWaiter {
                     // A minimized/occluded window may legitimately stop signaling:
                     // wake the UI to check device health, but do not call that a
                     // failed device or continue rearming an inactive window.
+                    //
+                    // SAFETY: `worker` shares ownership of both handles, so they
+                    // stay open for the whole wait.
                     let result = unsafe {
                         WaitForMultipleObjects(&[worker.stop.0, worker.latency.0], false, 5000)
                     };
@@ -127,6 +132,8 @@ impl FrameWaiter {
 
         // The first frame (and an idle window's next frame) is often ready
         // already. Consume that signal without a thread wake or any UI blocking.
+        // SAFETY: `self.shared` owns the open latency handle; a zero timeout
+        // only polls it.
         match unsafe { WaitForSingleObject(self.shared.latency.0, 0) } {
             WAIT_OBJECT_0 => Ok(true),
             WAIT_TIMEOUT => {
@@ -221,6 +228,8 @@ mod tests {
 
     #[test]
     fn waits_are_nonblocking_coalesced_and_cancellable() {
+        // SAFETY: An unnamed auto-reset event has no preconditions; the
+        // waiter takes ownership of it below.
         let signal = unsafe { CreateEventW(None, false, true, None).unwrap() };
         let waiter = FrameWaiter::new(signal, WakeHandle::from_callback(|| {})).unwrap();
         assert!(waiter.try_acquire().unwrap());
@@ -231,6 +240,8 @@ mod tests {
         }
 
         assert!(start.elapsed() < Duration::from_secs(1));
+
+        // SAFETY: The live waiter still owns, and so keeps open, `signal`.
         unsafe {
             SetEvent(signal).unwrap();
         }

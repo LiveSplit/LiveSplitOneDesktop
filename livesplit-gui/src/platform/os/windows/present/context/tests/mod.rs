@@ -92,7 +92,10 @@ pub(crate) fn run_presentation_lifecycle(
         };
 
         let hwnd = window_hwnd(window).unwrap();
+        // SAFETY: `window` keeps `hwnd` alive; reading its style words has no
+        // other requirement.
         let style = unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32;
+        // SAFETY: As above.
         let ex_style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
 
         assert_eq!(

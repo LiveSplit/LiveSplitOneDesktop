@@ -343,6 +343,8 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                 GWL_STYLE, GetWindowLongPtrW, WS_CAPTION, WS_SYSMENU,
             };
 
+            // SAFETY: `dialog` keeps `dialog_hwnd` alive; reading a style word
+            // has no other requirement.
             let dialog_style = unsafe { GetWindowLongPtrW(dialog_hwnd, GWL_STYLE) } as u32;
 
             assert_eq!(
@@ -859,6 +861,9 @@ fn assert_activation_preserves_popup_pixels(popup: &mut WindowState) {
             "the opaque test column never appeared"
         );
     };
+
+    // SAFETY: The test's popup keeps `hwnd` alive on this thread. WM_NCPAINT
+    // with region 1 (the whole frame) carries no pointer.
     unsafe {
         SendMessageW(hwnd, WM_NCPAINT, 1, 0);
     }
@@ -869,6 +874,7 @@ fn assert_activation_preserves_popup_pixels(popup: &mut WindowState) {
         "native frame repaint overwrote popup content"
     );
 
+    // SAFETY: As above; WM_NCACTIVATE carries no pointer either.
     let deactivate = unsafe { SendMessageW(hwnd, WM_NCACTIVATE, 0, 0) };
 
     assert_ne!(
@@ -877,6 +883,8 @@ fn assert_activation_preserves_popup_pixels(popup: &mut WindowState) {
     );
 
     assert_eq!(before, sample(), "deactivation overwrote popup content");
+
+    // SAFETY: As above.
     unsafe {
         SendMessageW(hwnd, WM_NCACTIVATE, 1, 0);
     }
@@ -1297,6 +1305,8 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
                     self.child.set(None);
                 }
 
+                // SAFETY: The runner keeps the popup `hwnd` alive on this
+                // thread, and WM_MOUSEMOVE carries the position by value.
                 unsafe {
                     WindowsAndMessaging::SendMessageW(hwnd, WM_MOUSEMOVE, 0, x | (y << 16));
                 }

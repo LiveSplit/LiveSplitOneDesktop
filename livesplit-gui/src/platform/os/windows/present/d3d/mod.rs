@@ -77,8 +77,9 @@ pub(crate) struct Device {
 struct Event(HANDLE);
 impl Drop for Event {
     fn drop(&mut self) {
-        // SAFETY: This event owns the handle, and all queue waits finish before
-        // Device releases it. Reporting failure must not interrupt other drops.
+        // SAFETY: This event owns the handle. Device releases its fence before
+        // this event, so no pending fence notification targets the handle
+        // after it is closed. Reporting failure must not interrupt other drops.
         if let Err(error) = unsafe { CloseHandle(self.0) } {
             diagnostics::report(format_args!(
                 "[rendering] Cannot close GPU fence event: {error}"
@@ -89,10 +90,14 @@ impl Drop for Event {
 
 impl Device {
     pub(crate) fn new() -> GuiResult<Self> {
+        // SAFETY: Creating a DXGI factory has no preconditions; the returned
+        // COM reference owns itself.
         let factory: IDXGIFactory4 = unsafe { CreateDXGIFactory1()? };
         let mut selected = None;
 
         for index in 0.. {
+            // SAFETY: `factory` is a live COM reference; an index past the
+            // last adapter is reported as DXGI_ERROR_NOT_FOUND, not UB.
             let adapter = match unsafe { factory.EnumAdapters1(index) } {
                 Ok(adapter) => adapter,
                 Err(error) if error.code() == DXGI_ERROR_NOT_FOUND => {
@@ -101,6 +106,8 @@ impl Device {
                 Err(error) => return Err(error.into()),
             };
 
+            // SAFETY: `adapter` is a live COM reference; the description is
+            // returned by value.
             let description = unsafe { adapter.GetDesc1()? };
 
             if description.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 {
@@ -109,6 +116,8 @@ impl Device {
 
             let mut device: Option<ID3D12Device> = None;
 
+            // SAFETY: `adapter` is live and `device` is a writable out slot
+            // that receives an owned COM reference on success.
             if unsafe { D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device) }.is_ok() {
                 let name = String::from_utf16_lossy(&description.Description);
                 diagnostics::report(format_args!(
@@ -122,6 +131,8 @@ impl Device {
 
         let (adapter, device) =
             selected.ok_or_else(|| io::Error::other("no D3D12 hardware adapter"))?;
+        // SAFETY: `device` is live, and the default description (a direct
+        // queue with normal priority) outlives the call.
         let queue = unsafe { device.CreateCommandQueue(&Default::default())? };
 
         let backend = BackendContext {
@@ -138,8 +149,14 @@ impl Device {
             .ok_or_else(|| io::Error::other("Skia could not create a D3D12 context"))?;
         // A null DXGI device is supported when composition only consumes swap
         // chains. D3D12 has no IDXGIDevice and no D2D surface is needed here.
+        //
+        // SAFETY: Creating a composition device without a DXGI device has no
+        // other preconditions.
         let composition = unsafe { DCompositionCreateDevice(None::<&IDXGIDevice>)? };
+        // SAFETY: The D3D12 device is live; the fence is an owned reference.
         let fence = unsafe { backend.device.CreateFence(0, D3D12_FENCE_FLAG_NONE)? };
+        // SAFETY: An unnamed auto-reset event with default security has no
+        // preconditions; `Event` owns and closes the handle.
         let fence_event = Event(unsafe { CreateEventW(None, false, false, None)? });
         Ok(Self {
             context,
@@ -159,11 +176,21 @@ impl Device {
         // A failed flush is the owner's to handle like a lost device, so the
         // fence below never waits on work Skia could not submit.
         self.context.flush_and_submit()?;
+
+        // SAFETY: The device is live for `self`; this only queries whether the
+        // adapter was removed.
         unsafe {
             self.backend.device.GetDeviceRemovedReason()?;
         }
 
         self.fence_value += 1;
+
+        // SAFETY: The queue, fence and event are live for `self` and used on
+        // this thread only. SetEventOnCompletion needs the event to stay open
+        // until the fence signals it or is released. A timed-out wait below can
+        // leave that notification pending, but `Device` declares `fence`
+        // before `fence_event`, so the fence is released before the event is
+        // closed and never signals a closed handle.
         unsafe {
             self.backend.queue.Signal(&self.fence, self.fence_value)?;
 
@@ -221,6 +248,9 @@ impl Presenter {
         let _ = options.text_antialiasing;
         let transparent = options.transparent;
         let shared = device.borrow();
+
+        // SAFETY: The shared device is live; this only queries whether the
+        // adapter was removed.
         unsafe {
             shared.backend.device.GetDeviceRemovedReason()?;
         }
@@ -235,6 +265,10 @@ impl Presenter {
         // uses a placeholder until its first nonzero resize; it is never drawn.
         let size = (size.width.max(1), size.height.max(1));
         validate_size(size.0, size.1)?;
+
+        // SAFETY: The factory and queue are live, and the description is a
+        // local that outlives the call. The size was validated above, and the
+        // swap chain is an owned COM reference.
         let swap_chain: IDXGISwapChain3 = unsafe {
             shared.factory.CreateSwapChainForComposition(
                 &shared.backend.queue,
@@ -262,6 +296,9 @@ impl Presenter {
             )?
         }
         .cast()?;
+
+        // SAFETY: The swap chain was created above with the frame latency
+        // waitable flag, which this setting requires.
         unsafe {
             swap_chain.SetMaximumFrameLatency(1)?;
         }
@@ -272,8 +309,17 @@ impl Presenter {
             unsafe { swap_chain.GetFrameLatencyWaitableObject() },
             wake,
         )?;
+
+        // SAFETY: `window` keeps `hwnd` alive, and this runs on its UI thread.
+        // The presenter declares, and so drops, its `target` before `window`,
+        // so the target never outlives the HWND it composes into.
         let target = unsafe { shared.composition.CreateTargetForHwnd(hwnd, true)? };
+        // SAFETY: The composition device is live; the visual is owned.
         let visual = unsafe { shared.composition.CreateVisual()? };
+        // SAFETY: The visual and target were created above from the live
+        // composition device, and `swap_chain` is a live IDXGISwapChain1,
+        // which SetContent accepts as a visual's content. All three are owned
+        // here for the duration of the calls.
         unsafe {
             visual.SetContent(&swap_chain)?;
             target.SetRoot(&visual)?;
@@ -304,6 +350,8 @@ impl Presenter {
         let mut device = self.device.borrow_mut();
 
         for index in 0..BUFFER_COUNT {
+            // SAFETY: The swap chain is live and has `BUFFER_COUNT` buffers;
+            // the resource is an owned COM reference.
             let resource = unsafe { self.swap_chain.GetBuffer(index)? };
 
             let target = gpu::backend_render_targets::make_d3d(
@@ -346,6 +394,13 @@ impl Presenter {
 
         self.device.borrow_mut().wait_idle()?;
         self.surfaces.clear();
+
+        // SAFETY: On a healthy device `wait_idle` returns once the queue has
+        // finished all submitted work. After device removal the fence reports
+        // UINT64_MAX as completed and the wait is skipped, but a removed
+        // device executes no further work. `surfaces` no longer holds a
+        // wrapped buffer, so no reference to the old buffers remains, as
+        // ResizeBuffers requires. The flags match those of creation.
         unsafe {
             self.swap_chain.ResizeBuffers(
                 BUFFER_COUNT,
@@ -392,6 +447,7 @@ impl Presenter {
             "every GPU frame must wait for DXGI admission"
         );
 
+        // SAFETY: The swap chain is live; this only reads its buffer index.
         let index = unsafe { self.swap_chain.GetCurrentBackBufferIndex() } as usize;
         // Drawing code only sees the graphics canvas; the Skia surface stays
         // this presenter's.

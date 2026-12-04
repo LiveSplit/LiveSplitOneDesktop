@@ -37,15 +37,20 @@ impl WindowBitmap {
         let bi_height = i32::try_from(height)
             .map_err(|_| io::Error::other(format!("bitmap height is out of range: {height}")))?;
 
+        // SAFETY: Getting the screen's DC has no preconditions. Every path
+        // below releases it with the matching ReleaseDC(NULL, ..).
         let screen_dc = unsafe { GetDC(ptr::null_mut()) };
 
         if screen_dc.is_null() {
             return Err(win32_error("GetDC(NULL) for software bitmap"));
         }
 
+        // SAFETY: `screen_dc` is the valid DC obtained above. The memory DC
+        // is owned by the returned bitmap, which deletes it in `Drop`.
         let dc = unsafe { CreateCompatibleDC(screen_dc) };
 
         if dc.is_null() {
+            // SAFETY: Releases the screen DC obtained above, once.
             unsafe {
                 ReleaseDC(ptr::null_mut(), screen_dc);
             }
@@ -69,6 +74,10 @@ impl WindowBitmap {
 
         let mut pixels = ptr::null_mut();
 
+        // SAFETY: `info` is a complete BITMAPV5HEADER, which GDI accepts in
+        // place of a BITMAPINFO because its first field gives its size; with
+        // BI_BITFIELDS the masks are part of the header. `pixels` receives the
+        // section's memory, which GDI owns until the bitmap is deleted.
         let bitmap = unsafe {
             CreateDIBSection(
                 screen_dc,
@@ -80,11 +89,15 @@ impl WindowBitmap {
             )
         };
 
+        // SAFETY: Releases the screen DC obtained above, once; the section
+        // does not depend on it.
         unsafe {
             ReleaseDC(ptr::null_mut(), screen_dc);
         }
 
         if bitmap.is_null() || pixels.is_null() {
+            // SAFETY: Deletes the memory DC created above, which nothing else
+            // refers to yet.
             unsafe {
                 DeleteDC(dc);
             }
@@ -94,9 +107,13 @@ impl WindowBitmap {
             )));
         }
 
+        // SAFETY: Both handles were created above and are valid. The bitmap
+        // stays selected until `Drop` restores `previous_object`.
         let previous_object = unsafe { SelectObject(dc, bitmap as HGDIOBJ) };
 
         if previous_object.is_null() {
+            // SAFETY: Deletes the section and DC created above; neither is
+            // selected into or used by anything else.
             unsafe {
                 DeleteObject(bitmap as HGDIOBJ);
                 DeleteDC(dc);
@@ -117,6 +134,11 @@ impl WindowBitmap {
 
     pub(crate) fn present_opaque(&self, window: &NativeWindow) -> GuiResult<()> {
         let hwnd = window_hwnd(window).ok_or_else(|| io::Error::other("window has no HWND"))?;
+
+        // SAFETY: `window` keeps `hwnd` alive, and this runs on its UI thread.
+        // The window DC is released on every path after it is obtained. The
+        // copy reads at most this bitmap's own extent from its memory DC, and
+        // GdiFlush finishes that read before the pixels can be borrowed again.
         unsafe {
             let target = GetDC(hwnd);
 
@@ -206,6 +228,10 @@ impl WindowBitmap {
 
 impl Drop for WindowBitmap {
     fn drop(&mut self) {
+        // SAFETY: `new` created both handles and selected the bitmap into the
+        // DC. Restoring the DC's original object first deselects the bitmap,
+        // which GDI requires before deleting it. No pixel borrow can outlive
+        // `self`, so nothing reads the section's memory afterwards.
         unsafe {
             SelectObject(self.dc, self.previous_object);
             DeleteObject(self.bitmap as HGDIOBJ);
@@ -247,6 +273,7 @@ pub(crate) fn present_layered_window(
     };
 
     let mut rect = RECT::default();
+    // SAFETY: `window` keeps `hwnd` alive, and `rect` is a writable RECT.
     let got_rect = unsafe { GetWindowRect(hwnd, &raw mut rect) };
 
     if got_rect == 0 {
@@ -260,12 +287,18 @@ pub(crate) fn present_layered_window(
         y: rect.top,
     };
 
+    // SAFETY: Getting the screen's DC has no preconditions; it is released
+    // below on every path.
     let screen_dc = unsafe { GetDC(ptr::null_mut()) };
 
     if screen_dc.is_null() {
         return Err(win32_error("GetDC(NULL) for UpdateLayeredWindow"));
     }
 
+    // SAFETY: `hwnd` is a live layered window of this thread, both DCs are
+    // valid, and every pointer refers to a local that outlives the call.
+    // GDI reads the source only through `layered_buffer.dc`, which knows the
+    // extent of the bitmap selected into it, never through its raw pixels.
     let success = unsafe {
         UpdateLayeredWindow(
             hwnd,
@@ -280,6 +313,7 @@ pub(crate) fn present_layered_window(
         )
     };
 
+    // SAFETY: Releases the screen DC obtained above, once.
     unsafe {
         ReleaseDC(ptr::null_mut(), screen_dc);
     }
