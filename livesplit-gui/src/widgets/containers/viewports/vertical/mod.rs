@@ -9,7 +9,10 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     graphics::{Canvas, Point, Rect},
     interaction::{
-        events::{CursorIcon, ElementState, Key, ModifiersState, MouseButton, NamedKey},
+        events::{
+            CursorIcon, ElementState, Key, ModifiersState, MouseButton, MouseScrollDelta, NamedKey,
+            ScrollSource, TouchPhase,
+        },
         scroll::Target,
     },
     text::editor::EditCommand,
@@ -269,6 +272,141 @@ impl<Message, const PANEL: bool> VerticalViewport<Message, PANEL> {
         self.scroll
             .apply_request(request, viewport, self.style.keyboard_glide)
     }
+
+    /// Pointer motion and synthetic position refreshes: drag the scrollbar,
+    /// or route the pointer to the child over its content. A child that
+    /// captures the pointer keeps receiving physical motion anywhere, even
+    /// over the track or out of bounds. Otherwise the child is told the
+    /// pointer left when it crosses onto the track or out of bounds, and a
+    /// synthetic refresh outside the content tells it again.
+    fn handle_pointer_position(&mut self, event: Event<'_>, position: Point) -> Update<Message> {
+        let was_highlighted = self.scrollbar_highlighted();
+        let was_on_track = self.pointer_over_track();
+        let cursor_in_bounds = self.contains_cursor_position(position);
+        let scroll_changed = if matches!(event, Event::CursorMoved { .. }) {
+            self.scroll
+                .handle_cursor_moved(self.layout.as_ref(), position)
+        } else {
+            self.scroll.set_pointer_position(position);
+            false
+        };
+
+        let crossed_bounds = self.cursor_in_bounds != cursor_in_bounds;
+        self.cursor_in_bounds = cursor_in_bounds;
+        let on_track = self.pointer_over_track();
+        let bounds_changed = crossed_bounds || was_highlighted != self.scrollbar_highlighted();
+
+        if self.scroll.is_dragging() {
+            Update::redraw_if(scroll_changed)
+        } else if (cursor_in_bounds && !on_track)
+            || (matches!(event, Event::CursorMoved { .. }) && self.child.captures_pointer())
+        {
+            let mut update = self.handle_child_event(event, FocusReveal::Keep);
+            update.needs_redraw |= scroll_changed || bounds_changed;
+            update
+        } else {
+            let mut update = Update::redraw_if(bounds_changed);
+
+            if bounds_changed
+                || was_on_track != on_track
+                || matches!(event, Event::PointerPosition { .. })
+            {
+                update.needs_redraw |= self.child.handle_event(Event::CursorLeft).needs_redraw;
+            }
+
+            update
+        }
+    }
+
+    /// A mouse button: the scrollbar takes primary presses on its track and
+    /// the primary button's events while it drags. The child gets the other
+    /// presses over its content and every other release, wherever the
+    /// pointer is, so that no drag inside it is left unfinished.
+    fn handle_mouse_input(
+        &mut self,
+        event: Event<'_>,
+        state: ElementState,
+        button: MouseButton,
+        position: Option<Point>,
+    ) -> Update<Message> {
+        let was_highlighted = self.scrollbar_highlighted();
+        if let Some(point) = position {
+            // A native button event can be the first event at this
+            // position. Update the hit without advancing a captured drag.
+            self.scroll.set_pointer_position(point);
+            self.cursor_in_bounds = self.contains_cursor_position(point);
+        }
+        let on_bar = self.pointer_over_track();
+        if button == MouseButton::Left && state == ElementState::Pressed {
+            self.last_press = if !self.cursor_in_bounds {
+                keyboard::Press::Outside
+            } else if on_bar || self.scroll.is_dragging() {
+                keyboard::Press::Chrome
+            } else {
+                keyboard::Press::Content(())
+            };
+        }
+        let mut update = if button == MouseButton::Left
+            && (self.scroll.is_dragging() || (state == ElementState::Pressed && on_bar))
+        {
+            Update::redraw_if(
+                self.scroll
+                    .handle_mouse_input(self.layout.as_ref(), state, button),
+            )
+        } else if state == ElementState::Released || self.cursor_in_bounds {
+            // A primary click can move focus to a hidden descendant.
+            let reveal = if button == MouseButton::Left {
+                FocusReveal::Reveal
+            } else {
+                FocusReveal::Keep
+            };
+            self.handle_child_event(event, reveal)
+        } else {
+            Update::none()
+        };
+        update.needs_redraw |= was_highlighted != self.scrollbar_highlighted();
+        update
+    }
+
+    /// A wheel packet, routed by `WheelGesture::route`: a gesture's packets
+    /// follow the target it started over, packets without a start phase are
+    /// hit tested one by one, and cancellation reaches the child whatever
+    /// the target. `WheelGesture::claim` then decides whether the child, this
+    /// viewport or an ancestor consumes the motion.
+    fn handle_mouse_wheel(
+        &mut self,
+        event: Event<'_>,
+        delta: &MouseScrollDelta,
+        phase: TouchPhase,
+        source: ScrollSource,
+    ) -> Update<Message> {
+        let hit = if self.cursor_in_bounds {
+            WheelTarget::Inside
+        } else {
+            WheelTarget::Outside
+        };
+
+        match self.wheel_gesture.route(phase, hit) {
+            Some(WheelTarget::Outside) => Update::none(),
+            Some(WheelTarget::Inside) => {
+                let mut update = self.handle_child_event(event, FocusReveal::Keep);
+                if self.wheel_gesture.claim(
+                    delta,
+                    0.0,
+                    self.scroll.max_scroll_offset(),
+                    &mut update,
+                ) {
+                    update.needs_redraw |=
+                        self.scroll
+                            .handle_mouse_wheel(delta, source, self.style.wheel_glide);
+                }
+                update
+            }
+            // Cancellation must reach nested areas even when this
+            // wrapper was not a target; no scroll delta is applied.
+            None => self.handle_child_event(event, FocusReveal::Keep),
+        }
+    }
 }
 
 impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, PANEL> {
@@ -357,44 +495,7 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
                 update
             }
             Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
-                let was_highlighted = self.scrollbar_highlighted();
-                let was_on_track = self.pointer_over_track();
-                let cursor_in_bounds = self.contains_cursor_position(position);
-                let scroll_changed = if matches!(event, Event::CursorMoved { .. }) {
-                    self.scroll
-                        .handle_cursor_moved(self.layout.as_ref(), position)
-                } else {
-                    self.scroll.set_pointer_position(position);
-                    false
-                };
-
-                let crossed_bounds = self.cursor_in_bounds != cursor_in_bounds;
-                self.cursor_in_bounds = cursor_in_bounds;
-                let on_track = self.pointer_over_track();
-                let bounds_changed =
-                    crossed_bounds || was_highlighted != self.scrollbar_highlighted();
-
-                if self.scroll.is_dragging() {
-                    Update::redraw_if(scroll_changed)
-                } else if (cursor_in_bounds && !on_track)
-                    || (matches!(event, Event::CursorMoved { .. }) && self.child.captures_pointer())
-                {
-                    let mut update = self.handle_child_event(event, FocusReveal::Keep);
-                    update.needs_redraw |= scroll_changed || bounds_changed;
-                    update
-                } else {
-                    let mut update = Update::redraw_if(bounds_changed);
-
-                    if bounds_changed
-                        || was_on_track != on_track
-                        || matches!(event, Event::PointerPosition { .. })
-                    {
-                        update.needs_redraw |=
-                            self.child.handle_event(Event::CursorLeft).needs_redraw;
-                    }
-
-                    update
-                }
+                self.handle_pointer_position(event, position)
             }
             Event::Focused(false) | Event::WindowFocused(false) => {
                 self.wheel_gesture.clear();
@@ -416,80 +517,12 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
                 button,
                 position,
                 ..
-            } => {
-                let was_highlighted = self.scrollbar_highlighted();
-                if let Some(point) = position {
-                    // A native button event can be the first event at this
-                    // position. Update the hit without advancing a captured drag.
-                    self.scroll.set_pointer_position(point);
-                    self.cursor_in_bounds = self.contains_cursor_position(point);
-                }
-                let on_bar = self.pointer_over_track();
-                if button == MouseButton::Left && state == ElementState::Pressed {
-                    self.last_press = if !self.cursor_in_bounds {
-                        keyboard::Press::Outside
-                    } else if on_bar || self.scroll.is_dragging() {
-                        keyboard::Press::Chrome
-                    } else {
-                        keyboard::Press::Content(())
-                    };
-                }
-                let mut update = if button == MouseButton::Left
-                    && (self.scroll.is_dragging() || (state == ElementState::Pressed && on_bar))
-                {
-                    Update::redraw_if(self.scroll.handle_mouse_input(
-                        self.layout.as_ref(),
-                        state,
-                        button,
-                    ))
-                } else if state == ElementState::Released || self.cursor_in_bounds {
-                    // A primary click can move focus to a hidden descendant.
-                    let reveal = if button == MouseButton::Left {
-                        FocusReveal::Reveal
-                    } else {
-                        FocusReveal::Keep
-                    };
-                    self.handle_child_event(event, reveal)
-                } else {
-                    Update::none()
-                };
-                update.needs_redraw |= was_highlighted != self.scrollbar_highlighted();
-                update
-            }
+            } => self.handle_mouse_input(event, state, button, position),
             Event::MouseWheel {
                 delta,
                 phase,
                 source,
-            } => {
-                let hit = if self.cursor_in_bounds {
-                    WheelTarget::Inside
-                } else {
-                    WheelTarget::Outside
-                };
-
-                match self.wheel_gesture.route(phase, hit) {
-                    Some(WheelTarget::Outside) => Update::none(),
-                    Some(WheelTarget::Inside) => {
-                        let mut update = self.handle_child_event(event, FocusReveal::Keep);
-                        if self.wheel_gesture.claim(
-                            delta,
-                            0.0,
-                            self.scroll.max_scroll_offset(),
-                            &mut update,
-                        ) {
-                            update.needs_redraw |= self.scroll.handle_mouse_wheel(
-                                delta,
-                                source,
-                                self.style.wheel_glide,
-                            );
-                        }
-                        update
-                    }
-                    // Cancellation must reach nested areas even when this
-                    // wrapper was not a target; no scroll delta is applied.
-                    None => self.handle_child_event(event, FocusReveal::Keep),
-                }
-            }
+            } => self.handle_mouse_wheel(event, delta, phase, source),
 
             Event::KeyboardInput(key_event)
                 if key_event.state == ElementState::Pressed
