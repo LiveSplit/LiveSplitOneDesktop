@@ -423,49 +423,8 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             event
         };
         let mut update = match event {
-            Event::FileDrop(drop) => {
-                if self.thumb_drag.is_some() || self.scrollbar_at(drop.position).is_some() {
-                    return Update::none();
-                }
-                if self.header_rect.contains(drop.position) {
-                    self.handle_header_event(
-                        Event::FileDrop(drop.clipped(self.header_rect)),
-                        FocusReveal::Keep,
-                    )
-                } else if self.visible_cells_rect().contains(drop.position) {
-                    self.handle_body_event(
-                        Event::FileDrop(drop.clipped(self.visible_cells_rect())),
-                        FocusReveal::Keep,
-                    )
-                } else {
-                    Update::none()
-                }
-            }
-            Event::TextDrop(drop) if self.thumb_drag.is_none() => {
-                let point = drop.position();
-                let header = self.header_rect.contains(point);
-                let mut update = if header {
-                    self.handle_header_event(event, FocusReveal::Keep)
-                } else if self.visible_cells_rect().contains(point)
-                    && self.scrollbar_at(point).is_none()
-                {
-                    self.handle_body_event(event, FocusReveal::Keep)
-                } else {
-                    return Update::none();
-                };
-                if drop.is_insertion() && drop.accepted() {
-                    let sibling = if header {
-                        &mut self.body
-                    } else {
-                        &mut self.header
-                    };
-                    if sibling.has_focus() {
-                        update.needs_redraw |= sibling.clear_focus();
-                    }
-                }
-                update
-            }
-            Event::TextDrop(_) => Update::none(),
+            Event::FileDrop(drop) => self.handle_file_drop(drop),
+            Event::TextDrop(drop) => self.handle_text_drop(drop),
             Event::InspectLabel(_) if self.thumb_drag.is_some() => Update::none(),
             Event::InspectLabel(hit) if self.header_rect.contains(hit.position()) => {
                 self.header.handle_event(event)
