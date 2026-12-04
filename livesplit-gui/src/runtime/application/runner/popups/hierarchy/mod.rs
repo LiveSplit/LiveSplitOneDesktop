@@ -60,9 +60,30 @@ impl<P: ClosingPopup, U> PopupHierarchy<P, U> {
         self.entries.iter_mut()
     }
 
+    /// The popup that `owner` opened, if it is still open.
+    ///
+    /// An owner has at most one popup at a time. Every popup enters through
+    /// `prepare_open` and then `insert`, and `prepare_open` either refuses
+    /// the newcomer or first closes everything the owner opened; `insert`
+    /// checks this in debug builds. Callers that forward owner events rely on
+    /// it to reach the child without collecting a list of ids on every event.
+    pub(crate) fn owned_by(&mut self, owner: P::Id) -> Option<&mut P> {
+        self.entries
+            .iter_mut()
+            .find(|entry| entry.owner_id() == owner)
+    }
+
     /// Publish only a fully constructed entry. Return it for the native show step,
     /// avoiding a second lookup and keeping construction failures outside storage.
     pub(crate) fn insert(&mut self, entry: P) -> &mut P {
+        debug_assert!(
+            !self
+                .entries
+                .iter()
+                .any(|existing| existing.owner_id() == entry.owner_id()),
+            "prepare_open must close an owner's popup before another one is inserted",
+        );
+
         let index = self.entries.len();
         self.entries.push(entry);
         self.membership_changed = true;

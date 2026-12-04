@@ -28,8 +28,7 @@ use crate::{
         windowing::{DragEvent, EventHandler, EventLoopOps, WindowEvent},
     },
     runtime::application::{
-        Application, FrameClock, FrameWakeScheduler, GuiResult, PopupState, PopupUpdate, Runner,
-        WindowState,
+        Application, FrameClock, FrameWakeScheduler, GuiResult, Runner, WindowState,
         accessibility_bridge::AccessibilityTarget,
         content_dispatch,
         runner::app_lifecycle::QuitFlow,
@@ -338,21 +337,9 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
             return;
         }
 
-        let owner_popup_ids = self
-            .popups
-            .iter()
-            .filter(|popup| popup.popup.owner_window_id() == window_id)
-            .map(PopupState::id)
-            .collect::<Vec<_>>();
-
-        for popup_window_id in owner_popup_ids {
-            let update = self
-                .popups
-                .iter_mut()
-                .find(|popup| popup.id() == popup_window_id)
-                .map(|popup| popup.popup.handle_owner_event(&event))
-                .unwrap_or_else(PopupUpdate::none);
-
+        if let Some((popup_window_id, update)) =
+            self.owned_popup_update(window_id, |popup| popup.handle_owner_event(&event))
+        {
             if matches!(event, WindowEvent::Focused(false)) && update.should_close() {
                 // Backends may transfer native focus within the hierarchy.
                 // Wait until its native focus observations have settled.

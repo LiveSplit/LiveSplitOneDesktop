@@ -13,7 +13,7 @@ use crate::{
         input::KeyInterpretation, windowing::NativeWindowOps,
     },
     runtime::application::{
-        Application, GuiResult, PopupState, PopupUpdate, Runner, WindowState, content_dispatch,
+        Application, GuiResult, PopupUpdate, Runner, WindowState, content_dispatch,
     },
     text::editor::{EditCommand, editing::Action},
     widgets::Event,
@@ -165,23 +165,12 @@ impl<A: Application> Runner<A> {
         delivered
     }
 
-    /// Apply the owner-composition dismissal policy to the popups whose owner
-    /// is `owner`, as a root input method preedit would.
+    /// Apply the owner-composition dismissal policy to the popup that `owner`
+    /// opened, as a root input method preedit would.
     fn dismiss_popups_for_owner_composition(&mut self, owner: WindowId) {
-        let children = self
-            .popups
-            .iter()
-            .filter(|popup| popup.popup.owner_window_id() == owner)
-            .map(PopupState::id)
-            .collect::<Vec<_>>();
-        for child in children {
-            let update = self
-                .popups
-                .iter_mut()
-                .find(|popup| popup.id() == child)
-                .map_or_else(PopupUpdate::none, |popup| {
-                    popup.popup.handle_owner_composition()
-                });
+        if let Some((child, update)) =
+            self.owned_popup_update(owner, |popup| popup.handle_owner_composition())
+        {
             self.apply_popup_update(child, update);
         }
     }

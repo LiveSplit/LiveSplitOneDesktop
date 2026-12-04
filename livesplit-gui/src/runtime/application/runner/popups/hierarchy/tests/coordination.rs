@@ -95,6 +95,31 @@ fn settle(hierarchy: &mut PopupHierarchy<Entry<'_>, PopupClose>, owner_focused: 
 }
 
 #[test]
+fn an_owner_reaches_only_the_popup_it_opened_and_its_replacement() {
+    let released = RefCell::default();
+    let mut hierarchy: PopupHierarchy<_, PopupClose> = PopupHierarchy::new();
+    hierarchy.insert(entry(Root, Owner, &released));
+    hierarchy.insert(entry(Child, Root, &released));
+
+    // Owner events go to the direct child only; the child's own popup is
+    // reached through the child.
+    assert_eq!(hierarchy.owned_by(Owner).map(|entry| entry.id), Some(Root));
+    assert_eq!(hierarchy.owned_by(Root).map(|entry| entry.id), Some(Child));
+    assert!(hierarchy.owned_by(Child).is_none());
+    assert!(hierarchy.owned_by(OtherOwner).is_none());
+
+    // Admitting a replacement closes the previous branch first, so the owner
+    // still has exactly one popup afterwards.
+    assert!(hierarchy.prepare_open(Owner, true, |entry| entry.focusable));
+    hierarchy.insert(entry(Grandchild, Owner, &released));
+    assert_eq!(
+        hierarchy.owned_by(Owner).map(|entry| entry.id),
+        Some(Grandchild)
+    );
+    assert_eq!(hierarchy.len(), 1);
+}
+
+#[test]
 fn a_rearmed_tooltip_cannot_replace_a_menu_or_its_submenu() {
     let released = RefCell::default();
     let mut hierarchy: PopupHierarchy<_, PopupClose> = PopupHierarchy::new();

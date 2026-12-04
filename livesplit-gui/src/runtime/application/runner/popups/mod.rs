@@ -782,8 +782,8 @@ impl<A: Application> Runner<A> {
         Ok(())
     }
 
-    /// Deliver an event of a popup to the popups it opened, which may close
-    /// them. A blur of a control panel is resolved after the native focus
+    /// Deliver an event of a popup to the popup it opened, which may close
+    /// it. A blur of a control panel is resolved after the native focus
     /// handoff, because opening the child may itself cause it.
     fn forward_owner_event_to_child_popups(
         &mut self,
@@ -791,28 +791,18 @@ impl<A: Application> Runner<A> {
         event: &WindowEvent,
         panel_input: bool,
     ) {
-        let child_popup_ids = self
-            .popups
-            .iter()
-            .filter(|popup| popup.popup.owner_window_id() == popup_window_id)
-            .map(PopupState::id)
-            .collect::<Vec<_>>();
+        let Some((child_popup_id, update)) =
+            self.owned_popup_update(popup_window_id, |popup| popup.handle_owner_event(event))
+        else {
+            return;
+        };
 
-        for child_popup_id in child_popup_ids {
-            let update = self
-                .popups
-                .iter_mut()
-                .find(|popup| popup.id() == child_popup_id)
-                .map(|popup| popup.popup.handle_owner_event(event))
-                .unwrap_or_else(PopupUpdate::none);
-            if panel_input && matches!(event, WindowEvent::Focused(false)) && update.should_close()
-            {
-                // Opening the child may cause this blur. Resolve it after the
-                // native focus handoff, just as for an ordinary opener.
-                self.defer_popup_focus_update(child_popup_id, update);
-            } else {
-                self.apply_popup_update(child_popup_id, update);
-            }
+        if panel_input && matches!(event, WindowEvent::Focused(false)) && update.should_close() {
+            // Opening the child may cause this blur. Resolve it after the
+            // native focus handoff, just as for an ordinary opener.
+            self.defer_popup_focus_update(child_popup_id, update);
+        } else {
+            self.apply_popup_update(child_popup_id, update);
         }
     }
 
@@ -893,6 +883,19 @@ impl<A: Application> Runner<A> {
                 popup.window_state.request_redraw();
             }
         }
+    }
+
+    /// Let the popup that `owner` opened react to something that happened to
+    /// its owner. Returns that popup's id with the update to apply, so the
+    /// caller decides whether to apply it now or after focus settles.
+    pub(crate) fn owned_popup_update(
+        &mut self,
+        owner: WindowId,
+        react: impl FnOnce(&mut PopupWindow) -> PopupUpdate,
+    ) -> Option<(WindowId, PopupUpdate)> {
+        let popup = self.popups.owned_by(owner)?;
+        let update = react(&mut popup.popup);
+        Some((popup.id(), update))
     }
 
     fn popup_hierarchy_has_interaction(&self, popup_window_id: WindowId) -> bool {
