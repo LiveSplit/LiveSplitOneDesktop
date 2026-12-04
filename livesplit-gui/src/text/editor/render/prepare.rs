@@ -24,10 +24,10 @@ use crate::{
             layout::{
                 TextInputContentLayout, TextInputControlsLayout, TextInputSpinButtonLayout,
                 geometry::{
-                    CaptionStatus, LABEL_TO_TEXT_GAP, MIN_CONTROL_WIDTH, adjust_single_line_scroll,
+                    CaptionStatus, ControlSections, LABEL_TO_TEXT_GAP, adjust_single_line_scroll,
                     align_secret_editing_rect, aligned_single_line_text_x, offset_rect,
                     sanitized_paragraph_width, secret_text_origin_y, snap_caret_rect_horizontally,
-                    suggestion_slot_width, trailing_slot,
+                    trailing_slot,
                 },
                 paragraph::{Run, build_paragraph, field_alignment, make_text_style},
             },
@@ -39,9 +39,6 @@ use crate::{
 use std::ops::Range;
 #[cfg(not(native_text))]
 use std::rc::Rc;
-
-// Logical pixels between a numeric stepper and the value it edits.
-const SPIN_BUTTON_GAP: f32 = 6.0;
 
 pub(crate) struct PositionedParagraph {
     pub(crate) paragraph: Paragraph,
@@ -219,35 +216,119 @@ fn prepare_adornments(
     style: &TextInputStyle,
     props: TextInputProps<'_>,
 ) -> AdornmentLayout {
+    let multiline = input.is_multiline();
+    let available_width = props.outer_rect.width() - props.trailing_button_width;
+    let corner = props
+        .status
+        .filter(|_| !multiline)
+        .and_then(|_| CaptionStatus::for_caption(props.caption, style, available_width));
+    let sections = ControlSections::new(style, &props, multiline, corner.is_some());
+
     let label_origin = Point::new(
         props.outer_rect.left + style.padding_x,
         props.outer_rect.top + style.padding_y,
     );
+    let label = shape_label(fonts, style, props, corner, label_origin);
+    let text_top = label_origin.y
+        + label
+            .as_ref()
+            .map_or(0.0, |label| label.paragraph.height() + LABEL_TO_TEXT_GAP);
 
-    let available_width = props.outer_rect.width() - props.trailing_button_width;
-    let corner = props
-        .status
-        .filter(|_| !input.is_multiline())
-        .and_then(|_| CaptionStatus::for_caption(props.caption, style, available_width));
-    let label_width =
+    let suffix = shape_suffix(fonts, style, props);
+    let suffix_width = suffix
+        .as_ref()
+        .map(|paragraph| sanitized_paragraph_width(paragraph.longest_line()))
+        .unwrap_or(0.0);
+
+    // A suffix either takes its own space from the text row, or overlays the
+    // row's end, which then only narrows the part of the text kept visible.
+    let suffix_space = if suffix_width > 0.0 {
+        suffix_width + style.trailing_text_gap
+    } else {
+        0.0
+    };
+    let (reserved_suffix_width, overlay_suffix_width) = if style.reserve_trailing_text_space {
+        (suffix_space, 0.0)
+    } else {
+        (0.0, suffix_space)
+    };
+
+    let text_left_inset = sections.text_left_inset(style);
+    let text_right_inset = sections.text_right_inset(style);
+    let bounds = Rect::from_xywh(
+        props.outer_rect.left + text_left_inset,
+        text_top,
+        (props.outer_rect.width() - text_left_inset - text_right_inset - reserved_suffix_width)
+            .max(1.0),
+        props.outer_rect.bottom - text_top - style.padding_y,
+    );
+
+    let visible_bounds = Rect::from_xywh(
+        bounds.left,
+        bounds.top,
+        (bounds.width() - overlay_suffix_width).max(1.0),
+        bounds.height(),
+    );
+
+    let trailing_text = suffix.map(|paragraph| {
+        let origin = Point::new(
+            props.outer_rect.right - text_right_inset - suffix_width,
+            bounds.top + ((bounds.height() - paragraph.height()) * 0.5).max(0.0),
+        );
+
+        PositionedParagraph { paragraph, origin }
+    });
+
+    let controls = place_controls(props, sections, corner, bounds);
+
+    AdornmentLayout {
+        bounds,
+        visible_bounds,
+        adornments: Adornments {
+            label,
+            trailing_text,
+            spin_buttons: controls.spin_buttons,
+            suggestion_button: controls.suggestion_button,
+            status: controls.status,
+            pointer_area: controls.pointer_area,
+        },
+    }
+}
+
+/// The caption above the text row, wrapped beside the status mark when the
+/// mark has the caption's corner.
+fn shape_label(
+    fonts: &FontContext,
+    style: &TextInputStyle,
+    props: TextInputProps<'_>,
+    corner: Option<CaptionStatus>,
+    origin: Point,
+) -> Option<PositionedParagraph> {
+    let label = props.caption.label()?;
+    let width =
         props.outer_rect.width() - style.padding_x * 2.0 - corner.map_or(0.0, |slot| slot.width);
-    let label = props.caption.label().map(|label| PositionedParagraph {
+
+    Some(PositionedParagraph {
         paragraph: build_paragraph(
             fonts,
             label,
             style.label_font_size,
             style.colors.label,
-            label_width,
+            width,
             Run::Adornment,
             style,
         ),
-        origin: label_origin,
-    });
-    let text_top = label_origin.y
-        + label
-            .as_ref()
-            .map_or(0.0, |label| label.paragraph.height() + LABEL_TO_TEXT_GAP);
-    let trailing_paragraph = (!props.trailing_text.trim().is_empty()).then(|| {
+        origin,
+    })
+}
+
+/// The unit or other suffix after the value, if it has any visible text.
+fn shape_suffix(
+    fonts: &FontContext,
+    style: &TextInputStyle,
+    props: TextInputProps<'_>,
+) -> Option<Paragraph> {
+    (!props.trailing_text.trim().is_empty()).then(|| {
         build_paragraph(
             fonts,
             props.trailing_text,
@@ -257,90 +338,29 @@ fn prepare_adornments(
             Run::Adornment,
             style,
         )
-    });
-    let trailing_width = trailing_paragraph
-        .as_ref()
-        .map(|paragraph| sanitized_paragraph_width(paragraph.longest_line()))
-        .unwrap_or(0.0);
-    let spin_button_width = if props.spin_buttons.is_some() && !input.is_multiline() {
-        (style.text_font_size + style.padding_y * 2.0).max(MIN_CONTROL_WIDTH)
-    } else {
-        0.0
-    };
+    })
+}
 
-    let spin_section_width = if spin_button_width > 0.0 {
-        spin_button_width + SPIN_BUTTON_GAP
-    } else {
-        0.0
-    };
+/// Where the inline controls sit, and the part of the field left to the text.
+struct ControlPlacement {
+    spin_buttons: Option<TextInputSpinButtonLayout>,
+    suggestion_button: Option<Rect>,
+    status: Option<(Rect, TextInputStatusMark)>,
+    pointer_area: Rect,
+}
 
-    // A field with an internal caption keeps progress above the editable row.
-    // Without a caption, status temporarily replaces the arrow in its slot.
-    let inline_status = props.status.is_some() && corner.is_none();
-    let suggestion_section_width =
-        if !input.is_multiline() && (props.suggestion_button || inline_status) {
-            suggestion_slot_width(style, available_width)
-        } else {
-            0.0
-        };
-
-    let text_left_inset = if spin_section_width > 0.0 {
-        spin_section_width + style.padding_x
-    } else {
-        style.padding_x
-    };
-
-    let text_right_inset = props.trailing_button_width
-        + if suggestion_section_width > 0.0 {
-            suggestion_section_width + style.padding_x
-        } else if spin_section_width > 0.0 {
-            spin_section_width + style.padding_x
-        } else if props.trailing_button_width > 0.0 {
-            // Inline controls include their own padding. Adding textbox padding
-            // as well would leave a second, unnecessary gap before the icon.
-            0.0
-        } else {
-            style.padding_x
-        };
-
-    let reserved_trailing_width = if style.reserve_trailing_text_space && trailing_width > 0.0 {
-        trailing_width + style.trailing_text_gap
-    } else {
-        0.0
-    };
-
-    let overlay_trailing_width = if !style.reserve_trailing_text_space && trailing_width > 0.0 {
-        trailing_width + style.trailing_text_gap
-    } else {
-        0.0
-    };
-
-    let bounds = Rect::from_xywh(
-        props.outer_rect.left + text_left_inset,
-        text_top,
-        (props.outer_rect.width() - text_left_inset - text_right_inset - reserved_trailing_width)
-            .max(1.0),
-        props.outer_rect.bottom - text_top - style.padding_y,
-    );
-
-    let visible_bounds = Rect::from_xywh(
-        bounds.left,
-        bounds.top,
-        (bounds.width() - overlay_trailing_width).max(1.0),
-        bounds.height(),
-    );
-
-    let trailing_text = trailing_paragraph.map(|paragraph| {
-        let origin = Point::new(
-            props.outer_rect.right - text_right_inset - trailing_width,
-            bounds.top + ((bounds.height() - paragraph.height()) * 0.5).max(0.0),
-        );
-
-        PositionedParagraph { paragraph, origin }
-    });
+/// Place the controls the sections reserve, vertically aligned with the
+/// text row `bounds`.
+fn place_controls(
+    props: TextInputProps<'_>,
+    sections: ControlSections,
+    corner: Option<CaptionStatus>,
+    bounds: Rect,
+) -> ControlPlacement {
     let button_top = bounds.top.round();
     let button_bottom = bounds.bottom.round();
     let button_height = (button_bottom - button_top).max(1.0);
+
     let spin_buttons = props.spin_buttons.map(|buttons| TextInputSpinButtonLayout {
         // The spinner sections should stay visually locked to the outer
         // textbox edges. The focused border grows from 1 px to 2 px, but
@@ -349,60 +369,51 @@ fn prepare_adornments(
         decrement_rect: Rect::from_xywh(
             props.outer_rect.left.round(),
             button_top,
-            spin_section_width,
+            sections.spin,
             button_height,
         ),
         increment_rect: Rect::from_xywh(
-            (props.outer_rect.right - spin_section_width).round(),
+            (props.outer_rect.right - sections.spin).round(),
             button_top,
-            spin_section_width,
+            sections.spin,
             button_height,
         ),
         increment_enabled: buttons.increment_enabled,
         decrement_enabled: buttons.decrement_enabled,
     });
-    let slot = (suggestion_section_width > 0.0).then(|| {
+
+    let slot = (sections.suggestion > 0.0).then(|| {
         trailing_slot(
             props.outer_rect.right,
-            suggestion_section_width,
+            sections.suggestion,
             button_top,
             button_top + button_height,
         )
     });
-    let suggestion_button = slot.filter(|_| props.suggestion_button && !inline_status);
+    let suggestion_button = slot.filter(|_| props.suggestion_button && !sections.inline_status);
     let status = props.status.and_then(|mark| {
         corner
             .map(|slot| slot.rect(props.outer_rect))
             .or(slot)
             .map(|rect| (rect, mark))
     });
+
     // The same sections the text insets reserve: the decrement section on the
     // left, then the caller's button and the suggestion or increment section
     // on the right. Suffix text stays part of the body, as it is not a control.
-    let trailing_controls_width = props.trailing_button_width
-        + if suggestion_section_width > 0.0 {
-            suggestion_section_width
-        } else {
-            spin_section_width
-        };
     let pointer_area = Rect::new(
-        props.outer_rect.left + spin_section_width,
+        props.outer_rect.left + sections.spin,
         props.outer_rect.top,
-        (props.outer_rect.right - trailing_controls_width)
-            .max(props.outer_rect.left + spin_section_width),
+        (props.outer_rect.right - sections.trailing_controls_width())
+            .max(props.outer_rect.left + sections.spin),
         props.outer_rect.bottom,
     );
-    AdornmentLayout {
-        bounds,
-        visible_bounds,
-        adornments: Adornments {
-            label,
-            trailing_text,
-            spin_buttons,
-            suggestion_button,
-            status,
-            pointer_area,
-        },
+
+    ControlPlacement {
+        spin_buttons,
+        suggestion_button,
+        status,
+        pointer_area,
     }
 }
 

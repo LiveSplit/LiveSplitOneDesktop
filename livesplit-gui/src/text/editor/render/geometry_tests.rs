@@ -9,7 +9,7 @@ use crate::{
     graphics::{surfaces, text::FontMgr},
     text::editor::{
         SelectionAppearance, TextInputCaption, TextInputContent, TextInputSpinButtons,
-        TextInputSpinDirection, TextInputStatusMark, render::*,
+        TextInputSpinDirection, TextInputStatusMark, layout::geometry::ControlSections, render::*,
     },
 };
 
@@ -1002,4 +1002,109 @@ fn a_caption_keeps_progress_above_the_value_and_dropdown() {
             assert!(changed);
         }
     }
+}
+
+#[test]
+fn control_sections_reserve_the_ends_of_the_row_for_its_controls() {
+    let style = style();
+    let spin_buttons = Some(TextInputSpinButtons {
+        increment_enabled: true,
+        decrement_enabled: true,
+    });
+
+    let plain = ControlSections::new(&style, &props(), false, false);
+    assert_eq!((plain.spin, plain.suggestion), (0.0, 0.0));
+    assert_eq!(plain.text_left_inset(&style), style.padding_x);
+    assert_eq!(plain.text_right_inset(&style), style.padding_x);
+    assert_eq!(plain.trailing_controls_width(), 0.0);
+
+    // Spin buttons take a section at each end.
+    let spinner = ControlSections::new(
+        &style,
+        &TextInputProps {
+            spin_buttons,
+            ..props()
+        },
+        false,
+        false,
+    );
+    assert!(spinner.spin > 0.0);
+    assert_eq!(
+        spinner.text_left_inset(&style),
+        spinner.spin + style.padding_x
+    );
+    assert_eq!(
+        spinner.text_right_inset(&style),
+        spinner.spin + style.padding_x
+    );
+    assert_eq!(spinner.trailing_controls_width(), spinner.spin);
+
+    // A multiline field has no spin or suggestion sections.
+    let multiline = ControlSections::new(
+        &style,
+        &TextInputProps {
+            spin_buttons,
+            suggestion_button: true,
+            ..props()
+        },
+        true,
+        false,
+    );
+    assert_eq!((multiline.spin, multiline.suggestion), (0.0, 0.0));
+
+    // The suggestion slot replaces the increment section at the right end,
+    // and the caller's button reserves its width there as well. The narrow
+    // row shrinks the suggestion slot (60 - 24 - 2 * 8 - 1 = 19) below the
+    // spin section (20 + 6 = 26), so a right end that wrongly reserved the
+    // spin section would change the insets below.
+    let combined = ControlSections::new(
+        &style,
+        &TextInputProps {
+            spin_buttons,
+            suggestion_button: true,
+            trailing_button_width: 24.0,
+            outer_rect: Rect::from_xywh(OUTER.0, OUTER.1, 60.0, OUTER.3),
+            ..props()
+        },
+        false,
+        false,
+    );
+    assert_eq!((combined.spin, combined.suggestion), (26.0, 19.0));
+    assert_eq!(
+        combined.text_right_inset(&style),
+        24.0 + combined.suggestion + style.padding_x
+    );
+    assert_eq!(
+        combined.trailing_controls_width(),
+        24.0 + combined.suggestion
+    );
+
+    // A caller's button alone brings its own padding.
+    let button = ControlSections::new(
+        &style,
+        &TextInputProps {
+            trailing_button_width: 24.0,
+            ..props()
+        },
+        false,
+        false,
+    );
+    assert_eq!(button.text_right_inset(&style), 24.0);
+    assert_eq!(button.trailing_controls_width(), 24.0);
+}
+
+#[test]
+fn a_status_mark_takes_the_suggestion_slot_only_without_a_caption_corner() {
+    let style = style();
+    let status = TextInputProps {
+        status: Some(TextInputStatusMark::Failed),
+        ..props()
+    };
+
+    let inline = ControlSections::new(&style, &status, false, false);
+    assert!(inline.inline_status && inline.suggestion > 0.0);
+
+    let cornered = ControlSections::new(&style, &status, false, true);
+    assert!(!cornered.inline_status);
+    assert_eq!(cornered.suggestion, 0.0);
 }
