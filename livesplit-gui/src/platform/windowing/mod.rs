@@ -3,12 +3,13 @@
 //! a backend delivers ([`WindowEvent`]), and the callbacks its event loop makes
 //! into the runner ([`EventHandler`]).
 //!
-//! The backend is selected at compile time as `platform::backend` (winit
-//! everywhere today); the runner and the services name its concrete types and
-//! call them through these traits, so the compiler checks each backend against
-//! the same contract without dynamic dispatch. This module owns only the
-//! contract. It deliberately does not own window management policy (the
-//! runner's) or anything OS-specific (each OS's platform module's).
+//! The backend is selected at compile time as `platform::backend` (Win32 on
+//! Windows, winit elsewhere; see `platform`); the runner and the services name
+//! its concrete types and call them through these traits, so the compiler
+//! checks each backend against the same contract without dynamic dispatch.
+//! This module owns only the contract. It deliberately does not own window
+//! management policy (the runner's) or anything OS-specific (each OS's
+//! platform module's).
 //!
 //! Every method must be called on the UI thread that owns the event loop.
 //! Native windows are reference counted; the runner's window state owns the
