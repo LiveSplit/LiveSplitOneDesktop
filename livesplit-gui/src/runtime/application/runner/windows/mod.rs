@@ -32,7 +32,7 @@ use crate::{
     },
     widgets::Event,
 };
-use dpi::LogicalSize;
+use dpi::{LogicalSize, PhysicalSize};
 use raw_window_handle::HasDisplayHandle;
 use std::{collections::HashSet, io};
 
@@ -396,6 +396,78 @@ impl<A: Application> Runner<A> {
         accessibility.publish(tree_state, window.scale_factor);
     }
 
+    /// The window gained or lost native focus. Losing it forgets held
+    /// modifiers, which the window will not see released, and suspends its
+    /// label tooltip.
+    fn window_focused(&mut self, key: WindowKey, focused: bool) {
+        if !focused && let Some(window) = self.windows.get_mut(&key) {
+            window.modifiers = Default::default();
+            window.label_tooltip.suspend();
+        }
+
+        if content_dispatch::dispatch_window_event(
+            &mut self.app,
+            key,
+            Event::WindowFocused(focused),
+        ) {
+            self.request_window_redraw(key);
+        }
+
+        self.sync_ime_allowed_for(key);
+        self.sync_cursor_icon_for(key);
+    }
+
+    /// The window's drawable area changed size, in physical pixels.
+    fn window_resized(&mut self, key: WindowKey, size: PhysicalSize<u32>) -> GuiResult<()> {
+        if let Some(window) = self.windows.get_mut(&key) {
+            window.resize_render_targets(size.width, size.height)?;
+        }
+
+        let scale_factor = self
+            .windows
+            .get(&key)
+            .map_or(1.0, |window| window.scale_factor);
+
+        content_dispatch::resized(
+            &mut self.app,
+            key,
+            LogicalSize::new(
+                size.width as f64 / scale_factor,
+                size.height as f64 / scale_factor,
+            ),
+            scale_factor,
+        );
+
+        self.sync_cursor_icon_for(key);
+        self.request_window_redraw(key);
+
+        Ok(())
+    }
+
+    /// The window moved to a display with another scale factor, or the
+    /// display's scale changed.
+    fn window_scale_factor_changed(&mut self, key: WindowKey, scale_factor: f64) {
+        if let Some(window) = self.windows.get_mut(&key) {
+            window.scale_factor = scale_factor;
+        }
+
+        if let Some(window) = self.windows.get(&key) {
+            content_dispatch::scale_factor_changed(
+                &mut self.app,
+                key,
+                LogicalSize::new(
+                    window.size.0 as f64 / scale_factor,
+                    window.size.1 as f64 / scale_factor,
+                ),
+                scale_factor,
+            );
+        }
+
+        self.sync_ime_cursor_area_for(key);
+        self.sync_cursor_icon_for(key);
+        self.request_window_redraw(key);
+    }
+
     pub(crate) fn handle_window_event(
         &mut self,
         event_loop: &EventLoop,
@@ -427,23 +499,7 @@ impl<A: Application> Runner<A> {
                     self.sync_popup_membership();
                 }
             }
-            WindowEvent::Focused(focused) => {
-                if !focused && let Some(window) = self.windows.get_mut(&key) {
-                    window.modifiers = Default::default();
-                    window.label_tooltip.suspend();
-                }
-
-                if content_dispatch::dispatch_window_event(
-                    &mut self.app,
-                    key,
-                    Event::WindowFocused(focused),
-                ) {
-                    self.request_window_redraw(key);
-                }
-
-                self.sync_ime_allowed_for(key);
-                self.sync_cursor_icon_for(key);
-            }
+            WindowEvent::Focused(focused) => self.window_focused(key, focused),
             WindowEvent::ModifiersChanged(modifiers) => {
                 if let Some(window) = self.windows.get_mut(&key) {
                     window.modifiers = modifiers;
@@ -547,49 +603,9 @@ impl<A: Application> Runner<A> {
 
                 self.sync_cursor_icon_for(key);
             }
-            WindowEvent::Resized(size) => {
-                if let Some(window) = self.windows.get_mut(&key) {
-                    window.resize_render_targets(size.width, size.height)?;
-                }
-
-                let scale_factor = self
-                    .windows
-                    .get(&key)
-                    .map_or(1.0, |window| window.scale_factor);
-
-                content_dispatch::resized(
-                    &mut self.app,
-                    key,
-                    LogicalSize::new(
-                        size.width as f64 / scale_factor,
-                        size.height as f64 / scale_factor,
-                    ),
-                    scale_factor,
-                );
-
-                self.sync_cursor_icon_for(key);
-                self.request_window_redraw(key);
-            }
+            WindowEvent::Resized(size) => self.window_resized(key, size)?,
             WindowEvent::ScaleFactorChanged(scale_factor) => {
-                if let Some(window) = self.windows.get_mut(&key) {
-                    window.scale_factor = scale_factor;
-                }
-
-                if let Some(window) = self.windows.get(&key) {
-                    content_dispatch::scale_factor_changed(
-                        &mut self.app,
-                        key,
-                        LogicalSize::new(
-                            window.size.0 as f64 / scale_factor,
-                            window.size.1 as f64 / scale_factor,
-                        ),
-                        scale_factor,
-                    );
-                }
-
-                self.sync_ime_cursor_area_for(key);
-                self.sync_cursor_icon_for(key);
-                self.request_window_redraw(key);
+                self.window_scale_factor_changed(key, scale_factor);
             }
             WindowEvent::Occluded(occluded) => {
                 if let Some(window) = self.windows.get_mut(&key) {
