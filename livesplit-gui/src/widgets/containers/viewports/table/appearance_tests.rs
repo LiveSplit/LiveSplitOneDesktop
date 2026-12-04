@@ -161,10 +161,10 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
             assert!(update.message.is_none());
             // One wheel line's distance, within the overflow.
             assert_eq!(
-                (panel.scroll_offset_x, panel.scroll_offset_y),
+                (panel.scroll_x.offset(), panel.scroll_y.offset()),
                 (
-                    SCROLL_LINE_DISTANCE.min(panel.max_scroll_offset_x),
-                    SCROLL_LINE_DISTANCE.min(panel.max_scroll_offset_y)
+                    SCROLL_LINE_DISTANCE.min(panel.scroll_x.max_offset()),
+                    SCROLL_LINE_DISTANCE.min(panel.scroll_y.max_offset())
                 )
             );
             layout(&mut panel, &fonts, bounds);
@@ -174,8 +174,8 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
         }
 
         let state = (
-            panel.scroll_offset_x,
-            panel.scroll_offset_y,
+            panel.scroll_x.offset(),
+            panel.scroll_y.offset(),
             panel.thumb_drag,
             panel.pending_scroll_to_focus,
             panel.header_rect,
@@ -213,8 +213,8 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
 
             assert_eq!(
                 (
-                    panel.scroll_offset_x,
-                    panel.scroll_offset_y,
+                    panel.scroll_x.offset(),
+                    panel.scroll_y.offset(),
                     panel.thumb_drag,
                     panel.pending_scroll_to_focus,
                     panel.header_rect,

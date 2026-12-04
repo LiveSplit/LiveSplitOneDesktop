@@ -28,7 +28,7 @@ use crate::{
     host::scroll::Binding,
     interaction::{
         events::{CursorIcon, ElementState, Key, ModifiersState, MouseButton, NamedKey},
-        scroll::{Glide, Target},
+        scroll::{Axis, Glide, Target},
     },
     widgets::{
         Event, Measure, PanelStyle, ScrollOrigin, ScrollRequest, TabStart, Update, Widget,
@@ -91,13 +91,11 @@ pub struct TableViewport<Message, P> {
     // `scroll::Glide`). Explicit moves cancel both through `cancel_glides`.
     glide_x: Glide,
     glide_y: Glide,
-    scroll_offset_x: f32,
-    scroll_offset_y: f32,
-    // Retained body/caret coordinates use the last successful layout's origin,
+    // Each axis's offset and overflow. Retained body/caret coordinates use the
+    // vertical axis's last successful layout origin (`Axis::layout_offset`),
     // even when queued input has already advanced the logical scroll offset.
-    layout_scroll_offset_y: f32,
-    max_scroll_offset_x: f32,
-    max_scroll_offset_y: f32,
+    scroll_x: Axis,
+    scroll_y: Axis,
     thumb_drag: Option<(Direction, f32)>,
     rect: Rect,
     inner_rect: Rect,
@@ -139,11 +137,8 @@ impl<Message, P> TableViewport<Message, P> {
             native: Binding::new(),
             glide_x: Glide::default(),
             glide_y: Glide::default(),
-            scroll_offset_x: 0.0,
-            scroll_offset_y: 0.0,
-            layout_scroll_offset_y: 0.0,
-            max_scroll_offset_x: 0.0,
-            max_scroll_offset_y: 0.0,
+            scroll_x: Axis::default(),
+            scroll_y: Axis::default(),
             thumb_drag: None,
             rect: Rect::new_empty(),
             inner_rect: Rect::new_empty(),
@@ -162,7 +157,7 @@ impl<Message, P> TableViewport<Message, P> {
     /// native text fields, input and focus reveal share the unobscured portion,
     /// including while horizontally panning a column past the vertical bar.
     fn visible_cells_rect(&self) -> Rect {
-        if self.native.is_native() || self.max_scroll_offset_y <= f32::EPSILON {
+        if self.native.is_native() || self.scroll_y.max_offset() <= f32::EPSILON {
             return self.content_rect;
         }
 
@@ -191,24 +186,20 @@ impl<Message, P> TableViewport<Message, P> {
             return false;
         };
 
-        let next_scroll_offset_x = self.scroll_offset_x
-            + reveal_delta(
-                (focused_rect.left, focused_rect.right),
-                (viewport.left, viewport.right),
-            );
-        let next_scroll_offset_x = next_scroll_offset_x.clamp(0.0, self.max_scroll_offset_x);
-
-        let next_scroll_offset_y = self.scroll_offset_y
-            + reveal_delta(
-                (focused_rect.top, focused_rect.bottom),
-                (viewport.top, viewport.bottom),
-            );
-        let next_scroll_offset_y = next_scroll_offset_y.clamp(0.0, self.max_scroll_offset_y);
-
-        let changed_x = (next_scroll_offset_x - self.scroll_offset_x).abs() > f32::EPSILON;
-        let changed_y = (next_scroll_offset_y - self.scroll_offset_y).abs() > f32::EPSILON;
-        self.scroll_offset_x = next_scroll_offset_x;
-        self.scroll_offset_y = next_scroll_offset_y;
+        let changed_x = self.scroll_x.sync_offset(
+            self.scroll_x.offset()
+                + reveal_delta(
+                    (focused_rect.left, focused_rect.right),
+                    (viewport.left, viewport.right),
+                ),
+        );
+        let changed_y = self.scroll_y.sync_offset(
+            self.scroll_y.offset()
+                + reveal_delta(
+                    (focused_rect.top, focused_rect.bottom),
+                    (viewport.top, viewport.bottom),
+                ),
+        );
         // Revealing focus is an explicit move, also when the focused cell is
         // already visible: a glide must not carry it out of view afterwards.
         self.cancel_glides();
@@ -229,17 +220,15 @@ impl<Message, P> TableViewport<Message, P> {
         let mut changed = false;
         if let Some(next) =
             self.glide_x
-                .advance(now, self.scroll_offset_x, self.max_scroll_offset_x)
+                .advance(now, self.scroll_x.offset(), self.scroll_x.max_offset())
         {
-            changed |= (next - self.scroll_offset_x).abs() > f32::EPSILON;
-            self.scroll_offset_x = next;
+            changed |= self.scroll_x.sync_offset(next);
         }
         if let Some(next) =
             self.glide_y
-                .advance(now, self.scroll_offset_y, self.max_scroll_offset_y)
+                .advance(now, self.scroll_y.offset(), self.scroll_y.max_offset())
         {
-            changed |= (next - self.scroll_offset_y).abs() > f32::EPSILON;
-            self.scroll_offset_y = next;
+            changed |= self.scroll_y.sync_offset(next);
         }
         changed
     }
@@ -315,36 +304,33 @@ impl<Message, P> TableViewport<Message, P> {
     }
 
     fn apply_scroll_request(&mut self, request: ScrollRequest) -> bool {
-        let (glide, offset, max) = if request.is_horizontal() {
-            (
-                &mut self.glide_x,
-                &mut self.scroll_offset_x,
-                self.max_scroll_offset_x,
-            )
+        let layout_offset = self.scroll_y.layout_offset();
+        let (glide, axis) = if request.is_horizontal() {
+            (&mut self.glide_x, &mut self.scroll_x)
         } else {
-            (
-                &mut self.glide_y,
-                &mut self.scroll_offset_y,
-                self.max_scroll_offset_y,
-            )
+            (&mut self.glide_y, &mut self.scroll_y)
         };
         if self.style.keyboard_glide
             && let ScrollRequest::To(target) = request
         {
-            return glide.keyboard(target, *offset, max, self.content_rect.height());
+            return glide.keyboard(
+                target,
+                axis.offset(),
+                axis.max_offset(),
+                self.content_rect.height(),
+            );
         }
 
         // A caret reveal uses the last completed layout and interrupts any
         // motion that might otherwise take the caret back out of view.
         let next = scroll_request_offset(
             request,
-            *offset,
-            max,
+            axis.offset(),
+            axis.max_offset(),
             self.content_rect,
-            self.layout_scroll_offset_y,
+            layout_offset,
         );
-        let changed = (next - *offset).abs() > f32::EPSILON;
-        *offset = next;
+        let changed = axis.sync_offset(next);
         self.cancel_glides();
         changed
     }
@@ -374,9 +360,9 @@ impl<Message, P> TableViewport<Message, P> {
     }
 
     /// Adopt the native clip's offset (which may be elastic) or clamp the
-    /// retained offsets to the current overflow.
-    fn sync_scroll_layout(&mut self) {
-        let current = Point::new(self.scroll_offset_x, self.scroll_offset_y);
+    /// retained offsets to the overflow `max_x` and `max_y`.
+    fn sync_scroll_layout(&mut self, max_x: f32, max_y: f32) {
+        let current = Point::new(self.scroll_x.offset(), self.scroll_y.offset());
         let frame = self.body_frame();
         if let Some(origin) = self.native.synchronize(
             frame,
@@ -384,11 +370,11 @@ impl<Message, P> TableViewport<Message, P> {
             (self.child_width, self.child_height),
             current,
         ) {
-            self.scroll_offset_x = origin.x;
-            self.scroll_offset_y = origin.y;
+            self.scroll_x.adopt_native(max_x, origin.x);
+            self.scroll_y.adopt_native(max_y, origin.y);
         } else {
-            self.scroll_offset_x = self.scroll_offset_x.clamp(0.0, self.max_scroll_offset_x);
-            self.scroll_offset_y = self.scroll_offset_y.clamp(0.0, self.max_scroll_offset_y);
+            self.scroll_x.sync_bounds(max_x);
+            self.scroll_y.sync_bounds(max_y);
         }
     }
 }
@@ -728,20 +714,23 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             self.header_height,
         );
 
-        self.max_scroll_offset_x = (self.child_width - self.content_rect.width()).max(0.0);
-        self.max_scroll_offset_y = (self.child_height - self.content_rect.height()).max(0.0);
+        self.sync_scroll_layout(
+            (self.child_width - self.content_rect.width()).max(0.0),
+            (self.child_height - self.content_rect.height()).max(0.0),
+        );
+        // A scrollbar exists only while its axis overflows, so check a drag
+        // against the bounds just synchronized.
         if self
             .thumb_drag
             .is_some_and(|(axis, _)| self.scrollbar(axis).is_none())
         {
             self.thumb_drag = None;
         }
-        self.sync_scroll_layout();
 
         self.header.layout(
             fonts,
             Rect::from_xywh(
-                self.header_rect.left - self.scroll_offset_x,
+                self.header_rect.left - self.scroll_x.offset(),
                 self.header_rect.top,
                 self.child_width,
                 self.header_height,
@@ -751,19 +740,19 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         self.body.layout(
             fonts,
             Rect::from_xywh(
-                self.content_rect.left - self.scroll_offset_x,
-                self.content_rect.top - self.scroll_offset_y,
+                self.content_rect.left - self.scroll_x.offset(),
+                self.content_rect.top - self.scroll_y.offset(),
                 self.child_width,
                 self.child_height,
             ),
         )?;
 
         if self.flush_pending_scroll_to_focus() {
-            self.sync_scroll_layout();
+            self.sync_scroll_layout(self.scroll_x.max_offset(), self.scroll_y.max_offset());
             self.header.layout(
                 fonts,
                 Rect::from_xywh(
-                    self.header_rect.left - self.scroll_offset_x,
+                    self.header_rect.left - self.scroll_x.offset(),
                     self.header_rect.top,
                     self.child_width,
                     self.header_height,
@@ -773,15 +762,16 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             self.body.layout(
                 fonts,
                 Rect::from_xywh(
-                    self.content_rect.left - self.scroll_offset_x,
-                    self.content_rect.top - self.scroll_offset_y,
+                    self.content_rect.left - self.scroll_x.offset(),
+                    self.content_rect.top - self.scroll_y.offset(),
                     self.child_width,
                     self.child_height,
                 ),
             )?;
         }
 
-        self.layout_scroll_offset_y = self.scroll_offset_y;
+        self.scroll_x.did_layout();
+        self.scroll_y.did_layout();
         Ok(())
     }
 

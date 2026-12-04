@@ -204,7 +204,7 @@ fn scrolled_cells() -> TableViewport<Target, impl Fn() -> TableViewportColors> {
 
     panel.layout(&fonts, bounds).unwrap();
 
-    assert!(panel.scroll_offset_y > CELL_HEIGHT);
+    assert!(panel.scroll_y.offset() > CELL_HEIGHT);
     assert!(panel.body.focused_rect().unwrap().bottom < panel.content_rect.top);
 
     panel
@@ -220,7 +220,7 @@ fn non_focusing_accessibility_actions_and_stale_paths_preserve_table_scroll() {
 
     for (action, path) in cases {
         let mut panel = scrolled_cells();
-        let previous_offset = panel.scroll_offset_y;
+        let previous_offset = panel.scroll_y.offset();
         let previous_focus = panel.body.focused_rect();
 
         let update = panel.handle_accessibility_action(
@@ -234,7 +234,7 @@ fn non_focusing_accessibility_actions_and_stale_paths_preserve_table_scroll() {
         );
 
         assert_eq!(update.message.is_some(), action != Action::Click);
-        assert_eq!(panel.scroll_offset_y, previous_offset);
+        assert_eq!(panel.scroll_y.offset(), previous_offset);
         assert_eq!(panel.body.focused_rect(), previous_focus);
     }
 }
@@ -243,7 +243,7 @@ fn non_focusing_accessibility_actions_and_stale_paths_preserve_table_scroll() {
 fn accessibility_focus_changes_within_the_body_reveal_the_new_cell() {
     for action in [Action::Click, Action::Focus] {
         let mut panel = scrolled_cells();
-        let previous_offset = panel.scroll_offset_y;
+        let previous_offset = panel.scroll_y.offset();
         let previous_focus = panel.body.focused_rect();
 
         let update = panel.handle_accessibility_action(
@@ -257,7 +257,7 @@ fn accessibility_focus_changes_within_the_body_reveal_the_new_cell() {
         );
 
         assert!(update.needs_redraw);
-        assert!(panel.scroll_offset_y < previous_offset);
+        assert!(panel.scroll_y.offset() < previous_offset);
         assert_ne!(panel.body.focused_rect(), previous_focus);
 
         panel
@@ -287,7 +287,7 @@ fn accessibility_focus_changes_within_the_body_reveal_the_new_cell() {
             )
             .needs_redraw
     );
-    assert_eq!(panel.scroll_offset_y, 0.0);
+    assert_eq!(panel.scroll_y.offset(), 0.0);
 }
 
 #[test]
@@ -295,31 +295,31 @@ fn wheel_glides_advance_on_frames_and_a_focus_reveal_cancels_them() {
     // Longer than any wheel glide (Chrome's longest is 200 ms).
     const SETTLED: Duration = Duration::from_secs(1);
     let mut panel = scrolled_cells();
-    let start = panel.scroll_offset_y;
+    let start = panel.scroll_y.offset();
     let now = Instant::now();
 
     // A notch toward the start glides over frames and then stops asking for
     // them.
     panel
         .glide_y
-        .push(-40.0, panel.scroll_offset_y, panel.max_scroll_offset_y);
+        .push(-40.0, panel.scroll_y.offset(), panel.scroll_y.max_offset());
     assert!(panel.frame_request().animation);
     panel.advance_glides(now);
     panel.advance_glides(now + SETTLED);
-    assert_eq!(panel.scroll_offset_y, start - 40.0);
+    assert_eq!(panel.scroll_y.offset(), start - 40.0);
     assert!(!panel.frame_request().animation);
 
     // Revealing the focused cell above the viewport is an explicit move: it
     // stops a glide in progress, which then never moves the table again.
     panel
         .glide_y
-        .push(200.0, panel.scroll_offset_y, panel.max_scroll_offset_y);
+        .push(200.0, panel.scroll_y.offset(), panel.scroll_y.max_offset());
     panel.request_scroll_to_focus();
     assert!(panel.flush_pending_scroll_to_focus());
-    let revealed = panel.scroll_offset_y;
+    let revealed = panel.scroll_y.offset();
     assert!(!panel.frame_request().animation);
     assert!(!panel.advance_glides(now + SETTLED * 2));
-    assert_eq!(panel.scroll_offset_y, revealed);
+    assert_eq!(panel.scroll_y.offset(), revealed);
 }
 
 /// A body whose rows are wider than the viewport, focused on a cell that ends
@@ -385,7 +385,7 @@ fn keyboard_steps_animate_each_axis_and_bubble_at_the_pending_bound() {
     let bounds = Rect::from_wh(SCROLLED_VIEWPORT_SIZE.0, SCROLLED_VIEWPORT_SIZE.1 / 2.0);
     panel.layout(&fonts, bounds).unwrap();
     let page = panel.content_rect.height();
-    assert!(page > 0.0 && page < panel.max_scroll_offset_y);
+    assert!(page > 0.0 && page < panel.scroll_y.max_offset());
     let now = Instant::now();
     // Chromium's keyboard curve takes 150 ms from rest, independently on each axis.
     let duration = Duration::from_millis(150);
@@ -397,14 +397,20 @@ fn keyboard_steps_animate_each_axis_and_bubble_at_the_pending_bound() {
 
     assert!(press(&mut panel, NamedKey::ArrowRight));
     assert!(press(&mut panel, NamedKey::PageDown));
-    assert_eq!((panel.scroll_offset_x, panel.scroll_offset_y), (0.0, 0.0));
+    assert_eq!(
+        (panel.scroll_x.offset(), panel.scroll_y.offset()),
+        (0.0, 0.0)
+    );
     assert!(panel.frame_request().animation);
     panel.advance_glides(now);
     assert!(panel.advance_glides(now + duration / 2));
-    assert!((panel.scroll_offset_x - 20.0).abs() < 0.1);
-    assert!((panel.scroll_offset_y - page / 2.0).abs() < 0.1);
+    assert!((panel.scroll_x.offset() - 20.0).abs() < 0.1);
+    assert!((panel.scroll_y.offset() - page / 2.0).abs() < 0.1);
     panel.advance_glides(now + duration);
-    assert_eq!((panel.scroll_offset_x, panel.scroll_offset_y), (40.0, page));
+    assert_eq!(
+        (panel.scroll_x.offset(), panel.scroll_y.offset()),
+        (40.0, page)
+    );
     assert!(!panel.frame_request().animation);
 
     // Repeats ahead of the first frame accumulate against the destination.
@@ -415,7 +421,10 @@ fn keyboard_steps_animate_each_axis_and_bubble_at_the_pending_bound() {
     assert!(!press(&mut panel, NamedKey::PageUp));
     panel.advance_glides(now + duration);
     panel.advance_glides(now + duration * 2);
-    assert_eq!((panel.scroll_offset_x, panel.scroll_offset_y), (0.0, 0.0));
+    assert_eq!(
+        (panel.scroll_x.offset(), panel.scroll_y.offset()),
+        (0.0, 0.0)
+    );
     assert!(!press(&mut panel, NamedKey::PageUp));
     assert!(!press(&mut panel, NamedKey::ArrowLeft));
     assert!(!panel.frame_request().animation);

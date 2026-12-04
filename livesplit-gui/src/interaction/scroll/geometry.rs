@@ -56,9 +56,13 @@ impl Axis {
         previous != offset
     }
 
-    /// Synchronize an authoritative position even below the redraw threshold.
-    /// Bounds and scrollbar-track synchronization must retain exact geometry;
-    /// ordinary input uses `set_offset` to ignore insignificant movements.
+    /// Synchronize a position and keep it exactly, even below the redraw
+    /// threshold; the result still reports only movements above it. Bounds
+    /// and scrollbar-track synchronization use this to retain exact geometry.
+    /// So does the table viewport's input, which kept every movement before
+    /// it stored its offsets here: deltas too small to redraw on their own
+    /// still add up. `set_offset` drops such movements instead, as the
+    /// vertical viewport's input does.
     pub(crate) fn sync_offset(&mut self, offset: f32) -> bool {
         let clamped = offset.clamp(0.0, self.max_offset);
         let changed = (clamped - self.offset).abs() > f32::EPSILON;

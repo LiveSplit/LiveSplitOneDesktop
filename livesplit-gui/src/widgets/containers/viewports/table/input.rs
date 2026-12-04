@@ -168,13 +168,10 @@ impl<Message, P> TableViewport<Message, P> {
 
     fn set_thumb_offset(&mut self, direction: Direction, next: f32) -> bool {
         self.cancel_glides();
-        let offset = match direction {
-            Direction::Horizontal => &mut self.scroll_offset_x,
-            Direction::Vertical => &mut self.scroll_offset_y,
-        };
-        let changed = (next - *offset).abs() > f32::EPSILON;
-        *offset = next;
-        changed
+        match direction {
+            Direction::Horizontal => self.scroll_x.sync_offset(next),
+            Direction::Vertical => self.scroll_y.sync_offset(next),
+        }
     }
 
     pub(crate) fn handle_primary_button(
@@ -300,8 +297,8 @@ impl<Message, P> TableViewport<Message, P> {
 
         if !self.wheel_gesture.claim(
             delta,
-            self.max_scroll_offset_x,
-            self.max_scroll_offset_y,
+            self.scroll_x.max_offset(),
+            self.scroll_y.max_offset(),
             &mut update,
         ) {
             return update;
@@ -320,13 +317,13 @@ impl<Message, P> TableViewport<Message, P> {
         let changed = if let Some((x, y)) = glide {
             let changed_x = self.glide_x.push(
                 -x * SCROLL_LINE_DISTANCE,
-                self.scroll_offset_x,
-                self.max_scroll_offset_x,
+                self.scroll_x.offset(),
+                self.scroll_x.max_offset(),
             );
             let changed_y = self.glide_y.push(
                 -y * SCROLL_LINE_DISTANCE,
-                self.scroll_offset_y,
-                self.max_scroll_offset_y,
+                self.scroll_y.offset(),
+                self.scroll_y.max_offset(),
             );
             changed_x || changed_y
         } else {
@@ -341,34 +338,16 @@ impl<Message, P> TableViewport<Message, P> {
     /// Scroll both axes by a wheel delta at once. Returns whether the
     /// visible offset changed.
     fn scroll_by_delta(&mut self, delta: &MouseScrollDelta) -> bool {
-        let mut changed = false;
-
-        match delta {
+        let (x, y) = match delta {
             MouseScrollDelta::LineDelta { lines: (x, y), .. } => {
-                let next_scroll_y = (self.scroll_offset_y - y * SCROLL_LINE_DISTANCE)
-                    .clamp(0.0, self.max_scroll_offset_y);
-                changed |= (next_scroll_y - self.scroll_offset_y).abs() > f32::EPSILON;
-                self.scroll_offset_y = next_scroll_y;
-
-                let next_scroll_x = (self.scroll_offset_x - x * SCROLL_LINE_DISTANCE)
-                    .clamp(0.0, self.max_scroll_offset_x);
-                changed |= (next_scroll_x - self.scroll_offset_x).abs() > f32::EPSILON;
-                self.scroll_offset_x = next_scroll_x;
+                (x * SCROLL_LINE_DISTANCE, y * SCROLL_LINE_DISTANCE)
             }
-            MouseScrollDelta::PixelDelta(delta) => {
-                let next_scroll_y =
-                    (self.scroll_offset_y - delta.y as f32).clamp(0.0, self.max_scroll_offset_y);
-                changed |= (next_scroll_y - self.scroll_offset_y).abs() > f32::EPSILON;
-                self.scroll_offset_y = next_scroll_y;
+            MouseScrollDelta::PixelDelta(delta) => (delta.x as f32, delta.y as f32),
+        };
 
-                let next_scroll_x =
-                    (self.scroll_offset_x - delta.x as f32).clamp(0.0, self.max_scroll_offset_x);
-                changed |= (next_scroll_x - self.scroll_offset_x).abs() > f32::EPSILON;
-                self.scroll_offset_x = next_scroll_x;
-            }
-        }
-
-        changed
+        let changed_y = self.scroll_y.sync_offset(self.scroll_y.offset() - y);
+        let changed_x = self.scroll_x.sync_offset(self.scroll_x.offset() - x);
+        changed_y || changed_x
     }
 
     pub(crate) fn handle_scroll_key(

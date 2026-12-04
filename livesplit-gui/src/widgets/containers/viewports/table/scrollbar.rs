@@ -34,17 +34,17 @@ impl<Message, P> TableViewport<Message, P> {
         }
 
         let (host, visible, content, offset) = match direction {
-            Direction::Horizontal if self.max_scroll_offset_x > f32::EPSILON => (
+            Direction::Horizontal if self.scroll_x.max_offset() > f32::EPSILON => (
                 self.inner_rect,
                 self.content_rect.width(),
                 self.child_width,
-                self.scroll_offset_x,
+                self.scroll_x.offset(),
             ),
-            Direction::Vertical if self.max_scroll_offset_y > f32::EPSILON => (
+            Direction::Vertical if self.scroll_y.max_offset() > f32::EPSILON => (
                 self.content_rect,
                 self.content_rect.height(),
                 self.child_height,
-                self.scroll_offset_y,
+                self.scroll_y.offset(),
             ),
             _ => return None,
         };
