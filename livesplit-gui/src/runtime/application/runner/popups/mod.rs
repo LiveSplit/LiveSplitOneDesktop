@@ -47,6 +47,7 @@ use crate::{
     },
     widgets::Event,
 };
+use dpi::PhysicalSize;
 use raw_window_handle::HasWindowHandle;
 use std::{mem, ops::ControlFlow, sync::Arc, time::Instant};
 
@@ -702,29 +703,7 @@ impl<A: Application> Runner<A> {
             .popups
             .iter()
             .any(|popup| popup.id() == popup_window_id && popup.popup.hosts_controls());
-        let child_popup_ids = self
-            .popups
-            .iter()
-            .filter(|popup| popup.popup.owner_window_id() == popup_window_id)
-            .map(PopupState::id)
-            .collect::<Vec<_>>();
-
-        for child_popup_id in child_popup_ids {
-            let update = self
-                .popups
-                .iter_mut()
-                .find(|popup| popup.id() == child_popup_id)
-                .map(|popup| popup.popup.handle_owner_event(&event))
-                .unwrap_or_else(PopupUpdate::none);
-            if panel_input && matches!(event, WindowEvent::Focused(false)) && update.should_close()
-            {
-                // Opening the child may cause this blur. Resolve it after the
-                // native focus handoff, just as for an ordinary opener.
-                self.defer_popup_focus_update(child_popup_id, update);
-            } else {
-                self.apply_popup_update(child_popup_id, update);
-            }
-        }
+        self.forward_owner_event_to_child_popups(popup_window_id, &event, panel_input);
 
         // Content never sees touch and pen buttons; see `ends_at_modal_guard`.
         if windows::ends_at_modal_guard(&event) {
@@ -736,35 +715,7 @@ impl<A: Application> Runner<A> {
             WindowEvent::CloseRequested => {
                 self.remove_popup_subtree(popup_window_id);
             }
-            WindowEvent::Focused(focused) => {
-                if focused {
-                    // Once focus comes back to this popup, any previously queued close
-                    // for it is stale. This matters when moving between menus inside the
-                    // same hierarchy where transient blur/focus ordering is noisy.
-                    self.popups.refocused(popup_window_id);
-                }
-
-                let update = self
-                    .popups
-                    .iter_mut()
-                    .find(|popup| popup.id() == popup_window_id)
-                    .map(|popup| {
-                        if !focused {
-                            popup.window_state.label_tooltip.suspend();
-                        }
-                        popup.popup.handle_focused(focused)
-                    })
-                    .unwrap_or_else(PopupUpdate::none);
-
-                if !focused && update.should_close() {
-                    self.defer_popup_focus_update(popup_window_id, update);
-                } else {
-                    self.apply_popup_update(popup_window_id, update);
-                }
-
-                self.sync_popup_ime_allowed(popup_window_id);
-                self.sync_popup_cursor_icon(popup_window_id);
-            }
+            WindowEvent::Focused(focused) => self.popup_focused(popup_window_id, focused),
             WindowEvent::ModifiersChanged(modifiers) => {
                 if !panel_input || !self.forward_modifiers_to_popup(popup_window_id, modifiers) {
                     let update = self.popup_modifiers_changed(popup_window_id, modifiers);
@@ -815,44 +766,11 @@ impl<A: Application> Runner<A> {
                     .unwrap_or_else(PopupUpdate::none);
                 self.finish_popup_input_update(target, update);
             }
-            WindowEvent::Resized(size) => {
-                if let Some(popup) = self
-                    .popups
-                    .iter_mut()
-                    .find(|popup| popup.id() == popup_window_id)
-                {
-                    popup
-                        .window_state
-                        .resize_render_targets(size.width, size.height)?;
-                }
-
-                self.request_popup_redraw(popup_window_id);
-            }
+            WindowEvent::Resized(size) => self.popup_resized(popup_window_id, size)?,
             WindowEvent::ScaleFactorChanged(scale_factor) => {
-                if let Some(popup) = self
-                    .popups
-                    .iter_mut()
-                    .find(|popup| popup.id() == popup_window_id)
-                {
-                    popup.window_state.scale_factor = scale_factor;
-                }
-
-                self.sync_popup_ime_cursor_area(popup_window_id);
-                self.request_popup_redraw(popup_window_id);
+                self.popup_scale_factor_changed(popup_window_id, scale_factor);
             }
-            WindowEvent::Occluded(occluded) => {
-                if let Some(popup) = self
-                    .popups
-                    .iter_mut()
-                    .find(|popup| popup.id() == popup_window_id)
-                {
-                    popup.window_state.occluded = occluded;
-
-                    if !occluded {
-                        popup.window_state.request_redraw();
-                    }
-                }
-            }
+            WindowEvent::Occluded(occluded) => self.popup_occluded(popup_window_id, occluded),
             WindowEvent::RedrawRequested => {
                 self.render_popup(popup_window_id)?;
             }
@@ -862,6 +780,119 @@ impl<A: Application> Runner<A> {
         self.sync_windows(event_loop)?;
         self.apply_global_redraw_requests();
         Ok(())
+    }
+
+    /// Deliver an event of a popup to the popups it opened, which may close
+    /// them. A blur of a control panel is resolved after the native focus
+    /// handoff, because opening the child may itself cause it.
+    fn forward_owner_event_to_child_popups(
+        &mut self,
+        popup_window_id: WindowId,
+        event: &WindowEvent,
+        panel_input: bool,
+    ) {
+        let child_popup_ids = self
+            .popups
+            .iter()
+            .filter(|popup| popup.popup.owner_window_id() == popup_window_id)
+            .map(PopupState::id)
+            .collect::<Vec<_>>();
+
+        for child_popup_id in child_popup_ids {
+            let update = self
+                .popups
+                .iter_mut()
+                .find(|popup| popup.id() == child_popup_id)
+                .map(|popup| popup.popup.handle_owner_event(event))
+                .unwrap_or_else(PopupUpdate::none);
+            if panel_input && matches!(event, WindowEvent::Focused(false)) && update.should_close()
+            {
+                // Opening the child may cause this blur. Resolve it after the
+                // native focus handoff, just as for an ordinary opener.
+                self.defer_popup_focus_update(child_popup_id, update);
+            } else {
+                self.apply_popup_update(child_popup_id, update);
+            }
+        }
+    }
+
+    fn popup_focused(&mut self, popup_window_id: WindowId, focused: bool) {
+        if focused {
+            // Once focus comes back to this popup, any previously queued close
+            // for it is stale. This matters when moving between menus inside the
+            // same hierarchy where transient blur/focus ordering is noisy.
+            self.popups.refocused(popup_window_id);
+        }
+
+        let update = self
+            .popups
+            .iter_mut()
+            .find(|popup| popup.id() == popup_window_id)
+            .map(|popup| {
+                if !focused {
+                    popup.window_state.label_tooltip.suspend();
+                }
+                popup.popup.handle_focused(focused)
+            })
+            .unwrap_or_else(PopupUpdate::none);
+
+        if !focused && update.should_close() {
+            self.defer_popup_focus_update(popup_window_id, update);
+        } else {
+            self.apply_popup_update(popup_window_id, update);
+        }
+
+        self.sync_popup_ime_allowed(popup_window_id);
+        self.sync_popup_cursor_icon(popup_window_id);
+    }
+
+    /// The popup's drawable area changed size, in physical pixels.
+    fn popup_resized(
+        &mut self,
+        popup_window_id: WindowId,
+        size: PhysicalSize<u32>,
+    ) -> GuiResult<()> {
+        if let Some(popup) = self
+            .popups
+            .iter_mut()
+            .find(|popup| popup.id() == popup_window_id)
+        {
+            popup
+                .window_state
+                .resize_render_targets(size.width, size.height)?;
+        }
+
+        self.request_popup_redraw(popup_window_id);
+
+        Ok(())
+    }
+
+    fn popup_scale_factor_changed(&mut self, popup_window_id: WindowId, scale_factor: f64) {
+        if let Some(popup) = self
+            .popups
+            .iter_mut()
+            .find(|popup| popup.id() == popup_window_id)
+        {
+            popup.window_state.scale_factor = scale_factor;
+        }
+
+        self.sync_popup_ime_cursor_area(popup_window_id);
+        self.request_popup_redraw(popup_window_id);
+    }
+
+    /// An occluded popup skips rendering; it redraws once it is visible again.
+    fn popup_occluded(&mut self, popup_window_id: WindowId, occluded: bool) {
+        if let Some(popup) = self
+            .popups
+            .iter_mut()
+            .find(|popup| popup.id() == popup_window_id)
+        {
+            popup.window_state.occluded = occluded;
+
+            if !occluded {
+                popup.window_state.request_redraw();
+            }
+        }
     }
 
     fn popup_hierarchy_has_interaction(&self, popup_window_id: WindowId) -> bool {
