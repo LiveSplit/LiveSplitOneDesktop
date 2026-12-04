@@ -101,6 +101,14 @@ impl<Message> Widget<Message> for FixedSize<Message> {
         self.child.advance_focus_within(backwards)
     }
 
+    // A focused child can claim the Tab key before its container moves focus,
+    // as a text field showing an inline completion does to accept it. Without
+    // this forward the trait default (false) answers for the child, and the
+    // enclosing row moves focus away instead of delivering the key.
+    fn should_dispatch_tab_to_focused_child(&self, backwards: bool) -> bool {
+        self.child.should_dispatch_tab_to_focused_child(backwards)
+    }
+
     fn frame_request(&self) -> FrameRequest {
         self.child.frame_request()
     }
@@ -152,5 +160,37 @@ impl<Message> Widget<Message> for FixedSize<Message> {
 
     fn cursor_icon(&self) -> CursorIcon {
         self.child.cursor_icon()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Checks that the wrapper passes its child's Tab dispatch decision
+    //! through unchanged, in both directions.
+
+    use crate::ui::editor_controls::fixed_size::FixedSize;
+    use livesplit_gui::widgets::{Event, Update, Widget};
+
+    /// A composite stand-in that keeps Tab only when moving forwards, so the
+    /// test can tell a forwarded answer from the trait default and from a
+    /// dropped direction.
+    struct KeepsForwardTab;
+
+    impl Widget<()> for KeepsForwardTab {
+        fn handle_event(&mut self, _event: Event<'_>) -> Update<()> {
+            Update::none()
+        }
+
+        fn should_dispatch_tab_to_focused_child(&self, backwards: bool) -> bool {
+            !backwards
+        }
+    }
+
+    #[test]
+    fn the_child_decides_whether_it_keeps_tab() {
+        let cell = FixedSize::new(KeepsForwardTab, 96.0, 32.0);
+
+        assert!(cell.should_dispatch_tab_to_focused_child(false));
+        assert!(!cell.should_dispatch_tab_to_focused_child(true));
     }
 }
