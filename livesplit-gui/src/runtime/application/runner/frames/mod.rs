@@ -8,9 +8,15 @@ pub(crate) mod scheduling;
 
 use crate::{
     WindowId, WindowKey,
-    host::scroll,
-    host::switch::{NativeSwitch, Slot},
-    platform::{window::popup::apply_popup_window_theme, windowing::NativeWindowOps},
+    host::{
+        scroll,
+        switch::{NativeSwitch, Slot},
+    },
+    platform::{
+        controls::{switch, text_editor},
+        window::popup::{POPUP_CHROME, apply_popup_window_theme},
+        windowing::NativeWindowOps,
+    },
     popup::PopupPaintInputs,
     runtime::application::{
         Application, GuiResult, PopupState, Runner, WindowState, content_dispatch,
@@ -128,7 +134,7 @@ impl<A: Application> Runner<A> {
             return Ok(());
         }
 
-        if crate::platform::controls::text_editor::SUPPORTED
+        if text_editor::SUPPORTED
             && let Some(window) = self.windows.get_mut(&key)
         {
             // Publish only after the corresponding drawn frame succeeded; native
@@ -137,7 +143,7 @@ impl<A: Application> Runner<A> {
             window.present_native_text();
         }
 
-        if crate::platform::controls::switch::SUPPORTED
+        if switch::SUPPORTED
             && let Some(window) = self.windows.get_mut(&key)
         {
             // Publish only after the corresponding drawn frame succeeded, so a
@@ -186,7 +192,7 @@ impl<A: Application> Runner<A> {
     }
 
     fn deliver_native_text(&mut self) {
-        if !crate::platform::controls::text_editor::SUPPORTED && !WindowState::RETAINED_TEXT_STORE {
+        if !text_editor::SUPPORTED && !WindowState::RETAINED_TEXT_STORE {
             return;
         }
 
@@ -211,7 +217,7 @@ impl<A: Application> Runner<A> {
     }
 
     fn deliver_native_switch_activations(&mut self) {
-        if !crate::platform::controls::switch::SUPPORTED {
+        if !switch::SUPPORTED {
             return;
         }
 
@@ -362,7 +368,7 @@ impl<A: Application> Runner<A> {
                         height,
                         caret_visible,
                         PopupPaintInputs {
-                            chrome: crate::platform::window::popup::POPUP_CHROME,
+                            chrome: POPUP_CHROME,
                             appearance,
                             material,
                             text_input_menu_labels: &self.text_input_menu_labels,
@@ -371,7 +377,7 @@ impl<A: Application> Runner<A> {
                     .map(|()| None)
             })?;
 
-        if crate::platform::controls::text_editor::SUPPORTED {
+        if text_editor::SUPPORTED {
             // Popup text fields follow the window path: publish only after
             // their drawn frame succeeded, never from a renderer callback.
             popup
@@ -380,7 +386,7 @@ impl<A: Application> Runner<A> {
             popup.window_state.present_native_text();
         }
 
-        if crate::platform::controls::switch::SUPPORTED && popup.popup.hosts_controls() {
+        if switch::SUPPORTED && popup.popup.hosts_controls() {
             popup.popup.event(Event::PresentNativeSwitches(
                 &popup.window_state.native_switch_frame,
             ));

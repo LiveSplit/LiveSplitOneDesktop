@@ -8,8 +8,10 @@
 pub(crate) mod app_lifecycle;
 pub(crate) mod teardown;
 
+#[cfg(winit_backend)]
+use crate::platform::backend::NativeWindow;
 use crate::{
-    FontContext, WindowId,
+    BackgroundExecutor, FontContext, PopupCommandQueue, WindowId,
     appearance::theme::AppearanceHandle,
     diagnostics,
     graphics::text::{FontMgr, FontStyle},
@@ -27,8 +29,10 @@ use crate::{
     },
     runtime::application::{
         Application, FrameClock, FrameWakeScheduler, GuiResult, PopupState, PopupUpdate, Runner,
+        WindowState,
         accessibility_bridge::AccessibilityTarget,
         content_dispatch,
+        runner::app_lifecycle::QuitFlow,
         windows::{registry::WindowRegistry, state::DropIndicator},
     },
     text::editor::{KillBuffer, TextInputContextMenuLabelsHandle},
@@ -53,14 +57,18 @@ impl<A: Application> Runner<A> {
         frame_wake_scheduler: FrameWakeScheduler,
         text_input_menu_labels: TextInputContextMenuLabelsHandle,
         appearance: AppearanceHandle,
-        popups: crate::PopupCommandQueue,
+        popup_commands: PopupCommandQueue,
         native_application: NativeApplication,
         preferences: PreferencesMonitor,
-        executor: crate::BackgroundExecutor,
+        executor: BackgroundExecutor,
     ) -> GuiResult<Self> {
-        // Fonts can fail before Runner owns the fields. Preserve the same
-        // application-before-consumer destruction order on this error path.
-        let popup_commands = popups;
+        // Fonts can fail before Runner owns the fields. Moving the queue and
+        // then the application into body locals makes that error path drop the
+        // application first, then the queue, then the remaining parameters.
+        // Left as parameters, they would drop in reverse declaration order,
+        // the queue before the application whose widgets publish popup closes
+        // into it (see `Content`). Keep both rebindings and their order.
+        let popup_commands = popup_commands;
         popup_commands.set_tooltip_delay(preferences.tooltip_delay());
         let mut app = app;
         // Publish before on_fonts_ready builds the first tree. A notification
@@ -90,7 +98,7 @@ impl<A: Application> Runner<A> {
             screen_pick: None,
             scroll_input: scroll::Input::new(),
             native_application,
-            native_quit: crate::runtime::application::runner::app_lifecycle::QuitFlow::default(),
+            native_quit: QuitFlow::default(),
             app,
             windows: WindowRegistry::default(),
             popups: PopupHierarchy::new(),
@@ -268,7 +276,7 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
             } | WindowEvent::OtherPointerButton {
                 state: ElementState::Pressed
             } | WindowEvent::CloseRequested
-        ) || (crate::runtime::application::WindowState::RETAINED_TEXT_STORE
+        ) || (WindowState::RETAINED_TEXT_STORE
             && (matches!(event, WindowEvent::Focused(false))
                 || matches!(&event, WindowEvent::Keyboard(key)
                     if key.state == ElementState::Pressed && key.logical_key == Key::Named(NamedKey::Tab))))
@@ -383,7 +391,7 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
     }
 
     #[cfg(winit_backend)]
-    fn native_window(&self, id: WindowId) -> Option<&crate::platform::backend::NativeWindow> {
+    fn native_window(&self, id: WindowId) -> Option<&NativeWindow> {
         self.windows
             .key_for_native(id)
             .and_then(|key| self.windows.get(&key))

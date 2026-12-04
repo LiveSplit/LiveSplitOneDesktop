@@ -9,11 +9,11 @@ use crate::{
     WindowId, WindowKey,
     interaction::events::KeyEvent,
     platform::{
-        backend::EventLoop, desktop::application::editing, input::KeyInterpretation,
-        windowing::NativeWindowOps,
+        backend::EventLoop, controls::text_editor, desktop::application::editing,
+        input::KeyInterpretation, windowing::NativeWindowOps,
     },
     runtime::application::{
-        Application, GuiResult, PopupState, PopupUpdate, Runner, content_dispatch,
+        Application, GuiResult, PopupState, PopupUpdate, Runner, WindowState, content_dispatch,
     },
     text::editor::{EditCommand, editing::Action},
     widgets::Event,
@@ -47,7 +47,7 @@ impl<A: Application> Runner<A> {
     /// that lost its lease meanwhile, or for a window behind a modal dialog,
     /// is dropped. Returns whether anything was delivered.
     pub(crate) fn drain_native_text(&mut self, key: WindowKey) -> bool {
-        if crate::runtime::application::WindowState::RETAINED_TEXT_STORE
+        if WindowState::RETAINED_TEXT_STORE
             && let Some(popup) = self.hosted_popup(key)
         {
             return self.drain_popup_native_text(popup.id());
@@ -191,9 +191,7 @@ impl<A: Application> Runner<A> {
     /// events (menu commands, quit, close requests) run only after this, so
     /// marked text is never lost or applied after them.
     pub(crate) fn commit_native_text(&mut self) {
-        if !crate::platform::controls::text_editor::SUPPORTED
-            && !crate::runtime::application::WindowState::RETAINED_TEXT_STORE
-        {
+        if !text_editor::SUPPORTED && !WindowState::RETAINED_TEXT_STORE {
             return;
         }
 
@@ -258,7 +256,7 @@ impl<A: Application> Runner<A> {
         action: accesskit::Action,
     ) {
         use accesskit::Action;
-        if crate::runtime::application::WindowState::RETAINED_TEXT_STORE
+        if WindowState::RETAINED_TEXT_STORE
             && matches!(
                 action,
                 Action::Focus

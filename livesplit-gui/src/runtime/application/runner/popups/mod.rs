@@ -19,9 +19,13 @@ pub(crate) use screen_pick::ScreenPick;
 
 use crate::{
     PopupResult, PopupValue, WindowId, diagnostics,
-    interaction::events::{ElementState, Ime, ImeHint, KeyEvent, ModifiersState},
+    interaction::{
+        events::{ElementState, Ime, ImeHint, KeyEvent, ModifiersState},
+        scroll::wheel,
+    },
     platform::{
         backend::{EventLoop, NativeWindow},
+        controls::text_editor,
         desktop::application::Session as NativeApplication,
         window::popup::{
             OWNER_HOSTS_POPUP_INPUT, PopupHandle, apply_popup_window_appearance, hide_popup_window,
@@ -174,17 +178,11 @@ impl<A: Application> Runner<A> {
         for command in self.popup_commands.drain() {
             match command {
                 PopupCommand::Open { popup } => {
-                    let mut popup = popup.into_popup(
-                        &self.fonts,
-                        &self.appearance,
-                        crate::interaction::scroll::wheel::GLIDES,
-                    );
+                    let mut popup = popup.into_popup(&self.fonts, &self.appearance, wheel::GLIDES);
 
                     let native_owner = self.popup_native_owner(popup.owner_window_id());
 
-                    if crate::runtime::application::WindowState::RETAINED_TEXT_STORE
-                        && popup.wants_focus()
-                    {
+                    if WindowState::RETAINED_TEXT_STORE && popup.wants_focus() {
                         // A hosted popup can take logical focus without a
                         // native blur. Finish before prepare_open removes its
                         // predecessor, while the old document is addressable.
@@ -431,7 +429,7 @@ impl<A: Application> Runner<A> {
         // The same lease as for windows: a focused field with a published
         // native body edits in the platform's text view; everything else
         // keeps winit's input method.
-        let editing = if crate::platform::controls::text_editor::SUPPORTED && ime_allowed {
+        let editing = if text_editor::SUPPORTED && ime_allowed {
             popup.popup.editing()
         } else {
             None

@@ -14,9 +14,9 @@ mod content_dispatch;
 mod frame_clock;
 mod quit;
 pub use crate::runtime::application::windows::content::{WindowContent, WindowPresentation};
-use crate::runtime::application::windows::state::WindowState;
 use crate::{
-    FontContext, GuiResult, NativeModalHost, WindowDefinition, WindowId, WindowKey, WindowTheme,
+    BackgroundExecutor, FontContext, GuiResult, NativeModalHost, WindowDefinition, WindowId,
+    WindowKey, WindowTheme,
     appearance::theme::{AppearanceHandle, CaretWidth, TextScale},
     host::{file_chooser::ModalState, menu as menu_bar, wake::WakeHandle},
     platform::{
@@ -32,7 +32,12 @@ use crate::{
         window::popup::PopupHandle,
     },
     popup::{PopupCommandQueue, PopupUpdate, PopupWindow},
-    runtime::background::BackgroundRuntime,
+    runtime::{
+        application::windows::{
+            lifetime::WindowLifetime, registry::WindowRegistry, state::WindowState,
+        },
+        background::BackgroundRuntime,
+    },
     text::editor::{KillBuffer, TextInputContextMenuLabelsHandle},
     widgets::{Update, overlays::source::VisiblePopup},
 };
@@ -71,7 +76,7 @@ pub trait Application {
 
     /// Receives an explicit executor once, before windows are opened. The
     /// runner owns its lifetime; windows may keep cheap cloned handles.
-    fn on_background_ready(&mut self, _executor: crate::BackgroundExecutor) {}
+    fn on_background_ready(&mut self, _executor: BackgroundExecutor) {}
 
     /// Receives this runtime's wake target once, after background initialization
     /// and before any windows open. Bind already-created command queues here and
@@ -281,10 +286,10 @@ struct Runner<A> {
     scroll_input: scroll::Input,
     native_application: NativeApplication,
     native_quit: runner::app_lifecycle::QuitFlow,
-    executor: crate::BackgroundExecutor,
+    executor: BackgroundExecutor,
     screen_pick: Option<runner::popups::ScreenPick>,
     app: A,
-    windows: crate::runtime::application::windows::registry::WindowRegistry<WindowKey, WindowState>,
+    windows: WindowRegistry<WindowKey, WindowState>,
     popups: runner::PopupHierarchy<PopupState, PopupUpdate>,
     fonts: FontContext,
     text_input_menu_labels: TextInputContextMenuLabelsHandle,
@@ -310,7 +315,7 @@ struct PopupState {
     window_state: WindowState,
     // Keep the entire native ancestry alive until this popup's presenter and
     // own window references have been released, including failed construction.
-    lifetime: crate::runtime::application::windows::lifetime::WindowLifetime<NativeWindow>,
+    lifetime: WindowLifetime<NativeWindow>,
 }
 
 impl PopupState {
