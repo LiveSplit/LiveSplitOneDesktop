@@ -249,42 +249,7 @@ pub(crate) fn handle(
             // Nonactivating popups keep the owner focused. Its frame press
             // dismisses them before DefWindowProc enters a modal resize or move.
             deliver(WindowEvent::FramePressed);
-            state.move_loop_entered.set(false);
-
-            // A press on the caption (a decorated window's title bar, or a
-            // move from `start_system_drag`) enters Windows' modal move loop,
-            // which first waits about 500 ms to tell a click from a drag and
-            // stalls the application meanwhile. A queued mouse move ends that
-            // wait at once; the modal loop consumes it, so content never sees
-            // it. Its position must be zero: the loop ignores moves with the
-            // press's coordinates. This is winit's workaround, carried over
-            // with its observations.
-            let quick_start_queued = wparam == HTCAPTION as usize && {
-                // SAFETY: Queues a message to this thread's live window.
-                unsafe { PostMessageW(hwnd, WM_MOUSEMOVE, 0, 0) != 0 }
-            };
-
-            // Any move or resize loop runs inside the default processing.
-            // SAFETY: Default processing for this thread's own window, with
-            // the parameters Windows passed.
-            let result = unsafe { DefWindowProcW(hwnd, message, wparam, lparam) };
-
-            // Without a loop (the button was released before this press was
-            // processed), nothing consumed the queued move, and dispatching
-            // it would report a move to the drawable area's corner that the
-            // pointer never made. winit has that gap.
-            state
-                .escaped_quick_start
-                .set(quick_start_queued && !state.move_loop_entered.get());
-
-            // The drag is over, whether a loop ran (and WM_EXITSIZEMOVE
-            // reported the release) or not: if the button was released before
-            // this press was processed, Windows starts no loop, sends no
-            // WM_EXITSIZEMOVE, and the release already reached the window as
-            // an ordinary message. Without this, `dragging` would stay set
-            // and refuse every later drag.
-            state.dragging.set(false);
-            Some(result)
+            Some(left_frame_pressed(state, hwnd, wparam, lparam))
         }
         WM_ENTERSIZEMOVE => {
             state.move_loop_entered.set(true);
@@ -292,35 +257,82 @@ pub(crate) fn handle(
             None
         }
         WM_EXITSIZEMOVE => {
-            state.in_move_loop.set(false);
-
-            if state.dragging.replace(false) {
-                // The move loop consumed the left button's release, so the
-                // runner would still consider it held. Report it now, at the
-                // pointer's current position.
-                let release = left_release(hwnd);
-
-                // Posted, so it arrives after the loop has ended and Windows
-                // has finished the move. If it cannot be queued, report it
-                // right away instead: early is better than never, which
-                // would leave the button held in the runner.
-                // SAFETY: Queues a message to this thread's live window.
-                if unsafe { PostMessageW(hwnd, WM_LBUTTONUP, 0, release) } == 0 {
-                    diagnostics::report(format_args!(
-                        "[pointer] Cannot queue the release after a window drag: {}",
-                        io::Error::last_os_error()
-                    ));
-                    deliver_input(button_event(
-                        ElementState::Released,
-                        MouseButton::Left,
-                        release,
-                    ));
-                }
-            }
-
+            move_loop_exited(state, hwnd, &deliver_input);
             None
         }
         _ => None,
+    }
+}
+
+/// The default processing of a left press on the frame, around which a
+/// press on the caption is made to start its move loop without delay.
+fn left_frame_pressed(state: &PointerState, hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    state.move_loop_entered.set(false);
+
+    // A press on the caption (a decorated window's title bar, or a
+    // move from `start_system_drag`) enters Windows' modal move loop,
+    // which first waits about 500 ms to tell a click from a drag and
+    // stalls the application meanwhile. A queued mouse move ends that
+    // wait at once; the modal loop consumes it, so content never sees
+    // it. Its position must be zero: the loop ignores moves with the
+    // press's coordinates. This is winit's workaround, carried over
+    // with its observations.
+    let quick_start_queued = wparam == HTCAPTION as usize && {
+        // SAFETY: Queues a message to this thread's live window.
+        unsafe { PostMessageW(hwnd, WM_MOUSEMOVE, 0, 0) != 0 }
+    };
+
+    // Any move or resize loop runs inside the default processing.
+    // SAFETY: Default processing for this thread's own window, with
+    // the parameters Windows passed.
+    let result = unsafe { DefWindowProcW(hwnd, WM_NCLBUTTONDOWN, wparam, lparam) };
+
+    // Without a loop (the button was released before this press was
+    // processed), nothing consumed the queued move, and dispatching
+    // it would report a move to the drawable area's corner that the
+    // pointer never made. winit has that gap.
+    state
+        .escaped_quick_start
+        .set(quick_start_queued && !state.move_loop_entered.get());
+
+    // The drag is over, whether a loop ran (and WM_EXITSIZEMOVE
+    // reported the release) or not: if the button was released before
+    // this press was processed, Windows starts no loop, sends no
+    // WM_EXITSIZEMOVE, and the release already reached the window as
+    // an ordinary message. Without this, `dragging` would stay set
+    // and refuse every later drag.
+    state.dragging.set(false);
+
+    result
+}
+
+/// Windows' modal move or resize loop ended. A drag started by
+/// `start_system_drag` gets the release that the loop consumed.
+fn move_loop_exited(state: &PointerState, hwnd: HWND, deliver_input: &dyn Fn(WindowEvent)) {
+    state.in_move_loop.set(false);
+
+    if state.dragging.replace(false) {
+        // The move loop consumed the left button's release, so the
+        // runner would still consider it held. Report it now, at the
+        // pointer's current position.
+        let release = left_release(hwnd);
+
+        // Posted, so it arrives after the loop has ended and Windows
+        // has finished the move. If it cannot be queued, report it
+        // right away instead: early is better than never, which
+        // would leave the button held in the runner.
+        // SAFETY: Queues a message to this thread's live window.
+        if unsafe { PostMessageW(hwnd, WM_LBUTTONUP, 0, release) } == 0 {
+            diagnostics::report(format_args!(
+                "[pointer] Cannot queue the release after a window drag: {}",
+                io::Error::last_os_error()
+            ));
+            deliver_input(button_event(
+                ElementState::Released,
+                MouseButton::Left,
+                release,
+            ));
+        }
     }
 }
 
