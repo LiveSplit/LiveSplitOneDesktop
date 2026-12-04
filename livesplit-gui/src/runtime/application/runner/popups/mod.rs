@@ -428,7 +428,7 @@ impl<A: Application> Runner<A> {
             .map_or(ImeHint::NONE, |area| area.hint);
         // The same lease as for windows: a focused field with a published
         // native body edits in the platform's text view; everything else
-        // keeps winit's input method.
+        // keeps the windowing backend's input method.
         let editing = if text_editor::SUPPORTED && ime_allowed {
             popup.popup.editing()
         } else {

@@ -558,8 +558,9 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
             }
         }
 
-        // Wakes carry no payload, and the backend coalesces them (winit 0.31
-        // has no typed user events). Results are published before the wake, so drain ready work
+        // Wakes carry no payload, and both backends coalesce them (winit 0.31
+        // has no typed user events; Win32 keeps at most one wake message
+        // queued). Results are published before the wake, so drain ready work
         // here before syncing windows/redraws, including while input is idle.
         // take_result is nonblocking; frame-only wakes simply find no result.
         self.finish_screen_pick();

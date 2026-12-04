@@ -185,7 +185,8 @@ pub(crate) fn animation_deadline(
     last_presented_at: Option<Instant>,
     now: Instant,
 ) -> Option<Instant> {
-    // A software redraw already queued in winit needs no second timer wake.
+    // A software redraw already queued with the windowing backend needs no
+    // second timer wake.
     // Rescheduling a past deadline until WM_PAINT runs would flood the event
     // queue and can starve the very redraw that advances this clock.
     (animation && can_render() && !pending.get() && !is_frame_paced())

@@ -19,7 +19,8 @@ impl<A> Runner<A> {
 impl<A> Drop for Runner<A> {
     fn drop(&mut self) {
         // Native producers and delayed replies become inert before releasing
-        // content or windows. Normal/error exit has already left winit's handler.
+        // content or windows. Normal/error exit has already left the
+        // windowing backend's event handler.
         self.native_application.shutdown();
         // Run before automatic field destruction can release context or owners.
         // No application callback runs during this resource-only cleanup.

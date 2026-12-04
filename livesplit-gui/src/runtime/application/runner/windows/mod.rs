@@ -199,9 +199,10 @@ impl<A: Application> Runner<A> {
             }
 
             state.request_redraw();
-            // Reconciliation already excludes duplicate logical keys, and winit
-            // gives live windows unique IDs. Reject a violated invariant without
-            // replacing an existing owner or leaving either index half-published.
+            // Reconciliation already excludes duplicate logical keys, and the
+            // windowing backend gives live windows unique IDs. Reject a
+            // violated invariant without replacing an existing owner or
+            // leaving either index half-published.
             self.windows.insert(definition.key, state).map_err(|_| {
                 io::Error::other(
                     "window registration requires unique logical and native identities",
@@ -277,9 +278,10 @@ impl<A: Application> Runner<A> {
             |key| self.deepest_modal_blocker(key).is_none(),
         );
 
-        // Native scroll and switch hosts see input before winit does, so they
-        // apply the same policy: a blocked window passes it on to the modal
-        // guard in `handle_window_event`, which refocuses the dialog.
+        // Native scroll and switch hosts see input before the windowing
+        // backend delivers it, so they apply the same policy: a blocked
+        // window passes it on to the modal guard in `handle_window_event`,
+        // which refocuses the dialog.
         for (&key, window) in self.windows.iter() {
             let blocked = self.deepest_modal_blocker(key).is_some();
             window.scroll_host.set_input_blocked(blocked);
@@ -330,10 +332,14 @@ impl<A: Application> Runner<A> {
             content_dispatch::ime_cursor_area(&self.app, key)
                 .map_or(ImeHint::NONE, |area| area.hint)
         };
-        // A focused field with a published native body edits in the platform's
-        // text view; everything else keeps winit's input method. A window
-        // behind a modal dialog gets no lease, so presses on its fields reach
-        // the runner's modal guard instead of a native editor.
+        // Which input method a focused field gets depends on the backend. On
+        // macOS a field with a published native body leases the platform's
+        // text view. On Windows a field must publish its text store for TSF
+        // to attach; without one it gets no input method. With winit the
+        // field's IME setting is passed to the backend's input method. A
+        // window behind a modal dialog gets no lease, so if the backend
+        // delivers presses on its fields, they reach the runner's modal guard
+        // instead of a native editor.
         let editing = if (text_editor::SUPPORTED || WindowState::RETAINED_TEXT_STORE)
             && ime_allowed
             && self.deepest_modal_blocker(key).is_none()
