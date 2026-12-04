@@ -26,7 +26,13 @@ fn every_kind(queue: &PopupCommandQueue) -> MenuPopup {
                     "fixture.submenu",
                     [PopupMenuEntry::action(20, "fixture.child")],
                 ),
-                PopupMenuEntry::toggle(30, "fixture.left", 31, "fixture.right", true),
+                PopupMenuEntry::toggle(
+                    30,
+                    "fixture.left",
+                    31,
+                    "fixture.right",
+                    MenuToggleSide::Right,
+                ),
                 PopupMenuEntry::button_grid(
                     2,
                     [

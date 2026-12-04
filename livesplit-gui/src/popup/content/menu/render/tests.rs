@@ -90,7 +90,7 @@ fn toggle_halves_use_the_shared_inside_outline_without_crossing_the_seam() {
 
     for appearance in [theme::Appearance::Dark, theme::Appearance::Light] {
         for side in [MenuToggleSide::Left, MenuToggleSide::Right] {
-            for selected_right in [false, true] {
+            for selected in [MenuToggleSide::Left, MenuToggleSide::Right] {
                 let style = appearance.segmented_control_style();
                 let focused = match side {
                     MenuToggleSide::Left => {
@@ -111,7 +111,7 @@ fn toggle_halves_use_the_shared_inside_outline_without_crossing_the_seam() {
                         &fonts,
                         item,
                         ["fixture.left", "fixture.right"],
-                        selected_right,
+                        selected,
                         highlight,
                         &style,
                     );
@@ -328,7 +328,7 @@ fn keyboard_opening_paints_initial_selection_without_waiting_for_an_arrow_key() 
 
     for appearance in [theme::Appearance::Dark, theme::Appearance::Light] {
         let queue = PopupCommandQueue::new();
-        let mut pointer = toggle_menu(&queue, false);
+        let mut pointer = toggle_menu(&queue, MenuToggleSide::Left);
         pointer.request.entries =
             vec![PopupMenuEntry::action(10, "fixture.child").with_dirty(true)];
         pointer.request.anchor = PopupAnchor::Beside(Rect::from_wh(200.0, 30.0));
@@ -363,9 +363,9 @@ fn keyboard_focus_marks_its_half_even_when_that_value_is_already_selected() {
     let fonts = FontContext::new(FontMgr::new());
 
     for appearance in [theme::Appearance::Dark, theme::Appearance::Light] {
-        for selected_right in [false, true] {
+        for selected in [MenuToggleSide::Left, MenuToggleSide::Right] {
             let queue = PopupCommandQueue::new();
-            let mut menu = toggle_menu(&queue, selected_right);
+            let mut menu = toggle_menu(&queue, selected);
             let original = menu.request.entries.clone();
             let unfocused = pixels(&mut menu, &fonts, appearance);
             let rect = menu_control_rect(menu.item_rect(0, WIDTH as f32));
@@ -417,7 +417,7 @@ fn edge_rows_and_the_retained_shadow_stay_inside_the_rounded_corners() {
     let fonts = FontContext::new(FontMgr::new());
     for appearance in [theme::Appearance::Dark, theme::Appearance::Light] {
         let queue = PopupCommandQueue::new();
-        let mut menu = toggle_menu(&queue, false);
+        let mut menu = toggle_menu(&queue, MenuToggleSide::Left);
         // One keyboard-selected row covers both the top and bottom edges.
         menu.request.entries = vec![PopupMenuEntry::action(10, "fixture.only")];
         menu.request.anchor = PopupAnchor::Beside(Rect::from_wh(200.0, 30.0));

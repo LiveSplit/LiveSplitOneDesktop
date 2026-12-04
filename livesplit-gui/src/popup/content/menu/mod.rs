@@ -42,8 +42,8 @@ use crate::{
         drawing::material::PopupSurface,
     },
     widgets::{
-        Icon, PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest,
-        TooltipDelay,
+        Icon, MenuToggleSide, PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection,
+        PopupMenuPopupRequest, TooltipDelay,
         overlays::{
             popup_menu::geometry::{
                 LABEL_MARGIN, MENU_PADDING, SEPARATOR_HEIGHT, WHEEL_LINE_HEIGHT, label_x,
@@ -256,12 +256,6 @@ impl PopupContent for MenuPopup {
     fn cursor_icon(&self) -> CursorIcon {
         self.pointer.cursor_icon()
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum MenuToggleSide {
-    Left,
-    Right,
 }
 
 // A composite control's focused cell must travel with its row. Keeping them in
@@ -947,15 +941,11 @@ impl MenuPopup {
     }
 
     fn toggle_selected_side(&self, index: usize) -> Option<MenuToggleSide> {
-        let PopupMenuEntry::Toggle { selected_right, .. } = self.request.entries.get(index)? else {
+        let PopupMenuEntry::Toggle { selected, .. } = self.request.entries.get(index)? else {
             return None;
         };
 
-        Some(if *selected_right {
-            MenuToggleSide::Right
-        } else {
-            MenuToggleSide::Left
-        })
+        Some(*selected)
     }
 }
 

@@ -184,14 +184,14 @@ fn vertical_navigation_closes_an_existing_child_without_opening_a_replacement() 
     }
 }
 
-pub(crate) fn toggle_menu(queue: &PopupCommandQueue, selected_right: bool) -> MenuPopup {
+pub(crate) fn toggle_menu(queue: &PopupCommandQueue, selected: MenuToggleSide) -> MenuPopup {
     let mut menu = navigable_menu(queue);
     menu.request.entries = vec![PopupMenuEntry::toggle(
         10,
         "fixture.left",
         20,
         "fixture.right",
-        selected_right,
+        selected,
     )];
     menu
 }
@@ -217,24 +217,17 @@ pub(crate) fn grid_menu(queue: &PopupCommandQueue, enabled: &[bool], columns: us
 
 #[test]
 fn toggle_arrows_only_move_focus_enter_commits_and_escape_discards() {
-    for selected_right in [false, true] {
+    for selected in [MenuToggleSide::Left, MenuToggleSide::Right] {
         for (named, side, action) in [
             (NamedKey::ArrowLeft, MenuToggleSide::Left, 10),
             (NamedKey::ArrowRight, MenuToggleSide::Right, 20),
         ] {
             let queue = PopupCommandQueue::new();
-            let mut menu = toggle_menu(&queue, selected_right);
+            let mut menu = toggle_menu(&queue, selected);
             let original = menu.request.entries.clone();
             menu.handle_keyboard_input(&key(NamedKey::Home));
 
-            assert_eq!(
-                menu.keyboard_toggle_side(0),
-                Some(if selected_right {
-                    MenuToggleSide::Right
-                } else {
-                    MenuToggleSide::Left
-                })
-            );
+            assert_eq!(menu.keyboard_toggle_side(0), Some(selected));
 
             for _ in 0..2 {
                 let update = menu.handle_keyboard_input(&key(named));
@@ -250,7 +243,7 @@ fn toggle_arrows_only_move_focus_enter_commits_and_escape_discards() {
             assert!(commit.redraw_owner);
             assert_eq!(commit.result, Some(PopupValue::Menu(action)));
 
-            let mut cancelled = toggle_menu(&queue, selected_right);
+            let mut cancelled = toggle_menu(&queue, selected);
             cancelled.handle_keyboard_input(&key(NamedKey::Home));
             cancelled.handle_keyboard_input(&key(named));
 
@@ -269,7 +262,7 @@ fn toggle_arrows_only_move_focus_enter_commits_and_escape_discards() {
 #[test]
 fn leaving_a_toggle_discards_its_draft_and_pointer_clicks_commit_on_release() {
     let queue = PopupCommandQueue::new();
-    let mut menu = toggle_menu(&queue, false);
+    let mut menu = toggle_menu(&queue, MenuToggleSide::Left);
     menu.request
         .entries
         .push(PopupMenuEntry::action(30, "fixture.next"));
@@ -314,7 +307,7 @@ fn row_navigation_skips_ineligible_entries_wraps_and_starts_at_directional_edge(
         PopupMenuEntry::submenu("module.submenu", []),
         PopupMenuEntry::disabled_submenu("module.disabled_submenu", []),
         PopupMenuEntry::button_grid(1, []),
-        PopupMenuEntry::toggle(30, "module.left", 31, "module.right", false),
+        PopupMenuEntry::toggle(30, "module.left", 31, "module.right", MenuToggleSide::Left),
     ];
     let queue = PopupCommandQueue::new();
 

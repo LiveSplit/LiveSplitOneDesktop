@@ -19,7 +19,9 @@ use livesplit_gui::{
         FOLDER_OPEN_ICON, INFO_ICON, LAYERS_ICON, LIST_ICON, LOG_OUT_ICON, PLUS_ICON, SAVE_ICON,
         SEARCH_ICON, SETTINGS_ICON, SPLIT_ICON, SQUARE_PEN_ICON, UNDO_ALL_PAUSES_ICON,
     },
-    widgets::{IconDefinition, PopupMenuActionMap, PopupMenuButton, PopupMenuEntry},
+    widgets::{
+        IconDefinition, MenuToggleSide, PopupMenuActionMap, PopupMenuButton, PopupMenuEntry,
+    },
 };
 
 // Six controls keep the established two-row layout; stroke width is in logical
@@ -182,7 +184,13 @@ fn append_comparison_entries(
         real_time.label,
         actions.insert(game_time.command),
         game_time.label,
-        game_time.selected,
+        // Real time is the left half and game time the right, so the right
+        // half is selected exactly when game time is.
+        if game_time.selected {
+            MenuToggleSide::Right
+        } else {
+            MenuToggleSide::Left
+        },
     ));
 }
 

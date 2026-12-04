@@ -12,7 +12,7 @@ use crate::{
         window::*,
     },
     text::editor::{TextInputContextMenuLabelsHandle, test_context_menu_labels},
-    widgets::{PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection},
+    widgets::{MenuToggleSide, PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection},
 };
 use std::io;
 // The custom text menu exists only with the portable editing engine.
@@ -37,7 +37,7 @@ fn menu(is_submenu: bool) -> PopupWindow {
         PopupMenuEntry::disabled_action(2, "fixture.disabled"),
         PopupMenuEntry::submenu("fixture.submenu", []).with_dirty(true),
         PopupMenuEntry::Separator,
-        PopupMenuEntry::toggle(3, "fixture.left", 4, "fixture.right", true),
+        PopupMenuEntry::toggle(3, "fixture.left", 4, "fixture.right", MenuToggleSide::Right),
         PopupMenuEntry::button_grid(
             2,
             [

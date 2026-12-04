@@ -16,7 +16,7 @@ use livesplit_gui::{
         FOLDER_OPEN_ICON, INFO_ICON, LAYERS_ICON, LIST_ICON, LOG_OUT_ICON, PLUS_ICON, SAVE_ICON,
         SEARCH_ICON, SETTINGS_ICON, SPLIT_ICON, SQUARE_PEN_ICON, UNDO_ALL_PAUSES_ICON,
     },
-    widgets::{IconDefinition, PopupMenuActionMap, PopupMenuEntry},
+    widgets::{IconDefinition, MenuToggleSide, PopupMenuActionMap, PopupMenuEntry},
 };
 use std::{collections::BTreeSet, iter, path::PathBuf};
 
@@ -133,7 +133,7 @@ fn saved_menu_language_preserves_timer_controls_comparisons_and_dirty_indicators
 
             assert!(entries.iter().any(|entry| matches!(entry, PopupMenuEntry::Submenu {label, dirty: true, ..} if label == resolve(Label::Splits, saved))));
             assert!(entries.iter().any(|entry| matches!(entry, PopupMenuEntry::Submenu {label, dirty: false, ..} if label == resolve(Label::Layout, saved))));
-            assert!(entries.iter().any(|entry| matches!(entry, PopupMenuEntry::Toggle {left_id, right_id, left_label, right_label, selected_right: true} if actions.get(*left_id) == Some(&Command::SetTimingMethod(TimingMethod::RealTime)) && actions.get(*right_id) == Some(&Command::SetTimingMethod(TimingMethod::GameTime)) && left_label == resolve(Label::RealTime, saved) && right_label == resolve(Label::GameTime, saved))));
+            assert!(entries.iter().any(|entry| matches!(entry, PopupMenuEntry::Toggle {left_id, right_id, left_label, right_label, selected: MenuToggleSide::Right} if actions.get(*left_id) == Some(&Command::SetTimingMethod(TimingMethod::RealTime)) && actions.get(*right_id) == Some(&Command::SetTimingMethod(TimingMethod::GameTime)) && left_label == resolve(Label::RealTime, saved) && right_label == resolve(Label::GameTime, saved))));
 
             if let Some(expected_enabled) = enabled {
                 let PopupMenuEntry::ButtonGrid { buttons, .. } = &entries[0] else {
@@ -361,7 +361,7 @@ fn rendered_sections_preserve_order_icons_tooltips_and_empty_comparisons_in_ever
                     right_id,
                     left_label,
                     right_label,
-                    selected_right: false,
+                    selected: MenuToggleSide::Left,
                 },
                 PopupMenuEntry::Separator,
                 splits,

@@ -87,7 +87,7 @@ impl MenuPopup {
                 PopupMenuEntry::Toggle {
                     left_label,
                     right_label,
-                    selected_right,
+                    selected: selected_side,
                     ..
                 } => {
                     let toggle = menu_control_rect(row);
@@ -106,7 +106,7 @@ impl MenuPopup {
                         ),
                     ] {
                         let mut node = menu_item(Role::MenuItemRadio, label, None);
-                        let selected = *selected_right == (side == MenuToggleSide::Right);
+                        let selected = *selected_side == side;
                         node.set_toggled(if selected {
                             Toggled::True
                         } else {

@@ -83,8 +83,8 @@ pub use crate::{
             link_menu::LinkMenuLabels,
             menu_target::{MenuInvocation, MenuTarget},
             popup_menu::{
-                ContextMenuTrigger, PopupMenuActionMap, PopupMenuButton, PopupMenuEntry,
-                PopupMenuHandle,
+                ContextMenuTrigger, MenuToggleSide, PopupMenuActionMap, PopupMenuButton,
+                PopupMenuEntry, PopupMenuHandle,
             },
             tooltip::{Tooltip, TooltipDelay, TooltipStyle, label::LabelHit},
         },

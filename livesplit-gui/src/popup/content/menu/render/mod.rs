@@ -167,7 +167,7 @@ impl MenuPopup {
             PopupMenuEntry::Toggle {
                 left_label,
                 right_label,
-                selected_right,
+                selected,
                 ..
             } => {
                 let highlight = if self.hovered_index == Some(index) {
@@ -188,7 +188,7 @@ impl MenuPopup {
                     fonts,
                     item_rect,
                     [left_label, right_label],
-                    *selected_right,
+                    *selected,
                     highlight,
                     &style,
                 );
@@ -357,7 +357,7 @@ fn draw_menu_toggle(
     fonts: &FontContext,
     item_rect: Rect,
     labels: [&str; 2],
-    selected_right: bool,
+    selected_side: MenuToggleSide,
     highlight: Option<ControlHighlight<MenuToggleSide>>,
     style: &SegmentedControlStyle,
 ) {
@@ -382,13 +382,13 @@ fn draw_menu_toggle(
         (
             left_rect,
             labels[0],
-            !selected_right,
+            selected_side == MenuToggleSide::Left,
             highlight == Some(ControlHighlight::Pointer(MenuToggleSide::Left)),
         ),
         (
             right_rect,
             labels[1],
-            selected_right,
+            selected_side == MenuToggleSide::Right,
             highlight == Some(ControlHighlight::Pointer(MenuToggleSide::Right)),
         ),
     ] {

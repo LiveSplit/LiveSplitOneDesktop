@@ -107,13 +107,22 @@ pub enum PopupMenuEntry {
         left_label: String,
         right_id: usize,
         right_label: String,
-        selected_right: bool,
+        /// The half whose value is currently in effect.
+        selected: MenuToggleSide,
     },
     ButtonGrid {
         columns: usize,
         buttons: Vec<PopupMenuButton>,
     },
     Separator,
+}
+
+/// One half of a [`PopupMenuEntry::Toggle`] row: the left or the right of
+/// its two mutually exclusive values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuToggleSide {
+    Left,
+    Right,
 }
 
 impl PartialEq for PopupMenuEntry {
@@ -156,21 +165,21 @@ impl PartialEq for PopupMenuEntry {
                     left_label: left_left_label,
                     right_id: left_right_id,
                     right_label: left_right_label,
-                    selected_right: left_selected_right,
+                    selected: left_selected,
                 },
                 Self::Toggle {
                     left_id: right_left_id,
                     left_label: right_left_label,
                     right_id: right_right_id,
                     right_label: right_right_label,
-                    selected_right: right_selected_right,
+                    selected: right_selected,
                 },
             ) => {
                 left_left_id == right_left_id
                     && left_left_label == right_left_label
                     && left_right_id == right_right_id
                     && left_right_label == right_right_label
-                    && left_selected_right == right_selected_right
+                    && left_selected == right_selected
             }
             (
                 Self::ButtonGrid {
@@ -306,14 +315,14 @@ impl PopupMenuEntry {
         left_label: impl Into<String>,
         right_id: usize,
         right_label: impl Into<String>,
-        selected_right: bool,
+        selected: MenuToggleSide,
     ) -> Self {
         Self::Toggle {
             left_id,
             left_label: left_label.into(),
             right_id,
             right_label: right_label.into(),
-            selected_right,
+            selected,
         }
     }
 
