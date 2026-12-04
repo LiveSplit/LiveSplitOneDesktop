@@ -234,8 +234,17 @@ impl<T> Button<T> {
     /// This is opt-in because unconstrained buttons retain their intrinsic width.
     /// A fixed-width action column can instead accommodate longer translations
     /// without widening neighboring controls or clipping a second line.
-    pub fn wrap_label(mut self) -> Self {
-        self.label_layout = LabelLayout::WrapToFit;
+    pub fn wrap_label(self) -> Self {
+        self.wrap_label_up_to(f32::INFINITY)
+    }
+
+    /// Wrap when the complete label fits within this total logical height,
+    /// including padding. Otherwise request one line and expose the full
+    /// clipped label as usual. The style's minimum hit target still applies.
+    pub fn wrap_label_up_to(mut self, max_height: f32) -> Self {
+        self.label_layout = LabelLayout::WrapToFit {
+            max_height: max_height.max(0.0),
+        };
         self
     }
 

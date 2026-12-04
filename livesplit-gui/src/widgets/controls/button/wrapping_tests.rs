@@ -74,6 +74,32 @@ fn a_fixed_height_button_paints_one_ellipsized_line() {
 }
 
 #[test]
+fn bounded_wrapping_uses_one_line_only_when_the_full_caption_cannot_fit() {
+    let fonts = FontContext::new(FontMgr::new());
+    let style = Appearance::Dark.dialog_button_style();
+    let label = Label("Test Test Test");
+    let width = style.min_width;
+    let single = measure_button(&fonts, &style, label.label());
+    let mut button = Button::with_style(label.clone(), style.clone()).wrap_label();
+    let wrapped = button.measure(&fonts, width).unwrap();
+    assert!(wrapped.height > single.height);
+    for (limit, expected_height, clipped) in [
+        (wrapped.height, wrapped.height, false),
+        (single.height, single.height, true),
+    ] {
+        let mut button = Button::with_style(label.clone(), style.clone()).wrap_label_up_to(limit);
+        let size = button.measure(&fonts, width).unwrap();
+        assert_eq!(size.width, wrapped.width);
+        assert_eq!(size.height, expected_height);
+        button
+            .layout(&fonts, Rect::from_wh(width, size.height))
+            .unwrap();
+        pixels(|canvas| button.draw(canvas, &fonts, false).unwrap());
+        assert_eq!(button.clipped_label(), clipped.then_some(label.label()));
+    }
+}
+
+#[test]
 fn wrapping_grows_to_paint_every_line_and_tracks_label_changes() {
     // Logical pixels: wide enough for one word with normal control padding,
     // deliberately too narrow for the three-word fixture on a single line.

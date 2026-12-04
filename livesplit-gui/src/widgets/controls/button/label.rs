@@ -19,7 +19,7 @@ use crate::{
 #[derive(Clone, Copy)]
 pub(crate) enum LabelLayout {
     SingleLine,
-    WrapToFit,
+    WrapToFit { max_height: f32 },
 }
 
 impl LabelLayout {
@@ -34,15 +34,27 @@ impl LabelLayout {
             Self::SingleLine => {
                 measure_single_line(fonts, label, style.font_size, style.font_families)
             }
-            Self::WrapToFit => measure_text(
-                fonts,
-                label,
-                style.font_size,
-                style.font_families,
-                (width - style.padding_x * 2.0).max(1.0),
-                false,
-                false,
-            ),
+            Self::WrapToFit { max_height } => {
+                let mut wrapped = measure_text(
+                    fonts,
+                    label,
+                    style.font_size,
+                    style.font_families,
+                    (width - style.padding_x * 2.0).max(1.0),
+                    false,
+                    false,
+                );
+                let available = (max_height - 2.0 * style.padding_y).max(0.0);
+                if wrapped.height > available {
+                    // Keep the constrained width used by flex. Painting already
+                    // falls back to one ellipsized line when wrapping cannot fit.
+                    wrapped.height =
+                        measure_single_line(fonts, label, style.font_size, style.font_families)
+                            .height
+                            .min(available);
+                }
+                wrapped
+            }
         };
         Measure {
             width: (text.width + style.padding_x * 2.0).max(style.min_width),
@@ -64,7 +76,7 @@ impl LabelLayout {
             props.rect.height(),
         );
         let color = props.state.text_color(&style.colors, props.enabled);
-        if matches!(self, Self::WrapToFit) {
+        if matches!(self, Self::WrapToFit { .. }) {
             let paragraph = build_paragraph_aligned(
                 fonts,
                 props.label,

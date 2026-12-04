@@ -158,6 +158,18 @@ impl DialogContent for MessageDialogContent {
 
     fn build_root(&self, appearance: Appearance) -> DialogScaffold<DialogButtonAction> {
         let config = &self.config;
+        let scroll_style = appearance.dialog_scroll_style();
+        let footer_style = appearance.dialog_footer_style();
+        // This fixed-size dialog must still show the question when a translated
+        // response wraps into several tall lines. Reserve the body's insets and
+        // one em of readable space even at the minimum client size.
+        let max_button_height = GEOMETRY.minimum.height as f32
+            - footer_style.padding.top
+            - footer_style.padding.bottom
+            - scroll_style.content_padding.top
+            - scroll_style.content_padding.bottom
+            - 2.0 * scroll_style.viewport_padding
+            - appearance.body_text_style().font_size;
         let footer = self
             .order
             .indices(
@@ -175,7 +187,7 @@ impl DialogContent for MessageDialogContent {
                         },
                         appearance.dialog_button_style(),
                     )
-                    .wrap_label(),
+                    .wrap_label_up_to(max_button_height),
                 )
             });
 
@@ -193,8 +205,8 @@ impl DialogContent for MessageDialogContent {
             Align::new(footer)
                 .horizontal(HorizontalAlign::End)
                 .vertical(VerticalAlign::Center),
-            appearance.dialog_scroll_style(),
-            appearance.dialog_footer_style(),
+            scroll_style,
+            footer_style,
         )
     }
 
@@ -385,7 +397,7 @@ mod tests {
             let text = resolve(Label::HardwareAccelerationDescription, lang).to_owned();
             let language = locale(lang);
             let mut previous_height = 0.0;
-            for factor in [1.0, 2.25] {
+            for factor in [1.0, 2.25, 3.0] {
                 let appearance = Appearance::Dark.with_text_scale(TextScale::new(factor).unwrap());
                 let mut body =
                     message_dialog_body(text.clone(), MessageDialogKind::Question, appearance);
@@ -419,7 +431,9 @@ mod tests {
                         "{language} at {factor}: {rect:?}"
                     );
                     assert!(
-                        rect.y0 >= 0.0 && rect.y1 <= GEOMETRY.minimum.height && rect.y1 > rect.y0
+                        rect.y0 >= 0.0 && rect.y1 <= GEOMETRY.minimum.height && rect.y1 > rect.y0,
+                        "{language} at {factor}, {:?}: {rect:?}",
+                        button.label()
                     );
                 }
             }
