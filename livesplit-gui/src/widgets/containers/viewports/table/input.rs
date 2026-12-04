@@ -14,7 +14,7 @@ use crate::{
     widgets::{
         Event, SCROLL_LINE_DISTANCE, ScrollOrigin, Update,
         containers::viewports::{
-            keyboard,
+            FocusReveal, keyboard,
             scrollbar::{Direction, Press},
             table::{TablePart, TableViewport},
         },
@@ -77,20 +77,20 @@ impl<Message, P> TableViewport<Message, P> {
         let header_capture = physical_move && self.header.captures_pointer();
 
         if body_capture || (self.cursor_in_viewport && !header_capture) {
-            let mut update = self.handle_body_event(event, false);
+            let mut update = self.handle_body_event(event, FocusReveal::Keep);
 
             if self.cursor_in_header {
                 update.needs_redraw |= self
-                    .handle_header_event(Event::CursorLeft, false)
+                    .handle_header_event(Event::CursorLeft, FocusReveal::Keep)
                     .needs_redraw;
             }
 
             update.needs_redraw |= bounds_changed;
             update
         } else if self.cursor_in_header || header_capture {
-            let mut update = self.handle_header_event(event, false);
+            let mut update = self.handle_header_event(event, FocusReveal::Keep);
             update.needs_redraw |= self
-                .handle_body_event(Event::CursorLeft, false)
+                .handle_body_event(Event::CursorLeft, FocusReveal::Keep)
                 .needs_redraw;
             update.needs_redraw |= bounds_changed;
             update
@@ -99,10 +99,10 @@ impl<Message, P> TableViewport<Message, P> {
 
             if bounds_changed {
                 update.needs_redraw |= self
-                    .handle_body_event(Event::CursorLeft, false)
+                    .handle_body_event(Event::CursorLeft, FocusReveal::Keep)
                     .needs_redraw;
                 update.needs_redraw |= self
-                    .handle_header_event(Event::CursorLeft, false)
+                    .handle_header_event(Event::CursorLeft, FocusReveal::Keep)
                     .needs_redraw;
             }
 
@@ -153,10 +153,10 @@ impl<Message, P> TableViewport<Message, P> {
 
                 if self.cursor_in_viewport {
                     self.last_press = keyboard::Press::Content(TablePart::Body);
-                    self.handle_body_event(event, true)
+                    self.handle_body_event(event, FocusReveal::Reveal)
                 } else if self.cursor_in_header {
                     self.last_press = keyboard::Press::Content(TablePart::Header);
-                    self.handle_header_event(event, true)
+                    self.handle_header_event(event, FocusReveal::Reveal)
                 } else {
                     Update::none()
                 }
@@ -167,12 +167,12 @@ impl<Message, P> TableViewport<Message, P> {
                 if was_dragging {
                     Update::redraw()
                 } else {
-                    let mut update = self.handle_header_event(event.clone(), true);
+                    let mut update = self.handle_header_event(event.clone(), FocusReveal::Reveal);
 
                     // A captured document must receive its final release even
                     // outside the clip, or it would keep dragging indefinitely.
                     if self.cursor_in_viewport || self.body.captures_pointer() {
-                        let body_update = self.handle_body_event(event, true);
+                        let body_update = self.handle_body_event(event, FocusReveal::Reveal);
                         update.needs_redraw |= body_update.needs_redraw;
 
                         if update.message.is_none() {
@@ -207,7 +207,7 @@ impl<Message, P> TableViewport<Message, P> {
         if target.has_focus() && sibling.has_focus() {
             update.needs_redraw |= sibling.clear_focus();
         }
-        self.finish_child_update(update, false)
+        self.finish_child_update(update, FocusReveal::Keep)
     }
 
     pub(crate) fn handle_wheel(
@@ -232,13 +232,13 @@ impl<Message, P> TableViewport<Message, P> {
             // Cancellation must reach both routes, even outside the table.
             None => {
                 return merge_updates([
-                    self.handle_header_event(event.clone(), false),
-                    self.handle_body_event(event, false),
+                    self.handle_header_event(event.clone(), FocusReveal::Keep),
+                    self.handle_body_event(event, FocusReveal::Keep),
                 ]);
             }
             Some(WheelTarget::Outside) => return Update::none(),
-            Some(WheelTarget::Body) => self.handle_body_event(event, false),
-            Some(WheelTarget::Header) => self.handle_header_event(event, false),
+            Some(WheelTarget::Body) => self.handle_body_event(event, FocusReveal::Keep),
+            Some(WheelTarget::Header) => self.handle_header_event(event, FocusReveal::Keep),
             Some(WheelTarget::Chrome) => Update::none(),
         };
 
@@ -347,7 +347,7 @@ impl<Message, P> TableViewport<Message, P> {
         // requests. Revealing the entire focused field would fight that request
         // for a tall editor, or move this table after a nested viewport consumed
         // it. Composition may also have refused the command altogether.
-        let reveal_focus = !matches!(
+        let reveal_focus = if matches!(
             event,
             Event::Edit {
                 command: EditCommand::Scroll(_),
@@ -359,7 +359,11 @@ impl<Message, P> TableViewport<Message, P> {
                 },
                 ..
             }
-        );
+        ) {
+            FocusReveal::Keep
+        } else {
+            FocusReveal::Reveal
+        };
 
         if self.header.has_focus() {
             self.handle_header_event(event, reveal_focus)

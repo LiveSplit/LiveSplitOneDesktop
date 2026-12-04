@@ -35,7 +35,7 @@ use crate::{
         containers::{
             layout::geometry,
             viewports::{
-                keyboard, scroll_state::scroll_request_offset, scrollbar::Direction,
+                FocusReveal, keyboard, scroll_state::scroll_request_offset, scrollbar::Direction,
                 table::input::WheelTarget, wheel_gesture::WheelGesture,
             },
         },
@@ -262,23 +262,19 @@ impl<Message, P> TableViewport<Message, P> {
         changed
     }
 
-    fn handle_header_event(
-        &mut self,
-        event: Event<'_>,
-        request_scroll_to_focus: bool,
-    ) -> Update<Message> {
+    fn handle_header_event(&mut self, event: Event<'_>, reveal: FocusReveal) -> Update<Message> {
         let update = self
             .header
             .handle_event(event.with_edit_viewport(self.header_rect));
-        self.finish_child_update(update, request_scroll_to_focus)
+        self.finish_child_update(update, reveal)
     }
 
     fn finish_child_update(
         &mut self,
         mut update: Update<Message>,
-        request_scroll_to_focus: bool,
+        reveal: FocusReveal,
     ) -> Update<Message> {
-        if request_scroll_to_focus {
+        if reveal == FocusReveal::Reveal {
             self.request_scroll_to_focus();
         }
 
@@ -353,14 +349,10 @@ impl<Message, P> TableViewport<Message, P> {
         changed
     }
 
-    fn handle_body_event(
-        &mut self,
-        event: Event<'_>,
-        request_scroll_to_focus: bool,
-    ) -> Update<Message> {
+    fn handle_body_event(&mut self, event: Event<'_>, reveal: FocusReveal) -> Update<Message> {
         let clip = self.visible_cells_rect();
         let update = self.body.handle_event(event.with_edit_viewport(clip));
-        self.finish_child_update(update, request_scroll_to_focus)
+        self.finish_child_update(update, reveal)
     }
 
     /// The fixed header sits outside the native scroll view; AppKit tiles its
@@ -436,11 +428,14 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                     return Update::none();
                 }
                 if self.header_rect.contains(drop.position) {
-                    self.handle_header_event(Event::FileDrop(drop.clipped(self.header_rect)), false)
+                    self.handle_header_event(
+                        Event::FileDrop(drop.clipped(self.header_rect)),
+                        FocusReveal::Keep,
+                    )
                 } else if self.visible_cells_rect().contains(drop.position) {
                     self.handle_body_event(
                         Event::FileDrop(drop.clipped(self.visible_cells_rect())),
-                        false,
+                        FocusReveal::Keep,
                     )
                 } else {
                     Update::none()
@@ -450,11 +445,11 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 let point = drop.position();
                 let header = self.header_rect.contains(point);
                 let mut update = if header {
-                    self.handle_header_event(event, false)
+                    self.handle_header_event(event, FocusReveal::Keep)
                 } else if self.visible_cells_rect().contains(point)
                     && self.scrollbar_at(point).is_none()
                 {
-                    self.handle_body_event(event, false)
+                    self.handle_body_event(event, FocusReveal::Keep)
                 } else {
                     return Update::none();
                 };
@@ -490,8 +485,10 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 self.cursor_in_bounds = false;
                 self.cursor_in_header = false;
                 self.cursor_in_viewport = false;
-                let mut update = self.handle_header_event(event.clone(), false);
-                update.needs_redraw |= self.handle_body_event(event, false).needs_redraw;
+                let mut update = self.handle_header_event(event.clone(), FocusReveal::Keep);
+                update.needs_redraw |= self
+                    .handle_body_event(event, FocusReveal::Keep)
+                    .needs_redraw;
                 update.needs_redraw |= old_bar != self.highlighted_bar();
                 update
             }
@@ -546,8 +543,8 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                     self.wheel_gesture.clear();
                 }
 
-                let mut update = self.handle_header_event(event.clone(), false);
-                let body_update = self.handle_body_event(event, false);
+                let mut update = self.handle_header_event(event.clone(), FocusReveal::Keep);
+                let body_update = self.handle_body_event(event, FocusReveal::Keep);
                 update.needs_redraw |= body_update.needs_redraw;
 
                 if update.message.is_none() {

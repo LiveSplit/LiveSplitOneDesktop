@@ -19,7 +19,7 @@ use crate::{
         containers::{
             layout::geometry,
             viewports::{
-                keyboard,
+                FocusReveal, keyboard,
                 panel::{self, Lane, ScrollablePanelLayout},
                 wheel_gesture::WheelGesture,
             },
@@ -33,6 +33,21 @@ const PANEL_FOCUS_BLEED: f32 = 2.0;
 
 #[cfg(test)]
 mod tests;
+
+/// Whether a wheel packet's pointer position lies over the viewport. A
+/// gesture's `Started` packet latches it until the gesture ends, so a
+/// touchpad swipe keeps its target when the pointer leaves or enters the
+/// viewport. Packets without a `Started` phase, such as ordinary Win32 wheel
+/// notches, are hit tested one by one. `WheelGesture::route` handles
+/// cancellation, and `WheelGesture::claim` decides whether the viewport, its
+/// child or an ancestor consumes the motion.
+#[derive(Clone, Copy)]
+enum WheelTarget {
+    /// The pointer was outside: the viewport and its child ignore the packet.
+    Outside,
+    /// The pointer was over the viewport: its child sees the packet first.
+    Inside,
+}
 
 #[derive(Clone, Copy)]
 enum ViewportSizing {
@@ -53,7 +68,7 @@ pub struct VerticalViewport<Message, const PANEL: bool> {
     child: Box<dyn Widget<Message>>,
     scroll: ScrollState,
     modifiers: ModifiersState,
-    wheel_gesture: WheelGesture<bool>,
+    wheel_gesture: WheelGesture<WheelTarget>,
     layout: Option<ScrollablePanelLayout>,
     rect: Rect,
     cursor_in_bounds: bool,
@@ -205,11 +220,7 @@ impl<Message, const PANEL: bool> VerticalViewport<Message, PANEL> {
         changed
     }
 
-    fn handle_child_event(
-        &mut self,
-        event: Event<'_>,
-        request_scroll_to_focus: bool,
-    ) -> Update<Message> {
+    fn handle_child_event(&mut self, event: Event<'_>, reveal: FocusReveal) -> Update<Message> {
         let event = if let Some(layout) = self.layout.as_ref() {
             event.with_edit_viewport(layout.content_rect())
         } else {
@@ -217,7 +228,7 @@ impl<Message, const PANEL: bool> VerticalViewport<Message, PANEL> {
         };
         let mut update = self.child.handle_event(event);
 
-        if request_scroll_to_focus {
+        if reveal == FocusReveal::Reveal {
             self.request_scroll_to_focus();
         }
 
@@ -340,7 +351,7 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
                         window,
                         scroll: scroll.child(),
                     },
-                    false,
+                    FocusReveal::Keep,
                 );
                 update.needs_redraw |= glided;
                 update
@@ -368,7 +379,7 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
                 } else if (cursor_in_bounds && !on_track)
                     || (matches!(event, Event::CursorMoved { .. }) && self.child.captures_pointer())
                 {
-                    let mut update = self.handle_child_event(event, false);
+                    let mut update = self.handle_child_event(event, FocusReveal::Keep);
                     update.needs_redraw |= scroll_changed || bounds_changed;
                     update
                 } else {
@@ -389,14 +400,14 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
                 self.wheel_gesture.clear();
                 let released =
                     matches!(event, Event::WindowFocused(false)) && self.scroll.end_drag();
-                let mut update = self.handle_child_event(event, false);
+                let mut update = self.handle_child_event(event, FocusReveal::Keep);
                 update.needs_redraw |= released;
                 update
             }
             Event::CursorLeft => {
                 let was_highlighted = self.scrollbar_highlighted();
                 self.cursor_in_bounds = false;
-                let mut update = self.handle_child_event(event, false);
+                let mut update = self.handle_child_event(event, FocusReveal::Keep);
                 update.needs_redraw |= was_highlighted != self.scrollbar_highlighted();
                 update
             }
@@ -432,7 +443,13 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
                         button,
                     ))
                 } else if state == ElementState::Released || self.cursor_in_bounds {
-                    self.handle_child_event(event, button == MouseButton::Left)
+                    // A primary click can move focus to a hidden descendant.
+                    let reveal = if button == MouseButton::Left {
+                        FocusReveal::Reveal
+                    } else {
+                        FocusReveal::Keep
+                    };
+                    self.handle_child_event(event, reveal)
                 } else {
                     Update::none()
                 };
@@ -444,10 +461,16 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
                 phase,
                 source,
             } => {
-                match self.wheel_gesture.route(phase, self.cursor_in_bounds) {
-                    Some(false) => Update::none(),
-                    Some(true) => {
-                        let mut update = self.handle_child_event(event, false);
+                let hit = if self.cursor_in_bounds {
+                    WheelTarget::Inside
+                } else {
+                    WheelTarget::Outside
+                };
+
+                match self.wheel_gesture.route(phase, hit) {
+                    Some(WheelTarget::Outside) => Update::none(),
+                    Some(WheelTarget::Inside) => {
+                        let mut update = self.handle_child_event(event, FocusReveal::Keep);
                         if self.wheel_gesture.claim(
                             delta,
                             0.0,
@@ -464,7 +487,7 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
                     }
                     // Cancellation must reach nested areas even when this
                     // wrapper was not a target; no scroll delta is applied.
-                    None => self.handle_child_event(event, false),
+                    None => self.handle_child_event(event, FocusReveal::Keep),
                 }
             }
 
@@ -472,14 +495,14 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
                 if key_event.state == ElementState::Pressed
                     && matches!(key_event.logical_key.as_ref(), Key::Named(NamedKey::Tab)) =>
             {
-                self.handle_child_event(event, true)
+                self.handle_child_event(event, FocusReveal::Reveal)
             }
 
             Event::Edit {
                 command: EditCommand::NextField { .. },
                 ..
-            } => self.handle_child_event(event, true),
-            _ => self.handle_child_event(event, false),
+            } => self.handle_child_event(event, FocusReveal::Reveal),
+            _ => self.handle_child_event(event, FocusReveal::Keep),
         }
     }
 
