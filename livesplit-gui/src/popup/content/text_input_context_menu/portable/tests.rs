@@ -110,7 +110,7 @@ fn action_rect(menu: &TextInputContextMenuPopup, action: Action) -> Rect {
                 .is_some_and(|(candidate, _)| *candidate == action)
         })
         .expect("every standard edit action has a row")
-        .rect(MENU_WIDTH as f32)
+        .rect(menu.logical_size().width as f32)
 }
 
 fn menu_surface(appearance: theme::Appearance) -> PopupSurface {
@@ -446,4 +446,30 @@ fn editing_actions_are_named_menu_items_chosen_like_rows() {
         },
     );
     assert!(update.result.is_none());
+}
+
+#[test]
+fn enlarged_editing_actions_share_their_painted_and_interactive_bounds() {
+    let mut menu = popup();
+    let appearance = theme::Appearance::Dark.with_text_scale(theme::TextScale::new(2.25).unwrap());
+    menu.size_for_owner(appearance, None);
+    assert!(action_rect(&menu, Action::SelectAll).height() > ACTION_HEIGHT);
+    // A compact logical work area, such as a high-DPI laptop monitor.
+    let area = LogicalSize::new(320.0, 250.0);
+    menu.size_for_owner(appearance, Some(area));
+    assert_eq!(menu.font_size, appearance.body_text_style().font_size);
+    assert_eq!(menu.logical_size().width, area.width);
+    let last = action_rect(&menu, Action::SelectAll);
+    assert!(last.bottom <= area.height as f32);
+    let index = menu.hit_test(last.center()).unwrap();
+    assert_eq!(
+        menu.rows[index].enabled_action(menu.request.state),
+        Some(Action::SelectAll)
+    );
+    assert!((menu.popup_height() - area.height).abs() < 0.001);
+    for row in &menu.rows {
+        if row.item.is_none() {
+            assert_eq!(row.rect(area.width as f32).height(), SEPARATOR_HEIGHT);
+        }
+    }
 }

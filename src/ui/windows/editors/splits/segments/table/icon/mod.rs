@@ -14,8 +14,9 @@ use crate::{
             segments::{
                 EditorRowTarget,
                 table::{
-                    SEGMENT_TABLE_ICON_CELL_WIDTH, SEGMENT_TABLE_ROW_HEIGHT, SegmentRowControls,
+                    SEGMENT_TABLE_ICON_CELL_WIDTH, SegmentRowControls,
                     menu_cell::{MenuCell, Popup},
+                    row_height,
                 },
             },
             shell::action::{IconTarget, SplitsEditorAction, SplitsEditorCommand},
@@ -61,7 +62,7 @@ pub fn segments_table_icon_cell(
             },
         ),
         SEGMENT_TABLE_ICON_CELL_WIDTH,
-        SEGMENT_TABLE_ROW_HEIGHT,
+        row_height(appearance),
     )
 }
 
@@ -91,7 +92,7 @@ fn icon_cell(
             Align::new(TextBlock::new(
                 "",
                 TextBlockStyle {
-                    font_size: FONT_SIZE_CONTROL,
+                    font_size: appearance.text_scale().apply(FONT_SIZE_CONTROL),
                     color: appearance.text_color(),
                     wrap: false,
                     ..appearance.body_text_style()

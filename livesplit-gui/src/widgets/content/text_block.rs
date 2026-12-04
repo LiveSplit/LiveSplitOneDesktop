@@ -14,7 +14,10 @@ use crate::{
     text::accessible::{self, Font, Run},
     widgets::{
         Event, Measure, Update, Widget,
-        content::typography::{build_paragraph, build_paragraph_aligned, measure_text},
+        content::typography::{
+            build_paragraph, build_paragraph_aligned, font_style, intrinsic_size, make_text_style,
+            measure_text, single_line,
+        },
     },
 };
 use accesskit::{Action, ActionRequest, Live, NodeId};
@@ -40,6 +43,7 @@ pub struct TextBlock {
     style: TextBlockStyle,
     rect: Rect,
     live: Option<Live>,
+    ellipsized: bool,
     heading: Option<NonZeroUsize>,
     // Geometry belongs to the paragraph, so moving a caption leaves both
     // caches valid. Layout and paint share the same shaped paragraph.
@@ -61,12 +65,36 @@ impl TextBlock {
             style,
             rect: Rect::new_empty(),
             live: None,
+            ellipsized: false,
             heading: None,
             shape: None,
             runs: OnceCell::new(),
             measures: Vec::new(),
             measure_fonts: None,
         }
+    }
+
+    /// Fit a single line into a bounded column. The full authored caption
+    /// stays available to accessibility, even when only a prefix is painted.
+    pub fn ellipsize(mut self) -> Self {
+        self.ellipsized = true;
+        self.shape = None;
+        self.runs.take();
+        self.measures.clear();
+        self
+    }
+
+    fn bounded_line(&self, fonts: &FontContext, width: f32) -> Paragraph {
+        let style = &self.style;
+        let mut run = make_text_style(style.font_size, style.font_families, style.color);
+        run.set_font_style(font_style(style.italic_hint, style.bold_hint));
+        single_line(
+            fonts,
+            &self.text,
+            &run,
+            Some(width),
+            Some(style.align.to_text_align()),
+        )
     }
 
     fn prepare(&mut self, fonts: &FontContext, rect: Rect) {
@@ -80,7 +108,11 @@ impl TextBlock {
             self.shape = Some((
                 LayoutFonts::new(fonts),
                 rect.width(),
-                shape_text_block(fonts, &self.style, &self.text, rect.width()),
+                if self.ellipsized {
+                    self.bounded_line(fonts, rect.width())
+                } else {
+                    shape_text_block(fonts, &self.style, &self.text, rect.width())
+                },
             ));
             self.runs.take();
         }
@@ -187,7 +219,15 @@ impl<Message> Widget<Message> for TextBlock {
             return Ok(entry.1);
         }
 
-        let measure = measure_text_block(fonts, &self.style, &self.text, available_width);
+        let measure = if self.ellipsized {
+            // Probing other widths must leave the laid-out paragraph and its
+            // accessibility runs intact. These measurements have their own cache.
+            let mut size = intrinsic_size(&self.bounded_line(fonts, available_width));
+            size.width = size.width.min(available_width.max(0.0));
+            size
+        } else {
+            measure_text_block(fonts, &self.style, &self.text, available_width)
+        };
 
         if self.measures.len() == MEASURE_CACHE_WIDTHS {
             self.measures.remove(0);
@@ -210,7 +250,15 @@ impl<Message> Widget<Message> for TextBlock {
     ) -> crate::GuiResult<()> {
         self.prepare(fonts, self.rect);
         if let Some((_, _, paragraph)) = &self.shape {
+            let saved = self.ellipsized.then(|| {
+                let saved = canvas.save();
+                canvas.clip_rect(self.rect, true);
+                saved
+            });
             paragraph.paint(canvas, Point::new(self.rect.left, self.rect.top));
+            if let Some(saved) = saved {
+                canvas.restore_to_count(saved);
+            }
         }
         Ok(())
     }
@@ -288,9 +336,55 @@ fn shape_text_block(
 #[cfg(test)]
 mod tests {
     use crate::{
-        appearance::theme::Appearance, graphics::text::FontMgr, widgets::content::text_block::*,
+        appearance::theme::{Appearance, TextScale},
+        graphics::{surfaces, text::FontMgr},
+        widgets::content::text_block::*,
     };
     use accesskit::Role;
+
+    #[test]
+    fn text_scale_enlarges_logical_type_before_the_display_scales_its_ink() {
+        let fonts = FontContext::new(FontMgr::new());
+        // A single line isolates glyph height from wrapping. Compare actual
+        // ink so applying either scale twice (or omitting one) fails the test.
+        let ink_height = |factor, dpi| {
+            let appearance = Appearance::Dark.with_text_scale(TextScale::new(factor).unwrap());
+            let mut surface = surfaces::raster_n32_premul((320, 160)).unwrap();
+            let canvas = surface.canvas();
+            canvas.clear(Color::TRANSPARENT);
+            canvas.scale((dpi, dpi));
+            draw_text_block(
+                canvas,
+                &fonts,
+                &appearance.body_text_style(),
+                "Hg",
+                Rect::from_wh(150.0, 75.0),
+            );
+            let pixels = surface.peek_pixels().unwrap();
+            pixels
+                .bytes()
+                .unwrap()
+                .as_chunks::<{ 320 * 4 }>()
+                .0
+                .iter()
+                .filter(|row| row.iter().any(|&byte| byte != 0))
+                .count() as f32
+        };
+
+        let normal = ink_height(1.0, 1.0);
+        assert!(normal > 0.0);
+        for dpi in [1.0, 1.5, 2.0] {
+            for factor in [1.0, 2.0] {
+                // Hinting and antialiased boundary pixels round at each
+                // physical size. Normalize before allowing two logical pixels.
+                let normalized = ink_height(factor, dpi) / dpi / factor as f32;
+                assert!(
+                    (normalized - normal).abs() <= 2.0,
+                    "{factor} at {dpi}x DPI: {normalized}, expected {normal}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn heading_navigation_is_independent_of_text_size() {
@@ -331,6 +425,46 @@ mod tests {
                 })
                 .collect();
             assert_eq!(value, text);
+        }
+    }
+
+    #[test]
+    fn bounded_captions_keep_the_full_accessible_text_on_one_painted_line() {
+        let fonts = FontContext::new(FontMgr::new());
+        let appearance = Appearance::Dark.with_text_scale(TextScale::new(2.25).unwrap());
+        let style = TextBlockStyle {
+            align: TextBlockAlign::Center,
+            wrap: true,
+            ..appearance.body_text_style()
+        };
+        let bounds = Rect::from_xywh(10.0, 5.0, 160.0, 100.0);
+        for text in ["A", "A long comparison name\nwith another line"] {
+            let mut block = TextBlock::new(text, style.clone()).ellipsize();
+            Widget::<()>::layout(&mut block, &fonts, bounds).unwrap();
+            // A parent can probe another width between layout and accessibility.
+            // Retain the shape and character positions of the allocated rectangle.
+            Widget::<()>::measure(&mut block, &fonts, 24.0).unwrap();
+            let mut builder = AccessibilityBuilder::new("fixture", bounds);
+            let mut roots = Vec::new();
+            Widget::<()>::append_accessibility(&block, &mut builder, &mut vec![0], &mut roots);
+            let (tree, _) = builder.finish(roots).into_parts();
+            let runs: Vec<_> = tree
+                .nodes
+                .iter()
+                .map(|(_, node)| node)
+                .filter(|node| node.role() == Role::TextRun)
+                .collect();
+            let value: String = runs.iter().map(|run| run.value().unwrap()).collect();
+            assert_eq!(value, text);
+            let first = runs[0].bounds().unwrap();
+            assert!(first.height() > 0.0);
+            if text == "A" {
+                assert!(first.x0 > f64::from(bounds.left + bounds.width() * 0.25));
+            }
+            for run in runs {
+                let rect = run.bounds().unwrap();
+                assert!(rect.height() == 0.0 || rect.y0 == first.y0);
+            }
         }
     }
 

@@ -5,25 +5,20 @@
 //! before waking, and close publication before cancelling the subscription.
 
 use crate::{
-    appearance::theme::{Contrast, Motion},
+    appearance::theme::{Contrast, Motion, TextScale},
     host::wake::WakeHandle,
-    platform::os::linux::preferences::DEFAULT_MOTION,
+    platform::{desktop::preferences::Visual, os::linux::preferences::DEFAULT_MOTION},
 };
 use std::sync::{
     Mutex,
     atomic::{AtomicBool, Ordering},
 };
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) struct Observation {
-    pub(crate) motion: Option<Motion>,
-    pub(crate) contrast: Option<Contrast>,
-}
-
 #[derive(Clone, Copy, Eq, PartialEq)]
 struct Values {
     motion: Motion,
     contrast: Contrast,
+    text_scale: TextScale,
 }
 
 pub(crate) struct Cache {
@@ -40,23 +35,26 @@ impl Cache {
             values: Mutex::new(Some(Values {
                 motion: DEFAULT_MOTION,
                 contrast: Contrast::Standard,
+                text_scale: TextScale::DEFAULT,
             })),
             dirty: AtomicBool::new(false),
             wake,
         }
     }
 
-    pub(crate) fn visual(&self) -> (Option<Motion>, Option<Contrast>) {
+    pub(crate) fn visual(&self) -> Visual {
         let values = self
             .values
             .lock()
             .expect("preference publication must not unwind while locked");
-        values.map_or((None, None), |values| {
-            (Some(values.motion), Some(values.contrast))
+        values.map_or_else(Visual::default, |values| Visual {
+            motion: Some(values.motion),
+            contrast: Some(values.contrast),
+            text_scale: Some(values.text_scale),
         })
     }
 
-    pub(crate) fn publish(&self, observation: Observation) {
+    pub(crate) fn publish(&self, observation: Visual) {
         let wake = {
             let mut guard = self
                 .values
@@ -73,6 +71,10 @@ impl Cache {
 
             if let Some(contrast) = observation.contrast {
                 values.contrast = contrast;
+            }
+
+            if let Some(scale) = observation.text_scale {
+                values.text_scale = scale;
             }
 
             if *values == previous {
@@ -118,21 +120,27 @@ mod tests {
         })));
         assert!(slot.set(Arc::downgrade(&cache)).is_ok());
         assert!(!cache.take_changed());
-        cache.publish(Observation::default());
+        cache.publish(Visual::default());
         assert!(received.try_recv().is_err());
-        cache.publish(Observation {
+        cache.publish(Visual {
             motion: Some(Motion::Reduced),
             contrast: None,
+            ..Visual::default()
         });
 
         assert_eq!(
             received.try_recv().unwrap(),
-            (Some(Motion::Reduced), Some(Contrast::Standard))
+            Visual {
+                motion: Some(Motion::Reduced),
+                contrast: Some(Contrast::Standard),
+                text_scale: Some(TextScale::DEFAULT)
+            }
         );
 
-        cache.publish(Observation {
+        cache.publish(Visual {
             motion: None,
             contrast: Some(Contrast::Increased),
+            ..Visual::default()
         });
         assert!(received.try_recv().is_err());
         assert!(cache.take_changed());
@@ -140,23 +148,33 @@ mod tests {
 
         assert_eq!(
             cache.visual(),
-            (Some(Motion::Reduced), Some(Contrast::Increased))
+            Visual {
+                motion: Some(Motion::Reduced),
+                contrast: Some(Contrast::Increased),
+                text_scale: Some(TextScale::DEFAULT)
+            }
         );
 
-        cache.publish(Observation {
+        cache.publish(Visual {
             motion: Some(Motion::Full),
             contrast: None,
+            ..Visual::default()
         });
 
         assert_eq!(
             received.try_recv().unwrap(),
-            (Some(Motion::Full), Some(Contrast::Increased))
+            Visual {
+                motion: Some(Motion::Full),
+                contrast: Some(Contrast::Increased),
+                text_scale: Some(TextScale::DEFAULT)
+            }
         );
 
         cache.close();
-        cache.publish(Observation {
+        cache.publish(Visual {
             motion: Some(Motion::Reduced),
             contrast: Some(Contrast::Standard),
+            ..Visual::default()
         });
         assert!(!cache.take_changed());
         assert!(received.try_recv().is_err());

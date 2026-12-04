@@ -374,6 +374,32 @@ fn row_navigation_skips_ineligible_entries_wraps_and_starts_at_directional_edge(
     assert!(queue.drain().is_empty());
 }
 
+#[test]
+fn text_scale_resizes_menu_hit_targets_and_scrolls_the_last_action_into_view() {
+    let queue = PopupCommandQueue::new();
+    let base = navigable_menu(&queue);
+    let default_height = base.item_rect(1, 240.0).height();
+    let mut request = base.request;
+    request.max_logical_height = Some(120.0);
+    let scale = TextScale::new(2.25).unwrap();
+    let mut large = MenuPopup::new(
+        request,
+        None,
+        LiveAppearance::new(Appearance::Dark.with_text_scale(scale)).reader(),
+        queue.producer(),
+    );
+    assert_eq!(
+        large.item_rect(1, 240.0).height(),
+        scale.apply(default_height)
+    );
+    assert_eq!(large.popup_height(), 120.0);
+    large.handle_keyboard_input(&key(NamedKey::End));
+    let last = large.item_rect(2, 240.0);
+    assert!(large.scroll_offset > 0.0);
+    assert!(last.bottom <= large.rows_viewport(240.0).bottom);
+    assert_eq!(large.hit_test(last.center()), Some(2));
+}
+
 fn navigable_menu(queue: &PopupCommandQueue) -> MenuPopup {
     let entries = vec![
         PopupMenuEntry::submenu(

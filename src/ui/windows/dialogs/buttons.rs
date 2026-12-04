@@ -24,7 +24,7 @@ fn confirmation_row_with_order<Message: ButtonData + Clone + 'static>(
     order: ButtonOrder,
 ) -> Row<Message> {
     order
-        .pair(confirm, cancel)
+        .pair(confirm.wrap_label(), cancel.wrap_label())
         .into_iter()
         .fold(Row::new().spacing(BUTTON_SPACING), Row::push)
 }

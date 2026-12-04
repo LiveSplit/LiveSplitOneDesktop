@@ -22,6 +22,7 @@ mod caret;
 mod contrast;
 mod live;
 mod motion;
+mod text_scale;
 
 use crate::{
     appearance::styles::{
@@ -39,6 +40,7 @@ pub use contrast::{Contrast, ContrastColors};
 pub use live::{AppearanceHandle, LiveAppearance};
 pub use motion::Motion;
 use std::time::Duration;
+pub use text_scale::TextScale;
 
 #[cfg(test)]
 mod tests;
@@ -97,7 +99,7 @@ const MARKDOWN_LIST_MARKER_GAP: f32 = 6.0;
 /// A resolved control-style snapshot, independent of native-window theme policy.
 ///
 /// Color and style methods are pure: they neither observe preferences or the OS
-/// nor allocate or retain a current instance. Font sizes pass through unchanged;
+/// nor allocate or retain a current instance. Font sizes resolve in logical pixels;
 /// constructed styles remain snapshots when a caller selects another appearance.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Appearance {
@@ -105,6 +107,7 @@ pub struct Appearance {
     motion: Motion,
     contrast: Contrast,
     caret_width: CaretWidth,
+    text_scale: TextScale,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -336,6 +339,7 @@ impl Appearance {
         motion: Motion::Full,
         contrast: Contrast::Standard,
         caret_width: CaretWidth::DEFAULT,
+        text_scale: TextScale::DEFAULT,
     };
 
     // Keep the same spelling as the established Dark preset above.
@@ -345,6 +349,7 @@ impl Appearance {
         motion: Motion::Full,
         contrast: Contrast::Standard,
         caret_width: CaretWidth::DEFAULT,
+        text_scale: TextScale::DEFAULT,
     };
 
     /// Override decorative motion without changing colors or layout metrics.
@@ -357,6 +362,17 @@ impl Appearance {
     pub fn with_contrast(mut self, contrast: Contrast) -> Self {
         self.contrast = contrast;
         self
+    }
+
+    /// Apply the system text preference independently of color and monitor DPI.
+    pub fn with_text_scale(mut self, scale: TextScale) -> Self {
+        self.text_scale = scale;
+        self
+    }
+
+    /// Resolve text and the bounds of controls with a fixed line count.
+    pub fn text_scale(self) -> TextScale {
+        self.text_scale
     }
 
     /// Apply preferred caret thickness without changing control sizes or colors.
@@ -661,7 +677,7 @@ impl Appearance {
             .contrast_colors()
             .map_or_else(|| self.text_color(), |colors| colors.button_text);
         ButtonStyle {
-            font_size: FONT_SIZE_CONTROL,
+            font_size: self.text_scale.apply(FONT_SIZE_CONTROL),
             padding_x: COMPACT_CONTROL_PADDING_X,
             padding_y: COMPACT_CONTROL_PADDING_Y,
             border_radius: COMPACT_CONTROL_RADIUS,
@@ -709,7 +725,7 @@ impl Appearance {
 
     pub fn link_style(self) -> LinkStyle {
         LinkStyle {
-            font_size: FONT_SIZE_CONTROL,
+            font_size: self.text_scale.apply(FONT_SIZE_CONTROL),
             padding_x: 2.0,
             padding_y: 1.0,
             border_radius: COMPACT_CONTROL_RADIUS,
@@ -736,7 +752,8 @@ impl Appearance {
             unfocused_selection: self.palette().unfocused_selection,
             // H1 matches settings sections. Lower levels scale from the same
             // constant, so changing body typography cannot inflate headings.
-            heading_sizes: [1.0, 0.9, 0.8, 0.75, 0.7, 0.65].map(|scale| FONT_SIZE_HEADING * scale),
+            heading_sizes: [1.0, 0.9, 0.8, 0.75, 0.7, 0.65]
+                .map(|scale| self.text_scale.apply(FONT_SIZE_HEADING * scale)),
             code_background: self.input_fill_color(),
             border: self.border_color(),
             code_families: &["Cascadia Mono", "Menlo", "DejaVu Sans Mono", "monospace"],
@@ -762,7 +779,7 @@ impl Appearance {
         let (hover_fill, hover_text) = self.row_highlight_colors(RowHighlight::Hover);
         let (selected_fill, selected_text) = self.row_highlight_colors(RowHighlight::Selection);
         DropdownStyle {
-            font_size: FONT_SIZE_CONTROL,
+            font_size: self.text_scale.apply(FONT_SIZE_CONTROL),
             font_families: FONT_FAMILIES,
             padding_x: 10.0,
             padding_y: 6.0,
@@ -776,7 +793,7 @@ impl Appearance {
             indicator_stroke_width: 2.0,
             popup_border_radius: 6.0,
             popup_border_width: 1.0,
-            popup_item_height: 30.0,
+            popup_item_height: self.text_scale.control_extent(30.0),
             popup_item_padding_x: 10.0,
             popup_shadow: palette.dropdown_popup_shadow,
             popup_shadow_offset: Point::new(0.0, 4.0),
@@ -804,13 +821,17 @@ impl Appearance {
     pub fn slider_style(self) -> SliderStyle {
         let palette = self.palette();
         SliderStyle {
+            // Reserve room for three digits and the localized percent suffix.
+            // Their width changes with type size, while the rail stays narrow.
+            readout_width: self.text_scale.apply(48.0),
+            min_height: self.text_scale.control_extent(30.0),
             track: palette.toggle_track_off,
             filled: palette.toggle_track_on,
             thumb: palette.slider_knob,
             border: self.border_color(),
             focus: self.focus_border_color(),
             text: self.text_color(),
-            font_size: FONT_SIZE_CONTROL,
+            font_size: self.text_scale.apply(FONT_SIZE_CONTROL),
             font_families: FONT_FAMILIES,
         }
     }
@@ -824,7 +845,7 @@ impl Appearance {
             // Milliseconds for the ordinary switch slide; reduced motion snaps
             // to the same state and therefore creates no animation frame demand.
             animation_duration: self.motion.duration(Duration::from_millis(140)),
-            font_size: FONT_SIZE_CONTROL,
+            font_size: self.text_scale.apply(FONT_SIZE_CONTROL),
             font_families: FONT_FAMILIES,
             label_gap: 12.0,
             track_width: track.width,
@@ -851,8 +872,8 @@ impl Appearance {
     pub fn text_input_style(self, text_font_size: f32) -> TextInputStyle {
         let palette = self.palette();
         TextInputStyle {
-            label_font_size: FONT_SIZE_BODY,
-            text_font_size,
+            label_font_size: self.text_scale.apply(FONT_SIZE_BODY),
+            text_font_size: self.text_scale.apply(text_font_size),
             padding_x: 10.0,
             padding_y: 8.0,
             border_radius: COMPACT_CONTROL_RADIUS,
@@ -890,19 +911,19 @@ impl Appearance {
 
     pub fn heading_text_style(self, font_size: f32) -> TextBlockStyle {
         TextBlockStyle {
-            font_size,
+            font_size: self.text_scale.apply(font_size),
             font_families: FONT_FAMILIES,
             color: self.text_color(),
             italic_hint: false,
             bold_hint: false,
-            wrap: false,
+            wrap: self.text_scale.is_enlarged(),
             align: TextBlockAlign::Start,
         }
     }
 
     pub fn body_text_style(self) -> TextBlockStyle {
         TextBlockStyle {
-            font_size: FONT_SIZE_BODY,
+            font_size: self.text_scale.apply(FONT_SIZE_BODY),
             font_families: FONT_FAMILIES,
             color: self.text_color(),
             italic_hint: false,
@@ -916,7 +937,7 @@ impl Appearance {
     /// foreground as the rest of the dialog.
     pub fn small_body_text_style(self) -> TextBlockStyle {
         TextBlockStyle {
-            font_size: FONT_SIZE_MUTED,
+            font_size: self.text_scale.apply(FONT_SIZE_MUTED),
             ..self.body_text_style()
         }
     }
@@ -931,7 +952,7 @@ impl Appearance {
     pub fn segmented_control_style(self) -> SegmentedControlStyle {
         let button = self.button_style();
         SegmentedControlStyle {
-            font_size: FONT_SIZE_CONTROL,
+            font_size: self.text_scale.apply(FONT_SIZE_CONTROL),
             font_families: FONT_FAMILIES,
             // Segments are drawn like the buttons they take their colors from,
             // so their labels keep the same distance from the edges.
@@ -941,7 +962,7 @@ impl Appearance {
             draw_bottom_border: true,
             border_width: 1.0,
             focused_border_width: FOCUS_BORDER_WIDTH,
-            min_height: 30.0,
+            min_height: self.text_scale.control_extent(30.0),
             colors: SegmentedControlColors {
                 fill_top: button.colors.fill_top,
                 fill_bottom: button.colors.fill_bottom,
@@ -970,9 +991,9 @@ impl Appearance {
         let (hover_fill, hover_text) = self.row_highlight_colors(RowHighlight::Hover);
         let (selected_fill, selected_text) = self.row_highlight_colors(RowHighlight::Selection);
         SelectableListStyle {
-            font_size: FONT_SIZE_CONTROL,
+            font_size: self.text_scale.apply(FONT_SIZE_CONTROL),
             font_families: FONT_FAMILIES,
-            row_height: 30.0,
+            row_height: self.text_scale.control_extent(30.0),
             padding_x: 8.0,
             indent_width: 20.0,
             border_width: 1.0,
@@ -1001,7 +1022,7 @@ impl Appearance {
         let palette = self.palette();
         TooltipStyle {
             delay: TooltipDelay::System,
-            font_size: FONT_SIZE_BODY,
+            font_size: self.text_scale.apply(FONT_SIZE_BODY),
             font_families: FONT_FAMILIES,
             max_width: 280.0,
             padding_x: 12.0,
@@ -1019,13 +1040,18 @@ impl Appearance {
 
     pub fn color_picker_style(self) -> ColorPickerStyle {
         let palette = self.palette();
+        // Each of the four channel fields reserves two em for a three-digit
+        // value. Only grow that text budget; padding, swatches and the mode
+        // switch keep their design width on narrow, high-DPI screens.
+        const CHANNEL_TEXT_WIDTH: f32 = 4.0 * 2.0 * FONT_SIZE_BODY;
         ColorPickerStyle {
             button_width: 42.0,
             button_height: COMPACT_DROPDOWN_MIN_HEIGHT,
             button_border_radius: COMPACT_CONTROL_RADIUS,
             button_border_width: 2.0,
             focused_border_width: FOCUS_BORDER_WIDTH,
-            popup_width: 272.0,
+            popup_width: 272.0 - CHANNEL_TEXT_WIDTH
+                + self.text_scale.control_extent(CHANNEL_TEXT_WIDTH),
             popup_padding: 10.0,
             popup_border_radius: 16.0,
             popup_border_width: 1.0,
@@ -1036,7 +1062,9 @@ impl Appearance {
             preview_size: 36.0,
             preview_tooltip: self.tooltip_style(),
             slider_height: 18.0,
-            input_height: 28.0,
+            input_height: self.text_scale.control_extent(28.0),
+            caption_font_size: self.text_scale.apply(FONT_SIZE_UTILITY),
+            caption_height: self.text_scale.apply(FONT_SIZE_BODY),
             input_gap: 8.0,
             section_gap: 10.0,
             checker_size: 8.0,

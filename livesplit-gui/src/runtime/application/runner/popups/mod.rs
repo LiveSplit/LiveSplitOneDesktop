@@ -224,6 +224,7 @@ impl<A: Application> Runner<A> {
                             .iter()
                             .find(|entry| entry.id() == popup.owner_window_id())
                             .map(|entry| &entry.popup),
+                        self.appearance.get(),
                     );
                     popup.prepare(&self.fonts)?;
                     let Some(window) = event_loop.create_popup(

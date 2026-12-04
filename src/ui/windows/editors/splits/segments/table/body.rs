@@ -11,9 +11,8 @@ use crate::{
         segments::{
             EditorRowTarget, SegmentCellKind, SelectedSegmentHandle,
             table::{
-                SEGMENT_TABLE_ROW_HEIGHT, SegmentRowControls, SegmentsTableData,
-                SegmentsTableInputs, TableRowInputs, comparison_accessibility_label,
-                row::SegmentsTableRowWidget,
+                SegmentRowControls, SegmentsTableData, SegmentsTableInputs, TableRowInputs,
+                comparison_accessibility_label, row::SegmentsTableRowWidget, row_height,
             },
         },
         shell::action::SplitsEditorAction,
@@ -108,5 +107,5 @@ pub fn build(
         EditableTableRow::new(SlotHandle::new(row_widget), cells)
             .expect("every segment/group row has at least its name cell")
     });
-    EditableTableBody::new(SEGMENT_TABLE_ROW_HEIGHT, rows, interaction)
+    EditableTableBody::new(row_height(appearance.get()), rows, interaction)
 }

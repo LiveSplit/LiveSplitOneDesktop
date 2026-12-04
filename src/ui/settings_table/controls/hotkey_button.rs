@@ -13,7 +13,7 @@ use livesplit_gui::{
     accesskit::{Action, NodeId},
     graphics::paint,
     input::{Key, KeyEvent, PhysicalKey},
-    theme::COMPACT_ICON_SIZE,
+    theme::{COMPACT_ICON_SIZE, FONT_SIZE_MENU},
     widgets::{ActionButton, Button, ButtonData, ButtonStyle},
 };
 use std::{cell::RefCell, mem, rc::Rc};
@@ -182,7 +182,7 @@ impl Recorder {
         let mut style = appearance.dialog_button_style();
         style.min_width = 132.0;
         style.min_height = 22.0;
-        style.font_size = 16.0;
+        style.font_size = appearance.text_scale().apply(FONT_SIZE_MENU);
         style.padding_y = 0.0;
 
         if self.handle.recording() && !appearance.has_high_contrast() {

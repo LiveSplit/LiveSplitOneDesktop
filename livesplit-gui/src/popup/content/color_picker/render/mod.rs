@@ -198,7 +198,7 @@ impl ColorPickerPopup {
             let caption = build_paragraph(
                 fonts,
                 mode.input_caption(index),
-                12.0,
+                style.caption_font_size,
                 FONT_FAMILIES,
                 colors.muted_text,
                 caption_rect.width(),

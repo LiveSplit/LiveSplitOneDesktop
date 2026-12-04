@@ -13,6 +13,7 @@ use livesplit_gui::{
 pub struct FixedSize<Message> {
     width: f32,
     height: f32,
+    measure_height: bool,
     child: Box<dyn Widget<Message>>,
 }
 
@@ -24,8 +25,16 @@ impl<Message> FixedSize<Message> {
         Self {
             width,
             height,
+            measure_height: false,
             child: Box::new(child),
         }
+    }
+
+    /// Allow a fixed-width column heading to wrap without shifting the editor
+    /// columns beneath it. Its original height remains the pointer target minimum.
+    pub fn fit_content_height(mut self, fit: bool) -> Self {
+        self.measure_height = fit;
+        self
     }
 }
 
@@ -96,10 +105,17 @@ impl<Message> Widget<Message> for FixedSize<Message> {
         self.child.frame_request()
     }
 
-    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<Measure> {
+    fn measure(&mut self, fonts: &FontContext, _available_width: f32) -> GuiResult<Measure> {
         Ok(Measure {
             width: self.width,
-            height: self.height,
+            height: if self.measure_height {
+                self.child
+                    .measure(fonts, self.width)?
+                    .height
+                    .max(self.height)
+            } else {
+                self.height
+            },
         })
     }
 

@@ -166,14 +166,17 @@ impl DialogContent for MessageDialogContent {
                 config.cancel_button,
             )
             .fold(Row::new().spacing(BUTTON_SPACING), |row, index| {
-                row.push(Button::with_style(
-                    DialogButtonAction {
-                        index,
-                        label: config.buttons[index].label,
-                        language: self.language.clone(),
-                    },
-                    appearance.dialog_button_style(),
-                ))
+                row.push(
+                    Button::with_style(
+                        DialogButtonAction {
+                            index,
+                            label: config.buttons[index].label,
+                            language: self.language.clone(),
+                        },
+                        appearance.dialog_button_style(),
+                    )
+                    .wrap_label(),
+                )
             });
 
         DialogScaffold::new(
@@ -300,7 +303,7 @@ fn question_icon(appearance: Appearance) -> Icon {
 #[cfg(test)]
 mod tests {
     use crate::{
-        localization::{LiveLanguage, SUPPORTED_LANGUAGES},
+        localization::{Label, LiveLanguage, SUPPORTED_LANGUAGES, locale, resolve},
         platform::dialog::ButtonOrder,
         ui::{
             commands::{DialogContinuation, SumOfBestCleaningDecision},
@@ -317,6 +320,7 @@ mod tests {
         FontContext,
         accesskit::{Action, ActionRequest, Role, TreeId},
         graphics::text::FontMgr,
+        theme::TextScale,
         widgets::Event,
     };
 
@@ -348,7 +352,7 @@ mod tests {
             MAIN_WINDOW_KEY,
             DialogWindowConfig {
                 title: "fixture.question".into(),
-                description: "fixture.body".into(),
+                description: resolve(Label::HardwareAccelerationDescription, lang).into(),
                 kind: MessageDialogKind::Question,
                 buttons,
                 // The default deliberately differs from the first response:
@@ -371,6 +375,54 @@ mod tests {
                 SumOfBestCleaningDecision::Cancel => 2,
             },
             _ => panic!("fixture buttons retain their original responses"),
+        }
+    }
+
+    #[test]
+    fn enlarged_text_wraps_a_translated_body_and_keeps_each_footer_action_in_view() {
+        let fonts = FontContext::new(FontMgr::new());
+        for &lang in SUPPORTED_LANGUAGES {
+            let text = resolve(Label::HardwareAccelerationDescription, lang).to_owned();
+            let language = locale(lang);
+            let mut previous_height = 0.0;
+            for factor in [1.0, 2.25] {
+                let appearance = Appearance::Dark.with_text_scale(TextScale::new(factor).unwrap());
+                let mut body =
+                    message_dialog_body(text.clone(), MessageDialogKind::Question, appearance);
+                let height = body
+                    .measure(&fonts, GEOMETRY.minimum.width as f32)
+                    .unwrap()
+                    .height;
+                assert!(height > previous_height, "{language} at {factor}");
+                previous_height = height;
+
+                let mut dialog = question(lang, appearance, ButtonOrder::Declared);
+                let (tree, _) = dialog
+                    .accessibility_tree(
+                        "dialog",
+                        &fonts,
+                        GEOMETRY.minimum.width as f32,
+                        GEOMETRY.minimum.height as f32,
+                    )
+                    .unwrap()
+                    .into_parts();
+                let buttons: Vec<_> = tree
+                    .nodes
+                    .iter()
+                    .filter(|(_, node)| node.role() == Role::Button)
+                    .collect();
+                assert_eq!(buttons.len(), LABELS.len());
+                for (_, button) in buttons {
+                    let rect = button.bounds().unwrap();
+                    assert!(
+                        rect.x0 >= 0.0 && rect.x1 <= GEOMETRY.minimum.width && rect.x1 > rect.x0,
+                        "{language} at {factor}: {rect:?}"
+                    );
+                    assert!(
+                        rect.y0 >= 0.0 && rect.y1 <= GEOMETRY.minimum.height && rect.y1 > rect.y0
+                    );
+                }
+            }
         }
     }
 

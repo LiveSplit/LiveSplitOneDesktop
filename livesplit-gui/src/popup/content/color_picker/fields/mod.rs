@@ -377,7 +377,7 @@ pub(crate) fn color_picker_text_input_style(
     let base_style = appearance.text_input_style(FONT_SIZE_BODY);
     TextInputStyle {
         label_font_size: FONT_SIZE_HIDDEN,
-        text_font_size: FONT_SIZE_BODY,
+        text_font_size: base_style.text_font_size,
         padding_x: 6.0,
         padding_y: 5.0,
         border_radius: base_style.border_radius,

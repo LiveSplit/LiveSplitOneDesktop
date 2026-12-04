@@ -466,3 +466,31 @@ fn entry_icons_are_built_once_on_first_paint_and_repaint_identically() {
         assert!(pixels(&mut menu, &fonts, appearance) == first);
     }
 }
+
+#[test]
+fn enlarged_menu_row_centers_the_icon_beside_its_label() {
+    let fonts = FontContext::new(FontMgr::new());
+    let queue = PopupCommandQueue::new();
+    let mut menu = grid_menu(&queue, &[true], 1);
+    menu.request.entries = vec![PopupMenuEntry::action(1, "fixture.icon").with_icon(&PLUS_ICON)];
+
+    for factor in [1.0, 2.25] {
+        let scale = theme::TextScale::new(factor).unwrap();
+        menu.text_scale = scale;
+        let rgba = pixels(
+            &mut menu,
+            &fonts,
+            theme::Appearance::Dark.with_text_scale(scale),
+        );
+
+        // The middle of the plus must intersect the row's centerline. Sample
+        // a second pixel in the same gutter to avoid relying on theme colors.
+        let row = menu.item_rect(0, WIDTH as f32).center_y() as usize;
+        let pixel = |x: usize| {
+            let start = (row * WIDTH + x) * PIXEL_BYTES;
+            &rgba[start..start + PIXEL_BYTES]
+        };
+        let gutter = MENU_PADDING as usize..label_x(true) as usize;
+        assert!(gutter.clone().any(|x| pixel(x) != pixel(gutter.start)));
+    }
+}

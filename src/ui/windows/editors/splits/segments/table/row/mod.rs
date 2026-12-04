@@ -13,10 +13,9 @@ use crate::{
             segments::{
                 EditorRowTarget, SegmentCellChrome, SegmentCommand, SelectedSegmentHandle,
                 table::{
-                    SEGMENT_TABLE_COMPARISON_CELL_WIDTH, SEGMENT_TABLE_ICON_CELL_WIDTH,
-                    SEGMENT_TABLE_NAME_MIN_WIDTH, SEGMENT_TABLE_ROW_HEIGHT,
-                    SEGMENT_TABLE_TIME_CELL_WIDTH, SegmentRowControls, SegmentsTableRowData,
-                    TableRowInputs, icon::segments_table_icon_cell, segments_table_columns_rect,
+                    SEGMENT_TABLE_ICON_CELL_WIDTH, SEGMENT_TABLE_NAME_MIN_WIDTH,
+                    SegmentRowControls, SegmentsTableRowData, TableRowInputs, TimeColumns,
+                    icon::segments_table_icon_cell, row_height, segments_table_columns_rect,
                 },
             },
             shell::action::{SplitsEditorAction, SplitsEditorCommand},
@@ -46,6 +45,8 @@ pub struct SegmentsTableRowWidget {
     name: TextInputHandle<SegmentCellChrome>,
     selected_segment: SelectedSegmentHandle,
     content: Row<SplitsEditorAction>,
+    // The body routes pointer events by this same uniform row height.
+    height: f32,
     rect: Rect,
     // The viewport clips the row background to the table border. Its narrower
     // cell clip also applies to Skia text and native AppKit fields during a pan.
@@ -67,6 +68,8 @@ impl SegmentsTableRowWidget {
         language: LanguageHandle,
         appearance: AppearanceHandle,
     ) -> (Self, Vec<SlotHandle<SplitsEditorAction>>) {
+        let height = row_height(appearance.get());
+        let widths = TimeColumns::new(appearance.get());
         let controls = segment_icon_menu.controls.clone();
         // Icons now own keyboard focus too. Include the same retained slot in
         // traversal and column identity so Up/Down can leave an icon cell and
@@ -92,14 +95,30 @@ impl SegmentsTableRowWidget {
         };
         match inputs {
             TableRowInputs::Segment(row_inputs) => {
-                let name_cell =
-                    segments_table_name_input_cell(row_inputs.name, row.is_indented, &controls);
-                let split_time_cell =
-                    segments_table_time_input_cell(row_inputs.split_time, &controls);
-                let segment_time_cell =
-                    segments_table_time_input_cell(row_inputs.segment_time, &controls);
-                let best_segment_time_cell =
-                    segments_table_time_input_cell(row_inputs.best_segment_time, &controls);
+                let name_cell = segments_table_name_input_cell(
+                    row_inputs.name,
+                    row.is_indented,
+                    &controls,
+                    height,
+                );
+                let split_time_cell = segments_table_time_input_cell(
+                    row_inputs.split_time,
+                    &controls,
+                    widths.time,
+                    height,
+                );
+                let segment_time_cell = segments_table_time_input_cell(
+                    row_inputs.segment_time,
+                    &controls,
+                    widths.time,
+                    height,
+                );
+                let best_segment_time_cell = segments_table_time_input_cell(
+                    row_inputs.best_segment_time,
+                    &controls,
+                    widths.time,
+                    height,
+                );
                 cell_handles.extend([
                     name_cell.1,
                     split_time_cell.1,
@@ -113,13 +132,18 @@ impl SegmentsTableRowWidget {
                     .push(best_segment_time_cell.0);
 
                 for handle in row_inputs.comparison_times {
-                    let comparison_cell = segments_table_comparison_input_cell(handle, &controls);
+                    let comparison_cell = segments_table_time_input_cell(
+                        handle,
+                        &controls,
+                        widths.comparison,
+                        height,
+                    );
                     cell_handles.push(comparison_cell.1);
                     content = content.push(comparison_cell.0);
                 }
             }
             TableRowInputs::Group(group_name) => {
-                let cell = segments_table_name_input_cell(group_name, false, &controls);
+                let cell = segments_table_name_input_cell(group_name, false, &controls, height);
                 cell_handles.push(cell.1);
                 content = content.push(cell.0);
             }
@@ -133,6 +157,7 @@ impl SegmentsTableRowWidget {
                 name,
                 selected_segment,
                 content,
+                height,
                 rect: Rect::new_empty(),
                 cell_viewport: None,
                 hovered: false,
@@ -378,7 +403,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
         let _ = self.content.measure(fonts, available_width)?;
         Ok(Measure {
             width: available_width.max(0.0),
-            height: 30.0,
+            height: self.height,
         })
     }
 
@@ -488,6 +513,7 @@ fn segments_table_name_input_cell(
     handle: TextInputHandle<SegmentCellChrome>,
     indented: bool,
     controls: &EditorControls,
+    height: f32,
 ) -> (Flexible<SplitsEditorAction>, SlotHandle<SplitsEditorAction>) {
     let slot = SlotHandle::new(controls.retained_input(handle));
     (
@@ -500,7 +526,7 @@ fn segments_table_name_input_cell(
         ))
         .grow(1.0)
         .min_width(SEGMENT_TABLE_NAME_MIN_WIDTH)
-        .min_height(SEGMENT_TABLE_ROW_HEIGHT),
+        .min_height(height),
         slot,
     )
 }
@@ -508,37 +534,14 @@ fn segments_table_name_input_cell(
 fn segments_table_time_input_cell(
     handle: TextInputHandle<SegmentCellChrome>,
     controls: &EditorControls,
+    width: f32,
+    height: f32,
 ) -> (
     FixedSize<SplitsEditorAction>,
     SlotHandle<SplitsEditorAction>,
 ) {
     let slot = SlotHandle::new(controls.retained_input(handle));
-    (
-        FixedSize::new(
-            Slot::new(slot.clone()),
-            SEGMENT_TABLE_TIME_CELL_WIDTH,
-            SEGMENT_TABLE_ROW_HEIGHT,
-        ),
-        slot,
-    )
-}
-
-fn segments_table_comparison_input_cell(
-    handle: TextInputHandle<SegmentCellChrome>,
-    controls: &EditorControls,
-) -> (
-    FixedSize<SplitsEditorAction>,
-    SlotHandle<SplitsEditorAction>,
-) {
-    let slot = SlotHandle::new(controls.retained_input(handle));
-    (
-        FixedSize::new(
-            Slot::new(slot.clone()),
-            SEGMENT_TABLE_COMPARISON_CELL_WIDTH,
-            SEGMENT_TABLE_ROW_HEIGHT,
-        ),
-        slot,
-    )
+    (FixedSize::new(Slot::new(slot.clone()), width, height), slot)
 }
 
 #[cfg(test)]

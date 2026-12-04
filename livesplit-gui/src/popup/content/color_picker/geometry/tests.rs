@@ -4,8 +4,11 @@
 //! publication stay outside; all returned rectangles use popup-local logical units.
 
 use crate::{
-    appearance::theme::Appearance, graphics::drawing::slider::slider_value_to_x,
-    popup::content::color_picker::geometry::*,
+    FontContext,
+    appearance::theme::{Appearance, TextScale},
+    graphics::{drawing::slider::slider_value_to_x, text::FontMgr},
+    popup::content::color_picker::{fields::color_picker_text_input_style, geometry::*},
+    text::editor::{TextInput, TextInputCaption, measure_text_input_height},
 };
 
 #[test]
@@ -148,4 +151,31 @@ fn wide_palette_fills_two_rows_and_shortens_the_editor_by_one_row() {
         height(threshold - 1.0) - height(threshold),
         f64::from(style.swatch_gap + style.swatch_size)
     );
+}
+
+#[test]
+fn rgb_channel_fields_fit_three_tabular_digits_at_each_text_size() {
+    let fonts = FontContext::new(FontMgr::new());
+    for factor in [1.0, 1.25, 2.25, 3.0] {
+        let appearance = Appearance::Dark.with_text_scale(TextScale::new(factor).unwrap());
+        let style = appearance.color_picker_style();
+        let geometry = ColorPickerGeometry::new(&style, style.popup_width, ColorPickerMode::Rgb);
+        let field = color_picker_text_input_style(&style, false, appearance);
+        let digits = TextInput::new("255".into(), true);
+        let single = TextInput::new("255".into(), false);
+        for index in 0..ColorPickerMode::Rgb.input_count() {
+            let rect =
+                geometry.input_rect(index, style.popup_width, geometry.popup_height() as f32);
+            let height = |input| {
+                measure_text_input_height(
+                    &fonts,
+                    input,
+                    &field,
+                    TextInputCaption::None,
+                    rect.width(),
+                )
+            };
+            assert_eq!(height(&digits), height(&single));
+        }
+    }
 }

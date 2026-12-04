@@ -54,6 +54,9 @@ pub struct ColorPickerStyle {
     pub preview_tooltip: TooltipStyle,
     pub slider_height: f32,
     pub input_height: f32,
+    /// Caption type size and single-line height in logical pixels.
+    pub caption_font_size: f32,
+    pub caption_height: f32,
     pub input_gap: f32,
     pub section_gap: f32,
     pub checker_size: f32,

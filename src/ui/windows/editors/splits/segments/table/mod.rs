@@ -168,7 +168,7 @@ pub fn build_segments_table(
 
     TableViewport::new(
         segments_table_scroll_style(appearance.get()),
-        segments_table_content_width(state.comparison_names.len()),
+        TimeColumns::new(appearance.get()).table_width(state.comparison_names.len()),
         header,
         table,
         move || {
@@ -181,15 +181,43 @@ pub fn build_segments_table(
     )
 }
 
-const SEGMENT_TABLE_ROW_HEIGHT: f32 = 30.0;
+/// Keep the virtualized body, editable cells and their hit targets on the
+/// same uniform stride. Retain the pointer target when smaller text is used.
+fn row_height(appearance: Appearance) -> f32 {
+    const DEFAULT: f32 = 30.0;
+    appearance.text_scale().control_extent(DEFAULT)
+}
+
 const SEGMENT_TABLE_ICON_CELL_WIDTH: f32 = 52.0;
 /// The name gets any spare width, but in a narrow editor it gives way to the
 /// timing columns down to this many logical pixels before the table scrolls.
 const SEGMENT_TABLE_NAME_MIN_WIDTH: f32 = 140.0;
-/// Split time, segment time and best segment each keep this logical width.
-const SEGMENT_TABLE_TIME_CELL_WIDTH: f32 = 110.0;
-/// Logical width of each comparison's column, the trailing columns.
-const SEGMENT_TABLE_COMPARISON_CELL_WIDTH: f32 = 120.0;
+/// Numeric fields are single-line, so their columns expand with the digits.
+/// The viewport scrolls horizontally when the resulting table is wider than
+/// the editor. Header hit testing and the virtualized cells use these same widths.
+#[derive(Clone, Copy)]
+struct TimeColumns {
+    time: f32,
+    comparison: f32,
+}
+
+impl TimeColumns {
+    fn new(appearance: Appearance) -> Self {
+        let scale = appearance.text_scale();
+        Self {
+            time: scale.control_extent(110.0),
+            comparison: scale.control_extent(120.0),
+        }
+    }
+
+    fn table_width(self, comparison_count: usize) -> f32 {
+        SEGMENT_TABLE_ICON_CELL_WIDTH
+            + SEGMENT_TABLE_NAME_MIN_WIDTH
+            + 3.0 * self.time
+            + self.comparison * comparison_count as f32
+            + PANEL_SCROLLBAR_LANE_WIDTH
+    }
+}
 
 struct SegmentsTableInputs<'a> {
     segments: &'a [SegmentRowInputHandles],
@@ -201,23 +229,20 @@ enum TableRowInputs {
     Group(TextInputHandle<SegmentCellChrome>),
 }
 
-fn segments_table_content_width(comparison_count: usize) -> f32 {
-    SEGMENT_TABLE_ICON_CELL_WIDTH
-        + SEGMENT_TABLE_NAME_MIN_WIDTH
-        + 3.0 * SEGMENT_TABLE_TIME_CELL_WIDTH
-        + SEGMENT_TABLE_COMPARISON_CELL_WIDTH * comparison_count as f32
-        + PANEL_SCROLLBAR_LANE_WIDTH
-}
-
 /// The part of a header or row at `rect` that holds its columns, leaving the
 /// trailing inset under the vertical scrollbar to the row's background.
 fn segments_table_columns_rect(rect: Rect) -> Rect {
     Rect::new(
         rect.left,
         rect.top,
-        (rect.right - PANEL_SCROLLBAR_LANE_WIDTH).max(rect.left),
+        rect.left + segments_table_columns_width(rect.width()),
         rect.bottom,
     )
+}
+
+/// Available column width during both measurement and final placement.
+fn segments_table_columns_width(width: f32) -> f32 {
+    (width - PANEL_SCROLLBAR_LANE_WIDTH).max(0.0)
 }
 
 fn segments_table_scroll_style(appearance: Appearance) -> PanelStyle {

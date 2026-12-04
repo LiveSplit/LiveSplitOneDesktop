@@ -17,7 +17,7 @@ pub use crate::runtime::application::windows::content::{WindowContent, WindowPre
 use crate::runtime::application::windows::state::WindowState;
 use crate::{
     FontContext, GuiResult, NativeModalHost, WindowDefinition, WindowId, WindowKey, WindowTheme,
-    appearance::theme::{AppearanceHandle, CaretWidth},
+    appearance::theme::{AppearanceHandle, CaretWidth, TextScale},
     host::{file_chooser::ModalState, menu as menu_bar, wake::WakeHandle},
     platform::{
         backend::{self, NativeWindow},
@@ -171,6 +171,9 @@ pub trait Application {
     /// Publish OS contrast colors without persisting them as the user's theme.
     fn on_contrast_changed(&mut self, _contrast: crate::appearance::theme::Contrast) {}
 
+    /// Publish the OS text preference before building or refreshing UI geometry.
+    fn on_text_scale_changed(&mut self, _scale: TextScale) {}
+
     /// Publish cached logical caret thickness before constructing or refreshing
     /// controls. Native queries belong to the platform preference monitor.
     fn on_caret_width_changed(&mut self, _width: CaretWidth) {}
@@ -226,8 +229,8 @@ pub fn run_application<A: Application + 'static>(
         let context =
             RenderContext::new(startup.display, app.hardware_acceleration(), wake.clone());
 
-        let mut preferences = PreferencesMonitor::new(wake.clone());
-        preferences.start(background.executor(wake.clone()));
+        let preferences =
+            PreferencesMonitor::observing(wake.clone(), background.executor(wake.clone()));
 
         let (frame_wake_scheduler, scheduler_wake) = start_frame_wake_scheduler(wake);
         _retained_scheduler_wake = scheduler_wake;

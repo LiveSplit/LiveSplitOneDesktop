@@ -7,9 +7,8 @@
 
 use crate::{
     BackgroundExecutor,
-    appearance::theme::{Contrast, Motion},
     host::wake::WakeHandle,
-    platform::{backend::NativeWindow, os::macos::preferences},
+    platform::{backend::NativeWindow, desktop::preferences::Visual, os::macos::preferences},
 };
 use block2::RcBlock;
 use objc2::{rc::Retained, runtime::ProtocolObject};
@@ -139,8 +138,16 @@ impl Changes {
         self.pending.take_changed()
     }
 
-    pub(crate) fn visual(&self) -> (Option<Motion>, Option<Contrast>) {
-        preferences::visual()
+    pub(crate) fn visual(&self) -> Visual {
+        let (motion, contrast) = preferences::visual();
+        // AppKit's preferred body style describes typography. Apple documents
+        // its accessibility reading-size slider for a specific list of apps.
+        // There is no documented slider value for custom AppKit controls.
+        Visual {
+            motion,
+            contrast,
+            ..Visual::default()
+        }
     }
 
     pub(crate) fn observe_window(

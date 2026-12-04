@@ -414,7 +414,7 @@ impl WindowIcon {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 mod tests {
     use super::*;
 
@@ -467,7 +467,7 @@ mod tests {
         /// Lend pointer events a window identity without creating a native window.
         /// The probe rejects geometry and desktop operations, which makes these
         /// tests exercise only the widget's own laid-out rectangles.
-        pub(crate) fn for_widget_test() -> Self {
+        pub fn for_widget_test() -> Self {
             Self::new(Rc::new(Probe(std::cell::Cell::new(0))))
         }
     }

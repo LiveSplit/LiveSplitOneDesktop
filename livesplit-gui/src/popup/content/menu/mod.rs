@@ -23,7 +23,7 @@ mod tests;
 use crate::{
     AccessibilityBuilder, ClickSettings, FontContext, PopupValue, Window, WindowId,
     accesskit::{ActionRequest, NodeId},
-    appearance::theme::{Appearance, AppearanceHandle},
+    appearance::theme::{Appearance, AppearanceHandle, TextScale},
     graphics::{Color, Point, Rect},
     interaction::{
         bindings::popup,
@@ -94,6 +94,9 @@ pub(crate) struct MenuPopup {
     // Tooltip requests snapshot this owner's appearance when they are built.
     // The runtime supplies the same owner to the separate menu paint boundary.
     appearance: AppearanceHandle,
+    // Geometry belongs to the opening snapshot. A scale change dismisses the
+    // popup tree before its owner rebuilds controls and opens new descendants.
+    text_scale: TextScale,
     // Descendants stay attached to the queue that opened this menu. The weak
     // producer cannot retain queued content or prolong the consumer's lifetime.
     producer: PopupCommandProducer,
@@ -133,6 +136,16 @@ impl PointerMenu for MenuPopup {
 impl PopupContent for MenuPopup {
     fn panel_fill(&self, appearance: Appearance) -> Color {
         appearance.panel_fill_color()
+    }
+
+    fn prepare(&mut self, _fonts: &FontContext) -> crate::GuiResult<()> {
+        // The opener has supplied its monitor bounds by now. Preserve the
+        // caller's normal width, but let larger text use available work area.
+        // Submenus already measure their entries before computing their anchor.
+        if self.text_scale.is_enlarged() && !self.request.is_submenu() {
+            self.request.logical_width = self.measured_width(&self.request.entries);
+        }
+        Ok(())
     }
 
     fn logical_size(&self) -> LogicalSize<f64> {
@@ -340,6 +353,7 @@ impl MenuPopup {
             monitor_bounds: None,
             scale_factor: 1.0,
             fonts,
+            text_scale: appearance.get().text_scale(),
             appearance,
             producer,
             grid_controls: None,
@@ -458,7 +472,7 @@ impl MenuPopup {
             return;
         };
         let top = self.entry_top(index);
-        let bottom = top + menu_entry_height(entry);
+        let bottom = top + menu_entry_height(entry, self.text_scale);
         let visible = self
             .rows_viewport(self.request.logical_width as f32)
             .height();
@@ -667,7 +681,7 @@ impl MenuPopup {
             0.0,
             top,
             width,
-            menu_entry_height(&self.request.entries[index]),
+            menu_entry_height(&self.request.entries[index], self.text_scale),
         )
     }
 
@@ -676,7 +690,7 @@ impl MenuPopup {
             .entries
             .iter()
             .take(end_index)
-            .map(menu_entry_height)
+            .map(|entry| menu_entry_height(entry, self.text_scale))
             .sum()
     }
 
@@ -980,15 +994,17 @@ fn label_inset(entry: &PopupMenuEntry, has_icons: bool) -> f32 {
     label_x(has_icons) + trailing + indicator.max(1.0)
 }
 
-fn menu_entry_height(entry: &PopupMenuEntry) -> f32 {
+fn menu_entry_height(entry: &PopupMenuEntry, scale: TextScale) -> f32 {
     match entry {
-        PopupMenuEntry::Action { .. } | PopupMenuEntry::Submenu { .. } => 32.0,
-        PopupMenuEntry::Header { .. } => 28.0,
+        PopupMenuEntry::Action { .. } | PopupMenuEntry::Submenu { .. } => {
+            scale.control_extent(32.0)
+        }
+        PopupMenuEntry::Header { .. } => scale.control_extent(28.0),
         PopupMenuEntry::ButtonGrid { columns, buttons } => {
             let rows = buttons.len().max(1).div_ceil((*columns).max(1));
             28.0 * rows as f32 + 8.0 * rows.saturating_sub(1) as f32 + 8.0
         }
-        PopupMenuEntry::Toggle { .. } => 40.0,
+        PopupMenuEntry::Toggle { .. } => scale.control_extent(40.0),
         PopupMenuEntry::Separator => SEPARATOR_HEIGHT,
     }
 }

@@ -150,7 +150,6 @@ pub fn metadata_input_row_table_style() -> TableStyle {
 
 pub fn splits_editor_side_button_style(appearance: Appearance) -> ButtonStyle {
     let mut style = appearance.button_style();
-    style.font_size = FONT_SIZE_CONTROL;
     style.min_width = SPLITS_EDITOR_SIDE_BUTTON_WIDTH;
     style.min_height = 30.0;
     style

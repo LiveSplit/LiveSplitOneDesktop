@@ -25,10 +25,6 @@ use std::{cell::Cell, rc::Rc};
 const FULL: f32 = 100.0;
 /// A larger keyboard step for quickly crossing the track.
 const PAGE: i16 = 10;
-// Logical points. Keep a full pointer target around the narrow rail and reserve
-// a stable trailing column for three digits and a localized percent suffix.
-const HEIGHT: f32 = 30.0;
-const READOUT_WIDTH: f32 = 48.0;
 const GAP: f32 = 6.0;
 const RAIL_HEIGHT: f32 = 4.0;
 
@@ -108,7 +104,7 @@ impl PercentageSlider {
         Rect::from_xywh(
             self.bounds.left,
             self.bounds.top,
-            (self.bounds.width() - READOUT_WIDTH - GAP).max(0.0),
+            (self.bounds.width() - self.style.readout_width - GAP).max(0.0),
             self.bounds.height(),
         )
     }
@@ -205,7 +201,7 @@ impl<M> Widget<M> for PercentageSlider {
     fn measure(&mut self, _: &FontContext, width: f32) -> GuiResult<Measure> {
         Ok(Measure {
             width,
-            height: HEIGHT,
+            height: self.style.min_height,
         })
     }
 
@@ -268,7 +264,7 @@ impl<M> Widget<M> for PercentageSlider {
                     self.style.font_size,
                     self.style.font_families,
                     self.style.text,
-                    READOUT_WIDTH,
+                    self.style.readout_width,
                 ),
             });
         }
@@ -276,7 +272,7 @@ impl<M> Widget<M> for PercentageSlider {
             readout.paragraph.paint(
                 canvas,
                 (
-                    self.bounds.right - READOUT_WIDTH,
+                    self.bounds.right - self.style.readout_width,
                     self.bounds.center_y() - readout.paragraph.height() * 0.5,
                 ),
             );
@@ -383,7 +379,7 @@ mod tests {
             "%",
             Appearance::Dark.slider_style(),
         );
-        slider.bounds = Rect::from_xywh(10.0, 5.0, 220.0, HEIGHT);
+        slider.bounds = Rect::from_xywh(10.0, 5.0, 220.0, slider.style.min_height);
         slider
     }
 

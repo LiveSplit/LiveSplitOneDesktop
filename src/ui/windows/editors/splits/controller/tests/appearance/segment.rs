@@ -12,7 +12,7 @@ use crate::{
         windows::editors::splits::{
             SplitsEditorWindow,
             controller::tests::{
-                appearance::{paint, tree},
+                appearance::{HEIGHT, WIDTH, paint, tree},
                 window_with_appearance, window_with_appearance_reader,
             },
             segments::{
@@ -30,15 +30,16 @@ use livesplit_core::{
     run::editor::{RowState as RunEditorRow, SelectionState},
 };
 use livesplit_gui::{
-    FontContext, PopupCommandQueue, WindowPresentation,
+    ClickSettings, FontContext, PopupCommandQueue, Window, WindowPresentation,
     accesskit::{Role, TreeUpdate},
-    graphics::{Color, Rect, text::FontMgr},
+    graphics::{Color, Point, Rect, text::FontMgr},
+    input::{ElementState, MouseButton},
     text_input::{
         NumberSpacing, TextInput as TextInputModel, TextInputCaret, TextInputSingleLineAlign,
         TextInputStyle,
     },
-    theme::{Appearance, LiveAppearance},
-    widgets::{Row, Slot, TextInput, TextInputChrome, TextInputHandle, Widget},
+    theme::{Appearance, LiveAppearance, TextScale},
+    widgets::{Event, Row, Slot, TextInput, TextInputChrome, TextInputHandle, Widget},
 };
 
 #[track_caller]
@@ -68,6 +69,55 @@ fn group(editor: &mut SplitsEditorWindow) {
     ));
     editor.handle_action(SplitsEditorCommand::Segments(SegmentCommand::CreateGroup));
     assert_eq!(editor.segments.group_names.len(), 1);
+}
+
+#[test]
+fn clicking_the_second_segment_uses_its_laid_out_row_at_each_text_size() {
+    let fonts = FontContext::new(FontMgr::new());
+    let language = LiveLanguage::new(Lang::Japanese);
+    let window = Window::for_widget_test();
+
+    for factor in [1.0, 2.25] {
+        let appearance = Appearance::Dark.with_text_scale(TextScale::new(factor).unwrap());
+        let editor = window_with_appearance(&language, appearance);
+        let mut table = Slot::new(editor.shell.editor_panel.clone());
+        table
+            .layout(&fonts, Rect::from_wh(WIDTH as f32, HEIGHT as f32))
+            .unwrap();
+        let tree = tree(&table).into_parts().0;
+        let name = editor.run().segment(1).name();
+        let bounds = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == Role::TextInput && node.value() == Some(name))
+            .unwrap()
+            .1
+            .bounds()
+            .unwrap();
+
+        // Use the field's actual layout rectangle. A shorter layout stride
+        // sends this press to the preceding row at the enlarged text size.
+        let position = Point::new(
+            ((bounds.x0 + bounds.x1) * 0.5) as f32,
+            ((bounds.y0 + bounds.y1) * 0.5) as f32,
+        );
+        let update = table.handle_event(Event::MouseInput {
+            state: ElementState::Pressed,
+            button: MouseButton::Left,
+            position: Some(position),
+            window: &window,
+            click_settings: ClickSettings::SINGLE,
+        });
+        assert!(
+            matches!(
+                update.message.map(|action| action.command),
+                Some(SplitsEditorCommand::Segments(
+                    SegmentCommand::SelectSegment(1)
+                ))
+            ),
+            "second-row press at {factor}×"
+        );
+    }
 }
 
 #[test]

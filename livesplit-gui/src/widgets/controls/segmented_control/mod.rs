@@ -120,6 +120,8 @@ struct SegmentLayout {
     fonts: Option<LayoutFonts>,
     /// Each label's single-line width plus the padding on both of its sides.
     natural_widths: Vec<f32>,
+    /// Tallest shaped label at the same revision and locale as the widths.
+    label_height: f32,
     /// The text backend's actual trimming result for each painted segment.
     clipped: Vec<bool>,
     /// The control width `right_edges` divide; `None` until distributed.
@@ -184,12 +186,14 @@ impl SegmentedControl {
 
         let style = &self.style;
         self.segments.natural_widths.clear();
-        self.segments
-            .natural_widths
-            .extend(state.items.iter().map(|label| {
-                measure_single_line(fonts, label, style.font_size, style.font_families).width
-                    + style.padding_x * 2.0
-            }));
+        self.segments.label_height = 0.0;
+        for label in &state.items {
+            let size = measure_single_line(fonts, label, style.font_size, style.font_families);
+            self.segments
+                .natural_widths
+                .push(size.width + style.padding_x * 2.0);
+            self.segments.label_height = self.segments.label_height.max(size.height);
+        }
         self.segments.revision = Some(state.revision);
         self.segments.fonts = Some(LayoutFonts::new(fonts));
         self.segments.distributed_width = None;
@@ -482,7 +486,10 @@ impl<Message> Widget<Message> for SegmentedControl {
 
         Ok(Measure {
             width: width.min(available_width.max(0.0)),
-            height: self.style.min_height,
+            height: self
+                .style
+                .min_height
+                .max(self.segments.label_height + 2.0 * self.style.border_width),
         })
     }
 

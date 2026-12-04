@@ -25,8 +25,8 @@ use crate::{
             menu_pointer::{MenuPointer, MenuTarget, PointerMenu},
         },
         drawing::{
-            build_paragraph, draw_menu_highlight, draw_menu_panel, draw_menu_separator,
-            material::PopupSurface, menu_entry_text_color, menu_icon,
+            draw_menu_highlight, draw_menu_panel, draw_menu_separator, material::PopupSurface,
+            menu_entry_text_color, menu_icon,
         },
     },
     text::editor::{
@@ -34,7 +34,7 @@ use crate::{
         TextInputContextMenuState,
     },
     widgets::{
-        Icon, PopupMenuInitialSelection,
+        Icon, PopupMenuInitialSelection, build_ellipsized_line,
         overlays::{
             popup_menu::geometry::{LABEL_MARGIN, MENU_PADDING, SEPARATOR_HEIGHT, label_x},
             text_menu::TextInputContextMenuPopupRequest,
@@ -42,6 +42,7 @@ use crate::{
     },
 };
 use dpi::{LogicalSize, PhysicalPosition};
+use std::ops::Range;
 
 /// As in the Edit menu, history, clipboard/selection edits and Select All
 /// form separate groups. A gap occupies space but cannot receive an action.
@@ -61,23 +62,15 @@ const ROW_ACTIONS: [Option<EditAction>; 9] = [
 const ACTION_HEIGHT: f32 = 34.0;
 
 struct Row {
-    top: f32,
+    vertical: Range<f32>,
     // Retain the compiled paths with their command for the entire opening.
     // Repainting a highlight or changing language needs only the new ink.
     item: Option<(EditAction, Icon)>,
 }
 
 impl Row {
-    fn height(&self) -> f32 {
-        if self.item.is_some() {
-            ACTION_HEIGHT
-        } else {
-            SEPARATOR_HEIGHT
-        }
-    }
-
     fn rect(&self, width: f32) -> Rect {
-        Rect::from_xywh(0.0, self.top, width, self.height())
+        Rect::from_ltrb(0.0, self.vertical.start, width, self.vertical.end)
     }
 
     fn enabled_action(&self, state: TextInputContextMenuState) -> Option<EditAction> {
@@ -91,7 +84,8 @@ pub(crate) struct TextInputContextMenuPopup {
     pub(crate) request: TextInputContextMenuPopupRequest,
     hovered_index: Option<usize>,
     rows: Vec<Row>,
-    height: f32,
+    width: f64,
+    font_size: f32,
 }
 
 impl PointerMenu for TextInputContextMenuPopup {
@@ -121,7 +115,7 @@ impl PopupContent for TextInputContextMenuPopup {
     }
 
     fn logical_size(&self) -> LogicalSize<f64> {
-        LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
+        LogicalSize::new(self.width.max(1.0), self.popup_height())
     }
 
     fn handle_cursor_moved(&mut self, position: Point, _window: &crate::Window) -> PopupUpdate {
@@ -142,7 +136,7 @@ impl PopupContent for TextInputContextMenuPopup {
         inputs: PopupAccessibilityInputs<'_>,
     ) -> Vec<NodeId> {
         let labels = inputs.text_input_menu_labels.snapshot();
-        let width = self.request.logical_width as f32;
+        let width = self.width as f32;
         let items = self
             .rows
             .iter()
@@ -304,18 +298,13 @@ impl TextInputContextMenuPopup {
             PopupMenuInitialSelection::FirstSelectable
         );
 
-        // Lay out the fixed action groups and compile each glyph once per
-        // opening. Later frames reuse both, including when a label changes.
-        let mut top = MENU_PADDING;
+        // Compile the immutable icons once per opening. Resizing changes only
+        // the cached row bounds, so keyboard selection and icon handles survive.
         let rows: Vec<_> = ROW_ACTIONS
             .into_iter()
-            .map(|action| {
-                let row = Row {
-                    top,
-                    item: action.map(|action| (action, menu_icon::new(action.icon()))),
-                };
-                top += row.height();
-                row
+            .map(|action| Row {
+                vertical: 0.0..0.0,
+                item: action.map(|action| (action, menu_icon::new(action.icon()))),
             })
             .collect();
 
@@ -325,13 +314,16 @@ impl TextInputContextMenuPopup {
         } else {
             None
         };
-        Self {
+        let mut menu = Self {
+            width: request.logical_width,
+            font_size: theme::FONT_SIZE_BODY,
             pointer: MenuPointer::default(),
             request,
             hovered_index,
             rows,
-            height: top + MENU_PADDING,
-        }
+        };
+        menu.layout_rows(ACTION_HEIGHT);
+        menu
     }
 
     pub(crate) fn placement(&self) -> (PopupAnchor, PhysicalPosition<i32>) {
@@ -341,8 +333,51 @@ impl TextInputContextMenuPopup {
         )
     }
 
+    fn layout_rows(&mut self, action_height: f32) {
+        let mut top = MENU_PADDING;
+        for row in &mut self.rows {
+            let height = if row.item.is_some() {
+                action_height
+            } else {
+                SEPARATOR_HEIGHT
+            };
+            row.vertical = top..top + height;
+            top += height;
+        }
+    }
+
+    pub(crate) fn size_for_owner(
+        &mut self,
+        appearance: theme::Appearance,
+        available: Option<LogicalSize<f64>>,
+    ) {
+        let scale = appearance.text_scale();
+        self.font_size = scale.apply(theme::FONT_SIZE_BODY);
+        // Keep the icon gutter, separators and panel padding in logical units.
+        // On short monitors share the remaining height among *all* actions.
+        let inset = label_x(true) + LABEL_MARGIN;
+        let label_width = (self.request.logical_width as f32 - inset).max(0.0);
+        self.width =
+            self.request.logical_width + f64::from(scale.control_extent(label_width) - label_width);
+        let mut height =
+            scale.control_extent(ACTION_HEIGHT - 2.0 * MENU_PADDING) + 2.0 * MENU_PADDING;
+        if let Some(area) = available {
+            self.width = self.width.min(area.width.max(1.0));
+            let actions = EditAction::ALL.len();
+            let separators = self.rows.len() - actions;
+            let reserved = 2.0 * MENU_PADDING + separators as f32 * SEPARATOR_HEIGHT;
+            height = height.min(((area.height as f32 - reserved) / actions as f32).max(1.0));
+        }
+        self.layout_rows(height);
+    }
+
     pub(crate) fn popup_height(&self) -> f64 {
-        f64::from(self.height)
+        f64::from(
+            self.rows
+                .last()
+                .map_or(MENU_PADDING, |row| row.vertical.end)
+                + MENU_PADDING,
+        )
     }
 
     pub(crate) fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
@@ -384,10 +419,10 @@ impl TextInputContextMenuPopup {
             };
 
             menu_icon::draw(canvas, fonts, item_rect, icon, text_color)?;
-            let paragraph = build_paragraph(
+            let paragraph = build_ellipsized_line(
                 fonts,
                 labels.for_action(*action),
-                14.0,
+                self.font_size,
                 theme::FONT_FAMILIES,
                 text_color,
                 (width - text_x - LABEL_MARGIN).max(1.0),
@@ -403,7 +438,7 @@ impl TextInputContextMenuPopup {
     fn hit_test(&self, point: Point) -> Option<usize> {
         self.rows
             .iter()
-            .position(|row| row.rect(self.request.logical_width as f32).contains(point))
+            .position(|row| row.rect(self.width as f32).contains(point))
     }
 }
 

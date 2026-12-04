@@ -270,7 +270,20 @@ impl PopupWindow {
     /// A Wayland popup may have no monitor until mapping. Inherit the opener's
     /// usable area before sizing; descendants retain it when their native
     /// window cannot yet report one. Application windows are queried directly.
-    pub(crate) fn inherit_menu_placement(&mut self, owner: &Window, parent: Option<&Self>) {
+    pub(crate) fn inherit_menu_placement(
+        &mut self,
+        owner: &Window,
+        parent: Option<&Self>,
+        appearance: Appearance,
+    ) {
+        if let PopupKind::TextInputContextMenu(menu) = &mut self.kind {
+            // Text fields and color-picker channels enqueue the same popup.
+            // Resolve its metrics once for the monitor that owns this opening.
+            let available = owner
+                .popup_area()
+                .map(|(_, size)| size.to_logical::<f64>(owner.scale_factor()));
+            menu.size_for_owner(appearance, available);
+        }
         if let PopupKind::Menu(menu) = &mut self.kind {
             if let Some(PopupKind::Menu(parent)) = parent.map(|popup| &popup.kind) {
                 menu.inherit_placement(parent);

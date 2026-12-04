@@ -11,12 +11,21 @@ pub(crate) use crate::platform::preferences_backend::{
 };
 use crate::{
     BackgroundExecutor, ClickSettings, PopupCommandQueue,
-    appearance::theme::{CaretWidth, Contrast, Motion},
+    appearance::theme::{CaretWidth, Contrast, Motion, TextScale},
     host::wake::WakeHandle,
     platform::{backend::NativeWindow, preferences_backend},
 };
 pub(crate) use caret::CaretBlink;
 use std::time::Duration;
+
+/// Independent results from one visual preference snapshot. Missing observations
+/// preserve the last successful read when a native provider fails partway.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Visual {
+    pub(crate) motion: Option<Motion>,
+    pub(crate) contrast: Option<Contrast>,
+    pub(crate) text_scale: Option<TextScale>,
+}
 
 /// Own the last successful observation, independently of paint and frame rate.
 pub(crate) struct Monitor {
@@ -27,11 +36,13 @@ pub(crate) struct Monitor {
     clicks: ClickPreferences,
     motion: Motion,
     contrast: Contrast,
+    text_scale: TextScale,
 }
 
 /// Publish independently successful observations; one failed query must not
 /// prevent unrelated preferences from changing in the same notification batch.
 pub(crate) struct Update {
+    pub(crate) text_scale: Option<TextScale>,
     pub(crate) caret_blink: Option<CaretBlink>,
     pub(crate) caret_width: Option<CaretWidth>,
     pub(crate) tooltip_delay: Option<Duration>,
@@ -40,9 +51,22 @@ pub(crate) struct Update {
 }
 
 impl Monitor {
+    /// Subscribe before sampling. The first widget tree sees the WinRT
+    /// value, and Linux publishes its initial snapshot when ReadAll returns.
+    pub(crate) fn observing(wake: WakeHandle, executor: BackgroundExecutor) -> Self {
+        let mut changes = preferences_backend::Changes::new(wake);
+        changes.start(executor);
+        Self::from_changes(changes)
+    }
+
+    /// Native window fixtures can exercise input without a background service.
+    #[cfg(all(test, any(windows, target_os = "linux")))]
     pub(crate) fn new(wake: WakeHandle) -> Self {
-        let changes = preferences_backend::Changes::new(wake);
-        let (motion, contrast) = changes.visual();
+        Self::from_changes(preferences_backend::Changes::new(wake))
+    }
+
+    fn from_changes(changes: preferences_backend::Changes) -> Self {
+        let visual = changes.visual();
         Self {
             changes,
             // Until a successful first query, a visible steady caret is safer
@@ -54,15 +78,10 @@ impl Monitor {
             // Backends distinguish a failed native query from an unsupported
             // facility when choosing initial policy. Later failures retain the
             // last successful observation instead of reverting to this fallback.
-            motion: motion.unwrap_or(preferences_backend::DEFAULT_MOTION),
-            contrast: contrast.unwrap_or(Contrast::Standard),
+            motion: visual.motion.unwrap_or(preferences_backend::DEFAULT_MOTION),
+            contrast: visual.contrast.unwrap_or(Contrast::Standard),
+            text_scale: visual.text_scale.unwrap_or_default(),
         }
-    }
-
-    /// Start native subscriptions on the caller's existing background executor.
-    /// Construction alone starts no worker; native harnesses can omit the service.
-    pub(crate) fn start(&mut self, executor: BackgroundExecutor) {
-        self.changes.start(executor);
     }
 
     pub(crate) fn caret_blink(&self) -> CaretBlink {
@@ -83,6 +102,10 @@ impl Monitor {
 
     pub(crate) fn motion(&self) -> Motion {
         self.motion
+    }
+
+    pub(crate) fn text_scale(&self) -> TextScale {
+        self.text_scale
     }
 
     pub(crate) fn contrast(&self) -> Contrast {
@@ -116,7 +139,7 @@ impl Monitor {
         read_caret: impl FnOnce() -> Option<CaretBlink>,
         read_tooltip: impl FnOnce() -> Option<Duration>,
         read_clicks: impl FnOnce() -> Option<ClickPreferences>,
-        read_visual: impl FnOnce(&preferences_backend::Changes) -> (Option<Motion>, Option<Contrast>),
+        read_visual: impl FnOnce(&preferences_backend::Changes) -> Visual,
         read_width: impl FnOnce() -> Option<CaretWidth>,
     ) -> Option<Update> {
         let changed = self.changes.take_changed();
@@ -128,9 +151,10 @@ impl Monitor {
         let caret_blink = accept_observation(&mut self.caret_blink, read_caret());
         let caret_width = accept_observation(&mut self.caret_width, read_width());
         let tooltip_delay = accept_observation(&mut self.tooltip_delay, read_tooltip());
-        let (observed_motion, observed_contrast) = read_visual(&self.changes);
-        let motion = accept_observation(&mut self.motion, observed_motion);
-        let contrast = accept_observation(&mut self.contrast, observed_contrast);
+        let visual = read_visual(&self.changes);
+        let text_scale = accept_observation(&mut self.text_scale, visual.text_scale);
+        let motion = accept_observation(&mut self.motion, visual.motion);
+        let contrast = accept_observation(&mut self.contrast, visual.contrast);
 
         // Click limits affect the next input event, not any currently visible
         // content. Publish successful reads without requesting a frame or a new
@@ -143,11 +167,13 @@ impl Monitor {
             || caret_width.is_some()
             || tooltip_delay.is_some()
             || motion.is_some()
-            || contrast.is_some())
+            || contrast.is_some()
+            || text_scale.is_some())
         .then_some(Update {
             caret_blink,
             caret_width,
             tooltip_delay,
+            text_scale,
             motion,
             contrast,
         })
@@ -196,6 +222,7 @@ mod tests {
             clicks: preferences_backend::DEFAULT_CLICKS,
             motion: Motion::Full,
             contrast: Contrast::Standard,
+            text_scale: TextScale::DEFAULT,
         }
     }
 
@@ -210,7 +237,7 @@ mod tests {
                 || None,
                 || None,
                 || None,
-                |_| (None, None),
+                |_| Visual::default(),
                 || width,
             )
         };
@@ -231,6 +258,32 @@ mod tests {
                 .unwrap()
                 .caret_width,
             Some(CaretWidth::DEFAULT)
+        );
+    }
+
+    #[test]
+    fn text_scale_changes_publish_once_and_failed_reads_keep_the_last_layout() {
+        let mut monitor = monitor();
+        let mut refresh = |observed| {
+            monitor.refresh_observations(
+                true,
+                || None,
+                || None,
+                || None,
+                |_| Visual {
+                    text_scale: observed,
+                    ..Visual::default()
+                },
+                || None,
+            )
+        };
+        let large = TextScale::new(2.25).unwrap();
+        assert_eq!(refresh(Some(large)).unwrap().text_scale, Some(large));
+        assert!(refresh(None).is_none());
+        assert!(refresh(Some(large)).is_none());
+        assert_eq!(
+            refresh(Some(TextScale::DEFAULT)).unwrap().text_scale,
+            Some(TextScale::DEFAULT)
         );
     }
 
@@ -263,7 +316,7 @@ mod tests {
                 || None,
                 || Some(delay),
                 || None,
-                |_| (None, None),
+                |_| Visual::default(),
                 || None,
             )
             .unwrap();
@@ -278,7 +331,7 @@ mod tests {
                 || Some(blink),
                 || None,
                 || None,
-                |_| (None, None),
+                |_| Visual::default(),
                 || None,
             )
             .unwrap();
@@ -294,7 +347,7 @@ mod tests {
                     || Some(blink),
                     || Some(delay),
                     || None,
-                    |_| (None, None),
+                    |_| Visual::default(),
                     || None,
                 )
                 .is_none()
@@ -302,7 +355,14 @@ mod tests {
 
         assert!(
             monitor
-                .refresh_observations(true, || None, || None, || None, |_| (None, None), || None)
+                .refresh_observations(
+                    true,
+                    || None,
+                    || None,
+                    || None,
+                    |_| Visual::default(),
+                    || None
+                )
                 .is_none()
         );
     }
@@ -320,7 +380,7 @@ mod tests {
                     || None,
                     || None,
                     || Some(clicks),
-                    |_| (None, None),
+                    |_| Visual::default(),
                     || None,
                 )
                 .is_none()
@@ -330,7 +390,14 @@ mod tests {
 
         assert!(
             monitor
-                .refresh_observations(true, || None, || None, || None, |_| (None, None), || None)
+                .refresh_observations(
+                    true,
+                    || None,
+                    || None,
+                    || None,
+                    |_| Visual::default(),
+                    || None
+                )
                 .is_none()
         );
 
@@ -346,7 +413,10 @@ mod tests {
                 || None,
                 || None,
                 || None,
-                |_| (Some(Motion::Reduced), None),
+                |_| Visual {
+                    motion: Some(Motion::Reduced),
+                    ..Visual::default()
+                },
                 || None,
             )
             .unwrap();
@@ -355,7 +425,14 @@ mod tests {
 
         assert!(
             monitor
-                .refresh_observations(true, || None, || None, || None, |_| (None, None), || None)
+                .refresh_observations(
+                    true,
+                    || None,
+                    || None,
+                    || None,
+                    |_| Visual::default(),
+                    || None
+                )
                 .is_none()
         );
 
@@ -368,7 +445,10 @@ mod tests {
                     || None,
                     || None,
                     || None,
-                    |_| (Some(Motion::Reduced), None),
+                    |_| Visual {
+                        motion: Some(Motion::Reduced),
+                        ..Visual::default()
+                    },
                     || None,
                 )
                 .is_none()
@@ -381,7 +461,10 @@ mod tests {
                     || None,
                     || None,
                     || None,
-                    |_| (Some(Motion::Full), None),
+                    |_| Visual {
+                        motion: Some(Motion::Full),
+                        ..Visual::default()
+                    },
                     || None,
                 )
                 .unwrap()
@@ -412,7 +495,10 @@ mod tests {
                 || None,
                 || None,
                 || None,
-                |_| (None, Some(contrast)),
+                |_| Visual {
+                    contrast: Some(contrast),
+                    ..Visual::default()
+                },
                 || None,
             )
             .unwrap();
@@ -420,7 +506,14 @@ mod tests {
 
         assert!(
             monitor
-                .refresh_observations(true, || None, || None, || None, |_| (None, None), || None)
+                .refresh_observations(
+                    true,
+                    || None,
+                    || None,
+                    || None,
+                    |_| Visual::default(),
+                    || None
+                )
                 .is_none()
         );
 
@@ -431,7 +524,11 @@ mod tests {
                 || None,
                 || None,
                 || None,
-                |_| (Some(Motion::Reduced), Some(Contrast::Standard)),
+                |_| Visual {
+                    motion: Some(Motion::Reduced),
+                    contrast: Some(Contrast::Standard),
+                    ..Visual::default()
+                },
                 || None,
             )
             .unwrap();

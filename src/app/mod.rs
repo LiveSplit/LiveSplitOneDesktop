@@ -31,7 +31,7 @@ use livesplit_gui::{
     GuiResult, PendingQuit, PopupCommandQueue, WindowKey, WindowTheme, diagnostics,
     run_application,
     text_input::TextInputContextMenuLabelsHandle,
-    theme::{CaretWidth, Contrast, LiveAppearance, Motion},
+    theme::{CaretWidth, Contrast, LiveAppearance, Motion, TextScale},
 };
 use std::{
     collections::{HashMap, HashSet, VecDeque},
@@ -93,6 +93,7 @@ struct AppUiState {
     motion: Motion,
     contrast: Contrast,
     caret_width: CaretWidth,
+    text_scale: TextScale,
     startup_hardware_acceleration: bool,
     // A failed write still changes the session config. Advance this baseline
     // only on success so a retry can offer the restart exactly once.

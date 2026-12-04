@@ -5,11 +5,23 @@
 //! they never call application code. No hidden window or global registry exists.
 
 use crate::{
+    BackgroundExecutor,
+    appearance::theme::TextScale,
     diagnostics,
     host::wake::WakeHandle,
-    platform::{backend::NativeWindow, os::windows::handle::window_hwnd},
+    platform::{
+        backend::NativeWindow,
+        os::windows::{handle::window_hwnd, preferences::text_size::TextSize},
+    },
 };
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::Cell,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
     UI::{
@@ -18,35 +30,60 @@ use windows_sys::Win32::{
     },
 };
 
-struct Pending {
-    dirty: Cell<bool>,
+pub(crate) struct Pending {
+    dirty: AtomicBool,
     wake: WakeHandle,
 }
 
 impl Pending {
+    pub(crate) fn new(wake: WakeHandle) -> Self {
+        Self {
+            dirty: AtomicBool::new(false),
+            wake,
+        }
+    }
+
     fn observe(&self, message: u32) {
         if matches!(
             message,
             WM_SETTINGCHANGE | WM_SYSCOLORCHANGE | WM_THEMECHANGED
-        ) && !self.dirty.replace(true)
-        {
+        ) {
+            self.invalidate();
+        }
+    }
+
+    pub(crate) fn invalidate(&self) {
+        if !self.dirty.swap(true, Ordering::AcqRel) {
             self.wake.wake();
         }
     }
 }
 
-pub(crate) struct Changes(Rc<Pending>);
+pub(crate) struct Changes {
+    pending: Arc<Pending>,
+    text_size: Option<TextSize>,
+}
 
 impl Changes {
     pub(crate) fn new(wake: WakeHandle) -> Self {
-        Self(Rc::new(Pending {
-            dirty: Cell::new(false),
-            wake,
-        }))
+        Self {
+            pending: Arc::new(Pending::new(wake)),
+            text_size: None,
+        }
+    }
+
+    pub(crate) fn start(&mut self, _executor: BackgroundExecutor) {
+        if self.text_size.is_none() {
+            self.text_size = TextSize::new(&self.pending);
+        }
+    }
+
+    pub(crate) fn text_scale(&self) -> Option<TextScale> {
+        self.text_size.as_ref()?.read()
     }
 
     pub(crate) fn take_changed(&self) -> bool {
-        self.0.dirty.replace(false)
+        self.pending.dirty.swap(false, Ordering::AcqRel)
     }
 
     pub(crate) fn observe_window(&self, window: NativeWindow) -> Option<WindowObserver> {
@@ -56,7 +93,7 @@ impl Changes {
         };
 
         let registration = Rc::new(Registration {
-            pending: self.0.clone(),
+            pending: self.pending.clone(),
             installed: Cell::new(true),
         });
         let native = Rc::into_raw(registration.clone());
@@ -87,7 +124,7 @@ impl Changes {
 }
 
 struct Registration {
-    pending: Rc<Pending>,
+    pending: Arc<Pending>,
     installed: Cell<bool>,
 }
 
@@ -174,19 +211,25 @@ mod tests {
         let other = Changes::new(WakeHandle::from_callback(|| {
             panic!("a different runtime must not be notified");
         }));
-        changes.0.observe(WM_MOUSEMOVE);
+        changes.pending.observe(WM_MOUSEMOVE);
         assert!(!changes.take_changed());
         assert_eq!(wakes.load(Ordering::Relaxed), 0);
 
+        // WinRT may invalidate on a worker thread while window broadcasts
+        // arrive on the UI thread. All notify the same monitor only once.
+        std::thread::scope(|scope| {
+            let pending = &changes.pending;
+            scope.spawn(move || pending.invalidate());
+        });
         for message in [WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED] {
-            changes.0.observe(message);
+            changes.pending.observe(message);
         }
 
         assert_eq!(wakes.load(Ordering::Relaxed), 1);
         assert!(changes.take_changed());
         assert!(!changes.take_changed());
         assert!(!other.take_changed());
-        changes.0.observe(WM_SETTINGCHANGE);
+        changes.pending.observe(WM_SETTINGCHANGE);
         assert!(changes.take_changed());
         assert_eq!(wakes.load(Ordering::Relaxed), 2);
     }

@@ -7,8 +7,30 @@
 use crate::app::preferences::tests::*;
 use livesplit_gui::{
     graphics::Color,
-    theme::{Appearance, CaretWidth, Contrast, ContrastColors, Motion},
+    theme::{Appearance, CaretWidth, Contrast, ContrastColors, Motion, TextScale},
 };
+
+#[test]
+fn text_scale_survives_previews_and_leaves_the_authored_timer_layout_intact() {
+    let mut app = application(Config::default());
+    let retained = app.ui_state.appearance.reader();
+    let layout = serde_json::to_string(&app.shared_layout.settings()).unwrap();
+    let large = TextScale::new(2.25).unwrap();
+    app.on_text_scale_changed(large);
+    assert!(app.take_global_redraw_request());
+    app.on_text_scale_changed(large);
+    assert!(!app.take_global_redraw_request());
+    app.preview_ui_preferences(None, ThemePreference::Light);
+    assert_eq!(retained.get().text_scale(), large);
+    app.restore_ui_preferences_from_config();
+    assert_eq!(retained.get().text_scale(), large);
+    app.on_text_scale_changed(TextScale::DEFAULT);
+    assert_eq!(retained.get().text_scale(), TextScale::DEFAULT);
+    assert_eq!(
+        serde_json::to_string(&app.shared_layout.settings()).unwrap(),
+        layout
+    );
+}
 
 #[test]
 fn caret_width_survives_theme_previews_without_persisting_or_crossing_owners() {

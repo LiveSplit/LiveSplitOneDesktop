@@ -2,7 +2,7 @@
 //!
 //! Native signals invalidate snapshots rather than injecting their payloads: a
 //! queued notification from an old provider cannot overwrite a newer provider's
-//! values. Subscribe before the initial read and retain both narrow bus matches
+//! values. Subscribe before the initial read and retain the namespace and owner matches
 //! until the private connection closes. All I/O runs on the supplied executor.
 
 mod values;
@@ -11,7 +11,7 @@ use crate::{
     diagnostics,
     platform::os::linux::preferences::{
         cache::Cache,
-        portal::values::{NAMESPACE, Settings},
+        portal::values::{GNOME, KDE, NAMESPACE, Settings},
     },
 };
 use futures_lite::{StreamExt, future};
@@ -30,7 +30,7 @@ const OWNER_CHANGED: &str = "NameOwnerChanged";
 const BUS_SERVICE: &str = "org.freedesktop.DBus";
 // zvariant gives fixed Rust arrays a structure signature. Keep this explicitly
 // a slice so ReadAll receives the protocol's string array (`as`), not `(s)`.
-const NAMESPACES: &[&str] = &[NAMESPACE];
+const NAMESPACES: &[&str] = &[NAMESPACE, GNOME, KDE];
 // Bound a slow/unresponsive optional service without blocking the UI. This timer
 // exists only while an actual method call is outstanding, never while idle.
 const METHOD_TIMEOUT: Duration = Duration::from_secs(5);
@@ -51,14 +51,17 @@ pub(crate) async fn watch(cache: Arc<Cache>, mut refresh: mpsc::Receiver<()>) ->
         .await?;
     let mut messages = MessageStream::from(&connection);
     let bus = DBusProxy::new(&connection).await?;
-    let settings = MatchRule::builder()
-        .msg_type(Type::Signal)
-        .sender(SERVICE)?
-        .path(PATH)?
-        .interface(INTERFACE)?
-        .member(SETTING_CHANGED)?
-        .arg(0, NAMESPACE)?
-        .build();
+    for &namespace in NAMESPACES {
+        let settings = MatchRule::builder()
+            .msg_type(Type::Signal)
+            .sender(SERVICE)?
+            .path(PATH)?
+            .interface(INTERFACE)?
+            .member(SETTING_CHANGED)?
+            .arg(0, namespace)?
+            .build();
+        bus.add_match_rule(settings).await?;
+    }
     let owners = MatchRule::builder()
         .msg_type(Type::Signal)
         .sender(BUS_SERVICE)?
@@ -66,10 +69,8 @@ pub(crate) async fn watch(cache: Arc<Cache>, mut refresh: mpsc::Receiver<()>) ->
         .member(OWNER_CHANGED)?
         .arg(0, SERVICE)?
         .build();
-    // One stream preserves bus ordering across both matches. The connection is
-    // exclusive to this subscription, so closing it also removes both matches.
-    // Unlike a broad signal subscription, the daemon filters unrelated traffic.
-    bus.add_match_rule(settings).await?;
+    // One stream preserves ordering across settings and provider changes.
+    // Closing this private connection also removes all its match rules.
     bus.add_match_rule(owners).await?;
     let proxy = Proxy::new(&connection, SERVICE, PATH, INTERFACE).await?;
     read(&proxy, &cache, true).await;
@@ -138,7 +139,7 @@ fn invalidates(message: &Message) -> bool {
         let body = message.body();
 
         return match body.deserialize::<(&str, &str, zbus::zvariant::Value<'_>)>() {
-            Ok((namespace, key, _)) => namespace == NAMESPACE && values::is_supported(key),
+            Ok((namespace, key, _)) => values::is_supported(namespace, key),
             Err(error) => {
                 diagnostics::report(format_args!("Invalid Linux preference signal: {error}"));
                 false

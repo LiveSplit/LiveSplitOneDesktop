@@ -6,15 +6,16 @@
 
 mod contrast;
 mod observer;
+mod text_size;
 
 pub(crate) use contrast::read as contrast;
 
 use crate::{
-    BackgroundExecutor, ClickSettings,
-    appearance::theme::{CaretWidth, Contrast, Motion},
+    ClickSettings,
+    appearance::theme::{CaretWidth, Motion},
     diagnostics,
     graphics::Rect,
-    platform::desktop::preferences::CaretBlink,
+    platform::desktop::preferences::{CaretBlink, Visual},
 };
 pub(crate) use observer::{Changes, WindowObserver};
 use std::{io, time::Duration};
@@ -37,14 +38,14 @@ pub(crate) const DEFAULT_TOOLTIP_DELAY: Duration = Duration::from_millis(500);
 pub(crate) const DEFAULT_MOTION: Motion = Motion::Reduced;
 
 impl Changes {
-    pub(crate) fn start(&mut self, _executor: BackgroundExecutor) {
-        // Windows subscriptions use existing UI-thread windows, not a worker.
-    }
-
     pub(crate) fn refresh(&mut self, _force: bool) {}
 
-    pub(crate) fn visual(&self) -> (Option<Motion>, Option<Contrast>) {
-        (motion(), contrast())
+    pub(crate) fn visual(&self) -> Visual {
+        Visual {
+            motion: motion(),
+            contrast: contrast(),
+            text_scale: self.text_scale(),
+        }
     }
 }
 

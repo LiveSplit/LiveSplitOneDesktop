@@ -42,7 +42,7 @@ impl MenuPopup {
         let mut top = MENU_PADDING - self.scroll_offset;
 
         for (index, entry) in self.request.entries.iter().enumerate() {
-            let height = menu_entry_height(entry);
+            let height = menu_entry_height(entry, self.text_scale);
             let row = Rect::from_xywh(0.0, top, width, height);
             top += height;
 

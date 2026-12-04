@@ -65,6 +65,7 @@ impl<A: Application> Runner<A> {
         let mut app = app;
         // Publish before on_fonts_ready builds the first tree. A notification
         // later uses the same callback, so new and mounted controls agree.
+        app.on_text_scale_changed(preferences.text_scale());
         app.on_motion_changed(preferences.motion());
         app.on_contrast_changed(preferences.contrast());
         app.on_caret_width_changed(preferences.caret_width());
@@ -130,14 +131,20 @@ impl<A: Application> Runner<A> {
             self.request_all_window_redraws();
         }
 
-        if let Some(contrast) = update.contrast {
-            // Open popups capture caller styles, which can contain arbitrary
-            // application colors. Dismiss them through the normal child-first
-            // close protocol rather than leaving an unreadable old palette on
-            // screen. A fresh opening captures the newly published appearance.
-            // Discard earlier queued opens too; their owners are being refreshed.
+        if update.contrast.is_some() || update.text_scale.is_some() {
+            // Captured popup styles and native surface bounds belong to the
+            // opening appearance. Close descendants before the owner rebuilds
+            // its controls, including pending opens with the old geometry.
             drop(self.popup_commands.drain());
             self.popups.dismiss_all();
+        }
+
+        if let Some(scale) = update.text_scale {
+            self.app.on_text_scale_changed(scale);
+            self.request_all_window_redraws();
+        }
+
+        if let Some(contrast) = update.contrast {
             self.app.on_contrast_changed(contrast);
         }
 

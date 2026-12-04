@@ -13,11 +13,10 @@ use crate::{
         windows::editors::splits::{
             comparisons::{ComparisonsCommand, build_comparison_header_menu_entries},
             segments::table::{
-                SEGMENT_TABLE_COMPARISON_CELL_WIDTH, SEGMENT_TABLE_ICON_CELL_WIDTH,
-                SEGMENT_TABLE_NAME_MIN_WIDTH, SEGMENT_TABLE_TIME_CELL_WIDTH, SegmentsTableData,
-                comparison_accessibility_label,
+                SEGMENT_TABLE_ICON_CELL_WIDTH, SEGMENT_TABLE_NAME_MIN_WIDTH, SegmentsTableData,
+                TimeColumns, comparison_accessibility_label,
                 menu_cell::{MenuCell, Popup},
-                segments_table_columns_rect,
+                segments_table_columns_rect, segments_table_columns_width,
             },
             shell::action::{SplitsEditorAction, SplitsEditorCommand},
         },
@@ -28,7 +27,7 @@ use livesplit_gui::{
     accesskit::{ActionRequest, NodeId},
     graphics::{Canvas, Paint, Point, Rect},
     input::{CursorIcon, ElementState, MouseButton},
-    theme::{Appearance, AppearanceHandle, FONT_SIZE_BODY},
+    theme::{Appearance, AppearanceHandle},
     widgets::{
         Align, Event, Flexible, HorizontalAlign, Insets, Measure, MenuTarget, Padding,
         PopupMenuHandle, Row, TabStart, TextBlock, TextBlockStyle, Update, VerticalAlign, Widget,
@@ -41,8 +40,10 @@ mod appearance_tests;
 
 pub struct SegmentsTableHeaderWidget {
     content: Row<SplitsEditorAction>,
+    wrap_headings: bool,
     language: LanguageHandle,
     comparison_count: usize,
+    comparison_width: f32,
     rect: Rect,
     cursor_position: Point,
     hovered_comparison: Option<usize>,
@@ -201,11 +202,18 @@ impl Widget<SplitsEditorAction> for SegmentsTableHeaderWidget {
     }
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
-        // Propagate measurement failure; the wrapper determines its own reserved size.
-        let _ = self.content.measure(fonts, available_width)?;
+        // The default single-line header has a fixed height. Once labels
+        // wrap, measure the same columns that layout uses beside the scrollbar.
+        let height = if self.wrap_headings {
+            self.content
+                .measure(fonts, segments_table_columns_width(available_width))?
+                .height
+        } else {
+            MIN_HEADER_HEIGHT
+        };
         Ok(Measure {
             width: available_width.max(0.0),
-            height: 32.0,
+            height,
         })
     }
 
@@ -255,16 +263,14 @@ impl SegmentsTableHeaderWidget {
             return None;
         }
 
-        let comparisons_left =
-            columns.right - SEGMENT_TABLE_COMPARISON_CELL_WIDTH * self.comparison_count as f32;
+        let comparisons_left = columns.right - self.comparison_width * self.comparison_count as f32;
         let comparison_x = position.x - comparisons_left;
 
         if comparison_x < 0.0 {
             return None;
         }
 
-        let comparison_index =
-            (comparison_x / SEGMENT_TABLE_COMPARISON_CELL_WIDTH).floor() as usize;
+        let comparison_index = (comparison_x / self.comparison_width).floor() as usize;
         (comparison_index < self.comparison_count).then_some(comparison_index)
     }
 }
@@ -280,6 +286,7 @@ pub fn segments_table_header(
 ) -> SegmentsTableHeaderWidget {
     let lang = language.get();
     let captured = appearance.get();
+    let widths = TimeColumns::new(captured);
     let mut content = Row::new()
         .spacing(0.0)
         .vertical_align(VerticalAlign::Center)
@@ -300,19 +307,19 @@ pub fn segments_table_header(
         )
         .push(segments_table_header_cell(
             resolve(Label::SplitTime, lang),
-            SEGMENT_TABLE_TIME_CELL_WIDTH,
+            widths.time,
             HorizontalAlign::End,
             captured,
         ))
         .push(segments_table_header_cell(
             resolve(Label::SegmentTime, lang),
-            SEGMENT_TABLE_TIME_CELL_WIDTH,
+            widths.time,
             HorizontalAlign::End,
             captured,
         ))
         .push(segments_table_header_cell(
             resolve(Label::BestSegment, lang),
-            SEGMENT_TABLE_TIME_CELL_WIDTH,
+            widths.time,
             HorizontalAlign::End,
             captured,
         ));
@@ -331,8 +338,10 @@ pub fn segments_table_header(
 
     SegmentsTableHeaderWidget {
         content,
+        wrap_headings: captured.text_scale().is_enlarged(),
         language,
         comparison_count: data.comparison_names.len(),
+        comparison_width: widths.comparison,
         rect: Rect::new_empty(),
         cursor_position: Point::new(0.0, 0.0),
         hovered_comparison: None,
@@ -349,20 +358,27 @@ fn segments_table_header_text(
     horizontal_align: HorizontalAlign,
     appearance: Appearance,
 ) -> Padding<SplitsEditorAction> {
+    let block = TextBlock::new(
+        text,
+        TextBlockStyle {
+            wrap: appearance.text_scale().is_enlarged(),
+            ..appearance.body_text_style()
+        },
+    );
+    padded_heading(block, horizontal_align)
+}
+
+fn padded_heading(block: TextBlock, align: HorizontalAlign) -> Padding<SplitsEditorAction> {
     Padding::new(
         Insets::symmetric(8.0, 6.0),
-        Align::new(TextBlock::new(
-            text.into(),
-            TextBlockStyle {
-                font_size: FONT_SIZE_BODY,
-                wrap: false,
-                ..appearance.body_text_style()
-            },
-        ))
-        .horizontal(horizontal_align)
-        .vertical(VerticalAlign::Center),
+        Align::new(block)
+            .horizontal(align)
+            .vertical(VerticalAlign::Center),
     )
 }
+
+/// Original single-line header height, in logical pixels.
+const MIN_HEADER_HEIGHT: f32 = 32.0;
 
 fn segments_table_header_cell(
     text: impl Into<String>,
@@ -373,8 +389,9 @@ fn segments_table_header_cell(
     FixedSize::new(
         segments_table_header_text(text, horizontal_align, appearance),
         width,
-        32.0,
+        MIN_HEADER_HEIGHT,
     )
+    .fit_content_height(appearance.text_scale().is_enlarged())
 }
 
 fn segments_table_custom_comparison_header_cell(
@@ -392,7 +409,17 @@ fn segments_table_custom_comparison_header_cell(
         popup_source_id,
         popups,
     );
-    let content = segments_table_header_text(comparison.clone(), HorizontalAlign::End, appearance);
+    // Comparisons are authored strings of unbounded length. A single
+    // comparison must never grow the fixed header until it hides every split.
+    // The menu target exposes its complete name even when the line is elided.
+    let content = if !appearance.text_scale().is_enlarged() {
+        segments_table_header_text(comparison.clone(), HorizontalAlign::End, appearance)
+    } else {
+        padded_heading(
+            TextBlock::new(comparison.clone(), appearance.body_text_style()).ellipsize(),
+            HorizontalAlign::End,
+        )
+    };
     let popup = Popup {
         handle: popup_menu,
         width: 220.0,
@@ -401,7 +428,12 @@ fn segments_table_custom_comparison_header_cell(
         menu.set_entries(build_comparison_header_menu_entries(language.get()));
         *popup_name.borrow_mut() = Some(comparison.clone());
     });
-    FixedSize::new(cell, SEGMENT_TABLE_COMPARISON_CELL_WIDTH, 32.0)
+    FixedSize::new(
+        cell,
+        TimeColumns::new(appearance).comparison,
+        MIN_HEADER_HEIGHT,
+    )
+    .fit_content_height(appearance.text_scale().is_enlarged())
 }
 
 #[cfg(test)]

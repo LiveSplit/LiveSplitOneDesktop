@@ -6,10 +6,11 @@
 
 use crate::{
     BackgroundExecutor,
-    appearance::theme::{Contrast, Motion},
+    appearance::theme::Contrast,
     host::wake::WakeHandle,
     platform::{
         backend::NativeWindow,
+        desktop::preferences::Visual,
         os::portable::preferences::{self, WindowObserver},
     },
 };
@@ -26,8 +27,12 @@ impl Changes {
 
     pub(crate) fn refresh(&mut self, _force: bool) {}
 
-    pub(crate) fn visual(&self) -> (Option<Motion>, Option<Contrast>) {
-        (Some(preferences::DEFAULT_MOTION), Some(Contrast::Standard))
+    pub(crate) fn visual(&self) -> Visual {
+        Visual {
+            motion: Some(preferences::DEFAULT_MOTION),
+            contrast: Some(Contrast::Standard),
+            ..Visual::default()
+        }
     }
 
     pub(crate) fn take_changed(&self) -> bool {

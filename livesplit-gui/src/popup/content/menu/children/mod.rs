@@ -122,7 +122,7 @@ impl MenuPopup {
         };
 
         let source_id = PopupSourceId::new();
-        let logical_width = self.submenu_width(entries);
+        let logical_width = self.measured_width(entries);
         // Include the child's top/bottom padding so its first row lines up
         // with this row when opening down, and its last row when flipped up.
         // Inset both horizontal edges for the usual overlap with the parent.
@@ -392,7 +392,14 @@ impl MenuPopup {
                             .any(|entry| entry.icon().is_some());
                         let available = width - label_inset(entry, icons);
                         self.fonts.as_ref().is_some_and(|fonts| {
-                            render::entry_line(fonts, label, Color::WHITE, available).is_truncated()
+                            render::entry_line(
+                                fonts,
+                                label,
+                                Color::WHITE,
+                                available,
+                                self.text_scale.apply(LABEL_FONT_SIZE),
+                            )
+                            .is_truncated()
                         })
                     });
                 let caption = clipped.then_some(label.as_ref());
@@ -466,14 +473,10 @@ impl MenuPopup {
         ))
     }
 
-    /// A submenu is at least as wide as this menu, so stacked menus line up,
-    /// and wider where a label needs it, as native menus size to their widest
-    /// item, up to `MAX_SUBMENU_WIDTH` or the monitor's width if that is less:
-    /// the backends keep a popup's size when placing it, so a wider one would
-    /// end off-screen with its labels' ends and submenu arrows. Without fonts
-    /// nothing can be measured, so it keeps this menu's width and long labels
-    /// end in an ellipsis.
-    fn submenu_width(&self, entries: &[PopupMenuEntry]) -> f64 {
+    /// Fit a root or submenu to its longest entry, up to the monitor's
+    /// available width and the readable line length at this text size.
+    /// Without font resources the caller's requested width is used.
+    pub(crate) fn measured_width(&self, entries: &[PopupMenuEntry]) -> f64 {
         let Some(fonts) = &self.fonts else {
             return self.request.logical_width;
         };
@@ -483,34 +486,66 @@ impl MenuPopup {
             .iter()
             .filter_map(|entry| match entry {
                 PopupMenuEntry::Action { label, .. } | PopupMenuEntry::Submenu { label, .. } => {
-                    Some(label_width(fonts, label) + label_inset(entry, has_icons))
+                    Some(
+                        label_width(fonts, label, self.text_scale.apply(LABEL_FONT_SIZE))
+                            + label_inset(entry, has_icons),
+                    )
                 }
                 // Headers are centered with a margin on either side.
-                PopupMenuEntry::Header { label } => {
-                    Some(label_width(fonts, label) + 2.0 * LABEL_MARGIN)
+                PopupMenuEntry::Header { label } => Some(
+                    label_width(
+                        fonts,
+                        label,
+                        self.text_scale.apply(theme::FONT_SIZE_CONTROL),
+                    ) + 2.0 * LABEL_MARGIN,
+                ),
+                PopupMenuEntry::Toggle {
+                    left_label,
+                    right_label,
+                    ..
+                } => {
+                    let font_size = self.text_scale.apply(LABEL_FONT_SIZE);
+                    let label = label_width(fonts, left_label, font_size).max(label_width(
+                        fonts,
+                        right_label,
+                        font_size,
+                    ));
+                    // Two equal segments, each with a 6px label inset, and
+                    // the outer control has 12px of space on either side.
+                    Some(2.0 * (label + 12.0) + 24.0)
                 }
-                PopupMenuEntry::ButtonGrid { .. }
-                | PopupMenuEntry::Toggle { .. }
-                | PopupMenuEntry::Separator => None,
+                PopupMenuEntry::ButtonGrid { .. } | PopupMenuEntry::Separator => None,
             })
             .fold(0.0, f32::max);
 
-        let limit = self.monitor_bounds.map_or(MAX_SUBMENU_WIDTH, |bounds| {
-            MAX_SUBMENU_WIDTH.min(f64::from(bounds.right - bounds.left) / self.scale_factor)
+        let preferred_limit = f64::from(self.text_scale.control_extent(MAX_SUBMENU_WIDTH as f32))
+            .max(self.request.logical_width);
+        let limit = self.monitor_bounds.map_or(preferred_limit, |bounds| {
+            preferred_limit.min(f64::from(bounds.right - bounds.left) / self.scale_factor)
         });
 
-        // Round up so subpixel widths cannot cut the widest label short.
-        f64::from(widest.ceil()).clamp(
-            self.request.logical_width,
-            limit.max(self.request.logical_width),
-        )
+        // At the default size a submenu retains its parent's width. Enlarged
+        // menus must also fit when a high-DPI monitor has few logical pixels.
+        let width = f64::from(widest.ceil())
+            .min(limit)
+            .max(self.request.logical_width);
+        if !self.text_scale.is_enlarged() {
+            width
+        } else {
+            width.min(limit)
+        }
     }
 
     /// How tall a submenu of `entries` is: a child taller than it may be
     /// scrolls within its limit.
     fn child_logical_height(&self, entries: &[PopupMenuEntry]) -> f64 {
         let content = f64::from(
-            MENU_PADDING + entries.iter().map(menu_entry_height).sum::<f32>() + MENU_PADDING,
+            MENU_PADDING
+                + entries
+                    .iter()
+                    .map(|entry| menu_entry_height(entry, self.text_scale))
+                    .sum::<f32>()
+                + MENU_PADDING,
         );
         self.child_height_limit()
             .map_or(content, |limit| content.min(limit))
@@ -583,14 +618,14 @@ fn triangle_contains(corners: [Point; 3], point: Point) -> bool {
 }
 
 /// A label's width on one line, shaped as rendering shapes it.
-fn label_width(fonts: &FontContext, label: &str) -> f32 {
+fn label_width(fonts: &FontContext, label: &str, font_size: f32) -> f32 {
     // Wide enough that no label is cut short; only the line's width is read.
     const UNCONSTRAINED: f32 = 100_000.0;
 
     build_ellipsized_line(
         fonts,
         label,
-        LABEL_FONT_SIZE,
+        font_size,
         theme::FONT_FAMILIES,
         Color::WHITE,
         UNCONSTRAINED,

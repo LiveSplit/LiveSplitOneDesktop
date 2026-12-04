@@ -20,7 +20,6 @@ const MODE_TOGGLE_BUTTON_WIDTH: f32 = 20.0;
 
 // Logical space below the edit box: a gap followed by one caption line.
 const CAPTION_GAP: f32 = 4.0;
-const CAPTION_HEIGHT: f32 = 14.0;
 
 /// A borrowed, allocation-free view of one popup's logical geometry.
 /// Requested width is retained separately from the paint width, as in preview placement.
@@ -89,7 +88,7 @@ impl<'a> ColorPickerGeometry<'a> {
         let control_top_height = style
             .preview_size
             .max(style.slider_height * 2.0 + style.input_gap);
-        let input_section_height = style.input_height + CAPTION_GAP + CAPTION_HEIGHT;
+        let input_section_height = style.input_height + CAPTION_GAP + style.caption_height;
         let rows = self.palette.count().div_ceil(self.palette.columns());
         let swatch_grid_height =
             style.swatch_size * rows as f32 + style.swatch_gap * (rows - 1) as f32;
@@ -221,7 +220,7 @@ impl<'a> ColorPickerGeometry<'a> {
             field.left,
             field.bottom + CAPTION_GAP,
             field.width(),
-            CAPTION_HEIGHT,
+            self.style.caption_height,
         )
     }
 
@@ -240,7 +239,7 @@ impl<'a> ColorPickerGeometry<'a> {
         self.input_row_y(width, height)
             + self.style.input_height
             + CAPTION_GAP
-            + CAPTION_HEIGHT
+            + self.style.caption_height
             + self.style.section_gap
     }
 

@@ -10,11 +10,15 @@ use crate::{
         editor_controls::fixed_size::FixedSize,
         windows::editors::splits::{
             segments::table::{
-                SegmentsTableData,
+                SegmentsTableData, TimeColumns,
                 appearance_tests::{assert_color, draw, layout, rasterize},
                 header::segments_table_header,
+                row_height,
             },
-            shell::{action::SplitsEditorAction, style::PANEL_SCROLLBAR_LANE_WIDTH},
+            shell::{
+                action::SplitsEditorAction,
+                style::{PANEL_SCROLLBAR_LANE_WIDTH, segment_cell_input_style},
+            },
         },
     },
 };
@@ -23,7 +27,8 @@ use livesplit_gui::{
     FontContext, FrameRequest, PopupCommandQueue, PopupSourceId,
     graphics::{Paint, Point, Rect, text::FontMgr},
     input::CursorIcon,
-    theme::{Appearance, FONT_SIZE_BODY, LiveAppearance},
+    text_input::{TextInput, TextInputCaption, TextInputContent, measure_text_input_height},
+    theme::{Appearance, FONT_SIZE_BODY, LiveAppearance, TextScale},
     widgets::{
         Align, Event, Flexible, HorizontalAlign, Insets, Padding, PopupMenuHandle, Row, TextBlock,
         TextBlockStyle, VerticalAlign, Widget,
@@ -261,4 +266,59 @@ fn comparison_headings_are_hit_where_they_are_laid_out_in_a_wide_table() {
         None,
         "trailing inset under the scrollbar"
     );
+}
+
+#[test]
+fn enlarged_translated_headings_grow_without_letting_an_authored_name_consume_the_table() {
+    let fonts = FontContext::new(FontMgr::new());
+    let language = LiveLanguage::new(Lang::Japanese);
+    let measure = |factor, comparison: String| {
+        let appearance =
+            LiveAppearance::new(Appearance::Dark.with_text_scale(TextScale::new(factor).unwrap()));
+        let data = SegmentsTableData {
+            comparison_names: vec![comparison],
+            rows: Vec::new(),
+        };
+        let mut header = segments_table_header(
+            &data,
+            PopupMenuHandle::new(Vec::new()),
+            PopupSourceId::new(),
+            Rc::new(RefCell::new(None)),
+            language.reader(),
+            appearance.reader(),
+            &PopupCommandQueue::new().producer(),
+        );
+        header.measure(&fonts, HEADER_WIDTH).unwrap().height
+    };
+    let normal = measure(1.0, "A".into());
+    let enlarged = measure(2.25, "A".into());
+    assert_eq!(normal, HEADER_HEIGHT);
+    assert!(enlarged > normal);
+    assert_eq!(measure(2.25, "長い比較名\n".repeat(200)), enlarged);
+}
+
+#[test]
+fn hour_long_times_fit_the_enlarged_numeric_columns() {
+    let fonts = FontContext::new(FontMgr::new());
+    let time = "1:23:45.67";
+    // Let the real editor shaper wrap at the cell's width. A second line
+    // means the ordinary single-line field would have hidden some digits.
+    let probe = TextInput::new(time.into(), true);
+    let single = TextInput::new(time.into(), false);
+    for factor in [1.0, 1.25, 2.25, 3.0] {
+        let appearance = Appearance::Dark.with_text_scale(TextScale::new(factor).unwrap());
+        let style = segment_cell_input_style(TextInputContent::Number, appearance);
+        let columns = TimeColumns::new(appearance);
+        for width in [columns.time, columns.comparison] {
+            let measure = |input| {
+                measure_text_input_height(&fonts, input, &style, TextInputCaption::None, width)
+            };
+            assert_eq!(
+                measure(&probe),
+                measure(&single),
+                "time at {factor}×, width {width}"
+            );
+            assert!(measure(&single) <= row_height(appearance));
+        }
+    }
 }

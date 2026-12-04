@@ -24,8 +24,8 @@ use crate::{
             grids, label_inset, label_x, menu_control_rect, menu_entry_height,
         },
         drawing::{
-            build_paragraph, draw_menu_highlight, draw_menu_panel, draw_menu_separator,
-            material::PopupSurface, menu_entry_text_color, menu_icon,
+            draw_menu_highlight, draw_menu_panel, draw_menu_separator, material::PopupSurface,
+            menu_entry_text_color, menu_icon,
         },
     },
     widgets::{
@@ -37,15 +37,14 @@ use crate::{
 mod tests;
 
 /// Hit testing uses precisely the line and available width that a row paints.
-pub(crate) fn entry_line(fonts: &FontContext, label: &str, color: Color, width: f32) -> Paragraph {
-    build_ellipsized_line(
-        fonts,
-        label,
-        LABEL_FONT_SIZE,
-        theme::FONT_FAMILIES,
-        color,
-        width,
-    )
+pub(crate) fn entry_line(
+    fonts: &FontContext,
+    label: &str,
+    color: Color,
+    width: f32,
+    font_size: f32,
+) -> Paragraph {
+    build_ellipsized_line(fonts, label, font_size, theme::FONT_FAMILIES, color, width)
 }
 
 /// Keep entry order so an iconless row still shares its neighbors' label column.
@@ -115,7 +114,7 @@ impl MenuPopup {
         // painting a long history menu quadratic even when most rows are hidden.
         let mut top = MENU_PADDING - self.scroll_offset;
         for index in 0..self.request.entries.len() {
-            let height = menu_entry_height(&self.request.entries[index]);
+            let height = menu_entry_height(&self.request.entries[index], self.text_scale);
             let row = Rect::from_xywh(0.0, top, width, height);
             top += height;
 
@@ -150,10 +149,10 @@ impl MenuPopup {
 
         match entry {
             PopupMenuEntry::Header { label } => {
-                let paragraph = build_paragraph(
+                let paragraph = build_ellipsized_line(
                     fonts,
                     label,
-                    15.0,
+                    self.text_scale.apply(theme::FONT_SIZE_CONTROL),
                     theme::FONT_FAMILIES,
                     appearance.text_color(),
                     (width - 28.0).max(1.0),
@@ -183,6 +182,7 @@ impl MenuPopup {
 
                 let mut style = appearance.segmented_control_style();
                 style.colors = backdrop.segments(style.colors);
+                style.font_size = self.text_scale.apply(LABEL_FONT_SIZE);
                 draw_menu_toggle(
                     canvas,
                     fonts,
@@ -268,10 +268,16 @@ impl MenuPopup {
                 let has_chevron = matches!(entry, PopupMenuEntry::Submenu { .. });
 
                 // A row has room for one line. Submenus grow to fit their
-                // labels (see `submenu_width`); what still does not fit is cut
+                // labels (see `measured_width`); what still does not fit is cut
                 // short rather than wrapped onto a second line the row cannot
                 // show.
-                let paragraph = entry_line(fonts, label, text_color, text_width);
+                let paragraph = entry_line(
+                    fonts,
+                    label,
+                    text_color,
+                    text_width,
+                    self.text_scale.apply(LABEL_FONT_SIZE),
+                );
                 self.clipped_captions[index] = Some(paragraph.is_truncated());
 
                 let text_y =
@@ -410,6 +416,7 @@ fn draw_menu_toggle(
             fonts,
             segment_rect,
             label,
+            style.font_size,
             if selected {
                 style.colors.selected_text
             } else {
@@ -462,12 +469,13 @@ fn draw_menu_toggle_label(
     fonts: &FontContext,
     rect: Rect,
     label: &str,
+    font_size: f32,
     color: Color,
 ) {
-    let paragraph = build_paragraph(
+    let paragraph = build_ellipsized_line(
         fonts,
         label,
-        14.0,
+        font_size,
         theme::FONT_FAMILIES,
         color,
         (rect.width() - 12.0).max(1.0),

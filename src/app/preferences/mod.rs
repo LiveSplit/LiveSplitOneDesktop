@@ -14,7 +14,7 @@ use livesplit_core::Lang;
 use livesplit_gui::{
     WindowPresentation, WindowTheme,
     text_input::TextInputContextMenuLabelsHandle,
-    theme::{CaretWidth, Contrast, LiveAppearance, Motion},
+    theme::{CaretWidth, Contrast, LiveAppearance, Motion, TextScale},
 };
 use std::borrow::Cow;
 
@@ -54,6 +54,7 @@ impl AppUiState {
             motion: Motion::Full,
             contrast: Contrast::Standard,
             caret_width: CaretWidth::DEFAULT,
+            text_scale: TextScale::DEFAULT,
             startup_hardware_acceleration: config.hardware_acceleration(),
             saved_hardware_acceleration: config.hardware_acceleration(),
             text_input_menu_labels: TextInputContextMenuLabelsHandle::new(
@@ -93,7 +94,8 @@ impl AppUiState {
                 .resolve(self.system_theme)
                 .with_motion(self.motion)
                 .with_contrast(self.contrast)
-                .with_caret_width(self.caret_width),
+                .with_caret_width(self.caret_width)
+                .with_text_scale(self.text_scale),
         );
     }
 
@@ -123,6 +125,14 @@ impl LiveSplitOne {
     pub fn sync_text_locale(&self) {
         if let Some(fonts) = &self.fonts {
             fonts.set_locale(&self.ui_state.text_locale());
+        }
+    }
+
+    pub fn sync_text_scale(&mut self, scale: TextScale) {
+        if self.ui_state.text_scale != scale {
+            self.ui_state.text_scale = scale;
+            self.ui_state.publish_resolved_appearance();
+            self.sync_ui_appearance();
         }
     }
 

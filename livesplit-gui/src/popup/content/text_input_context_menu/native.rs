@@ -17,6 +17,10 @@ use dpi::{LogicalSize, PhysicalPosition};
 pub(crate) enum TextInputContextMenuPopup {}
 
 impl TextInputContextMenuPopup {
+    pub(crate) fn size_for_owner(&mut self, _: Appearance, _: Option<LogicalSize<f64>>) {
+        match *self {}
+    }
+
     pub(crate) fn placement(&self) -> (PopupAnchor, PhysicalPosition<i32>) {
         match *self {}
     }

@@ -929,7 +929,7 @@ fn a_side_taskbar_caps_submenus_to_the_usable_width_and_height() {
         bottom: 1080,
     });
     let entries = [PopupMenuEntry::action(9, "fixture.long".repeat(100))];
-    assert_eq!(parent.submenu_width(&entries), 360.0);
+    assert_eq!(parent.measured_width(&entries), 360.0);
     assert_eq!(
         parent.child_height_limit(),
         Some(menu_height_limit(1040, 2.0))
@@ -981,7 +981,7 @@ fn a_submenu_widens_to_fit_its_longest_label_up_to_a_limit() {
     let long = "The Legend of Zelda: The Wind Waker - Any% (Tuner)";
     let fonts = FontContext::new(FontMgr::new());
     let entry = PopupMenuEntry::action(9, long);
-    let needed = f64::from(label_width(&fonts, long) + label_inset(&entry, false));
+    let needed = f64::from(label_width(&fonts, long, LABEL_FONT_SIZE) + label_inset(&entry, false));
     assert!(
         needed > 200.0,
         "the fixture label needs more than the parent's width"
@@ -1019,7 +1019,7 @@ fn a_submenu_is_never_wider_than_its_monitor() {
         right: 800,
         bottom: 600,
     });
-    assert_eq!(parent.submenu_width(&entries), 400.0);
+    assert_eq!(parent.measured_width(&entries), 400.0);
 
     // A monitor narrower than the menu itself leaves it the menu's width.
     parent.monitor_bounds = Some(ScreenBounds {
@@ -1028,5 +1028,32 @@ fn a_submenu_is_never_wider_than_its_monitor() {
         right: 300,
         bottom: 600,
     });
-    assert_eq!(parent.submenu_width(&entries), 200.0);
+    assert_eq!(parent.measured_width(&entries), 200.0);
+}
+
+#[test]
+fn enlarged_root_menu_uses_label_width_up_to_the_monitor_work_area() {
+    let fonts = FontContext::new(FontMgr::new());
+    let queue = PopupCommandQueue::new();
+    let appearance = Appearance::Dark.with_text_scale(theme::TextScale::new(2.25).unwrap());
+    let mut root = menu(
+        Some(fonts.clone()),
+        LiveAppearance::new(appearance).reader(),
+        queue.producer(),
+    );
+    root.request.entries = vec![PopupMenuEntry::action(
+        9,
+        "Lange Beschriftung mit mehreren Wörtern",
+    )];
+    let requested = root.request.logical_width;
+    root.scale_factor = 2.0;
+    root.monitor_bounds = Some(ScreenBounds {
+        left: 0,
+        top: 0,
+        right: 800,
+        bottom: 600,
+    });
+    root.prepare(&fonts).unwrap();
+    assert!(root.logical_size().width > requested);
+    assert_eq!(root.logical_size().width, 400.0);
 }

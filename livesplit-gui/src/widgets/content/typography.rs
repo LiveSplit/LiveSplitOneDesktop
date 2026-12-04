@@ -55,14 +55,23 @@ pub(crate) fn build_paragraph_aligned(
     let style = make_text_style(font_size, font_families, color);
     // FontStyle encodes weight and slant together; setting them separately would
     // overwrite each other, so we must combine them in a single call.
-    let font_style = match (italic_hint, bold_hint) {
+    aligned_run(
+        fonts,
+        text,
+        width,
+        text_align,
+        style,
+        font_style(italic_hint, bold_hint),
+    )
+}
+
+pub(crate) fn font_style(italic: bool, bold: bool) -> FontStyle {
+    match (italic, bold) {
         (true, true) => FontStyle::bold_italic(),
         (true, false) => FontStyle::italic(),
         (false, true) => FontStyle::bold(),
         (false, false) => FontStyle::normal(),
-    };
-
-    aligned_run(fonts, text, width, text_align, style, font_style)
+    }
 }
 
 pub(crate) fn numeric_readout(
@@ -127,13 +136,13 @@ pub fn build_ellipsized_line(
     width: f32,
 ) -> Paragraph {
     let text_style = make_text_style(font_size, font_families, color);
-    single_line(fonts, text, &text_style, Some(width))
+    single_line(fonts, text, &text_style, Some(width), None)
 }
 
 /// Shape one line at its natural width. Its owner can measure it or clip it
 /// at paint time without reshaping when the available width changes.
 pub(crate) fn intrinsic_line(fonts: &FontContext, text: &str, style: &TextStyle) -> Paragraph {
-    single_line(fonts, text, style, None)
+    single_line(fonts, text, style, None, None)
 }
 
 /// Leave one logical pixel past the rounded width so summing control edges
@@ -145,13 +154,17 @@ pub(crate) fn intrinsic_size(paragraph: &Paragraph) -> Measure {
     }
 }
 
-fn single_line(
+pub(crate) fn single_line(
     fonts: &FontContext,
     text: &str,
     style: &TextStyle,
     ellipsis_width: Option<f32>,
+    align: Option<TextAlign>,
 ) -> Paragraph {
     let mut paragraph_style = ParagraphStyle::new();
+    if let Some(align) = align {
+        paragraph_style.set_text_align(align);
+    }
     paragraph_style.set_text_style(style).set_max_lines(Some(1));
     if ellipsis_width.is_some() {
         paragraph_style.set_ellipsis(ELLIPSIS);

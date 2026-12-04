@@ -16,7 +16,7 @@ use livesplit_core::event;
 use livesplit_gui::{
     Application, FontContext, GuiResult, NativeModalHost, QuitReason, QuitResponse,
     WindowDefinition, WindowKey, WindowPresentation, WindowTheme, menu_bar,
-    theme::{CaretWidth, Contrast, Motion},
+    theme::{CaretWidth, Contrast, Motion, TextScale},
     widgets::Update,
 };
 use std::{mem, path::PathBuf};
@@ -247,6 +247,10 @@ impl Application for LiveSplitOne {
 
     fn on_contrast_changed(&mut self, contrast: Contrast) {
         self.sync_contrast(contrast);
+    }
+
+    fn on_text_scale_changed(&mut self, scale: TextScale) {
+        self.sync_text_scale(scale);
     }
 
     fn on_caret_width_changed(&mut self, width: CaretWidth) {

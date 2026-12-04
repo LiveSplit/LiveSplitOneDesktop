@@ -12,11 +12,11 @@ pub(crate) use crate::platform::os::portable::preferences::{
     caret_blink, caret_width, clicks, tooltip_delay,
 };
 use crate::{
-    BackgroundExecutor, BackgroundTask,
-    appearance::theme::{Contrast, Motion},
-    diagnostics,
+    BackgroundExecutor, BackgroundTask, diagnostics,
     host::wake::WakeHandle,
-    platform::{backend::NativeWindow, os::linux::preferences::cache::Cache},
+    platform::{
+        backend::NativeWindow, desktop::preferences::Visual, os::linux::preferences::cache::Cache,
+    },
 };
 use std::sync::Arc;
 use tokio::sync::mpsc::{self, error::TrySendError};
@@ -101,7 +101,7 @@ impl Changes {
         self.cache.take_changed()
     }
 
-    pub(crate) fn visual(&self) -> (Option<Motion>, Option<Contrast>) {
+    pub(crate) fn visual(&self) -> Visual {
         self.cache.visual()
     }
 
