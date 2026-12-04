@@ -37,7 +37,7 @@ use crate::{
             handles::WindowHandle,
         },
     },
-    popup::{OwnerInput, PopupClose, PopupCommand, PopupWindow},
+    popup::{OwnerInput, PopupClose, PopupCommand, PopupOpen, PopupWindow},
     runtime::application::{
         Application, GuiResult, PopupState, PopupUpdate, Runner, WindowState,
         accessibility_bridge::{AccessibilityTarget, AccessibilityWindowState},
@@ -177,155 +177,7 @@ impl<A: Application> Runner<A> {
     pub(crate) fn sync_popup(&mut self, event_loop: &EventLoop) -> GuiResult<()> {
         for command in self.popup_commands.drain() {
             match command {
-                PopupCommand::Open { popup } => {
-                    let mut popup = popup.into_popup(&self.fonts, &self.appearance, wheel::GLIDES);
-
-                    let native_owner = self.popup_native_owner(popup.owner_window_id());
-
-                    if WindowState::RETAINED_TEXT_STORE && popup.wants_focus() {
-                        // A hosted popup can take logical focus without a
-                        // native blur. Finish before prepare_open removes its
-                        // predecessor, while the old document is addressable.
-                        self.finish_native_composition(popup.owner_window_id());
-                        self.deliver_native_input();
-                    }
-                    if !self.popups.prepare_open(
-                        popup.owner_window_id(),
-                        popup.accepts_owner_input(),
-                        |entry| entry.popup.accepts_owner_input(),
-                    ) {
-                        continue;
-                    }
-
-                    // A queued open can outlive its owner. Never attach a missing
-                    // parent or construct an orphan popup; a missing owner also
-                    // resolves to no native owner above.
-                    let Some((parent, parent_state)) =
-                        self.parent_window_for_id(popup.owner_window_id())
-                    else {
-                        continue;
-                    };
-
-                    // A parent without a native handle cannot anchor a popup;
-                    // skip this open rather than failing the whole sync.
-                    if let Err(error) = parent.window().window_handle() {
-                        diagnostics::report(format_args!(
-                            "Cannot open popup for {:?}: parent handle unavailable: {error}",
-                            popup.owner_window_id()
-                        ));
-                        continue;
-                    }
-
-                    popup.inherit_menu_placement(
-                        &parent_state.window,
-                        self.popups
-                            .iter()
-                            .find(|entry| entry.id() == popup.owner_window_id())
-                            .map(|entry| &entry.popup),
-                        self.appearance.get(),
-                    );
-                    popup.prepare(&self.fonts)?;
-                    let Some(window) = event_loop.create_popup(
-                        &popup.spec(self.context.surface_requirements(), native_owner),
-                        parent.window(),
-                    )?
-                    else {
-                        // A dismissed opening never enters the hierarchy. Release
-                        // its parent's pending submenu so it can be opened again.
-                        if let Some(owner) = self
-                            .popups
-                            .iter_mut()
-                            .find(|entry| entry.id() == popup.owner_window_id())
-                            && owner.popup.child_closed(&popup)
-                        {
-                            owner.window_state.request_redraw();
-                        }
-                        continue;
-                    };
-                    // Acquire before presentation can fail. On error/unwind this
-                    // guard releases the new window before its retained ancestry.
-                    let lifetime = WindowLifetime::new(window.clone(), Some(parent));
-                    // Observe focus before applying native styling. Record the actual
-                    // token after styling and notify content before accessibility
-                    // and presentation are attached to the new native window.
-                    popup.observe_opened_focus(popup_opening_focus(
-                        window.window_handle().map(|handle| handle.as_raw()),
-                        window.uses_popup_grab(),
-                    ));
-                    let theme = popup.opening_theme(self.appearance.get());
-                    let has_material =
-                        apply_popup_window_appearance(&window, popup.border_radius(), theme);
-                    let native_handle = popup_window_handle(&window);
-                    let owner_for_children = popup.owner_for_children(native_owner, native_handle);
-                    let handle = WindowHandle::new(window);
-                    popup.content_opened(&handle);
-                    // Popups publish trees like application windows do, so
-                    // assistive technology can read and act on menus and lists.
-                    let mut accessibility = AccessibilityWindowState::new(
-                        handle.native(),
-                        AccessibilityTarget::Popup(Arc::new(())),
-                        event_loop.waker(),
-                        self.accessibility_events.clone(),
-                    )?;
-                    accessibility.sync_window_bounds(handle.native());
-                    let mut window_state = WindowState::for_popup(
-                        &self.context,
-                        handle,
-                        Some(accessibility),
-                        has_material && popup_material_needs_transparency(),
-                        &self.preferences,
-                        &self.scroll_input,
-                        event_loop.waker(),
-                    )?;
-                    window_state.observe_editing(&self.native_application)?;
-
-                    let visible = parent_state
-                        .accessibility
-                        .as_ref()
-                        .and_then(|owner| popup.source_id().visible(&owner.popup_changed));
-
-                    if NativeApplication::supports_menu_bar()
-                        && window_state.window.native().has_focus()
-                    {
-                        self.focused_window = Some(window_state.id());
-                    }
-
-                    window_state.sync_cursor_icon(popup.cursor_icon());
-                    if !OWNER_HOSTS_POPUP_INPUT {
-                        let hint = popup
-                            .ime_cursor_area()
-                            .map_or(ImeHint::NONE, |area| area.hint);
-                        window_state.sync_ime_allowed(popup.ime_allowed(), hint);
-                    }
-                    // Native styles and presentation resources are now ready.
-                    // Show immediately; the first frame follows the same redraw
-                    // and frame-admission path as every subsequent frame.
-                    let popup = self.popups.insert(PopupState {
-                        _visible: visible,
-                        popup,
-                        native_handle,
-                        owner_for_children,
-                        has_material,
-                        window_state,
-                        lifetime,
-                    });
-                    show_popup_window(
-                        popup.window_state.window.native(),
-                        popup.native_handle,
-                        popup.popup.wants_focus(),
-                    );
-                    popup.window_state.request_redraw();
-
-                    // Once shown, a submenu is where its backend placed it,
-                    // which its parent menu needs for the safe triangle.
-                    let owner = popup.popup.owner_window_id();
-                    let source = popup.popup.source_id().clone();
-                    let window = popup.window_state.window.duplicate();
-
-                    if let Some(parent) = self.popups.iter_mut().find(|entry| entry.id() == owner) {
-                        parent.popup.child_opened(&source, &window);
-                    }
-                }
+                PopupCommand::Open { popup } => self.open_popup(event_loop, popup)?,
                 PopupCommand::PickScreenColor { owner, source } => {
                     self.start_screen_pick(owner, source)
                 }
@@ -337,6 +189,161 @@ impl<A: Application> Runner<A> {
         }
 
         self.sync_popup_membership();
+        Ok(())
+    }
+
+    /// Open one requested popup: admit it into the hierarchy, create and
+    /// style its native window, attach accessibility and presentation, then
+    /// show it and tell a parent menu where its submenu went.
+    ///
+    /// A request that can no longer be honored (its owner is gone, its parent
+    /// has no native handle, the hierarchy declines it or the backend
+    /// dismisses the opening) is dropped without failing the other commands.
+    fn open_popup(&mut self, event_loop: &EventLoop, request: PopupOpen) -> GuiResult<()> {
+        let mut popup = request.into_popup(&self.fonts, &self.appearance, wheel::GLIDES);
+
+        let native_owner = self.popup_native_owner(popup.owner_window_id());
+
+        if WindowState::RETAINED_TEXT_STORE && popup.wants_focus() {
+            // A hosted popup can take logical focus without a
+            // native blur. Finish before prepare_open removes its
+            // predecessor, while the old document is addressable.
+            self.finish_native_composition(popup.owner_window_id());
+            self.deliver_native_input();
+        }
+        if !self.popups.prepare_open(
+            popup.owner_window_id(),
+            popup.accepts_owner_input(),
+            |entry| entry.popup.accepts_owner_input(),
+        ) {
+            return Ok(());
+        }
+
+        // A queued open can outlive its owner. Never attach a missing
+        // parent or construct an orphan popup; a missing owner also
+        // resolves to no native owner above.
+        let Some((parent, parent_state)) = self.parent_window_for_id(popup.owner_window_id())
+        else {
+            return Ok(());
+        };
+
+        // A parent without a native handle cannot anchor a popup;
+        // skip this open rather than failing the whole sync.
+        if let Err(error) = parent.window().window_handle() {
+            diagnostics::report(format_args!(
+                "Cannot open popup for {:?}: parent handle unavailable: {error}",
+                popup.owner_window_id()
+            ));
+            return Ok(());
+        }
+
+        popup.inherit_menu_placement(
+            &parent_state.window,
+            self.popups
+                .iter()
+                .find(|entry| entry.id() == popup.owner_window_id())
+                .map(|entry| &entry.popup),
+            self.appearance.get(),
+        );
+        popup.prepare(&self.fonts)?;
+        let Some(window) = event_loop.create_popup(
+            &popup.spec(self.context.surface_requirements(), native_owner),
+            parent.window(),
+        )?
+        else {
+            // A dismissed opening never enters the hierarchy. Release
+            // its parent's pending submenu so it can be opened again.
+            if let Some(owner) = self
+                .popups
+                .iter_mut()
+                .find(|entry| entry.id() == popup.owner_window_id())
+                && owner.popup.child_closed(&popup)
+            {
+                owner.window_state.request_redraw();
+            }
+            return Ok(());
+        };
+        // Acquire before presentation can fail. On error/unwind this
+        // guard releases the new window before its retained ancestry.
+        let lifetime = WindowLifetime::new(window.clone(), Some(parent));
+        // Observe focus before applying native styling. Record the actual
+        // token after styling and notify content before accessibility
+        // and presentation are attached to the new native window.
+        popup.observe_opened_focus(popup_opening_focus(
+            window.window_handle().map(|handle| handle.as_raw()),
+            window.uses_popup_grab(),
+        ));
+        let theme = popup.opening_theme(self.appearance.get());
+        let has_material = apply_popup_window_appearance(&window, popup.border_radius(), theme);
+        let native_handle = popup_window_handle(&window);
+        let owner_for_children = popup.owner_for_children(native_owner, native_handle);
+        let handle = WindowHandle::new(window);
+        popup.content_opened(&handle);
+        // Popups publish trees like application windows do, so
+        // assistive technology can read and act on menus and lists.
+        let mut accessibility = AccessibilityWindowState::new(
+            handle.native(),
+            AccessibilityTarget::Popup(Arc::new(())),
+            event_loop.waker(),
+            self.accessibility_events.clone(),
+        )?;
+        accessibility.sync_window_bounds(handle.native());
+        let mut window_state = WindowState::for_popup(
+            &self.context,
+            handle,
+            Some(accessibility),
+            has_material && popup_material_needs_transparency(),
+            &self.preferences,
+            &self.scroll_input,
+            event_loop.waker(),
+        )?;
+        window_state.observe_editing(&self.native_application)?;
+
+        let visible = parent_state
+            .accessibility
+            .as_ref()
+            .and_then(|owner| popup.source_id().visible(&owner.popup_changed));
+
+        if NativeApplication::supports_menu_bar() && window_state.window.native().has_focus() {
+            self.focused_window = Some(window_state.id());
+        }
+
+        window_state.sync_cursor_icon(popup.cursor_icon());
+        if !OWNER_HOSTS_POPUP_INPUT {
+            let hint = popup
+                .ime_cursor_area()
+                .map_or(ImeHint::NONE, |area| area.hint);
+            window_state.sync_ime_allowed(popup.ime_allowed(), hint);
+        }
+        // Native styles and presentation resources are now ready.
+        // Show immediately; the first frame follows the same redraw
+        // and frame-admission path as every subsequent frame.
+        let popup = self.popups.insert(PopupState {
+            _visible: visible,
+            popup,
+            native_handle,
+            owner_for_children,
+            has_material,
+            window_state,
+            lifetime,
+        });
+        show_popup_window(
+            popup.window_state.window.native(),
+            popup.native_handle,
+            popup.popup.wants_focus(),
+        );
+        popup.window_state.request_redraw();
+
+        // Once shown, a submenu is where its backend placed it,
+        // which its parent menu needs for the safe triangle.
+        let owner = popup.popup.owner_window_id();
+        let source = popup.popup.source_id().clone();
+        let window = popup.window_state.window.duplicate();
+
+        if let Some(parent) = self.popups.iter_mut().find(|entry| entry.id() == owner) {
+            parent.popup.child_opened(&source, &window);
+        }
+
         Ok(())
     }
 

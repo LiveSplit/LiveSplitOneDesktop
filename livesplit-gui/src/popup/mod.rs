@@ -19,7 +19,7 @@ pub use crate::widgets::overlays::protocol::update::{PopupClose, PopupUpdate};
 pub use crate::widgets::overlays::requests::PopupQueueClosed;
 pub use crate::widgets::overlays::source::PopupSourceId;
 pub use action_button::{ActionButton, PanelReturn};
-pub(crate) use commands::PopupCommand;
+pub(crate) use commands::{PopupCommand, PopupOpen};
 pub use commands::{PopupCommandProducer, PopupCommandQueue};
 pub(crate) use content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs};
 pub(crate) use drawing::material::PopupChrome;
