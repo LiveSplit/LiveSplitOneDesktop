@@ -23,7 +23,7 @@ use crate::{
     host::window::anchor::PopupAnchor,
     platform::{
         window::popup::placement::{self, Area},
-        windowing::win32::window::{WindowData, procedure, scale_factor, surface_size},
+        windowing::win32::window::{WindowData, procedure, scale_factor, surface_size, window_dpi},
     },
 };
 use dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
@@ -35,7 +35,7 @@ use windows_sys::Win32::{
     },
     System::Threading::GetCurrentThreadId,
     UI::{
-        HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI},
+        HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
         WindowsAndMessaging::{
             EnumThreadWindows, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos, USER_DEFAULT_SCREEN_DPI,
         },
@@ -245,14 +245,6 @@ fn anchor_scale(hwnd: HWND) -> f64 {
         || scale_factor(window_dpi(hwnd)),
         |data| data.scale_factor.get(),
     )
-}
-
-fn window_dpi(hwnd: HWND) -> u32 {
-    // SAFETY: Queries a live window of this thread; zero means none.
-    match unsafe { GetDpiForWindow(hwnd) } {
-        0 => USER_DEFAULT_SCREEN_DPI,
-        dpi => dpi,
-    }
 }
 
 /// Place `hwnd`, a popup with `data`, again from its anchor, keeping its

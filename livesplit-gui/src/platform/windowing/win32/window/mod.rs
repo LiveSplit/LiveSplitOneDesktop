@@ -460,6 +460,22 @@ pub(crate) fn scale_factor(dpi: u32) -> f64 {
     f64::from(dpi) / f64::from(USER_DEFAULT_SCREEN_DPI)
 }
 
+/// The effective DPI of `hwnd`. The event loop asks for per-monitor awareness
+/// at startup, so this is normally the DPI of the monitor the window is on;
+/// if the host process already chose another awareness mode (for example in
+/// its manifest), it is the DPI that mode reports, such as the system DPI.
+/// `GetDpiForWindow` reports zero for an invalid handle, including null; such
+/// a window is treated as being at Windows' logical 96 DPI, so callers never
+/// divide by or scale with zero.
+pub(crate) fn window_dpi(hwnd: HWND) -> u32 {
+    // SAFETY: GetDpiForWindow only reads the window's DPI; an invalid handle
+    // makes it return zero rather than touch memory.
+    match unsafe { GetDpiForWindow(hwnd) } {
+        0 => USER_DEFAULT_SCREEN_DPI,
+        dpi => dpi,
+    }
+}
+
 /// The outer size that gives `hwnd` a drawable area of `surface` at `dpi`.
 /// Only decorated windows have a frame around the drawable area.
 pub(crate) fn outer_size(
@@ -532,11 +548,7 @@ impl NativeWindow {
     }
 
     fn dpi(&self) -> u32 {
-        // SAFETY: Queries this live window. Zero only for an invalid window.
-        match unsafe { GetDpiForWindow(self.hwnd()) } {
-            0 => USER_DEFAULT_SCREEN_DPI,
-            dpi => dpi,
-        }
+        window_dpi(self.hwnd())
     }
 
     /// Re-read the scale of the monitor the window is on, before it shows.
@@ -1007,6 +1019,12 @@ mod tests {
         assert_eq!(scale_factor(96), 1.0);
         assert_eq!(scale_factor(144), 1.5);
         assert_eq!(scale_factor(192), 2.0);
+    }
+
+    #[test]
+    fn a_window_that_no_longer_exists_is_at_96_dpi() {
+        // A null handle names no window, as a destroyed one no longer does.
+        assert_eq!(window_dpi(ptr::null_mut()), USER_DEFAULT_SCREEN_DPI);
     }
 
     #[test]

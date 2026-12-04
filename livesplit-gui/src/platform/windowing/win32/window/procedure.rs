@@ -22,7 +22,7 @@ use crate::{
             pointer::{self, cursor, touchpad},
             window::{
                 WindowData, dpi_change, outer_size, placement, scale_factor, style::Frame,
-                surface_size, text_drag, theme,
+                surface_size, text_drag, theme, window_dpi,
             },
         },
     },
@@ -36,7 +36,6 @@ use windows_sys::{
             GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect, ValidateRect,
         },
         UI::{
-            HiDpi::GetDpiForWindow,
             Input::KeyboardAndMouse::VK_ESCAPE,
             WindowsAndMessaging::{
                 CREATESTRUCTW, DM_POINTERHITTEST, DefWindowProcW, GCLP_WNDPROC, GWLP_USERDATA,
@@ -419,8 +418,7 @@ unsafe fn handle(
         WM_ERASEBKGND => Some(1),
         WM_GETMINMAXINFO => {
             if let Some(min) = data.min_surface_size {
-                // SAFETY: Queries this live window.
-                let dpi = unsafe { GetDpiForWindow(hwnd) };
+                let dpi = window_dpi(hwnd);
                 let surface = min.to_physical::<u32>(data.scale_factor.get());
                 let outer = outer_size(hwnd, data.frame, surface, dpi);
 
