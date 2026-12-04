@@ -24,13 +24,14 @@ use windows_sys::{
             },
         },
     },
-    core::BOOL,
+    core::{BOOL, PCWSTR},
     w,
 };
 
 /// The setting Windows' "Choose your app mode" writes. The value is a DWORD
 /// that is zero for dark apps and non-zero for light ones.
-const PERSONALIZE_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+const PERSONALIZE_KEY: PCWSTR =
+    w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
 
 /// The system's preferred chrome theme, or None if the system has no app
 /// theme preference (before Windows 10 version 1809).
@@ -131,7 +132,6 @@ pub(crate) fn apply(hwnd: HWND, theme: WindowTheme, refresh: bool) {
 }
 
 fn apps_use_light_theme() -> Option<bool> {
-    let key: Vec<u16> = PERSONALIZE_KEY.encode_utf16().chain([0]).collect();
     let mut value = 0u32;
     let mut size = mem::size_of::<u32>() as u32;
 
@@ -141,7 +141,7 @@ fn apps_use_light_theme() -> Option<bool> {
     let status = unsafe {
         RegGetValueW(
             HKEY_CURRENT_USER,
-            key.as_ptr(),
+            PERSONALIZE_KEY,
             w!("AppsUseLightTheme"),
             RRF_RT_REG_DWORD,
             ptr::null_mut(),
