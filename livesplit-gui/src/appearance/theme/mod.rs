@@ -77,6 +77,11 @@ pub const COMPACT_ICON_SIZE: f32 = 20.0;
 /// Logical-pixel stroke for compact action icons, independent of view-box scale.
 pub const COMPACT_ICON_STROKE_WIDTH: f32 = 2.5;
 pub const COMPACT_CONTROL_MIN_HEIGHT: f32 = 40.0;
+/// The narrowest a text button styled by `Appearance::button_style` gets, in
+/// logical pixels, so that short labels still make a comfortably sized target
+/// and buttons in a row with short labels share one width instead of
+/// shrinking to their text. Dialog buttons use their own, smaller minimum.
+pub const COMPACT_BUTTON_MIN_WIDTH: f32 = 132.0;
 pub const COMPACT_DROPDOWN_MIN_HEIGHT: f32 = 30.0;
 pub const COMPACT_CONTROL_PADDING_X: f32 = 8.0;
 pub const COMPACT_CONTROL_PADDING_Y: f32 = 5.0;
@@ -684,7 +689,7 @@ impl Appearance {
             border_width: COMPACT_CONTROL_BORDER_WIDTH,
             focused_border_width: FOCUS_BORDER_WIDTH,
             focus_outset: 0.0,
-            min_width: 132.0,
+            min_width: COMPACT_BUTTON_MIN_WIDTH,
             min_height: COMPACT_CONTROL_MIN_HEIGHT,
             font_families: FONT_FAMILIES,
             colors: ButtonColors {

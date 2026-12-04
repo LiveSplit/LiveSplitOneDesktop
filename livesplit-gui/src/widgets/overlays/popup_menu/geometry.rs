@@ -29,9 +29,14 @@ pub(crate) const MENU_PADDING: f32 = 6.0;
 /// window covering the screen.
 const MENU_SCREEN_MARGIN: f64 = 8.0;
 
-/// How far one wheel line scrolls a menu, in logical pixels: one action
-/// row, as the dropdown list scrolls by one of its rows.
-pub(crate) const WHEEL_LINE_HEIGHT: f32 = 32.0;
+/// The height of an action or submenu row at the default text size, in
+/// logical pixels. Larger text grows it through `TextScale::control_extent`.
+pub(crate) const ACTION_ROW_HEIGHT: f32 = 32.0;
+
+/// How far one wheel line scrolls a menu, in logical pixels: one action row
+/// at the default text size, as the dropdown list scrolls by one of its rows.
+/// It stays fixed when larger text makes the rows taller.
+pub(crate) const WHEEL_LINE_HEIGHT: f32 = ACTION_ROW_HEIGHT;
 
 /// The tallest a menu opening on a monitor `monitor_height` physical pixels
 /// tall at `scale_factor` may be, in logical pixels: the monitor less

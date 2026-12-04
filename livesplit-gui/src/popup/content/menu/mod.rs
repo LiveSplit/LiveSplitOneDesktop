@@ -46,8 +46,8 @@ use crate::{
         PopupMenuPopupRequest, TooltipDelay,
         overlays::{
             popup_menu::geometry::{
-                LABEL_MARGIN, MENU_PADDING, SEPARATOR_HEIGHT, WHEEL_LINE_HEIGHT, label_x,
-                menu_height_limit,
+                ACTION_ROW_HEIGHT, LABEL_MARGIN, MENU_PADDING, SEPARATOR_HEIGHT, WHEEL_LINE_HEIGHT,
+                label_x, menu_height_limit,
             },
             source::PopupSourceId,
         },
@@ -976,6 +976,30 @@ const SUBMENU_AIM_TIMEOUT: Duration = Duration::from_millis(40);
 /// as separate targets.
 const GRID_BUTTON_GAP: f32 = 8.0;
 
+/// The height of one row of grid buttons, in logical pixels. Unlike the
+/// text rows' heights, it does not grow with the system text size.
+const GRID_BUTTON_HEIGHT: f32 = 28.0;
+
+/// The height of a section header row at the default text size, in logical
+/// pixels. `TextScale::control_extent` grows it with larger text and never
+/// shrinks it.
+const HEADER_ROW_HEIGHT: f32 = 28.0;
+
+/// The height of a two-way toggle row at the default text size, in logical
+/// pixels: inside the control insets, the segmented control is then as tall
+/// as an action row. Larger text grows the whole row through
+/// `TextScale::control_extent` while the insets stay fixed, so the control
+/// becomes slightly taller than a scaled action row.
+const TOGGLE_ROW_HEIGHT: f32 = ACTION_ROW_HEIGHT + 2.0 * CONTROL_INSET_Y;
+
+/// How far a row's control sits inside the row horizontally, in logical
+/// pixels, near the inset of ordinary row labels (`LABEL_MARGIN`).
+const CONTROL_INSET_X: f32 = 12.0;
+
+/// How far a row's control sits inside the row vertically, in logical
+/// pixels. It does not grow with the text size.
+const CONTROL_INSET_Y: f32 = 4.0;
+
 /// Extra trailing space in submenu rows accommodates the chevron.
 const SUBMENU_LABEL_TRAILING: f32 = 28.0;
 /// The space a dirty indicator takes beside its row's label.
@@ -1011,14 +1035,18 @@ fn label_inset(entry: &PopupMenuEntry, has_icons: bool) -> f32 {
 fn menu_entry_height(entry: &PopupMenuEntry, scale: TextScale) -> f32 {
     match entry {
         PopupMenuEntry::Action { .. } | PopupMenuEntry::Submenu { .. } => {
-            scale.control_extent(32.0)
+            scale.control_extent(ACTION_ROW_HEIGHT)
         }
-        PopupMenuEntry::Header { .. } => scale.control_extent(28.0),
+        PopupMenuEntry::Header { .. } => scale.control_extent(HEADER_ROW_HEIGHT),
+        // The buttons and the gaps between them, inside the row's control
+        // insets (see menu_control_rect).
         PopupMenuEntry::ButtonGrid { columns, buttons } => {
             let rows = buttons.len().max(1).div_ceil((*columns).max(1));
-            28.0 * rows as f32 + 8.0 * rows.saturating_sub(1) as f32 + 8.0
+            GRID_BUTTON_HEIGHT * rows as f32
+                + GRID_BUTTON_GAP * rows.saturating_sub(1) as f32
+                + 2.0 * CONTROL_INSET_Y
         }
-        PopupMenuEntry::Toggle { .. } => scale.control_extent(40.0),
+        PopupMenuEntry::Toggle { .. } => scale.control_extent(TOGGLE_ROW_HEIGHT),
         PopupMenuEntry::Separator => SEPARATOR_HEIGHT,
     }
 }
@@ -1107,11 +1135,13 @@ fn action_grid_button_rects(
     })
 }
 
+/// The area a row's control (a toggle or a button grid) fills: the row less
+/// `CONTROL_INSET_X` and `CONTROL_INSET_Y` on each side.
 fn menu_control_rect(item_rect: Rect) -> Rect {
     Rect::from_xywh(
-        item_rect.left + 12.0,
-        item_rect.top + 4.0,
-        (item_rect.width() - 24.0).max(1.0),
-        (item_rect.height() - 8.0).max(1.0),
+        item_rect.left + CONTROL_INSET_X,
+        item_rect.top + CONTROL_INSET_Y,
+        (item_rect.width() - 2.0 * CONTROL_INSET_X).max(1.0),
+        (item_rect.height() - 2.0 * CONTROL_INSET_Y).max(1.0),
     )
 }
