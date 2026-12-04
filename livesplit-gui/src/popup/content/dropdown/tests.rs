@@ -89,7 +89,7 @@ fn interpreted_list_navigation_stays_in_the_popup_while_editing_and_tab_return()
             .return_edit_to_owner(EditCommand::NextField { backwards: false }, false)
             .unwrap()
             .result,
-        Some(PopupValue::Menu(ITEM_COUNT - 2))
+        Some(PopupValue::Suggestion(ITEM_COUNT - 2))
     );
 
     assert!(
@@ -102,7 +102,7 @@ fn interpreted_list_navigation_stays_in_the_popup_while_editing_and_tab_return()
         popup
             .handle_edit_command(EditCommand::InsertNewline, false, &Default::default())
             .result,
-        Some(PopupValue::Menu(ITEM_COUNT - 2))
+        Some(PopupValue::Suggestion(ITEM_COUNT - 2))
     );
 }
 
@@ -131,7 +131,7 @@ fn suggestion_keyboard_browsing_commits_only_on_enter_and_escape_preserves_the_v
         }));
         let update = popup.handle_keyboard_input(&event);
         assert!(update.should_close());
-        assert_eq!(update.result, accept.then_some(PopupValue::Menu(1)));
+        assert_eq!(update.result, accept.then_some(PopupValue::Suggestion(1)));
     }
 }
 
@@ -156,7 +156,7 @@ fn editable_suggestions_return_typing_and_tab_to_their_owner_but_select_only_lis
     let handoff = popup
         .return_key_to_owner(&key(Key::Named(NamedKey::Tab)))
         .unwrap();
-    assert_eq!(handoff.result, Some(PopupValue::Menu(ITEM_COUNT - 1)));
+    assert_eq!(handoff.result, Some(PopupValue::Suggestion(ITEM_COUNT - 1)));
 
     let mut selection = DropdownPopup::new(
         request("fixture.row"),
@@ -678,7 +678,7 @@ fn suggestion_lists_reuse_scrolling_and_return_the_captured_action_index() -> Gu
     let press = popup.handle_mouse_input(ElementState::Pressed, MouseButton::Left);
     assert!(press.result.is_none() && !press.should_close());
     let update = popup.handle_mouse_input(ElementState::Released, MouseButton::Left);
-    assert_matches!(update.result, Some(PopupValue::Menu(index)) if index == last);
+    assert_matches!(update.result, Some(PopupValue::Suggestion(index)) if index == last);
     assert!(update.redraw_owner && update.close != crate::popup::PopupClose::None);
     Ok(())
 }

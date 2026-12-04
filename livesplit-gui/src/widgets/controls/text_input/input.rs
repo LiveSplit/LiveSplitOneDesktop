@@ -53,10 +53,14 @@ impl<T: TextInputChrome> TextInput<T> {
             Event::PopupResult(result) => {
                 let changed = if let Some(changed) = self.apply_editing_result(result) {
                     changed
-                } else if let Some(PopupValue::Menu(action)) =
+                } else if let Some(PopupValue::Suggestion(index) | PopupValue::Menu(index)) =
                     result.for_source(&self.suggestion_popup.source)
                 {
-                    self.apply_suggestion_action(action)
+                    // Plain suggestions open as a list that reports the
+                    // accepted index. Suggestions with descriptions open as a
+                    // menu so each row keeps its tooltip, and that menu
+                    // reports the same index as a menu action.
+                    self.apply_suggestion_action(index)
                 } else {
                     false
                 };

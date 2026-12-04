@@ -485,7 +485,10 @@ fn suggestion_result_applies_in_the_owner_callback_without_a_frame() {
     widget.suggestion_actions.insert("first".into());
     widget.suggestion_actions.insert("fifth".into());
 
-    let result = PopupResult::new(widget.suggestion_popup.source.clone(), PopupValue::Menu(1));
+    let result = PopupResult::new(
+        widget.suggestion_popup.source.clone(),
+        PopupValue::Suggestion(1),
+    );
 
     let update = Widget::<()>::handle_event(&mut widget, Event::PopupResult(&result));
     assert!(update.needs_redraw);

@@ -192,6 +192,8 @@ fn suggestion_menu_activation_keeps_the_menu_and_its_insertion_target() {
 
     assert!(input.suggestion_popup.requested());
 
+    // Suggestions with descriptions open as a menu, which reports the
+    // accepted row as a menu action rather than as a list index.
     let result = PopupResult::new(
         input.suggestion_popup.source.clone(),
         PopupValue::Menu(action),

@@ -87,7 +87,7 @@ impl Purpose {
     fn result(&self, index: usize) -> PopupValue {
         match self {
             Self::Selection => PopupValue::Dropdown(index),
-            Self::Suggestions => PopupValue::Menu(index),
+            Self::Suggestions => PopupValue::Suggestion(index),
         }
     }
 }

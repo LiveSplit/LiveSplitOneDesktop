@@ -15,8 +15,15 @@ use std::{path::Path, rc::Rc};
 /// Menu IDs are local to the mapping captured by the opener when building entries.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PopupValue {
+    /// A menu action's ID. The runner delivers it to the opener of the whole
+    /// menu chain, since a submenu's actions belong to its root menu's owner.
     Menu(usize),
     Dropdown(usize),
+    /// The index of the suggestion a text field's plain suggestion list
+    /// accepted. A list row is not a menu action: it goes to the field that
+    /// opened the list, like a dropdown choice. Suggestions with descriptions
+    /// open as a menu instead, which reports `Menu` with the same index.
+    Suggestion(usize),
     Color(ColorValue),
     /// A custom editor's source-local action. The opener interprets it using
     /// the same mapping it supplied to the panel for this opening.
