@@ -372,39 +372,92 @@ impl PartialEq for TabStart {
 
 impl Eq for TabStart {}
 
+/// A retained UI element: it handles input, lays itself out, paints and
+/// describes itself to assistive technology.
+///
+/// # Wrappers
+///
+/// Many widgets wrap exactly one child to change one aspect of it (padding,
+/// alignment, a fixed size, a drop target) and leave everything else to it.
+/// Such a widget returns its child from [`Widget::single_child`] and
+/// [`Widget::single_child_mut`]. Every provided method it does not implement
+/// then forwards to the child instead of behaving like a leaf, so a wrapper
+/// only states what it changes and cannot forget to forward a focus or
+/// accessibility method.
+///
+/// Two methods never forward on their own. `handle_event` is required, so no
+/// leaf can silently ignore input; a wrapper usually forwards it in one line.
+/// `flex_properties` keeps its leaf default because wrappers disagree on it:
+/// some report their child's flex factors, others deliberately present a
+/// fixed box whatever their child is.
+///
+/// `render` and `replace_preserving_focus` are not forwarded either: they
+/// operate on the widget they are called on, and reach the child only through
+/// the methods they call (`handle_event`, `layout`, `draw` and the focus and
+/// accessibility methods). A child's own override of either is not used when
+/// its wrapper is rendered or replaced.
+///
+/// For a widget that does not return a child, the provided methods describe a
+/// passive leaf. The child check is resolved per implementing type, so
+/// leaves pay nothing for it.
 pub trait Widget<Message = ()> {
+    /// The one child this widget wraps, if it is a wrapper; see the trait
+    /// documentation. Containers with several children return None and
+    /// implement routing themselves.
+    fn single_child(&self) -> Option<&dyn Widget<Message>> {
+        None
+    }
+
+    /// The same child as [`Widget::single_child`], mutably. Both must return
+    /// the same widget, or both None.
+    fn single_child_mut(&mut self) -> Option<&mut dyn Widget<Message>> {
+        None
+    }
+
     /// Publish the final visible window-space clip after layout. This carries
     /// geometry only: it must not dispatch actions or change document content.
     /// Scroll containers intersect their viewport before forwarding to children.
-    fn set_viewport(&mut self, _viewport: Rect) {}
+    fn set_viewport(&mut self, viewport: Rect) {
+        if let Some(child) = self.single_child_mut() {
+            child.set_viewport(viewport);
+        }
+    }
 
     /// An ongoing pointer gesture must keep receiving movement outside a parent
     /// viewport's clip. Wrappers forward this query; passive hover refresh stays
     /// clipped and never advances the gesture.
     fn captures_pointer(&self) -> bool {
-        false
+        self.single_child()
+            .is_some_and(|child| child.captures_pointer())
     }
 
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message>;
 
+    /// How a flex container may grow or shrink this widget. Never forwarded
+    /// to a single child; see the trait documentation.
     fn flex_properties(&self) -> FlexProperties {
         FlexProperties::default()
     }
 
     fn append_accessibility(
         &self,
-        _builder: &mut AccessibilityBuilder,
-        _path: &mut Vec<usize>,
-        _nodes: &mut Vec<NodeId>,
+        builder: &mut AccessibilityBuilder,
+        path: &mut Vec<usize>,
+        nodes: &mut Vec<NodeId>,
     ) {
+        if let Some(child) = self.single_child() {
+            child.append_accessibility(builder, path, nodes);
+        }
     }
 
     fn handle_accessibility_action(
         &mut self,
-        _path: &[usize],
-        _request: &ActionRequest,
+        path: &[usize],
+        request: &ActionRequest,
     ) -> Update<Message> {
-        Update::none()
+        self.single_child_mut().map_or_else(Update::none, |child| {
+            child.handle_accessibility_action(path, request)
+        })
     }
 
     /// Replace a widget tree with a restyled tree of the same structure. A
@@ -442,26 +495,39 @@ pub trait Widget<Message = ()> {
     /// `advance_focus_within`; a surviving parent may retain a gap when its
     /// clicked child is removed.
     fn tab_start(&self) -> Option<TabStart> {
-        None
+        self.single_child().and_then(|child| child.tab_start())
     }
 
     fn has_focus(&self) -> bool {
-        false
+        self.single_child().is_some_and(|child| child.has_focus())
     }
 
     fn clear_focus(&mut self) -> bool {
-        false
+        self.single_child_mut()
+            .is_some_and(|child| child.clear_focus())
     }
 
     fn focus_first(&mut self) -> bool {
-        false
+        self.single_child_mut()
+            .is_some_and(|child| child.focus_first())
     }
 
+    /// A leaf has one focus stop, so focusing its last stop is focusing its
+    /// first.
     fn focus_last(&mut self) -> bool {
-        self.focus_first()
+        match self.single_child_mut() {
+            Some(child) => child.focus_last(),
+            None => self.focus_first(),
+        }
     }
 
-    fn advance_focus_within(&mut self, _backwards: bool) -> bool {
+    /// A leaf has no stops after its own: moving on leaves it unfocused and
+    /// reports that the move must continue outside it.
+    fn advance_focus_within(&mut self, backwards: bool) -> bool {
+        if let Some(child) = self.single_child_mut() {
+            return child.advance_focus_within(backwards);
+        }
+
         if self.has_focus() {
             self.clear_focus();
         }
@@ -469,29 +535,36 @@ pub trait Widget<Message = ()> {
         false
     }
 
-    fn should_dispatch_tab_to_focused_child(&self, _backwards: bool) -> bool {
-        false
+    // A focused child can claim the Tab key before its container moves focus,
+    // as a text field showing an inline completion does to accept it. A
+    // wrapper must pass the question on: answering with the leaf default
+    // (false) would make the enclosing container move focus instead of
+    // delivering the key.
+    fn should_dispatch_tab_to_focused_child(&self, backwards: bool) -> bool {
+        self.single_child()
+            .is_some_and(|child| child.should_dispatch_tab_to_focused_child(backwards))
     }
 
     fn frame_request(&self) -> FrameRequest {
-        FrameRequest::default()
+        self.single_child()
+            .map_or_else(FrameRequest::default, |child| child.frame_request())
     }
 
-    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<Measure> {
-        Ok(Measure::default())
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
+        self.single_child_mut()
+            .map_or(Ok(Measure::default()), |child| {
+                child.measure(fonts, available_width)
+            })
     }
 
-    fn layout(&mut self, _fonts: &FontContext, _rect: Rect) -> GuiResult<()> {
-        Ok(())
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
+        self.single_child_mut()
+            .map_or(Ok(()), |child| child.layout(fonts, rect))
     }
 
-    fn draw(
-        &mut self,
-        _canvas: &Canvas,
-        _fonts: &FontContext,
-        _caret_visible: bool,
-    ) -> GuiResult<()> {
-        Ok(())
+    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
+        self.single_child_mut()
+            .map_or(Ok(()), |child| child.draw(canvas, fonts, caret_visible))
     }
 
     fn render(
@@ -531,33 +604,184 @@ pub trait Widget<Message = ()> {
     }
 
     fn ime_allowed(&self) -> bool {
-        false
+        self.single_child().is_some_and(|child| child.ime_allowed())
     }
 
     /// Whether a primary press here edits the already-focused text body.
     /// A real blur can submit a draft, so containers ask before clearing focus.
     /// A clipped field or one of its separate buttons is not a text-body hit.
-    fn contains_focused_text(&self, _position: Point) -> bool {
-        false
+    fn contains_focused_text(&self, position: Point) -> bool {
+        self.single_child()
+            .is_some_and(|child| child.contains_focused_text(position))
     }
 
     /// Pure editing capabilities of the focused leaf. Wrappers forward only
     /// their active focused branch; non-text controls return None. No clipboard
     /// query, text export, style sampling or native resource belongs here.
     fn editing(&self) -> Option<EditingContext> {
-        None
+        self.single_child().and_then(|child| child.editing())
     }
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
-        None
+        self.single_child()
+            .and_then(|child| child.ime_cursor_area())
     }
 
+    /// A leaf's focus is where its caret or composition is, if it has one.
     fn focused_rect(&self) -> Option<Rect> {
+        if let Some(child) = self.single_child() {
+            return child.focused_rect();
+        }
+
         self.ime_cursor_area()
             .map(|area| Rect::from_xywh(area.position.x, area.position.y, area.size.0, area.size.1))
     }
 
     fn cursor_icon(&self) -> CursorIcon {
-        CursorIcon::Default
+        self.single_child()
+            .map_or(CursorIcon::Default, |child| child.cursor_icon())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! The shared forwarding contract: a wrapper that names its child reaches
+    //! it through the provided methods, a widget without one keeps the leaf
+    //! defaults, and `flex_properties` never forwards.
+
+    use crate::{
+        FrameRequest,
+        interaction::events::CursorIcon,
+        widgets::{Event, FlexProperties, Update, Widget},
+    };
+    use std::cell::Cell;
+
+    /// Which focus entry point a probe received last.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Entered {
+        Nowhere,
+        First,
+        Last,
+    }
+
+    /// A leaf whose answers differ from the provided defaults for the methods
+    /// it overrides, so a test can tell a forwarded call of those methods
+    /// from a default one. Methods it inherits answer the same either way.
+    struct Probe {
+        entered: Cell<Entered>,
+    }
+
+    impl Probe {
+        fn new() -> Self {
+            Self {
+                entered: Cell::new(Entered::Nowhere),
+            }
+        }
+    }
+
+    impl Widget for Probe {
+        fn handle_event(&mut self, _event: Event<'_>) -> Update<()> {
+            Update::none()
+        }
+
+        fn flex_properties(&self) -> FlexProperties {
+            FlexProperties {
+                grow: Some(1.0),
+                ..FlexProperties::default()
+            }
+        }
+
+        fn has_focus(&self) -> bool {
+            true
+        }
+
+        fn focus_first(&mut self) -> bool {
+            self.entered.set(Entered::First);
+            true
+        }
+
+        fn focus_last(&mut self) -> bool {
+            self.entered.set(Entered::Last);
+            true
+        }
+
+        fn advance_focus_within(&mut self, backwards: bool) -> bool {
+            !backwards
+        }
+
+        fn should_dispatch_tab_to_focused_child(&self, backwards: bool) -> bool {
+            !backwards
+        }
+
+        fn frame_request(&self) -> FrameRequest {
+            FrameRequest::animation()
+        }
+
+        fn cursor_icon(&self) -> CursorIcon {
+            CursorIcon::Pointer
+        }
+    }
+
+    /// A wrapper that states nothing but its child.
+    struct Wrapper(Probe);
+
+    impl Widget for Wrapper {
+        fn single_child(&self) -> Option<&dyn Widget> {
+            Some(&self.0)
+        }
+
+        fn single_child_mut(&mut self) -> Option<&mut dyn Widget> {
+            Some(&mut self.0)
+        }
+
+        fn handle_event(&mut self, event: Event<'_>) -> Update<()> {
+            self.0.handle_event(event)
+        }
+    }
+
+    /// A leaf that relies on every provided method.
+    struct Passive;
+
+    impl Widget for Passive {
+        fn handle_event(&mut self, _event: Event<'_>) -> Update<()> {
+            Update::none()
+        }
+    }
+
+    #[test]
+    fn a_wrapper_forwards_what_it_does_not_implement() {
+        let mut wrapper = Wrapper(Probe::new());
+
+        assert!(wrapper.has_focus());
+        assert!(wrapper.advance_focus_within(false));
+        assert!(!wrapper.advance_focus_within(true));
+        assert!(wrapper.should_dispatch_tab_to_focused_child(false));
+        assert!(!wrapper.should_dispatch_tab_to_focused_child(true));
+        assert_eq!(wrapper.frame_request(), FrameRequest::animation());
+        assert_eq!(wrapper.cursor_icon(), CursorIcon::Pointer);
+
+        // Entering from the end reaches the child's last stop, not its first.
+        assert!(wrapper.focus_last());
+        assert_eq!(wrapper.0.entered.get(), Entered::Last);
+    }
+
+    #[test]
+    fn a_wrapper_keeps_its_own_flex_properties() {
+        let wrapper = Wrapper(Probe::new());
+
+        assert_eq!(wrapper.flex_properties().grow, None);
+    }
+
+    #[test]
+    fn a_widget_without_a_child_keeps_the_leaf_defaults() {
+        let mut leaf = Passive;
+
+        assert!(!leaf.has_focus());
+        assert!(!leaf.focus_last());
+        assert!(!leaf.advance_focus_within(false));
+        assert!(!leaf.should_dispatch_tab_to_focused_child(false));
+        assert_eq!(leaf.frame_request(), FrameRequest::default());
+        assert_eq!(leaf.cursor_icon(), CursorIcon::Default);
+        assert_eq!(leaf.focused_rect(), None);
     }
 }

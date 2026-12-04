@@ -6,7 +6,7 @@
 
 use crate::{
     appearance::theme::Appearance,
-    graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
+    graphics::{AlphaType, Color, ColorType, ImageInfo, Point, surfaces, text::FontMgr},
     interaction::events::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     popup as popup_runtime,
     widgets::{Spacer, Toggle, ToggleHandle, overlays::tooltip::*},
