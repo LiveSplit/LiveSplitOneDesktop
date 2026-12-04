@@ -8,7 +8,8 @@
 pub(crate) mod removal;
 
 use crate::{
-    WindowKey,
+    WindowDefinition, WindowKey,
+    host::file_chooser::ModalState,
     interaction::{bindings, events::ImeHint},
     platform::{
         backend::{EventLoop, NativeWindow},
@@ -70,144 +71,10 @@ impl<A: Application> Runner<A> {
 
         for definition in desired_windows {
             if let Some(existing) = self.windows.get_mut(&definition.key) {
-                existing.owner = definition.owner;
-                existing.modal = definition.modal;
-
-                if existing.current_title != definition.title {
-                    existing.window.native().set_title(&definition.title);
-                    existing.current_title = definition.title;
-                }
-
-                if existing.current_theme != definition.theme {
-                    existing.window.native().set_theme(definition.theme);
-                    existing.current_theme = definition.theme;
-                }
-
-                if existing.current_window_level.get() != definition.window_level {
-                    // A native modal keeps its owner lowered and restores the
-                    // level recorded here when it closes, so a change it
-                    // would undo is only recorded meanwhile.
-                    if !self.native_modal.is_open() {
-                        existing
-                            .window
-                            .native()
-                            .set_window_level(definition.window_level);
-                    }
-
-                    existing.current_window_level.set(definition.window_level);
-                }
-
-                continue;
+                update_window(existing, definition, &self.native_modal);
+            } else {
+                self.open_window(event_loop, definition)?;
             }
-
-            let title = definition.title.clone();
-            let theme = definition.theme;
-            let window_level = definition.window_level;
-            let preserve_alpha = preserve_window_alpha(definition.transparent, || {
-                event_loop.display_handle().map(|handle| handle.as_raw())
-            });
-            // Application windows always ask to be activated when shown.
-            let activate = activates_on_show(true, definition.modal);
-            let owner = definition
-                .owner
-                .and_then(|owner| self.windows.get(&owner))
-                .map(|owner| owner.window.native().clone());
-            let window = event_loop.create_window(&WindowSpec {
-                definition: &definition,
-                owner: owner.as_ref(),
-                // Only the presenter's alpha preservation asks the native
-                // window for transparency; Windows presentation manages its
-                // own composition styles for transparent content.
-                transparent: preserve_alpha,
-                surface: self.context.surface_requirements(),
-            })?;
-
-            let accessibility = AccessibilityWindowState::new(
-                &window,
-                AccessibilityTarget::Window(definition.key),
-                event_loop.waker(),
-                self.accessibility_events.clone(),
-            )?;
-
-            let mut state = WindowState::new(
-                &self.context,
-                WindowHandle::new(window),
-                WindowStateOptions {
-                    owner: definition.owner,
-                    modal: definition.modal,
-                    title,
-                    theme,
-                    window_level,
-                    transparent: presenter_uses_transparency(definition.transparent),
-                    preserve_alpha,
-                    text_antialiasing: definition.text_antialiasing,
-                },
-                Some(accessibility),
-                &self.preferences,
-                &self.scroll_input,
-                event_loop.waker(),
-            )?;
-
-            // Content learns of the window once its state exists, so the
-            // modal host shares the level this state tracks.
-            self.app
-                .on_window_opened(definition.key, state.modal_host(self.native_modal.clone()))?;
-            state.observe_editing(&self.native_application)?;
-
-            if NativeApplication::supports_menu_bar() && state.window.native().has_focus() {
-                self.focused_window = Some(state.id());
-            }
-
-            if let Some(accessibility) = state.accessibility.as_mut() {
-                // Supply the initial bounds before a client can query the
-                // visible window. Move and resize events keep them current.
-                accessibility.sync_window_bounds(state.window.native());
-            }
-
-            content_dispatch::resized(
-                &mut self.app,
-                definition.key,
-                LogicalSize::new(
-                    state.size.0 as f64 / state.scale_factor,
-                    state.size.1 as f64 / state.scale_factor,
-                ),
-                state.scale_factor,
-            );
-
-            let hint = content_dispatch::ime_cursor_area(&self.app, definition.key)
-                .map_or(ImeHint::NONE, |area| area.hint);
-
-            state.sync_ime_allowed(
-                content_dispatch::ime_allowed(&self.app, definition.key),
-                hint,
-            );
-
-            state.sync_cursor_icon(content_dispatch::cursor_icon(&self.app, definition.key));
-
-            if let Some(owner) = definition.owner.and_then(|owner| self.windows.get(&owner)) {
-                // Owned dialog-style windows otherwise fall back to the platform default
-                // placement, which is often the top-left corner. Centering them on the
-                // owner matches expected desktop dialog behavior and keeps the policy in
-                // the shared window runner instead of per-dialog widgets.
-                center_owned_window(state.window.native(), owner.window.native());
-            }
-
-            state.window.native().set_visible(true);
-
-            if activate {
-                state.window.native().focus_window();
-            }
-
-            state.request_redraw();
-            // Reconciliation already excludes duplicate logical keys, and the
-            // windowing backend gives live windows unique IDs. Reject a
-            // violated invariant without replacing an existing owner or
-            // leaving either index half-published.
-            self.windows.insert(definition.key, state).map_err(|_| {
-                io::Error::other(
-                    "window registration requires unique logical and native identities",
-                )
-            })?;
         }
 
         self.native_application
@@ -234,6 +101,125 @@ impl<A: Application> Runner<A> {
         {
             event_loop.exit();
         }
+
+        Ok(())
+    }
+
+    /// Create the native window for a definition the application has just
+    /// added, introduce it to the application, then show and register it. If
+    /// the application's callback fails, the window is neither shown nor
+    /// registered.
+    fn open_window(
+        &mut self,
+        event_loop: &EventLoop,
+        definition: WindowDefinition,
+    ) -> GuiResult<()> {
+        let title = definition.title.clone();
+        let theme = definition.theme;
+        let window_level = definition.window_level;
+        let preserve_alpha = preserve_window_alpha(definition.transparent, || {
+            event_loop.display_handle().map(|handle| handle.as_raw())
+        });
+        // Application windows always ask to be activated when shown.
+        let activate = activates_on_show(true, definition.modal);
+        let owner = definition
+            .owner
+            .and_then(|owner| self.windows.get(&owner))
+            .map(|owner| owner.window.native().clone());
+        let window = event_loop.create_window(&WindowSpec {
+            definition: &definition,
+            owner: owner.as_ref(),
+            // Only the presenter's alpha preservation asks the native
+            // window for transparency; Windows presentation manages its
+            // own composition styles for transparent content.
+            transparent: preserve_alpha,
+            surface: self.context.surface_requirements(),
+        })?;
+
+        let accessibility = AccessibilityWindowState::new(
+            &window,
+            AccessibilityTarget::Window(definition.key),
+            event_loop.waker(),
+            self.accessibility_events.clone(),
+        )?;
+
+        let mut state = WindowState::new(
+            &self.context,
+            WindowHandle::new(window),
+            WindowStateOptions {
+                owner: definition.owner,
+                modal: definition.modal,
+                title,
+                theme,
+                window_level,
+                transparent: presenter_uses_transparency(definition.transparent),
+                preserve_alpha,
+                text_antialiasing: definition.text_antialiasing,
+            },
+            Some(accessibility),
+            &self.preferences,
+            &self.scroll_input,
+            event_loop.waker(),
+        )?;
+
+        // Content learns of the window once its state exists, so the
+        // modal host shares the level this state tracks.
+        self.app
+            .on_window_opened(definition.key, state.modal_host(self.native_modal.clone()))?;
+        state.observe_editing(&self.native_application)?;
+
+        if NativeApplication::supports_menu_bar() && state.window.native().has_focus() {
+            self.focused_window = Some(state.id());
+        }
+
+        if let Some(accessibility) = state.accessibility.as_mut() {
+            // Supply the initial bounds before a client can query the
+            // visible window. Move and resize events keep them current.
+            accessibility.sync_window_bounds(state.window.native());
+        }
+
+        content_dispatch::resized(
+            &mut self.app,
+            definition.key,
+            LogicalSize::new(
+                state.size.0 as f64 / state.scale_factor,
+                state.size.1 as f64 / state.scale_factor,
+            ),
+            state.scale_factor,
+        );
+
+        let hint = content_dispatch::ime_cursor_area(&self.app, definition.key)
+            .map_or(ImeHint::NONE, |area| area.hint);
+
+        state.sync_ime_allowed(
+            content_dispatch::ime_allowed(&self.app, definition.key),
+            hint,
+        );
+
+        state.sync_cursor_icon(content_dispatch::cursor_icon(&self.app, definition.key));
+
+        if let Some(owner) = definition.owner.and_then(|owner| self.windows.get(&owner)) {
+            // Owned dialog-style windows otherwise fall back to the platform default
+            // placement, which is often the top-left corner. Centering them on the
+            // owner matches expected desktop dialog behavior and keeps the policy in
+            // the shared window runner instead of per-dialog widgets.
+            center_owned_window(state.window.native(), owner.window.native());
+        }
+
+        state.window.native().set_visible(true);
+
+        if activate {
+            state.window.native().focus_window();
+        }
+
+        state.request_redraw();
+        // Reconciliation already excludes duplicate logical keys, and the
+        // windowing backend gives live windows unique IDs. Reject a
+        // violated invariant without replacing an existing owner or
+        // leaving either index half-published.
+        self.windows.insert(definition.key, state).map_err(|_| {
+            io::Error::other("window registration requires unique logical and native identities")
+        })?;
 
         Ok(())
     }
@@ -627,6 +613,42 @@ impl<A: Application> Runner<A> {
         self.sync_windows(event_loop)?;
         self.apply_global_redraw_requests();
         Ok(())
+    }
+}
+
+/// Bring an open window's native title, theme and level, and its recorded
+/// owner and modality, in line with the application's current definition of
+/// it. While a native modal is open, a level change is only recorded.
+fn update_window(
+    existing: &mut WindowState,
+    definition: WindowDefinition,
+    native_modal: &ModalState,
+) {
+    existing.owner = definition.owner;
+    existing.modal = definition.modal;
+
+    if existing.current_title != definition.title {
+        existing.window.native().set_title(&definition.title);
+        existing.current_title = definition.title;
+    }
+
+    if existing.current_theme != definition.theme {
+        existing.window.native().set_theme(definition.theme);
+        existing.current_theme = definition.theme;
+    }
+
+    if existing.current_window_level.get() != definition.window_level {
+        // A native modal keeps its owner lowered and restores the level
+        // recorded here when it closes, so a change it would undo is only
+        // recorded meanwhile.
+        if !native_modal.is_open() {
+            existing
+                .window
+                .native()
+                .set_window_level(definition.window_level);
+        }
+
+        existing.current_window_level.set(definition.window_level);
     }
 }
 
