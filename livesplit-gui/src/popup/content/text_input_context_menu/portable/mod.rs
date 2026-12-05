@@ -271,19 +271,7 @@ impl PopupContent for TextInputContextMenuPopup {
         paint: PopupPaintInputs<'_>,
     ) -> GuiResult<()> {
         let labels = paint.text_input_menu_labels.snapshot();
-        Self::render(
-            self,
-            canvas,
-            fonts,
-            width,
-            height,
-            &labels,
-            PopupSurface {
-                chrome: paint.chrome,
-                appearance: paint.appearance,
-                material: paint.material,
-            },
-        )
+        Self::render(self, canvas, fonts, width, height, &labels, paint.surface())
     }
 
     fn cursor_icon(&self) -> CursorIcon {

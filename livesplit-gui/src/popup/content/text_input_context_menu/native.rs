@@ -5,7 +5,7 @@ use crate::{
     appearance::theme::Appearance,
     graphics::{Canvas, Color, Point},
     host::window::anchor::PopupAnchor,
-    interaction::events::{CursorIcon, ElementState, MouseButton},
+    interaction::events::{ElementState, MouseButton},
     popup::{
         PopupUpdate,
         content::{PopupContent, PopupPaintInputs},
@@ -59,10 +59,6 @@ impl PopupContent for TextInputContextMenuPopup {
         _caret_visible: bool,
         _paint: PopupPaintInputs<'_>,
     ) -> GuiResult<()> {
-        match *self {}
-    }
-
-    fn cursor_icon(&self) -> CursorIcon {
         match *self {}
     }
 }

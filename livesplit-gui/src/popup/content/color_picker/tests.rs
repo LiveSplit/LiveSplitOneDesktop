@@ -20,6 +20,7 @@ use crate::{
             },
             text_input_context_menu::TextInputContextMenuPopup,
         },
+        drawing::material::PopupSurface,
     },
     text::editor::{EditCommand, TextInputContextMenuAction, TextInputContextMenuState},
     widgets::{

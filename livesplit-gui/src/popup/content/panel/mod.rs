@@ -19,9 +19,7 @@ use crate::{
     },
     popup::{
         PopupAccessibilityInputs, PopupContent, PopupPaintInputs, PopupUpdate,
-        drawing::{
-            clip_to_popup_panel, draw_popup_border, draw_popup_panel_fill, material::PopupSurface,
-        },
+        drawing::{clip_to_popup_panel, draw_popup_border, draw_popup_panel_fill},
     },
     text::editor::EditCommand,
     widgets::{DropdownStyle, Event, RenderState, Update, Widget},
@@ -252,12 +250,7 @@ impl<M> PopupContent for PopupPanel<M> {
     ) -> GuiResult<()> {
         let bounds = Rect::from_wh(width, height);
         let style = &self.style;
-        let backdrop = PopupSurface {
-            chrome: paint.chrome,
-            appearance: paint.appearance,
-            material: paint.material,
-        }
-        .backdrop_for(style.colors.popup_fill);
+        let backdrop = paint.surface().backdrop_for(style.colors.popup_fill);
         if let Some(styles) = &self.material_styles {
             styles.present(backdrop);
         }

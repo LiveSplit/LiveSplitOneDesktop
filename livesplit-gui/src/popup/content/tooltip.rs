@@ -9,7 +9,7 @@ use crate::{
     accesskit::{Node, NodeId, Role},
     appearance::theme::Appearance,
     graphics::{Canvas, Color, Paint, Point, Rect},
-    interaction::events::{CursorIcon, ElementState, KeyEvent, MouseButton},
+    interaction::events::{ElementState, KeyEvent, MouseButton},
     popup::{
         PopupUpdate,
         content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
@@ -82,22 +82,7 @@ impl PopupContent for TooltipPopup {
         _caret_visible: bool,
         paint: PopupPaintInputs<'_>,
     ) -> GuiResult<()> {
-        Self::render(
-            self,
-            canvas,
-            fonts,
-            width,
-            height,
-            PopupSurface {
-                chrome: paint.chrome,
-                appearance: paint.appearance,
-                material: paint.material,
-            },
-        )
-    }
-
-    fn cursor_icon(&self) -> CursorIcon {
-        Self::cursor_icon(self)
+        Self::render(self, canvas, fonts, width, height, paint.surface())
     }
 }
 
@@ -189,9 +174,5 @@ impl TooltipPopup {
 
         paragraph.paint(canvas, Point::new(text_rect.left, text_rect.top));
         Ok(())
-    }
-
-    pub(crate) fn cursor_icon(&self) -> CursorIcon {
-        CursorIcon::Default
     }
 }

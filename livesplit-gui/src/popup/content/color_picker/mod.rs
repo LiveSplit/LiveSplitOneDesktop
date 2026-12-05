@@ -37,7 +37,6 @@ use crate::{
                 navigation::{ColorAction, Focus, Hover, Target},
             },
         },
-        drawing::material::PopupSurface,
     },
     text::editor::{
         EditCommand, FieldPointer, KillBuffer,
@@ -375,11 +374,7 @@ impl PopupContent for ColorPickerPopup {
             width,
             height,
             caret_visible,
-            PopupSurface {
-                chrome: paint.chrome,
-                appearance: paint.appearance,
-                material: paint.material,
-            },
+            paint.surface(),
         )
     }
 

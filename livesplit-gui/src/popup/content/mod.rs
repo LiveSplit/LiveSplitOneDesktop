@@ -23,7 +23,7 @@ use crate::{
         CursorIcon, ElementState, Ime, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta,
         ScrollSource, TouchPhase,
     },
-    popup::PopupUpdate,
+    popup::{PopupUpdate, drawing::material::PopupSurface},
     text::editor::{
         EditCommand, KillBuffer, TextInputContextMenuLabelsHandle,
         native::{Edit as NativeTextEdit, Frame as NativeTextFrame},
@@ -49,6 +49,18 @@ pub(crate) struct PopupPaintInputs<'a> {
         allow(dead_code, reason = "native text editing has no custom context menu")
     )]
     pub(crate) text_input_menu_labels: &'a TextInputContextMenuLabelsHandle,
+}
+
+impl PopupPaintInputs<'_> {
+    /// What the content paints with this frame, as the drawing helpers take
+    /// it.
+    pub(crate) fn surface(&self) -> PopupSurface {
+        PopupSurface {
+            chrome: self.chrome,
+            appearance: self.appearance,
+            material: self.material,
+        }
+    }
 }
 
 /// Read-only data for describing a popup to assistive technology: what
@@ -297,7 +309,11 @@ pub(crate) trait PopupContent {
         paint: PopupPaintInputs<'_>,
     ) -> GuiResult<()>;
 
-    fn cursor_icon(&self) -> CursorIcon;
+    /// The cursor over the content; the default is the OS arrow, for content
+    /// with nothing to point at.
+    fn cursor_icon(&self) -> CursorIcon {
+        CursorIcon::Default
+    }
 
     fn ime_allowed(&self) -> bool {
         false

@@ -42,7 +42,6 @@ use crate::{
             PopupAccessibilityInputs, PopupContent, PopupPaintInputs,
             menu_pointer::{MenuPointer, MenuTarget, PointerMenu},
         },
-        drawing::material::PopupSurface,
     },
     widgets::{
         Icon, MenuToggleSide, PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection,
@@ -262,18 +261,7 @@ impl PopupContent for MenuPopup {
         _caret_visible: bool,
         paint: PopupPaintInputs<'_>,
     ) -> crate::GuiResult<()> {
-        Self::render(
-            self,
-            canvas,
-            fonts,
-            width,
-            height,
-            PopupSurface {
-                chrome: paint.chrome,
-                appearance: paint.appearance,
-                material: paint.material,
-            },
-        )
+        Self::render(self, canvas, fonts, width, height, paint.surface())
     }
 
     fn cursor_icon(&self) -> CursorIcon {
