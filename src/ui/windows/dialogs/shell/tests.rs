@@ -22,14 +22,14 @@ use crate::{
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
-    WindowPresentation,
+    GuiResult, NativeSwitches, WindowPresentation,
     accesskit::{Action, NodeId, Role, TreeId, TreeUpdate},
-    graphics::{surfaces, text::FontMgr},
+    graphics::{Canvas, Rect, surfaces, text::FontMgr},
     input::{KeyEvent, KeyLocation, PhysicalKey},
     theme::{Appearance, LiveAppearance},
-    widgets::RenderState,
+    widgets::{Column, RenderState},
 };
-use std::collections::HashMap;
+use std::{cell::Cell, collections::HashMap, rc::Rc};
 
 // The established opening guard is 150 ms; these are independent boundary values.
 const GUARDED: Duration = Duration::from_millis(149);
@@ -503,4 +503,93 @@ fn about_focuses_ok_only_once_and_keeps_immediate_escape() {
         press(&mut dialog, NamedKey::Escape, now).message,
         Some(AboutWindowCommand::Close)
     ));
+}
+
+/// A dialog body that counts the native switch passes reaching it.
+struct SwitchProbe(Rc<Cell<usize>>);
+
+impl Widget<()> for SwitchProbe {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<()> {
+        if matches!(event, Event::PresentNativeSwitches(_)) {
+            self.0.set(self.0.get() + 1);
+        }
+        Update::none()
+    }
+
+    fn layout(&mut self, _fonts: &FontContext, _rect: Rect) -> GuiResult<()> {
+        Ok(())
+    }
+
+    fn draw(&mut self, _canvas: &Canvas, _fonts: &FontContext, _caret: bool) -> GuiResult<()> {
+        Ok(())
+    }
+}
+
+/// Dialog content whose body is a `SwitchProbe` and which answers nothing.
+struct SwitchProbeDialog(Rc<Cell<usize>>);
+
+impl DialogContent for SwitchProbeDialog {
+    type Action = ();
+    type Command = ();
+
+    fn build_root(&self, appearance: Appearance) -> DialogScaffold<()> {
+        DialogScaffold::new(
+            SwitchProbe(self.0.clone()),
+            Column::new(),
+            appearance.dialog_scroll_style(),
+            appearance.dialog_footer_style(),
+        )
+    }
+
+    fn title(&self) -> Cow<'_, str> {
+        Cow::Borrowed("fixture.title")
+    }
+
+    fn default_command(&self, _key: WindowKey) -> Option<()> {
+        None
+    }
+
+    fn cancel_command(&self, _key: WindowKey) -> Option<()> {
+        None
+    }
+
+    fn activate(&self, _key: WindowKey, _action: ()) -> Update<()> {
+        Update::none()
+    }
+}
+
+#[test]
+fn a_dialog_presents_its_body_s_native_switches() {
+    let passes = Rc::new(Cell::new(0));
+    let size = LogicalSize::new(f64::from(WIDTH), f64::from(HEIGHT));
+    let mut dialog = DialogWindow::with_content(
+        KEY,
+        MAIN_WINDOW_KEY,
+        DialogGeometry {
+            initial: size,
+            minimum: size,
+            resizable: false,
+        },
+        DialogInteraction {
+            focus: InitialFocus::First,
+            activation: ActivationPolicy::Immediate,
+        },
+        SwitchProbeDialog(passes.clone()),
+        LiveAppearance::new(Appearance::Dark).reader(),
+    );
+    let fonts = FontContext::new(FontMgr::new());
+    let mut surface = surfaces::raster_n32_premul((WIDTH as i32, HEIGHT as i32)).unwrap();
+    dialog
+        .render(
+            surface.canvas(),
+            &fonts,
+            WIDTH,
+            HEIGHT,
+            RenderState::default(),
+        )
+        .unwrap();
+
+    NativeSwitches::for_tests(|switches| dialog.present_native_switches(switches));
+
+    assert_eq!(passes.get(), 1);
 }

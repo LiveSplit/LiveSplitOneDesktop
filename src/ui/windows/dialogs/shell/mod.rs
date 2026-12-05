@@ -11,7 +11,7 @@ use crate::ui::windows::{
 };
 use livesplit_gui::{
     AccessibilityTreeState, DialogKeyAction, EditingContext, FontContext, FrameRequest, GuiResult,
-    NativeTextBodies, WindowDefinition, WindowKey, WindowTheme,
+    NativeSwitches, NativeTextBodies, WindowDefinition, WindowKey, WindowTheme,
     accesskit::ActionRequest,
     dialog_key_action,
     dpi::LogicalSize,
@@ -300,6 +300,13 @@ impl<C: DialogContent> livesplit_gui::WindowPresentation for DialogWindow<C> {
 
     fn frame_request(&self) -> FrameRequest {
         self.root.frame_request()
+    }
+
+    fn present_native_switches(&mut self, switches: NativeSwitches<'_>) {
+        // No dialog has a toggle yet, but one added later must be presented
+        // natively like everywhere else instead of painting its own track.
+        // The pass only collects geometry and returns no update.
+        let _ = self.root.handle_event(switches.event());
     }
 
     fn inspect_label(&mut self, hit: LabelHit<'_>) {

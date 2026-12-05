@@ -43,6 +43,17 @@ impl Frame {
 #[derive(Clone, Copy)]
 pub struct NativeSwitches<'a>(pub(crate) &'a Frame);
 
+impl NativeSwitches<'_> {
+    /// Run `present` with a pass whose collected tracks are discarded, so a
+    /// dependent's tests can check that its window content forwards the
+    /// pass without a native host.
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn for_tests(present: impl FnOnce(NativeSwitches<'_>)) {
+        present(NativeSwitches(&Frame::default()));
+    }
+}
+
 /// Which toggle a native switch click belongs to, by its slot's identity.
 ///
 /// Only compared, never dereferenced: a toggle checks whether the click is its
