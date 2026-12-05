@@ -2,7 +2,10 @@
 //! native windows, registered hotkeys or saved preference access.
 
 use crate::{
-    app::{LiveSplitOne, menu::presentation::build, tests::support::bootstrap},
+    app::{
+        LiveSplitOne, menu::presentation::build, operations::documents::tests as document_fixtures,
+        tests::support::bootstrap,
+    },
     integrations::auto_splitter_catalog::PreparationGate,
     localization::{Label, SUPPORTED_LANGUAGES, resolve},
     storage::config::Config,
@@ -464,9 +467,9 @@ fn a_changed_list_of_known_splits_cannot_retarget_an_old_native_item() {
     let directory = tempfile::tempdir().unwrap();
     let first = directory.path().join("first.lss");
     let second = directory.path().join("second.lss");
-    crate::app::workflows::documents::tests::write_run(&first, "fixture.first");
-    crate::app::workflows::documents::tests::write_run(&second, "fixture.second");
-    let mut app = crate::app::workflows::documents::tests::application(Lang::English);
+    document_fixtures::write_run(&first, "fixture.first");
+    document_fixtures::write_run(&second, "fixture.second");
+    let mut app = document_fixtures::application(Lang::English);
     app.on_open_files(vec![first.clone()]);
     app.on_lifecycle_work();
 
@@ -477,19 +480,13 @@ fn a_changed_list_of_known_splits_cannot_retarget_an_old_native_item() {
     // native items after it moved; the old token must be inert.
     app.on_menu_command(old);
     app.on_lifecycle_work();
-    assert_eq!(
-        crate::app::workflows::documents::tests::game(&app),
-        "fixture.second"
-    );
+    assert_eq!(document_fixtures::game(&app), "fixture.second");
 
     let fresh = selection(&mut app, Command::OpenKnownSplits(0));
     assert_ne!(fresh.generation, old.generation);
     app.on_menu_command(fresh);
     app.on_lifecycle_work();
-    assert_eq!(
-        crate::app::workflows::documents::tests::game(&app),
-        "fixture.first"
-    );
+    assert_eq!(document_fixtures::game(&app), "fixture.first");
 }
 
 #[test]
@@ -542,9 +539,9 @@ fn a_changed_list_of_known_layouts_cannot_retarget_an_old_native_item() {
     let directory = tempfile::tempdir().unwrap();
     let first = directory.path().join("first.ls1l");
     let second = directory.path().join("second.ls1l");
-    crate::app::workflows::documents::tests::write_layout(&first);
-    crate::app::workflows::documents::tests::write_layout(&second);
-    let mut app = crate::app::workflows::documents::tests::application(Lang::English);
+    document_fixtures::write_layout(&first);
+    document_fixtures::write_layout(&second);
+    let mut app = document_fixtures::application(Lang::English);
     app.on_open_files(vec![second.clone()]);
     app.on_lifecycle_work();
 

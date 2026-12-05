@@ -1,11 +1,11 @@
-//! The application: its configuration, its windows and the workflows that
+//! The application: its configuration, its windows and the operations that
 //! run between them, and `run`, which starts it.
 //!
 //! `LiveSplitOne` holds the state and child modules implement it by
 //! responsibility. `bootstrap` loads what startup needs, `callbacks` answers
 //! the GUI runtime, `commands` applies what windows ask for, `preferences`
 //! publishes language and appearance, `windows` opens, looks up and closes
-//! windows, `workflows` continues multi-step operations such as saving
+//! windows, `operations` carries out multi-step operations such as saving
 //! before quitting, and `menu` builds the menu bar. All of it runs on the UI
 //! thread.
 
@@ -13,9 +13,9 @@ mod bootstrap;
 mod callbacks;
 mod commands;
 mod menu;
+mod operations;
 mod preferences;
 mod windows;
-mod workflows;
 
 #[cfg(test)]
 mod tests;
@@ -143,7 +143,7 @@ struct LiveSplitOne {
     // Every open window's host for native modals, such as file choosers.
     modal_hosts: HashMap<WindowKey, NativeModalHost>,
     // The file chooser that is open, if any, and what its answer continues.
-    file_choice: Option<workflows::file_choices::FileChoiceInProgress>,
+    file_choice: Option<operations::file_choices::FileChoiceInProgress>,
     // Only run-changing workflow questions conflict with another reset request.
     // Editor dialogs and layout-only workflows do not gate auto splitters.
     workflow_dialogs: HashSet<WindowKey>,
@@ -151,7 +151,7 @@ struct LiveSplitOne {
     // This observes the result only; dialog continuations own completion, so
     // dismissing the last one cancels without retaining a request cycle.
     pending_quit: Option<PendingQuit>,
-    restart: workflows::quit::RestartAfterQuit,
+    restart: operations::quit::RestartAfterQuit,
     // Incoming batches wait for auxiliary content to close. An active workflow
     // owns its remaining paths, so cancelling it discards only that batch.
     pending_documents: VecDeque<IntoIter<PathBuf>>,

@@ -247,7 +247,7 @@ fn an_unavailable_save_never_authorizes_native_termination() {
 
 #[test]
 fn a_finish_while_quit_waits_for_a_layout_decision_keeps_the_attempt() {
-    use crate::app::workflows::documents::tests::modify_layout;
+    use crate::app::operations::documents::tests::modify_layout;
     use livesplit_core::{TimerPhase, event::CommandSink};
 
     let lang = Lang::Dutch;
@@ -282,7 +282,7 @@ fn a_finish_while_quit_waits_for_a_layout_decision_keeps_the_attempt() {
 #[test]
 fn quit_rechecks_a_pause_after_saving_but_allows_live_clock_updates() {
     use crate::{
-        app::workflows::documents::tests::{application, modify_layout, write_run},
+        app::operations::documents::tests::{application, modify_layout, write_run},
         storage::documents::Kind,
     };
     use livesplit_core::{TimeSpan, event::CommandSink};
@@ -329,7 +329,7 @@ fn quit_rechecks_a_pause_after_saving_but_allows_live_clock_updates() {
 #[test]
 fn quit_offers_to_save_new_auto_splitter_data_without_accepting_a_declined_pb() {
     use crate::{
-        app::workflows::documents::tests::{application, modify_layout, write_layout},
+        app::operations::documents::tests::{application, modify_layout, write_layout},
         storage::documents::{Kind, RunFile, default_run},
     };
     use livesplit_core::{StoredAutoSplitterSettings, event::CommandSink, run::saver::livesplit};
@@ -400,7 +400,7 @@ fn quit_offers_to_save_new_auto_splitter_data_without_accepting_a_declined_pb() 
 #[test]
 fn a_splits_confirmation_acknowledges_only_the_settings_in_its_write() {
     use crate::{
-        app::workflows::documents::tests::{application, write_run},
+        app::operations::documents::tests::{application, write_run},
         storage::documents::{Kind, RunFile},
     };
     use livesplit_core::{StoredAutoSplitterSettings, event::CommandSink};
@@ -460,7 +460,7 @@ fn a_splits_confirmation_acknowledges_only_the_settings_in_its_write() {
 
 #[test]
 fn declining_newer_splits_reopens_only_a_layout_that_changed_again() {
-    use crate::app::workflows::documents::tests::{application, modify_layout};
+    use crate::app::operations::documents::tests::{application, modify_layout};
     use livesplit_core::{StoredAutoSplitterSettings, event::CommandSink};
 
     let lang = Lang::Dutch;

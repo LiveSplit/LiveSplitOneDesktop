@@ -8,7 +8,7 @@
 use crate::{
     app::{
         LiveSplitOne,
-        workflows::file_choices::{FileFollowUp, FilePurpose},
+        operations::file_choices::{FileFollowUp, FilePurpose},
     },
     localization,
     storage::documents::{Kind, OpenRequest, Prepared},

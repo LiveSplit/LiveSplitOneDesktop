@@ -8,11 +8,11 @@
 use crate::{
     app::{
         LiveSplitOne,
-        tests::support::{dirty_splits, question, respond},
-        workflows::{
+        operations::{
             documents::tests::{application, write_layout, write_run},
             file_choices::{FileChoiceInProgress, FileFollowUp, FilePurpose},
         },
+        tests::support::{dirty_splits, question, respond},
     },
     localization::{Label, SUPPORTED_LANGUAGES, resolve},
     storage::{
@@ -192,7 +192,7 @@ fn a_chosen_save_path_resumes_the_waiting_workflow() {
 #[test]
 fn layout_save_as_during_quit_offers_to_save_the_new_run_link() {
     use crate::{
-        app::workflows::documents::tests::{modify_layout, write_linked_run},
+        app::operations::documents::tests::{modify_layout, write_linked_run},
         storage::documents::RunFile,
     };
     use livesplit_core::run::LinkedLayout;
@@ -394,7 +394,7 @@ fn a_finish_before_selecting_a_splits_destination_leaves_the_file_alone() {
 #[test]
 fn chooser_resumed_saves_refresh_prepared_splits_and_layouts() {
     use crate::{
-        app::workflows::documents::tests::game,
+        app::operations::documents::tests::game,
         storage::documents::{Kind, OpenRequest, Prepared},
         workflows::save_before_action::MainWindowDialogState,
     };
@@ -953,7 +953,7 @@ fn save_choosers_label_their_format_picker_in_the_users_language() {
 
 #[test]
 fn choosing_splits_linked_to_the_default_layout_checks_before_reset() {
-    use crate::app::workflows::documents::tests::{game, modify_layout, write_linked_run};
+    use crate::app::operations::documents::tests::{game, modify_layout, write_linked_run};
     use livesplit_core::{Layout, TimerPhase, run::LinkedLayout};
 
     let fonts = FontContext::new(FontMgr::new());

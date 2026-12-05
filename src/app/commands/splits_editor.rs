@@ -3,7 +3,7 @@
 //! The UI thread publishes the editor's module only after run replacement succeeds.
 
 use crate::{
-    app::{LiveSplitOne, workflows::file_choices::FilePurpose},
+    app::{LiveSplitOne, operations::file_choices::FilePurpose},
     localization,
     ui::{
         commands::SplitsEditorWindowCommand,

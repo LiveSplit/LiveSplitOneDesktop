@@ -14,8 +14,8 @@ pub mod tests;
 use crate::{
     app::{
         LiveSplitOne,
+        operations::file_choices::FilePurpose,
         windows::{dispatch::WindowCommand, links::DialogLink},
-        workflows::file_choices::FilePurpose,
     },
     ui::{
         commands::{AboutWindowCommand, AutoSplitterWindowCommand, LayoutEditorWindowCommand},

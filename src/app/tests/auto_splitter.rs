@@ -273,8 +273,8 @@ fn saving_a_completed_reset_preserves_the_attempt_at_the_time_of_the_save() {
 fn quit_saves_runtime_settings_changed_before_or_during_confirmation() {
     use crate::{
         app::{
+            operations::documents::tests::modify_layout,
             tests::support::{question, respond},
-            workflows::documents::tests::modify_layout,
         },
         storage::documents::RunFile,
         workflows::save_before_action::SplitsSave,
