@@ -4,4 +4,5 @@ pub mod dialogs;
 pub mod dispatch;
 pub mod lifecycle;
 pub mod links;
+pub mod open;
 pub mod ownership;
