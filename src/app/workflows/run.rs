@@ -26,7 +26,7 @@ use crate::{
     },
 };
 use livesplit_core::event;
-use livesplit_gui::{QuitCompletion, QuitDecision, QuitReason, WindowKey};
+use livesplit_gui::{QuitCompletion, QuitDecision, QuitReason};
 use std::{path::PathBuf, vec::IntoIter};
 
 impl LiveSplitOne {
@@ -125,9 +125,7 @@ impl LiveSplitOne {
             DialogButtonConfig::new(label, command)
         })
         .collect();
-        let dialog = WindowKey::new(self.next_dialog_key);
-
-        self.open_question_dialog(
+        let dialog = self.open_question_dialog(
             MAIN_WINDOW_KEY,
             QuestionDialogConfig {
                 title: self.ui_state.resolve(title).to_owned(),
@@ -138,7 +136,7 @@ impl LiveSplitOne {
             },
         );
 
-        if conflicts_with_reset && self.dialogs.contains_key(&dialog) {
+        if conflicts_with_reset && let Some(dialog) = dialog {
             self.workflow_dialogs.insert(dialog);
         }
     }

@@ -87,12 +87,14 @@ impl LiveSplitOne {
                 self.close_window(dialog);
                 self.global_redraw_requested = true;
             }
-            Some(Err(error)) => self.open_message_dialog(
-                dialog,
-                self.ui_state.resolve(error_label).to_owned(),
-                error,
-                MessageDialogKind::Error,
-            ),
+            Some(Err(error)) => {
+                self.open_message_dialog(
+                    dialog,
+                    self.ui_state.resolve(error_label).to_owned(),
+                    error,
+                    MessageDialogKind::Error,
+                );
+            }
             None => self.close_window(dialog),
         }
     }

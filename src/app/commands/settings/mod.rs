@@ -103,14 +103,16 @@ impl LiveSplitOne {
                                 .map_err(|error| error.to_string()),
                         );
                     }
-                    Some(Err(error)) => self.open_message_dialog(
-                        SETTINGS_WINDOW_KEY,
-                        self.ui_state
-                            .resolve(localization::Label::ApplyHotkeysFailedTitle)
-                            .to_owned(),
-                        error,
-                        MessageDialogKind::Error,
-                    ),
+                    Some(Err(error)) => {
+                        self.open_message_dialog(
+                            SETTINGS_WINDOW_KEY,
+                            self.ui_state
+                                .resolve(localization::Label::ApplyHotkeysFailedTitle)
+                                .to_owned(),
+                            error,
+                            MessageDialogKind::Error,
+                        );
+                    }
                     None => {}
                 }
             }
@@ -169,18 +171,20 @@ impl LiveSplitOne {
                     );
                 }
             }
-            Err(error) => self.open_message_dialog(
-                SETTINGS_WINDOW_KEY,
-                self.ui_state
-                    .resolve(localization::Label::SaveSettingsFailedTitle)
-                    .to_owned(),
-                format!(
-                    "{}\n\n{error}",
+            Err(error) => {
+                self.open_message_dialog(
+                    SETTINGS_WINDOW_KEY,
                     self.ui_state
-                        .resolve(localization::Label::SaveSettingsFailedDescription)
-                ),
-                MessageDialogKind::Error,
-            ),
+                        .resolve(localization::Label::SaveSettingsFailedTitle)
+                        .to_owned(),
+                    format!(
+                        "{}\n\n{error}",
+                        self.ui_state
+                            .resolve(localization::Label::SaveSettingsFailedDescription)
+                    ),
+                    MessageDialogKind::Error,
+                );
+            }
         }
     }
 }

@@ -4,7 +4,7 @@
 //! and final blocker/topmost synchronization happen in this order.
 
 use crate::{
-    app::LiveSplitOne,
+    app::{LiveSplitOne, windows::dispatch::RoutedWindow},
     ui::{
         commands::PromptDialogConfig,
         windows::{
@@ -16,118 +16,92 @@ use crate::{
 use livesplit_gui::WindowKey;
 
 impl LiveSplitOne {
+    /// Open a message dialog and return its key, or None when neither its
+    /// owner nor the main window is open.
     pub fn open_message_dialog(
         &mut self,
         owner: WindowKey,
         title: String,
         description: String,
         kind: MessageDialogKind,
-    ) {
+    ) -> Option<WindowKey> {
         let language = self.ui_state.language.reader();
         // Owned dialogs may outlive a settings preview. Keep their appearance
         // tied to the same application as their native window definition.
         let appearance = self.ui_state.appearance.reader();
 
-        self.open_dialog_window(
-            owner,
-            move |key, owner, title, description, kind| {
-                MessageDialogWindow::message(
-                    key,
-                    owner,
-                    title,
-                    description,
-                    kind,
-                    language,
-                    appearance,
-                )
-            },
-            title,
-            description,
-            kind,
-        );
+        self.open_dialog(owner, move |key, owner, _| {
+            Box::new(MessageDialogWindow::message(
+                key,
+                owner,
+                title,
+                description,
+                kind,
+                language,
+                appearance,
+            ))
+        })
     }
 
-    pub fn open_question_dialog(&mut self, owner: WindowKey, config: QuestionDialogConfig) {
-        let title = config.title.clone();
-        let description = config.description.clone();
-        let config_for_builder = config.clone();
+    /// Open a question dialog and return its key, or None when neither its
+    /// owner nor the main window is open.
+    pub fn open_question_dialog(
+        &mut self,
+        owner: WindowKey,
+        config: QuestionDialogConfig,
+    ) -> Option<WindowKey> {
         let language = self.ui_state.language.reader();
         let appearance = self.ui_state.appearance.reader();
 
-        self.open_dialog_window(
-            owner,
-            move |key, owner, _, _, _| {
-                MessageDialogWindow::question(
-                    key,
-                    owner,
-                    config_for_builder.clone(),
-                    language,
-                    appearance,
-                )
-            },
-            title,
-            description,
-            MessageDialogKind::Question,
-        );
+        self.open_dialog(owner, move |key, owner, _| {
+            Box::new(MessageDialogWindow::question(
+                key, owner, config, language, appearance,
+            ))
+        })
     }
 
-    pub fn open_prompt_dialog(&mut self, owner: WindowKey, config: PromptDialogConfig) {
-        let owner = if self.has_window(owner) {
-            owner
-        } else if self.main_window.is_some() {
-            MAIN_WINDOW_KEY
-        } else {
-            return;
-        };
-
-        let key = WindowKey::new(self.next_dialog_key);
-        self.next_dialog_key += 1;
-        self.set_main_window_hotkeys_suspended(true);
-        self.ownership.insert(key, owner);
-
-        self.dialogs.insert(
-            key,
+    /// Open a text prompt and return its key, or None when neither its owner
+    /// nor the main window is open.
+    pub fn open_prompt_dialog(
+        &mut self,
+        owner: WindowKey,
+        config: PromptDialogConfig,
+    ) -> Option<WindowKey> {
+        self.open_dialog(owner, |key, owner, app| {
             Box::new(TextPromptDialogWindow::new(
                 key,
                 owner,
                 config,
-                self.ui_state.language.reader(),
-                self.ui_state.appearance.reader(),
-                &self.controls,
-            )),
-        );
-
-        self.sync_main_window_dialog_state();
+                app.ui_state.language.reader(),
+                app.ui_state.appearance.reader(),
+                &app.controls,
+            ))
+        })
     }
 
-    fn open_dialog_window(
+    /// Register a dialog built by `build` from its new key and its owner. A
+    /// dialog whose owner has closed is owned by the main window instead, and
+    /// none opens once the main window is gone too.
+    fn open_dialog(
         &mut self,
         owner: WindowKey,
-        build: impl FnOnce(
-            WindowKey,
-            WindowKey,
-            String,
-            String,
-            MessageDialogKind,
-        ) -> MessageDialogWindow,
-        title: String,
-        description: String,
-        kind: MessageDialogKind,
-    ) {
+        build: impl FnOnce(WindowKey, WindowKey, &Self) -> Box<dyn RoutedWindow>,
+    ) -> Option<WindowKey> {
         let owner = if self.has_window(owner) {
             owner
         } else if self.main_window.is_some() {
             MAIN_WINDOW_KEY
         } else {
-            return;
+            return None;
         };
 
         let key = WindowKey::new(self.next_dialog_key);
         self.next_dialog_key += 1;
         self.set_main_window_hotkeys_suspended(true);
         self.ownership.insert(key, owner);
-        self.dialogs
-            .insert(key, Box::new(build(key, owner, title, description, kind)));
+        let window = build(key, owner, self);
+        self.dialogs.insert(key, window);
         self.sync_main_window_dialog_state();
+        Some(key)
     }
 }

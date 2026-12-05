@@ -18,14 +18,16 @@ impl LiveSplitOne {
                 self.advance_sum_of_best_cleaning(None)
             }
             SplitsEditorWindowCommand::OpenPromptDialog(config) => {
-                self.open_prompt_dialog(SPLITS_EDITOR_WINDOW_KEY, config)
+                self.open_prompt_dialog(SPLITS_EDITOR_WINDOW_KEY, config);
             }
 
             SplitsEditorWindowCommand::OpenMessageDialog {
                 title,
                 description,
                 kind,
-            } => self.open_message_dialog(SPLITS_EDITOR_WINDOW_KEY, title, description, kind),
+            } => {
+                self.open_message_dialog(SPLITS_EDITOR_WINDOW_KEY, title, description, kind);
+            }
             SplitsEditorWindowCommand::Apply { run } => {
                 let (Some(main), Some(editor)) = (&mut self.main_window, &mut self.splits_editor)
                 else {
@@ -46,14 +48,16 @@ impl LiveSplitOne {
 
                         self.close_window(SPLITS_EDITOR_WINDOW_KEY);
                     }
-                    Err(error) => self.open_message_dialog(
-                        SPLITS_EDITOR_WINDOW_KEY,
-                        self.ui_state
-                            .resolve(localization::Label::ApplySplitsFailedTitle)
-                            .to_owned(),
-                        error,
-                        MessageDialogKind::Error,
-                    ),
+                    Err(error) => {
+                        self.open_message_dialog(
+                            SPLITS_EDITOR_WINDOW_KEY,
+                            self.ui_state
+                                .resolve(localization::Label::ApplySplitsFailedTitle)
+                                .to_owned(),
+                            error,
+                            MessageDialogKind::Error,
+                        );
+                    }
                 }
             }
             SplitsEditorWindowCommand::Cancel => self.close_window(SPLITS_EDITOR_WINDOW_KEY),

@@ -37,12 +37,13 @@ enum Dialog {
     About,
 }
 
+#[track_caller]
 fn open(app: &mut LiveSplitOne, dialog: Dialog) -> WindowKey {
     // Production rejects a dialog without an existing logical owner. The
     // in-memory owner avoids constructing the timer window or native resources.
     let owner = add_dialog(app);
 
-    match dialog {
+    let key = match dialog {
         Dialog::Message => app.open_message_dialog(
             owner,
             String::new(),
@@ -82,9 +83,9 @@ fn open(app: &mut LiveSplitOne, dialog: Dialog) -> WindowKey {
             )));
             return ABOUT_WINDOW_KEY;
         }
-    }
+    };
 
-    WindowKey::new(app.next_dialog_key - 1)
+    key.expect("the fixture owner is open")
 }
 
 #[track_caller]
