@@ -19,6 +19,11 @@
 //! The macros are textually scoped, so the parent declares this module before
 //! the windows that use them.
 
+use livesplit_gui::{
+    AccessibilityBuilder, AccessibilityTreeState, FontContext, GuiResult, graphics::Rect,
+    widgets::Widget,
+};
+
 /// Expand to the `WindowPresentation` methods of a window whose content is
 /// the root widget at the field path given, such as `root` or `shell.root`.
 ///
@@ -126,7 +131,7 @@ macro_rules! widget_accessibility {
             width: f32,
             height: f32,
         ) -> livesplit_gui::GuiResult<livesplit_gui::AccessibilityTreeState> {
-            crate::ui::windows::widget_accessibility_tree(
+            crate::ui::windows::rooted::widget_accessibility_tree(
                 &mut self.$($root).+,
                 window_title,
                 fonts,
@@ -135,6 +140,23 @@ macro_rules! widget_accessibility {
             )
         }
     };
+}
+
+/// Lay out the root before collecting nodes so their bounds and action paths
+/// describe the same widget tree, including on a query before the first paint.
+pub fn widget_accessibility_tree<M>(
+    root: &mut impl Widget<M>,
+    title: &str,
+    fonts: &FontContext,
+    width: f32,
+    height: f32,
+) -> GuiResult<AccessibilityTreeState> {
+    let bounds = Rect::from_xywh(0.0, 0.0, width, height);
+    root.layout(fonts, bounds)?;
+    let mut builder = AccessibilityBuilder::new(title, bounds);
+    let mut nodes = Vec::new();
+    root.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
+    Ok(builder.finish(nodes))
 }
 
 #[cfg(test)]
