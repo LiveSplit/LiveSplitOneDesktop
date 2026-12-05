@@ -1,7 +1,8 @@
-//! Owns the existing startup load sequence and its returned application dependencies.
-//! Window construction remains in the parent and preference publication in its own
-//! module. Callers load once before creating the shell; config-derived appearance
-//! belongs to its returned UI state before the timer and layout are constructed.
+//! Loads what the application starts from: the configuration, the UI
+//! preferences derived from it, and the timer and layout it describes.
+//!
+//! The application loads once, before it creates any window; creating the
+//! windows from this state is `LiveSplitOne::new`'s job.
 
 #[cfg(not(test))]
 use crate::platform::locale;

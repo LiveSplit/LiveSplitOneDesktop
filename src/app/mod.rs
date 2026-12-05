@@ -1,8 +1,13 @@
-//! Owns application storage, construction and the public startup entry point.
-//! Private child impls own the preference, workflow, command, window
-//! and framework-adapter responsibilities. Callers run this shell on the UI thread;
-//! dependency wiring, field/drop order and the explicit logical ownership maps
-//! determine startup, close ordering and propagation between live windows.
+//! The application: its configuration, its windows and the workflows that
+//! run between them, and `run`, which starts it.
+//!
+//! `LiveSplitOne` holds the state and child modules implement it by
+//! responsibility. `bootstrap` loads what startup needs, `callbacks` answers
+//! the GUI runtime, `commands` applies what windows ask for, `preferences`
+//! publishes language and appearance, `windows` opens, looks up and closes
+//! windows, `workflows` continues multi-step operations such as saving
+//! before quitting, and `menu` builds the menu bar. All of it runs on the UI
+//! thread.
 
 mod menu;
 mod windows;

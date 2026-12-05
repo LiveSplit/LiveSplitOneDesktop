@@ -1,7 +1,12 @@
-//! Routes owned window requests after content handling has released its borrow.
-//! Concrete content and native resources stay outside this module. Child handlers
-//! retain workflow ordering, failure returns and per-window effects; this router
-//! only selects their typed vocabulary and preserves widget redraw metadata.
+//! Applies the commands that window content returns from its event handling.
+//!
+//! Content returns a command instead of acting on the application itself,
+//! and a command is applied only after the content's borrow ends, because it
+//! may close that window or change another one. This module routes each
+//! window's command type to its handler. The main window, the splits editor
+//! and Settings have a child module each, and message dialogs and text
+//! prompts share one; the few commands of the auto splitter settings, the
+//! layout editor and About are handled right here.
 
 #[cfg(test)]
 pub mod tests;

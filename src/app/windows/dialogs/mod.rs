@@ -1,7 +1,10 @@
-//! Owns the existing message, question and text-prompt window construction helpers.
-//! Workflow decisions and window teardown live elsewhere. UI-thread callers supply
-//! owned content/configuration; owner fallback, key allocation, ownership-map insertion
-//! and final blocker/topmost synchronization happen in this order.
+//! Opens message, question and text prompt dialogs.
+//!
+//! Every dialog has an owner window and closes with it; one whose owner has
+//! already closed is owned by the main window instead. Opening allocates the
+//! dialog's key, suspends the main window's hotkeys, records the owner,
+//! builds the dialog and then publishes the resulting dialog state. What a
+//! dialog's answer does belongs to the command handlers.
 
 use crate::{
     app::{LiveSplitOne, windows::dispatch::RoutedWindow},

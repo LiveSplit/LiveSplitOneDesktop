@@ -1,9 +1,13 @@
-//! Owns the existing application preference state methods and live UI propagation.
-//! Persistence decisions remain with command handling. UI-thread callers preserve
-//! preview/apply/restore ordering and the startup hardware-acceleration snapshot
-//! while publishing language, text locale and paint appearance before refreshing
-//! live windows.
-//! Native-window theme inputs are read directly from this application's state.
+//! The application's live UI preferences, such as its language, theme,
+//! motion, contrast, caret width and text scale, and their propagation to
+//! the open windows.
+//!
+//! When a change needs the windows refreshed, it is published to the shared
+//! language and appearance readers and the text locale first, and only then
+//! does every window refresh, so the windows lay text out for the new
+//! values. A system theme change refreshes them only while the selected
+//! theme follows the system. Saving preferences belongs to the settings
+//! commands; this module only reads the saved values back.
 
 use crate::{
     app::{AppUiState, LiveSplitOne},

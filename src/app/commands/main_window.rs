@@ -1,8 +1,12 @@
-//! Opens requested auxiliary content and starts main-window workflows.
-//! Persistence/timer operations remain with their existing workflow helpers and
-//! windows. Callers run on the UI thread and suspend hotkeys before taking
-//! snapshots or constructing content. Background wiring precedes publication of
-//! the final auxiliary-window/topmost state; requested windows remain singletons.
+//! Applies the main window's commands: opening the auxiliary windows and
+//! starting main window workflows, such as reset, opening splits or exit,
+//! which may ask to save first.
+//!
+//! Each auxiliary window exists at most once, so opening one that is already
+//! open does nothing. The editors, Settings and About suspend the main
+//! window's global hotkeys before they are created; the auto splitter
+//! settings suspend them only while focused. Every opener publishes the
+//! resulting hotkey and always-on-top state last, once the window is set up.
 
 use crate::{
     app::{

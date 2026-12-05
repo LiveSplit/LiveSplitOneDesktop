@@ -1,8 +1,11 @@
-//! Application services, desired-window enumeration and workflow/lifecycle hooks.
-//! Command/workflow policy, preference changes and logical lifecycle helpers stay
-//! in sibling implementations. UI-thread callbacks preserve queued-command draining,
-//! background adoption, key-sorted enumeration and redraw aggregation. Borrowed
-//! content supplies input/presentation without retaining this application through effects.
+//! The application's side of the GUI runtime's `Application` trait.
+//!
+//! The runtime asks which windows should exist and for their content, and
+//! reports native events: close requests, opened files, application
+//! activation, system appearance changes, and its background and wake
+//! handles once they exist.
+//! Most callbacks hand the event to the module that decides about it, so
+//! the policy lives in the sibling modules rather than here.
 
 use crate::{
     app::{

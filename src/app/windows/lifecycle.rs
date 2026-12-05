@@ -1,7 +1,11 @@
-//! Owns existing window lookup, logical ownership, close/teardown and widget dispatch.
-//! Command/workflow decisions and native framework callbacks remain elsewhere.
-//! UI-thread calls preserve recursion/removal order, idempotent close acknowledgment, modal
-//! hotkey suspension, topmost restoration and per-editor cleanup/publication behavior.
+//! Looks up open windows and closes them.
+//!
+//! Closing a window also closes every window it owns and runs the cleanup
+//! each window's kind needs. The main window's hotkey and always-on-top
+//! state is published only once the whole tree is gone, so a half-closed
+//! tree never turns them back on. Closing a window that is already gone does
+//! nothing: the native window reports a close the application already
+//! performed.
 
 use crate::{
     app::{LiveSplitOne, windows::dispatch::RoutedWindow},

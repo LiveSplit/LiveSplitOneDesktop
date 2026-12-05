@@ -1,7 +1,15 @@
-//! Applies Settings results to persisted preferences and live window inputs.
-//! Control validation belongs to content; persistence and hotkey application keep
-//! their existing success/error ordering. A failed apply leaves Settings open,
-//! and closing it restores persisted inputs through the common lifetime path.
+//! Applies the Settings window's commands: previewing a language or theme,
+//! requesting hotkey access, and applying the settings.
+//!
+//! Applying hands the bindings to the global hotkey hook first. If an
+//! existing hook rejects them, an error opens, Settings stays open and
+//! nothing is applied. If there is no hook and none can be created, the
+//! bindings still apply, for use while the timer is focused. The preferences
+//! are then recorded in the in-memory configuration, handed to the open
+//! windows and written to disk. A failed write keeps Settings open for a
+//! retry, but what was applied stays in effect for this session. Closing
+//! Settings restores the configuration's preferences, which undoes a preview
+//! that was never applied.
 
 #[cfg(test)]
 pub mod tests;
