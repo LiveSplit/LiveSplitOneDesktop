@@ -80,71 +80,79 @@ impl LiveSplitOne {
     }
 
     fn open_splits_editor(&mut self) {
-        if self.splits_editor.is_none() && self.auto_splitter_settings.is_none() {
-            let Some(main) = self.main_window.as_ref() else {
-                return;
-            };
-            let Some(session) = main.auto_splitter_command_sink().begin_splits_edit() else {
-                return;
-            };
-            let auto_splitting_runtime = main.auto_splitting_runtime();
-            let preparation = main.auto_splitter_preparation();
-            self.set_main_window_hotkeys_suspended(true);
-
-            self.splits_editor = Some(
-                SplitsEditorWindow::new(
-                    session,
-                    auto_splitting_runtime,
-                    self.config.clone(),
-                    preparation,
-                    SplitsEditorWindowUiInputs {
-                        language: self.ui_state.language.reader(),
-                        appearance: self.ui_state.appearance.reader(),
-                        controls: self.controls.clone(),
-                    },
-                )
-                .with_speedrun_com_service(self.speedrun_com.clone()),
-            );
-
-            if let (Some(editor), Some(executor), Some(main)) = (
-                &mut self.splits_editor,
-                &self.background,
-                &mut self.main_window,
-            ) {
-                main.suspend_auto_splitter_load();
-
-                editor.enable_background(
-                    executor.clone(),
-                    main.auto_splitter_command_sink(),
-                    main.catalog_service(),
-                );
-            }
-
-            self.sync_main_window_dialog_state();
+        if self.splits_editor.is_some() || self.auto_splitter_settings.is_some() {
+            return;
         }
+
+        let Some(main) = self.main_window.as_ref() else {
+            return;
+        };
+        let Some(session) = main.auto_splitter_command_sink().begin_splits_edit() else {
+            return;
+        };
+        let auto_splitting_runtime = main.auto_splitting_runtime();
+        let preparation = main.auto_splitter_preparation();
+        self.set_main_window_hotkeys_suspended(true);
+
+        self.splits_editor = Some(
+            SplitsEditorWindow::new(
+                session,
+                auto_splitting_runtime,
+                self.config.clone(),
+                preparation,
+                SplitsEditorWindowUiInputs {
+                    language: self.ui_state.language.reader(),
+                    appearance: self.ui_state.appearance.reader(),
+                    controls: self.controls.clone(),
+                },
+            )
+            .with_speedrun_com_service(self.speedrun_com.clone()),
+        );
+
+        if let (Some(editor), Some(executor), Some(main)) = (
+            &mut self.splits_editor,
+            &self.background,
+            &mut self.main_window,
+        ) {
+            main.suspend_auto_splitter_load();
+
+            editor.enable_background(
+                executor.clone(),
+                main.auto_splitter_command_sink(),
+                main.catalog_service(),
+            );
+        }
+
+        self.sync_main_window_dialog_state();
     }
 
     fn open_layout_editor(&mut self) {
-        if self.layout_editor.is_none() {
-            self.set_main_window_hotkeys_suspended(true);
-            let timer = self
-                .main_window
-                .as_ref()
-                .expect("layout editor should only open while the main window exists")
-                .shared_timer();
-            self.layout_editor = Some(LayoutEditorWindow::new(
-                self.shared_layout.clone(),
-                timer,
-                self.fonts.clone(),
-                self.ui_state.language.reader(),
-                self.ui_state.appearance.reader(),
-                &self.controls,
-            ));
-            self.sync_main_window_dialog_state();
+        if self.layout_editor.is_some() {
+            return;
         }
+
+        self.set_main_window_hotkeys_suspended(true);
+        let timer = self
+            .main_window
+            .as_ref()
+            .expect("layout editor should only open while the main window exists")
+            .shared_timer();
+        self.layout_editor = Some(LayoutEditorWindow::new(
+            self.shared_layout.clone(),
+            timer,
+            self.fonts.clone(),
+            self.ui_state.language.reader(),
+            self.ui_state.appearance.reader(),
+            &self.controls,
+        ));
+        self.sync_main_window_dialog_state();
     }
 
     fn open_settings(&mut self) {
+        if self.settings_window.is_some() {
+            return;
+        }
+
         let permission_help = self
             .main_window
             .as_ref()
@@ -154,46 +162,46 @@ impl LiveSplitOne {
             .as_ref()
             .map(MainWindow::hotkey_display_resolver);
 
-        if self.settings_window.is_none() {
-            self.set_main_window_hotkeys_suspended(true);
+        self.set_main_window_hotkeys_suspended(true);
 
-            self.settings_window = Some(
-                SettingsWindow::new(
-                    self.config.read(Config::hotkeys),
-                    SettingsWindowLanguageInputs {
-                        selected: self.config.read(Config::selected_language),
-                        automatic: self.ui_state.automatic_language.clone(),
-                    },
-                    SettingsWindowThemeInputs {
-                        selected: self.config.read(Config::selected_theme),
-                        appearance: self.ui_state.appearance.reader(),
-                    },
-                    self.config.read(Config::always_on_top),
-                    self.config.read(Config::save_on_reset),
-                    self.config.read(Config::hardware_acceleration),
-                    hotkey_display_resolver.clone(),
-                    &self.controls,
-                )
-                .with_hotkey_permission_help(permission_help)
-                .with_the_run_settings(self.config.read(Config::the_run_settings))
-                .with_speedrun_com(self.config.read(Config::speedrun_com_enabled)),
-            );
+        self.settings_window = Some(
+            SettingsWindow::new(
+                self.config.read(Config::hotkeys),
+                SettingsWindowLanguageInputs {
+                    selected: self.config.read(Config::selected_language),
+                    automatic: self.ui_state.automatic_language.clone(),
+                },
+                SettingsWindowThemeInputs {
+                    selected: self.config.read(Config::selected_theme),
+                    appearance: self.ui_state.appearance.reader(),
+                },
+                self.config.read(Config::always_on_top),
+                self.config.read(Config::save_on_reset),
+                self.config.read(Config::hardware_acceleration),
+                hotkey_display_resolver,
+                &self.controls,
+            )
+            .with_hotkey_permission_help(permission_help)
+            .with_the_run_settings(self.config.read(Config::the_run_settings))
+            .with_speedrun_com(self.config.read(Config::speedrun_com_enabled)),
+        );
 
-            self.sync_main_window_dialog_state();
-        }
+        self.sync_main_window_dialog_state();
     }
 
     fn open_about(&mut self) {
-        if self.about_window.is_none() {
-            self.set_main_window_hotkeys_suspended(true);
-            self.about_window = Some(AboutWindow::new(
-                self.ui_state.language.reader(),
-                self.ui_state.appearance.reader(),
-                self.controls.popups.clone(),
-                self.controls.rich_clipboard.clone(),
-                self.background.as_ref(),
-            ));
-            self.sync_main_window_dialog_state();
+        if self.about_window.is_some() {
+            return;
         }
+
+        self.set_main_window_hotkeys_suspended(true);
+        self.about_window = Some(AboutWindow::new(
+            self.ui_state.language.reader(),
+            self.ui_state.appearance.reader(),
+            self.controls.popups.clone(),
+            self.controls.rich_clipboard.clone(),
+            self.background.as_ref(),
+        ));
+        self.sync_main_window_dialog_state();
     }
 }
