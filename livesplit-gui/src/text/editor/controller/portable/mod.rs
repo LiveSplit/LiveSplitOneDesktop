@@ -28,8 +28,9 @@ use crate::{
         editor::{
             FieldPointer, KillBuffer, TextInput, TextInputContextMenuAction,
             TextInputContextMenuState, TextInputController, TextInputField, TextInputLayout,
-            editing, normalize_paste_text,
+            VerticalDirection, editing, normalize_paste_text,
         },
+        paragraph::LineEdge,
         selection::{Click, ClickCount, Gesture, Hit},
     },
 };
@@ -554,7 +555,7 @@ impl TextInputController {
         fields: &mut [TextInputField<T>],
         layouts: &[TextInputLayout],
         field_index: usize,
-        direction: i32,
+        direction: VerticalDirection,
         extend: bool,
     ) -> bool {
         let Some(layout) = layouts.get(field_index) else {
@@ -569,14 +570,14 @@ impl TextInputController {
         fields: &mut [TextInputField<T>],
         layouts: &[TextInputLayout],
         field_index: usize,
-        to_start: bool,
+        edge: LineEdge,
         extend: bool,
     ) -> bool {
         let Some(layout) = layouts.get(field_index) else {
             return false;
         };
 
-        layout.move_to_line_boundary(&mut fields[field_index].input, to_start, extend)
+        layout.move_to_line_boundary(&mut fields[field_index].input, edge, extend)
     }
 
     fn handle_text_input<T>(&mut self, fields: &mut [TextInputField<T>], text: &str) -> bool {

@@ -128,7 +128,7 @@ fn multiline_field_aligns_paragraphs_independently_until_overridden() {
 fn unicode_separators_paint_as_spaces_with_chromes_run_order_and_line_edges() {
     use crate::{
         graphics::text::{RectHeightStyle, RectWidthStyle},
-        text::paragraph::{WrapSpace, line_edge},
+        text::paragraph::{LineEdge, WrapSpace, line_edge},
     };
     let fonts = FontContext::new(FontMgr::new());
     for (text, order, home, end) in [
@@ -154,8 +154,8 @@ fn unicode_separators_paint_as_spaces_with_chromes_run_order_and_line_edges() {
             );
             last = Some(rect.left);
         }
-        for (move_to_end, expected) in [(false, home), (true, end)] {
-            let offset = line_edge(paragraph, text, 0, move_to_end, WrapSpace::Kept)
+        for (edge, expected) in [(LineEdge::Start, home), (LineEdge::End, end)] {
+            let offset = line_edge(paragraph, text, 0, edge, WrapSpace::Kept)
                 .unwrap()
                 .offset;
             assert_eq!(text[..offset].encode_utf16().count(), expected);

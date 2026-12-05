@@ -16,6 +16,8 @@ pub(crate) mod geometry;
 mod navigation;
 #[cfg(not(native_text))]
 pub use navigation::TextInputHit;
+#[cfg(not(native_text))]
+pub(crate) use navigation::VerticalDirection;
 
 use crate::{
     ImeCursorArea,

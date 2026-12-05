@@ -11,7 +11,10 @@ use crate::{
         editing::bindings as edit_bindings,
         editor::{EditCommand, Movement},
         markdown::selection::Position,
-        paragraph::horizontal::{self, ArrowAction},
+        paragraph::{
+            LineEdge,
+            horizontal::{self, ArrowAction},
+        },
         words::platform_policy::POLICY,
     },
     widgets::{
@@ -253,9 +256,8 @@ impl State {
                     offset: self.index.body(block).len(),
                 })
             }
-            Movement::LineStart | Movement::LineEnd => {
-                self.line_edge(position, self.affinity, movement == Movement::LineEnd)
-            }
+            Movement::LineStart => self.line_edge(position, self.affinity, LineEdge::Start),
+            Movement::LineEnd => self.line_edge(position, self.affinity, LineEdge::End),
             Movement::Up
             | Movement::UpOrStart
             | Movement::Down

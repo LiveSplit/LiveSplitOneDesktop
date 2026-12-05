@@ -367,6 +367,13 @@ pub(crate) enum WrapSpace {
     Collapsed,
 }
 
+/// Which end of a visual line a caret moves to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LineEdge {
+    Start,
+    End,
+}
+
 /// The caret at the start or end of `line`, Blink's logical line boundary.
 /// A line ending in a hard break ends before the break. A soft-wrapped line
 /// with whitespace at its wrap ends on the side `wrap_space` gives; where it
@@ -376,7 +383,7 @@ pub(crate) fn line_edge(
     paragraph: &Paragraph,
     display_text: &str,
     line: usize,
-    end: bool,
+    edge: LineEdge,
     wrap_space: WrapSpace,
 ) -> Option<CaretPosition> {
     let metrics = paragraph.get_line_metrics_at(line)?;
@@ -385,20 +392,21 @@ pub(crate) fn line_edge(
     // reordering its outside fragment can end in the middle of the source.
     if paragraph.has_inline_paragraphs(line) {
         let start = CaretPosition::downstream(utf16_to_utf8(display_text, metrics.start_index));
-        if let Some(edge) = paragraph
-            .boundaries()?
-            .line_edge(paragraph, display_text, start, end)
-            && edge.offset
-                != if end {
+        if let Some(visual) =
+            paragraph
+                .boundaries()?
+                .line_edge(paragraph, display_text, start, edge)
+            && visual.offset
+                != if edge == LineEdge::End {
                     utf16_to_utf8(display_text, metrics.end_index)
                 } else {
                     start.offset
                 }
         {
-            return Some(edge);
+            return Some(visual);
         }
     }
-    let (index, affinity) = if !end {
+    let (index, affinity) = if edge == LineEdge::Start {
         (metrics.start_index, Affinity::Downstream)
     } else if metrics.hard_break {
         (metrics.end_index, Affinity::Downstream)

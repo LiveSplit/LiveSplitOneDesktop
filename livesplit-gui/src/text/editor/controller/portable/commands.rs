@@ -6,9 +6,12 @@
 
 use crate::{
     graphics::Rect,
-    text::editor::{
-        Boundary, Deletion, EditCommand, Movement, TextInput, TextInputController, TextInputField,
-        TextInputLayout,
+    text::{
+        editor::{
+            Boundary, Deletion, EditCommand, Movement, TextInput, TextInputController,
+            TextInputField, TextInputLayout, VerticalDirection,
+        },
+        paragraph::LineEdge,
     },
 };
 
@@ -154,31 +157,36 @@ impl TextInputController {
             Movement::WordLeft | Movement::WordRight => {
                 fields[index].input.move_horizontal_word(movement, extend);
             }
-            Movement::Up => return self.move_vertical(fields, layouts, index, -1, extend),
-            Movement::Down => return self.move_vertical(fields, layouts, index, 1, extend),
+            Movement::Up => {
+                return self.move_vertical(fields, layouts, index, VerticalDirection::Up, extend);
+            }
+            Movement::Down => {
+                return self.move_vertical(fields, layouts, index, VerticalDirection::Down, extend);
+            }
             Movement::PageUp | Movement::PageDown => {
                 let Some(layout) = layouts.get(index) else {
                     return false;
                 };
 
-                return layout.move_page(
-                    &mut fields[index].input,
-                    movement == Movement::PageUp,
-                    extend,
-                    viewport,
-                );
+                let direction = if movement == Movement::PageUp {
+                    VerticalDirection::Up
+                } else {
+                    VerticalDirection::Down
+                };
+
+                return layout.move_page(&mut fields[index].input, direction, extend, viewport);
             }
             Movement::LineStart => {
-                return self.move_to_line_boundary(fields, layouts, index, true, extend);
+                return self.move_to_line_boundary(fields, layouts, index, LineEdge::Start, extend);
             }
             Movement::LineEnd => {
-                return self.move_to_line_boundary(fields, layouts, index, false, extend);
+                return self.move_to_line_boundary(fields, layouts, index, LineEdge::End, extend);
             }
             Movement::UpOrStart if fields[index].input.is_multiline() => {
-                return self.move_vertical(fields, layouts, index, -1, extend);
+                return self.move_vertical(fields, layouts, index, VerticalDirection::Up, extend);
             }
             Movement::DownOrEnd if fields[index].input.is_multiline() => {
-                return self.move_vertical(fields, layouts, index, 1, extend);
+                return self.move_vertical(fields, layouts, index, VerticalDirection::Down, extend);
             }
             Movement::DocumentStart | Movement::UpOrStart => {
                 fields[index].input.set_caret(0, extend)
@@ -219,11 +227,13 @@ impl TextInputController {
                     return false;
                 };
 
-                return layout.move_paragraph(
-                    &mut fields[index].input,
-                    movement == Movement::ParagraphUp,
-                    extend,
-                );
+                let direction = if movement == Movement::ParagraphUp {
+                    VerticalDirection::Up
+                } else {
+                    VerticalDirection::Down
+                };
+
+                return layout.move_paragraph(&mut fields[index].input, direction, extend);
             }
         }
 
@@ -237,8 +247,8 @@ fn boundary_target(
     boundary: Boundary,
 ) -> Option<usize> {
     match boundary {
-        Boundary::LineStart => layout?.line_boundary(input, true),
-        Boundary::LineEnd => layout?.line_boundary(input, false),
+        Boundary::LineStart => layout?.line_boundary(input, LineEdge::Start),
+        Boundary::LineEnd => layout?.line_boundary(input, LineEdge::End),
         Boundary::ParagraphStart => Some(input.paragraph_at(input.display_caret()?).start),
         Boundary::ParagraphEnd => {
             let caret = input.display_caret()?;

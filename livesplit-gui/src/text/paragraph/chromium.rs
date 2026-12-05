@@ -10,7 +10,7 @@
 
 use crate::{
     graphics::text::{Affinity, TextDirection},
-    text::paragraph::CaretPosition,
+    text::paragraph::{CaretPosition, LineEdge},
 };
 use std::ops::Range;
 use unicode_bidi::{BidiClass, BidiInfo, Level, ParagraphBidiInfo};
@@ -185,8 +185,13 @@ impl Line {
 
     /// InlineCursor chooses the outer visual fragment in the line's reading
     /// direction, then resolves that fragment's edge like a mouse hit.
-    pub(crate) fn line_edge(&self, end: bool) -> Option<CaretPosition> {
-        let left = self.base.is_rtl() == end;
+    pub(crate) fn line_edge(&self, edge: LineEdge) -> Option<CaretPosition> {
+        // A left-to-right line starts on the left, a right-to-left one on the
+        // right.
+        let left = match edge {
+            LineEdge::Start => !self.base.is_rtl(),
+            LineEdge::End => self.base.is_rtl(),
+        };
         let last = self.runs.len().checked_sub(1)?;
         Some(self.position(self.hit(Edge {
             run: if left { 0 } else { last },

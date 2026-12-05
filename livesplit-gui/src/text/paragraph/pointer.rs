@@ -10,7 +10,7 @@ use crate::{
     text::{
         boundaries::utf16_to_utf8,
         paragraph::{
-            CaretPosition, Paragraph,
+            CaretPosition, LineEdge, Paragraph,
             chromium::{Edge, Line},
             horizontal::paragraph_at,
             line_at,
@@ -131,9 +131,9 @@ impl Boundaries {
         paragraph: &Paragraph,
         text: &str,
         start: CaretPosition,
-        end: bool,
+        edge: LineEdge,
     ) -> Option<CaretPosition> {
-        self.with_line(paragraph, text, start, |edges| edges.line.line_edge(end))
+        self.with_line(paragraph, text, start, |edges| edges.line.line_edge(edge))
     }
 
     pub(crate) fn existing_anchor<P>(

@@ -16,10 +16,38 @@ use crate::{
         boundaries::utf8_range_to_utf16,
         editing::bindings as edit_bindings,
         editor::{TextInput, TextInputLayout, layout::FALLBACK_CARET_LINE_FRACTION},
-        paragraph::{CaretPosition, WrapSpace, line_at, line_edge},
+        paragraph::{CaretPosition, LineEdge, WrapSpace, line_at, line_edge},
         selection::{Anchor, Hit},
     },
 };
+
+/// Which way a caret moves through a field's lines, by line, paragraph or
+/// page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum VerticalDirection {
+    Up,
+    Down,
+}
+
+impl VerticalDirection {
+    /// The neighboring line index in this direction, or None past the first
+    /// line. Whether a line follows the last one is the paragraph's to say.
+    fn step(self, line: usize) -> Option<usize> {
+        match self {
+            Self::Up => line.checked_sub(1),
+            Self::Down => line.checked_add(1),
+        }
+    }
+
+    /// The end of the text a movement in this direction stops at once no
+    /// line is left: its start going up and its end going down.
+    fn text_end(self, input: &TextInput) -> usize {
+        match self {
+            Self::Up => 0,
+            Self::Down => input.text().len(),
+        }
+    }
+}
 
 impl TextInputLayout {
     /// Place the keyboard menu at the foot of the active selection end. A
@@ -156,8 +184,8 @@ impl TextInputLayout {
             .then_some((hit.caret, caret))
     }
 
-    /// Move the caret to the line above (`direction` -1) or below (1), at the
-    /// preferred horizontal position.
+    /// Move the caret to the line above or below, at the preferred horizontal
+    /// position.
     ///
     /// Up on the first line moves to the start of the text and Down on the
     /// last line to its end, as in Chromium (`SelectionModifier`'s line
@@ -166,7 +194,12 @@ impl TextInputLayout {
     /// position survives, so moving back returns to the column the sequence
     /// started in. Returns whether the caret or selection changed: at the
     /// start or end there is nothing to do.
-    pub fn move_vertical(&self, input: &mut TextInput, direction: i32, extend: bool) -> bool {
+    pub(crate) fn move_vertical(
+        &self,
+        input: &mut TextInput,
+        direction: VerticalDirection,
+        extend: bool,
+    ) -> bool {
         let display_text = input.display_text();
         let display_index = input.display_caret().unwrap_or(0);
         let preferred_x = input.preferred_x().unwrap_or_else(|| {
@@ -188,7 +221,7 @@ impl TextInputLayout {
                     affinity: input.caret_affinity(),
                 },
             )
-            .and_then(|line| line.checked_add_signed(direction as isize))
+            .and_then(|line| direction.step(line))
             .and_then(|line| self.paragraph.get_line_metrics_at(line))
         } else {
             None
@@ -196,7 +229,7 @@ impl TextInputLayout {
 
         let Some(target_metrics) = target_line else {
             let before = caret_state(input);
-            let edge = if direction < 0 { 0 } else { input.text().len() };
+            let edge = direction.text_end(input);
             input.set_selection(if extend { input.anchor() } else { edge }, edge);
             input.set_preferred_x(Some(preferred_x));
             return before != caret_state(input);
@@ -225,7 +258,7 @@ impl TextInputLayout {
     pub(crate) fn move_paragraph(
         &self,
         input: &mut TextInput,
-        backwards: bool,
+        direction: VerticalDirection,
         extend: bool,
     ) -> bool {
         let before = caret_state(input);
@@ -247,11 +280,7 @@ impl TextInputLayout {
             // first or last line at the latest.
             line_at(&self.paragraph, &display_text, caret).and_then(|mut line| {
                 loop {
-                    line = if backwards {
-                        line.checked_sub(1)?
-                    } else {
-                        line.checked_add(1)?
-                    };
+                    line = direction.step(line)?;
                     let metrics = self.paragraph.get_line_metrics_at(line)?;
 
                     if metrics.start_index < bounds.start || metrics.start_index > bounds.end {
@@ -268,7 +297,7 @@ impl TextInputLayout {
             let point = Point::new(preferred_x, center as f32);
             self.place_vertical_caret(input, &display_text, point, extend);
         } else {
-            let edge = if backwards { 0 } else { input.text().len() };
+            let edge = direction.text_end(input);
             input.set_selection(if extend { input.anchor() } else { edge }, edge);
             input.set_preferred_x(Some(preferred_x));
         }
@@ -283,7 +312,7 @@ impl TextInputLayout {
     pub(crate) fn move_page(
         &self,
         input: &mut TextInput,
-        upwards: bool,
+        direction: VerticalDirection,
         extend: bool,
         viewport: Option<Rect>,
     ) -> bool {
@@ -299,10 +328,9 @@ impl TextInputLayout {
         // at the focus.
         if !extend && input.has_selection() {
             let selection = input.selection_range();
-            let origin = if upwards {
-                selection.start
-            } else {
-                selection.end
+            let origin = match direction {
+                VerticalDirection::Up => selection.start,
+                VerticalDirection::Down => selection.end,
             };
             input.set_caret(origin, false);
         }
@@ -310,7 +338,7 @@ impl TextInputLayout {
         // Native page movement treats a field editor as a single line. A masked
         // field must also conceal its hidden paragraph and wrapping structure.
         if !input.is_multiline() || input.is_secret_masked() {
-            let target = if upwards { 0 } else { input.text().len() };
+            let target = direction.text_end(input);
             input.set_selection(if extend { input.anchor() } else { target }, target);
             return before != caret_state(input);
         }
@@ -326,7 +354,7 @@ impl TextInputLayout {
         );
 
         let preferred_x = input.preferred_x().unwrap_or(caret.left);
-        let distance = self.page_distance(input, upwards, viewport);
+        let distance = self.page_distance(input, direction, viewport);
 
         if distance == 0.0 {
             return false;
@@ -355,7 +383,7 @@ impl TextInputLayout {
                 extend,
             );
         } else {
-            let target = if upwards { 0 } else { input.text().len() };
+            let target = direction.text_end(input);
             input.set_selection(if extend { input.anchor() } else { target }, target);
             input.set_preferred_x(Some(preferred_x));
         }
@@ -431,14 +459,22 @@ impl TextInputLayout {
     /// The same logical distance used for page movement, for the containing
     /// viewport to preserve the caret's relative position. Single-line and
     /// masked fields only reveal their endpoint without scrolling the form.
-    fn page_distance(&self, input: &TextInput, upwards: bool, viewport: Option<Rect>) -> f32 {
+    fn page_distance(
+        &self,
+        input: &TextInput,
+        direction: VerticalDirection,
+        viewport: Option<Rect>,
+    ) -> f32 {
         if !input.is_multiline() || input.is_secret_masked() {
             return 0.0;
         }
 
         let height = edit_bindings::caret_page_distance(self.visible_text_height(viewport));
 
-        if upwards { -height } else { height }
+        match direction {
+            VerticalDirection::Up => -height,
+            VerticalDirection::Down => height,
+        }
     }
 
     fn place_vertical_caret(
@@ -471,13 +507,13 @@ impl TextInputLayout {
         input.set_caret_affinity(hit.affinity);
     }
 
-    pub fn move_to_line_boundary(
+    pub(crate) fn move_to_line_boundary(
         &self,
         input: &mut TextInput,
-        to_start: bool,
+        edge: LineEdge,
         extend: bool,
     ) -> bool {
-        let Some((target_index, affinity)) = self.line_boundary_position(input, to_start) else {
+        let Some((target_index, affinity)) = self.line_boundary_position(input, edge) else {
             return false;
         };
         let anchor = if extend { input.anchor() } else { target_index };
@@ -487,8 +523,8 @@ impl TextInputLayout {
     }
 
     /// Resolve one shaped line endpoint without changing selection or history.
-    pub(crate) fn line_boundary(&self, input: &TextInput, to_start: bool) -> Option<usize> {
-        self.line_boundary_position(input, to_start)
+    pub(crate) fn line_boundary(&self, input: &TextInput, edge: LineEdge) -> Option<usize> {
+        self.line_boundary_position(input, edge)
             .map(|(index, _)| index)
     }
 
@@ -498,7 +534,7 @@ impl TextInputLayout {
     fn line_boundary_position(
         &self,
         input: &TextInput,
-        to_start: bool,
+        edge: LineEdge,
     ) -> Option<(usize, Affinity)> {
         let display_text = input.display_text();
         let caret = CaretPosition {
@@ -506,13 +542,7 @@ impl TextInputLayout {
             affinity: input.caret_affinity(),
         };
         let line = line_at(&self.paragraph, &display_text, caret)?;
-        let edge = line_edge(
-            &self.paragraph,
-            &display_text,
-            line,
-            !to_start,
-            WrapSpace::Kept,
-        )?;
+        let edge = line_edge(&self.paragraph, &display_text, line, edge, WrapSpace::Kept)?;
 
         Some((input.display_to_text_index(edge.offset), edge.affinity))
     }
@@ -553,7 +583,8 @@ mod tests {
         graphics::{Rect, surfaces, text::FontMgr},
         text::editor::{
             EditCommand, Movement, SelectionAppearance, TextInputCaption, TextInputField,
-            TextInputLayout, TextInputProps, controller_without_clipboard, draw_text_input,
+            TextInputLayout, TextInputProps, VerticalDirection, controller_without_clipboard,
+            draw_text_input,
         },
     };
     use std::slice;
@@ -789,7 +820,12 @@ mod tests {
             - layout.paragraph.get_line_metrics_at(0).unwrap().baseline;
         let one_line = Rect::from_wh(WIDTH as f32, spacing as f32);
 
-        assert!(layout.move_page(&mut field.input, true, false, Some(one_line)));
+        assert!(layout.move_page(
+            &mut field.input,
+            VerticalDirection::Up,
+            false,
+            Some(one_line)
+        ));
         assert_eq!(field.input.display_caret(), Some(wrap));
         assert_eq!(field.input.caret_affinity(), Affinity::Upstream);
     }
@@ -821,7 +857,10 @@ mod tests {
                         if extend { COLUMN.len() } else { caret }
                     );
 
-                    assert_eq!(layout.page_distance(&field.input, false, None), 0.0);
+                    assert_eq!(
+                        layout.page_distance(&field.input, VerticalDirection::Down, None),
+                        0.0
+                    );
                 }
             }
         }

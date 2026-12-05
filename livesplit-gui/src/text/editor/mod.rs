@@ -44,6 +44,8 @@ pub(crate) use layout::RangeLayout;
 #[cfg(not(native_text))]
 pub use layout::TextInputHit;
 pub use layout::TextInputLayout;
+#[cfg(not(native_text))]
+pub(crate) use layout::VerticalDirection;
 pub(crate) use layout::geometry::CaptionStatus;
 pub use render::draw_text_input;
 

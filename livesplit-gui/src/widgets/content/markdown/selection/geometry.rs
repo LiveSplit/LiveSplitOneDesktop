@@ -7,7 +7,7 @@ use crate::{
     graphics::{Point, Rect, text::Affinity},
     text::{
         markdown::selection::Position,
-        paragraph::{CaretPosition, WrapSpace, caret_rect, line_at, line_edge},
+        paragraph::{CaretPosition, LineEdge, WrapSpace, caret_rect, line_at, line_edge},
         selection::{Anchor, Hit},
     },
     widgets::content::markdown::{selection::State, shape::Shape},
@@ -167,7 +167,7 @@ impl State {
         &self,
         position: Position,
         affinity: Affinity,
-        end: bool,
+        edge: LineEdge,
     ) -> (Position, Affinity) {
         let edge = self.layouts.get(position.block).and_then(|layout| {
             let layout = layout.borrow();
@@ -178,7 +178,7 @@ impl State {
                 affinity,
             };
             let line = line_at(paragraph, text, caret)?;
-            line_edge(paragraph, text, line, end, WrapSpace::Collapsed)
+            line_edge(paragraph, text, line, edge, WrapSpace::Collapsed)
         });
 
         edge.map_or((position, affinity), |edge| {
