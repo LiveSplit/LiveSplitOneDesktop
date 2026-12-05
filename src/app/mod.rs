@@ -9,14 +9,22 @@
 //! before quitting, and `menu` builds the menu bar. All of it runs on the UI
 //! thread.
 
+mod bootstrap;
+mod callbacks;
+mod commands;
 mod menu;
+mod preferences;
 mod windows;
 mod workflows;
 
+#[cfg(test)]
+mod tests;
+
 use crate::{
-    integrations::auto_splitter_catalog::PreparationGate,
+    integrations::{auto_splitter_catalog::PreparationGate, speedrun_com},
     layout::shared::SharedLayout,
     localization::{self, AutomaticLanguage, LiveLanguage},
+    platform::capabilities::HARDWARE_ACCELERATION_RELAUNCH,
     storage::config::{SharedConfig, appearance::ThemePreference},
     timer::commands::{
         MainWindowCommandBlocker, MainWindowCommandSink, PendingMainWindowCommandQueue,
@@ -33,8 +41,8 @@ use crate::{
 };
 use livesplit_core::{HotkeyConfig, HotkeySystem, Lang, Timer, hotkey::Result as HotkeyResult};
 use livesplit_gui::{
-    GuiResult, PendingQuit, PopupCommandQueue, WindowKey, WindowTheme, diagnostics,
-    run_application,
+    BackgroundExecutor, FontContext, GuiResult, NativeModalHost, PendingQuit, PopupCommandProducer,
+    PopupCommandQueue, WindowKey, WindowTheme, diagnostics, run_application,
     text_input::TextInputContextMenuLabelsHandle,
     theme::{CaretWidth, Contrast, LiveAppearance, Motion, TextScale},
 };
@@ -43,14 +51,6 @@ use std::{
     path::PathBuf,
     vec::IntoIter,
 };
-
-mod bootstrap;
-mod callbacks;
-mod commands;
-mod preferences;
-
-#[cfg(test)]
-mod tests;
 
 pub fn run() -> GuiResult<()> {
     // One admission domain covers startup and every editor using the same
@@ -74,7 +74,7 @@ pub fn run() -> GuiResult<()> {
     // The new instance registers the same global hotkeys. Start it only after
     // the runner, its main window and its background workers have been dropped.
     if restart.take_approved()
-        && let Some(relaunch) = crate::platform::capabilities::HARDWARE_ACCELERATION_RELAUNCH
+        && let Some(relaunch) = HARDWARE_ACCELERATION_RELAUNCH
     {
         relaunch(localization::resolve(
             localization::Label::RestartFailed,
@@ -125,8 +125,8 @@ struct AppBootstrap {
 struct LiveSplitOne {
     menu_bar: menu::Cache,
     dialog_links: windows::links::Pending,
-    background: Option<livesplit_gui::BackgroundExecutor>,
-    speedrun_com: crate::integrations::speedrun_com::Service,
+    background: Option<BackgroundExecutor>,
+    speedrun_com: speedrun_com::Service,
     config: SharedConfig,
     ui_state: AppUiState,
     shared_layout: SharedLayout,
@@ -141,7 +141,7 @@ struct LiveSplitOne {
     about_window: Option<AboutWindow>,
     dialogs: HashMap<WindowKey, Box<dyn windows::dispatch::RoutedWindow>>,
     // Every open window's host for native modals, such as file choosers.
-    modal_hosts: HashMap<WindowKey, livesplit_gui::NativeModalHost>,
+    modal_hosts: HashMap<WindowKey, NativeModalHost>,
     // The file chooser that is open, if any, and what its answer continues.
     file_choice: Option<workflows::file_choices::FileChoiceInProgress>,
     // Only run-changing workflow questions conflict with another reset request.
@@ -162,7 +162,7 @@ struct LiveSplitOne {
     next_dialog_key: u64,
     // Unavailable during application construction; the runtime supplies its
     // validated font context before window callbacks. Clones stay on the UI thread.
-    fonts: Option<livesplit_gui::FontContext>,
+    fonts: Option<FontContext>,
     controls: EditorControls,
 }
 
@@ -170,7 +170,7 @@ impl LiveSplitOne {
     fn new(
         bootstrap: AppBootstrap,
         preparation: PreparationGate,
-        popups: livesplit_gui::PopupCommandProducer,
+        popups: PopupCommandProducer,
         initialize_hotkeys: impl FnOnce(
             MainWindowCommandSink,
             HotkeyConfig,
@@ -196,7 +196,7 @@ impl LiveSplitOne {
 
         let mut app = Self {
             background: None,
-            speedrun_com: crate::integrations::speedrun_com::Service::default(),
+            speedrun_com: speedrun_com::Service::default(),
             menu_bar: menu::Cache::default(),
             dialog_links: windows::links::Pending::default(),
             config: bootstrap.config.clone(),
