@@ -166,23 +166,14 @@ impl LiveSplitOne {
         // A chooser's answer would continue work of a window that is gone.
         self.abandon_file_choice_of(key);
         self.dialog_links.forget_owner(key);
-        let direct_owner = self.window_owner.get(&key).copied();
-        let owned_windows = self.owned_windows.remove(&key).unwrap_or_default();
 
-        for child_key in owned_windows {
+        for child_key in self.ownership.take_children(key) {
             self.remove_window_tree(child_key, false);
         }
 
-        if let Some(owner) = self.window_owner.remove(&key) {
-            let remove_owner_entry = self.owned_windows.get_mut(&owner).is_some_and(|children| {
-                children.retain(|child| *child != key);
-                children.is_empty()
-            });
-
-            if remove_owner_entry {
-                self.owned_windows.remove(&owner);
-            }
-        }
+        // Closing the children removed only their own entries, so this is
+        // still the owner the window had when its close began.
+        let direct_owner = self.ownership.remove(key);
 
         match key {
             MAIN_WINDOW_KEY => {

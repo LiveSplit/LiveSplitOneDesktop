@@ -63,7 +63,7 @@ fn config_recovery_warning_is_owned_localized_and_independent_of_hotkey_failure(
                 dialog.definition(None).title == resolve(Label::LoadSettingsFailedTitle, lang)
             })
             .unwrap();
-        assert_eq!(app.window_owner[&warning], MAIN_WINDOW_KEY);
+        assert_eq!(app.ownership.owner(warning), Some(MAIN_WINDOW_KEY));
         let (tree, _) = dialog
             .accessibility_tree("fixture", &fonts, 500.0, 360.0)
             .unwrap()
@@ -118,7 +118,7 @@ fn failed_hotkey_initialization_warns_without_preventing_timer_startup() {
         assert_eq!(app.windows().len(), 2);
         assert_eq!(app.dialogs.len(), 1);
         let warning = *app.dialogs.keys().next().unwrap();
-        assert_eq!(app.window_owner[&warning], MAIN_WINDOW_KEY);
+        assert_eq!(app.ownership.owner(warning), Some(MAIN_WINDOW_KEY));
         assert!(app.hotkey_blocker.is_blocked());
         let dialog = app.dialogs.get_mut(&warning).unwrap();
 

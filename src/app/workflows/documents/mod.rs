@@ -104,12 +104,13 @@ impl LiveSplitOne {
         self.main_window.as_ref()?;
         let mut target = MAIN_WINDOW_KEY;
 
-        while let Some(child) = self.owned_windows.get(&target).and_then(|children| {
-            children
-                .iter()
-                .rev()
-                .find(|key| self.dialogs.contains_key(key))
-        }) {
+        while let Some(child) = self
+            .ownership
+            .children(target)
+            .iter()
+            .rev()
+            .find(|key| self.dialogs.contains_key(key))
+        {
             target = *child;
         }
 

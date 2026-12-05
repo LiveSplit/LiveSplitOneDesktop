@@ -98,15 +98,14 @@ fn settings_cancel_restores_preferences_and_removes_owned_dialogs() {
         },
     ));
     let dialog = WindowKey::new(app.next_dialog_key - 1);
-    assert_eq!(app.window_owner.get(&dialog), Some(&SETTINGS_WINDOW_KEY));
+    assert_eq!(app.ownership.owner(dialog), Some(SETTINGS_WINDOW_KEY));
 
     // Owner cancellation also handles a live child. It must finish routing before
     // removing either content object, then restore the persisted preference input.
     activate(&mut app, &fonts, SETTINGS_WINDOW_KEY, Label::Cancel);
     assert!(!app.has_window(SETTINGS_WINDOW_KEY));
     assert!(!app.has_window(dialog));
-    assert!(app.window_owner.is_empty());
-    assert!(app.owned_windows.is_empty());
+    assert!(app.ownership.is_empty());
 
     assert_eq!(
         get_locale_opt(app.ui_state.selected_language),

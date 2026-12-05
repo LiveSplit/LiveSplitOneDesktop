@@ -24,14 +24,14 @@ fn only_a_newly_saved_renderer_change_offers_restart() {
         app.finish_settings_save(Err("fixture write failed".into()));
         assert!(app.has_window(SETTINGS_WINDOW_KEY));
         let error = question(&app);
-        assert_eq!(app.window_owner[&error], SETTINGS_WINDOW_KEY);
+        assert_eq!(app.ownership.owner(error), Some(SETTINGS_WINDOW_KEY));
         app.close_window(error);
 
         app.finish_settings_save(Ok(!startup));
         assert!(!app.has_window(SETTINGS_WINDOW_KEY));
         if capabilities::HARDWARE_ACCELERATION_RELAUNCH.is_some() {
             let dialog = question(&app);
-            assert_eq!(app.window_owner[&dialog], MAIN_WINDOW_KEY);
+            assert_eq!(app.ownership.owner(dialog), Some(MAIN_WINDOW_KEY));
             assert_eq!(
                 app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
                 resolve(Label::RestartQuestionTitle, lang)

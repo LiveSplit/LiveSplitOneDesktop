@@ -83,8 +83,7 @@ impl LiveSplitOne {
         let key = WindowKey::new(self.next_dialog_key);
         self.next_dialog_key += 1;
         self.set_main_window_hotkeys_suspended(true);
-        self.window_owner.insert(key, owner);
-        self.owned_windows.entry(owner).or_default().push(key);
+        self.ownership.insert(key, owner);
 
         self.dialogs.insert(
             key,
@@ -126,8 +125,7 @@ impl LiveSplitOne {
         let key = WindowKey::new(self.next_dialog_key);
         self.next_dialog_key += 1;
         self.set_main_window_hotkeys_suspended(true);
-        self.window_owner.insert(key, owner);
-        self.owned_windows.entry(owner).or_default().push(key);
+        self.ownership.insert(key, owner);
         self.dialogs
             .insert(key, Box::new(build(key, owner, title, description, kind)));
         self.sync_main_window_dialog_state();

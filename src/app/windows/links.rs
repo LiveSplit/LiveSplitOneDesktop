@@ -132,7 +132,7 @@ mod tests {
                 assert!(app.dialogs.is_empty());
                 app.accept_dialog_launch(link, Err(io::Error::other("fixture.launcher")));
                 let dialog = support::question(&app);
-                assert_eq!(app.window_owner.get(&dialog), Some(&link.owner()));
+                assert_eq!(app.ownership.owner(dialog), Some(link.owner()));
                 let content = app.window_mut(dialog).unwrap();
                 let definition = content.definition(None);
                 assert_eq!(definition.title, resolve(title, lang));

@@ -252,16 +252,13 @@ fn prompt_validation_retains_its_owner_and_success_commits_the_edited_value() {
     ));
     let prompt = WindowKey::new(app.next_dialog_key - 1);
 
-    assert_eq!(
-        app.window_owner.get(&prompt),
-        Some(&SPLITS_EDITOR_WINDOW_KEY)
-    );
+    assert_eq!(app.ownership.owner(prompt), Some(SPLITS_EDITOR_WINDOW_KEY));
 
     activate(&mut app, &fonts, prompt, Label::Add);
     let error = WindowKey::new(app.next_dialog_key - 1);
     assert_ne!(error, prompt);
     assert!(app.has_window(prompt));
-    assert_eq!(app.window_owner.get(&error), Some(&prompt));
+    assert_eq!(app.ownership.owner(error), Some(prompt));
     activate(&mut app, &fonts, error, Label::Ok);
     assert!(!app.has_window(error));
     assert!(app.has_window(prompt));
@@ -278,8 +275,7 @@ fn prompt_validation_retains_its_owner_and_success_commits_the_edited_value() {
     activate(&mut app, &fonts, prompt, Label::Add);
     assert!(!app.has_window(prompt));
     assert!(app.dialogs.is_empty());
-    assert!(app.window_owner.is_empty());
-    assert!(app.owned_windows.is_empty());
+    assert!(app.ownership.is_empty());
 
     assert!(
         app.splits_editor

@@ -411,7 +411,7 @@ fn cleaning_continuations_use_the_new_preview_for_descriptions_and_dialogs() {
             Some(expected.as_str())
         );
 
-        assert_eq!(app.window_owner.get(&next), Some(&SPLITS_EDITOR_WINDOW_KEY));
+        assert_eq!(app.ownership.owner(next), Some(SPLITS_EDITOR_WINDOW_KEY));
         let dialog = app
             .dialogs
             .get_mut(&next)
@@ -472,10 +472,7 @@ fn cleaning_keeps_accepted_edits_when_later_skipped_cancelled_or_manually_closed
         assert_eq!(app.dialogs.len(), 1);
         let second = WindowKey::new(app.next_dialog_key - 1);
 
-        assert_eq!(
-            app.window_owner.get(&second),
-            Some(&SPLITS_EDITOR_WINDOW_KEY)
-        );
+        assert_eq!(app.ownership.owner(second), Some(SPLITS_EDITOR_WINDOW_KEY));
 
         app.global_redraw_requested = false;
 

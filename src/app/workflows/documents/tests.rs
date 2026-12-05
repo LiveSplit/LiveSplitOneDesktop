@@ -442,7 +442,7 @@ fn reopen_targets_existing_timer_or_its_deepest_dialog_without_resurrection() {
 
     let owner = question(&app);
     app.open_message_dialog(owner, String::new(), String::new(), MessageDialogKind::Info);
-    let child = app.owned_windows[&owner][0];
+    let child = app.ownership.children(owner)[0];
     assert_eq!(app.on_reopen(), Some(child));
     app.close_window(owner);
     assert_eq!(app.on_reopen(), Some(MAIN_WINDOW_KEY));

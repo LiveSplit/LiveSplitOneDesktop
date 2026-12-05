@@ -174,7 +174,7 @@ fn repeated_quits_share_a_question_and_cancellation_allows_a_fresh_retry() {
         assert_eq!(retry.decision(), Some(QuitDecision::Allowed));
         assert_eq!(first.decision(), Some(QuitDecision::Cancelled));
         assert!(app.windows().is_empty());
-        assert!(app.window_owner.is_empty() && app.owned_windows.is_empty());
+        assert!(app.ownership.is_empty());
     }
 }
 

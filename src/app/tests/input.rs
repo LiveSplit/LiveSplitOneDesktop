@@ -512,7 +512,7 @@ fn owner_teardown_does_not_restore_hotkeys_while_another_window_remains() {
     );
 
     app.close_window(SETTINGS_WINDOW_KEY);
-    assert!(app.dialogs.is_empty() && app.window_owner.is_empty());
+    assert!(app.dialogs.is_empty() && app.ownership.is_empty());
     assert_hotkeys_suspended(&app, &hotkeys);
     app.close_window(ABOUT_WINDOW_KEY);
     assert_restored(&app);

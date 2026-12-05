@@ -29,7 +29,7 @@ fn failed_settings_save_owns_a_localized_error_and_keeps_settings_for_retry() {
         assert!(app.has_window(SETTINGS_WINDOW_KEY));
         assert_eq!(app.dialogs.len(), 1);
         let dialog_key = *app.dialogs.keys().next().unwrap();
-        assert_eq!(app.window_owner[&dialog_key], SETTINGS_WINDOW_KEY);
+        assert_eq!(app.ownership.owner(dialog_key), Some(SETTINGS_WINDOW_KEY));
         let dialog = app.dialogs.get_mut(&dialog_key).unwrap();
 
         assert_eq!(
@@ -57,7 +57,7 @@ fn failed_settings_save_owns_a_localized_error_and_keeps_settings_for_retry() {
         assert!(app.has_window(SETTINGS_WINDOW_KEY));
         app.finish_settings_save(Ok(app.config.read(Config::hardware_acceleration)));
         assert!(!app.has_window(SETTINGS_WINDOW_KEY));
-        assert!(app.dialogs.is_empty() && app.window_owner.is_empty());
+        assert!(app.dialogs.is_empty() && app.ownership.is_empty());
 
         assert_eq!(
             get_locale_opt(app.config.read(Config::selected_language)),
@@ -74,7 +74,7 @@ fn failed_settings_save_owns_a_localized_error_and_keeps_settings_for_retry() {
         app.handle_main_window_command(MainWindowCommand::OpenWindow(AuxiliaryWindow::Settings));
         app.finish_settings_save(Err(diagnostic.into()));
         app.close_window(SETTINGS_WINDOW_KEY);
-        assert!(app.dialogs.is_empty() && app.window_owner.is_empty());
+        assert!(app.dialogs.is_empty() && app.ownership.is_empty());
 
         assert_eq!(
             get_locale_opt(app.config.read(Config::selected_language)),
