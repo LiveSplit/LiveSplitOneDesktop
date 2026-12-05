@@ -57,7 +57,11 @@ impl LiveSplitOne {
                     TextPromptSubmit::RenameComparison { .. } => {
                         localization::Label::RenameComparison
                     }
-                    _ => localization::Label::ComparisonsMenu,
+                    // These come from the comparisons menu, which titles
+                    // their errors.
+                    TextPromptSubmit::Add
+                    | TextPromptSubmit::Import { .. }
+                    | TextPromptSubmit::GenerateGoal => localization::Label::ComparisonsMenu,
                 };
                 let result = self
                     .splits_editor
