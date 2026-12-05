@@ -12,7 +12,10 @@ use crate::{
         drawing::draw_control_outline,
         text::{FontStyle, LayoutFonts, LineMetrics, RectHeightStyle, RectWidthStyle},
     },
-    interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+    interaction::{
+        events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+        press::PressState,
+    },
     text::{
         accessible::{self, Font, Run},
         paragraph::Paragraph,
@@ -143,17 +146,14 @@ pub struct Link<T> {
     layout: LinkLayout,
     cursor_position: Point,
     enabled: bool,
-    hovered: bool,
-    pressed: bool,
-    focused: bool,
-    focus_visible: bool,
+    press: PressState,
 }
 
 impl<T> Link<T> {
     /// Read the interaction state for a caller that paints rich link content.
     /// Hover decoration can use this without duplicating pointer/focus policy.
     pub fn is_hovered(&self) -> bool {
-        self.enabled && self.hovered
+        self.enabled && self.press.hovered()
     }
 
     /// Paint the underline at the foot of each visible text fragment. Snap
@@ -183,7 +183,7 @@ impl<T> Link<T> {
     /// Only the outline extends into the padding, so neighboring inline links
     /// can never both accept a click at their shared edge.
     pub(crate) fn draw_focus(&self, canvas: &Canvas) {
-        if self.enabled && self.focus_visible {
+        if self.enabled && self.press.focus_visible() {
             let padding = Point::new(self.style.padding_x, self.style.padding_y);
             for target in &self.layout.fragments {
                 let mut rect = target.with_outset(padding);
@@ -218,10 +218,7 @@ impl<T> Link<T> {
             layout: LinkLayout::default(),
             cursor_position: Point::new(0.0, 0.0),
             enabled: true,
-            hovered: false,
-            pressed: false,
-            focused: false,
-            focus_visible: false,
+            press: PressState::default(),
         }
     }
 
@@ -252,10 +249,7 @@ impl<T> Link<T> {
         self.enabled = enabled;
 
         if !enabled {
-            self.hovered = false;
-            self.pressed = false;
-            self.focused = false;
-            self.focus_visible = false;
+            self.press.reset();
         }
 
         self
@@ -290,19 +284,7 @@ impl<T> Link<T> {
             return false;
         }
 
-        let changed = self.hovered || self.pressed || self.focused || self.focus_visible;
-        self.hovered = false;
-        self.pressed = false;
-        self.focused = false;
-        self.focus_visible = false;
-        changed
-    }
-
-    fn sync_hover(&mut self, point: Point) -> bool {
-        let hovered = self.layout.contains(point);
-        let changed = self.hovered != hovered;
-        self.hovered = hovered;
-        changed
+        self.press.reset()
     }
 }
 
@@ -322,7 +304,7 @@ where
                 &event,
                 |p| self.layout.contains(p),
                 || {
-                    (self.focused && is_accessible_rect(self.layout.bounds))
+                    (self.press.focused() && is_accessible_rect(self.layout.bounds))
                         .then_some(self.layout.bounds)
                 },
             ) {
@@ -336,9 +318,8 @@ where
                     None,
                 );
                 if opened && matches!(trigger, ContextMenuTrigger::Pointer(_)) {
-                    self.focused = true;
-                    self.focus_visible = false;
-                    self.pressed = false;
+                    self.press.set_hidden_focus(true);
+                    self.press.cancel_press();
                 }
                 return Update::redraw_if(opened);
             }
@@ -351,11 +332,7 @@ where
                 }
 
                 if !focused {
-                    let changed = self.focused || self.focus_visible || self.pressed;
-                    self.focused = false;
-                    self.focus_visible = false;
-                    self.pressed = false;
-                    return Update::redraw_if(changed);
+                    return Update::redraw_if(self.press.blur());
                 }
 
                 Update::none()
@@ -368,14 +345,11 @@ where
                     return Update::redraw_if(self.sync_disabled_state());
                 }
 
-                Update::redraw_if(self.sync_hover(position))
+                Update::redraw_if(self.press.set_hover(self.layout.contains(position)))
             }
             Event::CursorLeft => {
                 self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
-                let changed = self.hovered || self.pressed;
-                self.hovered = false;
-                self.pressed = false;
-                Update::redraw_if(changed)
+                Update::redraw_if(self.press.pointer_left())
             }
             Event::MouseInput {
                 state,
@@ -398,25 +372,18 @@ where
 
                 match state {
                     ElementState::Pressed => {
-                        let changed = self.hovered != hovered || self.pressed != hovered;
-                        self.hovered = hovered;
-                        self.pressed = hovered;
-                        self.focused = hovered;
-                        self.focus_visible = false;
+                        let changed = self.press.press(hovered);
+                        self.press.set_hidden_focus(hovered);
                         Update::redraw_if(changed || hovered)
                     }
                     ElementState::Released => {
-                        let clicked = self.pressed && hovered;
-                        let changed = self.hovered != hovered || self.pressed;
-                        self.hovered = hovered;
-                        self.pressed = false;
+                        let release = self.press.release(hovered);
 
-                        if clicked {
-                            self.focused = true;
-                            self.focus_visible = false;
+                        if release.activated {
+                            self.press.set_hidden_focus(true);
                             Update::redraw_with(self.data.clone())
                         } else {
-                            Update::redraw_if(changed)
+                            Update::redraw_if(release.changed)
                         }
                     }
                 }
@@ -424,11 +391,11 @@ where
 
             Event::KeyboardInput(event)
                 if self.enabled
-                    && self.focused
+                    && self.press.focused()
                     && event.state == ElementState::Pressed
                     && event.logical_key == Key::Named(NamedKey::Enter) =>
             {
-                self.pressed = false;
+                self.press.cancel_press();
                 Update::redraw_with(self.data.clone())
             }
 
@@ -495,7 +462,7 @@ where
         };
         let node_id = builder.push_node(path, node, children);
 
-        if self.enabled && self.focused {
+        if self.enabled && self.press.focused() {
             builder.set_focus(node_id);
         }
 
@@ -522,46 +489,22 @@ where
 
         match request.action {
             Action::Click => Update::redraw_with(self.data.clone()),
-            Action::Focus => {
-                let changed = !self.focused || !self.focus_visible;
-                self.focused = true;
-                self.focus_visible = true;
-                self.pressed = false;
-                Update::redraw_if(changed)
-            }
-            Action::Blur => {
-                let changed = self.focused || self.focus_visible || self.pressed;
-                self.focused = false;
-                self.focus_visible = false;
-                self.pressed = false;
-                Update::redraw_if(changed)
-            }
+            Action::Focus => Update::redraw_if(self.press.focus_visibly()),
+            Action::Blur => Update::redraw_if(self.press.blur()),
             _ => Update::none(),
         }
     }
 
     fn has_focus(&self) -> bool {
-        self.enabled && self.focused
+        self.enabled && self.press.focused()
     }
 
     fn clear_focus(&mut self) -> bool {
-        let changed = self.focused || self.focus_visible || self.pressed;
-        self.focused = false;
-        self.focus_visible = false;
-        self.pressed = false;
-        changed
+        self.press.blur()
     }
 
     fn focus_first(&mut self) -> bool {
-        if !self.enabled {
-            return false;
-        }
-
-        let changed = !self.focused || !self.focus_visible;
-        self.focused = true;
-        self.focus_visible = true;
-        self.pressed = false;
-        changed
+        self.enabled && self.press.focus_visibly()
     }
 
     fn focus_last(&mut self) -> bool {
@@ -688,7 +631,7 @@ where
         if let Visual::Icon(icon) = &mut self.visual {
             let color = if !self.enabled {
                 self.style.colors.disabled_text
-            } else if self.hovered || self.focus_visible {
+            } else if self.press.hovered() || self.press.focus_visible() {
                 self.style.colors.hover_text
             } else {
                 self.style.colors.text
@@ -748,7 +691,8 @@ where
     }
 
     fn focused_rect(&self) -> Option<Rect> {
-        (self.focused && is_accessible_rect(self.layout.bounds)).then_some(self.layout.bounds)
+        (self.press.focused() && is_accessible_rect(self.layout.bounds))
+            .then_some(self.layout.bounds)
     }
 
     fn cursor_icon(&self) -> CursorIcon {
