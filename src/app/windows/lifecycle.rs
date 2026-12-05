@@ -115,7 +115,7 @@ impl LiveSplitOne {
     }
 
     pub fn has_other_auxiliary_windows(&self) -> bool {
-        self.file_choice.is_some()
+        self.pending.chooser_open()
             || self.splits_editor.is_some()
             || self.layout_editor.is_some()
             || self.settings_window.is_some()
@@ -174,7 +174,7 @@ impl LiveSplitOne {
     // state. Recursive calls must not temporarily unblock hotkeys or restore
     // topmost while the owner and its remaining children are still closing.
     fn remove_window_tree(&mut self, key: WindowKey, outcome: Outcome) {
-        self.workflow_dialogs.remove(&key);
+        self.pending.forget_dialog(key);
         self.modal_hosts.remove(&key);
         // A chooser's answer would continue work of a window that is gone.
         self.abandon_file_choice_of(key);
@@ -213,7 +213,7 @@ impl LiveSplitOne {
             }
             AUTO_SPLITTER_WINDOW_KEY => self.auto_splitter_settings = None,
             SPLITS_EDITOR_WINDOW_KEY => {
-                self.sum_of_best_cleaning = None;
+                self.pending.cancel_cleaning();
                 self.splits_editor = None;
 
                 if let Some(main) = &mut self.main_window {
@@ -238,11 +238,8 @@ impl LiveSplitOne {
             _ => {
                 self.dialogs.remove(&key);
 
-                if direct_owner == Some(SPLITS_EDITOR_WINDOW_KEY)
-                    && outcome == Outcome::Discard
-                    && self.sum_of_best_cleaning.is_some()
-                {
-                    self.sum_of_best_cleaning = None;
+                if direct_owner == Some(SPLITS_EDITOR_WINDOW_KEY) && outcome == Outcome::Discard {
+                    self.pending.cancel_cleaning();
                 }
             }
         }

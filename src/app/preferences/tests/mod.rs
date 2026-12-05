@@ -405,8 +405,8 @@ fn cleaning_continuations_use_the_new_preview_for_descriptions_and_dialogs() {
             .to_string();
 
         assert_eq!(
-            app.sum_of_best_cleaning
-                .as_ref()
+            app.pending
+                .sum_of_best_cleaning()
                 .map(|prompt| prompt.description()),
             Some(expected.as_str())
         );
@@ -431,12 +431,12 @@ fn cleaning_continuations_use_the_new_preview_for_descriptions_and_dialogs() {
         );
 
         activate(&mut app, &fonts, next, Label::Cancel);
-        assert!(app.sum_of_best_cleaning.is_none());
+        assert!(app.pending.sum_of_best_cleaning().is_none());
         assert!(app.dialogs.is_empty());
         app.advance_sum_of_best_cleaning(None);
         let dismissed = WindowKey::new(app.next_dialog_key - 1);
         assert!(app.on_window_close_requested(dismissed));
-        assert!(app.sum_of_best_cleaning.is_none());
+        assert!(app.pending.sum_of_best_cleaning().is_none());
         assert!(app.dialogs.is_empty());
         assert!(app.splits_editor.is_some());
     }
@@ -468,7 +468,7 @@ fn cleaning_keeps_accepted_edits_when_later_skipped_cancelled_or_manually_closed
         activate(&mut app, &fonts, first, Label::Yes);
         assert!(!app.has_window(first));
         assert!(app.global_redraw_requested);
-        assert!(app.sum_of_best_cleaning.is_some());
+        assert!(app.pending.sum_of_best_cleaning().is_some());
         assert_eq!(app.dialogs.len(), 1);
         let second = WindowKey::new(app.next_dialog_key - 1);
 
@@ -483,7 +483,7 @@ fn cleaning_keeps_accepted_edits_when_later_skipped_cancelled_or_manually_closed
         }
 
         assert!(app.dialogs.is_empty());
-        assert!(app.sum_of_best_cleaning.is_none());
+        assert!(app.pending.sum_of_best_cleaning().is_none());
         assert!(!app.global_redraw_requested);
         let actual = app
             .splits_editor
@@ -518,7 +518,7 @@ fn empty_cleaning_reports_localized_info_without_retaining_a_question_or_redrawi
         run.push_segment(Segment::new("fixture.segment"));
         open_editor(&mut app, run);
         app.advance_sum_of_best_cleaning(None);
-        assert!(app.sum_of_best_cleaning.is_none());
+        assert!(app.pending.sum_of_best_cleaning().is_none());
         assert!(!app.global_redraw_requested);
         assert_eq!(app.dialogs.len(), 1);
         let key = WindowKey::new(app.next_dialog_key - 1);
@@ -535,7 +535,7 @@ fn empty_cleaning_reports_localized_info_without_retaining_a_question_or_redrawi
 
         activate(&mut app, &fonts, key, Label::Ok);
         assert!(app.dialogs.is_empty());
-        assert!(app.sum_of_best_cleaning.is_none());
+        assert!(app.pending.sum_of_best_cleaning().is_none());
         assert!(app.splits_editor.is_some());
     }
 }

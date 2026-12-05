@@ -78,7 +78,7 @@ fn file_to_save(save: &WorkflowSave) -> MainWindowFile {
 fn open_chooser(app: &mut LiveSplitOne, owner: WindowKey) -> IdleRuntime {
     let (executor, runtime): (BackgroundExecutor, IdleRuntime) =
         BackgroundExecutor::idle_for_tests().unwrap();
-    app.file_choice = Some(FileChoiceInProgress {
+    app.pending.file_choice = Some(FileChoiceInProgress {
         pending: PendingFile::unanswered_for_tests(&executor),
         owner,
         purpose: FilePurpose::Main(MainWindowFile::Open(Kind::Splits), FileFollowUp::Nothing),
@@ -120,7 +120,7 @@ fn a_save_that_cannot_show_its_chooser_reports_it_and_cancels_the_quit() {
                 .any(|(_, node)| node.role() == Role::Label && node.value() == Some(reason))
         );
         assert_eq!(pending.decision(), Some(QuitDecision::Cancelled));
-        assert!(app.file_choice.is_none());
+        assert!(app.pending.file_choice.is_none());
         assert!(app.has_window(MAIN_WINDOW_KEY));
     }
 }
@@ -492,7 +492,7 @@ fn an_invalid_saved_snapshot_drops_the_open_batch_and_reports_failure() {
     );
     assert!(request.take().is_none());
     assert_eq!(app.dialogs.len(), 1);
-    assert!(app.pending_documents.is_empty());
+    assert!(app.pending.documents.is_empty());
 }
 
 #[test]
@@ -578,7 +578,7 @@ fn an_open_chooser_suspends_hotkeys_and_refuses_resets_and_other_choosers() {
 
     // A wake without its answer keeps the chooser open.
     app.take_file_choice_answer();
-    assert!(app.file_choice.is_some());
+    assert!(app.pending.file_choice.is_some());
     assert!(app.hotkey_blocker.is_blocked());
 
     let (completion, mut result) = ResetRequestCompletion::pair();
@@ -595,16 +595,19 @@ fn an_open_chooser_suspends_hotkeys_and_refuses_resets_and_other_choosers() {
         FilePurpose::Main(MainWindowFile::Open(Kind::Layout), FileFollowUp::Nothing),
     );
     assert!(matches!(
-        app.file_choice.as_ref().map(|choice| &choice.purpose),
+        app.pending
+            .file_choice
+            .as_ref()
+            .map(|choice| &choice.purpose),
         Some(FilePurpose::Main(MainWindowFile::Open(Kind::Splits), _))
     ));
     assert!(app.dialogs.is_empty());
 
     app.abandon_file_choice_of(LAYOUT_EDITOR_WINDOW_KEY);
-    assert!(app.file_choice.is_some());
+    assert!(app.pending.file_choice.is_some());
     app.abandon_file_choice_of(MAIN_WINDOW_KEY);
     app.sync_main_window_dialog_state();
-    assert!(app.file_choice.is_none());
+    assert!(app.pending.file_choice.is_none());
     assert!(!app.hotkey_blocker.is_blocked());
 }
 
@@ -614,7 +617,7 @@ fn closing_the_owner_closes_its_chooser() {
     let _runtime = open_chooser(&mut app, MAIN_WINDOW_KEY);
 
     app.close_window(MAIN_WINDOW_KEY);
-    assert!(app.file_choice.is_none());
+    assert!(app.pending.file_choice.is_none());
 }
 
 /// Open the layout editor and ask for an image for its background row.
@@ -720,7 +723,7 @@ fn dropping_a_background_switches_from_color_and_keeps_its_adjustments() {
     };
     assert_eq!(background.brightness, 0.57);
     assert!(!background.image.is_empty());
-    assert!(app.file_choice.is_none());
+    assert!(app.pending.file_choice.is_none());
     assert!(app.dialogs.is_empty());
 
     fs::write(&path, b"invalid image").unwrap();

@@ -600,7 +600,7 @@ fn a_reset_question_rejects_only_another_reset_and_in_flight_hotkeys() {
     drop(auto_splitter.set_current_timing_method(TimingMethod::GameTime));
 
     app.take_global_redraw_request();
-    assert_eq!(app.workflow_dialogs.len(), 1);
+    assert_eq!(app.pending.workflow_dialogs().len(), 1);
     assert!(poll_result(&mut first_reset).is_pending());
     assert_busy(&mut second_reset);
     assert_hotkeys_suspended(&app, &hotkeys);
@@ -614,10 +614,10 @@ fn a_reset_question_rejects_only_another_reset_and_in_flight_hotkeys() {
     assert_ok(auto_splitter.set_custom_variable("fixture.variable".into(), "updated".into()));
     assert!(app.pending_main_window_commands.drain().next().is_none());
 
-    let question = *app.workflow_dialogs.iter().next().unwrap();
+    let question = *app.pending.workflow_dialogs().iter().next().unwrap();
     assert!(app.on_window_close_requested(question));
     app.on_window_closed(question);
-    assert!(app.workflow_dialogs.is_empty());
+    assert!(app.pending.workflow_dialogs().is_empty());
     assert_eq!(
         poll_result(&mut first_reset),
         Poll::Ready(Err(event::Error::RunnerDecidedAgainstReset))
@@ -641,7 +641,7 @@ fn a_queued_or_answered_reset_cannot_reset_a_later_attempt() {
         let mut question = sink.reset(None);
         if answer_was_pending {
             app.take_global_redraw_request();
-            assert_eq!(app.workflow_dialogs.len(), 1);
+            assert_eq!(app.pending.workflow_dialogs().len(), 1);
         }
         assert_ok(sink.reset(Some(true)));
         assert_ok(sink.start());
@@ -650,7 +650,7 @@ fn a_queued_or_answered_reset_cannot_reset_a_later_attempt() {
         }
         app.take_global_redraw_request();
         assert_busy(&mut question);
-        assert!(app.workflow_dialogs.is_empty());
+        assert!(app.pending.workflow_dialogs().is_empty());
         assert_eq!(sink.get_timer().current_phase(), TimerPhase::Running);
         assert_eq!(sink.get_timer().run().attempt_count(), 2);
     }
@@ -679,7 +679,7 @@ fn explicit_reset_decisions_record_or_discard_before_returning() {
         );
         drop(timer);
         app.take_global_redraw_request();
-        assert!(app.workflow_dialogs.is_empty());
+        assert!(app.pending.workflow_dialogs().is_empty());
     }
 }
 
@@ -695,7 +695,7 @@ fn an_undecided_reset_can_open_a_question_while_settings_is_open() {
     app.take_global_redraw_request();
 
     assert!(app.has_window(SETTINGS_WINDOW_KEY));
-    assert_eq!(app.workflow_dialogs.len(), 1);
+    assert_eq!(app.pending.workflow_dialogs().len(), 1);
     assert!(poll_result(&mut reset).is_pending());
     assert_hotkeys_suspended(&app, &hotkeys);
     assert_ok(auto_splitter.set_custom_variable("fixture.variable".into(), "updated".into()));

@@ -17,7 +17,7 @@ use crate::{
 };
 use livesplit_core::{Lang, Layout};
 use livesplit_gui::WindowKey;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 pub fn application(config: Config) -> LiveSplitOne {
     let ui_state = AppUiState::from_config(
@@ -47,12 +47,7 @@ pub fn application(config: Config) -> LiveSplitOne {
         about_window: None,
         dialogs: HashMap::new(),
         modal_hosts: HashMap::new(),
-        file_choice: None,
-        workflow_dialogs: HashSet::new(),
-        pending_quit: None,
-        restart: Default::default(),
-        pending_documents: Default::default(),
-        sum_of_best_cleaning: None,
+        pending: Default::default(),
         global_redraw_requested: false,
         next_dialog_key: FIRST_DIALOG_WINDOW_KEY_RAW,
         fonts: None,

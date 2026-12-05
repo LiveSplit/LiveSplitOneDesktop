@@ -70,7 +70,7 @@ impl LiveSplitOne {
     /// The caller already finished the reset. Leave its latest snapshot
     /// pending while another workflow owns the chooser, without delaying play.
     pub fn save_completed_reset(&mut self) {
-        if self.file_choice.is_some() || !self.workflow_dialogs.is_empty() {
+        if self.pending.blocks_reset() {
             return;
         }
         let Some(main) = &self.main_window else {
@@ -118,7 +118,7 @@ impl LiveSplitOne {
         chooser: FileChooser,
         purpose: FilePurpose,
     ) {
-        if self.file_choice.is_some() {
+        if self.pending.file_choice.is_some() {
             // Input is withheld and reset saves wait for the active chooser.
             // A second request would lose the first chooser's continuation.
             diagnostics::report(format_args!(
@@ -150,7 +150,7 @@ impl LiveSplitOne {
         // taken, which is all the portal chooser needs.
         self.set_main_window_hotkeys_suspended(true);
         let pending = host.choose_file(chooser, &executor);
-        self.file_choice = Some(FileChoiceInProgress {
+        self.pending.file_choice = Some(FileChoiceInProgress {
             pending,
             owner,
             purpose,
@@ -179,7 +179,7 @@ impl LiveSplitOne {
             pending,
             owner,
             purpose,
-        }) = self.file_choice.take()
+        }) = self.pending.file_choice.take()
         else {
             return;
         };
@@ -189,7 +189,7 @@ impl LiveSplitOne {
         let answer = match pending.into_answer() {
             Ok(answer) => answer,
             Err(pending) => {
-                self.file_choice = Some(FileChoiceInProgress {
+                self.pending.file_choice = Some(FileChoiceInProgress {
                     pending,
                     owner,
                     purpose,
@@ -206,11 +206,12 @@ impl LiveSplitOne {
     /// Give up on the open chooser if it belongs to `owner`, which is closing.
     pub fn abandon_file_choice_of(&mut self, owner: WindowKey) {
         if self
+            .pending
             .file_choice
             .as_ref()
             .is_some_and(|choice| choice.owner == owner)
         {
-            self.file_choice = None;
+            self.pending.file_choice = None;
         }
     }
 

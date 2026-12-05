@@ -49,7 +49,7 @@ fn only_a_newly_saved_renderer_change_offers_restart() {
             assert!(app.dialogs.is_empty());
         }
         drop(app.request_quit(QuitReason::Application));
-        assert!(!app.restart.take_approved());
+        assert!(!app.pending.restart_observer().take_approved());
     }
 }
 
@@ -62,7 +62,7 @@ fn restart_button_follows_save_confirmation_and_only_authorizes_its_own_quit() {
 
     for (answer, restart) in [(Label::Cancel, false), (Label::No, true)] {
         let mut app = application(livesplit_core::Lang::German);
-        let after_shutdown = app.restart.clone();
+        let after_shutdown = app.pending.restart_observer();
         dirty_splits(&app);
         app.handle_main_window_command(MainWindowCommand::OpenWindow(AuxiliaryWindow::Settings));
         app.finish_settings_save(Ok(!app.ui_state.startup_hardware_acceleration));

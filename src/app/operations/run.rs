@@ -137,7 +137,7 @@ impl LiveSplitOne {
         );
 
         if conflicts_with_reset && let Some(dialog) = dialog {
-            self.workflow_dialogs.insert(dialog);
+            self.pending.workflow_dialogs.insert(dialog);
         }
     }
 
@@ -204,10 +204,7 @@ impl LiveSplitOne {
         // timing questions or interrupting a save chooser, and never ask the
         // runner about an attempt that ended while the request was queued.
         let state = self.main_window_dialog_state();
-        if !attempt.same_attempt(state.attempt)
-            || !self.workflow_dialogs.is_empty()
-            || self.file_choice.is_some()
-        {
+        if !attempt.same_attempt(state.attempt) || self.pending.blocks_reset() {
             completion.complete(Err(event::Error::Busy));
             return;
         }

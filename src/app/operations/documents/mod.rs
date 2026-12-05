@@ -22,7 +22,7 @@ pub mod tests;
 impl LiveSplitOne {
     pub fn enqueue_documents(&mut self, paths: Vec<PathBuf>) {
         if !paths.is_empty() {
-            self.pending_documents.push_back(paths.into_iter());
+            self.pending.documents.push_back(paths.into_iter());
         }
     }
 
@@ -30,12 +30,12 @@ impl LiveSplitOne {
     /// path iterators are queued; at most one parsed document awaits a question.
     pub fn process_pending_documents(&mut self) {
         if self.main_window.is_none() {
-            self.pending_documents.clear();
+            self.pending.documents.clear();
             return;
         }
 
-        while !self.pending_documents.is_empty() && !self.has_auxiliary_windows() {
-            let Some(mut batch) = self.pending_documents.pop_front() else {
+        while !self.pending.documents.is_empty() && !self.has_auxiliary_windows() {
+            let Some(mut batch) = self.pending.documents.pop_front() else {
                 break;
             };
             let Some(path) = batch.next() else { continue };
@@ -89,7 +89,7 @@ impl LiveSplitOne {
             if !ready.remaining_files.as_slice().is_empty() {
                 // Finish this delivery before later independent OS deliveries.
                 // No recursion is needed when several files open synchronously.
-                self.pending_documents.push_front(ready.remaining_files);
+                self.pending.documents.push_front(ready.remaining_files);
             }
         }
     }

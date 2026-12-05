@@ -45,7 +45,7 @@ fn clean_quit_and_main_window_close_keep_existing_owner_cleanup() {
 #[test]
 fn clean_restart_is_ready_after_shutdown() {
     let mut app = application(Lang::English);
-    let after_shutdown = app.restart.clone();
+    let after_shutdown = app.pending.restart.clone();
     app.request_restart();
     assert!(app.windows().is_empty());
     drop(app);
@@ -243,7 +243,7 @@ fn an_unavailable_save_never_authorizes_native_termination() {
     app.main_window = None;
     respond(&mut app, &fonts, Label::Yes);
     assert_eq!(pending.decision(), Some(QuitDecision::Cancelled));
-    assert!(!app.restart.take_approved());
+    assert!(!app.pending.restart.take_approved());
 }
 
 #[test]

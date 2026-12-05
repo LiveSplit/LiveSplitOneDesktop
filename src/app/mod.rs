@@ -37,20 +37,15 @@ use crate::{
             SettingsWindow, SplitsEditorWindow,
         },
     },
-    workflows::cleaning::CleaningPrompt,
 };
 use livesplit_core::{HotkeyConfig, HotkeySystem, Lang, Timer, hotkey::Result as HotkeyResult};
 use livesplit_gui::{
-    BackgroundExecutor, FontContext, GuiResult, NativeModalHost, PendingQuit, PopupCommandProducer,
+    BackgroundExecutor, FontContext, GuiResult, NativeModalHost, PopupCommandProducer,
     PopupCommandQueue, WindowKey, WindowTheme, diagnostics, run_application,
     text_input::TextInputContextMenuLabelsHandle,
     theme::{CaretWidth, Contrast, LiveAppearance, Motion, TextScale},
 };
-use std::{
-    collections::{HashMap, HashSet, VecDeque},
-    path::PathBuf,
-    vec::IntoIter,
-};
+use std::{collections::HashMap, path::PathBuf};
 
 pub fn run() -> GuiResult<()> {
     // One admission domain covers startup and every editor using the same
@@ -67,7 +62,7 @@ pub fn run() -> GuiResult<()> {
 
     let text_input_menu_labels = app.ui_state.text_input_menu_labels.clone();
     let appearance = app.ui_state.appearance.reader();
-    let restart = app.restart.clone();
+    let restart = app.pending.restart_observer();
     let language = app.ui_state.language.reader();
     run_application(app, text_input_menu_labels, appearance, popup_commands)?;
 
@@ -142,22 +137,7 @@ struct LiveSplitOne {
     dialogs: HashMap<WindowKey, Box<dyn windows::dispatch::RoutedWindow>>,
     // Every open window's host for native modals, such as file choosers.
     modal_hosts: HashMap<WindowKey, NativeModalHost>,
-    // The file chooser that is open, if any, and what its answer continues.
-    file_choice: Option<operations::file_choices::FileChoiceInProgress>,
-    // Only run-changing workflow questions conflict with another reset request.
-    // Editor dialogs and layout-only workflows do not gate auto splitters.
-    workflow_dialogs: HashSet<WindowKey>,
-    // Coalesce native/menu requests while one quit confirmation is pending.
-    // This observes the result only; dialog continuations own completion, so
-    // dismissing the last one cancels without retaining a request cycle.
-    pending_quit: Option<PendingQuit>,
-    restart: operations::quit::RestartAfterQuit,
-    // Incoming batches wait for auxiliary content to close. An active workflow
-    // owns its remaining paths, so cancelling it discards only that batch.
-    pending_documents: VecDeque<IntoIter<PathBuf>>,
-    // Stored only while a real question awaits its response. The prompt owns
-    // its replay position and token; dropping it cancels future cleaning work.
-    sum_of_best_cleaning: Option<CleaningPrompt>,
+    pending: operations::Pending,
     global_redraw_requested: bool,
     next_dialog_key: u64,
     // Unavailable during application construction; the runtime supplies its
@@ -213,12 +193,7 @@ impl LiveSplitOne {
             about_window: None,
             dialogs: HashMap::new(),
             modal_hosts: HashMap::new(),
-            file_choice: None,
-            workflow_dialogs: HashSet::new(),
-            pending_quit: None,
-            restart: Default::default(),
-            pending_documents: VecDeque::new(),
-            sum_of_best_cleaning: None,
+            pending: operations::Pending::default(),
             global_redraw_requested: false,
             next_dialog_key: FIRST_DIALOG_WINDOW_KEY_RAW,
             fonts: None,

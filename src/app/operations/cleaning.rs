@@ -26,11 +26,11 @@ impl LiveSplitOne {
         // response by replaying decisions against a snapshot, keeping only
         // owned cleanup tokens and decisions in app state.
         let Some(window) = self.splits_editor.as_mut() else {
-            self.sum_of_best_cleaning = None;
+            self.pending.sum_of_best_cleaning = None;
             return;
         };
 
-        let mut step = match (self.sum_of_best_cleaning.take(), decision) {
+        let mut step = match (self.pending.sum_of_best_cleaning.take(), decision) {
             (Some(prompt), Some(decision)) => prompt.respond(decision),
             (Some(prompt), None) => prompt.repeat(),
             (None, Some(SumOfBestCleaningDecision::Cancel)) => return,
@@ -47,7 +47,7 @@ impl LiveSplitOne {
                 CleaningStep::Continue(replay) => replay.next(self.ui_state.effective_language()),
                 CleaningStep::Prompt(prompt) => {
                     let description = prompt.description().to_owned();
-                    self.sum_of_best_cleaning = Some(prompt);
+                    self.pending.sum_of_best_cleaning = Some(prompt);
                     self.open_sum_of_best_question(description);
                     return;
                 }

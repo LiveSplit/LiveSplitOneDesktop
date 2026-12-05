@@ -389,7 +389,7 @@ fn auxiliary_windows_delay_deliveries_and_cancel_discards_only_its_batch() {
         Some(independent)
     );
 
-    assert!(app.dialogs.is_empty() && app.pending_documents.is_empty());
+    assert!(app.dialogs.is_empty() && app.pending.documents.is_empty());
 }
 
 #[test]
@@ -425,7 +425,7 @@ fn file_snapshots_survive_confirmations_and_batches_advance_in_order() {
     assert_eq!(app.shared_layout.settings().components.len(), 1);
     assert_eq!(app.config.read(Config::current_layout_path), Some(layout));
     assert!(app.config.read(Config::direct_layout_save_path).is_some());
-    assert!(app.dialogs.is_empty() && app.pending_documents.is_empty());
+    assert!(app.dialogs.is_empty() && app.pending.documents.is_empty());
 }
 
 #[test]
@@ -461,7 +461,7 @@ fn a_failed_open_discards_remaining_paths_and_empty_deliveries_stay_idle() {
     let original = game(&app);
     app.on_open_files(Vec::new());
     app.on_lifecycle_work();
-    assert!(app.pending_documents.is_empty() && app.dialogs.is_empty());
+    assert!(app.pending.documents.is_empty() && app.dialogs.is_empty());
 
     app.on_open_files(vec![rejected, skipped]);
     app.on_lifecycle_work();
@@ -469,7 +469,7 @@ fn a_failed_open_discards_remaining_paths_and_empty_deliveries_stay_idle() {
     app.close_window(error);
     app.on_lifecycle_work();
     assert_eq!(game(&app), original);
-    assert!(app.pending_documents.is_empty() && app.dialogs.is_empty());
+    assert!(app.pending.documents.is_empty() && app.dialogs.is_empty());
     app.take_global_redraw_request();
     assert!(!app.take_global_redraw_request());
 }
@@ -811,7 +811,7 @@ fn saving_a_layout_over_the_pending_splits_stops_before_reset() {
 
     assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Running);
     assert_eq!(game(&app), previous);
-    assert!(app.pending_documents.is_empty());
+    assert!(app.pending.documents.is_empty());
     let key = question(&app);
     assert_eq!(
         app.dialogs.get_mut(&key).unwrap().definition(None).title,

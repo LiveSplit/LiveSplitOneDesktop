@@ -196,7 +196,7 @@ fn same_tick_reset_then_start_survives_the_next_ui_wake() {
             expected,
             "after draining the UI from {initial:?}"
         );
-        assert!(app.workflow_dialogs.is_empty());
+        assert!(app.pending.workflow_dialogs().is_empty());
     }
 }
 
@@ -211,7 +211,7 @@ fn a_menu_reset_still_asks_about_best_times_with_a_running_module() {
     app.take_global_redraw_request();
 
     assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Ended);
-    assert_eq!(app.workflow_dialogs.len(), 1);
+    assert_eq!(app.pending.workflow_dialogs().len(), 1);
     support::respond(&mut app, &FontContext::new(FontMgr::new()), Label::No);
     let timer = timer.read().unwrap();
     assert_eq!(timer.current_phase(), TimerPhase::NotRunning);
@@ -265,7 +265,7 @@ fn saving_a_completed_reset_preserves_the_attempt_at_the_time_of_the_save() {
                 .current_phase(),
             TimerPhase::Running
         );
-        assert!(app.file_choice.is_none());
+        assert!(!app.pending.chooser_open());
     }
 }
 

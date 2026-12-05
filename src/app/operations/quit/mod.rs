@@ -34,7 +34,7 @@ impl RestartAfterQuit {
 impl LiveSplitOne {
     pub fn request_restart(&mut self) {
         let quit = self.request_quit(QuitReason::Application);
-        self.restart.0.set(Some(quit));
+        self.pending.restart.0.set(Some(quit));
     }
 
     /// All quit origins share the same save/reset policy. A repeated request
@@ -45,14 +45,14 @@ impl LiveSplitOne {
             return QuitResponse::Allowed;
         }
 
-        if let Some(pending) = &self.pending_quit
+        if let Some(pending) = &self.pending.quit
             && pending.decision().is_none()
         {
             return QuitResponse::Deferred(pending.clone());
         }
 
         let (pending, completion) = defer_quit();
-        self.pending_quit = Some(pending.clone());
+        self.pending.quit = Some(pending.clone());
         self.begin_quit_workflow(completion);
 
         match pending.decision() {
