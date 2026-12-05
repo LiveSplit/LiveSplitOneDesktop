@@ -179,8 +179,10 @@ impl<M> PopupPanel<M> {
                 }
             );
         let update = self.root.handle_event(event);
-        // Let a field cancel an active composition before dismissing its host.
-        if escape && !update.needs_redraw && update.message.is_none() {
+        // Let a field cancel an active composition before dismissing its host,
+        // and let any control that claims the key keep it even when it has
+        // nothing to repaint.
+        if escape && !update.needs_redraw && !update.owns_key() {
             return PopupUpdate::close();
         }
         self.update(update, may_edit)
@@ -351,7 +353,8 @@ mod tests {
         appearance::theme::Appearance,
         graphics::{Canvas, Rect, text::FontMgr},
         host::scroll::{Region, RegionHost},
-        popup::PopupContent,
+        interaction::events::{KeyEvent, NamedKey},
+        popup::{PopupContent, content::Input},
         text::editor::EditCommand,
         widgets::{Column, Event, PercentageHandle, PercentageSlider, Update, Widget},
     };
@@ -397,6 +400,46 @@ mod tests {
                 .unwrap()
                 .1;
             assert_eq!(focused.label(), Some(label));
+        }
+    }
+
+    /// A root that answers Escape as `consumes` says, without repainting.
+    struct EscapeProbe {
+        consumes: bool,
+    }
+
+    impl Widget for EscapeProbe {
+        fn handle_event(&mut self, _event: Event<'_>) -> Update<()> {
+            if self.consumes {
+                Update::none().handled_key()
+            } else {
+                Update::none()
+            }
+        }
+
+        fn layout(&mut self, _fonts: &FontContext, _rect: Rect) -> GuiResult<()> {
+            Ok(())
+        }
+
+        fn draw(&mut self, _canvas: &Canvas, _fonts: &FontContext, _caret: bool) -> GuiResult<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn escape_closes_the_panel_unless_its_tree_claims_the_key() {
+        for consumes in [false, true] {
+            let mut panel = PopupPanel::<()>::new(
+                EscapeProbe { consumes },
+                200.0,
+                Appearance::Dark.dropdown_style(),
+                |_| PopupUpdate::none(),
+            );
+            let escape = KeyEvent::press_for_tests(NamedKey::Escape);
+
+            let update = panel.input(Input::Widget(Event::KeyboardInput(&escape)));
+
+            assert_eq!(update.should_close(), !consumes, "consumes={consumes}");
         }
     }
 
