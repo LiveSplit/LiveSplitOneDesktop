@@ -39,7 +39,7 @@ fn reduced_motion_settles_switches_and_cancels_frame_demand() {
         widget = widget.with_style(reduced);
         assert_eq!(widget.visual_progress, 1.0);
         assert_eq!(widget.frame_request(), FrameRequest::default());
-        assert!(widget.focused && widget.focus_visible);
+        assert!(widget.press.focused() && widget.press.focus_visible());
 
         // Shared-handle changes take the same path as direct input and do not
         // leave a latent animation deadline when decorative motion is disabled.
@@ -72,7 +72,7 @@ fn a_switch_without_inline_text_centers_its_track_and_hit_target() {
         (cell.center(), true),
     ] {
         switch.handle_event(Event::PointerPosition { position });
-        assert_eq!(switch.hovered, over_switch);
+        assert_eq!(switch.press.hovered(), over_switch);
     }
 }
 
@@ -253,7 +253,7 @@ fn constructor_samples_progress_before_caller_label_conversion() {
         assert!(widget.handle.get());
         assert_eq!(widget.visual_progress, 0.0);
         assert!(widget.animation.is_none() && widget.layout.is_none());
-        assert!(!widget.focused && !widget.focus_visible && !widget.hovered && !widget.pressed);
+        assert_eq!(widget.press, PressState::default());
     }
 }
 
@@ -277,7 +277,7 @@ fn fluent_style_replacement_preserves_existing_focus_gesture_and_animation_state
     });
     widget.handle.toggle();
     widget.start_animation_to_current_state(Instant::now());
-    widget.pressed = true;
+    widget.press.press(true);
     let progress = widget.visual_progress;
     let animation = widget
         .animation
@@ -295,7 +295,8 @@ fn fluent_style_replacement_preserves_existing_focus_gesture_and_animation_state
 
     assert_eq!(widget.cursor_position, cursor);
     assert_eq!(widget.focused_rect(), Some(bounds));
-    assert!(widget.focused && widget.focus_visible && widget.hovered && widget.pressed);
+    let press = widget.press;
+    assert!(press.focused() && press.focus_visible() && press.hovered() && press.pressed());
     assert!(widget.handle.get());
     assert_eq!(widget.message, Some(MESSAGE));
 

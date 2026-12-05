@@ -22,6 +22,7 @@ use crate::{
     interaction::{
         bindings,
         events::{CursorIcon, ElementState, MouseButton},
+        press::PressState,
     },
     widgets::{
         Event, FlexProperties, Measure, Update, Widget,
@@ -88,10 +89,7 @@ pub struct Toggle<Message = ()> {
     message: Option<Message>,
     layout: Option<ToggleLayout>,
     cursor_position: Point,
-    hovered: bool,
-    pressed: bool,
-    focused: bool,
-    focus_visible: bool,
+    press: PressState,
     visual_progress: f32,
     animation: Option<ToggleAnimation>,
     /// Shared with the native switch drawn over the track, if any.
@@ -125,10 +123,7 @@ impl<Message> Toggle<Message> {
             message: None,
             layout: None,
             cursor_position: Point::new(0.0, 0.0),
-            hovered: false,
-            pressed: false,
-            focused: false,
-            focus_visible: false,
+            press: PressState::default(),
             visual_progress,
             animation: None,
             native: Rc::default(),
@@ -290,11 +285,7 @@ where
         match event {
             Event::Focused(focused) | Event::WindowFocused(focused) => {
                 if !focused {
-                    let changed = self.focused || self.focus_visible || self.pressed;
-                    self.focused = false;
-                    self.focus_visible = false;
-                    self.pressed = false;
-                    return Update::redraw_if(changed);
+                    return Update::redraw_if(self.press.blur());
                 }
 
                 Update::none()
@@ -324,16 +315,11 @@ where
             Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 self.cursor_position = position;
                 let hovered = self.layout.is_some_and(|layout| layout.contains(position));
-                let changed = self.hovered != hovered;
-                self.hovered = hovered;
-                Update::redraw_if(changed)
+                Update::redraw_if(self.press.set_hover(hovered))
             }
             Event::CursorLeft => {
                 self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
-                let changed = self.hovered || self.pressed;
-                self.hovered = false;
-                self.pressed = false;
-                Update::redraw_if(changed)
+                Update::redraw_if(self.press.pointer_left())
             }
 
             Event::MouseInput {
@@ -347,23 +333,14 @@ where
 
                 match state {
                     ElementState::Pressed => {
-                        let changed = self.hovered != hovered
-                            || self.pressed != hovered
-                            || self.focused != hovered
-                            || self.focus_visible;
-                        self.hovered = hovered;
-                        self.pressed = hovered;
-                        self.focused = hovered;
-                        self.focus_visible = false;
-                        Update::redraw_if(changed)
+                        let pressed = self.press.press(hovered);
+                        let focused = self.press.set_hidden_focus(hovered);
+                        Update::redraw_if(pressed || focused)
                     }
                     ElementState::Released => {
-                        let toggled = self.pressed && hovered;
-                        let changed = self.hovered != hovered || self.pressed;
-                        self.hovered = hovered;
-                        self.pressed = false;
+                        let release = self.press.release(hovered);
 
-                        if toggled {
+                        if release.activated {
                             self.handle.toggle();
                             self.start_animation_to_current_state(Instant::now());
 
@@ -373,16 +350,18 @@ where
                                 Update::redraw()
                             }
                         } else {
-                            Update::redraw_if(changed)
+                            Update::redraw_if(release.changed)
                         }
                     }
                 }
             }
 
-            Event::KeyboardInput(event) if self.focused && bindings::button_activation(event) => {
+            Event::KeyboardInput(event)
+                if self.press.focused() && bindings::button_activation(event) =>
+            {
                 self.handle.toggle();
                 self.start_animation_to_current_state(Instant::now());
-                self.pressed = false;
+                self.press.cancel_press();
 
                 if let Some(message) = self.message.clone() {
                     Update::redraw_with(message)
@@ -423,7 +402,7 @@ where
         node.add_action(Action::Focus);
         let node_id = builder.push_atomic_control(path, node);
 
-        if self.focused {
+        if self.press.focused() {
             builder.set_focus(node_id);
         }
 
@@ -443,7 +422,7 @@ where
             Action::Click => {
                 self.handle.toggle();
                 self.start_animation_to_current_state(Instant::now());
-                self.pressed = false;
+                self.press.cancel_press();
 
                 if let Some(message) = self.message.clone() {
                     Update::redraw_with(message)
@@ -451,50 +430,26 @@ where
                     Update::redraw()
                 }
             }
-            Action::Focus => {
-                let changed = !self.focused || !self.focus_visible;
-                self.focused = true;
-                self.focus_visible = true;
-                self.pressed = false;
-                Update::redraw_if(changed)
-            }
-            Action::Blur => {
-                let changed = self.focused || self.focus_visible || self.pressed;
-                self.focused = false;
-                self.focus_visible = false;
-                self.pressed = false;
-                Update::redraw_if(changed)
-            }
+            Action::Focus => Update::redraw_if(self.press.focus_visibly()),
+            Action::Blur => Update::redraw_if(self.press.blur()),
             _ => Update::none(),
         }
     }
 
     fn has_focus(&self) -> bool {
-        self.focused
+        self.press.focused()
     }
 
     fn clear_focus(&mut self) -> bool {
-        let changed = self.focused || self.focus_visible || self.pressed;
-        self.focused = false;
-        self.focus_visible = false;
-        self.pressed = false;
-        changed
+        self.press.blur()
     }
 
     fn focus_first(&mut self) -> bool {
-        let changed = !self.focused || !self.focus_visible;
-        self.focused = true;
-        self.focus_visible = true;
-        self.pressed = false;
-        changed
+        self.press.focus_visibly()
     }
 
     fn focus_last(&mut self) -> bool {
-        let changed = !self.focused || !self.focus_visible;
-        self.focused = true;
-        self.focus_visible = true;
-        self.pressed = false;
-        changed
+        self.press.focus_visibly()
     }
 
     fn frame_request(&self) -> FrameRequest {
@@ -611,7 +566,7 @@ where
 
     fn focused_rect(&self) -> Option<Rect> {
         self.layout
-            .filter(|_| self.focused)
+            .filter(|_| self.press.focused())
             .map(|layout| layout.rect)
     }
 
@@ -629,7 +584,7 @@ where
 
 impl<Message> Toggle<Message> {
     fn draw_native_focus_outline(&self, canvas: &Canvas, track: Rect) {
-        if !self.focus_visible {
+        if !self.press.focus_visible() {
             return;
         }
 
@@ -651,7 +606,7 @@ impl<Message> Toggle<Message> {
         let progress = self.visual_progress_at(now);
 
         let fill_color = lerp_color(
-            if self.hovered {
+            if self.press.hovered() {
                 self.style.colors.track_hover
             } else {
                 self.style.colors.track_off
@@ -670,12 +625,12 @@ impl<Message> Toggle<Message> {
             canvas,
             track,
             track.height() * 0.5,
-            if self.focus_visible {
+            if self.press.focus_visible() {
                 self.style.focused_border_width
             } else {
                 self.style.border_width
             },
-            if self.focus_visible {
+            if self.press.focus_visible() {
                 self.style.colors.focused_border
             } else {
                 self.style.colors.border

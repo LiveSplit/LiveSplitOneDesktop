@@ -13,6 +13,7 @@ use crate::{
     interaction::{
         bindings,
         events::{CursorIcon, ElementState, MouseButton},
+        press::PressState,
     },
     widgets::{
         ButtonProps, ButtonStyle, ButtonVisualState, Event, Icon, IconDefinition, IconStyle,
@@ -72,10 +73,7 @@ pub struct CollapsibleSection<Message> {
     header_content_rect: Rect,
     content_rect: Rect,
     cursor_position: Point,
-    hovered: bool,
-    pressed: bool,
-    focused: bool,
-    focus_visible: bool,
+    press: PressState,
 }
 
 impl<Message> CollapsibleSection<Message> {
@@ -104,10 +102,7 @@ impl<Message> CollapsibleSection<Message> {
             header_content_rect: Rect::new_empty(),
             content_rect: Rect::new_empty(),
             cursor_position: Point::new(0.0, 0.0),
-            hovered: false,
-            pressed: false,
-            focused: false,
-            focus_visible: false,
+            press: PressState::default(),
         }
     }
 
@@ -129,24 +124,9 @@ impl<Message> CollapsibleSection<Message> {
         self.handle.get()
     }
 
-    fn sync_hover(&mut self, point: Point) -> bool {
-        let hovered = self.header_rect.contains(point);
-        let changed = self.hovered != hovered;
-        self.hovered = hovered;
-        changed
-    }
-
-    fn clear_button_focus_state(&mut self) -> bool {
-        let changed = self.focused || self.focus_visible || self.pressed || self.hovered;
-        self.focused = false;
-        self.focus_visible = false;
-        self.pressed = false;
-        self.hovered = false;
-        changed
-    }
-
     fn clear_nested_focus_state(&mut self) -> bool {
-        let mut changed = self.clear_button_focus_state();
+        // The header's own blur also drops its hover, unlike other controls'.
+        let mut changed = self.press.reset();
         changed |= self.header.clear_focus();
         changed |= self.content.clear_focus();
         changed
@@ -159,23 +139,30 @@ impl<Message> CollapsibleSection<Message> {
         // header button and one of its descendants as focused at the same time
         // during tab traversal.
         let mut changed = self.clear_nested_focus_state();
-        changed |= !self.focused || self.focus_visible != focus_visible || self.pressed;
-        self.focused = true;
-        self.focus_visible = focus_visible;
-        self.pressed = false;
+        changed |= if focus_visible {
+            self.press.focus_visibly()
+        } else {
+            self.press.set_hidden_focus(true)
+        };
         changed
     }
 
     fn set_expanded(&mut self, expanded: bool) -> bool {
         let changed = self.handle.set(expanded);
 
+        // An accessible expand or collapse can arrive while the header is
+        // held down. The press began on the old state, so its release must
+        // not toggle the section back.
+        if changed {
+            self.press.cancel_press();
+        }
+
         if changed && !expanded {
             // An accessible collapse can arrive while keyboard focus is in an
             // editor below the button. Keep that user at the disclosure when
             // its body disappears, and leave focus elsewhere in the window alone.
             if self.content.has_focus() {
-                self.focused = true;
-                self.focus_visible = true;
+                self.press.focus_visibly();
             }
             let _ = self.content.clear_focus();
         }
@@ -214,11 +201,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match event.clone() {
             Event::Focused(focused) | Event::WindowFocused(focused) => {
-                let button_changed = if focused {
-                    false
-                } else {
-                    self.clear_button_focus_state()
-                };
+                let button_changed = if focused { false } else { self.press.reset() };
 
                 let header_update = self.header.handle_event(event.clone());
                 let content_update = if self.is_expanded() {
@@ -234,7 +217,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
 
             Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 self.cursor_position = position;
-                let hover_changed = self.sync_hover(position);
+                let hover_changed = self.press.set_hover(self.header_rect.contains(position));
                 let header_update = self.header.handle_event(event.clone());
                 let content_update = if self.is_expanded() {
                     self.content.handle_event(event)
@@ -248,9 +231,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
             }
             Event::CursorLeft => {
                 self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
-                let changed = self.hovered || self.pressed;
-                self.hovered = false;
-                self.pressed = false;
+                let changed = self.press.pointer_left();
                 let header_update = self.header.handle_event(event.clone());
                 let content_update = if self.is_expanded() {
                     self.content.handle_event(event)
@@ -271,21 +252,24 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 if self.header_rect.contains(self.cursor_position) {
                     match state {
                         ElementState::Pressed => {
-                            let changed =
-                                self.focus_header(false) || !self.hovered || !self.pressed;
-                            self.hovered = true;
-                            self.pressed = true;
-                            Update::redraw_if(changed)
+                            // Focusing the header resets its pointer state,
+                            // so the press always repaints.
+                            self.focus_header(false);
+                            self.press.press(true);
+                            Update::redraw()
                         }
                         ElementState::Released => {
-                            let clicked = self.pressed && self.hovered;
-                            let changed = self.pressed;
-                            self.pressed = false;
+                            // A release over the header does not hover it
+                            // again by itself: a blur in between cleared
+                            // hover, and only pointer motion restores it.
+                            let release = self.press.release(self.press.hovered());
 
-                            if clicked {
-                                Update::redraw_if(self.set_expanded(!self.is_expanded()) || changed)
+                            if release.activated {
+                                Update::redraw_if(
+                                    self.set_expanded(!self.is_expanded()) || release.changed,
+                                )
                             } else {
-                                Update::redraw_if(changed)
+                                Update::redraw_if(release.changed)
                             }
                         }
                     }
@@ -296,26 +280,23 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                         Update::none()
                     };
 
-                    let button_changed = if state == ElementState::Pressed {
-                        self.pressed = false;
-                        false
-                    } else {
-                        false
-                    };
+                    if state == ElementState::Pressed {
+                        self.press.cancel_press();
+                    }
 
-                    let mut update = content_update;
-                    update.needs_redraw |= button_changed;
-                    update
+                    content_update
                 }
             }
 
-            Event::KeyboardInput(input) if self.focused && bindings::button_activation(input) => {
+            Event::KeyboardInput(input)
+                if self.press.focused() && bindings::button_activation(input) =>
+            {
                 Update::redraw_if(self.set_expanded(!self.is_expanded())).handled_key()
             }
 
             // The header owns its own focus. Its decorative children and an
             // unfocused body must not replay a scroll from some earlier click.
-            Event::KeyboardInput(_) if self.focused => Update::none(),
+            Event::KeyboardInput(_) if self.press.focused() => Update::none(),
             Event::Scroll { .. } if self.is_expanded() => self.content.handle_event(event),
             Event::Scroll { .. } => Update::none(),
             _ => {
@@ -382,7 +363,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
             (button, Some(panel))
         };
 
-        if self.focused {
+        if self.press.focused() {
             builder.set_focus(node_id);
         }
 
@@ -416,7 +397,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 Action::Expand => Update::redraw_if(self.set_expanded(true)),
                 Action::Collapse => Update::redraw_if(self.set_expanded(false)),
                 Action::Focus => Update::redraw_if(self.focus_header(true)),
-                Action::Blur => Update::redraw_if(self.clear_button_focus_state()),
+                Action::Blur => Update::redraw_if(self.press.reset()),
                 _ => Update::none(),
             };
         };
@@ -432,13 +413,11 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
             // the disclosure row. Relinquish the row only after the content
             // accepts focus, so Space/Enter reach that editor and a declined or
             // stale inner request leaves the current heading focused.
-            if self.focused && self.content.has_focus() {
+            if self.press.focused() && self.content.has_focus() {
                 // Keyboard focus moves independently of the pointer. Keep the
                 // row's geometric hover, but cancel any in-flight press so its
                 // eventual release cannot collapse the newly focused editor.
-                self.focused = false;
-                self.focus_visible = false;
-                self.pressed = false;
+                self.press.blur();
                 update.needs_redraw = true;
             }
 
@@ -469,7 +448,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
     }
 
     fn has_focus(&self) -> bool {
-        self.focused || self.content.has_focus()
+        self.press.focused() || self.content.has_focus()
     }
 
     fn clear_focus(&mut self) -> bool {
@@ -490,7 +469,8 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
 
     fn advance_focus_within(&mut self, backwards: bool) -> bool {
         if self.is_expanded()
-            && (self.content.has_focus() || (!self.focused && self.content.tab_start().is_some()))
+            && (self.content.has_focus()
+                || (!self.press.focused() && self.content.tab_start().is_some()))
         {
             if self.content.advance_focus_within(backwards) {
                 return true;
@@ -511,19 +491,18 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
             return false;
         }
 
-        if self.focused && !backwards && self.is_expanded() {
-            self.focused = false;
-            self.focus_visible = false;
+        if self.press.focused() && !backwards && self.is_expanded() {
+            self.press.set_hidden_focus(false);
             return self.content.focus_first();
         }
 
-        if self.focused {
+        if self.press.focused() {
             // Mirror the rest of the widget toolkit's focus contract: when a
             // widget can't satisfy a tab move internally and returns `false`,
             // it must first relinquish its own focus so the parent can hand
             // focus to a sibling without leaving two widgets visually focused.
             // The enclosing focus traversal handles repaint after this focus handoff.
-            let _ = self.clear_button_focus_state();
+            let _ = self.press.reset();
         }
 
         false
@@ -638,11 +617,11 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 label: "",
                 rect: self.header_rect,
                 state: ButtonVisualState {
-                    hovered: self.hovered || self.focus_visible,
-                    pressed: self.pressed && self.hovered,
+                    hovered: self.press.hovered() || self.press.focus_visible(),
+                    pressed: self.press.pressed() && self.press.hovered(),
                 },
                 enabled: true,
-                focused: self.focused && self.focus_visible,
+                focused: self.press.focused() && self.press.focus_visible(),
             },
         );
 
@@ -680,7 +659,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
     }
 
     fn focused_rect(&self) -> Option<Rect> {
-        if self.focused {
+        if self.press.focused() {
             Some(self.header_rect)
         } else if self.is_expanded() {
             self.content.focused_rect()
@@ -690,7 +669,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
     }
 
     fn cursor_icon(&self) -> CursorIcon {
-        if self.hovered {
+        if self.press.hovered() {
             CursorIcon::Pointer
         } else if self.is_expanded() {
             self.content.cursor_icon()
@@ -707,11 +686,11 @@ mod tests {
     //! to the text-input integration tests and platform backends respectively.
 
     use crate::{
-        AccessibilityBuilder, FontContext, FrameRequest,
+        AccessibilityBuilder, ClickSettings, FontContext, FrameRequest, Window,
         accessibility::rect_to_accesskit,
         appearance::theme::Appearance,
         graphics::{Rect, text::FontMgr},
-        interaction::events::CursorIcon,
+        interaction::events::{CursorIcon, ElementState, MouseButton},
         widgets::{
             CollapsibleHandle, CollapsibleSection, CollapsibleSectionStyle, Event, IconStyle,
             Insets, TextBlock, Toggle, ToggleHandle, Update, Widget,
@@ -790,7 +769,9 @@ mod tests {
 
             // Seed a press already in progress. Its cancellation is a local
             // state transition and does not require a native MouseInput window.
-            section.pressed = pending_press;
+            if pending_press {
+                section.press.press(true);
+            }
             let update = section.handle_accessibility_action(
                 &[1],
                 &ActionRequest {
@@ -803,18 +784,114 @@ mod tests {
 
             assert!(update.needs_redraw);
             assert!(section.content.has_focus());
-            assert!(!section.focused && !section.focus_visible);
+            assert!(!section.press.focused() && !section.press.focus_visible());
             assert!(
-                !section.pressed,
+                !section.press.pressed(),
                 "a later release must not activate the old row"
             );
             assert!(expanded.get());
 
             // No pointer refresh occurs after the focus request. The same
             // geometric hover must keep both highlighting and the hand cursor.
-            assert!(section.hovered);
+            assert!(section.press.hovered());
             assert_eq!(section.cursor_icon(), CursorIcon::Pointer);
         }
+    }
+
+    /// A section of focus probes, laid out with its header under the
+    /// pointer.
+    #[track_caller]
+    fn probe_section(expanded: CollapsibleHandle) -> CollapsibleSection<()> {
+        let mut section = CollapsibleSection::with_style(
+            "fixture.section",
+            expanded,
+            FocusProbe::default(),
+            FocusProbe::default(),
+            CollapsibleSectionStyle {
+                button_style: Appearance::Dark.button_style(),
+                icon_style: IconStyle::default(),
+                header_spacing: 0.0,
+                content_padding: Insets::default(),
+            },
+        );
+        section
+            .layout(
+                &FontContext::new(FontMgr::new()),
+                Rect::from_wh(400.0, 220.0),
+            )
+            .unwrap();
+        let position = section.header_rect.center();
+        section.handle_event(Event::PointerPosition { position });
+        section
+    }
+
+    fn primary(section: &mut CollapsibleSection<()>, state: ElementState) -> Update<()> {
+        let window = Window::for_widget_test();
+        let position = Some(section.header_rect.center());
+        section.handle_event(Event::MouseInput {
+            state,
+            button: MouseButton::Left,
+            position,
+            window: &window,
+            click_settings: ClickSettings::SINGLE,
+        })
+    }
+
+    fn action(action: Action) -> ActionRequest {
+        ActionRequest {
+            action,
+            target_tree: TreeId::ROOT,
+            target_node: NodeId(0),
+            data: None,
+        }
+    }
+
+    #[test]
+    fn an_accessible_collapse_cancels_a_held_header_press() {
+        for content_focused in [false, true] {
+            let expanded = CollapsibleHandle::new(true);
+            let mut section = probe_section(expanded.clone());
+
+            // The header is held down, and focus either stays on it or
+            // moves past it into the content while it stays pressed.
+            primary(&mut section, ElementState::Pressed);
+            if content_focused {
+                section.focus_first();
+                section.press.press(true);
+                section.advance_focus_within(false);
+                section.handle_accessibility_action(&[1], &action(Action::Focus));
+                assert!(section.content.has_focus());
+            }
+            assert!(section.press.pressed(), "content_focused={content_focused}");
+
+            section.handle_accessibility_action(&[], &action(Action::Collapse));
+            assert!(!expanded.get());
+            if content_focused {
+                assert!(section.press.focused() && section.press.focus_visible());
+            }
+
+            primary(&mut section, ElementState::Released);
+            assert!(
+                !expanded.get(),
+                "the held press must not expand the section again on release                  (content_focused={content_focused})"
+            );
+        }
+    }
+
+    #[test]
+    fn a_release_after_blur_does_not_hover_the_header_again() {
+        let mut section = probe_section(CollapsibleHandle::new(true));
+        primary(&mut section, ElementState::Pressed);
+        assert!(section.press.hovered());
+
+        // Blurring drops the header's hover too, though the pointer is
+        // still over it.
+        section.handle_event(Event::Focused(false));
+        assert!(!section.press.hovered());
+
+        assert!(!primary(&mut section, ElementState::Released).needs_redraw);
+        assert!(!section.press.hovered());
+        assert_ne!(section.cursor_icon(), CursorIcon::Pointer);
     }
 
     #[test]
