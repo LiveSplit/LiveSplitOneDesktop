@@ -11,7 +11,10 @@ use crate::{
         settings_table::SettingBinding,
         windows::{
             WindowContent, WindowWidget,
-            settings::{SettingsWindow, SettingsWindowAction, tests::window},
+            settings::{
+                SettingsWindow, SettingsWindowAction,
+                tests::{opening, window},
+            },
         },
     },
 };
@@ -53,7 +56,7 @@ fn record(window: &mut SettingsWindow, row: usize, code: KeyCode, digit: &str) {
 
 #[test]
 fn duplicate_hotkey_survives_other_controls_and_repeated_apply_until_corrected() {
-    let mut window = window(true);
+    let mut window = window(opening());
     let original = HotkeyConfig::default();
 
     // Assign Reset's key to Start/Split, then interact with another control.
@@ -108,7 +111,10 @@ fn duplicate_hotkey_survives_other_controls_and_repeated_apply_until_corrected()
 
 #[test]
 fn changing_language_preserves_an_unconfirmed_hotkey() {
-    let mut window = window(false);
+    let mut window = window(SettingsPreferences {
+        hardware_acceleration: false,
+        ..opening()
+    });
     record(&mut window, 1, KeyCode::Numpad7, "7");
     window
         .general_language
@@ -156,7 +162,7 @@ fn key(window: &mut SettingsWindow, code: KeyCode, logical: impl Into<Key>, stat
 fn an_unassigned_recorder_can_be_focused_armed_changed_and_left_from_the_keyboard() {
     use ElementState::{Pressed, Released};
 
-    let mut window = window(true);
+    let mut window = window(opening());
     let fonts = FontContext::new(FontMgr::new());
     let lang = window.effective_language();
     let settings = window.settings_description();

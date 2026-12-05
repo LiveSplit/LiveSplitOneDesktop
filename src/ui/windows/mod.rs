@@ -37,7 +37,7 @@ pub use crate::{
                 FileStep, MainWindow, MainWindowFile, MainWindowLanguageInputs, finish_file_action,
             },
             running_auto_splitter::AutoSplitterWindow,
-            settings::{SettingsWindow, SettingsWindowLanguageInputs, SettingsWindowThemeInputs},
+            settings::{SettingsWindow, SettingsWindowInputs},
         },
     },
 };

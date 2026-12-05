@@ -13,7 +13,10 @@ mod permission;
 
 #[test]
 fn speedrun_com_choice_is_local_until_confirmation() {
-    let mut window = window(true).with_speedrun_com(false);
+    let mut window = window(SettingsPreferences {
+        speedrun_com: false,
+        ..opening()
+    });
     assert!(!window.general_speedrun_com.get());
     window.general_speedrun_com.set(true);
     let lang = window.effective_language();
@@ -34,9 +37,88 @@ fn speedrun_com_choice_is_local_until_confirmation() {
     ));
 }
 
+#[test]
+fn applying_unchanged_settings_returns_every_opening_value() {
+    // Every field differs from `opening()`, so a value the window dropped or
+    // replaced with a default would show up as a difference.
+    let opened = SettingsPreferences {
+        hotkeys: HotkeyConfig {
+            split: None,
+            ..HotkeyConfig::default()
+        },
+        lang: Some(Lang::German),
+        theme: ThemePreference::Light,
+        always_on_top: true,
+        save_on_reset: true,
+        hardware_acceleration: false,
+        speedrun_com: false,
+        the_run: TheRunSettings {
+            upload_key: "fixture.upload-key".to_owned(),
+            live_tracking: false,
+            stats_uploading: true,
+        },
+    };
+    let mut window = window(opened.clone());
+    let lang = window.effective_language();
+
+    let Some(SettingsWindowCommand::ApplySettings(applied)) = window
+        .handle_action(SettingsWindowAction::ConfirmClose(lang))
+        .message
+    else {
+        panic!("confirming Settings applies them");
+    };
+    assert_eq!(applied.hotkeys, opened.hotkeys);
+    // Lang has no equality; its stable name identifies the choice.
+    assert_eq!(
+        applied.lang.map(|lang| lang.name()),
+        opened.lang.map(|lang| lang.name())
+    );
+    assert_eq!(applied.theme, opened.theme);
+    assert_eq!(applied.always_on_top, opened.always_on_top);
+    assert_eq!(applied.save_on_reset, opened.save_on_reset);
+    assert_eq!(applied.hardware_acceleration, opened.hardware_acceleration);
+    assert_eq!(applied.speedrun_com, opened.speedrun_com);
+    // TheRunSettings implements no Debug for assert_eq to print.
+    assert!(applied.the_run == opened.the_run);
+}
+
+#[test]
+fn settings_apply_the_saved_configuration_they_opened_on() {
+    // The fixture gives neighboring switches different values, so a
+    // preference read into the wrong control would apply the wrong value.
+    let config: Config = serde_json::from_slice(include_bytes!(
+        "../../../../../tests/fixtures/config-v1.json"
+    ))
+    .expect("the fixture is a valid configuration");
+    let mut window = window(config.settings_preferences());
+    let lang = window.effective_language();
+
+    let Some(SettingsWindowCommand::ApplySettings(applied)) = window
+        .handle_action(SettingsWindowAction::ConfirmClose(lang))
+        .message
+    else {
+        panic!("confirming Settings applies them");
+    };
+    assert_eq!(
+        applied.lang.map(|lang| lang.name()),
+        Some(Lang::German.name())
+    );
+    assert_eq!(applied.theme, ThemePreference::Dark);
+    assert!(!applied.hardware_acceleration);
+    assert!(applied.always_on_top);
+    assert!(!applied.save_on_reset);
+    assert!(applied.speedrun_com);
+    assert_eq!(
+        applied.hotkeys.split,
+        Some("Ctrl + Numpad1".parse().expect("the fixture's key parses"))
+    );
+    assert_eq!(applied.hotkeys.reset, None);
+    assert!(applied.the_run.live_tracking && !applied.the_run.stats_uploading);
+}
+
 use crate::{
     localization::{self, Label},
-    storage::config::{SettingsPreferences, the_run::TheRunSettings},
+    storage::config::{Config, SettingsPreferences, the_run::TheRunSettings},
     ui::{editor_controls::EditorControls, windows::settings::*},
 };
 use livesplit_core::settings::ImageId;
@@ -47,11 +129,34 @@ use livesplit_gui::{
     theme::{Appearance, LiveAppearance},
 };
 
-fn theme_inputs() -> SettingsWindowThemeInputs {
-    SettingsWindowThemeInputs {
-        selected: ThemePreference::Automatic,
-        appearance: LiveAppearance::new(Appearance::Dark).reader(),
+/// The preferences a fresh configuration opens Settings with, with English
+/// selected. Tests override only the fields they are about.
+fn opening() -> SettingsPreferences {
+    SettingsPreferences {
+        hotkeys: HotkeyConfig::default(),
+        lang: Some(Lang::English),
+        theme: ThemePreference::Automatic,
+        always_on_top: false,
+        save_on_reset: false,
+        hardware_acceleration: true,
+        speedrun_com: true,
+        the_run: TheRunSettings::default(),
     }
+}
+
+/// An English Automatic language, a dark appearance and no hotkey hook.
+fn inputs() -> SettingsWindowInputs {
+    SettingsWindowInputs {
+        automatic_language: AutomaticLanguage::new(|| Lang::English),
+        appearance: LiveAppearance::new(Appearance::Dark).reader(),
+        hotkey_display_resolver: None,
+        hotkey_permission_help: None,
+    }
+}
+
+/// Settings opened on `opening` with the default inputs and test controls.
+fn window(opening: SettingsPreferences) -> SettingsWindow {
+    SettingsWindow::new(opening, inputs(), &EditorControls::for_tests())
 }
 
 #[track_caller]
@@ -99,23 +204,14 @@ fn resolved_preview_language_reaches_settings_labels_and_apply_selection() {
     let fonts = FontContext::new(FontMgr::new());
 
     for &lang in SUPPORTED_LANGUAGES {
-        let mut window = SettingsWindow::new(
-            HotkeyConfig::default(),
-            SettingsWindowLanguageInputs {
-                selected: None,
-                automatic: AutomaticLanguage::new(|| Lang::English),
+        let mut window = window(SettingsPreferences {
+            lang: None,
+            the_run: TheRunSettings {
+                upload_key: "test-upload-key".to_owned(),
+                live_tracking: true,
+                stats_uploading: false,
             },
-            theme_inputs(),
-            false,
-            false,
-            true,
-            None,
-            &EditorControls::for_tests(),
-        )
-        .with_the_run_settings(TheRunSettings {
-            upload_key: "test-upload-key".to_owned(),
-            live_tracking: true,
-            stats_uploading: false,
+            ..opening()
         });
         window
             .general_language
@@ -210,19 +306,10 @@ fn resolved_preview_language_reaches_settings_labels_and_apply_selection() {
 fn automatic_and_explicit_matching_language_keep_distinct_apply_and_cancel_state() {
     use crate::localization::{get_locale_opt, locale};
 
-    let mut window = SettingsWindow::new(
-        HotkeyConfig::default(),
-        SettingsWindowLanguageInputs {
-            selected: None,
-            automatic: AutomaticLanguage::new(|| Lang::English),
-        },
-        theme_inputs(),
-        false,
-        false,
-        true,
-        None,
-        &EditorControls::for_tests(),
-    );
+    let mut window = window(SettingsPreferences {
+        lang: None,
+        ..opening()
+    });
 
     let resolved = window.effective_language();
     let original_choices = window.general_language.items();
@@ -264,22 +351,6 @@ fn automatic_and_explicit_matching_language_keep_distinct_apply_and_cancel_state
     assert!(window.original_language.is_none());
 }
 
-fn window(accelerated: bool) -> SettingsWindow {
-    SettingsWindow::new(
-        HotkeyConfig::default(),
-        SettingsWindowLanguageInputs {
-            selected: Some(Lang::English),
-            automatic: AutomaticLanguage::new(|| Lang::English),
-        },
-        theme_inputs(),
-        false,
-        false,
-        accelerated,
-        None,
-        &EditorControls::for_tests(),
-    )
-}
-
 // Interpreted edit commands edit through the portable engine; macOS edits text
 // in the native view, so no such command reaches these fields there.
 #[cfg(not(target_os = "macos"))]
@@ -288,10 +359,13 @@ fn interpreted_credential_edits_refresh_dependent_controls_without_another_event
     use livesplit_gui::{WindowPresentation, accesskit::Action, text_input::EditCommand};
 
     let key = "00000000-0000-0000-0000-000000000000";
-    let mut window = window(true).with_the_run_settings(TheRunSettings {
-        upload_key: key.into(),
-        live_tracking: true,
-        stats_uploading: true,
+    let mut window = window(SettingsPreferences {
+        the_run: TheRunSettings {
+            upload_key: key.into(),
+            live_tracking: true,
+            stats_uploading: true,
+        },
+        ..opening()
     });
     let fonts = FontContext::new(FontMgr::new());
     let (tree, paths) = window
@@ -376,10 +450,13 @@ fn interpreted_credential_edits_refresh_dependent_controls_without_another_event
 #[test]
 fn integration_controls_survive_previews_and_mask_the_accessibility_value() {
     let key = "00000000-0000-0000-0000-000000000000";
-    let mut window = window(true).with_the_run_settings(TheRunSettings {
-        upload_key: key.to_owned(),
-        live_tracking: true,
-        stats_uploading: true,
+    let mut window = window(SettingsPreferences {
+        the_run: TheRunSettings {
+            upload_key: key.to_owned(),
+            live_tracking: true,
+            stats_uploading: true,
+        },
+        ..opening()
     });
     window.the_run.live_tracking.set(false);
     window.preview_language = Some(Lang::German);
@@ -491,7 +568,7 @@ fn integration_controls_survive_previews_and_mask_the_accessibility_value() {
 
 #[test]
 fn renderer_preference_is_applied_only_on_confirmation() {
-    let mut window = window(true);
+    let mut window = window(opening());
     window.general_hardware_acceleration.set(false);
     // Theme/language preview and rebuilding must neither apply the renderer
     // choice nor discard the unconfirmed toggle state.
@@ -521,7 +598,10 @@ fn renderer_preference_is_applied_only_on_confirmation() {
 
 #[test]
 fn renderer_control_is_named_and_only_shown_on_supported_platforms() {
-    let mut window = window(false);
+    let mut window = window(SettingsPreferences {
+        hardware_acceleration: false,
+        ..opening()
+    });
     let fonts = FontContext::new(FontMgr::new());
     let (tree, _) = window
         .accessibility_tree("Settings", &fonts, 520.0, 1000.0)
@@ -542,19 +622,8 @@ fn image_requests_from_rows_not_shown_are_ignored_and_applying_publishes_preview
     for &lang in localization::SUPPORTED_LANGUAGES {
         let queue = PopupCommandQueue::new();
 
-        let mut window = SettingsWindow::new(
-            HotkeyConfig::default(),
-            SettingsWindowLanguageInputs {
-                selected: Some(Lang::English),
-                automatic: AutomaticLanguage::new(|| Lang::English),
-            },
-            theme_inputs(),
-            false,
-            false,
-            true,
-            None,
-            &EditorControls::new(queue.producer()),
-        );
+        let mut window =
+            SettingsWindow::new(opening(), inputs(), &EditorControls::new(queue.producer()));
 
         window
             .general_language

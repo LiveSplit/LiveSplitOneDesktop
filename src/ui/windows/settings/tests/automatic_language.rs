@@ -24,16 +24,11 @@ fn automatic_settings_text_and_apply_cancel_keep_optional_selection_identity() {
         });
 
         let mut window = SettingsWindow::new(
-            HotkeyConfig::default(),
-            SettingsWindowLanguageInputs {
-                selected: Some(Lang::English),
-                automatic: automatic.clone(),
+            opening(),
+            SettingsWindowInputs {
+                automatic_language: automatic.clone(),
+                ..inputs()
             },
-            theme_inputs(),
-            false,
-            false,
-            true,
-            None,
             &EditorControls::for_tests(),
         );
 
@@ -96,16 +91,14 @@ fn automatic_settings_text_and_apply_cancel_keep_optional_selection_identity() {
         assert_eq!(get_locale_opt(window.preview_language), Some("en"));
 
         let reopened = SettingsWindow::new(
-            HotkeyConfig::default(),
-            SettingsWindowLanguageInputs {
-                selected: None,
-                automatic,
+            SettingsPreferences {
+                lang: None,
+                ..opening()
             },
-            theme_inputs(),
-            false,
-            false,
-            true,
-            None,
+            SettingsWindowInputs {
+                automatic_language: automatic,
+                ..inputs()
+            },
             &EditorControls::for_tests(),
         );
 

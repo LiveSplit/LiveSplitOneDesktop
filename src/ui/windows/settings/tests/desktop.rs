@@ -4,12 +4,7 @@
 //! available desktop. Windowless preference behavior is tested separately.
 
 use crate::ui::{editor_controls::EditorControls, windows::settings::*};
-use livesplit_gui::{
-    WindowPresentation,
-    graphics::text::FontMgr,
-    theme::{Appearance, LiveAppearance},
-    widgets::RenderState,
-};
+use livesplit_gui::{WindowPresentation, graphics::text::FontMgr, widgets::RenderState};
 
 #[cfg(all(test, target_os = "windows"))]
 #[test]
@@ -30,19 +25,8 @@ fn settings_pointer_movement_only_redraws_visual_changes() {
 
     run_with_hidden_window(move |window| {
         let mut settings = SettingsWindow::new(
-            HotkeyConfig::default(),
-            SettingsWindowLanguageInputs {
-                selected: Some(Lang::English),
-                automatic: AutomaticLanguage::new(|| Lang::English),
-            },
-            SettingsWindowThemeInputs {
-                selected: ThemePreference::Automatic,
-                appearance: LiveAppearance::new(Appearance::Dark).reader(),
-            },
-            false,
-            false,
-            true,
-            None,
+            super::opening(),
+            super::inputs(),
             &EditorControls::for_tests(),
         );
 

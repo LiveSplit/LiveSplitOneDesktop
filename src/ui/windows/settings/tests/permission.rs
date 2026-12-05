@@ -5,7 +5,7 @@
 
 use crate::{
     localization::{self, AutomaticLanguage, Label, resolve},
-    storage::config::appearance::ThemePreference,
+    storage::config::SettingsPreferences,
     timer::hotkeys::HotkeyDisplayResolver,
     ui::{
         commands::SettingsWindowCommand,
@@ -13,11 +13,11 @@ use crate::{
         settings_table::SettingBinding,
         windows::{
             WindowContent, WindowWidget,
-            settings::{SettingsWindow, SettingsWindowLanguageInputs, SettingsWindowThemeInputs},
+            settings::{SettingsWindow, SettingsWindowInputs},
         },
     },
 };
-use livesplit_core::{HotkeyConfig, SharedTimer};
+use livesplit_core::SharedTimer;
 use livesplit_gui::{
     FontContext, PopupCommandQueue,
     accesskit::{Action, ActionRequest, Role, TreeId},
@@ -38,19 +38,16 @@ fn explicit_access_action_is_localized_accessible_and_preserves_drafts() {
             let queue = PopupCommandQueue::new();
 
             let mut window = SettingsWindow::new(
-                HotkeyConfig::default(),
-                SettingsWindowLanguageInputs {
-                    selected: Some(lang),
-                    automatic: AutomaticLanguage::new(move || lang),
+                SettingsPreferences {
+                    lang: Some(lang),
+                    hardware_acceleration: false,
+                    ..super::opening()
                 },
-                SettingsWindowThemeInputs {
-                    selected: ThemePreference::Automatic,
+                SettingsWindowInputs {
+                    automatic_language: AutomaticLanguage::new(move || lang),
                     appearance: owner.reader(),
+                    ..super::inputs()
                 },
-                false,
-                false,
-                false,
-                None,
                 &EditorControls::new(queue.producer()),
             );
 

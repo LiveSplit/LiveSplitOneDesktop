@@ -1,15 +1,15 @@
 //! Settings controls, live preference previews and settings-window callbacks.
 //!
-//! Persistence and propagation to other windows belong to the application, which
-//! supplies the live native theme and shared automatic-language input. Callers keep
-//! the opening settings
-//! snapshot and deliver resulting commands to preserve Apply/Cancel behavior.
+//! The application opens the window on one `SettingsPreferences` snapshot and
+//! lends it the live appearance and shared automatic-language input.
+//! Persistence and propagation to other windows stay with the application,
+//! which receives the window's commands; Apply hands back the edited snapshot.
 //! The application publishes resolved appearance before existing refresh callbacks;
 //! this window captures shell, section and row styles when rebuilding its root.
 
 use crate::{
     localization::{self, AutomaticLanguage, Label, resolve},
-    storage::config::{SettingsPreferences, appearance::ThemePreference, the_run::TheRunSettings},
+    storage::config::{SettingsPreferences, appearance::ThemePreference},
     timer::hotkeys::{self as hotkey, HotkeyDisplayResolver},
     ui::{
         commands::SettingsWindowCommand,
@@ -51,19 +51,20 @@ mod tests;
 mod the_run;
 mod view;
 
-/// The opening optional selection and the application's shared Automatic input.
-/// Resolving labels must not erase the distinction used by Apply and Cancel.
-pub struct SettingsWindowLanguageInputs {
-    pub selected: Option<Lang>,
-    pub automatic: AutomaticLanguage,
-}
-
-/// Saved selection and application-owned paint input have different lifetimes.
-/// A resolved appearance cannot replace Automatic in preview/Apply state, and a
-/// saved explicit selection cannot supply current paint during an unsaved preview.
-pub struct SettingsWindowThemeInputs {
-    pub selected: ThemePreference,
+/// What the application lends Settings beside the preferences it edits.
+///
+/// The Automatic language and the appearance are live inputs with their own
+/// lifetimes: resolving Automatic for labels must not replace the optional
+/// selection that Apply and Cancel compare, and the saved theme selection
+/// cannot supply the paint of an unsaved preview. The hotkey resolver and
+/// permission help describe the main window's hook as Settings opens; a
+/// permission request later replaces them on the open window.
+pub struct SettingsWindowInputs {
+    pub automatic_language: AutomaticLanguage,
     pub appearance: AppearanceHandle,
+    pub hotkey_display_resolver: Option<HotkeyDisplayResolver>,
+    /// None omits the whole permission action.
+    pub hotkey_permission_help: Option<Label>,
 }
 
 pub struct SettingsWindow {
@@ -93,25 +94,29 @@ pub struct SettingsWindow {
 }
 
 impl SettingsWindow {
-    // These independently typed preferences/services preserve their distinct
-    // saved/live lifetimes at the window's sole construction boundary.
-    #[allow(clippy::too_many_arguments)]
+    /// Open Settings on the `opening` preferences. Apply hands back the edited
+    /// copy. Cancel restores the opening language for this window's own text,
+    /// which a preview may have changed, and asks to close.
     pub fn new(
-        hotkeys: HotkeyConfig,
-        language: SettingsWindowLanguageInputs,
-        theme: SettingsWindowThemeInputs,
-        always_on_top: bool,
-        save_on_reset: bool,
-        hardware_acceleration: bool,
-        hotkey_display_resolver: Option<HotkeyDisplayResolver>,
+        opening: SettingsPreferences,
+        inputs: SettingsWindowInputs,
         controls: &EditorControls,
     ) -> Self {
+        let SettingsPreferences {
+            hotkeys,
+            lang: selected_language,
+            theme: selected_theme,
+            always_on_top,
+            save_on_reset,
+            hardware_acceleration,
+            speedrun_com,
+            the_run,
+        } = opening;
+
         // Automatic is a selection policy, not a translation-table key. Resolve
         // it once for this control tree while keeping the opening selection
         // for preview, Apply and Cancel.
-        let selected_language = language.selected;
-        let selected_theme = theme.selected;
-        let lang = language.automatic.resolve(selected_language);
+        let lang = inputs.automatic_language.resolve(selected_language);
 
         let general_language = DropdownHandle::new(
             localization::dropdown_items_for(lang),
@@ -123,41 +128,36 @@ impl SettingsWindow {
             Some(theme_dropdown_selected_index(selected_theme)),
         );
 
-        let general_always_on_top = ToggleHandle::new(always_on_top);
-        let general_save_on_reset = ToggleHandle::new(save_on_reset);
-        let general_hardware_acceleration = ToggleHandle::new(hardware_acceleration);
         let settings_panel = SlotHandle::new(Column::new());
-        let root = settings_window_root(lang, settings_panel.clone(), theme.appearance.get());
+        let root = settings_window_root(lang, settings_panel.clone(), inputs.appearance.get());
 
         let mut window = Self {
             controls: controls.clone(),
             root,
             opening_hotkeys: hotkeys,
-            hotkey_display_resolver,
-            hotkey_permission_help: None,
+            hotkey_display_resolver: inputs.hotkey_display_resolver,
+            hotkey_permission_help: inputs.hotkey_permission_help,
             hotkey_permission_panel: SlotHandle::new(Column::new()),
             original_language: selected_language,
             preview_language: selected_language,
-            automatic_language: language.automatic,
+            automatic_language: inputs.automatic_language,
             preview_theme: selected_theme,
             general_language,
             general_theme,
-            general_always_on_top,
-            general_save_on_reset,
-            general_speedrun_com: ToggleHandle::new(true),
-            general_hardware_acceleration,
-            the_run: the_run::Controls::new(
-                TheRunSettings::default(),
-                theme.appearance.clone(),
-                controls,
-            ),
+            general_always_on_top: ToggleHandle::new(always_on_top),
+            general_save_on_reset: ToggleHandle::new(save_on_reset),
+            general_speedrun_com: ToggleHandle::new(speedrun_com),
+            general_hardware_acceleration: ToggleHandle::new(hardware_acceleration),
+            the_run: the_run::Controls::new(the_run, inputs.appearance.clone(), controls),
             settings_panel,
             setting_bindings: Vec::new(),
             modifiers: ModifiersState::default(),
-            appearance: theme.appearance,
+            appearance: inputs.appearance,
         };
 
-        window.rebuild_root();
+        // The shell above already has this language and appearance, so only
+        // its sections remain to be built.
+        window.populate_sections();
         window
     }
 
@@ -181,24 +181,6 @@ impl SettingsWindow {
                 help,
                 self.appearance.get(),
             ));
-    }
-
-    /// Configure the opening permission guidance; None omits the entire action.
-    pub fn with_hotkey_permission_help(mut self, help: Option<Label>) -> Self {
-        self.set_hotkey_permission_help(help);
-        self
-    }
-
-    pub fn with_speedrun_com(mut self, enabled: bool) -> Self {
-        self.general_speedrun_com.set(enabled);
-        self.rebuild_root();
-        self
-    }
-
-    pub fn with_the_run_settings(mut self, settings: TheRunSettings) -> Self {
-        self.the_run = the_run::Controls::new(settings, self.appearance.clone(), &self.controls);
-        self.rebuild_root();
-        self
     }
 
     /// Resolve display text without replacing the preview's Automatic selection.
@@ -230,6 +212,8 @@ impl SettingsWindow {
         description
     }
 
+    /// Rebuild the window for a new preview language or appearance: a new
+    /// shell, the dropdowns' localized items, and then every section.
     fn rebuild_root(&mut self) {
         let lang = self.effective_language();
         let appearance = self.appearance.get();
@@ -239,6 +223,14 @@ impl SettingsWindow {
             .general_language
             .set_items(localization::dropdown_items_for(lang));
         let _ = self.general_theme.set_items(theme_dropdown_items(lang));
+        self.populate_sections();
+    }
+
+    /// Build the General, Hotkeys and theRun.gg sections into the shell's
+    /// panel. Hotkey rows keep the drafts of the rows they replace.
+    fn populate_sections(&mut self) {
+        let lang = self.effective_language();
+        let appearance = self.appearance.get();
         let description = self.settings_description();
 
         let hotkeys_panel = build_settings_panel(

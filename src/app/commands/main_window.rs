@@ -18,8 +18,7 @@ use crate::{
         commands::{AuxiliaryWindow, MainWindowCommand},
         windows::{
             AboutWindow, AutoSplitterWindow, LayoutEditorWindow, MAIN_WINDOW_KEY, MainWindow,
-            SettingsWindow, SettingsWindowLanguageInputs, SettingsWindowThemeInputs,
-            SplitsEditorWindow, SplitsEditorWindowUiInputs,
+            SettingsWindow, SettingsWindowInputs, SplitsEditorWindow, SplitsEditorWindowUiInputs,
         },
     },
 };
@@ -157,38 +156,22 @@ impl LiveSplitOne {
             return;
         }
 
-        let permission_help = self
-            .main_window
-            .as_ref()
-            .and_then(MainWindow::hotkey_permission_help);
-        let hotkey_display_resolver = self
-            .main_window
-            .as_ref()
-            .map(MainWindow::hotkey_display_resolver);
-
+        let inputs = SettingsWindowInputs {
+            automatic_language: self.ui_state.automatic_language.clone(),
+            appearance: self.ui_state.appearance.reader(),
+            hotkey_display_resolver: self
+                .main_window
+                .as_ref()
+                .map(MainWindow::hotkey_display_resolver),
+            hotkey_permission_help: self
+                .main_window
+                .as_ref()
+                .and_then(MainWindow::hotkey_permission_help),
+        };
         self.set_main_window_hotkeys_suspended(true);
-
-        self.settings_window = Some(
-            SettingsWindow::new(
-                self.config.read(Config::hotkeys),
-                SettingsWindowLanguageInputs {
-                    selected: self.config.read(Config::selected_language),
-                    automatic: self.ui_state.automatic_language.clone(),
-                },
-                SettingsWindowThemeInputs {
-                    selected: self.config.read(Config::selected_theme),
-                    appearance: self.ui_state.appearance.reader(),
-                },
-                self.config.read(Config::always_on_top),
-                self.config.read(Config::save_on_reset),
-                self.config.read(Config::hardware_acceleration),
-                hotkey_display_resolver,
-                &self.controls,
-            )
-            .with_hotkey_permission_help(permission_help)
-            .with_the_run_settings(self.config.read(Config::the_run_settings))
-            .with_speedrun_com(self.config.read(Config::speedrun_com_enabled)),
-        );
+        // The configuration's borrow ends before any widget is built.
+        let opening = self.config.read(Config::settings_preferences);
+        self.settings_window = Some(SettingsWindow::new(opening, inputs, &self.controls));
 
         self.sync_main_window_dialog_state();
     }

@@ -62,8 +62,8 @@ impl SharedConfig {
 
 type ConfigResult<T> = Result<T, Box<dyn Error>>;
 
-/// One explicit Settings apply, including preferences and its hotkey bindings.
-/// Values become active for the session even if their disk write fails; callers
+/// Everything the Settings window edits: what it opens with, and what one
+/// explicit Apply hands back, including the hotkey bindings. Values become active for the session even if their disk write fails; callers
 /// must report that failure and let the user retry instead of implying persistence.
 #[derive(Clone)]
 pub struct SettingsPreferences {
@@ -411,6 +411,21 @@ impl Config {
 
     pub fn the_run_settings(&self) -> TheRunSettings {
         self.integrations.the_run_gg.clone()
+    }
+
+    /// The preferences Settings opens with, read in one go so the window
+    /// starts from a single consistent snapshot.
+    pub fn settings_preferences(&self) -> SettingsPreferences {
+        SettingsPreferences {
+            hotkeys: self.hotkeys(),
+            lang: self.selected_language(),
+            theme: self.selected_theme(),
+            always_on_top: self.always_on_top(),
+            save_on_reset: self.save_on_reset(),
+            hardware_acceleration: self.hardware_acceleration(),
+            speedrun_com: self.speedrun_com_enabled(),
+            the_run: self.the_run_settings(),
+        }
     }
 
     pub fn set_the_run_settings(&mut self, settings: TheRunSettings) {
