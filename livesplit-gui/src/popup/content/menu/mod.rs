@@ -23,7 +23,7 @@ mod render;
 mod tests;
 
 use crate::{
-    AccessibilityBuilder, FontContext, PopupValue, Window, WindowId,
+    AccessibilityBuilder, FontContext, FrameRequest, PopupValue, Window, WindowId,
     accesskit::{ActionRequest, NodeId},
     appearance::theme::{Appearance, AppearanceHandle, TextScale},
     graphics::{Color, Point, Rect},
@@ -158,13 +158,20 @@ impl PopupContent for MenuPopup {
         LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
     }
 
-    fn next_update_at(&self) -> Option<Instant> {
+    fn frame_request(&self) -> FrameRequest {
         let switch = self.submenu_aim.map(|aim| aim.moved + SUBMENU_AIM_TIMEOUT);
+        FrameRequest::new(self.glide.is_active(), self.pending_tooltip_deadline())
+            .merge(FrameRequest::deadline(switch))
+    }
 
-        match (self.pending_tooltip_deadline(), switch) {
-            (Some(tooltip), Some(switch)) => Some(tooltip.min(switch)),
-            (tooltip, switch) => tooltip.or(switch),
-        }
+    fn admitted_frame(
+        &mut self,
+        now: Instant,
+        _window: &Window,
+        _scroll: crate::ScrollFrame<'_>,
+    ) -> PopupUpdate {
+        self.advance_glide(now);
+        PopupUpdate::none()
     }
 
     fn input(&mut self, input: Input<'_>) -> PopupUpdate {
@@ -182,19 +189,6 @@ impl PopupContent for MenuPopup {
             Event::KeyboardInput(key) => self.handle_keyboard_input(key),
             Event::MouseWheel { delta, source, .. } => self.handle_mouse_wheel(delta, source),
             _ => PopupUpdate::none(),
-        }
-    }
-
-    fn animating(&self) -> bool {
-        self.glide.is_active()
-    }
-
-    fn advance_frame(&mut self, now: Instant) {
-        if let Some(offset) = self
-            .glide
-            .advance(now, self.scroll_offset, self.max_scroll_offset())
-        {
-            self.scroll_rows_to(offset);
         }
     }
 
@@ -286,6 +280,16 @@ impl MenuPopup {
         let submenu_changed = self.sync_hover_submenu_at(now, None);
         let tooltip_changed = self.sync_tooltip_at(now);
         PopupUpdate::from(submenu_changed || tooltip_changed)
+    }
+
+    /// Move the rows to where a wheel glide is at `now`.
+    pub(crate) fn advance_glide(&mut self, now: Instant) {
+        if let Some(offset) = self
+            .glide
+            .advance(now, self.scroll_offset, self.max_scroll_offset())
+        {
+            self.scroll_rows_to(offset);
+        }
     }
 
     pub(crate) fn new(

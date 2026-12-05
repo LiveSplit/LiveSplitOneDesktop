@@ -417,7 +417,8 @@ fn menu_tooltip_open_and_close_use_the_same_explicit_queue() {
     assert!(!popup.sync_tooltip_at(now));
     assert!(queue.drain().is_empty());
     let deadline = popup
-        .next_update_at()
+        .frame_request()
+        .deadline
         .expect("row help waits for its delay");
     assert_eq!(deadline, now + HELP_DELAY);
 
@@ -427,9 +428,9 @@ fn menu_tooltip_open_and_close_use_the_same_explicit_queue() {
             .redraw_popup
     );
 
-    assert_eq!(popup.next_update_at(), Some(deadline));
+    assert_eq!(popup.frame_request().deadline, Some(deadline));
     assert!(popup.handle_update(deadline).redraw_popup);
-    assert!(popup.next_update_at().is_none());
+    assert!(popup.frame_request().deadline.is_none());
     let source = popup
         .tooltip_source_id
         .clone()
@@ -469,7 +470,8 @@ fn keyboard_selected_row_opens_its_owned_description_after_the_delay() {
 
     popup.handle_keyboard_input(&key(NamedKey::Home));
     let deadline = popup
-        .next_update_at()
+        .frame_request()
+        .deadline
         .expect("keyboard selection arms row help");
     assert!(queue.drain().is_empty());
     popup.handle_update(deadline);
@@ -484,7 +486,7 @@ fn keyboard_selected_row_opens_its_owned_description_after_the_delay() {
 
     popup.handle_keyboard_input(&key(NamedKey::ArrowDown));
     assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
-    assert!(popup.next_update_at().is_none());
+    assert!(popup.frame_request().deadline.is_none());
 }
 
 #[test]
@@ -507,14 +509,14 @@ fn pending_menu_help_tracks_system_delay_without_restarting_hover() {
     assert!(!popup.sync_tooltip_at(started + Duration::from_millis(50)));
 
     assert_eq!(
-        popup.next_update_at(),
+        popup.frame_request().deadline,
         Some(started + Duration::from_millis(650))
     );
 
     queue.set_tooltip_delay(Duration::from_millis(900));
 
     assert_eq!(
-        popup.next_update_at(),
+        popup.frame_request().deadline,
         Some(started + Duration::from_millis(900))
     );
 
@@ -525,14 +527,14 @@ fn pending_menu_help_tracks_system_delay_without_restarting_hover() {
     );
 
     assert_eq!(
-        popup.next_update_at(),
+        popup.frame_request().deadline,
         Some(started + Duration::from_millis(900))
     );
 
     queue.set_tooltip_delay(Duration::from_millis(100));
 
     assert_eq!(
-        popup.next_update_at(),
+        popup.frame_request().deadline,
         Some(started + Duration::from_millis(100))
     );
 
@@ -542,7 +544,7 @@ fn pending_menu_help_tracks_system_delay_without_restarting_hover() {
             .redraw_popup
     );
 
-    assert_eq!(popup.next_update_at(), None);
+    assert_eq!(popup.frame_request().deadline, None);
 
     assert!(
         !popup
@@ -575,7 +577,7 @@ fn expired_menu_producers_clear_children_and_do_not_record_failed_opens() {
 
     assert!(
         popup
-            .handle_update(popup.next_update_at().unwrap())
+            .handle_update(popup.frame_request().deadline.unwrap())
             .redraw_popup
     );
 
@@ -587,11 +589,11 @@ fn expired_menu_producers_clear_children_and_do_not_record_failed_opens() {
 
     assert!(
         !popup
-            .handle_update(popup.next_update_at().unwrap())
+            .handle_update(popup.frame_request().deadline.unwrap())
             .redraw_popup
     );
 
-    assert!(popup.next_update_at().is_none());
+    assert!(popup.frame_request().deadline.is_none());
     assert!(popup.child_source_id.is_none());
     assert!(popup.open_submenu_index.is_none());
     assert!(popup.tooltip_source_id.is_none());
@@ -616,9 +618,9 @@ fn delayed_menu_help_restarts_for_new_targets_and_cancels_when_leaving() {
     let first = popup.item_rect(0, 200.0).center();
     let second = popup.item_rect(1, 200.0).center();
     popup.handle_cursor_moved(first);
-    let old_deadline = popup.next_update_at().unwrap();
+    let old_deadline = popup.frame_request().deadline.unwrap();
     popup.handle_cursor_moved(second);
-    let new_deadline = popup.next_update_at().unwrap();
+    let new_deadline = popup.frame_request().deadline.unwrap();
     assert!(new_deadline >= old_deadline);
     assert!(queue.drain().is_empty());
     assert!(popup.handle_update(new_deadline).redraw_popup);
@@ -626,14 +628,14 @@ fn delayed_menu_help_restarts_for_new_targets_and_cancels_when_leaving() {
         popup: PopupOpen::Prepared(tooltip)
     }] if tooltip.source_matches(popup.tooltip_source_id.as_ref().unwrap())));
     assert!(popup.open_tooltip_target == Some(MenuTooltipTarget::Entry(1)));
-    assert!(popup.next_update_at().is_none());
+    assert!(popup.frame_request().deadline.is_none());
 
     popup.handle_cursor_left();
     assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
 
     for leave in 0..3 {
         popup.handle_cursor_moved(first);
-        assert!(popup.next_update_at().is_some());
+        assert!(popup.frame_request().deadline.is_some());
 
         match leave {
             0 => {
@@ -647,13 +649,13 @@ fn delayed_menu_help_restarts_for_new_targets_and_cancels_when_leaving() {
             }
         }
 
-        assert!(popup.next_update_at().is_none());
+        assert!(popup.frame_request().deadline.is_none());
         assert!(queue.drain().is_empty());
     }
 
     popup.request.entries[0] = PopupMenuEntry::action(1, "fixture.empty").with_tooltip("");
     popup.handle_cursor_moved(first);
-    assert!(popup.next_update_at().is_none());
+    assert!(popup.frame_request().deadline.is_none());
 }
 
 /// A 200 wide menu whose first and third rows open submenus of five rows,
@@ -692,7 +694,7 @@ fn a_pointer_heading_for_the_submenu_across_other_rows_keeps_it() {
     // Reaching it keeps it, with its row highlighted again.
     parent.handle_cursor_left();
     assert_eq!(parent.hovered_index, Some(0));
-    assert!(parent.next_update_at().is_none());
+    assert!(parent.frame_request().deadline.is_none());
     assert!(queue.drain().is_empty());
     assert_eq!(parent.open_submenu_index, Some(0));
 }
@@ -744,7 +746,7 @@ fn a_mostly_downward_move_switches_at_once_even_drifting_toward_the_submenu() {
     parent.handle_cursor_moved(Point::new(rows[0].x + 14.0, rows[1].y));
     assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
     assert_eq!(parent.open_submenu_index, None);
-    assert!(parent.next_update_at().is_none());
+    assert!(parent.frame_request().deadline.is_none());
 }
 
 #[test]
@@ -779,14 +781,14 @@ fn a_pointer_stopping_on_its_way_lets_its_row_take_over_after_40_ms_idle() {
         .expect("the diagonal arms pointer aim")
         .moved;
     let idle_timeout = Duration::from_millis(40);
-    assert_eq!(parent.next_update_at(), Some(moved + idle_timeout));
+    assert_eq!(parent.frame_request().deadline, Some(moved + idle_timeout));
 
     // A second sample on the same row, about one 30 Hz update later,
     // renews the full grace period. Drive the clock without sleeping.
     let next_move = moved + Duration::from_millis(34);
     parent.sync_hover_submenu_at(next_move, Some((first, Point::new(first.x + 4.0, first.y))));
     let deadline = next_move + idle_timeout;
-    assert_eq!(parent.next_update_at(), Some(deadline));
+    assert_eq!(parent.frame_request().deadline, Some(deadline));
     parent.handle_update(moved + idle_timeout);
     assert!(queue.drain().is_empty());
 
@@ -796,7 +798,7 @@ fn a_pointer_stopping_on_its_way_lets_its_row_take_over_after_40_ms_idle() {
     parent.handle_update(deadline);
     assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
     assert_eq!(parent.open_submenu_index, None);
-    assert!(parent.next_update_at().is_none());
+    assert!(parent.frame_request().deadline.is_none());
 }
 
 #[test]
@@ -866,7 +868,7 @@ fn a_degenerate_triangle_does_not_keep_a_flipped_submenu_open() {
     parent.handle_cursor_moved(Point::new(6.0, 22.0));
     parent.handle_cursor_moved(Point::new(8.0, 54.0));
     assert!(parent.child_source_id.is_none());
-    assert!(parent.next_update_at().is_none());
+    assert!(parent.frame_request().deadline.is_none());
 }
 
 #[test]
@@ -874,10 +876,13 @@ fn closing_a_child_cancels_a_pending_pointer_transition() {
     let queue = PopupCommandQueue::new();
     let (mut parent, rows) = aiming_menu(&queue);
     parent.handle_cursor_moved(Point::new(rows[0].x + 50.0, rows[1].y));
-    let deadline = parent.next_update_at().expect("the diagonal move arms aim");
+    let deadline = parent
+        .frame_request()
+        .deadline
+        .expect("the diagonal move arms aim");
     parent.forget_child();
     assert!(parent.child_rect.is_none());
-    assert!(parent.next_update_at().is_none());
+    assert!(parent.frame_request().deadline.is_none());
     assert!(!parent.handle_update(deadline).redraw_popup);
     assert!(queue.drain().is_empty());
 }

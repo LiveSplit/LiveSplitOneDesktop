@@ -14,7 +14,8 @@ pub(crate) mod text_input_context_menu;
 pub(crate) mod tooltip;
 
 use crate::{
-    AccessibilityBuilder, EditingContext, FontContext, GuiResult, ImeCursorArea, Window,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    Window,
     accesskit::{ActionRequest, NodeId},
     appearance::theme::Appearance,
     graphics::{Canvas, Color},
@@ -121,6 +122,31 @@ pub(crate) trait PopupContent {
     /// for nested popup requests. The runner retains ownership of the window.
     fn on_window_opened(&mut self, _window: &crate::Window) {}
 
+    /// The frames the content needs. A deadline is one-shot local work,
+    /// delivered as `Event::Frame` through `input` independently of painting
+    /// and caret animation; handling a due deadline must consume or advance
+    /// it. Animation (for example a wheel glide) needs a frame for every
+    /// display refresh until it settles, which the runner paces like a
+    /// window's. Idle content requests nothing, so an idle popup requests no
+    /// frames.
+    fn frame_request(&self) -> FrameRequest {
+        FrameRequest::default()
+    }
+
+    /// Advance animation to the frame the presenter admitted at `now`, just
+    /// before it paints. Only called while `frame_request` needs frames.
+    /// Native widget trees may need to mount a scroll view or open a child
+    /// from a frame, so this borrows the same window and scroll host as
+    /// pointer input.
+    fn admitted_frame(
+        &mut self,
+        _now: Instant,
+        _window: &Window,
+        _scroll: crate::ScrollFrame<'_>,
+    ) -> PopupUpdate {
+        PopupUpdate::none()
+    }
+
     /// Handle `input`, returning no update for input the content does not
     /// consume. Widget events borrow the popup's window for nested popup
     /// requests. Some events carry obligations:
@@ -144,36 +170,6 @@ pub(crate) trait PopupContent {
     /// - `TextDrop` and `TextMoved`: editable popups use the same controller
     ///   as text fields in window content.
     fn input(&mut self, input: Input<'_>) -> PopupUpdate;
-
-    /// One-shot local work, independent of painting and caret animation. Idle
-    /// content returns None; handling a due update must consume or advance it.
-    fn next_update_at(&self) -> Option<Instant> {
-        None
-    }
-
-    /// Whether the content animates (for example a wheel glide) and needs a
-    /// frame for every display refresh until it settles. The runner paces
-    /// these frames like a window's; idle content returns false, so an idle
-    /// popup requests no frames.
-    fn animating(&self) -> bool {
-        false
-    }
-
-    /// Advance animation to the frame at `now`, just before that frame
-    /// paints. Only called while `animating` reports true.
-    fn advance_frame(&mut self, _now: Instant) {}
-
-    /// Native widget trees may need to mount a scroll view or open a child
-    /// from a frame. Borrow the same window and scroll host as pointer input.
-    fn animation_frame(
-        &mut self,
-        now: Instant,
-        _window: &crate::Window,
-        _scroll: crate::ScrollFrame<'_>,
-    ) -> PopupUpdate {
-        self.advance_frame(now);
-        PopupUpdate::none()
-    }
 
     /// Describe the content to assistive technology: push its nodes, in
     /// popup-local logical coordinates, to `builder` and return the ones

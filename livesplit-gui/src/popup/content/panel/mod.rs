@@ -7,7 +7,7 @@ mod styles;
 pub use styles::PopupStyles;
 
 use crate::{
-    AccessibilityBuilder, EditingContext, FontContext, GuiResult, ImeCursorArea,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     PopupCommandProducer, PopupQueueClosed, PopupSourceId, Window,
     accesskit::{ActionRequest, NodeId},
     appearance::theme::Appearance,
@@ -204,15 +204,11 @@ impl<M> PopupContent for PopupPanel<M> {
         self.size
     }
 
-    fn next_update_at(&self) -> Option<Instant> {
-        self.root.frame_request().deadline
+    fn frame_request(&self) -> FrameRequest {
+        self.root.frame_request()
     }
 
-    fn animating(&self) -> bool {
-        self.root.frame_request().needs_frame()
-    }
-
-    fn animation_frame(
+    fn admitted_frame(
         &mut self,
         now: Instant,
         window: &Window,
@@ -351,13 +347,15 @@ impl<M> PopupPanel<M> {
 #[cfg(test)]
 mod tests {
     use crate::{
-        FontContext, PopupPanel, PopupUpdate,
+        FontContext, FrameRequest, GuiResult, PopupPanel, PopupUpdate, ScrollFrame, Window,
         appearance::theme::Appearance,
-        graphics::text::FontMgr,
+        graphics::{Canvas, Rect, text::FontMgr},
+        host::scroll::{Region, RegionHost},
         popup::PopupContent,
         text::editor::EditCommand,
-        widgets::{Column, Event, PercentageHandle, PercentageSlider},
+        widgets::{Column, Event, PercentageHandle, PercentageSlider, Update, Widget},
     };
+    use std::time::Instant;
 
     #[test]
     fn first_navigation_enters_a_fresh_panel_at_the_correct_end() {
@@ -400,5 +398,69 @@ mod tests {
                 .1;
             assert_eq!(focused.label(), Some(label));
         }
+    }
+
+    /// A scroll host without native regions, as on a platform without them.
+    struct NoRegions;
+
+    impl RegionHost for NoRegions {
+        fn register(&self, _depth: usize) -> GuiResult<Option<Box<dyn Region>>> {
+            Ok(None)
+        }
+    }
+
+    /// A root that needs one frame to mount a native view, and is mounted
+    /// once a frame reaches it.
+    #[derive(Default)]
+    struct MountingRoot {
+        mounted: bool,
+    }
+
+    impl Widget for MountingRoot {
+        fn handle_event(&mut self, event: Event<'_>) -> Update<()> {
+            if let Event::Frame { .. } = event {
+                self.mounted = true;
+            }
+            Update::none()
+        }
+
+        fn layout(&mut self, _fonts: &FontContext, _rect: Rect) -> GuiResult<()> {
+            Ok(())
+        }
+
+        fn draw(&mut self, _canvas: &Canvas, _fonts: &FontContext, _caret: bool) -> GuiResult<()> {
+            Ok(())
+        }
+
+        fn frame_request(&self) -> FrameRequest {
+            if self.mounted {
+                FrameRequest::default()
+            } else {
+                FrameRequest::native_mount()
+            }
+        }
+    }
+
+    #[test]
+    fn a_root_s_native_mount_asks_for_a_frame_without_animating() {
+        let mut panel = PopupPanel::<()>::new(
+            MountingRoot::default(),
+            200.0,
+            Appearance::Dark.dropdown_style(),
+            |_| PopupUpdate::none(),
+        );
+
+        // The panel passes the root's request on whole, so the runner
+        // admits the mounting frame without treating the popup as animated.
+        let request = panel.frame_request();
+        assert!(request.needs_frame());
+        assert!(!request.animation);
+        assert_eq!(request.deadline, None);
+
+        // The admitted frame reaches the root, which mounts, so the popup
+        // asks for no further frames.
+        let window = Window::for_widget_test();
+        panel.admitted_frame(Instant::now(), &window, ScrollFrame::new(&NoRegions));
+        assert_eq!(panel.frame_request(), FrameRequest::default());
     }
 }

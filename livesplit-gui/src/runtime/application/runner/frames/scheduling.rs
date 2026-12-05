@@ -39,9 +39,9 @@ impl<A: Application> Runner<A> {
         self.popups
             .iter()
             .flat_map(|popup| {
-                popup
-                    .popup
-                    .next_update_at()
+                let request = popup.popup.frame_request();
+                request
+                    .deadline
                     .into_iter()
                     .chain(popup.window_state.label_tooltip.deadline())
                     .chain(
@@ -54,7 +54,7 @@ impl<A: Application> Runner<A> {
                     .chain(
                         popup
                             .window_state
-                            .animation_deadline(popup.popup.animating(), now),
+                            .animation_deadline(request.needs_frame(), now),
                     )
             })
             .min()
@@ -122,7 +122,13 @@ impl<A: Application> Runner<A> {
         let popup_updates = self
             .popups
             .iter_mut()
-            .filter(|popup| popup.popup.next_update_at().is_some_and(|at| at <= now))
+            .filter(|popup| {
+                popup
+                    .popup
+                    .frame_request()
+                    .deadline
+                    .is_some_and(|at| at <= now)
+            })
             .map(|popup| {
                 (
                     popup.id(),
@@ -164,7 +170,7 @@ impl<A: Application> Runner<A> {
 
         for popup in self.popups.iter_mut() {
             // Mirror the window path above for animating popup content.
-            if popup.popup.animating()
+            if popup.popup.frame_request().needs_frame()
                 && popup.window_state.can_render()
                 && popup
                     .window_state

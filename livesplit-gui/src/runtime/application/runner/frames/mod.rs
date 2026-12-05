@@ -336,13 +336,14 @@ impl<A: Application> Runner<A> {
         // admitted the frame, so animation reaches the display with the
         // youngest possible state.
         let frame_update =
-            FrameClock::animation_time(popup.popup.animating(), Instant::now).map(|now| {
-                popup.popup.advance_frame(
-                    now,
-                    &popup.window_state.window,
-                    scroll::Frame::new(&popup.window_state.scroll_host),
-                )
-            });
+            FrameClock::animation_time(popup.popup.frame_request().needs_frame(), Instant::now)
+                .map(|now| {
+                    popup.popup.admitted_frame(
+                        now,
+                        &popup.window_state.window,
+                        scroll::Frame::new(&popup.window_state.scroll_host),
+                    )
+                });
 
         let fonts = self.fonts.clone();
         let appearance = self.appearance.get();

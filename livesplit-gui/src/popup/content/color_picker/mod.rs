@@ -111,18 +111,19 @@ impl PopupContent for ColorPickerPopup {
         self.prepare_preview(fonts)
     }
 
-    fn next_update_at(&self) -> Option<Instant> {
-        FrameRequest::deadline(self.sample_deadline)
+    fn frame_request(&self) -> FrameRequest {
+        FrameRequest::new(self.palette_feedback.animating(), self.sample_deadline)
             .merge(self.tooltip_frame_request())
-            .deadline
     }
 
-    fn animating(&self) -> bool {
-        self.palette_feedback.animating()
-    }
-
-    fn advance_frame(&mut self, now: Instant) {
-        self.palette_feedback.advance(now, &self.request.style);
+    fn admitted_frame(
+        &mut self,
+        now: Instant,
+        _window: &Window,
+        _scroll: crate::ScrollFrame<'_>,
+    ) -> PopupUpdate {
+        self.advance_feedback(now);
+        PopupUpdate::none()
     }
 
     fn on_window_opened(&mut self, window: &Window) {
@@ -289,8 +290,8 @@ impl ColorPickerPopup {
 
     fn handle_frame(&mut self, now: Instant, window: &Window) -> PopupUpdate {
         // Embedded panels deliver admitted animation frames as widget events.
-        let animated = self.animating();
-        self.advance_frame(now);
+        let animated = self.palette_feedback.animating();
+        self.advance_feedback(now);
         if self.sample_deadline.take().is_some() {
             self.window_id = Some(window.id());
             return self.request_sample();
@@ -299,6 +300,11 @@ impl ColorPickerPopup {
             return self.apply_swatch_edit(edit);
         }
         PopupUpdate::from(self.help.state.show_if_due(now, window) || animated)
+    }
+
+    /// Advance the palette's hover and press feedback to `now`.
+    fn advance_feedback(&mut self, now: Instant) {
+        self.palette_feedback.advance(now, &self.request.style);
     }
 
     fn handle_cursor_left(&mut self) -> PopupUpdate {

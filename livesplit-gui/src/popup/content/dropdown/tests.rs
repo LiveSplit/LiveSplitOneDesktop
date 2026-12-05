@@ -794,32 +794,31 @@ fn wheel_glides_animate_through_frames_and_keyboard_reveals_cancel_them() {
         Some(fonts),
         LiveAppearance::new(Appearance::Dark).reader(),
     );
-    assert!(!popup.animating());
+    assert!(!popup.frame_request().animation);
 
     // A queued notch makes the popup animate until its glide settles; the
-    // runner paints each of those frames after `advance_frame`.
+    // runner paints each of those frames after `admitted_frame`.
     let max = popup.max_scroll_offset();
     popup.glide.push(60.0, popup.scroll_offset, max);
-    assert!(popup.animating());
+    assert!(popup.frame_request().animation);
     let start = Instant::now();
-    popup.advance_frame(start);
-    popup.advance_frame(start + Duration::from_millis(100));
+    popup.advance_glide(start);
+    popup.advance_glide(start + Duration::from_millis(100));
     let halfway = popup.scroll_offset;
     assert!(halfway > 0.0 && halfway < 60.0, "{halfway}");
-    popup.advance_frame(start + Duration::from_secs(1));
+    popup.advance_glide(start + Duration::from_secs(1));
     assert_eq!(popup.scroll_offset, 60.0_f32.min(max));
-    assert!(!popup.animating());
+    assert!(!popup.frame_request().animation);
 
     // Revealing a selected row is an explicit move: it stops a glide.
     popup.glide.push(60.0, popup.scroll_offset, max);
     popup.scroll_to_item(0);
-    assert!(!popup.animating());
+    assert!(!popup.frame_request().animation);
     assert_eq!(popup.scroll_offset, 0.0);
 }
 
 #[test]
 fn a_glide_moves_hover_to_the_row_under_a_still_pointer() {
-    use crate::popup::content::PopupContent;
     use std::time::{Duration, Instant};
 
     let fonts = FontContext::new(FontMgr::new());
@@ -852,8 +851,8 @@ fn a_glide_moves_hover_to_the_row_under_a_still_pointer() {
         .glide
         .push(rows, popup.scroll_offset, popup.max_scroll_offset());
     let start = Instant::now();
-    popup.advance_frame(start);
-    popup.advance_frame(start + Duration::from_secs(1));
+    popup.advance_glide(start);
+    popup.advance_glide(start + Duration::from_secs(1));
 
     // The highlight is on whatever row is now under the pointer, not the one
     // that scrolled away.

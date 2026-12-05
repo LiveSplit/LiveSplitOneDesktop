@@ -10,7 +10,7 @@
 //! widths so native size rounding cannot cause alternating full-list reflows.
 
 use crate::{
-    AccessibilityBuilder, FontContext, GuiResult, PopupValue,
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupValue,
     accesskit::{ActionRequest, NodeId},
     appearance::theme::{Appearance, AppearanceHandle},
     graphics::{Canvas, Color, Paint, Point, Rect},
@@ -162,8 +162,18 @@ impl PopupContent for DropdownPopup {
         }
     }
 
-    fn animating(&self) -> bool {
-        self.glide.is_active()
+    fn frame_request(&self) -> FrameRequest {
+        FrameRequest::new(self.glide.is_active(), None)
+    }
+
+    fn admitted_frame(
+        &mut self,
+        now: Instant,
+        _window: &crate::Window,
+        _scroll: crate::ScrollFrame<'_>,
+    ) -> PopupUpdate {
+        self.advance_glide(now);
+        PopupUpdate::none()
     }
 
     fn accessibility(
@@ -180,22 +190,6 @@ impl PopupContent for DropdownPopup {
         request: &ActionRequest,
     ) -> PopupUpdate {
         self.handle_accessibility_request(path, request)
-    }
-
-    fn advance_frame(&mut self, now: Instant) {
-        if let Some(offset) = self
-            .glide
-            .advance(now, self.scroll_offset, self.max_scroll_offset())
-        {
-            self.scroll_offset = offset;
-            // The rows move under a pointer that may hold still, so the row
-            // beneath it changes without a cursor event.
-            let width = self.request.anchor.rect.width();
-            let hovered = self
-                .cursor_position
-                .and_then(|position| self.row_under_pointer(width, position));
-            self.apply_hover(hovered);
-        }
     }
 
     fn return_key_to_owner(&self, event: &KeyEvent) -> Option<KeyboardReturn> {
@@ -363,6 +357,23 @@ impl DropdownPopup {
         let changed = (next_scroll_offset - self.scroll_offset).abs() > f32::EPSILON;
         self.scroll_offset = next_scroll_offset;
         PopupUpdate::from(changed)
+    }
+
+    /// Move the rows to where a wheel glide is at `now`.
+    pub(crate) fn advance_glide(&mut self, now: Instant) {
+        if let Some(offset) = self
+            .glide
+            .advance(now, self.scroll_offset, self.max_scroll_offset())
+        {
+            self.scroll_offset = offset;
+            // The rows move under a pointer that may hold still, so the row
+            // beneath it changes without a cursor event.
+            let width = self.request.anchor.rect.width();
+            let hovered = self
+                .cursor_position
+                .and_then(|position| self.row_under_pointer(width, position));
+            self.apply_hover(hovered);
+        }
     }
 
     pub(crate) fn handle_focused(&mut self, focused: bool) -> PopupUpdate {

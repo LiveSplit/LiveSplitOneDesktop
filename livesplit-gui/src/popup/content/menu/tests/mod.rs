@@ -621,17 +621,17 @@ fn wheel_notches_glide_with_full_motion_and_land_at_once_with_reduced_motion() {
         // not reduced; the rows then only move on the frames that follow.
         menu.handle_mouse_wheel(&wheel(-1.0), ScrollSource::Wheel);
         let glides = wheel::GLIDES && motion == Motion::Full;
-        assert_eq!(menu.animating(), glides, "{motion:?}");
+        assert_eq!(menu.frame_request().animation, glides, "{motion:?}");
 
         if glides {
             assert_eq!(menu.scroll_offset, 0.0);
             let start = Instant::now();
-            menu.advance_frame(start);
-            menu.advance_frame(start + Duration::from_millis(100));
+            menu.advance_glide(start);
+            menu.advance_glide(start + Duration::from_millis(100));
             let halfway = menu.scroll_offset;
             assert!(halfway > 0.0 && halfway < WHEEL_LINE_HEIGHT, "{halfway}");
-            menu.advance_frame(start + Duration::from_secs(1));
-            assert!(!menu.animating());
+            menu.advance_glide(start + Duration::from_secs(1));
+            assert!(!menu.frame_request().animation);
         }
 
         // Either way the rows end one line further, and the still pointer
@@ -651,15 +651,41 @@ fn touchpad_scrolling_stops_a_glide_and_moves_the_rows_at_once() {
     let queue = PopupCommandQueue::new();
     let mut menu = long_menu_with(&queue, 20, false, 200.0, Appearance::Dark, true);
     menu.handle_mouse_wheel(&wheel(-1.0), ScrollSource::Wheel);
-    assert!(menu.animating());
+    assert!(menu.frame_request().animation);
 
     let smooth = MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, -10.0));
     assert!(
         menu.handle_mouse_wheel(&smooth, ScrollSource::Touchpad)
             .redraw_popup
     );
-    assert!(!menu.animating());
+    assert!(!menu.frame_request().animation);
     assert_eq!(menu.scroll_offset, 10.0);
+}
+
+#[test]
+fn a_glide_and_a_submenu_switch_deadline_share_one_frame_request() {
+    if !wheel::GLIDES {
+        return;
+    }
+
+    let queue = PopupCommandQueue::new();
+    let mut menu = long_menu_with(&queue, 20, true, 200.0, Appearance::Dark, true);
+    let moved = Instant::now();
+    menu.submenu_aim = Some(SubmenuAim {
+        origin: Point::default(),
+        moved,
+    });
+    menu.handle_mouse_wheel(&wheel(-1.0), ScrollSource::Wheel);
+
+    // While the rows glide, the runner must still wake for the pending
+    // submenu switch rather than lose it to the animation.
+    let request = menu.frame_request();
+    assert!(request.animation);
+    assert_eq!(request.deadline, Some(moved + SUBMENU_AIM_TIMEOUT));
+
+    menu.advance_glide(moved);
+    menu.advance_glide(moved + Duration::from_secs(1));
+    assert!(!menu.frame_request().animation);
 }
 
 #[test]
@@ -675,7 +701,7 @@ fn keyboard_selection_stops_a_glide() {
     let max = menu.max_scroll_offset();
     menu.glide.push(WHEEL_LINE_HEIGHT, menu.scroll_offset, max);
     menu.handle_keyboard_input(&key(NamedKey::ArrowDown));
-    assert!(!menu.animating());
+    assert!(!menu.frame_request().animation);
     assert!(menu.keyboard_index().is_some());
 }
 
@@ -702,8 +728,8 @@ fn a_toggle_side_chosen_during_a_glide_is_the_one_enter_activates() {
     let max = menu.max_scroll_offset();
     menu.glide.push(WHEEL_LINE_HEIGHT, menu.scroll_offset, max);
     menu.handle_keyboard_input(&key(NamedKey::ArrowRight));
-    assert!(!menu.animating());
-    menu.advance_frame(Instant::now() + Duration::from_secs(1));
+    assert!(!menu.frame_request().animation);
+    menu.advance_glide(Instant::now() + Duration::from_secs(1));
 
     let commit = menu.handle_keyboard_input(&key(NamedKey::Enter));
     assert_eq!(commit.result, Some(PopupValue::Menu(1)));
@@ -725,9 +751,9 @@ fn a_submenu_entered_during_a_glide_stays_open() {
         menu.glide.push(WHEEL_LINE_HEIGHT, menu.scroll_offset, max);
         menu.handle_keyboard_input(&key(named));
         assert!(menu.child_source_id.is_some(), "{named:?}");
-        assert!(!menu.animating(), "{named:?}");
+        assert!(!menu.frame_request().animation, "{named:?}");
 
-        menu.advance_frame(Instant::now() + Duration::from_secs(1));
+        menu.advance_glide(Instant::now() + Duration::from_secs(1));
         assert!(menu.child_source_id.is_some(), "{named:?}");
         assert_eq!(menu.scroll_offset, 0.0);
     }

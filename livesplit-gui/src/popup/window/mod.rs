@@ -11,8 +11,8 @@
 //! supplies lazy inputs through the lower facade; this runtime owns state transitions.
 
 use crate::{
-    AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, GuiResult,
-    ImeCursorArea, Window, WindowId, WindowTheme,
+    AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
+    GuiResult, ImeCursorArea, Window, WindowId, WindowTheme,
     accesskit::ActionRequest,
     appearance::theme::{Appearance, AppearanceHandle},
     graphics::{Canvas, Rect},
@@ -339,25 +339,21 @@ impl PopupWindow {
         self.focus.after_content_focus(focused, update)
     }
 
-    pub(crate) fn next_update_at(&self) -> Option<Instant> {
-        self.kind.content().next_update_at()
+    pub(crate) fn frame_request(&self) -> FrameRequest {
+        self.kind.content().frame_request()
     }
 
     pub(crate) fn event(&mut self, event: Event<'_>) -> PopupUpdate {
         self.kind.content_mut().input(Input::Widget(event))
     }
 
-    pub(crate) fn animating(&self) -> bool {
-        self.kind.content().animating()
-    }
-
-    pub(crate) fn advance_frame(
+    pub(crate) fn admitted_frame(
         &mut self,
         now: Instant,
         window: &Window,
         scroll: crate::ScrollFrame<'_>,
     ) -> PopupUpdate {
-        self.kind.content_mut().animation_frame(now, window, scroll)
+        self.kind.content_mut().admitted_frame(now, window, scroll)
     }
 
     /// The popup's accessibility tree at its logical `width` and `height`;

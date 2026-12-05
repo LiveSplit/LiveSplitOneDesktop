@@ -216,8 +216,7 @@ impl<M> Widget<M> for ColorEditor {
     }
 
     fn frame_request(&self) -> crate::FrameRequest {
-        let picker = self.handle.0.borrow();
-        crate::FrameRequest::new(picker.animating(), picker.next_update_at())
+        self.handle.0.borrow().frame_request()
     }
 
     fn has_focus(&self) -> bool {

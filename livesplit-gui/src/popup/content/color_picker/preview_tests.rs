@@ -70,7 +70,7 @@ fn copy_is_reachable_at_rest_and_hover_tracks_only_the_circle() {
 
     assert!(!picker.help.state.hovered);
     assert!(picker.move_pointer(swatch.center(), None).redraw_popup);
-    assert!(picker.next_update_at().is_some());
+    assert!(picker.frame_request().deadline.is_some());
     assert!(picker.help.state.hovered);
     assert!(!picker.move_pointer(swatch.center(), None).redraw_popup);
     assert!(
@@ -79,7 +79,7 @@ fn copy_is_reachable_at_rest_and_hover_tracks_only_the_circle() {
             .redraw_popup
     );
     assert!(!picker.help.state.hovered);
-    assert!(picker.next_update_at().is_none());
+    assert!(picker.frame_request().deadline.is_none());
 
     picker.tab(false);
     assert_eq!(
@@ -111,14 +111,14 @@ fn hovering_the_eyedropper_arms_its_own_help_and_leaving_cancels_it() {
     assert!(picker.help.state.frame_request().deadline.is_some());
 
     picker.move_pointer(sampler.center(), None);
-    let deadline = picker.next_update_at().unwrap();
+    let deadline = picker.frame_request().deadline.unwrap();
     assert_eq!(picker.help.state.text, picker.request.labels.eyedropper);
     assert_eq!(picker.help.state.rect, sampler);
     assert_eq!(picker.help.state.frame_request().deadline, Some(deadline));
     picker.move_pointer(sampler.center(), None);
-    assert_eq!(picker.next_update_at(), Some(deadline));
+    assert_eq!(picker.frame_request().deadline, Some(deadline));
     picker.handle_cursor_left();
-    assert!(picker.next_update_at().is_none());
+    assert!(picker.frame_request().deadline.is_none());
 }
 
 /// Both the standalone and embedded editor paint through this path.
@@ -186,11 +186,11 @@ fn every_icon_offers_its_localized_name_as_soon_as_it_is_hovered() {
         assert_eq!(picker.help.state.text, action.label(&picker.request.labels));
         assert_eq!(picker.help.state.rect, rect);
         let started = picker.help.state.hover_started_at.unwrap();
-        assert_eq!(picker.next_update_at(), Some(started));
+        assert_eq!(picker.frame_request().deadline, Some(started));
     }
     assert_eq!(picker.help.state.text, picker.request.labels.transparent);
     picker.handle_cursor_left();
-    assert!(picker.next_update_at().is_none());
+    assert!(picker.frame_request().deadline.is_none());
 }
 
 #[test]
@@ -232,7 +232,7 @@ fn each_caption_shows_only_its_expanded_name() {
                 assert_eq!(picker.help.state.rect, caption);
                 assert_eq!(picker.help.state.text, label.as_str());
                 let started = picker.help.state.hover_started_at.unwrap();
-                assert_eq!(picker.next_update_at(), Some(started));
+                assert_eq!(picker.frame_request().deadline, Some(started));
                 let (_, field) = tree
                     .nodes
                     .iter()
@@ -245,7 +245,7 @@ fn each_caption_shows_only_its_expanded_name() {
 
             let field = picker.geometry().input_rect(0, width, height);
             picker.move_pointer(field.center(), None);
-            assert!(picker.next_update_at().is_none());
+            assert!(picker.frame_request().deadline.is_none());
 
             // A keyboard or accessibility action can change the format while
             // the pointer stays inside the first caption in both layouts.
@@ -253,7 +253,7 @@ fn each_caption_shows_only_its_expanded_name() {
             picker.move_pointer(Point::new(caption.left + 1.0, caption.center_y()), None);
             picker.activate_action(ColorAction::Format);
             assert_eq!(picker.help.state.text, mode.next().input_label(0, &labels));
-            assert!(picker.next_update_at().is_some());
+            assert!(picker.frame_request().deadline.is_some());
         }
     }
 }
@@ -269,7 +269,7 @@ fn slider_help_leaves_the_adjustment_surface_clear_during_a_drag() {
             picker.help.state.text,
             channel.label(&picker.request.labels)
         );
-        assert!(picker.next_update_at().is_some());
+        assert!(picker.frame_request().deadline.is_some());
 
         picker.handle_mouse_input(
             ElementState::Pressed,
@@ -278,10 +278,10 @@ fn slider_help_leaves_the_adjustment_surface_clear_during_a_drag() {
             ClickSettings::SINGLE,
             None,
         );
-        assert!(picker.next_update_at().is_none());
+        assert!(picker.frame_request().deadline.is_none());
         let copy = Target::Action(ColorAction::Copy).rect(&picker).center();
         picker.move_pointer(copy, None);
-        assert!(picker.next_update_at().is_none());
+        assert!(picker.frame_request().deadline.is_none());
         picker.handle_mouse_input(
             ElementState::Released,
             MouseButton::Left,
@@ -293,7 +293,7 @@ fn slider_help_leaves_the_adjustment_surface_clear_during_a_drag() {
             Target::Channel(Channel::Saturation).rect(&picker).center(),
             None,
         );
-        assert!(picker.next_update_at().is_none());
+        assert!(picker.frame_request().deadline.is_none());
     }
 }
 
@@ -312,14 +312,14 @@ fn preset_focus_follows_the_circle_and_hover_uses_the_foreground_ink() {
     assert_eq!(pixels(&mut picker, corner), idle_corner);
     picker.focus(None, false);
     picker.move_pointer(rect.center(), None);
-    picker.advance_frame(Instant::now() + picker.request.style.swatch_hover_duration);
+    picker.advance_feedback(Instant::now() + picker.request.style.swatch_hover_duration);
     let ink = picker.request.style.colors.button_hover_border;
     assert_eq!(ink, crate::graphics::Color::WHITE);
     assert_eq!(
         pixels(&mut picker, pixel(rect.center_x(), rect.top + 1.0)),
         [ink.r(), ink.g(), ink.b(), ink.a()]
     );
-    assert!(!picker.animating());
+    assert!(!picker.frame_request().animation);
 }
 
 #[test]
@@ -346,7 +346,7 @@ fn preset_press_is_cancellable_and_settles_under_both_motion_preferences() {
             .style
             .swatch_hover_duration
             .max(picker.request.style.swatch_press_duration);
-        picker.advance_frame(Instant::now() + settle);
+        picker.advance_feedback(Instant::now() + settle);
         assert_eq!(picker.palette_feedback.swatch(Preset::FIRST).press, 1.0);
         assert!(
             click(&mut picker, ElementState::Released, Point::default())
@@ -359,11 +359,11 @@ fn preset_press_is_cancellable_and_settles_under_both_motion_preferences() {
             click(&mut picker, ElementState::Released, center).result,
             Some(crate::PopupValue::Color(Preset::FIRST.apply(original)))
         );
-        assert_eq!(picker.animating(), motion == Motion::Full);
-        assert!(picker.next_update_at().is_none());
-        picker.advance_frame(Instant::now() + settle);
+        assert_eq!(picker.frame_request().animation, motion == Motion::Full);
+        assert!(picker.frame_request().deadline.is_none());
+        picker.advance_feedback(Instant::now() + settle);
         assert_eq!(picker.palette_feedback.swatch(Preset::FIRST).press, 0.0);
-        assert!(!picker.animating());
+        assert!(!picker.frame_request().animation);
     }
 }
 
@@ -468,7 +468,7 @@ fn successful_copy_shows_a_check_until_the_next_hover_or_focus() {
     assert_ne!(check, copy);
     picker.move_pointer(preview.center() + Point::new(1.0, 0.0), None);
     assert_eq!(swatch_pixels(&mut picker), check);
-    assert!(picker.next_update_at().is_none());
+    assert!(picker.frame_request().deadline.is_none());
     let mut tree = AccessibilityBuilder::new("fixture", preview);
     let nodes = picker.accessibility_nodes(&mut tree);
     let (tree, _) = tree.finish(nodes).into_parts();
