@@ -1,4 +1,5 @@
-//! Button interaction, accessibility, layout and painting.
+//! Button interaction, accessibility, layout and painting. The `paint` child
+//! draws the button face and label.
 //!
 //! Callers supply content and style data. Palette policy and the shared style
 //! vocabulary live elsewhere; callers keep mutable control state on the UI thread.
@@ -8,10 +9,7 @@ use crate::{
     AccessibilityBuilder, FontContext,
     accessibility::{action_node, is_accessible_rect, rect_to_accesskit, set_popup_expansion},
     appearance::styles::SurfaceStyle,
-    graphics::{
-        Canvas, Color, Point, RRect, Rect,
-        drawing::{draw_control_outline, draw_vertical_gradient_rect},
-    },
+    graphics::{Canvas, Color, Point, Rect},
     interaction::{
         bindings::{self, popup},
         events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
@@ -26,6 +24,9 @@ use std::{cell::RefCell, rc::Rc};
 
 mod content;
 pub(crate) mod label;
+mod paint;
+
+pub use paint::draw_button;
 
 pub trait ButtonData {
     fn label(&self) -> &str;
@@ -749,10 +750,10 @@ where
                 .as_mut()
                 .and_then(|c| c.widget(content_state, props.enabled))
             {
-                self.layout = Some(draw_button_background(canvas, &self.style, props));
+                self.layout = Some(paint::draw_button_background(canvas, &self.style, props));
                 content.draw(canvas, fonts, false)?;
             } else {
-                self.layout = Some(draw_text_button(
+                self.layout = Some(paint::draw_text_button(
                     canvas,
                     fonts,
                     &self.style,
@@ -789,98 +790,6 @@ where
             CursorIcon::Default
         }
     }
-}
-
-pub fn draw_button(
-    canvas: &Canvas,
-    fonts: &FontContext,
-    style: &ButtonStyle,
-    props: ButtonProps<'_>,
-) -> ButtonLayout {
-    draw_text_button(canvas, fonts, style, props, LabelLayout::SingleLine)
-}
-
-fn draw_text_button(
-    canvas: &Canvas,
-    fonts: &FontContext,
-    style: &ButtonStyle,
-    props: ButtonProps<'_>,
-    label_layout: LabelLayout,
-) -> ButtonLayout {
-    let mut layout = draw_button_background(canvas, style, props);
-    layout.label_clipped = label_layout.draw(canvas, fonts, style, props);
-
-    layout
-}
-
-fn draw_button_background(
-    canvas: &Canvas,
-    style: &ButtonStyle,
-    props: ButtonProps<'_>,
-) -> ButtonLayout {
-    let (fill_top, fill_bottom) = if !props.enabled {
-        (
-            style.colors.disabled_fill_top,
-            style.colors.disabled_fill_bottom,
-        )
-    } else if props.state.pressed {
-        (
-            style.colors.pressed_fill_top,
-            style.colors.pressed_fill_bottom,
-        )
-    } else if props.state.hovered {
-        (style.colors.hover_fill_top, style.colors.hover_fill_bottom)
-    } else {
-        (style.colors.fill_top, style.colors.fill_bottom)
-    };
-
-    draw_vertical_gradient_rounded(
-        canvas,
-        props.rect,
-        style.border_radius,
-        fill_top,
-        fill_bottom,
-    );
-
-    draw_control_outline(
-        canvas,
-        if props.focused {
-            props
-                .rect
-                .with_outset((style.focus_outset, style.focus_outset))
-        } else {
-            props.rect
-        },
-        style.border_radius,
-        if props.focused {
-            style.focused_border_width
-        } else {
-            style.border_width
-        },
-        if props.focused {
-            style.colors.focused_border
-        } else {
-            style.colors.border
-        },
-    );
-
-    ButtonLayout {
-        rect: props.rect,
-        label_clipped: false,
-    }
-}
-
-fn draw_vertical_gradient_rounded(
-    canvas: &Canvas,
-    rect: Rect,
-    radius: f32,
-    top: Color,
-    bottom: Color,
-) {
-    let save_count = canvas.save();
-    canvas.clip_rrect(RRect::new_rect_xy(rect, radius, radius), true);
-    draw_vertical_gradient_rect(canvas, rect, top, bottom);
-    canvas.restore_to_count(save_count);
 }
 
 pub fn measure_button(fonts: &FontContext, style: &ButtonStyle, label: &str) -> Measure {
@@ -1014,22 +923,5 @@ mod tests {
             assert!(!button.visual_state().hovered);
             assert_eq!(button.cursor_icon(), CursorIcon::Default);
         }
-    }
-}
-
-#[cfg(test)]
-mod drawing_tests {
-    //! Golden-pixel check for this control's gradient painting.
-    use crate::{graphics::drawing::tests, widgets::controls::button};
-    use std::io;
-
-    #[test]
-    fn vertical_gradient_matches_raster_baseline() -> io::Result<()> {
-        tests::assert_gradient_pixels(
-            |canvas, rect, top, bottom, _| {
-                button::draw_vertical_gradient_rect(canvas, rect, top, bottom);
-            },
-            true,
-        )
     }
 }
