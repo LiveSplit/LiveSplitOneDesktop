@@ -203,9 +203,7 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
         }
         // Window-targeted presses already use normal widget and owner routing.
         // A destroyed popup can still be the last window the pointer entered.
-        if target.is_some_and(|id| {
-            self.windows.contains_native(id) || self.popups.iter().any(|p| p.id() == id)
-        }) {
+        if target.is_some_and(|id| self.windows.contains_native(id) || self.popups.contains(id)) {
             return;
         }
         self.popups.dismiss_all();
@@ -325,7 +323,7 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
             self.refresh_preferences(true);
         }
 
-        if let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id) {
+        if let Some(popup) = self.popups.get_mut(window_id) {
             if let Some(accessibility) = popup.window_state.accessibility.as_mut() {
                 accessibility.process_window_event(popup.window_state.window.native(), &event);
             }
@@ -361,8 +359,7 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
                 // even though the popup itself never gets native focus messages.
                 if let Some(adapter) = self
                     .popups
-                    .iter_mut()
-                    .find(|p| p.id() == target.id)
+                    .get_mut(target.id)
                     .and_then(|p| p.window_state.accessibility.as_mut())
                 {
                     adapter.set_focus(*focused);
@@ -382,12 +379,7 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
         self.windows
             .key_for_native(id)
             .and_then(|key| self.windows.get(&key))
-            .or_else(|| {
-                self.popups
-                    .iter()
-                    .find(|popup| popup.id() == id)
-                    .map(|popup| &popup.window_state)
-            })
+            .or_else(|| self.popups.get(id).map(|popup| &popup.window_state))
             .map(|state| state.window.native())
     }
 
@@ -409,7 +401,7 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
                     if content_dispatch::dispatch_window_event(&mut self.app, key, input) {
                         self.request_window_redraw(key);
                     }
-                } else if let Some(popup) = self.popups.iter_mut().find(|p| p.id() == id) {
+                } else if let Some(popup) = self.popups.get_mut(id) {
                     let update = popup.popup.event(input);
                     if editing {
                         self.finish_popup_input_update(id, update);
@@ -435,10 +427,7 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
         let window = if let Some(key) = key {
             self.windows.get_mut(&key)
         } else {
-            self.popups
-                .iter_mut()
-                .find(|p| p.id() == id)
-                .map(|p| &mut p.window_state)
+            self.popups.get_mut(id).map(|p| &mut p.window_state)
         };
         let indicator = match event {
             DragEvent::Text(drop) if !drop.is_insertion() => drop

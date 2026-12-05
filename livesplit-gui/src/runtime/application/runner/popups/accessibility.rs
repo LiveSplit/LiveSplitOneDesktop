@@ -65,8 +65,7 @@ impl<A: Application> Runner<A> {
     ) {
         let current = self
             .popups
-            .iter()
-            .find(|popup| popup.id() == window_id)
+            .get(window_id)
             .and_then(|popup| popup.window_state.accessibility.as_ref());
         if !current.is_some_and(|state| state.target.is_popup_opening(opening)) {
             return;
@@ -76,8 +75,7 @@ impl<A: Application> Runner<A> {
             Request::Active(true) => {
                 if let Some(accessibility) = self
                     .popups
-                    .iter_mut()
-                    .find(|popup| popup.id() == window_id)
+                    .get_mut(window_id)
                     .and_then(|popup| popup.window_state.accessibility.as_mut())
                 {
                     accessibility.active = true;
@@ -89,8 +87,7 @@ impl<A: Application> Runner<A> {
             // user, so its actions wait for a native modal like other input.
             Request::Action(_) if self.native_modal.is_open() => {}
             Request::Action(request) => {
-                let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id)
-                else {
+                let Some(popup) = self.popups.get_mut(window_id) else {
                     return;
                 };
                 let Some(path) = popup
@@ -105,8 +102,7 @@ impl<A: Application> Runner<A> {
 
                 self.finish_accessibility_composition(window_id, request.action);
                 // Delivering the final edit can dismiss its popup.
-                let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id)
-                else {
+                let Some(popup) = self.popups.get_mut(window_id) else {
                     return;
                 };
                 let update = popup.popup.handle_accessibility_action(&path, &request);
@@ -118,8 +114,7 @@ impl<A: Application> Runner<A> {
             Request::Active(false) => {
                 if let Some(accessibility) = self
                     .popups
-                    .iter_mut()
-                    .find(|popup| popup.id() == window_id)
+                    .get_mut(window_id)
                     .and_then(|popup| popup.window_state.accessibility.as_mut())
                 {
                     accessibility.active = false;
@@ -132,7 +127,7 @@ impl<A: Application> Runner<A> {
     /// Publish the tree of the popup with `window_id` if a screen reader
     /// asked for it.
     pub(crate) fn sync_popup_accessibility(&mut self, window_id: WindowId) {
-        let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id) else {
+        let Some(popup) = self.popups.get_mut(window_id) else {
             return;
         };
         let state = &mut popup.window_state;

@@ -84,8 +84,7 @@ impl<A: Application> Runner<A> {
     pub(crate) fn refresh_menu_child_geometry(&mut self, parent_id: WindowId) {
         let Some(source) = self
             .popups
-            .iter()
-            .find(|popup| popup.id() == parent_id)
+            .get(parent_id)
             .and_then(|popup| popup.popup.submenu_source())
             .cloned()
         else {
@@ -99,7 +98,7 @@ impl<A: Application> Runner<A> {
         else {
             return;
         };
-        if let Some(parent) = self.popups.iter_mut().find(|popup| popup.id() == parent_id) {
+        if let Some(parent) = self.popups.get_mut(parent_id) {
             parent
                 .popup
                 .refresh_menu_geometry(&parent.window_state.window);
@@ -115,16 +114,13 @@ impl<A: Application> Runner<A> {
         source: WindowId,
         event: &KeyEvent,
     ) -> Option<WindowId> {
-        let target = self.topmost_input_popup_descendant(source).or_else(|| {
-            self.popups
-                .iter()
-                .any(|popup| popup.id() == source)
-                .then_some(source)
-        })?;
+        let target = self
+            .topmost_input_popup_descendant(source)
+            .or_else(|| self.popups.contains(source).then_some(source))?;
         let native_intent = self
             .key_interpretation(source)
             .map_or(ControlFlow::Continue(()), |input| input.preview(event));
-        let popup = self.popups.iter_mut().find(|popup| popup.id() == target)?;
+        let popup = self.popups.get_mut(target)?;
         let handoff = if popup.popup.retains_owner_focus() {
             match native_intent {
                 ControlFlow::Continue(()) => popup.popup.return_key_to_owner(event),
@@ -164,7 +160,7 @@ impl<A: Application> Runner<A> {
                     key,
                     Event::ModifiersChanged(modifiers),
                 );
-            } else if let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == owner) {
+            } else if let Some(popup) = self.popups.get_mut(owner) {
                 popup.window_state.key_interpretation = interpretation;
                 popup.window_state.modifiers = modifiers;
                 let update = popup.popup.handle_modifiers_changed(modifiers);
@@ -241,8 +237,7 @@ impl<A: Application> Runner<A> {
         popup.inherit_menu_placement(
             &parent_state.window,
             self.popups
-                .iter()
-                .find(|entry| entry.id() == popup.owner_window_id())
+                .get(popup.owner_window_id())
                 .map(|entry| &entry.popup),
             self.appearance.get(),
         );
@@ -254,10 +249,7 @@ impl<A: Application> Runner<A> {
         else {
             // A dismissed opening never enters the hierarchy. Release
             // its parent's pending submenu so it can be opened again.
-            if let Some(owner) = self
-                .popups
-                .iter_mut()
-                .find(|entry| entry.id() == popup.owner_window_id())
+            if let Some(owner) = self.popups.get_mut(popup.owner_window_id())
                 && owner.popup.child_closed(&popup)
             {
                 owner.window_state.request_redraw();
@@ -341,7 +333,7 @@ impl<A: Application> Runner<A> {
         let source = popup.popup.source_id().clone();
         let window = popup.window_state.window.duplicate();
 
-        if let Some(parent) = self.popups.iter_mut().find(|entry| entry.id() == owner) {
+        if let Some(parent) = self.popups.get_mut(owner) {
             parent.popup.child_opened(&source, &window);
         }
 
@@ -351,7 +343,7 @@ impl<A: Application> Runner<A> {
     /// The native owner for a popup opened from `owner`: an ordinary window
     /// owns its popups itself, and a popup decides what it passes on.
     fn popup_native_owner(&self, owner: WindowId) -> Option<PopupHandle> {
-        match self.popups.iter().find(|entry| entry.id() == owner) {
+        match self.popups.get(owner) {
             Some(entry) => entry.owner_for_children,
             None => self
                 .windows
@@ -376,8 +368,7 @@ impl<A: Application> Runner<A> {
             })
             .or_else(|| {
                 self.popups
-                    .iter()
-                    .find(|popup| popup.id() == window_id)
+                    .get(window_id)
                     .map(|popup| (popup.lifetime.clone(), &popup.window_state))
             })
     }
@@ -425,7 +416,7 @@ impl<A: Application> Runner<A> {
             return;
         }
 
-        let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id) else {
+        let Some(popup) = self.popups.get_mut(window_id) else {
             return;
         };
 
@@ -455,7 +446,7 @@ impl<A: Application> Runner<A> {
             return;
         }
 
-        let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id) else {
+        let Some(popup) = self.popups.get_mut(window_id) else {
             return;
         };
 
@@ -467,7 +458,7 @@ impl<A: Application> Runner<A> {
     }
 
     pub(crate) fn sync_popup_cursor_icon(&mut self, window_id: WindowId) {
-        let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id) else {
+        let Some(popup) = self.popups.get_mut(window_id) else {
             return;
         };
         popup
@@ -504,8 +495,7 @@ impl<A: Application> Runner<A> {
             target,
             |this, id| {
                 this.popups
-                    .iter()
-                    .find(|popup| popup.id() == id)
+                    .get(id)
                     .is_some_and(|popup| popup.popup.retains_owner_focus())
             },
             move |this, popup_window_id| this.popup_modifiers_changed(popup_window_id, modifiers),
@@ -521,8 +511,7 @@ impl<A: Application> Runner<A> {
         modifiers: ModifiersState,
     ) -> PopupUpdate {
         self.popups
-            .iter_mut()
-            .find(|popup| popup.id() == popup_window_id)
+            .get_mut(popup_window_id)
             .map(|popup| {
                 popup.window_state.modifiers = modifiers;
                 popup.popup.handle_modifiers_changed(modifiers)
@@ -546,8 +535,7 @@ impl<A: Application> Runner<A> {
 
     fn popup_keyboard_input(&mut self, id: WindowId, event: &KeyEvent) -> PopupUpdate {
         self.popups
-            .iter_mut()
-            .find(|popup| popup.id() == id)
+            .get_mut(id)
             .map_or_else(PopupUpdate::none, |popup| {
                 popup.popup.keyboard_event(
                     event,
@@ -564,8 +552,7 @@ impl<A: Application> Runner<A> {
             target,
             move |this, popup_window_id| {
                 this.popups
-                    .iter_mut()
-                    .find(|popup| popup.id() == popup_window_id)
+                    .get_mut(popup_window_id)
                     .map(|popup| popup.popup.handle_ime(event))
                     .unwrap_or_else(PopupUpdate::none)
             },
@@ -592,11 +579,7 @@ impl<A: Application> Runner<A> {
     fn reset_popup_caret_if_present(&mut self, popup_window_id: WindowId) {
         // Input may have closed this popup while applying its update. Re-query
         // after that effect instead of retaining a mutable entry across callbacks.
-        if let Some(popup) = self
-            .popups
-            .iter_mut()
-            .find(|popup| popup.id() == popup_window_id)
-        {
+        if let Some(popup) = self.popups.get_mut(popup_window_id) {
             popup.window_state.reset_caret_blink();
         }
     }
@@ -614,8 +597,8 @@ impl<A: Application> Runner<A> {
                 self.windows.contains_native(id)
                     || self
                         .popups
-                        .iter()
-                        .any(|entry| entry.id() == id && entry.popup.hosts_controls())
+                        .get(id)
+                        .is_some_and(|entry| entry.popup.hosts_controls())
             })
         })
         .flatten();
@@ -632,7 +615,7 @@ impl<A: Application> Runner<A> {
                 popup_window_id
             };
 
-            let popup = self.popups.iter().find(|popup| popup.id() == target_id)?;
+            let popup = self.popups.get(target_id)?;
             Some((
                 popup.popup.owner_window_id(),
                 PopupResult::new(popup.popup.source_id().clone(), value),
@@ -675,7 +658,7 @@ impl<A: Application> Runner<A> {
                 self.sync_ime_allowed_for(key);
             }
             redraw
-        } else if let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == owner) {
+        } else if let Some(popup) = self.popups.get_mut(owner) {
             let next = popup.popup.handle_result(result);
             self.apply_popup_update(owner, next);
             false
@@ -701,8 +684,8 @@ impl<A: Application> Runner<A> {
                 | WindowEvent::Focused(false)
         ) && self
             .popups
-            .iter()
-            .any(|popup| popup.id() == popup_window_id && popup.popup.hosts_controls());
+            .get(popup_window_id)
+            .is_some_and(|popup| popup.popup.hosts_controls());
         self.forward_owner_event_to_child_popups(popup_window_id, &event, panel_input);
 
         // Content never sees touch and pen buttons; see `ends_at_modal_guard`.
@@ -760,8 +743,7 @@ impl<A: Application> Runner<A> {
                 };
                 let update = self
                     .popups
-                    .iter_mut()
-                    .find(|popup| popup.id() == target)
+                    .get_mut(target)
                     .map(|popup| popup.popup.handle_ime(event))
                     .unwrap_or_else(PopupUpdate::none);
                 self.finish_popup_input_update(target, update);
@@ -816,8 +798,7 @@ impl<A: Application> Runner<A> {
 
         let update = self
             .popups
-            .iter_mut()
-            .find(|popup| popup.id() == popup_window_id)
+            .get_mut(popup_window_id)
             .map(|popup| {
                 if !focused {
                     popup.window_state.label_tooltip.suspend();
@@ -842,11 +823,7 @@ impl<A: Application> Runner<A> {
         popup_window_id: WindowId,
         size: PhysicalSize<u32>,
     ) -> GuiResult<()> {
-        if let Some(popup) = self
-            .popups
-            .iter_mut()
-            .find(|popup| popup.id() == popup_window_id)
-        {
+        if let Some(popup) = self.popups.get_mut(popup_window_id) {
             popup
                 .window_state
                 .resize_render_targets(size.width, size.height)?;
@@ -858,11 +835,7 @@ impl<A: Application> Runner<A> {
     }
 
     fn popup_scale_factor_changed(&mut self, popup_window_id: WindowId, scale_factor: f64) {
-        if let Some(popup) = self
-            .popups
-            .iter_mut()
-            .find(|popup| popup.id() == popup_window_id)
-        {
+        if let Some(popup) = self.popups.get_mut(popup_window_id) {
             popup.window_state.scale_factor = scale_factor;
         }
 
@@ -872,11 +845,7 @@ impl<A: Application> Runner<A> {
 
     /// An occluded popup skips rendering; it redraws once it is visible again.
     fn popup_occluded(&mut self, popup_window_id: WindowId, occluded: bool) {
-        if let Some(popup) = self
-            .popups
-            .iter_mut()
-            .find(|popup| popup.id() == popup_window_id)
-        {
+        if let Some(popup) = self.popups.get_mut(popup_window_id) {
             popup.window_state.occluded = occluded;
 
             if !occluded {

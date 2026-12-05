@@ -38,11 +38,7 @@ impl<A: Application> Runner<A> {
     }
 
     pub(crate) fn refresh_popup_label(&mut self, id: WindowId) {
-        let Some(popup) = self
-            .popups
-            .iter_mut()
-            .find(|p| p.id() == id && p.popup.hosts_controls())
-        else {
+        let Some(popup) = self.popups.get_mut(id).filter(|p| p.popup.hosts_controls()) else {
             return;
         };
         let state = &mut popup.window_state;
@@ -193,24 +189,18 @@ impl<A: Application> Runner<A> {
         self.refresh_menu_child_geometry(popup_window_id);
         let scale_factor = self
             .popups
-            .iter()
-            .find(|popup| popup.id() == popup_window_id)
+            .get(popup_window_id)
             .map_or(1.0, |popup| popup.window_state.scale_factor);
         let position = logical_position(position, scale_factor);
 
-        if let Some(popup) = self
-            .popups
-            .iter_mut()
-            .find(|popup| popup.id() == popup_window_id)
-        {
+        if let Some(popup) = self.popups.get_mut(popup_window_id) {
             popup.window_state.current_cursor_position = Some(position);
             popup.window_state.label_tooltip.pointer_moved();
         }
 
         let update = self
             .popups
-            .iter_mut()
-            .find(|popup| popup.id() == popup_window_id)
+            .get_mut(popup_window_id)
             .map(|popup| {
                 popup.popup.event(Event::CursorMoved {
                     position,
@@ -226,8 +216,7 @@ impl<A: Application> Runner<A> {
     pub(crate) fn popup_pointer_left(&mut self, popup_window_id: WindowId) {
         let update = self
             .popups
-            .iter_mut()
-            .find(|popup| popup.id() == popup_window_id)
+            .get_mut(popup_window_id)
             .map(|popup| {
                 popup.window_state.current_cursor_position = None;
                 popup.window_state.label_tooltip.leave();
@@ -248,16 +237,11 @@ impl<A: Application> Runner<A> {
     ) {
         let scale_factor = self
             .popups
-            .iter()
-            .find(|popup| popup.id() == popup_window_id)
+            .get(popup_window_id)
             .map_or(1.0, |popup| popup.window_state.scale_factor);
         let position = logical_position(position, scale_factor);
 
-        let button = if let Some(popup) = self
-            .popups
-            .iter_mut()
-            .find(|popup| popup.id() == popup_window_id)
-        {
+        let button = if let Some(popup) = self.popups.get_mut(popup_window_id) {
             // Wayland interactive operations such as server-side moves can emit
             // `PointerLeft` before the next button press even though that button press
             // still carries fresh surface-local coordinates. Refresh the cached pointer
@@ -272,8 +256,7 @@ impl<A: Application> Runner<A> {
 
         let update = self
             .popups
-            .iter_mut()
-            .find(|popup| popup.id() == popup_window_id)
+            .get_mut(popup_window_id)
             .map(|popup| {
                 popup.popup.event(Event::MouseInput {
                     state,
@@ -296,15 +279,13 @@ impl<A: Application> Runner<A> {
     ) {
         let scale_factor = self
             .popups
-            .iter()
-            .find(|popup| popup.id() == popup_window_id)
+            .get(popup_window_id)
             .map_or(1.0, |popup| popup.window_state.scale_factor);
         let adjusted_delta = logical_wheel_delta(delta, scale_factor);
 
         let update = self
             .popups
-            .iter_mut()
-            .find(|popup| popup.id() == popup_window_id)
+            .get_mut(popup_window_id)
             .map(|popup| {
                 popup
                     .popup

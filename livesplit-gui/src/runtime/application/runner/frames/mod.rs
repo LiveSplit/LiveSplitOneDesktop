@@ -35,7 +35,7 @@ impl<A: Application> Runner<A> {
     }
 
     pub(crate) fn request_popup_redraw(&self, window_id: WindowId) {
-        if let Some(popup) = self.popups.iter().find(|popup| popup.id() == window_id) {
+        if let Some(popup) = self.popups.get(window_id) {
             popup.window_state.request_redraw();
         }
     }
@@ -258,7 +258,7 @@ impl<A: Application> Runner<A> {
             .map(PopupState::id)
             .collect::<Vec<_>>();
         for id in ids {
-            while let Some(popup) = self.popups.iter_mut().find(|entry| entry.id() == id) {
+            while let Some(popup) = self.popups.get_mut(id) {
                 let Some(slot) = popup.window_state.switch_host.next_pending_activation() else {
                     break;
                 };
@@ -324,7 +324,7 @@ impl<A: Application> Runner<A> {
     }
 
     pub(crate) fn render_popup(&mut self, window_id: WindowId) -> GuiResult<()> {
-        let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id) else {
+        let Some(popup) = self.popups.get_mut(window_id) else {
             return Ok(());
         };
 

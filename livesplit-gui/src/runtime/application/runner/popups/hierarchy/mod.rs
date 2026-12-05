@@ -60,6 +60,22 @@ impl<P: ClosingPopup, U> PopupHierarchy<P, U> {
         self.entries.iter_mut()
     }
 
+    /// The open popup with `id`. The search is linear in the number of open
+    /// popups, which is typically small: an owner has at most one popup,
+    /// though popups nest and several windows may each have their own.
+    pub(crate) fn get(&self, id: P::Id) -> Option<&P> {
+        self.entries.iter().find(|entry| entry.id() == id)
+    }
+
+    /// The open popup with `id`, mutably.
+    pub(crate) fn get_mut(&mut self, id: P::Id) -> Option<&mut P> {
+        self.entries.iter_mut().find(|entry| entry.id() == id)
+    }
+
+    pub(crate) fn contains(&self, id: P::Id) -> bool {
+        self.get(id).is_some()
+    }
+
     /// The popup that `owner` opened, if it is still open.
     ///
     /// An owner has at most one popup at a time. Every popup enters through
@@ -182,12 +198,7 @@ impl<P: ClosingPopup, U> PopupHierarchy<P, U> {
     ) -> Option<HierarchyRoot<P::Id>> {
         find_root(
             id,
-            |id| {
-                self.entries
-                    .iter()
-                    .find(|entry| entry.id() == id)
-                    .map(ClosingPopup::owner_id)
-            },
+            |id| self.get(id).map(ClosingPopup::owner_id),
             is_ordinary_window,
         )
     }

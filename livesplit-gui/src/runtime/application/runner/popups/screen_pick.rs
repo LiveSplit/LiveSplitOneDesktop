@@ -61,9 +61,7 @@ impl<A: Application> Runner<A> {
         if self.parent_window_for_id(owner).is_none() {
             return;
         }
-        if !OWNER_HOSTS_POPUP_INPUT
-            && let Some(popup) = self.popups.iter().find(|p| p.id() == owner)
-        {
+        if !OWNER_HOSTS_POPUP_INPUT && let Some(popup) = self.popups.get(owner) {
             popup.window_state.window.native().focus_window();
         }
         match answer.map_err(|e| e.to_string()).and_then(|r| r) {

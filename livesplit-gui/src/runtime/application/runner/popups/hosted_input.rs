@@ -86,7 +86,7 @@ impl<A: Application> Runner<A> {
             return None;
         }
         let target = self.windows.get(&key)?.hosted_popup?.id;
-        self.popups.iter().find(|popup| popup.id() == target)
+        self.popups.get(target)
     }
 
     pub(crate) fn host_for_popup(&self, popup: WindowId) -> Option<WindowKey> {

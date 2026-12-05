@@ -113,15 +113,9 @@ impl<A: Application> Runner<A> {
         while let Some(edit) = self
             .host_for_popup(popup_id)
             .and_then(|key| self.windows.get(&key)?.next_native_edit())
-            .or_else(|| {
-                self.popups
-                    .iter()
-                    .find(|popup| popup.id() == popup_id)?
-                    .window_state
-                    .next_native_edit()
-            })
+            .or_else(|| self.popups.get(popup_id)?.window_state.next_native_edit())
         {
-            let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == popup_id) else {
+            let Some(popup) = self.popups.get_mut(popup_id) else {
                 break;
             };
             if !edit.target.admits_focus(
@@ -137,7 +131,7 @@ impl<A: Application> Runner<A> {
             if edit.composing {
                 self.dismiss_popups_for_owner_composition(popup_id);
             }
-            let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == popup_id) else {
+            let Some(popup) = self.popups.get_mut(popup_id) else {
                 break;
             };
 
@@ -206,8 +200,7 @@ impl<A: Application> Runner<A> {
         if let Target::Popup(popup_id) = target
             && let Some(handoff) = self
                 .popups
-                .iter()
-                .find(|popup| popup.id() == popup_id)
+                .get(popup_id)
                 .and_then(|popup| popup.popup.return_edit_to_owner(command, repeat))
         {
             // The native editor has no winit companion key. Deliver the
@@ -232,7 +225,7 @@ impl<A: Application> Runner<A> {
             && let Some(window) = self.windows.get(&key)
         {
             window.finish_native_composition();
-        } else if let Some(popup) = self.popups.iter().find(|popup| popup.id() == window_id) {
+        } else if let Some(popup) = self.popups.get(window_id) {
             popup.window_state.finish_native_composition();
         }
     }
@@ -278,14 +271,7 @@ impl<A: Application> Runner<A> {
                 }
                 (window.id(), self.app.content(key)?.editing()?)
             }
-            Target::Popup(id) => (
-                id,
-                self.popups
-                    .iter()
-                    .find(|popup| popup.id() == id)?
-                    .popup
-                    .editing()?,
-            ),
+            Target::Popup(id) => (id, self.popups.get(id)?.popup.editing()?),
         };
         // The menu compares only focus and capabilities.
         editor.native = None;
@@ -317,8 +303,7 @@ impl<A: Application> Runner<A> {
                 .is_some_and(|window| window.window.native().has_focus())
         } else {
             self.popups
-                .iter()
-                .find(|popup| popup.id() == request.source)
+                .get(request.source)
                 .is_some_and(|popup| popup.window_state.window.native().has_focus())
         };
 
@@ -332,8 +317,7 @@ impl<A: Application> Runner<A> {
             .map(Target::Window)
             .or_else(|| {
                 self.popups
-                    .iter()
-                    .any(|popup| popup.id() == request.target)
+                    .contains(request.target)
                     .then_some(Target::Popup(request.target))
             });
 
@@ -351,8 +335,7 @@ impl<A: Application> Runner<A> {
         }
 
         self.popups
-            .iter_mut()
-            .find(|popup| popup.id() == id)
+            .get_mut(id)
             .map(|popup| &mut popup.window_state.key_interpretation)
     }
 
@@ -410,25 +393,18 @@ impl<A: Application> Runner<A> {
     fn edit_target(&self, source: WindowId) -> Option<Target> {
         self.input_target(source).filter(|target| match target {
             Target::Window(key) => content_dispatch::ime_allowed(&self.app, *key),
-            Target::Popup(id) => self
-                .popups
-                .iter()
-                .find(|popup| popup.id() == *id)
-                .is_some_and(|popup| {
-                    popup.popup.ime_allowed() || popup.popup.retains_owner_focus()
-                }),
+            Target::Popup(id) => self.popups.get(*id).is_some_and(|popup| {
+                popup.popup.ime_allowed() || popup.popup.retains_owner_focus()
+            }),
         })
     }
 
     // Identity/modality selection is shared by native key interpretation and
     // Edit-menu snapshots; their separate content queries own text admission.
     fn input_target(&self, source: WindowId) -> Option<Target> {
-        let target = self.topmost_input_popup_descendant(source).or_else(|| {
-            self.popups
-                .iter()
-                .any(|popup| popup.id() == source)
-                .then_some(source)
-        });
+        let target = self
+            .topmost_input_popup_descendant(source)
+            .or_else(|| self.popups.contains(source).then_some(source));
 
         if let Some(target) = target {
             return Some(Target::Popup(target));
@@ -448,7 +424,7 @@ impl<A: Application> Runner<A> {
         repeat: bool,
     ) {
         if let Target::Popup(target) = target {
-            if let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == target) {
+            if let Some(popup) = self.popups.get_mut(target) {
                 let update = popup
                     .popup
                     .handle_edit_command(command, repeat, &self.kill_buffer);
