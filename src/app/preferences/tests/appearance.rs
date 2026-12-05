@@ -20,7 +20,7 @@ fn text_scale_survives_previews_and_leaves_the_authored_timer_layout_intact() {
     assert!(app.take_global_redraw_request());
     app.on_text_scale_changed(large);
     assert!(!app.take_global_redraw_request());
-    app.preview_ui_preferences(None, ThemePreference::Light);
+    app.set_ui_preferences(None, ThemePreference::Light);
     assert_eq!(retained.get().text_scale(), large);
     app.restore_ui_preferences_from_config();
     assert_eq!(retained.get().text_scale(), large);
@@ -48,7 +48,7 @@ fn caret_width_survives_theme_previews_without_persisting_or_crossing_owners() {
     assert!(!app.take_global_redraw_request());
 
     for theme in [ThemePreference::Light, ThemePreference::Dark] {
-        app.preview_ui_preferences(None, theme);
+        app.set_ui_preferences(None, theme);
         app.sync_system_theme(Some(WindowTheme::Light));
         assert_eq!(retained.get().text_input_style(18.0).caret_width, 8.0);
 
@@ -89,7 +89,7 @@ fn increased_contrast_keeps_explicit_theme_previews_and_saved_restoration() {
         (ThemePreference::Light, Color::WHITE),
         (ThemePreference::Dark, Color::BLACK),
     ] {
-        app.preview_ui_preferences(None, selection);
+        app.set_ui_preferences(None, selection);
         app.sync_system_theme(Some(WindowTheme::Light));
         assert_eq!(retained.get().panel_background_color(), expected);
         assert!(retained.get().toggle_style().animation_duration.is_zero());
@@ -145,7 +145,7 @@ fn contrast_overrides_previews_but_never_persists_or_changes_the_timer_layout() 
         ThemePreference::Light,
         ThemePreference::Automatic,
     ] {
-        app.preview_ui_preferences(None, theme);
+        app.set_ui_preferences(None, theme);
         app.sync_system_theme(Some(WindowTheme::Dark));
         assert_eq!(retained.get().text_color(), colors.text);
         assert_eq!(retained.get().panel_background_color(), colors.canvas);
@@ -185,7 +185,7 @@ fn motion_survives_theme_previews_and_restoration_without_crossing_owners() {
         ThemePreference::Dark,
         ThemePreference::Automatic,
     ] {
-        first.preview_ui_preferences(None, theme);
+        first.set_ui_preferences(None, theme);
         assert!(retained.get().toggle_style().animation_duration.is_zero());
         first.restore_ui_preferences_from_config();
         assert!(retained.get().toggle_style().animation_duration.is_zero());

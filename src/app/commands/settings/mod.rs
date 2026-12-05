@@ -50,7 +50,7 @@ impl LiveSplitOne {
                 }
             }
             SettingsWindowCommand::PreviewUiPreferences { lang, theme } => {
-                self.preview_ui_preferences(lang, theme);
+                self.set_ui_preferences(lang, theme);
             }
 
             SettingsWindowCommand::ApplySettings {
@@ -96,7 +96,7 @@ impl LiveSplitOne {
                             editor.configure_speedrun_com(speedrun_com);
                         }
 
-                        self.apply_ui_preferences(lang, theme);
+                        self.set_ui_preferences(lang, theme);
                         self.finish_settings_save(
                             saved
                                 .map(|()| hardware_acceleration)

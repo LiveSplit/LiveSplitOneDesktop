@@ -209,7 +209,7 @@ fn open_dialogs_match_their_applications_preview_and_restore() {
         let light = paint(window(&mut other, independent), &fonts, Appearance::Light);
         assert_ne!(captured, light);
 
-        first.preview_ui_preferences(Some(Lang::English), ThemePreference::Light);
+        first.set_ui_preferences(Some(Lang::English), ThemePreference::Light);
         assert!(paint(window(&mut first, old), &fonts, Appearance::Light) == light);
 
         let fresh = open(&mut first, dialog);

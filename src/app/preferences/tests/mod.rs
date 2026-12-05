@@ -52,12 +52,12 @@ fn text_follows_the_previewed_and_restored_ui_language() {
     app.on_fonts_ready(&fonts);
     assert_eq!(&*fonts.locale(), "en");
 
-    app.preview_ui_preferences(Some(Lang::Japanese), ThemePreference::Light);
+    app.set_ui_preferences(Some(Lang::Japanese), ThemePreference::Light);
     assert_eq!(&*fonts.locale(), "ja");
 
     // A theme change alone keeps every paragraph cache valid.
     let generation = fonts.locale_generation();
-    app.preview_ui_preferences(Some(Lang::Japanese), ThemePreference::Dark);
+    app.set_ui_preferences(Some(Lang::Japanese), ThemePreference::Dark);
     assert_eq!(fonts.locale_generation(), generation);
 
     app.restore_ui_preferences_from_config();

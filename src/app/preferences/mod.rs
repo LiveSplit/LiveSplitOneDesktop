@@ -173,18 +173,19 @@ impl LiveSplitOne {
         self.sync_ui_appearance();
     }
 
-    pub fn apply_ui_preferences(&mut self, lang: Option<Lang>, theme: ThemePreference) {
-        self.ui_state.set_preferences(lang, theme);
-        self.sync_ui_appearance();
-    }
-
     pub fn restore_ui_preferences_from_config(&mut self) {
         self.config
             .read(|config| self.ui_state.restore_from_config(config));
         self.sync_ui_appearance();
     }
 
-    pub fn preview_ui_preferences(&mut self, lang: Option<Lang>, theme: ThemePreference) {
+    /// Make `lang` and `theme` the live selection, for a settings preview or
+    /// after Apply. Persisting them is the caller's. Closing the settings
+    /// window restores the selection held by the in-memory configuration:
+    /// that undoes a preview, which never reaches it, but keeps an applied
+    /// change, which Apply records there before writing it to disk, even when
+    /// that write then fails.
+    pub fn set_ui_preferences(&mut self, lang: Option<Lang>, theme: ThemePreference) {
         self.ui_state.set_preferences(lang, theme);
         self.sync_ui_appearance();
     }

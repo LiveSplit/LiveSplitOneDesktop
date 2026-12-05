@@ -122,7 +122,7 @@ fn settings_cancel_restores_preferences_and_removes_owned_dialogs() {
     assert_eq!(app.config.read(Config::selected_theme), saved_theme);
 
     // A later native close acknowledgement must not restore preferences again.
-    app.preview_ui_preferences(Some(Lang::German), ThemePreference::Light);
+    app.set_ui_preferences(Some(Lang::German), ThemePreference::Light);
     app.on_window_closed(SETTINGS_WINDOW_KEY);
 
     assert_eq!(
