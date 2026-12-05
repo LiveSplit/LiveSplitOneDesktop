@@ -7,7 +7,7 @@
 use crate::{
     integrations::auto_splitter_catalog::PreparationGate,
     localization::{self, Label, LiveLanguage, resolve},
-    storage::config::SharedConfig,
+    storage::{config::SharedConfig, images},
     ui::{
         auto_splitter_form::AutoSplitterSettingBinding,
         commands::{PromptDialogConfig, SplitsEditorWindowCommand},
@@ -231,7 +231,11 @@ fn icon_read_failure_returns_a_localized_dialog_without_mutating_or_replaying() 
             IconTarget::Game,
             IconTarget::Row(EditorRowTarget::Segment(1)),
         ] {
-            let update = editor.apply_icon_selection(target, Err("fixture.icon: 診断".into()));
+            // A path-only failure displays as exactly this text.
+            let failure = images::ReadError::NotAFile {
+                path: "fixture.icon: 診断".into(),
+            };
+            let update = editor.apply_icon_selection(target, Err(failure));
             assert!(update.needs_redraw);
             assert!(matches!(update.message,
                 Some(SplitsEditorWindowCommand::OpenMessageDialog { title, description, kind: MessageDialogKind::Error })

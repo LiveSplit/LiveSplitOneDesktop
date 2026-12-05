@@ -348,15 +348,15 @@ impl LiveSplitOne {
         &mut self,
         owner: WindowKey,
         row: ImageRow,
-        bytes: Result<Vec<u8>, String>,
+        bytes: Result<Vec<u8>, images::ReadError>,
     ) -> bool {
         let Some(control) = self.image_control(owner, row) else {
             return false;
         };
         let bytes = match bytes {
             Ok(bytes) => bytes,
-            Err(description) => {
-                self.open_error(owner, Label::FailedToOpenImageTitle, description);
+            Err(error) => {
+                self.open_error(owner, Label::FailedToOpenImageTitle, error.to_string());
                 return false;
             }
         };

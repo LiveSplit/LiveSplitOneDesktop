@@ -294,17 +294,17 @@ impl SplitsEditorWindow {
     fn apply_icon_selection(
         &mut self,
         target: IconTarget,
-        selection: Result<Vec<u8>, String>,
+        selection: Result<Vec<u8>, images::ReadError>,
     ) -> Update<SplitsEditorWindowCommand> {
         // A failed read is an actionable result of this chooser invocation.
         // Return its owned dialog before touching the run or its selection;
         // the application can present it after releasing this borrow.
         let bytes = match selection {
             Ok(bytes) => bytes,
-            Err(description) => {
+            Err(error) => {
                 return Update::redraw_with(SplitsEditorWindowCommand::OpenMessageDialog {
                     title: self.resolve(Label::FailedToOpenImageTitle).to_owned(),
-                    description,
+                    description: error.to_string(),
                     kind: MessageDialogKind::Error,
                 });
             }
