@@ -129,6 +129,7 @@ fn menu(
         fonts,
         appearance,
         producer,
+        false,
     )
 }
 
@@ -355,7 +356,7 @@ fn submenu_requests_and_closes_keep_fifo_and_the_originating_queue() {
         )
     );
     assert!(request.entries == parent.submenu_entries(0).expect("the row is a submenu").0);
-    let mut child = MenuPopup::new(*request, None, appearance.reader(), producer);
+    let mut child = MenuPopup::new(*request, None, appearance.reader(), producer, false);
     drop(parent);
     child.window_id = Some(child_owner);
     assert!(child.open_submenu(0, PopupMenuInitialSelection::None));

@@ -196,6 +196,7 @@ impl Fixture {
                 LiveAppearance::new(Appearance::Dark).reader(),
                 // Local focus/geometry fixtures publish no descendant effects.
                 PopupCommandQueue::new().producer(),
+                false,
             ),
             #[cfg(not(native_text))]
             Self::ContextMenu => PopupWindow::text_input_context_menu(

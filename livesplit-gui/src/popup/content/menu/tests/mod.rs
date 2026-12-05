@@ -5,7 +5,7 @@
 
 use crate::{
     PopupCommandQueue, PopupValue,
-    appearance::theme::{Appearance, LiveAppearance},
+    appearance::theme::{Appearance, LiveAppearance, Motion},
     graphics::icons::PLUS_ICON,
     host::window::anchor::PopupAnchor,
     interaction::events::{Key, KeyLocation, NamedKey, PhysicalKey},
@@ -61,7 +61,7 @@ fn explicit_submenu_entry_and_pointer_hover_keep_their_opening_contracts() {
 
         assert_eq!(Some(owner_window_id), menu.window_id);
         assert!(request.is_submenu() && source_id.matches(menu.child_source_id.as_ref().unwrap()));
-        let mut child = MenuPopup::new(*request, None, menu.appearance.clone(), producer);
+        let mut child = MenuPopup::new(*request, None, menu.appearance.clone(), producer, false);
 
         assert_eq!(
             child.keyboard_index(),
@@ -103,7 +103,7 @@ fn explicit_submenu_entry_and_pointer_hover_keep_their_opening_contracts() {
         panic!("pointer hover opens a menu");
     };
 
-    let child = MenuPopup::new(*request, None, menu.appearance.clone(), producer);
+    let child = MenuPopup::new(*request, None, menu.appearance.clone(), producer, false);
 
     assert_eq!(
         child.keyboard_index(),
@@ -141,7 +141,7 @@ fn initial_submenu_focus_skips_disabled_rows_without_opening_a_descendant() {
         panic!("keyboard entry opens a menu");
     };
 
-    let mut child = MenuPopup::new(*request, None, parent.appearance.clone(), producer);
+    let mut child = MenuPopup::new(*request, None, parent.appearance.clone(), producer, false);
     child.window_id = parent.window_id;
     assert_eq!(child.keyboard_index(), Some(2));
     assert!(child.child_source_id.is_none());
@@ -324,6 +324,7 @@ fn row_navigation_skips_ineligible_entries_wraps_and_starts_at_directional_edge(
         None,
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
+        false,
     );
 
     for (initial, named, expected) in [
@@ -380,6 +381,7 @@ fn text_scale_resizes_menu_hit_targets_and_scrolls_the_last_action_into_view() {
         None,
         LiveAppearance::new(Appearance::Dark.with_text_scale(scale)).reader(),
         queue.producer(),
+        false,
     );
     assert_eq!(
         large.item_rect(1, 240.0).height(),
@@ -419,6 +421,7 @@ fn navigable_menu(queue: &PopupCommandQueue) -> MenuPopup {
         None,
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
+        false,
     );
 
     // An opaque owner identity lets real child requests reach the test queue;
@@ -457,6 +460,19 @@ fn vertical_navigation_selects_submenu_rows_without_opening_them() {
 /// A menu of `rows` actions, or submenus with `submenus`, that may be
 /// `limit` logical pixels tall.
 fn long_menu(queue: &PopupCommandQueue, rows: usize, submenus: bool, limit: f64) -> MenuPopup {
+    long_menu_with(queue, rows, submenus, limit, Appearance::Dark, false)
+}
+
+/// Like `long_menu`, painted and moving as `appearance` says, and opened
+/// as on a platform whose wheel notches glide where `wheel_glides` is set.
+fn long_menu_with(
+    queue: &PopupCommandQueue,
+    rows: usize,
+    submenus: bool,
+    limit: f64,
+    appearance: Appearance,
+    wheel_glides: bool,
+) -> MenuPopup {
     let entries = (0..rows)
         .map(|row| {
             if submenus {
@@ -478,8 +494,9 @@ fn long_menu(queue: &PopupCommandQueue, rows: usize, submenus: bool, limit: f64)
             initial_selection: PopupMenuInitialSelection::None,
         },
         None,
-        LiveAppearance::new(Appearance::Dark).reader(),
+        LiveAppearance::new(appearance).reader(),
         queue.producer(),
+        wheel_glides,
     )
 }
 
@@ -508,7 +525,7 @@ fn command_cursor_tracks_the_row_under_a_stationary_pointer() {
     assert_eq!(menu.cursor_icon(), CursorIcon::Default);
     menu.handle_cursor_moved(point);
 
-    menu.handle_mouse_wheel(&wheel(-1.0));
+    menu.handle_mouse_wheel(&wheel(-1.0), ScrollSource::Wheel);
     assert_eq!(menu.cursor_icon(), CursorIcon::Default);
     menu.menu_mouse_input(ElementState::Pressed, MouseButton::Left, Some(point));
     let click = menu.menu_mouse_input(ElementState::Released, MouseButton::Left, Some(point));
@@ -562,11 +579,14 @@ fn a_menu_taller_than_its_limit_scrolls_its_rows() {
     assert_eq!(menu.hovered_index, Some(0));
 
     // One line moves the rows by one under the still pointer.
-    assert!(menu.handle_mouse_wheel(&wheel(-1.0)).redraw_popup);
+    assert!(
+        menu.handle_mouse_wheel(&wheel(-1.0), ScrollSource::Wheel)
+            .redraw_popup
+    );
     assert_eq!(menu.hovered_index, Some(1));
 
     // Scrolling stops with the last row at the bottom...
-    menu.handle_mouse_wheel(&wheel(-100.0));
+    menu.handle_mouse_wheel(&wheel(-100.0), ScrollSource::Wheel);
     assert_eq!(menu.scroll_offset, LONG_MENU_SCROLL);
     assert_eq!(
         menu.hit_test(Point::new(10.0, 200.0 - MENU_PADDING - 16.0)),
@@ -574,12 +594,143 @@ fn a_menu_taller_than_its_limit_scrolls_its_rows() {
     );
     // ...and rows scrolled under the padding are not hit there.
     assert_eq!(menu.hit_test(Point::new(10.0, MENU_PADDING / 2.0)), None);
-    assert!(!menu.handle_mouse_wheel(&wheel(-1.0)).redraw_popup);
+    assert!(
+        !menu
+            .handle_mouse_wheel(&wheel(-1.0), ScrollSource::Wheel)
+            .redraw_popup
+    );
 
     // Back at the start, the first row is at the top again.
-    menu.handle_mouse_wheel(&wheel(100.0));
+    menu.handle_mouse_wheel(&wheel(100.0), ScrollSource::Wheel);
     assert_eq!(menu.scroll_offset, 0.0);
     assert_eq!(menu.hit_test(first_row), Some(0));
+}
+
+#[test]
+fn wheel_notches_glide_with_full_motion_and_land_at_once_with_reduced_motion() {
+    let queue = PopupCommandQueue::new();
+    let first_row = Point::new(10.0, MENU_PADDING + 16.0);
+
+    for motion in [Motion::Full, Motion::Reduced] {
+        let appearance = Appearance::Dark.with_motion(motion);
+        let mut menu = long_menu_with(&queue, 20, false, 200.0, appearance, true);
+        menu.handle_cursor_moved(first_row);
+        assert_eq!(menu.hovered_index, Some(0));
+
+        // A notch glides where the platform glides notches and motion is
+        // not reduced; the rows then only move on the frames that follow.
+        menu.handle_mouse_wheel(&wheel(-1.0), ScrollSource::Wheel);
+        let glides = wheel::GLIDES && motion == Motion::Full;
+        assert_eq!(menu.animating(), glides, "{motion:?}");
+
+        if glides {
+            assert_eq!(menu.scroll_offset, 0.0);
+            let start = Instant::now();
+            menu.advance_frame(start);
+            menu.advance_frame(start + Duration::from_millis(100));
+            let halfway = menu.scroll_offset;
+            assert!(halfway > 0.0 && halfway < WHEEL_LINE_HEIGHT, "{halfway}");
+            menu.advance_frame(start + Duration::from_secs(1));
+            assert!(!menu.animating());
+        }
+
+        // Either way the rows end one line further, and the still pointer
+        // is over the next row.
+        assert_eq!(menu.scroll_offset, WHEEL_LINE_HEIGHT, "{motion:?}");
+        assert_eq!(menu.hovered_index, Some(1), "{motion:?}");
+    }
+}
+
+#[test]
+fn touchpad_scrolling_stops_a_glide_and_moves_the_rows_at_once() {
+    // Only a platform whose notches glide can have a glide to interrupt.
+    if !wheel::GLIDES {
+        return;
+    }
+
+    let queue = PopupCommandQueue::new();
+    let mut menu = long_menu_with(&queue, 20, false, 200.0, Appearance::Dark, true);
+    menu.handle_mouse_wheel(&wheel(-1.0), ScrollSource::Wheel);
+    assert!(menu.animating());
+
+    let smooth = MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, -10.0));
+    assert!(
+        menu.handle_mouse_wheel(&smooth, ScrollSource::Touchpad)
+            .redraw_popup
+    );
+    assert!(!menu.animating());
+    assert_eq!(menu.scroll_offset, 10.0);
+}
+
+#[test]
+fn keyboard_selection_stops_a_glide() {
+    // The glide is pushed directly, so platforms whose notches land at once
+    // check this too.
+    let queue = PopupCommandQueue::new();
+    let mut menu = long_menu(&queue, 20, false, 200.0);
+    menu.handle_cursor_moved(Point::new(10.0, MENU_PADDING + 16.0));
+
+    // Keyboard selection reveals its row, an explicit move that stops the
+    // glide instead of letting a later frame return selection to the pointer.
+    let max = menu.max_scroll_offset();
+    menu.glide.push(WHEEL_LINE_HEIGHT, menu.scroll_offset, max);
+    menu.handle_keyboard_input(&key(NamedKey::ArrowDown));
+    assert!(!menu.animating());
+    assert!(menu.keyboard_index().is_some());
+}
+
+#[test]
+fn a_toggle_side_chosen_during_a_glide_is_the_one_enter_activates() {
+    let queue = PopupCommandQueue::new();
+    let mut menu = long_menu(&queue, 20, false, 200.0);
+    menu.request.entries = (0..20)
+        .map(|row| {
+            PopupMenuEntry::toggle(
+                2 * row,
+                "fixture.left",
+                2 * row + 1,
+                "fixture.right",
+                MenuToggleSide::Left,
+            )
+        })
+        .collect();
+    menu.handle_cursor_moved(Point::new(10.0, MENU_PADDING + 16.0));
+    assert_eq!(menu.hovered_index, Some(0));
+
+    // A frame after the arrow key must not hand the selection back to the
+    // still pointer, which would leave Enter activating another choice.
+    let max = menu.max_scroll_offset();
+    menu.glide.push(WHEEL_LINE_HEIGHT, menu.scroll_offset, max);
+    menu.handle_keyboard_input(&key(NamedKey::ArrowRight));
+    assert!(!menu.animating());
+    menu.advance_frame(Instant::now() + Duration::from_secs(1));
+
+    let commit = menu.handle_keyboard_input(&key(NamedKey::Enter));
+    assert_eq!(commit.result, Some(PopupValue::Menu(1)));
+}
+
+#[test]
+fn a_submenu_entered_during_a_glide_stays_open() {
+    for named in [NamedKey::ArrowRight, NamedKey::Enter] {
+        let queue = PopupCommandQueue::new();
+        let mut menu = long_menu(&queue, 20, true, 200.0);
+        // An owner id lets the submenu request go out without a native window.
+        menu.window_id = Some(WindowId::from_raw(44));
+        menu.handle_keyboard_input(&key(NamedKey::Home));
+        assert_eq!(menu.keyboard_index(), Some(0));
+
+        // The rows would move on the next frame and close the submenu the
+        // user just entered, as moving rows close one opened by hovering.
+        let max = menu.max_scroll_offset();
+        menu.glide.push(WHEEL_LINE_HEIGHT, menu.scroll_offset, max);
+        menu.handle_keyboard_input(&key(named));
+        assert!(menu.child_source_id.is_some(), "{named:?}");
+        assert!(!menu.animating(), "{named:?}");
+
+        menu.advance_frame(Instant::now() + Duration::from_secs(1));
+        assert!(menu.child_source_id.is_some(), "{named:?}");
+        assert_eq!(menu.scroll_offset, 0.0);
+    }
 }
 
 #[test]
@@ -592,7 +743,7 @@ fn the_pointer_hits_the_row_item_rect_reports_in_a_scrolled_mixed_menu() {
     menu.request.entries[2] = PopupMenuEntry::header("module.header");
     menu.request.entries[5] = PopupMenuEntry::separator();
     menu.request.entries[11] = PopupMenuEntry::separator();
-    menu.handle_mouse_wheel(&wheel(-3.0));
+    menu.handle_mouse_wheel(&wheel(-3.0), ScrollSource::Wheel);
     assert!(menu.scroll_offset > 0.0);
 
     let viewport = menu.rows_viewport(200.0);
@@ -633,6 +784,7 @@ fn an_action_below_a_header_owns_its_top_edge_at_a_fractional_text_scale() {
         LiveAppearance::new(Appearance::Dark.with_text_scale(TextScale::new(1.2).unwrap()))
             .reader(),
         queue.producer(),
+        false,
     );
     // At 120% the header's rounded bottom edge lands a fraction above the
     // following action's top. A hit test that gave up at the first row whose
@@ -656,7 +808,11 @@ fn a_menu_that_fits_does_not_scroll() {
         menu.popup_height(),
         f64::from(3.0 * 32.0 + 2.0 * MENU_PADDING)
     );
-    assert!(!menu.handle_mouse_wheel(&wheel(-1.0)).redraw_popup);
+    assert!(
+        !menu
+            .handle_mouse_wheel(&wheel(-1.0), ScrollSource::Wheel)
+            .redraw_popup
+    );
     assert_eq!(menu.scroll_offset, 0.0);
 }
 
@@ -669,7 +825,7 @@ fn scrolling_reconciles_a_pointer_over_a_separator_or_keyboard_selection() {
     assert_eq!(menu.hovered_index, None);
     menu.handle_keyboard_input(&key(NamedKey::ArrowDown));
     assert!(menu.keyboard_selection.is_some());
-    menu.handle_mouse_wheel(&wheel(-1.0));
+    menu.handle_mouse_wheel(&wheel(-1.0), ScrollSource::Wheel);
     assert_eq!(menu.hovered_index, Some(1));
     assert!(menu.keyboard_selection.is_none());
 }
@@ -703,7 +859,7 @@ fn scrolling_closes_a_submenu_opened_beside_a_row_that_moved() {
     assert!(menu.open_submenu(0, PopupMenuInitialSelection::None));
     assert!(matches!(&queue.drain()[..], [PopupCommand::Open { .. }]));
 
-    menu.handle_mouse_wheel(&wheel(-1.0));
+    menu.handle_mouse_wheel(&wheel(-1.0), ScrollSource::Wheel);
     assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
     assert!(menu.child_source_id.is_none());
 }

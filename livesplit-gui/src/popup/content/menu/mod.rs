@@ -9,7 +9,9 @@
 //! A menu is at most as tall as its request's `max_logical_height`, which
 //! leaves room on the monitor it opens on; longer menus, such as many known
 //! files, scroll their rows inside the padding with the wheel or touchpad,
-//! and keyboard selection scrolls the selected row into view.
+//! and keyboard selection scrolls the selected row into view. Whole wheel
+//! notches glide like the dropdown's rows and scroll containers do, so every
+//! scrolling surface moves the same way.
 
 mod accessibility;
 mod children;
@@ -32,7 +34,7 @@ use crate::{
             TouchPhase,
         },
         list_navigation::{RowDirection, wrapping_matching_row},
-        scroll::visible_document_offset,
+        scroll::{Glide, visible_document_offset, wheel},
     },
     popup::{
         PopupCommandProducer, PopupUpdate,
@@ -65,6 +67,13 @@ pub(crate) struct MenuPopup {
     /// How far the rows are scrolled up, in logical pixels; zero unless the
     /// entries are taller than the menu may be.
     scroll_offset: f32,
+    /// Whether whole wheel notches glide: where the platform does, unless the
+    /// user prefers reduced motion. Sampled when the menu opens, like the rest
+    /// of its geometry.
+    wheel_glide: bool,
+    // Wheel notches gliding toward their target (see `scroll::Glide`).
+    // Keyboard selection, which reveals its row, cancels it.
+    glide: Glide,
     pub(crate) open_submenu_index: Option<usize>,
     pub(crate) child_source_id: Option<PopupSourceId>,
     pub(crate) tooltip_source_id: Option<PopupSourceId>,
@@ -125,7 +134,7 @@ impl PointerMenu for MenuPopup {
 
     fn activate_menu_target(&mut self, target: MenuTarget<Self::Command>) -> PopupUpdate {
         target.activate(menu_action, |index| {
-            PopupUpdate::from(self.open_submenu(index, PopupMenuInitialSelection::None))
+            PopupUpdate::from(self.enter_submenu(index, PopupMenuInitialSelection::None))
         })
     }
 
@@ -210,9 +219,22 @@ impl PopupContent for MenuPopup {
         &mut self,
         delta: &MouseScrollDelta,
         _phase: TouchPhase,
-        _source: ScrollSource,
+        source: ScrollSource,
     ) -> PopupUpdate {
-        Self::handle_mouse_wheel(self, delta)
+        Self::handle_mouse_wheel(self, delta, source)
+    }
+
+    fn animating(&self) -> bool {
+        self.glide.is_active()
+    }
+
+    fn advance_frame(&mut self, now: Instant) {
+        if let Some(offset) = self
+            .glide
+            .advance(now, self.scroll_offset, self.max_scroll_offset())
+        {
+            self.scroll_rows_to(offset);
+        }
     }
 
     fn accessibility(
@@ -321,6 +343,7 @@ impl MenuPopup {
         fonts: Option<FontContext>,
         appearance: AppearanceHandle,
         producer: PopupCommandProducer,
+        wheel_glides: bool,
     ) -> Self {
         let select_first = matches!(
             request.initial_selection,
@@ -334,6 +357,8 @@ impl MenuPopup {
             hovered_index: None,
             keyboard_selection: None,
             scroll_offset: 0.0,
+            wheel_glide: appearance.get().wheel_glide(wheel_glides),
+            glide: Glide::default(),
             open_submenu_index: None,
             child_source_id: None,
             tooltip_source_id: None,
@@ -408,7 +433,12 @@ impl MenuPopup {
     }
 
     pub(crate) fn popup_height(&self) -> f64 {
-        let content = self.content_height();
+        self.popup_height_for(self.content_height())
+    }
+
+    /// The popup's height for rows that need `content`: limited by the
+    /// monitor, but never collapsed to nothing.
+    fn popup_height_for(&self, content: f64) -> f64 {
         self.request
             .max_logical_height
             .map_or(content, |limit| content.min(limit))
@@ -420,8 +450,10 @@ impl MenuPopup {
         f64::from(MENU_PADDING + self.entry_top(self.request.entries.len()) + MENU_PADDING)
     }
 
+    // Every glide frame asks for this bound, so the rows are summed once.
     fn max_scroll_offset(&self) -> f32 {
-        (self.content_height() - self.popup_height()).max(0.0) as f32
+        let content = self.content_height();
+        (content - self.popup_height_for(content)).max(0.0) as f32
     }
 
     /// The part of the menu rows are visible in: inside the padding.
@@ -435,21 +467,42 @@ impl MenuPopup {
         )
     }
 
-    /// Scroll the rows by the wheel or touchpad. Rows move under a pointer
-    /// that may hold still, so its row is found again, and a submenu or help
-    /// opened beside a row that moved closes.
-    pub(crate) fn handle_mouse_wheel(&mut self, delta: &MouseScrollDelta) -> PopupUpdate {
+    /// Scroll the rows by the wheel or touchpad. Whole notches glide on the
+    /// following frames where the platform and the motion preference allow
+    /// it; everything else lands at once.
+    pub(crate) fn handle_mouse_wheel(
+        &mut self,
+        delta: &MouseScrollDelta,
+        source: ScrollSource,
+    ) -> PopupUpdate {
         let amount = match delta {
             MouseScrollDelta::LineDelta { lines: (_, y), .. } => *y * WHEEL_LINE_HEIGHT,
             MouseScrollDelta::PixelDelta(delta) => delta.y as f32,
         };
-        let next = (self.scroll_offset - amount).clamp(0.0, self.max_scroll_offset());
 
-        if (next - self.scroll_offset).abs() <= f32::EPSILON {
-            return PopupUpdate::none();
+        if self.wheel_glide && wheel::glides(delta, source) {
+            let changed = self
+                .glide
+                .push(-amount, self.scroll_offset, self.max_scroll_offset());
+            return PopupUpdate::from(changed);
         }
 
-        self.scroll_offset = next;
+        self.glide.cancel();
+        let next = (self.scroll_offset - amount).clamp(0.0, self.max_scroll_offset());
+        PopupUpdate::from(self.scroll_rows_to(next))
+    }
+
+    /// Show the rows from `offset`, as the wheel or a glide frame moves them,
+    /// and return whether they moved. Rows move under a pointer that may hold
+    /// still, so its row is found again, and a submenu or help opened beside
+    /// a row that moved closes. A glide does this on every frame it moves the
+    /// rows, exactly as a notch that lands at once does.
+    fn scroll_rows_to(&mut self, offset: f32) -> bool {
+        if (offset - self.scroll_offset).abs() <= f32::EPSILON {
+            return false;
+        }
+
+        self.scroll_offset = offset;
         self.close_child_popup();
         self.close_tooltip();
 
@@ -458,7 +511,25 @@ impl MenuPopup {
             self.refresh_pointer_target();
         }
 
-        PopupUpdate::from(true)
+        true
+    }
+
+    /// Open the submenu at `index` because the user chose it: by a click, a
+    /// key or an assistive technology. A glide still moving the rows stops,
+    /// because its next frame would close the submenu the user just entered,
+    /// as moving rows close one that opened by hovering.
+    fn enter_submenu(
+        &mut self,
+        index: usize,
+        initial_selection: PopupMenuInitialSelection,
+    ) -> bool {
+        let opened = self.open_submenu(index, initial_selection);
+
+        if opened {
+            self.glide.cancel();
+        }
+
+        opened
     }
 
     /// Scroll so that the entry at `index` is entirely visible.
@@ -472,6 +543,10 @@ impl MenuPopup {
             .rows_viewport(self.request.logical_width as f32)
             .height();
 
+        // Revealing the selected row is an explicit move, also when it is
+        // already visible: a glide must not carry it out of view afterwards,
+        // and its next frame would hand the selection back to a still pointer.
+        self.glide.cancel();
         self.scroll_offset = visible_document_offset(self.scroll_offset, top, bottom, visible)
             .clamp(0.0, self.max_scroll_offset());
     }
@@ -587,7 +662,7 @@ impl MenuPopup {
                         });
                 }
 
-                if self.open_submenu(index, PopupMenuInitialSelection::FirstSelectable) {
+                if self.enter_submenu(index, PopupMenuInitialSelection::FirstSelectable) {
                     return PopupUpdate::redraw_popup();
                 }
 
@@ -647,16 +722,17 @@ impl MenuPopup {
             // Arrow keys only move focus between the two choices. The persisted
             // selection and owner action stay untouched until Enter, so Escape
             // can dismiss the menu without changing the timing method.
-            let next = Some(KeyboardSelection::Toggle { index, side });
-            let changed = self.keyboard_selection != next || self.hovered_index.is_some();
-            self.keyboard_selection = next;
-            self.hovered_index = None;
+            // Selecting through the shared path also stops a glide, whose next
+            // frame would otherwise hand the selection back to a still pointer
+            // before Enter activates it.
+            let changed =
+                self.set_keyboard_selection(Some(KeyboardSelection::Toggle { index, side }));
             return PopupUpdate::from(changed || tooltip_changed);
         }
 
         let changed = match side {
             MenuToggleSide::Right => index.is_some_and(|index| {
-                self.open_submenu(index, PopupMenuInitialSelection::FirstSelectable)
+                self.enter_submenu(index, PopupMenuInitialSelection::FirstSelectable)
             }),
             MenuToggleSide::Left if self.request.is_submenu() => return PopupUpdate::close(),
             MenuToggleSide::Left => self.close_child_popup(),

@@ -156,6 +156,7 @@ impl PopupWindow {
         fonts: Option<FontContext>,
         appearance: AppearanceHandle,
         producer: PopupCommandProducer,
+        wheel_glides: bool,
     ) -> Self {
         let focus = PopupFocus::active(if request.is_submenu() {
             PopupFocusPolicy::Submenu
@@ -166,7 +167,11 @@ impl PopupWindow {
             source_id,
             owner_window_id,
             kind: PopupKind::Menu(Box::new(MenuPopup::new(
-                request, fonts, appearance, producer,
+                request,
+                fonts,
+                appearance,
+                producer,
+                wheel_glides,
             ))),
             window_theme: None,
             focus,

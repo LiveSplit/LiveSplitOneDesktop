@@ -65,6 +65,7 @@ fn menu(is_submenu: bool) -> PopupWindow {
         LiveAppearance::new(Appearance::Dark).reader(),
         // Painting cannot publish requests; this fixture needs no live consumer.
         PopupCommandQueue::new().producer(),
+        false,
     )
 }
 

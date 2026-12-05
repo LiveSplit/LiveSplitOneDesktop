@@ -56,6 +56,7 @@ fn every_kind(queue: &PopupCommandQueue) -> MenuPopup {
         None,
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
+        false,
     )
 }
 

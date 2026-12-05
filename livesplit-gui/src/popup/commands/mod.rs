@@ -378,6 +378,7 @@ impl PopupOpen {
                 Some(fonts.clone()),
                 appearance.clone(),
                 producer,
+                wheel_glides,
             ),
         }
     }

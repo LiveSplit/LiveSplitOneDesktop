@@ -334,8 +334,13 @@ fn keyboard_opening_paints_initial_selection_without_waiting_for_an_arrow_key() 
         pointer.request.anchor = PopupAnchor::Beside(Rect::from_wh(200.0, 30.0));
         let baseline = pixels(&mut pointer, &fonts, appearance);
         pointer.request.initial_selection = PopupMenuInitialSelection::FirstSelectable;
-        let mut keyboard =
-            MenuPopup::new(pointer.request, None, pointer.appearance, pointer.producer);
+        let mut keyboard = MenuPopup::new(
+            pointer.request,
+            None,
+            pointer.appearance,
+            pointer.producer,
+            false,
+        );
         let highlighted = pixels(&mut keyboard, &fonts, appearance);
         assert_ne!(baseline, highlighted);
 
@@ -422,7 +427,7 @@ fn edge_rows_and_the_retained_shadow_stay_inside_the_rounded_corners() {
         menu.request.entries = vec![PopupMenuEntry::action(10, "fixture.only")];
         menu.request.anchor = PopupAnchor::Beside(Rect::from_wh(200.0, 30.0));
         menu.request.initial_selection = PopupMenuInitialSelection::FirstSelectable;
-        let mut menu = MenuPopup::new(menu.request, None, menu.appearance, menu.producer);
+        let mut menu = MenuPopup::new(menu.request, None, menu.appearance, menu.producer, false);
 
         let height = menu.popup_height().ceil() as usize;
         let rgba = pixels(&mut menu, &fonts, appearance);

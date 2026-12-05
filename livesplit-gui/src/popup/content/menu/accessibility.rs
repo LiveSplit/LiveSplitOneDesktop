@@ -226,7 +226,7 @@ impl MenuPopup {
                 // selected, ready for the screen reader's next move.
                 self.close_tooltip();
                 PopupUpdate::from(
-                    self.open_submenu(index, PopupMenuInitialSelection::FirstSelectable),
+                    self.enter_submenu(index, PopupMenuInitialSelection::FirstSelectable),
                 )
             }
             (Action::Collapse, Some(PopupMenuEntry::Submenu { .. }))

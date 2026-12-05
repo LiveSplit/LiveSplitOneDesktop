@@ -629,7 +629,7 @@ impl Appearance {
 
     /// Whether scroll containers glide wheel notches: where the platform does,
     /// unless the user prefers reduced motion.
-    fn wheel_glide(self, wheel_glides: bool) -> bool {
+    pub(crate) fn wheel_glide(self, wheel_glides: bool) -> bool {
         wheel_glides && self.motion == Motion::Full
     }
 
