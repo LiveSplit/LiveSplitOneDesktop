@@ -17,6 +17,7 @@ use crate::{
             images::decode_cached_icon,
         },
         windows::editors::splits::{
+            icon_menu::IconMenuAction,
             metadata::fields::{
                 default_category_suggestions, set_metadata_input_suggestions,
                 sync_metadata_text_input,
@@ -458,38 +459,15 @@ pub fn metadata_text_input_handle(
     )
 }
 
-#[derive(Clone, Copy)]
-pub enum GameIconMenuAction {
-    SetIcon,
-    RemoveIcon,
-}
-
-impl GameIconMenuAction {
-    pub const fn id(self) -> usize {
-        match self {
-            Self::SetIcon => 0,
-            Self::RemoveIcon => 1,
-        }
-    }
-
-    pub const fn from_id(id: usize) -> Option<Self> {
-        match id {
-            0 => Some(Self::SetIcon),
-            1 => Some(Self::RemoveIcon),
-            _ => None,
-        }
-    }
-}
-
 pub fn build_game_icon_menu_entries(has_game_icon: bool, lang: Lang) -> Vec<PopupMenuEntry> {
     let mut entries = vec![PopupMenuEntry::action(
-        GameIconMenuAction::SetIcon.id(),
+        IconMenuAction::SetIcon.id(),
         resolve(Label::SetIcon, lang),
     )];
 
     if has_game_icon {
         entries.push(PopupMenuEntry::action(
-            GameIconMenuAction::RemoveIcon.id(),
+            IconMenuAction::RemoveIcon.id(),
             resolve(Label::RemoveIcon, lang),
         ));
     }
@@ -569,12 +547,12 @@ impl MetadataEditor {
         }
     }
 
-    pub fn icon_action(&self, result: &livesplit_gui::PopupResult) -> Option<GameIconMenuAction> {
+    pub fn icon_action(&self, result: &livesplit_gui::PopupResult) -> Option<IconMenuAction> {
         let PopupValue::Menu(id) = result.for_source(&self.game_icon_menu_source)? else {
             return None;
         };
 
-        GameIconMenuAction::from_id(id)
+        IconMenuAction::from_id(id)
     }
 
     pub fn sync_metadata_inputs_from_editor(&self, state: &RunEditorState) {

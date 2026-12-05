@@ -53,6 +53,7 @@ mod auto_splitter;
 mod comparisons;
 mod controller;
 pub use controller::SplitsEditorFile;
+mod icon_menu;
 mod metadata;
 mod segments;
 mod speedrun_com;

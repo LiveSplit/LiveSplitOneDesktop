@@ -23,8 +23,8 @@ use crate::{
                     CleaningMenuAction, ComparisonHeaderMenuAction, ComparisonsCommand,
                     ComparisonsEditor, ComparisonsMenuAction, comparison_name_prompt_config,
                 },
-                metadata::GameIconMenuAction,
-                segments::{EditorRowTarget, SegmentCommand, SegmentIconMenuAction},
+                icon_menu::IconMenuAction,
+                segments::{EditorRowTarget, SegmentCommand},
                 shell::action::{IconTarget, SplitsEditorCommand},
                 variables::{VariablesCommand, custom_variable_prompt_config},
             },
@@ -47,8 +47,8 @@ use std::path::PathBuf;
 /// A menu command owned by the editor. Other popup results belong to the
 /// widget that opened them, including text-field editing commands.
 enum MenuAction {
-    GameIcon(GameIconMenuAction),
-    SegmentIcon(SegmentIconMenuAction, EditorRowTarget),
+    GameIcon(IconMenuAction),
+    SegmentIcon(IconMenuAction, EditorRowTarget),
     Comparisons(ComparisonsMenuAction),
     Cleaning(CleaningMenuAction),
     Header(ComparisonHeaderMenuAction, String),
@@ -97,16 +97,16 @@ impl SplitsEditorWindow {
 
         Some(match action {
             MenuAction::GameIcon(action) => match action {
-                GameIconMenuAction::SetIcon => self.choose_game_icon(),
-                GameIconMenuAction::RemoveIcon => {
+                IconMenuAction::SetIcon => self.choose_game_icon(),
+                IconMenuAction::RemoveIcon => {
                     self.editor.remove_game_icon();
                     self.rebuild_root();
                     Update::redraw()
                 }
             },
             MenuAction::SegmentIcon(action, row_index) => match action {
-                SegmentIconMenuAction::SetIcon => self.choose_segment_icon(row_index),
-                SegmentIconMenuAction::RemoveIcon => {
+                IconMenuAction::SetIcon => self.choose_segment_icon(row_index),
+                IconMenuAction::RemoveIcon => {
                     self.remove_segment_icon(row_index);
                     Update::redraw()
                 }

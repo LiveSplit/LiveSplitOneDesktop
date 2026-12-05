@@ -8,13 +8,15 @@ use crate::{
     localization::LiveLanguage,
     ui::{
         editor_controls::EditorControls,
-        windows::editors::splits::segments::{
-            EditorRowTarget, SegmentIconMenu, SegmentIconMenuAction,
-            build_segment_icon_menu_entries,
-            table::{
-                SegmentRowControls,
-                appearance_tests::{draw, layout, pixel},
-                icon::icon_cell,
+        windows::editors::splits::{
+            icon_menu::IconMenuAction,
+            segments::{
+                EditorRowTarget, SegmentIconMenu, build_segment_icon_menu_entries,
+                table::{
+                    SegmentRowControls,
+                    appearance_tests::{draw, layout, pixel},
+                    icon::icon_cell,
+                },
             },
         },
     },
@@ -83,10 +85,7 @@ fn icon_cells_keep_empty_explicit_and_inherited_geometry_alpha_and_targets_acros
                 // Paint must leave the old target alone. An actual opening prepares
                 // entries and publishes this cell's target before the popup is shown.
                 let result = |source| {
-                    PopupResult::new(
-                        source,
-                        PopupValue::Menu(SegmentIconMenuAction::SetIcon.id()),
-                    )
+                    PopupResult::new(source, PopupValue::Menu(IconMenuAction::SetIcon.id()))
                 };
                 assert!(matches!(
                     menu.action(&result(sibling_source.clone())),

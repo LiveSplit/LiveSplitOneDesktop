@@ -17,7 +17,8 @@ mod command;
 use crate::{
     localization::{Label, LanguageHandle, resolve},
     ui::windows::editors::splits::{
-        segments::selection::RunEditorStateExt, shell::style::segment_cell_input_style,
+        icon_menu::IconMenuAction, segments::selection::RunEditorStateExt,
+        shell::style::segment_cell_input_style,
     },
 };
 pub use command::{EditorRowTarget, SegmentCommand};
@@ -374,43 +375,20 @@ fn segment_cell_input_handle(
     )
 }
 
-#[derive(Clone, Copy)]
-pub enum SegmentIconMenuAction {
-    SetIcon,
-    RemoveIcon,
-}
-
-impl SegmentIconMenuAction {
-    pub const fn id(self) -> usize {
-        match self {
-            Self::SetIcon => 0,
-            Self::RemoveIcon => 1,
-        }
-    }
-
-    pub const fn from_id(id: usize) -> Option<Self> {
-        match id {
-            0 => Some(Self::SetIcon),
-            1 => Some(Self::RemoveIcon),
-            _ => None,
-        }
-    }
-}
-
 pub fn build_segment_icon_menu_entries(has_explicit_icon: bool, lang: Lang) -> Vec<PopupMenuEntry> {
     vec![
         PopupMenuEntry::action(
-            SegmentIconMenuAction::SetIcon.id(),
+            IconMenuAction::SetIcon.id(),
             resolve(Label::SetSegmentIcon, lang),
         ),
         if has_explicit_icon {
             PopupMenuEntry::action(
-                SegmentIconMenuAction::RemoveIcon.id(),
+                IconMenuAction::RemoveIcon.id(),
                 resolve(Label::RemoveSegmentIcon, lang),
             )
         } else {
             PopupMenuEntry::disabled_action(
-                SegmentIconMenuAction::RemoveIcon.id(),
+                IconMenuAction::RemoveIcon.id(),
                 resolve(Label::RemoveSegmentIcon, lang),
             )
         },
@@ -457,13 +435,13 @@ impl SegmentIconMenu {
         *self.opener.borrow_mut() = Some((row, source.clone()));
     }
 
-    pub fn action(&self, result: &PopupResult) -> Option<(SegmentIconMenuAction, EditorRowTarget)> {
+    pub fn action(&self, result: &PopupResult) -> Option<(IconMenuAction, EditorRowTarget)> {
         let mut opener = self.opener.borrow_mut();
         let (target, source) = opener.as_ref()?;
         let PopupValue::Menu(id) = result.for_source(source)? else {
             return None;
         };
-        let selection = (SegmentIconMenuAction::from_id(id)?, *target);
+        let selection = (IconMenuAction::from_id(id)?, *target);
         *opener = None;
         Some(selection)
     }

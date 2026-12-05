@@ -10,9 +10,8 @@ use crate::{
             editors::splits::{
                 SplitsEditorWindow,
                 controller::tests::window_with_controls,
-                segments::{
-                    EditorRowTarget, SegmentIconMenuAction, selection::active_segment_index,
-                },
+                icon_menu::IconMenuAction,
+                segments::{EditorRowTarget, selection::active_segment_index},
             },
         },
     },
@@ -157,9 +156,9 @@ fn both_buttons_open_the_empty_segment_icon_menu_for_its_row() {
                         .segments
                         .segment_icon_menu
                         .source_for(EditorRowTarget::Segment(1)),
-                    PopupValue::Menu(SegmentIconMenuAction::SetIcon.id()),
+                    PopupValue::Menu(IconMenuAction::SetIcon.id()),
                 )),
-                Some((SegmentIconMenuAction::SetIcon, EditorRowTarget::Segment(1)))
+                Some((IconMenuAction::SetIcon, EditorRowTarget::Segment(1)))
             ));
         }
     })

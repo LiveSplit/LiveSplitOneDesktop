@@ -14,7 +14,8 @@ use crate::{
             appearance::{PIXEL_BYTES, WIDTH, paint, tree},
             *,
         },
-        metadata::{GameIconMenuAction, MetadataFieldStatus},
+        icon_menu::IconMenuAction,
+        metadata::MetadataFieldStatus,
         shell::{
             action::SplitsEditorAction, layout::SPLITS_EDITOR_MIN_WIDTH,
             style::variables_table_style,
@@ -392,7 +393,7 @@ fn game_icon_menu_keeps_manual_actions_with_or_without_speedrun_com() {
             assert!(
                 editor.metadata.game_icon_menu.entries()
                     == [PopupMenuEntry::action(
-                        GameIconMenuAction::SetIcon.id(),
+                        IconMenuAction::SetIcon.id(),
                         resolve(Label::SetIcon, lang),
                     )]
             );
@@ -404,11 +405,11 @@ fn game_icon_menu_keeps_manual_actions_with_or_without_speedrun_com() {
                 editor.metadata.game_icon_menu.entries()
                     == [
                         PopupMenuEntry::action(
-                            GameIconMenuAction::SetIcon.id(),
+                            IconMenuAction::SetIcon.id(),
                             resolve(Label::SetIcon, lang),
                         ),
                         PopupMenuEntry::action(
-                            GameIconMenuAction::RemoveIcon.id(),
+                            IconMenuAction::RemoveIcon.id(),
                             resolve(Label::RemoveIcon, lang),
                         ),
                     ]
@@ -427,7 +428,7 @@ fn game_icon_menu_keeps_manual_actions_with_or_without_speedrun_com() {
 
             let result = PopupResult::new(
                 editor.metadata.game_icon_menu_source.clone(),
-                PopupValue::Menu(GameIconMenuAction::RemoveIcon.id()),
+                PopupValue::Menu(IconMenuAction::RemoveIcon.id()),
             );
 
             assert!(editor.apply_popup_result(&result).unwrap().needs_redraw);
