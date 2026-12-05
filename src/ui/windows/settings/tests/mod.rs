@@ -21,10 +21,10 @@ fn speedrun_com_choice_is_local_until_confirmation() {
         window
             .handle_action(SettingsWindowAction::ConfirmClose(lang))
             .message,
-        Some(SettingsWindowCommand::ApplySettings {
+        Some(SettingsWindowCommand::ApplySettings(SettingsPreferences {
             speedrun_com: true,
             ..
-        })
+        }))
     ));
     assert!(matches!(
         window
@@ -36,7 +36,7 @@ fn speedrun_com_choice_is_local_until_confirmation() {
 
 use crate::{
     localization::{self, Label},
-    storage::config::the_run::TheRunSettings,
+    storage::config::{SettingsPreferences, the_run::TheRunSettings},
     ui::{editor_controls::EditorControls, windows::settings::*},
 };
 use livesplit_core::settings::ImageId;
@@ -195,7 +195,10 @@ fn resolved_preview_language_reaches_settings_labels_and_apply_selection() {
             .handle_action(SettingsWindowAction::ConfirmClose(lang))
             .message
         {
-            Some(SettingsWindowCommand::ApplySettings { lang: selected, .. }) => {
+            Some(SettingsWindowCommand::ApplySettings(SettingsPreferences {
+                lang: selected,
+                ..
+            })) => {
                 assert_eq!(get_locale_opt(selected), Some(locale(lang)));
             }
             _ => panic!("valid settings produce an Apply command without applying it"),
@@ -227,7 +230,10 @@ fn automatic_and_explicit_matching_language_keep_distinct_apply_and_cancel_state
         window
             .handle_action(SettingsWindowAction::ConfirmClose(resolved))
             .message,
-        Some(SettingsWindowCommand::ApplySettings { lang: None, .. })
+        Some(SettingsWindowCommand::ApplySettings(SettingsPreferences {
+            lang: None,
+            ..
+        }))
     ));
     window
         .general_language
@@ -240,7 +246,9 @@ fn automatic_and_explicit_matching_language_keep_distinct_apply_and_cancel_state
         .handle_action(SettingsWindowAction::ConfirmClose(resolved))
         .message
     {
-        Some(SettingsWindowCommand::ApplySettings { lang: selected, .. }) => {
+        Some(SettingsWindowCommand::ApplySettings(SettingsPreferences {
+            lang: selected, ..
+        })) => {
             assert_eq!(get_locale_opt(selected), Some(locale(resolved)));
         }
         _ => panic!("an explicit matching language remains explicit in the Apply command"),
@@ -435,7 +443,7 @@ fn integration_controls_survive_previews_and_mask_the_accessibility_value() {
             .message,
         Some(SettingsWindowAction::OpenTheRunSetup(_))
     ));
-    let Some(SettingsWindowCommand::ApplySettings { the_run, .. }) = window
+    let Some(SettingsWindowCommand::ApplySettings(SettingsPreferences { the_run, .. })) = window
         .handle_action(SettingsWindowAction::ConfirmClose(
             window.automatic_language.resolve(None),
         ))
@@ -496,10 +504,10 @@ fn renderer_preference_is_applied_only_on_confirmation() {
                 window.automatic_language.resolve(None)
             ))
             .message,
-        Some(SettingsWindowCommand::ApplySettings {
+        Some(SettingsWindowCommand::ApplySettings(SettingsPreferences {
             hardware_acceleration: false,
             ..
-        })
+        }))
     ));
     assert!(matches!(
         window

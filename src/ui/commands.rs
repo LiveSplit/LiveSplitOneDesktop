@@ -9,14 +9,14 @@
 use crate::{
     localization,
     storage::{
-        config::{appearance::ThemePreference, the_run::TheRunSettings},
+        config::{SettingsPreferences, appearance::ThemePreference},
         documents::{Kind, OpenRequest},
     },
     timer::commands::ResetRequestCompletion,
     ui::windows::{ImageRow, MainWindowFile, SplitsEditorFile},
     workflows::save_before_action::{SplitsSave, WorkflowStep},
 };
-use livesplit_core::{HotkeyConfig, Lang, Run, TimingMethod};
+use livesplit_core::{Lang, Run, TimingMethod};
 use livesplit_gui::{QuitCompletion, WindowKey, file_chooser::FileChooser};
 use std::{path::PathBuf, rc::Rc};
 
@@ -43,16 +43,7 @@ pub enum SettingsWindowCommand {
         lang: Option<Lang>,
         theme: ThemePreference,
     },
-    ApplySettings {
-        hotkeys: HotkeyConfig,
-        lang: Option<Lang>,
-        theme: ThemePreference,
-        always_on_top: bool,
-        save_on_reset: bool,
-        hardware_acceleration: bool,
-        speedrun_com: bool,
-        the_run: TheRunSettings,
-    },
+    ApplySettings(SettingsPreferences),
     OpenMessageDialog {
         title: String,
         description: String,

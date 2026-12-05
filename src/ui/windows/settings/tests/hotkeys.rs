@@ -5,6 +5,7 @@
 
 use crate::{
     localization::{self, Label, resolve},
+    storage::config::SettingsPreferences,
     ui::{
         commands::{MessageDialogKind, SettingsWindowCommand},
         settings_table::SettingBinding,
@@ -86,11 +87,11 @@ fn duplicate_hotkey_survives_other_controls_and_repeated_apply_until_corrected()
     let update = window.handle_action(SettingsWindowAction::ConfirmClose(
         window.effective_language(),
     ));
-    let Some(SettingsWindowCommand::ApplySettings {
+    let Some(SettingsWindowCommand::ApplySettings(SettingsPreferences {
         hotkeys,
         save_on_reset,
         ..
-    }) = update.message
+    })) = update.message
     else {
         panic!("the corrected shortcuts can be applied together");
     };
@@ -117,7 +118,9 @@ fn changing_language_preserves_an_unconfirmed_hotkey() {
     let update = window.handle_action(SettingsWindowAction::ConfirmClose(
         window.effective_language(),
     ));
-    let Some(SettingsWindowCommand::ApplySettings { hotkeys, .. }) = update.message else {
+    let Some(SettingsWindowCommand::ApplySettings(SettingsPreferences { hotkeys, .. })) =
+        update.message
+    else {
         panic!("a language preview preserves a valid shortcut edit");
     };
     assert_eq!(hotkeys.reset, Some(HotkeyCode::Numpad7.into()));

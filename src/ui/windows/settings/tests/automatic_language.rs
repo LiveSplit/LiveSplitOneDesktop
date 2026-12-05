@@ -5,6 +5,7 @@
 
 use crate::{
     localization::{SUPPORTED_LANGUAGES, get_locale_opt, locale},
+    storage::config::SettingsPreferences,
     ui::{editor_controls::EditorControls, windows::settings::tests::*},
 };
 use livesplit_gui::graphics::text::FontMgr;
@@ -63,7 +64,10 @@ fn automatic_settings_text_and_apply_cancel_keep_optional_selection_identity() {
             window
                 .handle_action(SettingsWindowAction::ConfirmClose(detected))
                 .message,
-            Some(SettingsWindowCommand::ApplySettings { lang: None, .. })
+            Some(SettingsWindowCommand::ApplySettings(SettingsPreferences {
+                lang: None,
+                ..
+            }))
         ));
         window
             .general_language
@@ -74,7 +78,10 @@ fn automatic_settings_text_and_apply_cancel_keep_optional_selection_identity() {
             .handle_action(SettingsWindowAction::ConfirmClose(detected))
             .message
         {
-            Some(SettingsWindowCommand::ApplySettings { lang: selected, .. }) => {
+            Some(SettingsWindowCommand::ApplySettings(SettingsPreferences {
+                lang: selected,
+                ..
+            })) => {
                 assert_eq!(get_locale_opt(selected), Some(locale(detected)))
             }
             _ => panic!("explicit matching language is retained by Apply"),

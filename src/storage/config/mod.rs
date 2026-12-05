@@ -65,6 +65,7 @@ type ConfigResult<T> = Result<T, Box<dyn Error>>;
 /// One explicit Settings apply, including preferences and its hotkey bindings.
 /// Values become active for the session even if their disk write fails; callers
 /// must report that failure and let the user retry instead of implying persistence.
+#[derive(Clone)]
 pub struct SettingsPreferences {
     pub hotkeys: HotkeyConfig,
     pub lang: Option<Lang>,

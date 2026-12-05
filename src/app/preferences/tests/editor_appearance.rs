@@ -11,6 +11,7 @@ use crate::{
         *,
     },
     localization::{Label, LanguageHandle, resolve},
+    storage::config::SettingsPreferences,
     ui::{
         commands::{
             AuxiliaryWindow, LayoutEditorWindowCommand, MainWindowCommand, SettingsWindowCommand,
@@ -84,10 +85,10 @@ fn settings_shell_samples_its_application_on_rebuild_without_changing_saved_sele
                 }
             )
             .message,
-        Some(SettingsWindowCommand::ApplySettings {
+        Some(SettingsWindowCommand::ApplySettings(SettingsPreferences {
             theme: ThemePreference::Dark,
             ..
-        })
+        }))
     ));
 
     let independent = paint(

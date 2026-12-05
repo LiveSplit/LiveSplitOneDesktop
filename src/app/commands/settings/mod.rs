@@ -53,39 +53,28 @@ impl LiveSplitOne {
                 self.set_ui_preferences(lang, theme);
             }
 
-            SettingsWindowCommand::ApplySettings {
-                hotkeys,
-                lang,
-                theme,
-                always_on_top,
-                save_on_reset,
-                hardware_acceleration,
-                speedrun_com,
-                the_run,
-            } => {
+            SettingsWindowCommand::ApplySettings(preferences) => {
                 let result = self
                     .main_window
                     .as_mut()
-                    .map(|main_window| main_window.apply_hotkey_config(hotkeys));
+                    .map(|main_window| main_window.apply_hotkey_config(preferences.hotkeys));
 
                 match result {
                     Some(Ok(())) => {
+                        // The rest of the apply needs these after the config
+                        // takes the preferences.
+                        let SettingsPreferences {
+                            lang,
+                            theme,
+                            save_on_reset,
+                            hardware_acceleration,
+                            speedrun_com,
+                            ..
+                        } = preferences;
                         let resolved_lang = self.ui_state.automatic_language.resolve(lang);
-                        let saved = self.config.update(|config| {
-                            config.apply_settings(
-                                SettingsPreferences {
-                                    hotkeys,
-                                    lang,
-                                    theme,
-                                    always_on_top,
-                                    save_on_reset,
-                                    hardware_acceleration,
-                                    speedrun_com,
-                                    the_run,
-                                },
-                                resolved_lang,
-                            )
-                        });
+                        let saved = self
+                            .config
+                            .update(|config| config.apply_settings(preferences, resolved_lang));
 
                         if let Some(main_window) = &self.main_window {
                             main_window.apply_the_run_settings();

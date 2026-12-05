@@ -9,7 +9,7 @@
 
 use crate::{
     localization::{self, AutomaticLanguage, Label, resolve},
-    storage::config::{appearance::ThemePreference, the_run::TheRunSettings},
+    storage::config::{SettingsPreferences, appearance::ThemePreference, the_run::TheRunSettings},
     timer::hotkeys::{self as hotkey, HotkeyDisplayResolver},
     ui::{
         commands::SettingsWindowCommand,
@@ -415,7 +415,7 @@ impl SettingsWindow {
                     }
                 };
 
-                Update::with_message(SettingsWindowCommand::ApplySettings {
+                Update::with_message(SettingsWindowCommand::ApplySettings(SettingsPreferences {
                     hotkeys,
                     lang: localization::dropdown_lang(self.general_language.selected_index()),
                     theme: theme_dropdown_value(self.general_theme.selected_index()),
@@ -427,7 +427,7 @@ impl SettingsWindow {
                     hardware_acceleration: self.general_hardware_acceleration.get(),
                     speedrun_com: self.general_speedrun_com.get(),
                     the_run: self.the_run.settings(),
-                })
+                }))
             }
             SettingsWindowAction::CancelClose(_) => {
                 self.preview_language = self.original_language;
