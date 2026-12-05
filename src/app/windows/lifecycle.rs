@@ -12,50 +12,66 @@ use crate::{
 };
 use livesplit_gui::WindowKey;
 
+/// Expand `$form` over every single-instance window, as `KEY => field`
+/// pairs in the order the windows are enumerated in. Lookup by key and both
+/// iterators are generated from this one list, so a new window cannot be
+/// found by one and missed by another. The forms:
+///
+/// - `array(self, as_ref, &dyn RoutedWindow)`: an array of each window, or
+///   None where it is closed, borrowed through `as_ref` or `as_mut`.
+/// - `lookup(self, as_ref, &dyn RoutedWindow, key, dialog)`: the window with
+///   `key`, or the `dialog` expression for any other key.
+///
+/// A macro rather than a table of accessor functions: the windows have
+/// different types and are borrowed straight from their fields, so each
+/// form needs the field names themselves.
+macro_rules! singleton_windows {
+    ($form:ident($($args:tt)*)) => {
+        singleton_windows!(@$form($($args)*);
+            MAIN_WINDOW_KEY => main_window,
+            AUTO_SPLITTER_WINDOW_KEY => auto_splitter_settings,
+            SPLITS_EDITOR_WINDOW_KEY => splits_editor,
+            LAYOUT_EDITOR_WINDOW_KEY => layout_editor,
+            SETTINGS_WINDOW_KEY => settings_window,
+            ABOUT_WINDOW_KEY => about_window,
+        )
+    };
+    (@array($app:ident, $borrow:ident, $as:ty); $($key:ident => $field:ident,)*) => {
+        [$($app.$field.$borrow().map(|window| window as $as),)*]
+    };
+    (@lookup($app:ident, $borrow:ident, $as:ty, $key_value:expr, $dialog:expr);
+        $($key:ident => $field:ident,)*) => {
+        match $key_value {
+            $($key => $app.$field.$borrow().map(|window| window as $as),)*
+            _ => $dialog,
+        }
+    };
+}
+
 impl LiveSplitOne {
     pub fn has_window(&self, key: WindowKey) -> bool {
-        match key {
-            MAIN_WINDOW_KEY => self.main_window.is_some(),
-            AUTO_SPLITTER_WINDOW_KEY => self.auto_splitter_settings.is_some(),
-            SPLITS_EDITOR_WINDOW_KEY => self.splits_editor.is_some(),
-            LAYOUT_EDITOR_WINDOW_KEY => self.layout_editor.is_some(),
-            SETTINGS_WINDOW_KEY => self.settings_window.is_some(),
-            ABOUT_WINDOW_KEY => self.about_window.is_some(),
-            _ => self.dialogs.contains_key(&key),
-        }
+        self.window(key).is_some()
+    }
+
+    /// Every open window, the single-instance windows before the dialogs.
+    pub fn open_windows(&self) -> impl Iterator<Item = &(dyn RoutedWindow + '_)> {
+        let singletons = singleton_windows!(array(self, as_ref, &dyn RoutedWindow));
+        let dialogs = self.dialogs.values().map(|window| &**window as _);
+        singletons.into_iter().flatten().chain(dialogs)
+    }
+
+    /// Every open window, mutably, in the same order as `open_windows`.
+    pub fn open_windows_mut(&mut self) -> impl Iterator<Item = &mut (dyn RoutedWindow + '_)> {
+        let singletons = singleton_windows!(array(self, as_mut, &mut dyn RoutedWindow));
+        let dialogs = self.dialogs.values_mut().map(|window| &mut **window as _);
+        singletons.into_iter().flatten().chain(dialogs)
     }
 
     pub fn window(&self, key: WindowKey) -> Option<&(dyn RoutedWindow + '_)> {
-        match key {
-            MAIN_WINDOW_KEY => self
-                .main_window
-                .as_ref()
-                .map(|window| window as &dyn RoutedWindow),
-            AUTO_SPLITTER_WINDOW_KEY => self
-                .auto_splitter_settings
-                .as_ref()
-                .map(|window| window as &dyn RoutedWindow),
-            SPLITS_EDITOR_WINDOW_KEY => self
-                .splits_editor
-                .as_ref()
-                .map(|window| window as &dyn RoutedWindow),
-            LAYOUT_EDITOR_WINDOW_KEY => self
-                .layout_editor
-                .as_ref()
-                .map(|window| window as &dyn RoutedWindow),
-            SETTINGS_WINDOW_KEY => self
-                .settings_window
-                .as_ref()
-                .map(|window| window as &dyn RoutedWindow),
-            ABOUT_WINDOW_KEY => self
-                .about_window
-                .as_ref()
-                .map(|window| window as &dyn RoutedWindow),
-            _ => {
-                let window = self.dialogs.get(&key)?;
-                Some(window.as_ref())
-            }
-        }
+        singleton_windows!(lookup(self, as_ref, &dyn RoutedWindow, key, {
+            let window = self.dialogs.get(&key)?;
+            Some(window.as_ref())
+        }))
     }
 
     pub fn sync_main_window_dialog_state(&mut self) {
@@ -112,36 +128,10 @@ impl LiveSplitOne {
         &mut self,
         key: WindowKey,
     ) -> Option<(&mut (dyn RoutedWindow + '_), &mut bool)> {
-        let window = match key {
-            MAIN_WINDOW_KEY => self
-                .main_window
-                .as_mut()
-                .map(|window| window as &mut dyn RoutedWindow),
-            AUTO_SPLITTER_WINDOW_KEY => self
-                .auto_splitter_settings
-                .as_mut()
-                .map(|window| window as &mut dyn RoutedWindow),
-            SPLITS_EDITOR_WINDOW_KEY => self
-                .splits_editor
-                .as_mut()
-                .map(|window| window as &mut dyn RoutedWindow),
-            LAYOUT_EDITOR_WINDOW_KEY => self
-                .layout_editor
-                .as_mut()
-                .map(|window| window as &mut dyn RoutedWindow),
-            SETTINGS_WINDOW_KEY => self
-                .settings_window
-                .as_mut()
-                .map(|window| window as &mut dyn RoutedWindow),
-            ABOUT_WINDOW_KEY => self
-                .about_window
-                .as_mut()
-                .map(|window| window as &mut dyn RoutedWindow),
-            _ => {
-                let window = self.dialogs.get_mut(&key)?;
-                Some(window.as_mut())
-            }
-        }?;
+        let window = singleton_windows!(lookup(self, as_mut, &mut dyn RoutedWindow, key, {
+            let window = self.dialogs.get_mut(&key)?;
+            Some(window.as_mut())
+        }))?;
         Some((window, &mut self.global_redraw_requested))
     }
 

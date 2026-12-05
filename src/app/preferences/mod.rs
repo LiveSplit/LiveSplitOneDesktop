@@ -12,7 +12,7 @@ use crate::{
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
-    WindowPresentation, WindowTheme,
+    WindowTheme,
     text_input::TextInputContextMenuLabelsHandle,
     theme::{CaretWidth, Contrast, LiveAppearance, Motion, TextScale},
 };
@@ -194,31 +194,7 @@ impl LiveSplitOne {
         // the new language. An unchanged locale keeps every layout cache valid.
         self.sync_text_locale();
 
-        if let Some(window) = self.main_window.as_mut() {
-            window.theme_changed();
-        }
-
-        if let Some(window) = &mut self.auto_splitter_settings {
-            window.theme_changed();
-        }
-
-        if let Some(window) = self.splits_editor.as_mut() {
-            window.theme_changed();
-        }
-
-        if let Some(window) = self.layout_editor.as_mut() {
-            window.theme_changed();
-        }
-
-        if let Some(window) = self.settings_window.as_mut() {
-            window.theme_changed();
-        }
-
-        if let Some(window) = self.about_window.as_mut() {
-            window.theme_changed();
-        }
-
-        for window in self.dialogs.values_mut() {
+        for window in self.open_windows_mut() {
             window.theme_changed();
         }
 

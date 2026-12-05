@@ -10,7 +10,7 @@ use crate::{
         windows::dispatch::{RoutedContent, WindowCommand},
     },
     timer::commands::PendingMainWindowCommand,
-    ui::windows::{LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, MainWindowAction, WindowContent},
+    ui::windows::{LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, MainWindowAction},
 };
 use livesplit_core::event;
 use livesplit_gui::{
@@ -163,33 +163,10 @@ impl Application for LiveSplitOne {
         // Read the live selection once so existing windows and newly opened
         // dialogs use the same preview (or restored) native-theme preference.
         let theme = self.ui_state.selected_theme.to_window_theme();
-        let mut windows = Vec::new();
-
-        if let Some(window) = self.main_window.as_ref() {
-            windows.push(window.definition(theme));
-        }
-
-        if let Some(window) = &self.auto_splitter_settings {
-            windows.push(window.definition(theme));
-        }
-
-        if let Some(window) = self.splits_editor.as_ref() {
-            windows.push(window.definition(theme));
-        }
-
-        if let Some(window) = self.layout_editor.as_ref() {
-            windows.push(window.definition(theme));
-        }
-
-        if let Some(window) = self.settings_window.as_ref() {
-            windows.push(window.definition(theme));
-        }
-
-        if let Some(window) = self.about_window.as_ref() {
-            windows.push(window.definition(theme));
-        }
-
-        windows.extend(self.dialogs.values().map(|window| window.definition(theme)));
+        let mut windows: Vec<_> = self
+            .open_windows()
+            .map(|window| window.definition(theme))
+            .collect();
         windows.sort_by_key(|window| window.key.raw());
         windows
     }
