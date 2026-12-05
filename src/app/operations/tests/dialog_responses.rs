@@ -17,15 +17,14 @@ use crate::{
     timer::commands::ResetRequestCompletion,
     ui::{
         commands::{
-            DialogButtonConfig, DialogButtonLabel, DialogContinuation, MainWindowWorkflow,
-            MainWindowWorkflowResponse, PromptDialogConfig, QuestionDialogConfig,
-            SplitsEditorWindowCommand, TextPromptDialogConfig, TextPromptSubmit,
-            WorkflowCompletion,
+            DialogButtonConfig, DialogButtonLabel, DialogContinuation, MainWindowWorkflowResponse,
+            PromptDialogConfig, QuestionDialogConfig, SplitsEditorWindowCommand,
+            TextPromptDialogConfig, TextPromptSubmit, WorkflowCompletion,
         },
         windows::SPLITS_EDITOR_WINDOW_KEY,
     },
     workflows::save_before_action::{
-        MainWindowDialogState, WorkflowAnswer, WorkflowQuestion, WorkflowStep,
+        MainWindowDialogState, MainWindowWorkflow, WorkflowAnswer, WorkflowQuestion, WorkflowStep,
     },
 };
 use livesplit_core::{Run, Segment, TimeSpan, event};

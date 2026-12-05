@@ -7,7 +7,8 @@
 use crate::{
     app::tests::support::{application, dirty_splits, question, respond},
     localization::{Label, SUPPORTED_LANGUAGES, resolve},
-    ui::{commands::MainWindowWorkflow, windows::MAIN_WINDOW_KEY},
+    ui::windows::MAIN_WINDOW_KEY,
+    workflows::save_before_action::MainWindowWorkflow,
 };
 use livesplit_core::Lang;
 use livesplit_gui::{

@@ -21,14 +21,14 @@ use crate::{
     },
     timer::commands::ResetRequestCompletion,
     ui::{
-        commands::{MainWindowWorkflow, MainWindowWorkflowResponse, WorkflowCompletion},
+        commands::{MainWindowWorkflowResponse, WorkflowCompletion},
         windows::{
             FileStep, ImageRow, LAYOUT_EDITOR_WINDOW_KEY, LayoutEditorWindow, MAIN_WINDOW_KEY,
             MainWindowFile, WindowContent,
         },
     },
     workflows::save_before_action::{
-        SaveTarget, SplitsSave, WorkflowAnswer, WorkflowSave, WorkflowStep,
+        MainWindowWorkflow, SaveTarget, SplitsSave, WorkflowAnswer, WorkflowSave, WorkflowStep,
     },
 };
 use livesplit_core::{

@@ -14,15 +14,14 @@ use crate::{
     },
     timer::commands::ResetRequestCompletion,
     ui::windows::{ImageRow, MainWindowFile, SplitsEditorFile},
-    workflows::save_before_action::{SplitsSave, WorkflowStep},
+    workflows::save_before_action::{MainWindowWorkflow, SplitsSave, WorkflowStep},
 };
 use livesplit_core::{Lang, Run, TimingMethod};
 use livesplit_gui::{QuitCompletion, WindowKey, file_chooser::FileChooser};
 use std::{path::PathBuf, rc::Rc};
 
 pub use crate::workflows::{
-    cleaning::SumOfBestCleaningDecision,
-    save_before_action::{MainWindowDialogState, MainWindowWorkflow},
+    cleaning::SumOfBestCleaningDecision, save_before_action::MainWindowDialogState,
 };
 
 /// Presentation severity for an application-owned message dialog.

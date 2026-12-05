@@ -10,13 +10,14 @@ use crate::{
     storage::config::Config,
     timer::commands::MainWindowCommandSink,
     ui::{
-        commands::{AuxiliaryWindow, MainWindowCommand, MainWindowWorkflow, MessageDialogKind},
+        commands::{AuxiliaryWindow, MainWindowCommand, MessageDialogKind},
         menu::model::{Command as MenuCommand, TimerControl},
         windows::{
             ABOUT_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY,
             SPLITS_EDITOR_WINDOW_KEY, WindowWidget,
         },
     },
+    workflows::save_before_action::MainWindowWorkflow,
 };
 use livesplit_core::{
     Lang, TimeSpan, Timer, TimerPhase, TimingMethod,

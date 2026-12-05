@@ -9,15 +9,12 @@ use crate::{
     ui::{
         commands::{AuxiliaryWindow, MainWindowCommand},
         menu::model::{Command, KnownSplits, State},
-        windows::{
-            MainWindowWorkflow,
-            main::{
-                FileStep, MainWindow, MainWindowFile,
-                menu::presentation::build_main_window_menu_entries,
-            },
+        windows::main::{
+            FileStep, MainWindow, MainWindowFile,
+            menu::presentation::build_main_window_menu_entries,
         },
     },
-    workflows::save_before_action::SplitsSave,
+    workflows::save_before_action::{MainWindowWorkflow, SplitsSave},
 };
 use livesplit_core::event::CommandSink;
 use livesplit_gui::{

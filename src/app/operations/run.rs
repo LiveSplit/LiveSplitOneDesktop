@@ -17,12 +17,12 @@ use crate::{
         commands::{DialogContinuation, MainWindowWorkflowResponse, WorkflowCompletion},
         windows::{
             DialogButtonConfig, DialogButtonLabel, FileStep, MAIN_WINDOW_KEY, MainWindow,
-            MainWindowAction, MainWindowDialogState, MainWindowFile, MainWindowWorkflow,
-            QuestionDialogConfig,
+            MainWindowAction, MainWindowDialogState, MainWindowFile, QuestionDialogConfig,
         },
     },
     workflows::save_before_action::{
-        SaveTarget, WorkflowAnswer, WorkflowQuestion, WorkflowReset, WorkflowSave, WorkflowStep,
+        MainWindowWorkflow, SaveTarget, WorkflowAnswer, WorkflowQuestion, WorkflowReset,
+        WorkflowSave, WorkflowStep,
     },
 };
 use livesplit_core::event;

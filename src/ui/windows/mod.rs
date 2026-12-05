@@ -23,7 +23,7 @@ pub use crate::{
     ui::{
         commands::{
             DialogButtonConfig, DialogButtonLabel, MainWindowAction, MainWindowDialogState,
-            MainWindowWorkflow, MessageDialogKind, QuestionDialogConfig, SumOfBestCleaningDecision,
+            MessageDialogKind, QuestionDialogConfig, SumOfBestCleaningDecision,
             TextPromptDialogConfig, TextPromptSubmit,
         },
         settings_table::{ImageRow, LayoutBackgroundBinding, background_image_chooser},
