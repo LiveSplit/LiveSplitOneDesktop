@@ -21,7 +21,7 @@ use crate::{
             TouchPhase,
         },
         list_navigation::{RowBoundary, RowDirection, adjacent_row},
-        scroll::{Glide, wheel},
+        scroll::{Glide, visible_document_offset, wheel},
     },
     popup::{
         PopupUpdate,
@@ -366,11 +366,8 @@ impl DropdownPopup {
         // Revealing the selected row is an explicit move, also when it is
         // already visible: a glide must not carry it out of view afterwards.
         self.glide.cancel();
-        if item_top < self.scroll_offset {
-            self.scroll_offset = item_top;
-        } else if item_bottom > self.scroll_offset + viewport_height {
-            self.scroll_offset = item_bottom - viewport_height;
-        }
+        self.scroll_offset =
+            visible_document_offset(self.scroll_offset, item_top, item_bottom, viewport_height);
 
         self.clamp_scroll_offset();
     }

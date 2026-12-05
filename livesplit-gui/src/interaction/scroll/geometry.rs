@@ -147,6 +147,24 @@ pub(crate) fn visible_offset(offset: f32, top: f32, bottom: f32, viewport: (f32,
     }
 }
 
+/// Like [`visible_offset`], for an item and a viewport `height` tall in the
+/// coordinates of the scrolled document itself, where the viewport starts at
+/// `offset`. Lists that lay their rows out in document coordinates, such as
+/// popup rows, use this form: it lands on the item's `top`, or on its
+/// `bottom` less the height, exactly, where translating through viewport
+/// coordinates could round a fractional offset to just short of a row
+/// boundary and enumerate the row before it as visible. The result is
+/// unbounded: callers clamp it to their document.
+pub(crate) fn visible_document_offset(offset: f32, top: f32, bottom: f32, height: f32) -> f32 {
+    if top < offset {
+        top
+    } else if bottom > offset + height {
+        bottom - height
+    } else {
+        offset
+    }
+}
+
 #[cfg(test)]
 mod tests {
     //! Pure pre-scroll caret coordinates and bounded reveal behavior, in logical
@@ -154,7 +172,7 @@ mod tests {
 
     use crate::{
         graphics::Rect,
-        interaction::scroll::{Axis, Request, Target, request_offset},
+        interaction::scroll::{Axis, Request, Target, request_offset, visible_document_offset},
     };
 
     #[test]
@@ -262,5 +280,17 @@ mod tests {
         assert!(!axis.sync_bounds(smaller_bound));
         assert_eq!(axis.offset(), smaller_bound);
         assert_eq!(axis.max_offset(), smaller_bound);
+    }
+
+    #[test]
+    fn document_reveals_land_exactly_on_row_edges_from_fractional_offsets() {
+        // 32-pixel rows in a 320-pixel viewport scrolled to 0.1: the row
+        // ending at 352 is cut off and needs the offset 352 - 320 = 32
+        // exactly, which `0.1 + (352 - 320.1)` misses slightly in f32.
+        assert_eq!(visible_document_offset(0.1, 320.0, 352.0, 320.0), 32.0);
+        // A row above the viewport is revealed at its top.
+        assert_eq!(visible_document_offset(32.1, 0.0, 32.0, 320.0), 0.0);
+        // A visible row keeps the offset.
+        assert_eq!(visible_document_offset(0.1, 32.0, 64.0, 320.0), 0.1);
     }
 }

@@ -5,7 +5,7 @@ mod glide;
 pub(crate) mod wheel;
 
 use crate::graphics::Rect;
-pub(crate) use geometry::{Axis, request_offset, visible_offset};
+pub(crate) use geometry::{Axis, request_offset, visible_document_offset, visible_offset};
 pub(crate) use glide::Glide;
 
 /// A focused child's scrolling intention, in logical window space.

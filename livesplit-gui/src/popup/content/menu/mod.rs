@@ -32,6 +32,7 @@ use crate::{
             TouchPhase,
         },
         list_navigation::{RowDirection, wrapping_matching_row},
+        scroll::visible_document_offset,
     },
     popup::{
         PopupCommandProducer, PopupUpdate,
@@ -471,13 +472,8 @@ impl MenuPopup {
             .rows_viewport(self.request.logical_width as f32)
             .height();
 
-        if top < self.scroll_offset {
-            self.scroll_offset = top;
-        } else if bottom > self.scroll_offset + visible {
-            self.scroll_offset = bottom - visible;
-        }
-
-        self.scroll_offset = self.scroll_offset.clamp(0.0, self.max_scroll_offset());
+        self.scroll_offset = visible_document_offset(self.scroll_offset, top, bottom, visible)
+            .clamp(0.0, self.max_scroll_offset());
     }
 
     pub(crate) fn handle_focused(&mut self, focused: bool) -> PopupUpdate {
