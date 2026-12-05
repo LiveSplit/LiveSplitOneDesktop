@@ -1,10 +1,14 @@
 //! Consumes typed dialog responses and sequences their workflow continuations.
 //! Content owns button/text input; the application owns close and validation
-//! effects. Close a message dialog before following its response, preserving the
-//! cleaning state only for an explicit response rather than manual dismissal.
+//! effects. Close a message dialog before following its response. An answer
+//! to the sum of best cleaning question commits the dialog, so the cleaning
+//! it continues stays alive, even when that answer is Cancel, which the
+//! continuation then carries out. Every other close discards, including
+//! buttons without a continuation such as OK or Later; for a dialog the
+//! main window owns, that changes nothing.
 
 use crate::{
-    app::LiveSplitOne,
+    app::{LiveSplitOne, windows::lifecycle::Outcome},
     localization,
     ui::commands::{
         DialogContinuation, MessageDialogCommand, MessageDialogKind, TextPromptCommand,
@@ -16,24 +20,16 @@ impl LiveSplitOne {
     pub fn handle_message_dialog_command(&mut self, command: MessageDialogCommand) {
         let MessageDialogCommand { dialog, next } = command;
 
-        let preserve_sum_of_best_cleaning = matches!(
-            next.as_ref(),
-            Some(DialogContinuation::RespondSumOfBestCleaning(_))
-        );
-
-        let saved_sum_of_best_cleaning = preserve_sum_of_best_cleaning
-            .then(|| self.sum_of_best_cleaning.take())
-            .flatten();
-        self.close_window(dialog);
-
-        if let Some(state) = saved_sum_of_best_cleaning
-            && self.sum_of_best_cleaning.is_none()
-        {
-            // Button-driven responses intentionally keep the cleaning
-            // workflow alive across dialog windows. Only manual dialog
-            // dismissal should behave like cancel.
-            self.sum_of_best_cleaning = Some(state);
-        }
+        // Button-driven responses intentionally keep the cleaning workflow
+        // alive across dialog windows. Only manual dialog dismissal should
+        // behave like cancel. Match the cleaning continuation itself, so a
+        // future splits editor dialog with another continuation does not
+        // keep the cleaning by accident.
+        let outcome = match next {
+            Some(DialogContinuation::RespondSumOfBestCleaning(_)) => Outcome::Commit,
+            _ => Outcome::Discard,
+        };
+        self.close_window_with(dialog, outcome);
 
         if let Some(next) = next {
             self.handle_dialog_continuation(next);

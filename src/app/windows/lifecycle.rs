@@ -48,6 +48,19 @@ macro_rules! singleton_windows {
     };
 }
 
+/// What becomes of a closing window's unfinished work.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// The window is dismissed, or closes with its owner. The layout editor
+    /// discards its edits, and a dialog of the splits editor cancels a
+    /// pending sum of best cleaning.
+    Discard,
+    /// The user finished the window. The layout editor applies its edits,
+    /// and an answer to the sum of best cleaning question keeps the pending
+    /// cleaning for the continuation that follows.
+    Commit,
+}
+
 impl LiveSplitOne {
     pub fn has_window(&self, key: WindowKey) -> bool {
         self.window(key).is_some()
@@ -135,7 +148,13 @@ impl LiveSplitOne {
         Some((window, &mut self.global_redraw_requested))
     }
 
+    /// Dismiss a window and every window it owns.
     pub fn close_window(&mut self, key: WindowKey) {
+        self.close_window_with(key, Outcome::Discard);
+    }
+
+    /// Close a window, and dismiss every window it owns.
+    pub fn close_window_with(&mut self, key: WindowKey, outcome: Outcome) {
         // The app removes its state before the native window disappears, so
         // on_window_closed may report the same close again. Do not repeat
         // cleanup or dialog-state synchronization for that acknowledgement.
@@ -143,14 +162,14 @@ impl LiveSplitOne {
             return;
         }
 
-        self.remove_window_tree(key, false);
+        self.remove_window_tree(key, outcome);
         self.sync_main_window_dialog_state();
     }
 
     // Remove a whole ownership subtree before publishing its final dialog
     // state. Recursive calls must not temporarily unblock hotkeys or restore
     // topmost while the owner and its remaining children are still closing.
-    fn remove_window_tree(&mut self, key: WindowKey, apply_layout: bool) {
+    fn remove_window_tree(&mut self, key: WindowKey, outcome: Outcome) {
         self.workflow_dialogs.remove(&key);
         self.modal_hosts.remove(&key);
         // A chooser's answer would continue work of a window that is gone.
@@ -158,7 +177,7 @@ impl LiveSplitOne {
         self.dialog_links.forget_owner(key);
 
         for child_key in self.ownership.take_children(key) {
-            self.remove_window_tree(child_key, false);
+            self.remove_window_tree(child_key, Outcome::Discard);
         }
 
         // Closing the children removed only their own entries, so this is
@@ -168,24 +187,24 @@ impl LiveSplitOne {
         match key {
             MAIN_WINDOW_KEY => {
                 if self.auto_splitter_settings.is_some() {
-                    self.remove_window_tree(AUTO_SPLITTER_WINDOW_KEY, false);
+                    self.remove_window_tree(AUTO_SPLITTER_WINDOW_KEY, Outcome::Discard);
                 }
                 self.main_window = None;
 
                 if self.splits_editor.is_some() {
-                    self.remove_window_tree(SPLITS_EDITOR_WINDOW_KEY, false);
+                    self.remove_window_tree(SPLITS_EDITOR_WINDOW_KEY, Outcome::Discard);
                 }
 
                 if self.layout_editor.is_some() {
-                    self.remove_window_tree(LAYOUT_EDITOR_WINDOW_KEY, false);
+                    self.remove_window_tree(LAYOUT_EDITOR_WINDOW_KEY, Outcome::Discard);
                 }
 
                 if self.settings_window.is_some() {
-                    self.remove_window_tree(SETTINGS_WINDOW_KEY, false);
+                    self.remove_window_tree(SETTINGS_WINDOW_KEY, Outcome::Discard);
                 }
 
                 if self.about_window.is_some() {
-                    self.remove_window_tree(ABOUT_WINDOW_KEY, false);
+                    self.remove_window_tree(ABOUT_WINDOW_KEY, Outcome::Discard);
                 }
             }
             AUTO_SPLITTER_WINDOW_KEY => self.auto_splitter_settings = None,
@@ -200,10 +219,9 @@ impl LiveSplitOne {
             LAYOUT_EDITOR_WINDOW_KEY => {
                 self.layout_editor = None;
 
-                if apply_layout {
-                    self.shared_layout.close_editor_and_commit();
-                } else {
-                    self.shared_layout.close_editor_and_discard();
+                match outcome {
+                    Outcome::Commit => self.shared_layout.close_editor_and_commit(),
+                    Outcome::Discard => self.shared_layout.close_editor_and_discard(),
                 }
             }
             SETTINGS_WINDOW_KEY => {
@@ -217,6 +235,7 @@ impl LiveSplitOne {
                 self.dialogs.remove(&key);
 
                 if direct_owner == Some(SPLITS_EDITOR_WINDOW_KEY)
+                    && outcome == Outcome::Discard
                     && self.sum_of_best_cleaning.is_some()
                 {
                     self.sum_of_best_cleaning = None;
@@ -226,13 +245,13 @@ impl LiveSplitOne {
     }
 
     pub fn close_layout_editor(&mut self, apply: bool) {
-        if self.layout_editor.is_none() {
-            return;
-        }
-
         // Use the same ownership cleanup as every other close path, including
         // any prompts owned by the editor; only its commit/discard choice differs.
-        self.remove_window_tree(LAYOUT_EDITOR_WINDOW_KEY, apply);
-        self.sync_main_window_dialog_state();
+        let outcome = if apply {
+            Outcome::Commit
+        } else {
+            Outcome::Discard
+        };
+        self.close_window_with(LAYOUT_EDITOR_WINDOW_KEY, outcome);
     }
 }
