@@ -20,18 +20,16 @@ use crate::{
                     },
                 },
             },
-            main_window_icon, widget_accessibility_tree,
+            main_window_icon,
         },
     },
 };
 use livesplit_gui::{
-    AccessibilityTreeState, EditingContext, FontContext, FrameRequest, GuiResult, NativeSwitches,
-    NativeTextBodies, WindowDefinition, WindowTheme,
+    FrameRequest, WindowDefinition, WindowTheme,
     accesskit::ActionRequest,
     dpi::LogicalSize,
-    graphics::Canvas,
-    input::{CursorIcon, ElementState, MouseButton},
-    widgets::{Event, LabelHit, RenderState, Update, Widget},
+    input::{ElementState, MouseButton},
+    widgets::{Event, Update, Widget},
 };
 
 impl WindowContent for SplitsEditorWindow {
@@ -50,79 +48,27 @@ impl WindowContent for SplitsEditorWindow {
         .theme(theme)
     }
 
-    fn accessibility_tree(
-        &mut self,
-        window_title: &str,
-        fonts: &FontContext,
-        width: f32,
-        height: f32,
-    ) -> GuiResult<AccessibilityTreeState> {
-        widget_accessibility_tree(&mut self.shell.root, window_title, fonts, width, height)
-    }
+    widget_accessibility!(shell.root);
 }
 
-impl livesplit_gui::WindowPresentation for SplitsEditorWindow {
-    fn frame_request(&self) -> FrameRequest {
+impl SplitsEditorWindow {
+    /// The auto splitter tab's own wake-ups: its settings poll while it is
+    /// due, and the deadline of a path edit still being typed.
+    fn auto_splitter_deadlines(&self) -> FrameRequest {
         let auto_splitter_poll = self
             .auto_splitter
             .should_poll_auto_splitter_settings(
                 self.shell.active_tab == SplitsEditorTab::AutoSplitter,
             )
             .then_some(self.auto_splitter.next_auto_splitter_settings_poll_at);
-        [
-            self.shell.root.frame_request(),
-            FrameRequest::deadline(auto_splitter_poll),
-            FrameRequest::deadline(self.auto_splitter.auto_splitter_path_edit_deadline),
-        ]
-        .into_iter()
-        .fold(FrameRequest::default(), FrameRequest::merge)
+        FrameRequest::deadline(auto_splitter_poll).merge(FrameRequest::deadline(
+            self.auto_splitter.auto_splitter_path_edit_deadline,
+        ))
     }
+}
 
-    fn render(
-        &mut self,
-        canvas: &Canvas,
-        fonts: &FontContext,
-        width: f32,
-        height: f32,
-        render_state: RenderState,
-    ) -> GuiResult<Option<LogicalSize<f64>>> {
-        self.shell
-            .root
-            .render(canvas, fonts, width, height, render_state)
-            .map(|()| None)
-    }
-
-    fn present_native_switches(&mut self, switches: NativeSwitches<'_>) {
-        // Presentation only collects painted toggle tracks; toggles return no
-        // update for it, and no settings synchronization may run per paint.
-        let _ = self.shell.root.handle_event(switches.event());
-    }
-
-    fn inspect_label(&mut self, hit: LabelHit<'_>) {
-        let _ = self.shell.root.handle_event(Event::InspectLabel(hit));
-    }
-
-    fn present_native_text(&mut self, bodies: NativeTextBodies<'_>) {
-        // Presentation only collects painted text field bodies; fields return
-        // no update for it, and no synchronization may run per paint.
-        let _ = self.shell.root.handle_event(bodies.event());
-    }
-
-    fn ime_allowed(&self) -> bool {
-        self.shell.root.ime_allowed()
-    }
-
-    fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
-        self.shell.root.ime_cursor_area()
-    }
-
-    fn editing(&self) -> Option<EditingContext> {
-        self.shell.root.editing()
-    }
-
-    fn cursor_icon(&self) -> CursorIcon {
-        self.shell.root.cursor_icon()
-    }
+impl livesplit_gui::WindowPresentation for SplitsEditorWindow {
+    widget_presentation!(shell.root, deadlines = auto_splitter_deadlines);
 
     fn theme_changed(&mut self) {
         // Rebuild the shell around the same slots and tab/confirmation

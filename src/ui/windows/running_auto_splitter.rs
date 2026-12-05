@@ -12,24 +12,18 @@ use crate::{
         },
         commands::AutoSplitterWindowCommand,
         editor_controls::EditorControls,
-        windows::{
-            AUTO_SPLITTER_WINDOW_KEY, WindowContent, WindowWidget, main_window_icon,
-            widget_accessibility_tree,
-        },
+        windows::{AUTO_SPLITTER_WINDOW_KEY, WindowContent, WindowWidget, main_window_icon},
     },
 };
 use livesplit_core::auto_splitting::Runtime;
 use livesplit_gui::{
-    AccessibilityTreeState, EditingContext, FontContext, FrameRequest, GuiResult, NativeSwitches,
-    NativeTextBodies, WindowDefinition, WindowPresentation, WindowTheme,
+    FrameRequest, WindowDefinition, WindowPresentation, WindowTheme,
     accesskit::ActionRequest,
     dpi::LogicalSize,
-    graphics::Canvas,
-    input::CursorIcon,
     theme::AppearanceHandle,
     widgets::{
         Align, Button, ButtonData, ButtonEnabledHandle, DialogScaffold, Event, HorizontalAlign,
-        LabelHit, RenderState, Row, Slot, TextBlock, Update, Widget,
+        Row, Slot, TextBlock, Update, Widget,
     },
 };
 use std::{
@@ -239,23 +233,17 @@ impl WindowContent for AutoSplitterWindow {
         .theme(theme)
     }
 
-    fn accessibility_tree(
-        &mut self,
-        window_title: &str,
-        fonts: &FontContext,
-        width: f32,
-        height: f32,
-    ) -> GuiResult<AccessibilityTreeState> {
-        widget_accessibility_tree(&mut self.root, window_title, fonts, width, height)
+    widget_accessibility!(root);
+}
+
+impl AutoSplitterWindow {
+    fn poll_deadline(&self) -> FrameRequest {
+        FrameRequest::deadline(Some(self.next_poll))
     }
 }
 
 impl WindowPresentation for AutoSplitterWindow {
-    fn frame_request(&self) -> FrameRequest {
-        self.root
-            .frame_request()
-            .merge(FrameRequest::deadline(Some(self.next_poll)))
-    }
+    widget_presentation!(root, deadlines = poll_deadline);
 
     fn theme_changed(&mut self) {
         self.settings
@@ -267,51 +255,6 @@ impl WindowPresentation for AutoSplitterWindow {
             &self.appearance,
             &self.apply_enabled,
         ));
-    }
-
-    fn render(
-        &mut self,
-        canvas: &Canvas,
-        fonts: &FontContext,
-        width: f32,
-        height: f32,
-        render_state: RenderState,
-    ) -> GuiResult<Option<LogicalSize<f64>>> {
-        self.root
-            .render(canvas, fonts, width, height, render_state)
-            .map(|()| None)
-    }
-
-    fn present_native_switches(&mut self, switches: NativeSwitches<'_>) {
-        // Presentation only collects painted toggle tracks; toggles return no
-        // update for it, and no settings synchronization may run per paint.
-        let _ = self.root.handle_event(switches.event());
-    }
-
-    fn inspect_label(&mut self, hit: LabelHit<'_>) {
-        let _ = self.root.handle_event(Event::InspectLabel(hit));
-    }
-
-    fn present_native_text(&mut self, bodies: NativeTextBodies<'_>) {
-        // Presentation only collects painted text field bodies; fields return
-        // no update for it, and no synchronization may run per paint.
-        let _ = self.root.handle_event(bodies.event());
-    }
-
-    fn ime_allowed(&self) -> bool {
-        self.root.ime_allowed()
-    }
-
-    fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
-        self.root.ime_cursor_area()
-    }
-
-    fn editing(&self) -> Option<EditingContext> {
-        self.root.editing()
-    }
-
-    fn cursor_icon(&self) -> CursorIcon {
-        self.root.cursor_icon()
     }
 }
 

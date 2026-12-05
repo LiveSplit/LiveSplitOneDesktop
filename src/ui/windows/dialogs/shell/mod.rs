@@ -6,20 +6,16 @@
 //! and activation policy explicitly. Keyboard/button activation is guarded where
 //! requested, while accessibility actions retain their immediate response path.
 
-use crate::ui::windows::{
-    WindowContent, WindowWidget, main_window_icon, widget_accessibility_tree,
-};
+use crate::ui::windows::{WindowContent, WindowWidget, main_window_icon};
 use livesplit_gui::{
-    AccessibilityTreeState, DialogKeyAction, EditingContext, FontContext, FrameRequest, GuiResult,
-    NativeSwitches, NativeTextBodies, WindowDefinition, WindowKey, WindowTheme,
+    DialogKeyAction, WindowDefinition, WindowKey, WindowTheme,
     accesskit::ActionRequest,
     dialog_key_action,
     dpi::LogicalSize,
-    graphics::Canvas,
-    input::{CursorIcon, ElementState, Key, ModifiersState, NamedKey},
+    input::{ElementState, Key, ModifiersState, NamedKey},
     text_input::EditCommand,
     theme::{Appearance, AppearanceHandle},
-    widgets::{DialogScaffold, Event, LabelHit, RenderState, Update, Widget},
+    widgets::{DialogScaffold, Event, Update, Widget},
 };
 use std::{
     borrow::Cow,
@@ -275,15 +271,7 @@ impl<C: DialogContent> WindowContent for DialogWindow<C> {
             .theme(theme)
     }
 
-    fn accessibility_tree(
-        &mut self,
-        title: &str,
-        fonts: &FontContext,
-        width: f32,
-        height: f32,
-    ) -> GuiResult<AccessibilityTreeState> {
-        widget_accessibility_tree(&mut self.root, title, fonts, width, height)
-    }
+    widget_accessibility!(root);
 }
 
 impl<C: DialogContent> livesplit_gui::WindowPresentation for DialogWindow<C> {
@@ -298,62 +286,15 @@ impl<C: DialogContent> livesplit_gui::WindowPresentation for DialogWindow<C> {
         }
     }
 
-    fn frame_request(&self) -> FrameRequest {
-        self.root.frame_request()
-    }
-
-    fn present_native_switches(&mut self, switches: NativeSwitches<'_>) {
-        // No dialog has a toggle yet, but one added later must be presented
-        // natively like everywhere else instead of painting its own track.
-        // The pass only collects geometry and returns no update.
-        let _ = self.root.handle_event(switches.event());
-    }
-
-    fn inspect_label(&mut self, hit: LabelHit<'_>) {
-        let _ = self.root.handle_event(Event::InspectLabel(hit));
-    }
-
-    fn present_native_text(&mut self, bodies: NativeTextBodies<'_>) {
-        // Dialog fields (the text prompt's) are edited by the native text
-        // editor where one exists, so their bodies must be presented. The
-        // pass only collects geometry and returns no update.
-        let _ = self.root.handle_event(bodies.event());
-    }
-
-    fn render(
-        &mut self,
-        canvas: &Canvas,
-        fonts: &FontContext,
-        width: f32,
-        height: f32,
-        state: RenderState,
-    ) -> GuiResult<Option<LogicalSize<f64>>> {
-        self.root
-            .render(canvas, fonts, width, height, state)
-            .map(|()| None)
-    }
-
-    fn ime_allowed(&self) -> bool {
-        // Text prompt dialogs own a real OS window. If the window boundary does
-        // not surface the focused text field's IME state, the application keeps
-        // native IME disabled for that dialog even though the inner
-        // `TextInput` is ready to handle `Event::Ime` updates.
-        // Forwarding the scaffold's state here fixes all prompt-style dialogs,
-        // including "Add Variable", without duplicating input-specific logic.
-        self.root.ime_allowed()
-    }
-
-    fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
-        self.root.ime_cursor_area()
-    }
-
-    fn editing(&self) -> Option<EditingContext> {
-        self.root.editing()
-    }
-
-    fn cursor_icon(&self) -> CursorIcon {
-        self.root.cursor_icon()
-    }
+    // Dialog fields (the text prompt's) are edited by the native text editor
+    // where one exists, so their bodies must be presented, and their IME
+    // state must reach the window: text prompt dialogs own a real OS window,
+    // and without it the application would keep native IME disabled for
+    // them even though the inner `TextInput` is ready to handle `Event::Ime`
+    // updates. Forwarding the scaffold's state covers all prompt-style
+    // dialogs, including "Add Variable", without duplicating input-specific
+    // logic.
+    widget_presentation!(root);
 }
 
 impl<C: DialogContent> WindowWidget for DialogWindow<C> {

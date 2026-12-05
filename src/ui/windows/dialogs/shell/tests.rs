@@ -22,7 +22,7 @@ use crate::{
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
-    GuiResult, NativeSwitches, WindowPresentation,
+    FontContext, GuiResult, NativeSwitches, WindowPresentation,
     accesskit::{Action, NodeId, Role, TreeId, TreeUpdate},
     graphics::{Canvas, Rect, surfaces, text::FontMgr},
     input::{KeyEvent, KeyLocation, PhysicalKey},

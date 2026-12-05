@@ -28,12 +28,28 @@
 /// update for them, and no application state may be synchronized per paint.
 /// The window may still implement the trait's other methods, such as
 /// `theme_changed`, in the same impl block.
+///
+/// A window that also wakes for timers of its own, such as a poll, names a
+/// method returning them with `deadlines = method`; its frame request is
+/// merged with the root's.
 macro_rules! widget_presentation {
     ($($root:ident).+) => {
         fn frame_request(&self) -> livesplit_gui::FrameRequest {
             livesplit_gui::widgets::Widget::frame_request(&self.$($root).+)
         }
 
+        widget_presentation!(@forwarded $($root).+);
+    };
+    ($($root:ident).+, deadlines = $deadlines:ident) => {
+        fn frame_request(&self) -> livesplit_gui::FrameRequest {
+            livesplit_gui::widgets::Widget::frame_request(&self.$($root).+)
+                .merge(self.$deadlines())
+        }
+
+        widget_presentation!(@forwarded $($root).+);
+    };
+    // Every method but `frame_request`, which only the forms above differ in.
+    (@forwarded $($root:ident).+) => {
         fn present_native_switches(&mut self, switches: livesplit_gui::NativeSwitches<'_>) {
             // Presentation only collects painted toggle tracks; toggles
             // return no update for it.
@@ -136,7 +152,7 @@ mod tests {
         input::{CursorIcon, ImeHint},
         widgets::{Event, LabelHit, RenderState, Update, Widget},
     };
-    use std::cell::RefCell;
+    use std::{cell::RefCell, time::Instant};
 
     /// A root widget that records the calls the window makes on it, in
     /// order, and answers each query with a value no default would give.
@@ -237,6 +253,22 @@ mod tests {
         widget_accessibility!(shell.root);
     }
 
+    /// A window that also wakes for a poll of its own.
+    struct PollingWindow {
+        root: RecordingRoot,
+        next_poll: Instant,
+    }
+
+    impl PollingWindow {
+        fn poll_deadline(&self) -> FrameRequest {
+            FrameRequest::deadline(Some(self.next_poll))
+        }
+    }
+
+    impl WindowPresentation for PollingWindow {
+        widget_presentation!(root, deadlines = poll_deadline);
+    }
+
     #[test]
     fn queries_answer_with_the_root() {
         let window = Window::default();
@@ -265,6 +297,20 @@ mod tests {
         );
 
         assert_eq!(window.shell.root.take_calls(), ["inspect label"]);
+    }
+
+    #[test]
+    fn a_window_s_own_deadlines_join_the_root_s_frame_request() {
+        let next_poll = Instant::now();
+        let window = PollingWindow {
+            root: RecordingRoot::default(),
+            next_poll,
+        };
+
+        assert_eq!(
+            window.frame_request(),
+            FrameRequest::new(true, Some(next_poll))
+        );
     }
 
     #[test]
