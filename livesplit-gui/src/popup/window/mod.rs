@@ -69,7 +69,7 @@ impl PopupWindow {
         Self {
             source_id,
             owner_window_id,
-            kind: PopupKind::Dropdown(DropdownPopup::new(request, fonts, appearance)),
+            kind: PopupKind::Dropdown(Box::new(DropdownPopup::new(request, fonts, appearance))),
             window_theme: None,
             focus: PopupFocus::active(PopupFocusPolicy::ContentManaged),
         }
@@ -85,7 +85,9 @@ impl PopupWindow {
         Self {
             source_id,
             owner_window_id,
-            kind: PopupKind::Dropdown(DropdownPopup::suggestions(request, fonts, appearance)),
+            kind: PopupKind::Dropdown(Box::new(DropdownPopup::suggestions(
+                request, fonts, appearance,
+            ))),
             window_theme: None,
             focus: PopupFocus::OwnerKeyboard,
         }
@@ -163,7 +165,9 @@ impl PopupWindow {
         Self {
             source_id,
             owner_window_id,
-            kind: PopupKind::Menu(MenuPopup::new(request, fonts, appearance, producer)),
+            kind: PopupKind::Menu(Box::new(MenuPopup::new(
+                request, fonts, appearance, producer,
+            ))),
             window_theme: None,
             focus,
         }
@@ -504,17 +508,21 @@ impl PopupWindow {
     }
 }
 
-// Concrete storage preserves inline content, the picker's existing allocation and
-// destruction order. Content dispatch borrows the common interface only here;
-// native lifecycle and dismissal classification remain explicit window policy.
+// Concrete storage preserves the picker's existing allocation and
+// destruction order. Dropdowns and menus hold far more state than the other
+// kinds (row metrics, pointer aim, child and tooltip bookkeeping, a wheel
+// glide), so each lives behind one allocation per opened popup instead of
+// making every popup as large as the largest kind. Content dispatch borrows
+// the common interface only here; native lifecycle and dismissal
+// classification remain explicit window policy.
 enum PopupKind {
     Custom {
         content: Box<dyn PopupContent>,
         anchor: RectAnchor,
         border_radius: f32,
     },
-    Dropdown(DropdownPopup),
-    Menu(MenuPopup),
+    Dropdown(Box<DropdownPopup>),
+    Menu(Box<MenuPopup>),
     // Uninhabited with native text editing (see `text_input_context_menu`).
     #[cfg_attr(
         native_text,
@@ -528,8 +536,8 @@ impl PopupKind {
     fn content(&self) -> &dyn PopupContent {
         match self {
             Self::Custom { content, .. } => content.as_ref(),
-            Self::Dropdown(popup) => popup,
-            Self::Menu(popup) => popup,
+            Self::Dropdown(popup) => popup.as_ref(),
+            Self::Menu(popup) => popup.as_ref(),
             Self::TextInputContextMenu(popup) => popup,
             Self::Tooltip(popup) => popup,
         }
@@ -538,8 +546,8 @@ impl PopupKind {
     fn content_mut(&mut self) -> &mut dyn PopupContent {
         match self {
             Self::Custom { content, .. } => content.as_mut(),
-            Self::Dropdown(popup) => popup,
-            Self::Menu(popup) => popup,
+            Self::Dropdown(popup) => popup.as_mut(),
+            Self::Menu(popup) => popup.as_mut(),
             Self::TextInputContextMenu(popup) => popup,
             Self::Tooltip(popup) => popup,
         }
