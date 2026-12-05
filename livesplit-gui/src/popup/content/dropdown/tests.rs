@@ -4,13 +4,14 @@
 //! window, clipboard or runtime lookup participates in measurement or CPU painting.
 
 use crate::{
+    ClickSettings, Window,
     appearance::theme::{Appearance, LiveAppearance},
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
     host::window::anchor::RectAnchor,
     interaction::events::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     platform::window::popup::POPUP_CHROME,
-    popup::content::dropdown::*,
-    widgets::DropdownStyle,
+    popup::content::{Input, PopupContent, dropdown::*},
+    widgets::{DropdownStyle, Event},
 };
 use dpi::PhysicalPosition;
 use std::{assert_matches, io};
@@ -68,11 +69,7 @@ fn interpreted_list_navigation_stays_in_the_popup_while_editing_and_tab_return()
 
     assert!(popup.return_edit_to_owner(up, false).is_none());
 
-    assert!(
-        !popup
-            .handle_edit_command(up, false, &Default::default())
-            .should_close()
-    );
+    assert!(!popup.handle_edit_command(up, false).should_close());
 
     assert_eq!(popup.active_index, Some(ITEM_COUNT - 2));
 
@@ -94,13 +91,13 @@ fn interpreted_list_navigation_stays_in_the_popup_while_editing_and_tab_return()
 
     assert!(
         !popup
-            .handle_edit_command(EditCommand::InsertNewline, true, &Default::default())
+            .handle_edit_command(EditCommand::InsertNewline, true)
             .should_close()
     );
 
     assert_eq!(
         popup
-            .handle_edit_command(EditCommand::InsertNewline, false, &Default::default())
+            .handle_edit_command(EditCommand::InsertNewline, false)
             .result,
         Some(PopupValue::Suggestion(ITEM_COUNT - 2))
     );
@@ -1012,25 +1009,34 @@ fn a_dropdown_thumb_can_be_grabbed_without_a_preceding_motion_event() {
     );
     let bar = popup.scrollbar_layout(WIDTH).unwrap();
     assert!(popup.cursor_position.is_none());
-    let update = PopupContent::handle_mouse_input(
+
+    // Through the popup's input, so the position a mouse event carries is
+    // what the grab uses.
+    let update = primary(
         &mut popup,
         ElementState::Pressed,
-        MouseButton::Left,
-        Some(bar.painted_thumb().center()),
-        ClickSettings::SINGLE,
-        None,
+        bar.painted_thumb().center(),
     );
     assert!(popup.scrollbar_drag_thumb_offset_y.is_some() && update.redraw_popup);
-    let update = PopupContent::handle_mouse_input(
+    let update = primary(
         &mut popup,
         ElementState::Released,
-        MouseButton::Left,
-        Some(Point::new(bar.track_rect.center_x(), bar.track_rect.top)),
-        ClickSettings::SINGLE,
-        None,
+        Point::new(bar.track_rect.center_x(), bar.track_rect.top),
     );
     assert_eq!(popup.scroll_offset, 0.0);
     assert!(popup.scrollbar_drag_thumb_offset_y.is_none() && update.result.is_none());
+}
+
+/// A primary button event at `position`, delivered as the runner does.
+fn primary(popup: &mut DropdownPopup, state: ElementState, position: Point) -> PopupUpdate {
+    let window = Window::for_widget_test();
+    popup.input(Input::Widget(Event::MouseInput {
+        state,
+        button: MouseButton::Left,
+        position: Some(position),
+        window: &window,
+        click_settings: ClickSettings::SINGLE,
+    }))
 }
 
 #[test]

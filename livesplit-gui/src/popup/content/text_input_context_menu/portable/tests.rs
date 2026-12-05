@@ -6,6 +6,7 @@
 use crate::{
     PopupValue,
     graphics::{AlphaType, ColorType, ImageInfo, icons, surfaces, text::FontMgr},
+    interaction::events::MouseButton,
     popup::{PopupClose, content::text_input_context_menu::portable::*},
     text::editor::{
         TextInputContextMenuAction as Action, TextInputContextMenuLabelsHandle,

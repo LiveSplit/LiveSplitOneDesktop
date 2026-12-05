@@ -8,7 +8,7 @@ use crate::{
     appearance::theme::{Appearance, LiveAppearance, Motion},
     graphics::icons::PLUS_ICON,
     host::window::anchor::PopupAnchor,
-    interaction::events::{Key, KeyLocation, NamedKey, PhysicalKey},
+    interaction::events::{Key, KeyLocation, MouseButton, NamedKey, PhysicalKey},
     popup::{
         PopupClose,
         commands::{PopupCommand, PopupOpen},

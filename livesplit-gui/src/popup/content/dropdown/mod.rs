@@ -10,7 +10,7 @@
 //! widths so native size rounding cannot cause alternating full-list reflows.
 
 use crate::{
-    AccessibilityBuilder, ClickSettings, FontContext, GuiResult, PopupValue,
+    AccessibilityBuilder, FontContext, GuiResult, PopupValue,
     accesskit::{ActionRequest, NodeId},
     appearance::theme::{Appearance, AppearanceHandle},
     graphics::{Canvas, Color, Paint, Point, Rect},
@@ -26,7 +26,7 @@ use crate::{
     popup::{
         PopupUpdate,
         content::{
-            KeyboardReturn, PopupAccessibilityInputs, PopupContent, PopupPaintInputs,
+            Input, KeyboardReturn, PopupAccessibilityInputs, PopupContent, PopupPaintInputs,
             dropdown::cache::RowMetrics,
         },
         drawing::{
@@ -34,12 +34,9 @@ use crate::{
             draw_popup_shadow, material::Backdrop,
         },
     },
-    text::{
-        editing::bindings as edit_bindings,
-        editor::{EditCommand, KillBuffer},
-    },
+    text::{editing::bindings as edit_bindings, editor::EditCommand},
     widgets::{
-        DropdownPopupRequest,
+        DropdownPopupRequest, Event,
         containers::viewports::scrollbar::{HitArea, Press, Scrollbar},
         controls::text_input::suggestion_request::SuggestionRequest,
     },
@@ -141,47 +138,28 @@ impl PopupContent for DropdownPopup {
         )
     }
 
-    fn handle_focused(&mut self, focused: bool) -> PopupUpdate {
-        Self::handle_focused(self, focused)
-    }
-
-    fn handle_cursor_moved(&mut self, position: Point, _window: &crate::Window) -> PopupUpdate {
-        Self::handle_cursor_moved(self, position)
-    }
-
-    fn handle_cursor_left(&mut self) -> PopupUpdate {
-        let highlighted = self.scrollbar_highlighted();
-        self.cursor_position = None;
-        let row_changed = self.hovered_index.take().is_some();
-        PopupUpdate::from(row_changed || highlighted != self.scrollbar_highlighted())
-    }
-
-    fn handle_mouse_input(
-        &mut self,
-        state: ElementState,
-        button: MouseButton,
-        position: Option<Point>,
-        _click_settings: ClickSettings,
-        _source: Option<&dyn crate::TextDragSource>,
-    ) -> PopupUpdate {
-        // A press may arrive before any motion (or immediately after a
-        // surface leave on Wayland). Use its own coordinates for the hit and
-        // land a captured drag at the position of the final release.
-        let moved = position
-            .filter(|point| Some(*point) != self.cursor_position)
-            .is_some_and(|point| self.handle_cursor_moved(point).redraw_popup);
-        let mut update = Self::handle_mouse_input(self, state, button);
-        update.redraw_popup |= moved;
-        update
-    }
-
-    fn handle_mouse_wheel(
-        &mut self,
-        delta: &MouseScrollDelta,
-        phase: TouchPhase,
-        source: ScrollSource,
-    ) -> PopupUpdate {
-        Self::handle_mouse_wheel(self, delta, phase, source)
+    fn input(&mut self, input: Input<'_>) -> PopupUpdate {
+        match input.into_event() {
+            Event::WindowFocused(focused) => self.handle_focused(focused),
+            Event::CursorMoved { position, .. } => self.handle_cursor_moved(position),
+            Event::CursorLeft => self.handle_cursor_left(),
+            Event::MouseInput {
+                state,
+                button,
+                position,
+                ..
+            } => self.mouse_input_at(state, button, position),
+            Event::MouseWheel {
+                delta,
+                phase,
+                source,
+            } => self.handle_mouse_wheel(delta, phase, source),
+            Event::KeyboardInput(key) => self.handle_keyboard_input(key),
+            Event::Edit {
+                command, repeat, ..
+            } => self.handle_edit_command(command, repeat),
+            _ => PopupUpdate::none(),
+        }
     }
 
     fn animating(&self) -> bool {
@@ -220,29 +198,12 @@ impl PopupContent for DropdownPopup {
         }
     }
 
-    fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
-        Self::handle_keyboard_input(self, event)
-    }
-
     fn return_key_to_owner(&self, event: &KeyEvent) -> Option<KeyboardReturn> {
         self.keyboard_return(popup::key_action(self.purpose.input_kind(), event))
     }
 
     fn return_edit_to_owner(&self, command: EditCommand, repeat: bool) -> Option<KeyboardReturn> {
         self.keyboard_return(edit_bindings::popup::edit_action(
-            self.purpose.input_kind(),
-            command,
-            repeat,
-        ))
-    }
-
-    fn handle_edit_command(
-        &mut self,
-        command: EditCommand,
-        repeat: bool,
-        _: &KillBuffer,
-    ) -> PopupUpdate {
-        self.handle_key_action(edit_bindings::popup::edit_action(
             self.purpose.input_kind(),
             command,
             repeat,
@@ -437,6 +398,13 @@ impl DropdownPopup {
         PopupUpdate::from(changed)
     }
 
+    pub(crate) fn handle_cursor_left(&mut self) -> PopupUpdate {
+        let highlighted = self.scrollbar_highlighted();
+        self.cursor_position = None;
+        let row_changed = self.hovered_index.take().is_some();
+        PopupUpdate::from(row_changed || highlighted != self.scrollbar_highlighted())
+    }
+
     /// The row under the pointer at `position`, unless the pointer is on the
     /// scrollbar or dragging it.
     fn row_under_pointer(&self, width: f32, position: Point) -> Option<usize> {
@@ -522,6 +490,36 @@ impl DropdownPopup {
                 PopupUpdate::from(was_dragging)
             }
         }
+    }
+
+    /// A mouse button event, at its own `position` when it carries one.
+    pub(crate) fn mouse_input_at(
+        &mut self,
+        state: ElementState,
+        button: MouseButton,
+        position: Option<Point>,
+    ) -> PopupUpdate {
+        // A press may arrive before any motion (or immediately after a
+        // surface leave on Wayland). Use its own coordinates for the hit and
+        // land a captured drag at the position of the final release.
+        let moved = position
+            .filter(|point| Some(*point) != self.cursor_position)
+            .is_some_and(|point| self.handle_cursor_moved(point).redraw_popup);
+        let mut update = self.handle_mouse_input(state, button);
+        update.redraw_popup |= moved;
+        update
+    }
+
+    pub(crate) fn handle_edit_command(
+        &mut self,
+        command: EditCommand,
+        repeat: bool,
+    ) -> PopupUpdate {
+        self.handle_key_action(edit_bindings::popup::edit_action(
+            self.purpose.input_kind(),
+            command,
+            repeat,
+        ))
     }
 
     fn keyboard_return(&self, action: popup::KeyAction) -> Option<KeyboardReturn> {

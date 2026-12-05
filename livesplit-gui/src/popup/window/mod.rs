@@ -23,7 +23,7 @@ use crate::{
     popup::{
         PopupCommandProducer, PopupUpdate,
         content::{
-            KeyboardReturn, PopupAccessibilityInputs, PopupContent, PopupPaintInputs,
+            Input, KeyboardReturn, PopupAccessibilityInputs, PopupContent, PopupPaintInputs,
             dropdown::DropdownPopup, menu::MenuPopup,
             text_input_context_menu::TextInputContextMenuPopup, tooltip::TooltipPopup,
         },
@@ -344,7 +344,7 @@ impl PopupWindow {
     }
 
     pub(crate) fn event(&mut self, event: Event<'_>) -> PopupUpdate {
-        self.kind.content_mut().handle_event(event)
+        self.kind.content_mut().input(Input::Widget(event))
     }
 
     pub(crate) fn animating(&self) -> bool {
@@ -410,9 +410,11 @@ impl PopupWindow {
         window: &Window,
         modifiers: ModifiersState,
     ) -> PopupUpdate {
-        self.kind
-            .content_mut()
-            .keyboard_event(event, window, modifiers)
+        self.kind.content_mut().input(Input::NativeKey {
+            key: event,
+            window,
+            modifiers,
+        })
     }
 
     #[cfg(test)]

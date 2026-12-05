@@ -1,14 +1,13 @@
 //! No custom text context menu: the platform's text views show their own.
 
 use crate::{
-    ClickSettings, FontContext, GuiResult,
+    FontContext, GuiResult,
     appearance::theme::Appearance,
-    graphics::{Canvas, Color, Point},
+    graphics::{Canvas, Color},
     host::window::anchor::PopupAnchor,
-    interaction::events::{ElementState, MouseButton},
     popup::{
         PopupUpdate,
-        content::{PopupContent, PopupPaintInputs},
+        content::{Input, PopupContent, PopupPaintInputs},
     },
 };
 use dpi::{LogicalSize, PhysicalPosition};
@@ -35,18 +34,7 @@ impl PopupContent for TextInputContextMenuPopup {
         match *self {}
     }
 
-    fn handle_cursor_moved(&mut self, _position: Point, _window: &crate::Window) -> PopupUpdate {
-        match *self {}
-    }
-
-    fn handle_mouse_input(
-        &mut self,
-        _state: ElementState,
-        _button: MouseButton,
-        _position: Option<Point>,
-        _click_settings: ClickSettings,
-        _source: Option<&dyn crate::TextDragSource>,
-    ) -> PopupUpdate {
+    fn input(&mut self, _input: Input<'_>) -> PopupUpdate {
         match *self {}
     }
 

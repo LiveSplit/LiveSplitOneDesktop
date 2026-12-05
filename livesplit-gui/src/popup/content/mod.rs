@@ -74,6 +74,35 @@ pub(crate) struct PopupAccessibilityInputs<'a> {
     pub(crate) text_input_menu_labels: &'a TextInputContextMenuLabelsHandle,
 }
 
+/// One input delivered to popup content.
+///
+/// A key the runner forwards keeps the popup's window and the modifiers it
+/// tracked: widget panels translate the platform context-menu shortcut and
+/// their first Tab with them, and the color picker needs a Shift that was
+/// already held when it opened. Other content treats such a key as ordinary
+/// keyboard input (see `into_event`).
+pub(crate) enum Input<'a> {
+    /// Widget input, as the popup window received it.
+    Widget(Event<'a>),
+    /// A key the runner forwards to the popup.
+    NativeKey {
+        key: &'a KeyEvent,
+        window: &'a Window,
+        modifiers: ModifiersState,
+    },
+}
+
+impl<'a> Input<'a> {
+    /// This input as a widget event, with a forwarded key as ordinary
+    /// keyboard input.
+    pub(crate) fn into_event(self) -> Event<'a> {
+        match self {
+            Self::Widget(event) => event,
+            Self::NativeKey { key, .. } => Event::KeyboardInput(key),
+        }
+    }
+}
+
 /// Explicitly leave an editable suggestion list and return the current key to
 /// its owner. An optional selection is delivered before normal editing resumes.
 #[derive(Clone)]
@@ -105,6 +134,20 @@ pub(crate) trait PopupContent {
     /// child took native focus from this popup.
     fn handle_result(&mut self, _result: &crate::PopupResult) -> PopupUpdate {
         PopupUpdate::none()
+    }
+
+    /// Handle `input`. Content returns no update for input it does not
+    /// consume. Until content implements this itself, it receives the input
+    /// through `handle_event` and `keyboard_event`.
+    fn input(&mut self, input: Input<'_>) -> PopupUpdate {
+        match input {
+            Input::Widget(event) => self.handle_event(event),
+            Input::NativeKey {
+                key,
+                window,
+                modifiers,
+            } => self.keyboard_event(key, window, modifiers),
+        }
     }
 
     /// Widget panels translate the platform context-menu shortcut using their

@@ -16,9 +16,12 @@ use crate::{
     interaction::{bindings, events::CursorIcon},
     popup::{
         PopupContent, PopupUpdate,
-        content::color_picker::{
-            ColorPickerPopup,
-            navigation::{ColorAction, Target},
+        content::{
+            Input,
+            color_picker::{
+                ColorPickerPopup,
+                navigation::{ColorAction, Target},
+            },
         },
         drawing::material::Backdrop,
     },
@@ -167,7 +170,7 @@ impl<M> Widget<M> for ColorEditor {
                 if bindings::context_menu_mouse_requested(state, button) {
                     picker.on_window_opened(window);
                 }
-                picker.handle_event(event)
+                picker.input(Input::Widget(event))
             }
             Event::ContextMenu { window } => {
                 picker.on_window_opened(window);
@@ -183,7 +186,7 @@ impl<M> Widget<M> for ColorEditor {
                 return Update::redraw_if(Widget::<M>::clear_focus(self));
             }
             Event::WindowFocused(false) => picker.handle_focused(false),
-            _ => picker.handle_event(event),
+            _ => picker.input(Input::Widget(event)),
         };
         Update::redraw_if(update.redraw_popup)
     }

@@ -23,28 +23,25 @@ mod render;
 mod tests;
 
 use crate::{
-    AccessibilityBuilder, ClickSettings, FontContext, PopupValue, Window, WindowId,
+    AccessibilityBuilder, FontContext, PopupValue, Window, WindowId,
     accesskit::{ActionRequest, NodeId},
     appearance::theme::{Appearance, AppearanceHandle, TextScale},
     graphics::{Color, Point, Rect},
     interaction::{
         bindings::popup,
-        events::{
-            CursorIcon, ElementState, KeyEvent, MouseButton, MouseScrollDelta, ScrollSource,
-            TouchPhase,
-        },
+        events::{CursorIcon, ElementState, KeyEvent, MouseScrollDelta, ScrollSource},
         list_navigation::{RowDirection, wrapping_matching_row},
         scroll::{Glide, visible_document_offset, wheel},
     },
     popup::{
         PopupCommandProducer, PopupUpdate,
         content::{
-            PopupAccessibilityInputs, PopupContent, PopupPaintInputs,
+            Input, PopupAccessibilityInputs, PopupContent, PopupPaintInputs,
             menu_pointer::{MenuPointer, MenuTarget, PointerMenu},
         },
     },
     widgets::{
-        Icon, MenuToggleSide, PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection,
+        Event, Icon, MenuToggleSide, PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection,
         PopupMenuPopupRequest, TooltipDelay,
         overlays::{
             popup_menu::geometry::{
@@ -170,57 +167,22 @@ impl PopupContent for MenuPopup {
         }
     }
 
-    fn handle_frame(&mut self, now: Instant, _: &Window) -> PopupUpdate {
-        self.handle_update(now)
-    }
-
-    fn handle_focused(&mut self, focused: bool) -> PopupUpdate {
-        Self::handle_focused(self, focused)
-    }
-
-    fn handle_cursor_moved(&mut self, position: Point, _window: &crate::Window) -> PopupUpdate {
-        Self::handle_cursor_moved(self, position)
-    }
-
-    fn handle_cursor_left(&mut self) -> PopupUpdate {
-        self.pointer.leave();
-        // Preserve the highlighted parent row while entering its submenu, but
-        // never show delayed help for a pointer that has left this surface.
-        // A pointer that crossed other rows on its way into the submenu has
-        // reached it: the submenu stays, and its row is highlighted again.
-        let mut changed = self.close_tooltip();
-
-        if self.child_source_id.is_some() && self.open_submenu_index.is_some() {
-            self.submenu_aim = None;
-            changed |= self.hovered_index != self.open_submenu_index;
-            self.hovered_index = self.open_submenu_index;
+    fn input(&mut self, input: Input<'_>) -> PopupUpdate {
+        match input.into_event() {
+            Event::Frame { now, .. } => self.handle_update(now),
+            Event::WindowFocused(focused) => self.handle_focused(focused),
+            Event::CursorMoved { position, .. } => self.handle_cursor_moved(position),
+            Event::CursorLeft => self.handle_cursor_left(),
+            Event::MouseInput {
+                state,
+                button,
+                position,
+                ..
+            } => self.menu_mouse_input(state, button, position),
+            Event::KeyboardInput(key) => self.handle_keyboard_input(key),
+            Event::MouseWheel { delta, source, .. } => self.handle_mouse_wheel(delta, source),
+            _ => PopupUpdate::none(),
         }
-
-        PopupUpdate::from(changed)
-    }
-
-    fn handle_mouse_input(
-        &mut self,
-        state: ElementState,
-        button: MouseButton,
-        position: Option<Point>,
-        _click_settings: ClickSettings,
-        _source: Option<&dyn crate::TextDragSource>,
-    ) -> PopupUpdate {
-        self.menu_mouse_input(state, button, position)
-    }
-
-    fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
-        Self::handle_keyboard_input(self, event)
-    }
-
-    fn handle_mouse_wheel(
-        &mut self,
-        delta: &MouseScrollDelta,
-        _phase: TouchPhase,
-        source: ScrollSource,
-    ) -> PopupUpdate {
-        Self::handle_mouse_wheel(self, delta, source)
     }
 
     fn animating(&self) -> bool {
@@ -579,6 +541,23 @@ impl MenuPopup {
         );
         let tooltip_changed = self.sync_tooltip();
         PopupUpdate::from(changed || submenu_changed || tooltip_changed)
+    }
+
+    pub(crate) fn handle_cursor_left(&mut self) -> PopupUpdate {
+        self.pointer.leave();
+        // Preserve the highlighted parent row while entering its submenu, but
+        // never show delayed help for a pointer that has left this surface.
+        // A pointer that crossed other rows on its way into the submenu has
+        // reached it: the submenu stays, and its row is highlighted again.
+        let mut changed = self.close_tooltip();
+
+        if self.child_source_id.is_some() && self.open_submenu_index.is_some() {
+            self.submenu_aim = None;
+            changed |= self.hovered_index != self.open_submenu_index;
+            self.hovered_index = self.open_submenu_index;
+        }
+
+        PopupUpdate::from(changed)
     }
 
     pub(crate) fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {

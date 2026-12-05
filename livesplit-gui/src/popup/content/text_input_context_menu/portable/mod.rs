@@ -7,7 +7,7 @@
 //! are popup-local logical units. The owning field executes the selected edit.
 
 use crate::{
-    AccessibilityBuilder, ClickSettings, FontContext, GuiResult, PopupValue,
+    AccessibilityBuilder, FontContext, GuiResult, PopupValue,
     accessibility::rect_to_accesskit,
     accesskit::{Action, ActionRequest, Node, NodeId, Role},
     appearance::theme::{self, RowHighlight},
@@ -15,13 +15,13 @@ use crate::{
     host::window::anchor::PopupAnchor,
     interaction::{
         bindings::popup,
-        events::{CursorIcon, ElementState, KeyEvent, MouseButton},
+        events::{CursorIcon, ElementState, KeyEvent},
         list_navigation::{RowDirection, wrapping_matching_row},
     },
     popup::{
         PopupUpdate,
         content::{
-            PopupAccessibilityInputs, PopupContent, PopupPaintInputs,
+            Input, PopupAccessibilityInputs, PopupContent, PopupPaintInputs,
             menu_pointer::{MenuPointer, MenuTarget, PointerMenu},
         },
         drawing::{
@@ -34,7 +34,7 @@ use crate::{
         TextInputContextMenuState,
     },
     widgets::{
-        Icon, PopupMenuInitialSelection, build_ellipsized_line,
+        Event, Icon, PopupMenuInitialSelection, build_ellipsized_line,
         overlays::{
             popup_menu::geometry::{LABEL_MARGIN, MENU_PADDING, SEPARATOR_HEIGHT, label_x},
             text_menu::TextInputContextMenuPopupRequest,
@@ -118,13 +118,19 @@ impl PopupContent for TextInputContextMenuPopup {
         LogicalSize::new(self.width.max(1.0), self.popup_height())
     }
 
-    fn handle_cursor_moved(&mut self, position: Point, _window: &crate::Window) -> PopupUpdate {
-        Self::handle_cursor_moved(self, position)
-    }
-
-    fn handle_cursor_left(&mut self) -> PopupUpdate {
-        self.pointer.leave();
-        PopupUpdate::none()
+    fn input(&mut self, input: Input<'_>) -> PopupUpdate {
+        match input.into_event() {
+            Event::CursorMoved { position, .. } => self.handle_cursor_moved(position),
+            Event::CursorLeft => self.handle_cursor_left(),
+            Event::MouseInput {
+                state,
+                button,
+                position,
+                ..
+            } => self.menu_mouse_input(state, button, position),
+            Event::KeyboardInput(key) => self.handle_keyboard_input(key),
+            _ => PopupUpdate::none(),
+        }
     }
 
     /// The field's editing actions as menu items, named as painted. The row
@@ -201,64 +207,6 @@ impl PopupContent for TextInputContextMenuPopup {
             }
             _ => PopupUpdate::none(),
         }
-    }
-
-    fn handle_mouse_input(
-        &mut self,
-        state: ElementState,
-        button: MouseButton,
-        position: Option<Point>,
-        _click_settings: ClickSettings,
-        _source: Option<&dyn crate::TextDragSource>,
-    ) -> PopupUpdate {
-        self.menu_mouse_input(state, button, position)
-    }
-
-    fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
-        if event.state != ElementState::Pressed {
-            return PopupUpdate::none();
-        }
-
-        let enabled = |row: &Row| row.enabled_action(self.request.state).is_some();
-
-        let edge = |direction| match direction {
-            RowDirection::Next => self.rows.iter().position(enabled),
-            RowDirection::Previous => self.rows.iter().rposition(enabled),
-        };
-
-        let next = match popup::key_action(popup::Kind::Menu, event) {
-            popup::KeyAction::Cancel => return PopupUpdate::close(),
-            popup::KeyAction::Accept => {
-                if let Some(action) = self
-                    .hovered_index
-                    .and_then(|index| self.rows[index].enabled_action(self.request.state))
-                {
-                    return PopupUpdate::close_with_owner_redraw()
-                        .with_result(PopupValue::TextInput(action));
-                }
-
-                return PopupUpdate::none();
-            }
-            popup::KeyAction::First => edge(RowDirection::Next),
-            popup::KeyAction::Last => edge(RowDirection::Previous),
-            action @ (popup::KeyAction::Next | popup::KeyAction::Previous) => {
-                let direction = if action == popup::KeyAction::Next {
-                    RowDirection::Next
-                } else {
-                    RowDirection::Previous
-                };
-
-                self.hovered_index.map_or_else(
-                    || edge(direction),
-                    |index| wrapping_matching_row(&self.rows, index, direction, enabled),
-                )
-            }
-            _ => return PopupUpdate::none(),
-        };
-
-        let changed = self.hovered_index != next;
-        self.hovered_index = next;
-        PopupUpdate::from(changed)
     }
 
     fn render(
@@ -376,6 +324,58 @@ impl TextInputContextMenuPopup {
         self.pointer.update(position, target);
         let changed = hovered_index != self.hovered_index;
         self.hovered_index = hovered_index;
+        PopupUpdate::from(changed)
+    }
+
+    pub(crate) fn handle_cursor_left(&mut self) -> PopupUpdate {
+        self.pointer.leave();
+        PopupUpdate::none()
+    }
+
+    pub(crate) fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
+        if event.state != ElementState::Pressed {
+            return PopupUpdate::none();
+        }
+
+        let enabled = |row: &Row| row.enabled_action(self.request.state).is_some();
+
+        let edge = |direction| match direction {
+            RowDirection::Next => self.rows.iter().position(enabled),
+            RowDirection::Previous => self.rows.iter().rposition(enabled),
+        };
+
+        let next = match popup::key_action(popup::Kind::Menu, event) {
+            popup::KeyAction::Cancel => return PopupUpdate::close(),
+            popup::KeyAction::Accept => {
+                if let Some(action) = self
+                    .hovered_index
+                    .and_then(|index| self.rows[index].enabled_action(self.request.state))
+                {
+                    return PopupUpdate::close_with_owner_redraw()
+                        .with_result(PopupValue::TextInput(action));
+                }
+
+                return PopupUpdate::none();
+            }
+            popup::KeyAction::First => edge(RowDirection::Next),
+            popup::KeyAction::Last => edge(RowDirection::Previous),
+            action @ (popup::KeyAction::Next | popup::KeyAction::Previous) => {
+                let direction = if action == popup::KeyAction::Next {
+                    RowDirection::Next
+                } else {
+                    RowDirection::Previous
+                };
+
+                self.hovered_index.map_or_else(
+                    || edge(direction),
+                    |index| wrapping_matching_row(&self.rows, index, direction, enabled),
+                )
+            }
+            _ => return PopupUpdate::none(),
+        };
+
+        let changed = self.hovered_index != next;
+        self.hovered_index = next;
         PopupUpdate::from(changed)
     }
 

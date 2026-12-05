@@ -4,21 +4,20 @@
 //! native focus or windows. Rendering dimensions are popup-local logical units.
 
 use crate::{
-    AccessibilityBuilder, ClickSettings, FontContext, GuiResult,
+    AccessibilityBuilder, FontContext, GuiResult,
     accessibility::rect_to_accesskit,
     accesskit::{Node, NodeId, Role},
     appearance::theme::Appearance,
     graphics::{Canvas, Color, Paint, Point, Rect},
-    interaction::events::{ElementState, KeyEvent, MouseButton},
     popup::{
         PopupUpdate,
-        content::{PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
+        content::{Input, PopupAccessibilityInputs, PopupContent, PopupPaintInputs},
         drawing::{
             build_paragraph, clip_to_popup_panel, draw_popup_border, draw_popup_panel_fill,
             draw_popup_shadow, material::PopupSurface,
         },
     },
-    widgets::TooltipPopupRequest,
+    widgets::{Event, TooltipPopupRequest},
 };
 use dpi::LogicalSize;
 
@@ -38,8 +37,15 @@ impl PopupContent for TooltipPopup {
         )
     }
 
-    fn handle_cursor_moved(&mut self, position: Point, _window: &crate::Window) -> PopupUpdate {
-        Self::handle_cursor_moved(self, position)
+    /// Moving or pressing the pointer over a tooltip dismisses it; keys leave
+    /// it open.
+    fn input(&mut self, input: Input<'_>) -> PopupUpdate {
+        match input {
+            Input::Widget(Event::CursorMoved { .. } | Event::MouseInput { .. }) => {
+                PopupUpdate::close()
+            }
+            _ => PopupUpdate::none(),
+        }
     }
 
     /// The help text, for a screen reader that reads the tooltip window. It
@@ -58,21 +64,6 @@ impl PopupContent for TooltipPopup {
         vec![builder.push_node(&[], node, Vec::new())]
     }
 
-    fn handle_mouse_input(
-        &mut self,
-        state: ElementState,
-        button: MouseButton,
-        _position: Option<Point>,
-        _click_settings: ClickSettings,
-        _source: Option<&dyn crate::TextDragSource>,
-    ) -> PopupUpdate {
-        Self::handle_mouse_input(self, state, button)
-    }
-
-    fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
-        Self::handle_keyboard_input(self, event)
-    }
-
     fn render(
         &mut self,
         canvas: &Canvas,
@@ -89,22 +80,6 @@ impl PopupContent for TooltipPopup {
 impl TooltipPopup {
     pub(crate) fn new(request: TooltipPopupRequest) -> Self {
         Self { request }
-    }
-
-    pub(crate) fn handle_cursor_moved(&mut self, _position: Point) -> PopupUpdate {
-        PopupUpdate::close()
-    }
-
-    pub(crate) fn handle_mouse_input(
-        &mut self,
-        _state: ElementState,
-        _button: MouseButton,
-    ) -> PopupUpdate {
-        PopupUpdate::close()
-    }
-
-    pub(crate) fn handle_keyboard_input(&mut self, _event: &KeyEvent) -> PopupUpdate {
-        PopupUpdate::none()
     }
 
     /// The surface's appearance decides only whether the tooltip paints its
