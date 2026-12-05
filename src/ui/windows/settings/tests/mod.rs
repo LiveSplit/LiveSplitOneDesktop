@@ -123,7 +123,7 @@ use crate::{
 };
 use livesplit_core::settings::ImageId;
 use livesplit_gui::{
-    PopupCommandQueue,
+    FontContext, PopupCommandQueue,
     accesskit::{self, ActionRequest, Role, Toggled, TreeId, TreeUpdate},
     graphics::text::FontMgr,
     theme::{Appearance, LiveAppearance},

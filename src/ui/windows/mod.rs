@@ -4,6 +4,10 @@
 //! native windows and popup lifetimes. Callers use unique window keys and maintain
 //! acyclic owner links while routing these contracts on the UI thread.
 
+// Declared first: its macros are textually scoped to the modules after it.
+#[macro_use]
+mod rooted;
+
 pub mod dialogs;
 pub mod editors;
 pub mod main;

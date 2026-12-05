@@ -21,23 +21,19 @@ use crate::{
         },
         windows::{
             MessageDialogKind, SETTINGS_WINDOW_KEY, WindowContent, WindowWidget, main_window_icon,
-            widget_accessibility_tree,
         },
     },
 };
 use livesplit_core::{HotkeyConfig, Lang, hotkey::Hotkey, settings::SettingsDescription};
 use livesplit_gui::{
-    AccessibilityTreeState, EditingContext, FontContext, FrameRequest, GuiResult, NativeSwitches,
-    NativeTextBodies, WindowDefinition, WindowTheme,
+    WindowDefinition, WindowTheme,
     accesskit::ActionRequest,
     diagnostics,
     dpi::LogicalSize,
-    graphics::Canvas,
-    input::{CursorIcon, ModifiersState},
+    input::ModifiersState,
     theme::AppearanceHandle,
     widgets::{
-        ButtonData, Column, DropdownHandle, Event, LabelHit, RenderState, Slot, SlotHandle,
-        ToggleHandle, Update, Widget,
+        ButtonData, Column, DropdownHandle, Event, Slot, SlotHandle, ToggleHandle, Update, Widget,
     },
 };
 use std::path::PathBuf;
@@ -442,66 +438,11 @@ impl WindowContent for SettingsWindow {
         .theme(theme)
     }
 
-    fn accessibility_tree(
-        &mut self,
-        window_title: &str,
-        fonts: &FontContext,
-        width: f32,
-        height: f32,
-    ) -> GuiResult<AccessibilityTreeState> {
-        widget_accessibility_tree(&mut self.root, window_title, fonts, width, height)
-    }
+    widget_accessibility!(root);
 }
 
 impl livesplit_gui::WindowPresentation for SettingsWindow {
-    fn frame_request(&self) -> FrameRequest {
-        self.root.frame_request()
-    }
-
-    fn present_native_switches(&mut self, switches: NativeSwitches<'_>) {
-        // Presentation only collects painted toggle tracks; toggles return no
-        // update for it, and no settings synchronization may run per paint.
-        let _ = self.root.handle_event(switches.event());
-    }
-
-    fn inspect_label(&mut self, hit: LabelHit<'_>) {
-        let _ = self.root.handle_event(Event::InspectLabel(hit));
-    }
-
-    fn present_native_text(&mut self, bodies: NativeTextBodies<'_>) {
-        // Presentation only collects painted text field bodies; fields return
-        // no update for it, and no synchronization may run per paint.
-        let _ = self.root.handle_event(bodies.event());
-    }
-
-    fn render(
-        &mut self,
-        canvas: &Canvas,
-        fonts: &FontContext,
-        width: f32,
-        height: f32,
-        render_state: RenderState,
-    ) -> GuiResult<Option<LogicalSize<f64>>> {
-        self.root
-            .render(canvas, fonts, width, height, render_state)
-            .map(|()| None)
-    }
-
-    fn ime_allowed(&self) -> bool {
-        self.root.ime_allowed()
-    }
-
-    fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
-        self.root.ime_cursor_area()
-    }
-
-    fn editing(&self) -> Option<EditingContext> {
-        self.root.editing()
-    }
-
-    fn cursor_icon(&self) -> CursorIcon {
-        self.root.cursor_icon()
-    }
+    widget_presentation!(root);
 
     fn theme_changed(&mut self) {
         self.rebuild_root();

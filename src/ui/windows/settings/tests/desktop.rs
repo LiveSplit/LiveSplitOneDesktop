@@ -4,7 +4,9 @@
 //! available desktop. Windowless preference behavior is tested separately.
 
 use crate::ui::{editor_controls::EditorControls, windows::settings::*};
-use livesplit_gui::{WindowPresentation, graphics::text::FontMgr, widgets::RenderState};
+use livesplit_gui::{
+    FontContext, WindowPresentation, graphics::text::FontMgr, widgets::RenderState,
+};
 
 #[cfg(all(test, target_os = "windows"))]
 #[test]
