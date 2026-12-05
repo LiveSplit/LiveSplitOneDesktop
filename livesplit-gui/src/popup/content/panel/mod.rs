@@ -19,6 +19,7 @@ use crate::{
     },
     popup::{
         PopupAccessibilityInputs, PopupContent, PopupPaintInputs, PopupUpdate,
+        content::Input,
         drawing::{clip_to_popup_panel, draw_popup_border, draw_popup_panel_fill},
     },
     text::editor::EditCommand,
@@ -108,47 +109,10 @@ impl<M> PopupPanel<M> {
         result.redraw_popup |= update.needs_redraw;
         result
     }
-}
 
-impl<M> PopupContent for PopupPanel<M> {
-    fn prepare(&mut self, fonts: &FontContext) -> GuiResult<()> {
-        let width = self.size.width as f32;
-        let height = self.root.measure(fonts, width)?.height.ceil();
-        self.size.height = f64::from(height);
-        // Make hit testing and the accessibility tree available as soon as the
-        // window opens, including before the presenter admits its first frame.
-        let bounds = Rect::from_wh(width, height);
-        self.root.layout(fonts, bounds)?;
-        self.root.set_viewport(bounds);
-        Ok(())
-    }
-
-    fn logical_size(&self) -> LogicalSize<f64> {
-        self.size
-    }
-
-    fn next_update_at(&self) -> Option<Instant> {
-        self.root.frame_request().deadline
-    }
-
-    fn animating(&self) -> bool {
-        self.root.frame_request().needs_frame()
-    }
-
-    fn animation_frame(
-        &mut self,
-        now: Instant,
-        window: &Window,
-        scroll: crate::ScrollFrame<'_>,
-    ) -> PopupUpdate {
-        self.handle_event(Event::Frame {
-            now,
-            window,
-            scroll,
-        })
-    }
-
-    fn keyboard_event(
+    /// A key the runner forwarded, which can enter the panel's focus or
+    /// request a context menu with the platform's shortcut.
+    fn native_key(
         &mut self,
         key: &KeyEvent,
         window: &Window,
@@ -167,6 +131,9 @@ impl<M> PopupContent for PopupPanel<M> {
         })
     }
 
+    /// Widget input for the panel's tree. Editing input and results publish
+    /// through `on_edit`, and an Escape the tree leaves unhandled closes the
+    /// panel.
     fn handle_event(&mut self, event: Event<'_>) -> PopupUpdate {
         if let Event::Edit {
             command: EditCommand::NextField { backwards },
@@ -217,6 +184,56 @@ impl<M> PopupContent for PopupPanel<M> {
             return PopupUpdate::close();
         }
         self.update(update, may_edit)
+    }
+}
+
+impl<M> PopupContent for PopupPanel<M> {
+    fn prepare(&mut self, fonts: &FontContext) -> GuiResult<()> {
+        let width = self.size.width as f32;
+        let height = self.root.measure(fonts, width)?.height.ceil();
+        self.size.height = f64::from(height);
+        // Make hit testing and the accessibility tree available as soon as the
+        // window opens, including before the presenter admits its first frame.
+        let bounds = Rect::from_wh(width, height);
+        self.root.layout(fonts, bounds)?;
+        self.root.set_viewport(bounds);
+        Ok(())
+    }
+
+    fn logical_size(&self) -> LogicalSize<f64> {
+        self.size
+    }
+
+    fn next_update_at(&self) -> Option<Instant> {
+        self.root.frame_request().deadline
+    }
+
+    fn animating(&self) -> bool {
+        self.root.frame_request().needs_frame()
+    }
+
+    fn animation_frame(
+        &mut self,
+        now: Instant,
+        window: &Window,
+        scroll: crate::ScrollFrame<'_>,
+    ) -> PopupUpdate {
+        self.handle_event(Event::Frame {
+            now,
+            window,
+            scroll,
+        })
+    }
+
+    fn input(&mut self, input: Input<'_>) -> PopupUpdate {
+        match input {
+            Input::Widget(event) => self.handle_event(event),
+            Input::NativeKey {
+                key,
+                window,
+                modifiers,
+            } => self.native_key(key, window, modifiers),
+        }
     }
 
     fn accessibility(

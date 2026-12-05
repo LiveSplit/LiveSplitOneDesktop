@@ -14,20 +14,13 @@ pub(crate) mod text_input_context_menu;
 pub(crate) mod tooltip;
 
 use crate::{
-    AccessibilityBuilder, ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea,
-    Window,
+    AccessibilityBuilder, EditingContext, FontContext, GuiResult, ImeCursorArea, Window,
     accesskit::{ActionRequest, NodeId},
     appearance::theme::Appearance,
-    graphics::{Canvas, Color, Point},
-    interaction::events::{
-        CursorIcon, ElementState, Ime, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta,
-        ScrollSource, TouchPhase,
-    },
+    graphics::{Canvas, Color},
+    interaction::events::{CursorIcon, KeyEvent, ModifiersState},
     popup::{PopupUpdate, drawing::material::PopupSurface},
-    text::editor::{
-        EditCommand, KillBuffer, TextInputContextMenuLabelsHandle,
-        native::{Edit as NativeTextEdit, Frame as NativeTextFrame},
-    },
+    text::editor::{EditCommand, TextInputContextMenuLabelsHandle},
     widgets::Event,
 };
 use dpi::LogicalSize;
@@ -112,10 +105,8 @@ pub(crate) struct KeyboardReturn {
 
 /// Local content behavior, independent of native window and hierarchy policy.
 ///
-/// Unhandled optional input has no effect. In particular, the default focus
-/// callback does not dismiss anything: the owner retains its explicit policy for
-/// simple popups, while menus report their own local hierarchy intent. IME is
-/// disabled unless the content exposes an editor and its cursor geometry.
+/// All input arrives through `input`, where unhandled input has no effect. IME
+/// is disabled unless the content exposes an editor and its cursor geometry.
 pub(crate) trait PopupContent {
     /// Measure widget content before creating its native surface. Fixed-geometry
     /// popups already know their extent at construction.
@@ -130,101 +121,34 @@ pub(crate) trait PopupContent {
     /// for nested popup requests. The runner retains ownership of the window.
     fn on_window_opened(&mut self, _window: &crate::Window) {}
 
-    /// A nested control completed. Route its result by source even when the
-    /// child took native focus from this popup.
-    fn handle_result(&mut self, _result: &crate::PopupResult) -> PopupUpdate {
-        PopupUpdate::none()
-    }
-
-    /// Handle `input`. Content returns no update for input it does not
-    /// consume. Until content implements this itself, it receives the input
-    /// through `handle_event` and `keyboard_event`.
-    fn input(&mut self, input: Input<'_>) -> PopupUpdate {
-        match input {
-            Input::Widget(event) => self.handle_event(event),
-            Input::NativeKey {
-                key,
-                window,
-                modifiers,
-            } => self.keyboard_event(key, window, modifiers),
-        }
-    }
-
-    /// Widget panels translate the platform context-menu shortcut using their
-    /// native owner. Built-in menus and pickers interpret the raw key themselves.
-    fn keyboard_event(
-        &mut self,
-        key: &KeyEvent,
-        _window: &Window,
-        _modifiers: ModifiersState,
-    ) -> PopupUpdate {
-        self.handle_event(Event::KeyboardInput(key))
-    }
-
-    /// Dispatch widget input with a borrowed owner for nested popup requests.
-    /// Built-in lightweight popups consume only their relevant input below.
-    fn handle_event(&mut self, event: Event<'_>) -> PopupUpdate {
-        match event {
-            Event::TextDrop(drop) => self.text_drop(drop),
-            Event::TextMoved(origin) => self.finish_text_move(origin),
-            Event::PopupResult(result) => self.handle_result(result),
-            Event::WindowFocused(active) => self.handle_focused(active),
-            Event::CursorMoved { position, window } => self.handle_cursor_moved(position, window),
-            Event::CursorLeft => self.handle_cursor_left(),
-            Event::MouseInput {
-                state,
-                button,
-                click_settings,
-                position,
-                window,
-            } => self.handle_mouse_input(
-                state,
-                button,
-                position,
-                click_settings,
-                window.text_drag_source(),
-            ),
-            Event::MouseWheel {
-                delta,
-                phase,
-                source,
-            } => self.handle_mouse_wheel(delta, phase, source),
-            Event::ModifiersChanged(modifiers) => self.handle_modifiers_changed(modifiers),
-            Event::KeyboardInput(key) => self.handle_keyboard_input(key),
-            Event::Edit {
-                command,
-                repeat,
-                kill_buffer,
-                ..
-            } => self.handle_edit_command(command, repeat, kill_buffer),
-            Event::Ime(ime) => self.handle_ime(ime),
-            Event::NativeText(edit) => self.native_text(edit),
-            Event::Frame { now, window, .. } => self.handle_frame(now, window),
-            Event::PresentNativeText(frame) => {
-                self.present_native_text(frame);
-                PopupUpdate::none()
-            }
-            _ => PopupUpdate::none(),
-        }
-    }
-
-    /// Editable popups use the same controller as text fields in window content.
-    fn text_drop(&mut self, _drop: crate::TextDrop<'_>) -> PopupUpdate {
-        PopupUpdate::none()
-    }
-
-    fn finish_text_move(&mut self, _origin: &std::rc::Rc<crate::TextDragOrigin>) -> PopupUpdate {
-        PopupUpdate::none()
-    }
+    /// Handle `input`, returning no update for input the content does not
+    /// consume. Widget events borrow the popup's window for nested popup
+    /// requests. Some events carry obligations:
+    ///
+    /// - `PopupResult`: a nested control completed. Route its result by
+    ///   source, even when the child took native focus from this popup.
+    /// - `WindowFocused(false)`: content may ask to close, as a dropdown
+    ///   asks for its subtree and a menu for its whole hierarchy, but the
+    ///   runner decides whether to honor that request; content never closes
+    ///   its window itself.
+    /// - `Edit`: interpreted editing stays with this popup, even if it has no
+    ///   editor. An unhandled command must never fall through to a field in
+    ///   its owner window.
+    /// - `PresentNativeText`: publish the visible native text bodies of the
+    ///   frame that just painted, exactly like a window's widget tree does.
+    ///   Content without text fields publishes nothing, so its popup never
+    ///   mounts a native editor.
+    /// - `NativeText`: a value committed by the popup's native text editor.
+    ///   The edit's focus token identifies its field; content ignores edits
+    ///   for any other.
+    /// - `TextDrop` and `TextMoved`: editable popups use the same controller
+    ///   as text fields in window content.
+    fn input(&mut self, input: Input<'_>) -> PopupUpdate;
 
     /// One-shot local work, independent of painting and caret animation. Idle
     /// content returns None; handling a due update must consume or advance it.
     fn next_update_at(&self) -> Option<Instant> {
         None
-    }
-
-    fn handle_frame(&mut self, _now: Instant, _window: &Window) -> PopupUpdate {
-        PopupUpdate::none()
     }
 
     /// Whether the content animates (for example a wheel glide) and needs a
@@ -251,14 +175,6 @@ pub(crate) trait PopupContent {
         PopupUpdate::none()
     }
 
-    fn handle_focused(&mut self, _focused: bool) -> PopupUpdate {
-        PopupUpdate::none()
-    }
-
-    fn handle_cursor_moved(&mut self, _position: Point, _window: &crate::Window) -> PopupUpdate {
-        PopupUpdate::none()
-    }
-
     /// Describe the content to assistive technology: push its nodes, in
     /// popup-local logical coordinates, to `builder` and return the ones
     /// directly under the popup's document. Each node's path is what
@@ -282,38 +198,6 @@ pub(crate) trait PopupContent {
         PopupUpdate::none()
     }
 
-    fn handle_cursor_left(&mut self) -> PopupUpdate {
-        PopupUpdate::none()
-    }
-
-    fn handle_mouse_input(
-        &mut self,
-        _state: ElementState,
-        _button: MouseButton,
-        _position: Option<Point>,
-        _click_settings: ClickSettings,
-        _source: Option<&dyn crate::TextDragSource>,
-    ) -> PopupUpdate {
-        PopupUpdate::none()
-    }
-
-    fn handle_mouse_wheel(
-        &mut self,
-        _delta: &MouseScrollDelta,
-        _phase: TouchPhase,
-        _source: ScrollSource,
-    ) -> PopupUpdate {
-        PopupUpdate::none()
-    }
-
-    fn handle_modifiers_changed(&mut self, _modifiers: ModifiersState) -> PopupUpdate {
-        PopupUpdate::none()
-    }
-
-    fn handle_keyboard_input(&mut self, _event: &KeyEvent) -> PopupUpdate {
-        PopupUpdate::none()
-    }
-
     /// Menus consume their own keys, even if unhandled. Editable suggestion
     /// lists explicitly hand typing back; the runner must close first, preserve
     /// native interpretation, and dispatch once to the originating owner.
@@ -325,21 +209,6 @@ pub(crate) trait PopupContent {
     /// claims their raw companion key. The queue itself stays with its window.
     fn return_edit_to_owner(&self, _command: EditCommand, _repeat: bool) -> Option<KeyboardReturn> {
         None
-    }
-
-    /// Interpreted editing stays with this popup, even if it has no editor. An
-    /// unhandled command must never fall through to a field in its owner window.
-    fn handle_edit_command(
-        &mut self,
-        _command: EditCommand,
-        _repeat: bool,
-        _kill_buffer: &KillBuffer,
-    ) -> PopupUpdate {
-        PopupUpdate::none()
-    }
-
-    fn handle_ime(&mut self, _event: Ime) -> PopupUpdate {
-        PopupUpdate::none()
     }
 
     fn render(
@@ -376,15 +245,4 @@ pub(crate) trait PopupContent {
     /// the content takes this panel's theme (see `material`), so content
     /// painted from a captured style keeps glass that suits its own colors.
     fn panel_fill(&self, appearance: Appearance) -> Color;
-
-    /// Collect the visible native text bodies of the frame that just painted,
-    /// exactly like a window's widget tree does. Content without text fields
-    /// publishes nothing, so its popup never mounts a native editor.
-    fn present_native_text(&self, _frame: &NativeTextFrame) {}
-
-    /// Apply a value committed by the popup's native text editor. The edit's
-    /// focus token identifies its field; content ignores edits for any other.
-    fn native_text(&mut self, _edit: &NativeTextEdit) -> PopupUpdate {
-        PopupUpdate::none()
-    }
 }

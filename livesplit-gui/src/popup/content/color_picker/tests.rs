@@ -59,27 +59,17 @@ fn interpreted_edits_publish_valid_color_changes_and_cancel_preedit_first() {
     let editor = PopupContent::editing(&picker).unwrap();
     let original = picker.current_color();
 
-    PopupContent::handle_edit_command(
-        &mut picker,
-        EditCommand::SelectAll,
-        false,
-        &Default::default(),
-    );
+    picker.handle_edit_command(EditCommand::SelectAll, false, &Default::default());
 
     picker.handle_ime(Ime::Commit("00ff00".into()));
     let green = picker.current_color();
     assert_ne!(green, original);
 
-    let update = PopupContent::handle_edit_command(
-        &mut picker,
-        EditCommand::Undo,
-        false,
-        &Default::default(),
-    );
+    let update = picker.handle_edit_command(EditCommand::Undo, false, &Default::default());
 
     assert_eq!(picker.current_color(), original);
     assert!(update.redraw_owner && update.result.is_some());
-    PopupContent::handle_edit_command(&mut picker, EditCommand::Redo, false, &Default::default());
+    picker.handle_edit_command(EditCommand::Redo, false, &Default::default());
     assert_eq!(picker.current_color(), green);
 
     assert!(
@@ -90,25 +80,16 @@ fn interpreted_edits_publish_valid_color_changes_and_cancel_preedit_first() {
 
     picker.handle_ime(Ime::Preedit("한".into(), Some((0, 3))));
 
-    let update = PopupContent::handle_edit_command(
-        &mut picker,
-        EditCommand::Cancel,
-        false,
-        &Default::default(),
-    );
+    let update = picker.handle_edit_command(EditCommand::Cancel, false, &Default::default());
 
     assert_eq!(update.close, PopupClose::None);
     assert!(picker.ime_allowed());
     assert_eq!(picker.current_color(), green);
 
     assert_eq!(
-        PopupContent::handle_edit_command(
-            &mut picker,
-            EditCommand::Cancel,
-            false,
-            &Default::default()
-        )
-        .close,
+        picker
+            .handle_edit_command(EditCommand::Cancel, false, &Default::default())
+            .close,
         PopupClose::Subtree
     );
 
@@ -696,8 +677,10 @@ fn accessibility_field_edits_preserve_the_draft_and_repaint_focus_changes() {
 #[test]
 fn tsf_color_edit_reaches_the_popup_and_cannot_follow_focus_into_alpha() {
     use crate::{
+        popup::content::Input,
         text::editor::native::{Edit, EditTarget},
         tsf::test_support::{Document, IS_DEFAULT, IS_NUMBER},
+        widgets::Event,
     };
     let (mut picker, _queue) = picker();
     picker.focus(Some(Target::Field(0)), true);
@@ -716,7 +699,8 @@ fn tsf_color_edit_reaches_the_popup_and_cannot_follow_focus_into_alpha() {
         composing: false,
         composition_changed: false,
     };
-    let update = PopupContent::native_text(&mut picker, &notification);
+    // Through the popup's input, as the runner delivers the notification.
+    let update = picker.input(Input::Widget(Event::NativeText(&notification)));
     assert!(update.result.is_some());
     assert_eq!(picker.inputs.borrow().text(0), "00ff00");
     picker.focus(Some(Target::Field(1)), true);

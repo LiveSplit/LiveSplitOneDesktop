@@ -185,7 +185,6 @@ impl<M> Widget<M> for ColorEditor {
                 drop(picker);
                 return Update::redraw_if(Widget::<M>::clear_focus(self));
             }
-            Event::WindowFocused(false) => picker.handle_focused(false),
             _ => picker.input(Input::Widget(event)),
         };
         Update::redraw_if(update.redraw_popup)
@@ -354,7 +353,6 @@ mod tests {
                 events::{ElementState, MouseButton},
                 text_drag::fixtures::Receiver,
             },
-            popup::PopupContent,
         };
         let appearance = Appearance::Light;
         let style = appearance.color_picker_style();
@@ -450,7 +448,6 @@ mod tests {
         use crate::{
             PopupResult, PopupValue,
             accesskit::{Action, ActionRequest, TreeId},
-            popup::PopupContent,
         };
         let style = Appearance::Light.color_picker_style();
         let queue = PopupCommandQueue::new();

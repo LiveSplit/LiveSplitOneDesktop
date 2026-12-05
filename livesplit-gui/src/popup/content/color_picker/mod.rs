@@ -29,7 +29,7 @@ use crate::{
     popup::{
         PopupClose, PopupCommandProducer, PopupUpdate,
         content::{
-            PopupAccessibilityInputs, PopupContent, PopupPaintInputs,
+            Input, PopupAccessibilityInputs, PopupContent, PopupPaintInputs,
             color_picker::{
                 channel::Channel,
                 feedback::Feedback,
@@ -107,6 +107,164 @@ pub(crate) struct ColorPickerPopup {
 }
 
 impl PopupContent for ColorPickerPopup {
+    fn prepare(&mut self, fonts: &FontContext) -> GuiResult<()> {
+        self.prepare_preview(fonts)
+    }
+
+    fn next_update_at(&self) -> Option<Instant> {
+        FrameRequest::deadline(self.sample_deadline)
+            .merge(self.tooltip_frame_request())
+            .deadline
+    }
+
+    fn animating(&self) -> bool {
+        self.palette_feedback.animating()
+    }
+
+    fn advance_frame(&mut self, now: Instant) {
+        self.palette_feedback.advance(now, &self.request.style);
+    }
+
+    fn on_window_opened(&mut self, window: &Window) {
+        self.window_id = Some(window.id());
+        self.window_scale_factor = window.scale_factor();
+        self.window_screen_position = window.surface_screen_position();
+    }
+
+    fn panel_fill(&self, _appearance: Appearance) -> Color {
+        self.request.style.colors.popup_fill
+    }
+
+    fn logical_size(&self) -> LogicalSize<f64> {
+        LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
+    }
+
+    fn input(&mut self, input: Input<'_>) -> PopupUpdate {
+        match input {
+            Input::Widget(event) => self.handle_event(event),
+            Input::NativeKey { key, modifiers, .. } => {
+                // The opener may already have Shift held when this window
+                // first receives Tab.
+                if self.modifiers != modifiers {
+                    self.handle_modifiers_changed(modifiers);
+                }
+                self.handle_keyboard_input(key)
+            }
+        }
+    }
+
+    fn accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        _inputs: PopupAccessibilityInputs<'_>,
+    ) -> Vec<NodeId> {
+        self.accessibility_nodes(builder)
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> PopupUpdate {
+        self.handle_accessibility_request(path, request)
+    }
+
+    fn render(
+        &mut self,
+        canvas: &Canvas,
+        fonts: &FontContext,
+        width: f32,
+        height: f32,
+        caret_visible: bool,
+        paint: PopupPaintInputs<'_>,
+    ) -> GuiResult<()> {
+        Self::render(
+            self,
+            canvas,
+            fonts,
+            width,
+            height,
+            caret_visible,
+            paint.surface(),
+        )
+    }
+
+    fn cursor_icon(&self) -> CursorIcon {
+        match self.hovered_control() {
+            Some(Target::Field(_)) => CursorIcon::Text,
+            Some(Target::Action(_)) => CursorIcon::Pointer,
+            Some(Target::Channel(_)) | None => CursorIcon::Default,
+        }
+    }
+
+    fn ime_allowed(&self) -> bool {
+        self.inputs.borrow().ime_allowed()
+    }
+
+    fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
+        self.inputs.borrow().ime_cursor_area()
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        if self.focused_target() == Some(Target::Action(ColorAction::Copy)) {
+            Some(self.swatch_editing.context(true))
+        } else {
+            let context = self.inputs.borrow().editing()?;
+            #[cfg(win32_backend)]
+            let context = EditingContext {
+                text_store: Some(self.text_store.clone()),
+                ..context
+            };
+            Some(context)
+        }
+    }
+}
+
+// The picker's input handlers, which `input` dispatches to. Tests and the
+// embedded picker call them directly.
+impl ColorPickerPopup {
+    /// Widget input, routed to the handler of each event the picker
+    /// consumes.
+    fn handle_event(&mut self, event: Event<'_>) -> PopupUpdate {
+        match event {
+            Event::TextDrop(drop) => self.text_drop(drop),
+            Event::TextMoved(origin) => self.finish_text_move(origin),
+            Event::PopupResult(result) => self.handle_result(result),
+            Event::WindowFocused(active) => self.handle_focused(active),
+            Event::CursorMoved { position, window } => self.handle_cursor_moved(position, window),
+            Event::CursorLeft => self.handle_cursor_left(),
+            Event::MouseInput {
+                state,
+                button,
+                click_settings,
+                position,
+                window,
+            } => self.handle_mouse_input(
+                state,
+                button,
+                position,
+                click_settings,
+                window.text_drag_source(),
+            ),
+            Event::ModifiersChanged(modifiers) => self.handle_modifiers_changed(modifiers),
+            Event::KeyboardInput(key) => self.handle_keyboard_input(key),
+            Event::Edit {
+                command,
+                repeat,
+                kill_buffer,
+                ..
+            } => self.handle_edit_command(command, repeat, kill_buffer),
+            Event::Ime(ime) => self.handle_ime(ime),
+            Event::NativeText(edit) => self.native_text(edit),
+            Event::Frame { now, window, .. } => self.handle_frame(now, window),
+            Event::PresentNativeText(frame) => {
+                self.present_native_text(frame);
+                PopupUpdate::none()
+            }
+            _ => PopupUpdate::none(),
+        }
+    }
+
     fn text_drop(&mut self, drop: crate::TextDrop<'_>) -> PopupUpdate {
         if self.inputs.borrow_mut().text_drop(drop) {
             let target = self
@@ -127,23 +285,6 @@ impl PopupContent for ColorPickerPopup {
         } else {
             PopupUpdate::none()
         }
-    }
-    fn prepare(&mut self, fonts: &FontContext) -> GuiResult<()> {
-        self.prepare_preview(fonts)
-    }
-
-    fn next_update_at(&self) -> Option<Instant> {
-        FrameRequest::deadline(self.sample_deadline)
-            .merge(self.tooltip_frame_request())
-            .deadline
-    }
-
-    fn animating(&self) -> bool {
-        self.palette_feedback.animating()
-    }
-
-    fn advance_frame(&mut self, now: Instant) {
-        self.palette_feedback.advance(now, &self.request.style);
     }
 
     fn handle_frame(&mut self, now: Instant, window: &Window) -> PopupUpdate {
@@ -177,12 +318,6 @@ impl PopupContent for ColorPickerPopup {
         PopupUpdate::none()
     }
 
-    fn on_window_opened(&mut self, window: &Window) {
-        self.window_id = Some(window.id());
-        self.window_scale_factor = window.scale_factor();
-        self.window_screen_position = window.surface_screen_position();
-    }
-
     fn handle_result(&mut self, result: &crate::PopupResult) -> PopupUpdate {
         if let Some(PopupValue::Color(color)) = result.for_source(&self.sample_source) {
             return self.publish_color(color);
@@ -196,34 +331,10 @@ impl PopupContent for ColorPickerPopup {
         self.apply_editing_result(result)
     }
 
-    fn panel_fill(&self, _appearance: Appearance) -> Color {
-        self.request.style.colors.popup_fill
-    }
-
-    fn logical_size(&self) -> LogicalSize<f64> {
-        LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
-    }
-
     fn handle_cursor_moved(&mut self, position: Point, window: &Window) -> PopupUpdate {
         let mut update = self.move_pointer(position, window.text_drag_source());
         update.redraw_popup |= self.help.state.show_if_due(Instant::now(), window);
         update
-    }
-
-    fn accessibility(
-        &self,
-        builder: &mut AccessibilityBuilder,
-        _inputs: PopupAccessibilityInputs<'_>,
-    ) -> Vec<NodeId> {
-        self.accessibility_nodes(builder)
-    }
-
-    fn handle_accessibility_action(
-        &mut self,
-        path: &[usize],
-        request: &ActionRequest,
-    ) -> PopupUpdate {
-        self.handle_accessibility_request(path, request)
     }
 
     fn handle_mouse_input(
@@ -253,19 +364,6 @@ impl PopupContent for ColorPickerPopup {
         self.swatch_editing.modifiers(modifiers);
         self.inputs.borrow_mut().handle_modifiers_changed(modifiers);
         PopupUpdate::none()
-    }
-
-    fn keyboard_event(
-        &mut self,
-        key: &KeyEvent,
-        _: &Window,
-        modifiers: ModifiersState,
-    ) -> PopupUpdate {
-        // The opener may already have Shift held when this window first receives Tab.
-        if self.modifiers != modifiers {
-            self.handle_modifiers_changed(modifiers);
-        }
-        self.handle_keyboard_input(key)
     }
 
     fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
@@ -355,56 +453,6 @@ impl PopupContent for ColorPickerPopup {
             self.apply_text_input_state()
         } else {
             PopupUpdate::none()
-        }
-    }
-
-    fn render(
-        &mut self,
-        canvas: &Canvas,
-        fonts: &FontContext,
-        width: f32,
-        height: f32,
-        caret_visible: bool,
-        paint: PopupPaintInputs<'_>,
-    ) -> GuiResult<()> {
-        Self::render(
-            self,
-            canvas,
-            fonts,
-            width,
-            height,
-            caret_visible,
-            paint.surface(),
-        )
-    }
-
-    fn cursor_icon(&self) -> CursorIcon {
-        match self.hovered_control() {
-            Some(Target::Field(_)) => CursorIcon::Text,
-            Some(Target::Action(_)) => CursorIcon::Pointer,
-            Some(Target::Channel(_)) | None => CursorIcon::Default,
-        }
-    }
-
-    fn ime_allowed(&self) -> bool {
-        self.inputs.borrow().ime_allowed()
-    }
-
-    fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
-        self.inputs.borrow().ime_cursor_area()
-    }
-
-    fn editing(&self) -> Option<EditingContext> {
-        if self.focused_target() == Some(Target::Action(ColorAction::Copy)) {
-            Some(self.swatch_editing.context(true))
-        } else {
-            let context = self.inputs.borrow().editing()?;
-            #[cfg(win32_backend)]
-            let context = EditingContext {
-                text_store: Some(self.text_store.clone()),
-                ..context
-            };
-            Some(context)
         }
     }
 

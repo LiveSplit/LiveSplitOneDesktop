@@ -4,12 +4,15 @@
 
 use crate::{
     AccessibilityBuilder, AccessibilityTreeState, ColorEditor, ColorEditorHandle, FontContext,
-    PopupCommandQueue, PopupPanel, PopupUpdate, PopupValue,
+    PopupCommandQueue, PopupPanel, PopupUpdate, PopupValue, Window,
     accesskit::{Action, ActionData, ActionRequest, Node, Role, TreeId},
     appearance::theme::Appearance,
     graphics::{Rect, color::editing::ColorValue, text::FontMgr},
     interaction::events::{KeyEvent, ModifiersState, NamedKey},
-    popup::{PopupAccessibilityInputs, PopupContent, content::color_picker::ColorPickerPopup},
+    popup::{
+        PopupAccessibilityInputs, PopupContent,
+        content::{Input, color_picker::ColorPickerPopup},
+    },
     text::editor::{EditCommand, test_context_menu_labels},
     widgets::{ColorPickerLabels, ColorPickerPopupRequest, Column, Event},
 };
@@ -80,8 +83,12 @@ fn focused(host: &dyn PopupContent) -> Node {
         .1
 }
 
+fn event(host: &mut dyn PopupContent, event: Event<'_>) -> PopupUpdate {
+    host.input(Input::Widget(event))
+}
+
 fn key(host: &mut dyn PopupContent, key: NamedKey) -> PopupUpdate {
-    host.handle_event(Event::KeyboardInput(&KeyEvent::press_for_tests(key)))
+    event(host, Event::KeyboardInput(&KeyEvent::press_for_tests(key)))
 }
 
 #[test]
@@ -92,12 +99,15 @@ fn both_hosts_tab_through_the_same_controls_and_publish_arrow_edits() {
         let host = host.as_mut();
         // Native text editors can deliver an interpreted Tab. Continue with
         // physical keys to exercise both routes within the same focus chain.
-        host.handle_event(Event::Edit {
-            command: EditCommand::NextField { backwards: false },
-            repeat: false,
-            kill_buffer: &Default::default(),
-            viewport: None,
-        });
+        event(
+            host,
+            Event::Edit {
+                command: EditCommand::NextField { backwards: false },
+                repeat: false,
+                kill_buffer: &Default::default(),
+                viewport: None,
+            },
+        );
         assert_eq!(focused(host).label(), Some(labels.saturation.as_str()));
         key(host, NamedKey::ArrowDown);
         assert_eq!(focused(host).label(), Some(labels.brightness.as_str()));
@@ -110,10 +120,10 @@ fn both_hosts_tab_through_the_same_controls_and_publish_arrow_edits() {
             assert!(key(host, NamedKey::Tab).redraw_popup);
             assert_eq!(focused(host).label(), Some(name.as_str()));
         }
-        host.handle_event(Event::ModifiersChanged(ModifiersState::SHIFT));
+        event(host, Event::ModifiersChanged(ModifiersState::SHIFT));
         key(host, NamedKey::Tab);
         assert_eq!(focused(host).label(), Some(labels.hue.as_str()));
-        host.handle_event(Event::ModifiersChanged(ModifiersState::empty()));
+        event(host, Event::ModifiersChanged(ModifiersState::empty()));
         let before = focused(host).numeric_value().unwrap();
         assert!(matches!(
             key(host, NamedKey::ArrowRight).result,
@@ -169,5 +179,36 @@ fn every_slider_accepts_focus_and_numeric_actions_in_both_hosts() {
                 assert_eq!(node.numeric_value(), value);
             }
         }
+    }
+}
+
+#[test]
+fn a_first_native_shift_tab_enters_both_hosts_at_their_last_control() {
+    let labels = Rc::new(ColorPickerLabels::for_tests());
+    let queue = PopupCommandQueue::new();
+    let window = Window::for_widget_test();
+    let native = hosts(&labels, &queue);
+    let interpreted = hosts(&labels, &queue);
+    for (mut native, mut interpreted) in native.into_iter().zip(interpreted) {
+        // The opener already had Shift held, so no modifier change reaches
+        // the popup before the key: only the forwarded key carries it.
+        native.input(Input::NativeKey {
+            key: &KeyEvent::press_for_tests(NamedKey::Tab),
+            window: &window,
+            modifiers: ModifiersState::SHIFT,
+        });
+        event(
+            interpreted.as_mut(),
+            Event::Edit {
+                command: EditCommand::NextField { backwards: true },
+                repeat: false,
+                kill_buffer: &Default::default(),
+                viewport: None,
+            },
+        );
+
+        let last = focused(interpreted.as_ref()).label().map(str::to_owned);
+        assert_ne!(last.as_deref(), Some(labels.saturation.as_str()));
+        assert_eq!(focused(native.as_ref()).label().map(str::to_owned), last);
     }
 }
