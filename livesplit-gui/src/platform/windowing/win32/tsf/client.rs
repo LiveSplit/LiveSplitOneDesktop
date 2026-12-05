@@ -66,14 +66,22 @@ pub(crate) trait Client {
     fn scope(&self) -> Result<InputScope>;
     fn revision(&self) -> Result<u64>;
     fn snapshot(&self) -> Result<Buffer>;
+
+    /// Apply the buffer a lock grant ended with. `started` is the committed
+    /// UTF-16 range a composition began over, given only by the grant that
+    /// started it. `composing` is the composition's current extent in
+    /// `buffer`, or None once no composition is active, and `runs` are its
+    /// display attributes. `owner_confirming` is set while the application
+    /// itself terminates the composition.
     fn finish(
         &self,
         buffer: Buffer,
-        start: Option<Range<i32>>,
+        started: Option<Range<i32>>,
         composing: Option<Range<i32>>,
         runs: Rc<[Run]>,
         owner_confirming: bool,
     ) -> Result<()>;
+
     fn extent(&self, range: Range<usize>, revision: u64) -> Result<(Rect, bool)>;
     fn control_bounds(&self) -> Result<Option<Rect>>;
     fn layout(&self) -> Result<(u64, Option<RangeLayout>)>;
@@ -100,12 +108,45 @@ struct Field {
 struct Marked {
     runs: Rc<[Run]>,
     span: Range<i32>,
-    original: Range<usize>,
+    origin: Origin,
     text: Rc<Vec<u16>>,
-    anchor: usize,
-    caret: usize,
     revision: u64,
     selection: TS_SELECTION_ACP,
+}
+
+/// What a marked composition stands in for: the committed field range its
+/// preedit replaces, and the field's selection from before the composition.
+///
+/// That selection is not the final one. Ending the composition restores it
+/// only as the starting point for Undo, before the service's own final
+/// selection is applied. Detaching restores it as the field's selection, but
+/// only while focus is live and the application has not changed the field
+/// since the mark was made.
+#[derive(Clone)]
+struct Origin {
+    range: Range<usize>,
+    anchor: usize,
+    caret: usize,
+}
+
+impl Origin {
+    /// The origin of a composition that begins over the committed UTF-16
+    /// range `started`, keeping the field's current selection.
+    fn starting(input: &TextInput, started: Range<i32>) -> Result<Self> {
+        if started.start < 0
+            || started.end < started.start
+            || started.end as usize > input.text().encode_utf16().count()
+        {
+            return Err(TS_E_INVALIDPOS.into());
+        }
+        let range = utf16_to_utf8(input.text(), started.start as usize)
+            ..utf16_to_utf8(input.text(), started.end as usize);
+        Ok(Self {
+            range,
+            anchor: input.anchor(),
+            caret: input.caret(),
+        })
+    }
 }
 
 impl Field {
@@ -116,7 +157,7 @@ impl Field {
         if self.focus.is_live() {
             self.model.with_input(|input, _| {
                 if input.revision() == mark.revision {
-                    input.set_selection(mark.anchor, mark.caret);
+                    input.set_selection(mark.origin.anchor, mark.origin.caret);
                 } else {
                     // The application changed the field while it was marked.
                     // Preserve its new selection and discard this service's
@@ -150,6 +191,158 @@ impl Field {
             })
             .ok_or(TF_E_DISCONNECTED)?
     }
+
+    /// Show the service's composition `span` of `buffer` as the field's
+    /// styled preedit.
+    fn mark(
+        &self,
+        input: &mut TextInput,
+        buffer: Buffer,
+        started: Option<Range<i32>>,
+        span: Range<i32>,
+        runs: Rc<[Run]>,
+    ) -> Result<()> {
+        if !buffer.edited
+            && !buffer.selected
+            && started.is_none()
+            && self
+                .marked
+                .borrow()
+                .as_ref()
+                .is_some_and(|m| m.span == span && m.runs == runs)
+        {
+            return Ok(());
+        }
+        let candidate = buffer.editable_range(span.start, span.end)?;
+        let text =
+            String::from_utf16(&buffer.text[candidate.clone()]).map_err(|_| TS_E_INVALIDPOS)?;
+        let mut marked = self.marked.borrow_mut();
+        let origin = match marked.as_ref() {
+            Some(mark) => mark.origin.clone(),
+            None => Origin::starting(input, started.ok_or(TF_E_DISCONNECTED)?)?,
+        };
+        let origin = commit_outside_mark(input, &buffer, &candidate, origin)?;
+        input.set_selection(origin.range.start, origin.range.end);
+        let interim = buffer
+            .selection
+            .style
+            .fInterimChar
+            .as_bool()
+            .then_some(buffer.selection.acpStart..buffer.selection.acpEnd);
+        let clauses = attributes::project(&runs, span.clone(), &text, interim);
+        // Clause attributes can change independently of the selection.
+        // Like Chromium's RenderWidgetHostViewAura::SetCompositionText,
+        // paint the field caret at the selection end. Korean IMEs may
+        // select an interim syllable while displaying the caret after
+        // it. Keep the actual selection for TSF's next read below.
+        let at = buffer.selection.acpEnd.clamp(span.start, span.end) - span.start;
+        let cursor = Cursor::Caret(utf16_to_utf8(&text, at as usize));
+        input.set_styled_preedit(text, cursor, clauses);
+        *marked = Some(Marked {
+            runs,
+            span,
+            origin,
+            text: buffer.text,
+            revision: input.revision(),
+            selection: buffer.selection,
+        });
+        Ok(())
+    }
+
+    /// End the marked composition, if there is one, and apply the service's
+    /// final text and selection. A grant that edits without a composition
+    /// takes this path too.
+    fn unmark(&self, input: &mut TextInput, buffer: Buffer, owner_confirming: bool) -> Result<()> {
+        let prior = self.marked.take();
+        if let Some(mark) = prior.as_ref() {
+            // Restore the pre-composition selection as the starting point
+            // for Undo. The service supplies the final value and selection.
+            input.set_selection(mark.origin.anchor, mark.origin.caret);
+        }
+
+        // Microsoft Japanese IME can start both typing over a selection
+        // and F6 reconversion by marking the same range before replacing
+        // it. On Escape it erases the typed replacement, but writes the
+        // original characters back when abandoning reconversion. Applying
+        // its final buffer preserves both outcomes, as in Chromium.
+        // https://github.com/chromium/chromium/blob/bd978cc8489e498e709a40f55b1037e521b5a22d/ui/base/ime/win/tsf_text_store.cc#L753-L794
+        if buffer.edited || prior.is_some() {
+            let text = String::from_utf16(&buffer.text).map_err(|_| TS_E_INVALIDPOS)?;
+            // All SetText calls from one service transaction enter the
+            // editor as one undoable change, preserving its old selection.
+            if input.text() != text {
+                input.replace_text(&text);
+            }
+        }
+        // EndComposition can arrive in a grant of its own. The service's
+        // last selection still belongs to the committed text, including
+        // when the edit was in the middle of a longer field.
+        if buffer.selected || buffer.edited || prior.is_some() {
+            let selection = buffer.selection;
+            let start = utf16_to_utf8(input.text(), selection.acpStart as usize);
+            let end = utf16_to_utf8(input.text(), selection.acpEnd as usize);
+            if let Some(mark) = &prior
+                && owner_confirming
+                && !buffer.selected
+            {
+                // Host confirmation leaves the caret after the converted
+                // text. The inherited selection can still cover a clause
+                // or Korean syllable. Typing would otherwise replace it.
+                let caret = if buffer.edited {
+                    end
+                } else {
+                    utf16_to_utf8(input.text(), mark.span.end as usize)
+                };
+                input.set_selection(caret, caret);
+            } else if prior.is_some() && selection.style.fInterimChar.as_bool() {
+                // An interim selection belongs only to the composition,
+                // even if the processor itself ends it in this grant.
+                input.set_selection(end, end);
+            } else if selection.style.ase == TS_AE_START {
+                input.set_selection(end, start);
+            } else {
+                input.set_selection(start, end);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Commit what the service changed outside the new mark, `candidate` in
+/// `buffer`, and return the origin the mark keeps.
+fn commit_outside_mark(
+    input: &mut TextInput,
+    buffer: &Buffer,
+    candidate: &Range<usize>,
+    origin: Origin,
+) -> Result<Origin> {
+    // A service may confirm the beginning of a conversion while
+    // keeping its suffix marked, or correct another word in this
+    // grant. Commit the text outside the new mark as one edit.
+    // Escape then restores only the still-provisional range.
+    if input.text()[..origin.range.start]
+        .encode_utf16()
+        .eq(buffer.text[..candidate.start].iter().copied())
+        && input.text()[origin.range.end..]
+            .encode_utf16()
+            .eq(buffer.text[candidate.end..].iter().copied())
+    {
+        return Ok(origin);
+    }
+    let mut committed =
+        String::from_utf16(&buffer.text[..candidate.start]).map_err(|_| TS_E_INVALIDPOS)?;
+    let at = committed.len();
+    committed
+        .push_str(&String::from_utf16(&buffer.text[candidate.end..]).map_err(|_| TS_E_INVALIDPOS)?);
+    input.set_selection(origin.anchor, origin.caret);
+    if input.text() != committed {
+        input.replace_text(&committed);
+    }
+    Ok(Origin {
+        range: at..at,
+        anchor: at,
+        caret: at,
+    })
 }
 
 impl Drop for Field {
@@ -238,7 +431,7 @@ impl Client for Field {
     fn finish(
         &self,
         buffer: Buffer,
-        start: Option<Range<i32>>,
+        started: Option<Range<i32>>,
         composing: Option<Range<i32>>,
         runs: Rc<[Run]>,
         owner_confirming: bool,
@@ -247,149 +440,10 @@ impl Client for Field {
             if input.revision() != buffer.revision {
                 return Err(TF_E_DISCONNECTED.into());
             }
-            if let Some(span) = composing {
-                if !buffer.edited
-                    && !buffer.selected
-                    && start.is_none()
-                    && self
-                        .marked
-                        .borrow()
-                        .as_ref()
-                        .is_some_and(|m| m.span == span && m.runs == runs)
-                {
-                    return Ok(());
-                }
-                let candidate = buffer.editable_range(span.start, span.end)?;
-                let text = String::from_utf16(&buffer.text[candidate.clone()])
-                    .map_err(|_| TS_E_INVALIDPOS)?;
-                let mut marked = self.marked.borrow_mut();
-                let (mut original, mut anchor, mut caret) = if let Some(mark) = marked.as_ref() {
-                    (mark.original.clone(), mark.anchor, mark.caret)
-                } else {
-                    let start = start.ok_or(TF_E_DISCONNECTED)?;
-                    if start.start < 0
-                        || start.end < start.start
-                        || start.end as usize > input.text().encode_utf16().count()
-                    {
-                        return Err(TS_E_INVALIDPOS.into());
-                    }
-                    let original = utf16_to_utf8(input.text(), start.start as usize)
-                        ..utf16_to_utf8(input.text(), start.end as usize);
-                    let selection = input.selection_range();
-                    let caret = if input.anchor() == selection.start {
-                        selection.end
-                    } else {
-                        selection.start
-                    };
-                    (original, input.anchor(), caret)
-                };
-                // A service may confirm the beginning of a conversion while
-                // keeping its suffix marked, or correct another word in this
-                // grant. Commit the text outside the new mark as one edit.
-                // Escape then restores only the still-provisional range.
-                if !input.text()[..original.start]
-                    .encode_utf16()
-                    .eq(buffer.text[..candidate.start].iter().copied())
-                    || !input.text()[original.end..]
-                        .encode_utf16()
-                        .eq(buffer.text[candidate.end..].iter().copied())
-                {
-                    let mut committed = String::from_utf16(&buffer.text[..candidate.start])
-                        .map_err(|_| TS_E_INVALIDPOS)?;
-                    let at = committed.len();
-                    committed.push_str(
-                        &String::from_utf16(&buffer.text[candidate.end..])
-                            .map_err(|_| TS_E_INVALIDPOS)?,
-                    );
-                    input.set_selection(anchor, caret);
-                    if input.text() != committed {
-                        input.replace_text(&committed);
-                    }
-                    original = at..at;
-                    anchor = at;
-                    caret = at;
-                }
-                input.set_selection(original.start, original.end);
-                let interim = buffer
-                    .selection
-                    .style
-                    .fInterimChar
-                    .as_bool()
-                    .then_some(buffer.selection.acpStart..buffer.selection.acpEnd);
-                let clauses = attributes::project(&runs, span.clone(), &text, interim);
-                // Clause attributes can change independently of the selection.
-                // Like Chromium's RenderWidgetHostViewAura::SetCompositionText,
-                // paint the field caret at the selection end. Korean IMEs may
-                // select an interim syllable while displaying the caret after
-                // it. Keep the actual selection for TSF's next read below.
-                let at = buffer.selection.acpEnd.clamp(span.start, span.end) - span.start;
-                let cursor = Cursor::Caret(utf16_to_utf8(&text, at as usize));
-                input.set_styled_preedit(text, cursor, clauses);
-                *marked = Some(Marked {
-                    runs,
-                    span,
-                    original,
-                    anchor,
-                    caret,
-                    text: buffer.text,
-                    revision: input.revision(),
-                    selection: buffer.selection,
-                });
-                return Ok(());
+            match composing {
+                Some(span) => self.mark(input, buffer, started, span, runs),
+                None => self.unmark(input, buffer, owner_confirming),
             }
-
-            let prior = self.marked.take();
-            if let Some(mark) = prior.as_ref() {
-                // Restore the pre-composition selection as the starting point
-                // for Undo. The service supplies the final value and selection.
-                input.set_selection(mark.anchor, mark.caret);
-            }
-
-            // Microsoft Japanese IME can start both typing over a selection
-            // and F6 reconversion by marking the same range before replacing
-            // it. On Escape it erases the typed replacement, but writes the
-            // original characters back when abandoning reconversion. Applying
-            // its final buffer preserves both outcomes, as in Chromium.
-            // https://github.com/chromium/chromium/blob/bd978cc8489e498e709a40f55b1037e521b5a22d/ui/base/ime/win/tsf_text_store.cc#L753-L794
-            if buffer.edited || prior.is_some() {
-                let text = String::from_utf16(&buffer.text).map_err(|_| TS_E_INVALIDPOS)?;
-                // All SetText calls from one service transaction enter the
-                // editor as one undoable change, preserving its old selection.
-                if input.text() != text {
-                    input.replace_text(&text);
-                }
-            }
-            // EndComposition can arrive in a grant of its own. The service's
-            // last selection still belongs to the committed text, including
-            // when the edit was in the middle of a longer field.
-            if buffer.selected || buffer.edited || prior.is_some() {
-                let selection = buffer.selection;
-                let start = utf16_to_utf8(input.text(), selection.acpStart as usize);
-                let end = utf16_to_utf8(input.text(), selection.acpEnd as usize);
-                if let Some(mark) = &prior
-                    && owner_confirming
-                    && !buffer.selected
-                {
-                    // Host confirmation leaves the caret after the converted
-                    // text. The inherited selection can still cover a clause
-                    // or Korean syllable. Typing would otherwise replace it.
-                    let caret = if buffer.edited {
-                        end
-                    } else {
-                        utf16_to_utf8(input.text(), mark.span.end as usize)
-                    };
-                    input.set_selection(caret, caret);
-                } else if prior.is_some() && selection.style.fInterimChar.as_bool() {
-                    // An interim selection belongs only to the composition,
-                    // even if the processor itself ends it in this grant.
-                    input.set_selection(end, end);
-                } else if selection.style.ase == TS_AE_START {
-                    input.set_selection(end, start);
-                } else {
-                    input.set_selection(start, end);
-                }
-            }
-            Ok(())
         })
     }
 
