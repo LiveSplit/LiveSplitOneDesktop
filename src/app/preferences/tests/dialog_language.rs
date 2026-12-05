@@ -141,14 +141,12 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
     let fonts = FontContext::new(FontMgr::new());
     let mut app = application(Config::default());
     let owner = add_dialog(&mut app);
-    app.open_question_dialog(owner, question());
-    let existing = WindowKey::new(app.next_dialog_key - 1);
+    let existing = app
+        .open_question_dialog(owner, question())
+        .expect("the dialog's owner is open");
 
     let initial = tree(
-        app.dialogs
-            .get_mut(&existing)
-            .expect("question opened")
-            .as_mut(),
+        app.windows.get_mut(existing).expect("question opened"),
         &fonts,
     );
 
@@ -156,10 +154,9 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
 
     assert!(
         action(
-            app.dialogs
-                .get_mut(&existing)
-                .expect("question remains open")
-                .as_mut(),
+            app.windows
+                .get_mut(existing)
+                .expect("question remains open"),
             &initial,
             focused,
             Action::Focus,
@@ -171,22 +168,20 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
     for &lang in SUPPORTED_LANGUAGES {
         app.ui_state
             .set_preferences(Some(lang), ThemePreference::Dark);
-        app.open_question_dialog(owner, question());
-        let newly_opened = WindowKey::new(app.next_dialog_key - 1);
+        let newly_opened = app
+            .open_question_dialog(owner, question())
+            .expect("the dialog's owner is open");
 
         let message = tree(
-            app.dialogs
-                .get_mut(&owner)
-                .expect("message remains open")
-                .as_mut(),
+            app.windows.get_mut(owner).expect("message remains open"),
             &fonts,
         );
 
         assert_eq!(buttons(&message.0), [resolve(Label::Ok, lang)]);
 
         for key in [existing, newly_opened] {
-            let dialog = app.dialogs.get_mut(&key).expect("question remains open");
-            let current = tree(dialog.as_mut(), &fonts);
+            let dialog = app.windows.get_mut(key).expect("question remains open");
+            let current = tree(dialog, &fonts);
             assert_eq!(buttons(&current.0), question_buttons(lang));
             assert_eq!(dialog.definition(None).title, "fixture.title");
 
@@ -209,7 +204,7 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
                 let target = node(&current.0, Role::Button, resolve(label, lang));
 
                 assert!(
-                    matches!(action(dialog.as_mut(), &current, target, Action::Click, None),
+                    matches!(action(dialog, &current, target, Action::Click, None),
                     Some(WindowCommand::MessageDialog(MessageDialogCommand { dialog, next: Some(DialogContinuation::RespondSumOfBestCleaning(decision)) }))
                     if dialog == key && decision == expected)
                 );
@@ -220,10 +215,7 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
 
         for key in [existing, newly_opened] {
             let restored = tree(
-                app.dialogs
-                    .get_mut(&key)
-                    .expect("question remains open")
-                    .as_mut(),
+                app.windows.get_mut(key).expect("question remains open"),
                 &fonts,
             );
 
@@ -238,19 +230,19 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
     let mut app = application(Config::default());
     let owner = add_dialog(&mut app);
 
-    app.open_prompt_dialog(
-        owner,
-        PromptDialogConfig::Text(TextPromptDialogConfig {
-            title: "fixture.prompt".into(),
-            description: "fixture.description".into(),
-            label: "fixture.input".into(),
-            default_value: "fixture.original".into(),
-            confirm_label: "fixture.confirm".into(),
-            submit: TextPromptSubmit::AddVariable,
-        }),
-    );
-
-    let prompt = WindowKey::new(app.next_dialog_key - 1);
+    let prompt = app
+        .open_prompt_dialog(
+            owner,
+            PromptDialogConfig::Text(TextPromptDialogConfig {
+                title: "fixture.prompt".into(),
+                description: "fixture.description".into(),
+                label: "fixture.input".into(),
+                default_value: "fixture.original".into(),
+                confirm_label: "fixture.confirm".into(),
+                submit: TextPromptSubmit::AddVariable,
+            }),
+        )
+        .expect("the dialog's owner is open");
 
     let mut about = AboutWindow::new(
         app.ui_state.language.reader(),
@@ -268,21 +260,15 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
         .set_preferences(Some(Lang::Japanese), ThemePreference::Dark);
     let other_dialog = add_dialog(&mut other);
 
-    let initial = tree(
-        app.dialogs
-            .get_mut(&prompt)
-            .expect("prompt opened")
-            .as_mut(),
-        &fonts,
-    );
+    let initial = tree(app.windows.get_mut(prompt).expect("prompt opened"), &fonts);
 
     let input = node(&initial.0, Role::TextInput, "fixture.input");
-    let dialog = app.dialogs.get_mut(&prompt).expect("prompt remains open");
+    let dialog = app.windows.get_mut(prompt).expect("prompt remains open");
     dialog.dispatch_event(Event::Focused(true));
 
     assert!(
         action(
-            dialog.as_mut(),
+            dialog,
             &initial,
             input,
             Action::SetValue,
@@ -294,8 +280,8 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
     for &lang in SUPPORTED_LANGUAGES {
         app.ui_state
             .set_preferences(Some(lang), ThemePreference::Light);
-        let dialog = app.dialogs.get_mut(&prompt).expect("prompt remains open");
-        let current = tree(dialog.as_mut(), &fonts);
+        let dialog = app.windows.get_mut(prompt).expect("prompt remains open");
+        let current = tree(dialog, &fonts);
 
         assert_eq!(
             buttons(&current.0),
@@ -316,7 +302,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
         let confirm = node(&current.0, Role::Button, "fixture.confirm");
 
         assert!(
-            matches!(action(dialog.as_mut(), &current, confirm, Action::Click, None),
+            matches!(action(dialog, &current, confirm, Action::Click, None),
             Some(WindowCommand::TextPrompt(TextPromptCommand::Submit { dialog, submit: TextPromptSubmit::AddVariable, text }))
             if dialog == prompt && text == "fixture.edited")
         );
@@ -324,7 +310,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
         let cancel = node(&current.0, Role::Button, resolve(Label::Cancel, lang));
 
         assert!(
-            matches!(action(dialog.as_mut(), &current, cancel, Action::Click, None),
+            matches!(action(dialog, &current, cancel, Action::Click, None),
             Some(WindowCommand::TextPrompt(TextPromptCommand::Close(key))) if key == prompt)
         );
 
@@ -372,10 +358,9 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
 
         let independent = tree(
             other
-                .dialogs
-                .get_mut(&other_dialog)
-                .expect("independent message remains open")
-                .as_mut(),
+                .windows
+                .get_mut(other_dialog)
+                .expect("independent message remains open"),
             &fonts,
         );
 
@@ -388,10 +373,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
     app.ui_state.restore_from_config(&Config::default());
 
     let restored = tree(
-        app.dialogs
-            .get_mut(&prompt)
-            .expect("prompt remains open")
-            .as_mut(),
+        app.windows.get_mut(prompt).expect("prompt remains open"),
         &fonts,
     );
 

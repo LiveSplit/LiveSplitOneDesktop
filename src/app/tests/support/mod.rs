@@ -60,10 +60,10 @@ pub fn application(lang: Lang) -> LiveSplitOne {
         |_, _| Err(hotkey::Error::AlreadyRegistered),
     );
 
-    let warning = *app.dialogs.keys().next().unwrap();
+    let warning = app.windows.dialog_keys().next().unwrap();
     app.close_window(warning);
-    app.main_window
-        .as_ref()
+    app.windows
+        .main()
         .unwrap()
         .shared_timer()
         .write()
@@ -74,7 +74,7 @@ pub fn application(lang: Lang) -> LiveSplitOne {
 
 #[track_caller]
 pub fn dirty_splits(app: &LiveSplitOne) {
-    let timer = app.main_window.as_ref().unwrap().shared_timer();
+    let timer = app.windows.main().unwrap().shared_timer();
     let mut timer = timer.write().unwrap();
     let mut run = timer.run().clone();
     run.set_game_name("fixture.unsaved-game");
@@ -85,8 +85,8 @@ pub fn dirty_splits(app: &LiveSplitOne) {
 
 #[track_caller]
 pub fn question(app: &LiveSplitOne) -> WindowKey {
-    assert_eq!(app.dialogs.len(), 1);
-    *app.dialogs.keys().next().unwrap()
+    assert_eq!(app.windows.dialog_count(), 1);
+    app.windows.dialog_keys().next().unwrap()
 }
 
 #[track_caller]
@@ -109,7 +109,8 @@ fn activate_at_height(
 ) {
     let language = app.ui_state.effective_language();
     let (tree, paths) = app
-        .window_mut(key)
+        .windows
+        .get_mut(key)
         .expect("the test opened the requested window")
         .accessibility_tree("fixture", fonts, WIDTH, height)
         .expect("the real window lays out without a native surface")

@@ -38,19 +38,27 @@ impl Application for LiveSplitOne {
     }
 
     fn requires_background_activity(&self) -> bool {
-        self.main_window
-            .as_ref()
+        self.windows
+            .main()
             .is_some_and(|main| main.requires_background_activity())
     }
 
     fn content(&self, key: WindowKey) -> Option<&dyn WindowPresentation> {
-        self.window(key)
+        self.windows
+            .get(key)
             .map(|window| window as &dyn WindowPresentation)
     }
 
     fn content_mut(&mut self, key: WindowKey) -> Option<Self::Content<'_>> {
-        self.window_and_redraw_mut(key)
-            .map(|(window, redraw)| RoutedContent { window, redraw })
+        // The content carries the explicit application redraw input next to
+        // the selected window. Resize/scale callbacks can change shared layout
+        // state and therefore retain their application-wide redraw policy
+        // rather than only repainting the owner.
+        let window = self.windows.get_mut(key)?;
+        Some(RoutedContent {
+            window,
+            redraw: &mut self.global_redraw_requested,
+        })
     }
 
     fn apply_window_update(&mut self, update: Update<Self::Command>) -> bool {
@@ -58,7 +66,7 @@ impl Application for LiveSplitOne {
     }
 
     fn on_background_ready(&mut self, executor: livesplit_gui::BackgroundExecutor) {
-        if let Some(main) = &mut self.main_window {
+        if let Some(main) = self.windows.main_mut() {
             main.enable_background(executor.clone());
         }
 
@@ -70,13 +78,13 @@ impl Application for LiveSplitOne {
     }
 
     fn on_activation_changed(&mut self, active: bool) {
-        if let Some(main) = &mut self.main_window {
+        if let Some(main) = self.windows.main_mut() {
             main.set_application_active(active);
         }
     }
 
     fn on_fonts_ready(&mut self, fonts: &FontContext) {
-        if let Some(main) = &mut self.main_window {
+        if let Some(main) = self.windows.main_mut() {
             main.set_fonts(fonts.clone());
         }
 
@@ -88,21 +96,21 @@ impl Application for LiveSplitOne {
         self.take_file_choice_answer();
         self.take_dialog_link_results();
 
-        if let Some(about) = &mut self.about_window {
+        if let Some(about) = self.windows.about_mut() {
             self.global_redraw_requested |= about.take_image_results();
         }
 
-        if let Some(editor) = &mut self.splits_editor {
+        if let Some(editor) = self.windows.splits_editor_mut() {
             let update = editor.take_speedrun_com_result();
             self.global_redraw_requested |= self.apply_update(update);
         }
 
-        if let Some(main) = &mut self.main_window {
+        if let Some(main) = self.windows.main_mut() {
             let update = main.on_background_work();
             self.global_redraw_requested |= self.apply_update(update);
         }
 
-        if let Some(editor) = &mut self.splits_editor {
+        if let Some(editor) = self.windows.splits_editor_mut() {
             self.global_redraw_requested |= editor.take_background_result();
         }
     }
@@ -139,8 +147,8 @@ impl Application for LiveSplitOne {
                 }
                 PendingMainWindowCommand::SetComparison { name, completion } => {
                     let result = self
-                        .main_window
-                        .as_mut()
+                        .windows
+                        .main_mut()
                         .ok_or(event::Error::Unsupported)
                         .and_then(|window| window.set_current_comparison(name));
                     needs_redraw |= result.is_ok();
@@ -167,7 +175,8 @@ impl Application for LiveSplitOne {
         // dialogs use the same preview (or restored) native-theme preference.
         let theme = self.ui_state.selected_theme.to_window_theme();
         let mut windows: Vec<_> = self
-            .open_windows()
+            .windows
+            .iter()
             .map(|window| window.definition(theme))
             .collect();
         windows.sort_by_key(|window| window.key.raw());
@@ -209,7 +218,7 @@ impl Application for LiveSplitOne {
     fn on_window_opened(&mut self, key: WindowKey, modal_host: NativeModalHost) -> GuiResult<()> {
         // Any window may ask for a file chooser, which belongs to the window
         // that asked; the host also lowers an always-on-top timer meanwhile.
-        self.modal_hosts.insert(key, modal_host);
+        self.windows.set_modal_host(key, modal_host);
         Ok(())
     }
 

@@ -38,11 +38,11 @@ impl LiveSplitOne {
             SettingsWindowCommand::RequestHotkeyAccess => {
                 // A delayed command from a closed window cannot prompt. Do not
                 // retain a Settings content borrow while the OS handles access.
-                if self.settings_window.is_none() {
+                if self.windows.settings().is_none() {
                     return;
                 }
 
-                if let Some(main) = &mut self.main_window {
+                if let Some(main) = self.windows.main_mut() {
                     if main.hotkey_permission_help().is_none() {
                         return;
                     }
@@ -51,7 +51,7 @@ impl LiveSplitOne {
                     let help = main.hotkey_permission_help();
                     let resolver = main.hotkey_display_resolver();
 
-                    if let Some(settings) = &mut self.settings_window {
+                    if let Some(settings) = self.windows.settings_mut() {
                         settings.set_hotkey_display_resolver(Some(resolver));
                         settings.set_hotkey_permission_help(help);
                     }
@@ -63,8 +63,8 @@ impl LiveSplitOne {
 
             SettingsWindowCommand::ApplySettings(preferences) => {
                 let result = self
-                    .main_window
-                    .as_mut()
+                    .windows
+                    .main_mut()
                     .map(|main_window| main_window.apply_hotkey_config(preferences.hotkeys));
 
                 match result {
@@ -84,12 +84,12 @@ impl LiveSplitOne {
                             .config
                             .update(|config| config.apply_settings(preferences, resolved_lang));
 
-                        if let Some(main_window) = &self.main_window {
+                        if let Some(main_window) = self.windows.main() {
                             main_window.apply_the_run_settings();
                             main_window.reset_saves().set_enabled(save_on_reset);
                         }
 
-                        if let Some(editor) = &mut self.splits_editor {
+                        if let Some(editor) = self.windows.splits_editor_mut() {
                             editor.configure_speedrun_com(speedrun_com);
                         }
 

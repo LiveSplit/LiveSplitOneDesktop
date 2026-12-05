@@ -41,7 +41,7 @@ impl Pending {
 
 impl LiveSplitOne {
     pub fn open_dialog_link(&mut self, link: DialogLink, url: &str) {
-        if !self.has_window(link.owner()) {
+        if !self.windows.contains(link.owner()) {
             return;
         }
 
@@ -123,11 +123,11 @@ mod tests {
             ] {
                 app.handle_main_window_command(MainWindowCommand::OpenWindow(window));
                 app.accept_dialog_launch(link, Ok(None));
-                assert!(app.dialogs.is_empty());
+                assert!(!app.windows.has_dialogs());
                 app.accept_dialog_launch(link, Err(io::Error::other("fixture.launcher")));
                 let dialog = support::question(&app);
-                assert_eq!(app.ownership.owner(dialog), Some(link.owner()));
-                let content = app.window_mut(dialog).unwrap();
+                assert_eq!(app.windows.ownership().owner(dialog), Some(link.owner()));
+                let content = app.windows.get_mut(dialog).unwrap();
                 let definition = content.definition(None);
                 assert_eq!(definition.title, resolve(title, lang));
                 let (tree, _) = content
@@ -141,7 +141,7 @@ mod tests {
                             || n.value() == Some(description))
                 );
                 app.close_window(link.owner());
-                assert!(app.dialogs.is_empty());
+                assert!(!app.windows.has_dialogs());
             }
         }
     }

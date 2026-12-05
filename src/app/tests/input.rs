@@ -68,14 +68,14 @@ fn unavailable_global_hooks_use_saved_local_bindings_and_respect_auxiliary_windo
         target_os = "linux"
     ));
     app.handle_main_window_command(MainWindowCommand::OpenWindow(AuxiliaryWindow::SplitsEditor));
-    assert!(app.has_window(SPLITS_EDITOR_WINDOW_KEY));
-    let main = app.main_window.as_mut().unwrap();
+    assert!(app.windows.contains(SPLITS_EDITOR_WINDOW_KEY));
+    let main = app.windows.main_mut().unwrap();
     main.handle_event(Event::WindowFocused(true));
     assert!(!main.handle_event(Event::KeyboardInput(&event)).needs_redraw);
     assert_eq!(timer.get_timer().current_phase(), TimerPhase::NotRunning);
     assert!(app.on_window_close_requested(SPLITS_EDITOR_WINDOW_KEY));
 
-    let main = app.main_window.as_mut().unwrap();
+    let main = app.windows.main_mut().unwrap();
     main.handle_event(Event::WindowFocused(true));
 
     assert_eq!(
@@ -110,10 +110,10 @@ fn unavailable_global_hooks_use_saved_local_bindings_and_respect_auxiliary_windo
     for (window, key) in AUXILIARY_WINDOWS {
         app.handle_main_window_command(MainWindowCommand::OpenWindow(window));
         if key == SPLITS_EDITOR_WINDOW_KEY && phase != TimerPhase::NotRunning {
-            assert!(!app.has_window(key));
+            assert!(!app.windows.contains(key));
             continue;
         }
-        let main = app.main_window.as_mut().unwrap();
+        let main = app.windows.main_mut().unwrap();
         // Even a click back into the timer must not reactivate local bindings
         // while any editor/dialog owns the interaction.
         main.handle_event(Event::WindowFocused(true));
@@ -122,7 +122,7 @@ fn unavailable_global_hooks_use_saved_local_bindings_and_respect_auxiliary_windo
         assert!(app.on_window_close_requested(key));
     }
 
-    let main = app.main_window.as_mut().unwrap();
+    let main = app.windows.main_mut().unwrap();
 
     assert_eq!(
         main.handle_event(Event::KeyboardInput(&event)).needs_redraw,
@@ -149,13 +149,9 @@ fn application_menu_commands_keep_existing_routes_without_popup_item_ids() {
         (MenuCommand::Settings, SETTINGS_WINDOW_KEY),
         (MenuCommand::About, ABOUT_WINDOW_KEY),
     ] {
-        let update = app
-            .main_window
-            .as_mut()
-            .unwrap()
-            .apply_menu_command(command);
+        let update = app.windows.main_mut().unwrap().apply_menu_command(command);
         assert!(app.apply_update(update));
-        assert!(app.has_window(key));
+        assert!(app.windows.contains(key));
         app.close_window(key);
     }
 
@@ -166,18 +162,14 @@ fn application_menu_commands_keep_existing_routes_without_popup_item_ids() {
         (MenuCommand::OpenLayout, MainWindowWorkflow::OpenLayout),
         (MenuCommand::Exit, MainWindowWorkflow::Exit),
     ] {
-        let update = app
-            .main_window
-            .as_mut()
-            .unwrap()
-            .apply_menu_command(command);
+        let update = app.windows.main_mut().unwrap().apply_menu_command(command);
         assert!(update.needs_redraw);
         assert!(
             matches!(update.message, Some(MainWindowCommand::BeginWorkflow(workflow)) if workflow == expected)
         );
     }
 
-    let main = app.main_window.as_mut().unwrap();
+    let main = app.windows.main_mut().unwrap();
 
     assert!(
         main.apply_menu_command(MenuCommand::StartTimer)
@@ -218,7 +210,7 @@ fn application_menu_commands_keep_existing_routes_without_popup_item_ids() {
 #[test]
 fn stale_timer_menu_actions_keep_the_operation_shown_to_the_runner() {
     let (mut app, _, sink) = application();
-    let main = app.main_window.as_mut().unwrap();
+    let main = app.windows.main_mut().unwrap();
 
     // Each transition happens after the menu captures its action. A module
     // can continue timing while the runner is choosing a menu item.
@@ -236,7 +228,7 @@ fn stale_timer_menu_actions_keep_the_operation_shown_to_the_runner() {
     let reset = sink.reset(Some(false));
     app.take_global_redraw_request();
     assert_ok(reset);
-    let main = app.main_window.as_mut().unwrap();
+    let main = app.windows.main_mut().unwrap();
     for action in [
         TimerControl::Split,
         TimerControl::Pause,
@@ -268,13 +260,9 @@ fn application() -> (LiveSplitOne, MainWindowCommandSink, MainWindowCommandSink)
         },
     );
 
-    let warning = *app.dialogs.keys().next().unwrap();
+    let warning = app.windows.dialog_keys().next().unwrap();
     app.close_window(warning);
-    let auto_splitter = app
-        .main_window
-        .as_ref()
-        .unwrap()
-        .auto_splitter_command_sink();
+    let auto_splitter = app.windows.main().unwrap().auto_splitter_command_sink();
     (app, hotkeys.unwrap(), auto_splitter)
 }
 
@@ -296,15 +284,11 @@ fn queued_comparisons_remember_only_names_accepted_by_the_current_run() {
     const REMOVED: &str = "fixture.removed";
     let mut edited = run.clone();
     edited.add_custom_comparison(REMOVED).unwrap();
-    app.main_window
-        .as_mut()
-        .unwrap()
-        .replace_run(edited)
-        .unwrap();
+    app.windows.main_mut().unwrap().replace_run(edited).unwrap();
     let valid = sink.set_current_comparison(selected.as_str().into());
     let obsolete = sink.set_current_comparison(REMOVED.into());
-    app.main_window
-        .as_mut()
+    app.windows
+        .main_mut()
         .unwrap()
         .replace_run(run.clone())
         .unwrap();
@@ -412,7 +396,7 @@ fn every_auxiliary_window_suspends_only_hotkeys_and_matches_topmost() {
             app.handle_main_window_command(MainWindowCommand::OpenWindow(
                 AuxiliaryWindow::SplitsEditor,
             ));
-            assert!(!app.has_window(key));
+            assert!(!app.windows.contains(key));
             continue;
         }
 
@@ -456,23 +440,23 @@ fn nested_dialogs_and_multiple_editors_keep_hotkeys_suspended() {
             app.handle_main_window_command(MainWindowCommand::OpenWindow(window));
         }
 
-        app.open_message_dialog(
-            SETTINGS_WINDOW_KEY,
-            String::new(),
-            String::new(),
-            MessageDialogKind::Error,
-        );
+        let parent = app
+            .open_message_dialog(
+                SETTINGS_WINDOW_KEY,
+                String::new(),
+                String::new(),
+                MessageDialogKind::Error,
+            )
+            .expect("the dialog's owner is open");
 
-        let parent = WindowKey::new(app.next_dialog_key - 1);
-
-        app.open_message_dialog(
-            parent,
-            String::new(),
-            String::new(),
-            MessageDialogKind::Info,
-        );
-
-        let child = WindowKey::new(app.next_dialog_key - 1);
+        let child = app
+            .open_message_dialog(
+                parent,
+                String::new(),
+                String::new(),
+                MessageDialogKind::Info,
+            )
+            .expect("the dialog's owner is open");
         assert_hotkeys_suspended(&app, &hotkeys);
         assert_ok(auto_splitter.start());
 
@@ -496,14 +480,14 @@ fn owner_teardown_does_not_restore_hotkeys_while_another_window_remains() {
         app.handle_main_window_command(MainWindowCommand::OpenWindow(window));
     }
 
-    app.open_message_dialog(
-        SETTINGS_WINDOW_KEY,
-        String::new(),
-        String::new(),
-        MessageDialogKind::Error,
-    );
-
-    let parent = WindowKey::new(app.next_dialog_key - 1);
+    let parent = app
+        .open_message_dialog(
+            SETTINGS_WINDOW_KEY,
+            String::new(),
+            String::new(),
+            MessageDialogKind::Error,
+        )
+        .expect("the dialog's owner is open");
 
     app.open_message_dialog(
         parent,
@@ -513,7 +497,7 @@ fn owner_teardown_does_not_restore_hotkeys_while_another_window_remains() {
     );
 
     app.close_window(SETTINGS_WINDOW_KEY);
-    assert!(app.dialogs.is_empty() && app.ownership.is_empty());
+    assert!(!app.windows.has_dialogs() && app.windows.ownership().is_empty());
     assert_hotkeys_suspended(&app, &hotkeys);
     app.close_window(ABOUT_WINDOW_KEY);
     assert_restored(&app);
@@ -546,9 +530,8 @@ fn queued_hotkeys_are_rejected_but_auto_splitter_resets_and_timing_changes_pass(
                 String::new(),
                 String::new(),
                 MessageDialogKind::Info,
-            );
-
-            WindowKey::new(app.next_dialog_key - 1)
+            )
+            .expect("the dialog's owner is open")
         };
 
         app.take_global_redraw_request();
@@ -694,7 +677,7 @@ fn an_undecided_reset_can_open_a_question_while_settings_is_open() {
     let mut reset = auto_splitter.reset(None);
     app.take_global_redraw_request();
 
-    assert!(app.has_window(SETTINGS_WINDOW_KEY));
+    assert!(app.windows.contains(SETTINGS_WINDOW_KEY));
     assert_eq!(app.pending.workflow_dialogs().len(), 1);
     assert!(poll_result(&mut reset).is_pending());
     assert_hotkeys_suspended(&app, &hotkeys);

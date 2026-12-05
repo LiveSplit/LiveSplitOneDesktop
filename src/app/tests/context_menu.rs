@@ -27,7 +27,7 @@ use std::path::PathBuf;
 #[test]
 fn context_menu_comparison_follows_the_displayed_name_after_a_run_edit() {
     let mut app = application(Lang::English);
-    let main = app.main_window.as_mut().unwrap();
+    let main = app.windows.main_mut().unwrap();
     let timer = main.shared_timer();
     let original = main.current_run();
     let wanted = original.comparisons().nth(1).unwrap().to_owned();
@@ -42,7 +42,7 @@ fn context_menu_comparison_follows_the_displayed_name_after_a_run_edit() {
     assert_eq!(timer.read().unwrap().current_comparison(), wanted);
 
     // Removing the captured comparison must not select its replacement.
-    let main = app.main_window.as_mut().unwrap();
+    let main = app.windows.main_mut().unwrap();
     let removed = main.capture_context_menu_item(Command::SetComparison(1));
     let mut replacement = original;
     replacement
@@ -56,7 +56,7 @@ fn context_menu_comparison_follows_the_displayed_name_after_a_run_edit() {
 
 #[track_caller]
 fn remember(app: &LiveSplitOne, kind: Kind, path: PathBuf) {
-    let timer = app.main_window.as_ref().unwrap().shared_timer();
+    let timer = app.windows.main().unwrap().shared_timer();
     app.config.update(|config| {
         config.set_test_writer(|_| {});
         match kind {
@@ -78,13 +78,13 @@ fn context_menu_file_follows_its_displayed_path_and_ignores_forgotten_files() {
         let inserted = PathBuf::from(format!("a.{suffix}"));
         remember(&app, kind, original.clone());
         let old = app
-            .main_window
-            .as_mut()
+            .windows
+            .main_mut()
             .unwrap()
             .capture_context_menu_item(command);
         remember(&app, kind, inserted);
 
-        let main = app.main_window.as_mut().unwrap();
+        let main = app.windows.main_mut().unwrap();
         let update = main.apply_popup_result(&old).unwrap();
         assert!(
             matches!(update.message, Some(MainWindowCommand::OpenKnown(actual_kind, path))
@@ -96,8 +96,8 @@ fn context_menu_file_follows_its_displayed_path_and_ignores_forgotten_files() {
             .update(|config| *config = Config::session_defaults_for_test());
         remember(&app, kind, original);
         let update = app
-            .main_window
-            .as_mut()
+            .windows
+            .main_mut()
             .unwrap()
             .apply_popup_result(&removed)
             .unwrap();
@@ -108,7 +108,7 @@ fn context_menu_file_follows_its_displayed_path_and_ignores_forgotten_files() {
 #[test]
 fn context_menu_result_belongs_to_one_opening_and_can_be_selected_once() {
     let mut app = application(Lang::English);
-    let main = app.main_window.as_mut().unwrap();
+    let main = app.windows.main_mut().unwrap();
     let old = main.capture_context_menu_item(Command::Settings);
     let current = main.capture_context_menu_item(Command::About);
     assert!(main.apply_popup_result(&old).is_none());
@@ -121,7 +121,7 @@ fn timer_surface_exposes_one_focused_context_menu_button() {
     let fonts = FontContext::new(FontMgr::new());
     for &lang in SUPPORTED_LANGUAGES {
         let mut app = application(lang);
-        let main = app.main_window.as_mut().unwrap();
+        let main = app.windows.main_mut().unwrap();
         let (tree, paths) = main
             .accessibility_tree("fixture", &fonts, 300.0, 500.0)
             .unwrap()
@@ -168,7 +168,7 @@ fn timer_surface_exposes_one_focused_context_menu_button() {
 #[test]
 fn accessible_timer_menu_activation_wakes_once_and_cancels_on_focus_loss() {
     let mut app = application(Lang::English);
-    let main = app.main_window.as_mut().unwrap();
+    let main = app.windows.main_mut().unwrap();
     let fonts = FontContext::new(FontMgr::new());
     let (tree, paths) = main
         .accessibility_tree("fixture", &fonts, 300.0, 500.0)

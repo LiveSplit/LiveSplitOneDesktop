@@ -29,7 +29,7 @@ impl LiveSplitOne {
     /// Called at an existing UI boundary, never by scheduling idle frames. Only
     /// path iterators are queued; at most one parsed document awaits a question.
     pub fn process_pending_documents(&mut self) {
-        if self.main_window.is_none() {
+        if self.windows.main().is_none() {
             self.pending.documents.clear();
             return;
         }
@@ -75,8 +75,8 @@ impl LiveSplitOne {
     pub fn finish_document_open(&mut self, request: OpenRequest) {
         let Some(ready) = request.take() else { return };
         let result = self
-            .main_window
-            .as_mut()
+            .windows
+            .main_mut()
             .map(|window| window.apply_document(ready.document))
             .unwrap_or(Ok(false.into()));
         let succeeded = finish_file_action(result, |command| {
@@ -97,17 +97,11 @@ impl LiveSplitOne {
     /// Select existing logical content without recreating a timer during exit.
     /// Native code restores visibility/minimization and focuses this target.
     pub fn reopen_target(&self) -> Option<WindowKey> {
-        self.main_window.as_ref()?;
+        self.windows.main()?;
         let mut target = MAIN_WINDOW_KEY;
 
-        while let Some(child) = self
-            .ownership
-            .children(target)
-            .iter()
-            .rev()
-            .find(|key| self.dialogs.contains_key(key))
-        {
-            target = *child;
+        while let Some(child) = self.windows.newest_dialog_of(target) {
+            target = child;
         }
 
         Some(target)

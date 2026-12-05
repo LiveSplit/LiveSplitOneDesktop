@@ -32,7 +32,7 @@ fn application() -> LiveSplitOne {
         |_, _| Err(hotkey::Error::AlreadyRegistered),
     );
 
-    let warning = *app.dialogs.keys().next().unwrap();
+    let warning = app.windows.dialog_keys().next().unwrap();
     app.close_window(warning);
     app
 }
@@ -262,7 +262,7 @@ fn fixed_tokens_survive_phase_changes_and_revalidate_current_availability() {
     let start = selection(&mut app, Command::StartTimer);
     let edit = selection(&mut app, Command::EditSplits);
     let pause = selection(&mut app, Command::Pause);
-    let timer = app.main_window.as_ref().unwrap().shared_timer();
+    let timer = app.windows.main().unwrap().shared_timer();
     app.on_menu_command(start);
     assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Running);
     // A second activation of the original Start item cannot finish this
@@ -270,7 +270,7 @@ fn fixed_tokens_survive_phase_changes_and_revalidate_current_availability() {
     app.on_menu_command(start);
     assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Running);
     app.on_menu_command(edit);
-    assert!(app.splits_editor.is_none());
+    assert!(app.windows.splits_editor().is_none());
     app.on_menu_command(pause);
     assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Paused);
     app.on_menu_command(pause);
@@ -292,7 +292,7 @@ fn fixed_tokens_survive_phase_changes_and_revalidate_current_availability() {
 fn auxiliary_content_disables_timer_menu_commands_without_changing_their_identity() {
     let mut app = application();
     let start = selection(&mut app, Command::StartTimer);
-    let timer = app.main_window.as_ref().unwrap().shared_timer();
+    let timer = app.windows.main().unwrap().shared_timer();
     app.handle_main_window_command(MainWindowCommand::OpenWindow(AuxiliaryWindow::About));
     app.on_menu_command(start);
 
@@ -341,7 +341,7 @@ fn language_refresh_keeps_valid_commands_and_malformed_tokens_are_inert() {
         generation: start.generation + 1,
         index: start.index,
     });
-    let timer = app.main_window.as_ref().unwrap().shared_timer();
+    let timer = app.windows.main().unwrap().shared_timer();
 
     assert_eq!(
         timer.read().unwrap().current_phase(),
@@ -357,8 +357,8 @@ fn timing_selection_uses_the_existing_queued_application_route() {
     app.take_global_redraw_request();
 
     assert_eq!(
-        app.main_window
-            .as_ref()
+        app.windows
+            .main()
             .unwrap()
             .shared_timer()
             .read()
@@ -372,7 +372,7 @@ fn timing_selection_uses_the_existing_queued_application_route() {
 fn changed_comparison_order_cannot_retarget_an_old_native_item() {
     let mut app = application();
     let old = selection(&mut app, Command::SetComparison(1));
-    let timer = app.main_window.as_ref().unwrap().shared_timer();
+    let timer = app.windows.main().unwrap().shared_timer();
     let mut run = timer.read().unwrap().run().clone();
     run.add_custom_comparison("authored.new").unwrap();
     timer.write().unwrap().set_run(run).unwrap();

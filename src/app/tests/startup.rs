@@ -53,17 +53,22 @@ fn config_recovery_warning_is_owned_localized_and_independent_of_hotkey_failure(
             },
         );
 
-        assert!(app.has_window(MAIN_WINDOW_KEY));
+        assert!(app.windows.contains(MAIN_WINDOW_KEY));
         assert_eq!(app.windows().len(), 3);
-        assert_eq!(app.dialogs.len(), 2);
-        let (&warning, dialog) = app
-            .dialogs
-            .iter_mut()
-            .find(|(_, dialog)| {
+        assert_eq!(app.windows.dialog_count(), 2);
+        let warning = app
+            .windows
+            .dialog_keys()
+            .find(|&key| {
+                let dialog = app.windows.get(key).unwrap();
                 dialog.definition(None).title == resolve(Label::LoadSettingsFailedTitle, lang)
             })
             .unwrap();
-        assert_eq!(app.ownership.owner(warning), Some(MAIN_WINDOW_KEY));
+        assert_eq!(
+            app.windows.ownership().owner(warning),
+            Some(MAIN_WINDOW_KEY)
+        );
+        let dialog = app.windows.get_mut(warning).unwrap();
         let (tree, _) = dialog
             .accessibility_tree("fixture", &fonts, 500.0, 360.0)
             .unwrap()
@@ -84,7 +89,7 @@ fn config_recovery_warning_is_owned_localized_and_independent_of_hotkey_failure(
 
         app.close_window(warning);
         assert!(app.hotkey_blocker.is_blocked());
-        let hotkey_warning = *app.dialogs.keys().next().unwrap();
+        let hotkey_warning = app.windows.dialog_keys().next().unwrap();
         app.close_window(hotkey_warning);
         assert!(!app.hotkey_blocker.is_blocked());
         assert_eq!(app.windows().len(), 1);
@@ -114,13 +119,16 @@ fn failed_hotkey_initialization_warns_without_preventing_timer_startup() {
         // Both windows are enumerated for the normal runtime startup. The
         // warning uses ordinary modal ownership and can be dismissed without
         // closing the timer or losing its command sink.
-        assert!(app.has_window(MAIN_WINDOW_KEY));
+        assert!(app.windows.contains(MAIN_WINDOW_KEY));
         assert_eq!(app.windows().len(), 2);
-        assert_eq!(app.dialogs.len(), 1);
-        let warning = *app.dialogs.keys().next().unwrap();
-        assert_eq!(app.ownership.owner(warning), Some(MAIN_WINDOW_KEY));
+        assert_eq!(app.windows.dialog_count(), 1);
+        let warning = app.windows.dialog_keys().next().unwrap();
+        assert_eq!(
+            app.windows.ownership().owner(warning),
+            Some(MAIN_WINDOW_KEY)
+        );
         assert!(app.hotkey_blocker.is_blocked());
-        let dialog = app.dialogs.get_mut(&warning).unwrap();
+        let dialog = app.windows.get_mut(warning).unwrap();
 
         assert_eq!(
             dialog.definition(None).title,
@@ -145,11 +153,11 @@ fn failed_hotkey_initialization_warns_without_preventing_timer_startup() {
         );
 
         app.close_window(warning);
-        assert!(app.has_window(MAIN_WINDOW_KEY));
+        assert!(app.windows.contains(MAIN_WINDOW_KEY));
         assert!(!app.hotkey_blocker.is_blocked());
         app.on_activation_changed(false);
         app.on_activation_changed(true);
-        let main = app.main_window.as_ref().unwrap();
+        let main = app.windows.main().unwrap();
 
         let hotkey = Hotkey {
             key_code: KeyCode::Numpad1,
@@ -191,9 +199,10 @@ fn missing_permission_keeps_startup_running_with_fully_localized_guidance() {
                 |_, _| Err(Error::PermissionRequired(permission)),
             );
 
-            assert!(app.main_window.is_some());
-            assert_eq!(app.dialogs.len(), 1);
-            let (&key, dialog) = app.dialogs.iter_mut().next().unwrap();
+            assert!(app.windows.main().is_some());
+            assert_eq!(app.windows.dialog_count(), 1);
+            let key = app.windows.dialog_keys().next().unwrap();
+            let dialog = app.windows.get_mut(key).unwrap();
             let (tree, _) = dialog
                 .accessibility_tree("fixture", &fonts, 520.0, 400.0)
                 .unwrap()
@@ -210,10 +219,10 @@ fn missing_permission_keeps_startup_running_with_fully_localized_guidance() {
                         == Some(Error::PermissionRequired(permission).to_string().as_str()))
             );
             app.close_window(key);
-            assert!(app.has_window(MAIN_WINDOW_KEY));
+            assert!(app.windows.contains(MAIN_WINDOW_KEY));
             assert!(!app.hotkey_blocker.is_blocked());
             app.handle_settings_command(SettingsWindowCommand::RequestHotkeyAccess);
-            assert!(app.dialogs.is_empty());
+            assert!(!app.windows.has_dialogs());
         }
     }
 }

@@ -25,7 +25,7 @@ impl LiveSplitOne {
         // asynchronously, so we intentionally recreate the cleaner after every
         // response by replaying decisions against a snapshot, keeping only
         // owned cleanup tokens and decisions in app state.
-        let Some(window) = self.splits_editor.as_mut() else {
+        let Some(window) = self.windows.splits_editor_mut() else {
             self.pending.sum_of_best_cleaning = None;
             return;
         };

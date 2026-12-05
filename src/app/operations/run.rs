@@ -31,8 +31,8 @@ use std::{path::PathBuf, vec::IntoIter};
 
 impl LiveSplitOne {
     fn main_window_dialog_state(&self) -> MainWindowDialogState {
-        self.main_window
-            .as_ref()
+        self.windows
+            .main()
             .map(MainWindow::main_window_dialog_state)
             .unwrap_or_default()
     }
@@ -47,8 +47,8 @@ impl LiveSplitOne {
     }
 
     fn main_window_file_step(&mut self, action: MainWindowAction) -> FileStep {
-        self.main_window
-            .as_mut()
+        self.windows
+            .main_mut()
             .map(|window| window.perform_main_window_action(action))
             .unwrap_or(FileStep::Finished(Ok(false.into())))
     }
@@ -64,7 +64,7 @@ impl LiveSplitOne {
         reset: WorkflowReset,
         completion: &WorkflowCompletion,
     ) -> WorkflowStep {
-        let result = if let Some(window) = self.main_window.as_mut() {
+        let result = if let Some(window) = self.windows.main_mut() {
             let Some(result) = window.perform_reset_action(&reset) else {
                 return reset.reconsider(window.main_window_dialog_state());
             };
@@ -159,7 +159,7 @@ impl LiveSplitOne {
 
         // A pathless Open is only a chooser request. Its selected document
         // determines which replacement confirmations the workflow needs.
-        if let Some(window) = &self.main_window {
+        if let Some(window) = self.windows.main() {
             let step = FileStep::choose(window, MainWindowFile::Open(kind));
             self.continue_main_window_file(step, FileFollowUp::Nothing);
         }
@@ -224,13 +224,13 @@ impl LiveSplitOne {
 
         loop {
             step = match step {
-                WorkflowStep::CheckSplits(workflow) => match &self.main_window {
+                WorkflowStep::CheckSplits(workflow) => match self.windows.main() {
                     Some(window) => window.check_workflow_splits(workflow),
                     None => workflow.check_splits(MainWindowDialogState::default(), None),
                 },
                 WorkflowStep::CheckLayout(workflow) => {
                     let replaces_linked_layout = matches!(&completion, WorkflowCompletion::OpenDocument(request) if request.replaces_linked_layout());
-                    match &self.main_window {
+                    match self.windows.main() {
                         Some(window) => {
                             window.check_workflow_layout(workflow, replaces_linked_layout)
                         }

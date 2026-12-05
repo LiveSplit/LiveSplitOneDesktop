@@ -43,9 +43,7 @@ impl LiveSplitOne {
                     FilePurpose::AutoSplitterSetting(key),
                 ),
                 AutoSplitterWindowCommand::Apply => {
-                    if let (Some(main), Some(window)) =
-                        (&self.main_window, &mut self.auto_splitter_settings)
-                    {
+                    if let Some((main, window)) = self.windows.main_and_auto_splitter_mut() {
                         if window.apply(&main.auto_splitting_runtime()) {
                             main.sync_live_auto_splitter_settings_into_timer();
                         } else {

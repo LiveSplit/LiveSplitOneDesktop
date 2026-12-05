@@ -59,6 +59,7 @@ fn workflow(step: WorkflowStep, completion: ResetRequestCompletion) -> DialogCon
     })
 }
 
+#[track_caller]
 fn question(
     app: &mut LiveSplitOne,
     label: DialogButtonLabel,
@@ -75,9 +76,8 @@ fn question(
             default_button: 0,
             cancel_button: Some(0),
         },
-    );
-
-    WindowKey::new(app.next_dialog_key - 1)
+    )
+    .expect("the dialog's owner is open")
 }
 
 #[test]
@@ -94,7 +94,7 @@ fn cancelling_a_workflow_dismisses_its_question_and_completes_the_reset_request(
 
     assert!(completion_result(&mut result).is_pending());
     activate(&mut app, &fonts, dialog, Label::Cancel);
-    assert!(!app.has_window(dialog));
+    assert!(!app.windows.contains(dialog));
     assert_matches!(
         completion_result(&mut result),
         Poll::Ready(Err(event::Error::RunnerDecidedAgainstReset))
@@ -124,7 +124,7 @@ fn failed_splits_and_layout_saves_stop_before_reset_or_redraw_publication() {
 
         let dialog = question(&mut app, DialogButtonLabel::Yes, continuation);
         activate(&mut app, &fonts, dialog, Label::Yes);
-        assert!(!app.has_window(dialog));
+        assert!(!app.windows.contains(dialog));
         // A reset that reached the missing main window would return Unsupported.
         // The failed save instead abandoned the continuation before any reset.
         assert_eq!(
@@ -161,7 +161,7 @@ fn declining_save_still_redraws_and_reaches_the_actual_reset_result() {
         );
 
         activate(&mut app, &fonts, dialog, Label::No);
-        assert!(!app.has_window(dialog));
+        assert!(!app.windows.contains(dialog));
         assert!(app.global_redraw_requested);
         // The absent main window rejects the reset. That exact event, rather
         // than a file-save result, must reach the queued request's completion.
@@ -181,7 +181,7 @@ fn queued_reset_without_confirmation_completes_without_spurious_redraw() {
         completion_result(&mut result),
         Poll::Ready(Err(event::Error::Unsupported))
     );
-    assert!(app.dialogs.is_empty());
+    assert!(!app.windows.has_dialogs());
     assert!(!app.global_redraw_requested);
 }
 
@@ -195,7 +195,8 @@ fn prompt_action(
     data: Option<ActionData>,
 ) {
     let (tree, paths) = app
-        .window_mut(key)
+        .windows
+        .get_mut(key)
         .expect("the prompt is open")
         .accessibility_tree("fixture", fonts, PROMPT_WIDTH, PROMPT_HEIGHT)
         .expect("the prompt lays out without a native surface")
@@ -228,8 +229,8 @@ fn prompt_validation_retains_its_owner_and_success_commits_the_edited_value() {
     run.push_segment(Segment::new("fixture.segment"));
     open_editor(&mut app, run);
     let existing = app
-        .splits_editor
-        .as_ref()
+        .windows
+        .splits_editor()
         .expect("the fixture opened the editor")
         .run()
         .comparisons()
@@ -249,18 +250,20 @@ fn prompt_validation_retains_its_owner_and_success_commits_the_edited_value() {
             },
         )),
     ));
-    let prompt = WindowKey::new(app.next_dialog_key - 1);
-
-    assert_eq!(app.ownership.owner(prompt), Some(SPLITS_EDITOR_WINDOW_KEY));
+    let prompt = app
+        .windows
+        .newest_dialog_of(SPLITS_EDITOR_WINDOW_KEY)
+        .expect("the splits editor owns the prompt it asked for");
 
     activate(&mut app, &fonts, prompt, Label::Add);
-    let error = WindowKey::new(app.next_dialog_key - 1);
-    assert_ne!(error, prompt);
-    assert!(app.has_window(prompt));
-    assert_eq!(app.ownership.owner(error), Some(prompt));
+    let error = app
+        .windows
+        .newest_dialog_of(prompt)
+        .expect("the prompt owns the error about its value");
+    assert!(app.windows.contains(prompt));
     activate(&mut app, &fonts, error, Label::Ok);
-    assert!(!app.has_window(error));
-    assert!(app.has_window(prompt));
+    assert!(!app.windows.contains(error));
+    assert!(app.windows.contains(prompt));
 
     const NEW_COMPARISON: &str = "fixture.new-comparison";
     prompt_action(
@@ -272,13 +275,13 @@ fn prompt_validation_retains_its_owner_and_success_commits_the_edited_value() {
         Some(ActionData::Value(NEW_COMPARISON.into())),
     );
     activate(&mut app, &fonts, prompt, Label::Add);
-    assert!(!app.has_window(prompt));
-    assert!(app.dialogs.is_empty());
-    assert!(app.ownership.is_empty());
+    assert!(!app.windows.contains(prompt));
+    assert!(!app.windows.has_dialogs());
+    assert!(app.windows.ownership().is_empty());
 
     assert!(
-        app.splits_editor
-            .as_ref()
+        app.windows
+            .splits_editor()
             .expect("submitting a comparison retains its editor")
             .run()
             .comparisons()
@@ -306,7 +309,10 @@ fn copy_comparison_uses_only_the_confirmed_dropdown_selection() {
                 comparisons: comparisons.clone(),
             },
         ));
-        let prompt = WindowKey::new(app.next_dialog_key - 1);
+        let prompt = app
+            .windows
+            .newest_dialog_of(SPLITS_EDITOR_WINDOW_KEY)
+            .expect("the splits editor owns the prompt it asked for");
         prompt_action(
             &mut app,
             &fonts,
@@ -333,8 +339,8 @@ fn copy_comparison_uses_only_the_confirmed_dropdown_selection() {
             },
         );
 
-        assert!(!app.has_window(prompt));
-        let run = app.splits_editor.as_ref().unwrap().run();
+        assert!(!app.windows.contains(prompt));
+        let run = app.windows.splits_editor().unwrap().run();
         assert_eq!(run.custom_comparisons().contains(&copy), confirm);
         if confirm {
             assert_eq!(run.segment(0).comparison(&copy).real_time, time);

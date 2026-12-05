@@ -29,8 +29,7 @@ impl LiveSplitOne {
                 self.open_message_dialog(SPLITS_EDITOR_WINDOW_KEY, title, description, kind);
             }
             SplitsEditorWindowCommand::Apply { run } => {
-                let (Some(main), Some(editor)) = (&mut self.main_window, &mut self.splits_editor)
-                else {
+                let Some((main, editor)) = self.windows.main_and_splits_editor_mut() else {
                     return;
                 };
 

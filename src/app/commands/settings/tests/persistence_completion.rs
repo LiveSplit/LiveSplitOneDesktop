@@ -26,11 +26,14 @@ fn failed_settings_save_owns_a_localized_error_and_keeps_settings_for_retry() {
         let diagnostic = "fixture.config.json: 診断";
         app.finish_settings_save(Err(diagnostic.into()));
 
-        assert!(app.has_window(SETTINGS_WINDOW_KEY));
-        assert_eq!(app.dialogs.len(), 1);
-        let dialog_key = *app.dialogs.keys().next().unwrap();
-        assert_eq!(app.ownership.owner(dialog_key), Some(SETTINGS_WINDOW_KEY));
-        let dialog = app.dialogs.get_mut(&dialog_key).unwrap();
+        assert!(app.windows.contains(SETTINGS_WINDOW_KEY));
+        assert_eq!(app.windows.dialog_count(), 1);
+        let dialog_key = app.windows.dialog_keys().next().unwrap();
+        assert_eq!(
+            app.windows.ownership().owner(dialog_key),
+            Some(SETTINGS_WINDOW_KEY)
+        );
+        let dialog = app.windows.get_mut(dialog_key).unwrap();
 
         assert_eq!(
             dialog.definition(None).title,
@@ -54,10 +57,10 @@ fn failed_settings_save_owns_a_localized_error_and_keeps_settings_for_retry() {
         );
 
         app.close_window(dialog_key);
-        assert!(app.has_window(SETTINGS_WINDOW_KEY));
+        assert!(app.windows.contains(SETTINGS_WINDOW_KEY));
         app.finish_settings_save(Ok(app.config.read(Config::hardware_acceleration)));
-        assert!(!app.has_window(SETTINGS_WINDOW_KEY));
-        assert!(app.dialogs.is_empty() && app.ownership.is_empty());
+        assert!(!app.windows.contains(SETTINGS_WINDOW_KEY));
+        assert!(!app.windows.has_dialogs() && app.windows.ownership().is_empty());
 
         assert_eq!(
             get_locale_opt(app.config.read(Config::selected_language)),
@@ -74,7 +77,7 @@ fn failed_settings_save_owns_a_localized_error_and_keeps_settings_for_retry() {
         app.handle_main_window_command(MainWindowCommand::OpenWindow(AuxiliaryWindow::Settings));
         app.finish_settings_save(Err(diagnostic.into()));
         app.close_window(SETTINGS_WINDOW_KEY);
-        assert!(app.dialogs.is_empty() && app.ownership.is_empty());
+        assert!(!app.windows.has_dialogs() && app.windows.ownership().is_empty());
 
         assert_eq!(
             get_locale_opt(app.config.read(Config::selected_language)),

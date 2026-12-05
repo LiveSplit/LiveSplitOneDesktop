@@ -42,13 +42,9 @@ fn application() -> (LiveSplitOne, MainWindowCommandSink) {
         |_, _| Err(Error::AlreadyRegistered),
     );
 
-    let warning = *app.dialogs.keys().next().unwrap();
+    let warning = app.windows.dialog_keys().next().unwrap();
     app.close_window(warning);
-    let sink = app
-        .main_window
-        .as_ref()
-        .unwrap()
-        .auto_splitter_command_sink();
+    let sink = app.windows.main().unwrap().auto_splitter_command_sink();
     (app, sink)
 }
 

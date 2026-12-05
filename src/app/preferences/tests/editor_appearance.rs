@@ -56,7 +56,7 @@ fn settings_shell_samples_its_application_on_rebuild_without_changing_saved_sele
         .set_preferences(Some(Lang::English), ThemePreference::Light);
     open_settings(&mut first);
     open_settings(&mut other);
-    let settings = first.settings_window.as_mut().expect("Settings opened");
+    let settings = first.windows.settings_mut().expect("Settings opened");
     let light = paint(settings, &fonts, Appearance::Light);
 
     // Paint uses the live preview, while the control's opening selection comes
@@ -93,18 +93,15 @@ fn settings_shell_samples_its_application_on_rebuild_without_changing_saved_sele
 
     let independent = paint(
         other
-            .settings_window
-            .as_mut()
+            .windows
+            .settings_mut()
             .expect("independent Settings opened"),
         &fonts,
         Appearance::Dark,
     );
 
     first.ui_state.restore_from_config(&saved);
-    let settings = first
-        .settings_window
-        .as_mut()
-        .expect("Settings remains open");
+    let settings = first.windows.settings_mut().expect("Settings remains open");
     // Publication alone does not rebuild cached widgets or schedule new frames.
     assert_eq!(paint(settings, &fonts, Appearance::Light), light);
     settings.theme_changed();
@@ -112,18 +109,15 @@ fn settings_shell_samples_its_application_on_rebuild_without_changing_saved_sele
     first
         .ui_state
         .set_preferences(Some(Lang::English), ThemePreference::Light);
-    let settings = first
-        .settings_window
-        .as_mut()
-        .expect("Settings remains open");
+    let settings = first.windows.settings_mut().expect("Settings remains open");
     settings.theme_changed();
     assert_eq!(paint(settings, &fonts, Appearance::Light), light);
 
     assert_eq!(
         paint(
             other
-                .settings_window
-                .as_mut()
+                .windows
+                .settings_mut()
                 .expect("independent Settings remains open"),
             &fonts,
             Appearance::Dark
@@ -131,7 +125,10 @@ fn settings_shell_samples_its_application_on_rebuild_without_changing_saved_sele
         independent
     );
 
-    let mut retained = first.settings_window.take().expect("Settings remains open");
+    let mut retained = first
+        .windows
+        .take_settings()
+        .expect("Settings remains open");
     drop(first);
     retained.theme_changed();
     paint(&mut retained, &fonts, Appearance::Light);
@@ -141,11 +138,11 @@ fn settings_shell_samples_its_application_on_rebuild_without_changing_saved_sele
         .set_preferences(Some(Lang::English), ThemePreference::Light);
     // Reopening starts from the owner's latest paint input while keeping saved
     // preference policy. Closing here drops only CPU content, not native windows.
-    other.settings_window = None;
+    drop(other.windows.take_settings());
     open_settings(&mut other);
 
     paint(
-        other.settings_window.as_mut().expect("Settings reopened"),
+        other.windows.settings_mut().expect("Settings reopened"),
         &fonts,
         Appearance::Light,
     );

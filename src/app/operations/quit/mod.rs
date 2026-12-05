@@ -41,7 +41,7 @@ impl LiveSplitOne {
     /// observes the outstanding decision instead of starting another workflow.
     /// Retrying after cancellation creates a fresh request against current state.
     pub fn request_quit(&mut self, _reason: QuitReason) -> QuitResponse {
-        if self.main_window.is_none() {
+        if self.windows.main().is_none() {
             return QuitResponse::Allowed;
         }
 

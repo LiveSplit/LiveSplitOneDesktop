@@ -1,9 +1,10 @@
 //! Opens message, question and text prompt dialogs.
 //!
 //! Every dialog has an owner window and closes with it; one whose owner has
-//! already closed is owned by the main window instead. Opening allocates the
-//! dialog's key, suspends the main window's hotkeys, records the owner,
-//! builds the dialog and then publishes the resulting dialog state. What a
+//! already closed is owned by the main window instead. Opening suspends the
+//! main window's hotkeys, has the window registry allocate the dialog's key,
+//! record the owner and build the dialog, and then publishes the resulting
+//! dialog state. What a
 //! dialog's answer does belongs to the command handlers.
 
 use crate::{
@@ -11,9 +12,9 @@ use crate::{
     localization::Label,
     ui::{
         commands::PromptDialogConfig,
+        editor_controls::EditorControls,
         windows::{
-            MAIN_WINDOW_KEY, MessageDialogKind, MessageDialogWindow, QuestionDialogConfig,
-            TextPromptDialogWindow,
+            MessageDialogKind, MessageDialogWindow, QuestionDialogConfig, TextPromptDialogWindow,
         },
     },
 };
@@ -83,40 +84,30 @@ impl LiveSplitOne {
         owner: WindowKey,
         config: PromptDialogConfig,
     ) -> Option<WindowKey> {
-        self.open_dialog(owner, |key, owner, app| {
+        let language = self.ui_state.language.reader();
+        let appearance = self.ui_state.appearance.reader();
+
+        self.open_dialog(owner, move |key, owner, controls| {
             Box::new(TextPromptDialogWindow::new(
-                key,
-                owner,
-                config,
-                app.ui_state.language.reader(),
-                app.ui_state.appearance.reader(),
-                &app.controls,
+                key, owner, config, language, appearance, controls,
             ))
         })
     }
 
-    /// Register a dialog built by `build` from its new key and its owner. A
-    /// dialog whose owner has closed is owned by the main window instead, and
-    /// none opens once the main window is gone too.
+    /// Register a dialog built by `build` from its new key, its owner and the
+    /// editor controls. A dialog whose owner has closed is owned by the main
+    /// window instead, and none opens once the main window is gone too.
     fn open_dialog(
         &mut self,
         owner: WindowKey,
-        build: impl FnOnce(WindowKey, WindowKey, &Self) -> Box<dyn RoutedWindow>,
+        build: impl FnOnce(WindowKey, WindowKey, &EditorControls) -> Box<dyn RoutedWindow>,
     ) -> Option<WindowKey> {
-        let owner = if self.has_window(owner) {
-            owner
-        } else if self.main_window.is_some() {
-            MAIN_WINDOW_KEY
-        } else {
-            return None;
-        };
-
-        let key = WindowKey::new(self.next_dialog_key);
-        self.next_dialog_key += 1;
+        let owner = self.windows.dialog_owner(owner)?;
         self.set_main_window_hotkeys_suspended(true);
-        self.ownership.insert(key, owner);
-        let window = build(key, owner, self);
-        self.dialogs.insert(key, window);
+        let controls = &self.controls;
+        let key = self
+            .windows
+            .insert_dialog(owner, |key, owner| build(key, owner, controls));
         self.sync_main_window_dialog_state();
         Some(key)
     }

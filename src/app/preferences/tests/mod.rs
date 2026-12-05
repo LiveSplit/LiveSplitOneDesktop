@@ -13,7 +13,7 @@ use crate::{
         },
     },
     layout::shared::SharedLayout,
-    ui::windows::MessageDialogKind,
+    ui::windows::{MessageDialogKind, SPLITS_EDITOR_WINDOW_KEY},
 };
 use livesplit_core::Layout;
 use livesplit_gui::{Application, WindowKey, accesskit::Role};
@@ -352,12 +352,17 @@ fn run_with_cleaning_candidates() -> livesplit_core::Run {
     run
 }
 
+/// The cleaning question or message the splits editor has open now.
+#[track_caller]
+fn cleaning_dialog(app: &LiveSplitOne) -> WindowKey {
+    app.windows
+        .newest_dialog_of(SPLITS_EDITOR_WINDOW_KEY)
+        .expect("cleaning opens its dialogs for the splits editor")
+}
+
 #[test]
 fn cleaning_continuations_use_the_new_preview_for_descriptions_and_dialogs() {
-    use crate::{
-        localization::{Label, SUPPORTED_LANGUAGES, locale, resolve},
-        ui::windows::SPLITS_EDITOR_WINDOW_KEY,
-    };
+    use crate::localization::{Label, SUPPORTED_LANGUAGES, locale, resolve};
 
     use livesplit_core::run::editor::cleaning::SumOfBestCleaner;
     use livesplit_gui::{FontContext, graphics::text::FontMgr};
@@ -371,8 +376,8 @@ fn cleaning_continuations_use_the_new_preview_for_descriptions_and_dialogs() {
         // The editor normalizes imported histories when it opens. Both the
         // application and this oracle must replay the accepted editor run.
         let editor_run = app
-            .splits_editor
-            .as_ref()
+            .windows
+            .splits_editor()
             .expect("the fixture opens a splits editor")
             .run()
             .clone();
@@ -385,15 +390,15 @@ fn cleaning_continuations_use_the_new_preview_for_descriptions_and_dialogs() {
         app.ui_state
             .set_preferences(Some(initial), ThemePreference::Dark);
         app.advance_sum_of_best_cleaning(None);
-        let first = WindowKey::new(app.next_dialog_key - 1);
-        assert!(app.dialogs.contains_key(&first));
+        let first = cleaning_dialog(&app);
+        assert!(app.windows.contains(first));
 
         app.ui_state
             .set_preferences(Some(lang), ThemePreference::Light);
         activate(&mut app, &fonts, first, Label::No);
-        assert!(!app.dialogs.contains_key(&first));
-        assert_eq!(app.dialogs.len(), 1);
-        let next = WindowKey::new(app.next_dialog_key - 1);
+        assert!(!app.windows.contains(first));
+        assert_eq!(app.windows.dialog_count(), 1);
+        let next = cleaning_dialog(&app);
         // Ask the core directly for the second candidate, independently of the
         // application's workflow state. Skipping never applies the first token.
         let mut replay = editor_run.clone();
@@ -411,10 +416,9 @@ fn cleaning_continuations_use_the_new_preview_for_descriptions_and_dialogs() {
             Some(expected.as_str())
         );
 
-        assert_eq!(app.ownership.owner(next), Some(SPLITS_EDITOR_WINDOW_KEY));
         let dialog = app
-            .dialogs
-            .get_mut(&next)
+            .windows
+            .get_mut(next)
             .expect("the continuation opens a dialog");
         let title = resolve(Label::CleanPrompt, lang);
         assert_eq!(dialog.definition(None).title, title);
@@ -432,19 +436,19 @@ fn cleaning_continuations_use_the_new_preview_for_descriptions_and_dialogs() {
 
         activate(&mut app, &fonts, next, Label::Cancel);
         assert!(app.pending.sum_of_best_cleaning().is_none());
-        assert!(app.dialogs.is_empty());
+        assert!(!app.windows.has_dialogs());
         app.advance_sum_of_best_cleaning(None);
-        let dismissed = WindowKey::new(app.next_dialog_key - 1);
+        let dismissed = cleaning_dialog(&app);
         assert!(app.on_window_close_requested(dismissed));
         assert!(app.pending.sum_of_best_cleaning().is_none());
-        assert!(app.dialogs.is_empty());
-        assert!(app.splits_editor.is_some());
+        assert!(!app.windows.has_dialogs());
+        assert!(app.windows.splits_editor().is_some());
     }
 }
 
 #[test]
 fn cleaning_keeps_accepted_edits_when_later_skipped_cancelled_or_manually_closed() {
-    use crate::{localization::Label, ui::windows::SPLITS_EDITOR_WINDOW_KEY};
+    use crate::localization::Label;
     use livesplit_core::run::editor::cleaning::SumOfBestCleaner;
     use livesplit_gui::{FontContext, graphics::text::FontMgr};
 
@@ -455,7 +459,7 @@ fn cleaning_keeps_accepted_edits_when_later_skipped_cancelled_or_manually_closed
         app.ui_state
             .set_preferences(Some(Lang::Japanese), ThemePreference::Dark);
         open_editor(&mut app, run_with_cleaning_candidates());
-        let mut expected = app.splits_editor.as_ref().unwrap().run().clone();
+        let mut expected = app.windows.splits_editor().unwrap().run().clone();
         let mut cleaner = SumOfBestCleaner::new(&mut expected, Lang::Japanese);
         let accepted = cleaner
             .next_potential_clean_up()
@@ -464,15 +468,13 @@ fn cleaning_keeps_accepted_edits_when_later_skipped_cancelled_or_manually_closed
         cleaner.apply(accepted);
 
         app.advance_sum_of_best_cleaning(None);
-        let first = WindowKey::new(app.next_dialog_key - 1);
+        let first = cleaning_dialog(&app);
         activate(&mut app, &fonts, first, Label::Yes);
-        assert!(!app.has_window(first));
+        assert!(!app.windows.contains(first));
         assert!(app.global_redraw_requested);
         assert!(app.pending.sum_of_best_cleaning().is_some());
-        assert_eq!(app.dialogs.len(), 1);
-        let second = WindowKey::new(app.next_dialog_key - 1);
-
-        assert_eq!(app.ownership.owner(second), Some(SPLITS_EDITOR_WINDOW_KEY));
+        assert_eq!(app.windows.dialog_count(), 1);
+        let second = cleaning_dialog(&app);
 
         app.global_redraw_requested = false;
 
@@ -482,12 +484,12 @@ fn cleaning_keeps_accepted_edits_when_later_skipped_cancelled_or_manually_closed
             assert!(app.on_window_close_requested(second));
         }
 
-        assert!(app.dialogs.is_empty());
+        assert!(!app.windows.has_dialogs());
         assert!(app.pending.sum_of_best_cleaning().is_none());
         assert!(!app.global_redraw_requested);
         let actual = app
-            .splits_editor
-            .as_ref()
+            .windows
+            .splits_editor()
             .expect("ending cleaning keeps the editor and its accepted edits")
             .run();
 
@@ -520,9 +522,9 @@ fn empty_cleaning_reports_localized_info_without_retaining_a_question_or_redrawi
         app.advance_sum_of_best_cleaning(None);
         assert!(app.pending.sum_of_best_cleaning().is_none());
         assert!(!app.global_redraw_requested);
-        assert_eq!(app.dialogs.len(), 1);
-        let key = WindowKey::new(app.next_dialog_key - 1);
-        let dialog = app.dialogs.get_mut(&key).unwrap();
+        assert_eq!(app.windows.dialog_count(), 1);
+        let key = cleaning_dialog(&app);
+        let dialog = app.windows.get_mut(key).unwrap();
         let title = resolve(Label::CleaningMenu, lang);
         assert_eq!(dialog.definition(None).title, title);
         let (tree, _) = dialog
@@ -534,8 +536,8 @@ fn empty_cleaning_reports_localized_info_without_retaining_a_question_or_redrawi
             && node.value() == Some(resolve(Label::NothingToCleanUp, lang))));
 
         activate(&mut app, &fonts, key, Label::Ok);
-        assert!(app.dialogs.is_empty());
+        assert!(!app.windows.has_dialogs());
         assert!(app.pending.sum_of_best_cleaning().is_none());
-        assert!(app.splits_editor.is_some());
+        assert!(app.windows.splits_editor().is_some());
     }
 }

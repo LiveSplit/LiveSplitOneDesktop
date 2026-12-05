@@ -73,7 +73,7 @@ impl LiveSplitOne {
         if self.pending.blocks_reset() {
             return;
         }
-        let Some(main) = &self.main_window else {
+        let Some(main) = self.windows.main() else {
             return;
         };
         let Some(document) = main.reset_saves().document() else {
@@ -128,7 +128,7 @@ impl LiveSplitOne {
         }
 
         let (Some(host), Some(executor)) = (
-            self.modal_hosts.get(&owner).cloned(),
+            self.windows.modal_host(owner).cloned(),
             self.background.clone(),
         ) else {
             // The window closed, or the runtime has not started yet.
@@ -222,7 +222,7 @@ impl LiveSplitOne {
             FileChoice::Cancelled => (None, Overwrite::Allow),
             FileChoice::Failed(failure) => {
                 if let FilePurpose::ResetSave(document) = purpose
-                    && let Some(main) = &self.main_window
+                    && let Some(main) = self.windows.main()
                 {
                     main.reset_saves().take(document);
                 }
@@ -256,19 +256,19 @@ impl LiveSplitOne {
             FilePurpose::SplitsEditor(file) => {
                 let Some(path) = path else { return };
                 let update = self
-                    .splits_editor
-                    .as_mut()
+                    .windows
+                    .splits_editor_mut()
                     .map(|editor| editor.finish_file_choice(file, path))
                     .unwrap_or_else(Update::none);
                 self.global_redraw_requested |= self.apply_update(update);
             }
             FilePurpose::AutoSplitterSetting(key) => {
-                if let (Some(path), Some(window)) = (path, &mut self.auto_splitter_settings) {
+                if let (Some(path), Some(window)) = (path, self.windows.auto_splitter_mut()) {
                     self.global_redraw_requested |= window.select_file(&key, &path);
                 }
             }
             FilePurpose::ResetSave(document) => {
-                if let Some(main) = &self.main_window {
+                if let Some(main) = self.windows.main() {
                     let step = main.finish_reset_save(
                         document,
                         path.map(|path| SaveDestination { path, overwrite }),
@@ -286,7 +286,7 @@ impl LiveSplitOne {
         follow_up: FileFollowUp,
         destination: SaveDestination,
     ) {
-        let Some(window) = self.main_window.as_mut() else {
+        let Some(window) = self.windows.main_mut() else {
             return;
         };
         let result = match file {
@@ -321,12 +321,12 @@ impl LiveSplitOne {
     fn apply_settings_controls(&mut self, owner: WindowKey) {
         match owner {
             LAYOUT_EDITOR_WINDOW_KEY => {
-                if let Some(editor) = &mut self.layout_editor {
+                if let Some(editor) = self.windows.layout_editor_mut() {
                     self.global_redraw_requested |= editor.apply_settings_controls();
                 }
             }
             SETTINGS_WINDOW_KEY => {
-                if let Some(window) = &mut self.settings_window {
+                if let Some(window) = self.windows.settings_mut() {
                     let update = window.apply_settings_controls();
                     self.global_redraw_requested |= self.apply_update(update);
                 }
@@ -339,8 +339,8 @@ impl LiveSplitOne {
 
     fn image_control(&self, owner: WindowKey, row: ImageRow) -> Option<&LayoutBackgroundBinding> {
         match owner {
-            LAYOUT_EDITOR_WINDOW_KEY => self.layout_editor.as_ref()?.image_control(row),
-            SETTINGS_WINDOW_KEY => self.settings_window.as_ref()?.image_control(row),
+            LAYOUT_EDITOR_WINDOW_KEY => self.windows.layout_editor()?.image_control(row),
+            SETTINGS_WINDOW_KEY => self.windows.settings()?.image_control(row),
             _ => None,
         }
     }

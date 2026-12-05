@@ -124,7 +124,7 @@ impl LiveSplitOne {
         let permitted = !self.has_other_auxiliary_windows();
 
         self.menu_bar.refresh(
-            self.main_window.as_ref(),
+            self.windows.main(),
             self.ui_state.effective_language(),
             permitted,
         );
@@ -137,7 +137,7 @@ impl LiveSplitOne {
             return;
         };
 
-        if let Some(main) = &mut self.main_window {
+        if let Some(main) = self.windows.main_mut() {
             let update = main.apply_menu_selection(command, state);
             self.global_redraw_requested |= self.apply_update(update);
         }

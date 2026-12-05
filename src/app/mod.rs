@@ -31,21 +31,17 @@ use crate::{
     },
     ui::{
         editor_controls::EditorControls,
-        windows::{
-            AboutWindow, AutoSplitterWindow, FIRST_DIALOG_WINDOW_KEY_RAW, LayoutEditorWindow,
-            MAIN_WINDOW_KEY, MainWindow, MainWindowLanguageInputs, MessageDialogKind,
-            SettingsWindow, SplitsEditorWindow,
-        },
+        windows::{MAIN_WINDOW_KEY, MainWindow, MainWindowLanguageInputs, MessageDialogKind},
     },
 };
 use livesplit_core::{HotkeyConfig, HotkeySystem, Lang, Timer, hotkey::Result as HotkeyResult};
 use livesplit_gui::{
-    BackgroundExecutor, FontContext, GuiResult, NativeModalHost, PopupCommandProducer,
-    PopupCommandQueue, WindowKey, WindowTheme, diagnostics, run_application,
+    BackgroundExecutor, FontContext, GuiResult, PopupCommandProducer, PopupCommandQueue,
+    WindowTheme, diagnostics, run_application,
     text_input::TextInputContextMenuLabelsHandle,
     theme::{CaretWidth, Contrast, LiveAppearance, Motion, TextScale},
 };
-use std::{collections::HashMap, path::PathBuf};
+use std::path::PathBuf;
 
 pub fn run() -> GuiResult<()> {
     // One admission domain covers startup and every editor using the same
@@ -127,19 +123,9 @@ struct LiveSplitOne {
     shared_layout: SharedLayout,
     hotkey_blocker: MainWindowCommandBlocker,
     pending_main_window_commands: PendingMainWindowCommandQueue,
-    ownership: windows::ownership::Tree,
-    main_window: Option<MainWindow>,
-    splits_editor: Option<SplitsEditorWindow>,
-    auto_splitter_settings: Option<AutoSplitterWindow>,
-    layout_editor: Option<LayoutEditorWindow>,
-    settings_window: Option<SettingsWindow>,
-    about_window: Option<AboutWindow>,
-    dialogs: HashMap<WindowKey, Box<dyn windows::dispatch::RoutedWindow>>,
-    // Every open window's host for native modals, such as file choosers.
-    modal_hosts: HashMap<WindowKey, NativeModalHost>,
+    windows: windows::Registry,
     pending: operations::Pending,
     global_redraw_requested: bool,
-    next_dialog_key: u64,
     // Unavailable during application construction; the runtime supplies its
     // validated font context before window callbacks. Clones stay on the UI thread.
     fonts: Option<FontContext>,
@@ -184,18 +170,9 @@ impl LiveSplitOne {
             shared_layout: bootstrap.shared_layout.clone(),
             hotkey_blocker: bootstrap.hotkey_blocker.clone(),
             pending_main_window_commands: bootstrap.pending_main_window_commands.clone(),
-            ownership: windows::ownership::Tree::default(),
-            main_window: Some(main_window),
-            splits_editor: None,
-            auto_splitter_settings: None,
-            layout_editor: None,
-            settings_window: None,
-            about_window: None,
-            dialogs: HashMap::new(),
-            modal_hosts: HashMap::new(),
+            windows: windows::Registry::new(Some(main_window)),
             pending: operations::Pending::default(),
             global_redraw_requested: false,
-            next_dialog_key: FIRST_DIALOG_WINDOW_KEY_RAW,
             fonts: None,
             controls: EditorControls::new(popups),
         };

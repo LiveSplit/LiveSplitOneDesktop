@@ -52,7 +52,7 @@ use std::{
 /// The save step of quitting with modified splits, as the workflow reaches it.
 #[track_caller]
 fn quit_save(app: &LiveSplitOne) -> WorkflowSave {
-    let window = app.main_window.as_ref().unwrap();
+    let window = app.windows.main().unwrap();
     let state = window.main_window_dialog_state();
     let WorkflowStep::CheckSplits(workflow) = MainWindowWorkflow::Exit.begin(state) else {
         panic!("quitting without new best times checks the splits first");
@@ -102,7 +102,7 @@ fn a_save_that_cannot_show_its_chooser_reports_it_and_cancels_the_quit() {
         // the windowless fixture cannot show.
         respond(&mut app, &fonts, Label::Yes);
         let dialog = question(&app);
-        let dialog = app.dialogs.get_mut(&dialog).unwrap();
+        let dialog = app.windows.get_mut(dialog).unwrap();
         assert_eq!(
             dialog.definition(None).title,
             resolve(Label::FileChooserFailedTitle, lang)
@@ -121,7 +121,7 @@ fn a_save_that_cannot_show_its_chooser_reports_it_and_cancels_the_quit() {
         );
         assert_eq!(pending.decision(), Some(QuitDecision::Cancelled));
         assert!(app.pending.file_choice.is_none());
-        assert!(app.has_window(MAIN_WINDOW_KEY));
+        assert!(app.windows.contains(MAIN_WINDOW_KEY));
     }
 }
 
@@ -142,8 +142,8 @@ fn every_chooser_failure_shows_only_its_localized_reason() {
             );
             let key = question(&app);
             let (tree, _) = app
-                .dialogs
-                .get_mut(&key)
+                .windows
+                .get_mut(key)
                 .unwrap()
                 .accessibility_tree("fixture", &fonts, 500.0, 360.0)
                 .unwrap()
@@ -186,7 +186,7 @@ fn a_chosen_save_path_resumes_the_waiting_workflow() {
             .contains("fixture.unsaved-game")
     );
     assert_eq!(pending.decision(), Some(QuitDecision::Allowed));
-    assert!(!app.has_window(MAIN_WINDOW_KEY));
+    assert!(!app.windows.contains(MAIN_WINDOW_KEY));
 }
 
 #[test]
@@ -208,7 +208,7 @@ fn layout_save_as_during_quit_offers_to_save_the_new_run_link() {
         let mut app = application(lang);
         app.open_document(Kind::Splits, splits.clone());
         modify_layout(&app);
-        let window = app.main_window.as_mut().unwrap();
+        let window = app.windows.main_mut().unwrap();
         let timer = window.shared_timer();
         timer.write().unwrap().start().unwrap();
         timer.write().unwrap().split().unwrap();
@@ -255,7 +255,7 @@ fn layout_save_as_during_quit_offers_to_save_the_new_run_link() {
         assert_eq!(pending.decision(), None);
         let key = question(&app);
         assert_eq!(
-            app.dialogs.get_mut(&key).unwrap().definition(None).title,
+            app.windows.get_mut(key).unwrap().definition(None).title,
             resolve(Label::SaveSplitsQuestionTitle, lang)
         );
         respond(&mut app, &fonts, answer);
@@ -296,7 +296,7 @@ fn choosing_an_unchanged_layout_link_does_not_reopen_a_splits_decision() {
         Some(LinkedLayout::Path(path.to_str().unwrap().into())),
     ] {
         let mut app = application(lang);
-        let window = app.main_window.as_mut().unwrap();
+        let window = app.windows.main_mut().unwrap();
         let mut run = default_run(lang);
         run.set_linked_layout(link.clone());
         run.mark_as_modified();
@@ -314,7 +314,7 @@ fn a_finish_during_save_before_quit_gets_its_own_update_times_question() {
     let dir = tempfile::tempdir().unwrap();
     let lang = Lang::English;
     let mut app = application(lang);
-    let timer = app.main_window.as_ref().unwrap().shared_timer();
+    let timer = app.windows.main().unwrap().shared_timer();
     timer.write().unwrap().start().unwrap();
     let save = quit_save(&app);
     let (pending, completion) = defer_quit();
@@ -337,7 +337,7 @@ fn a_finish_during_save_before_quit_gets_its_own_update_times_question() {
 
     let dialog = question(&app);
     assert_eq!(
-        app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
+        app.windows.get_mut(dialog).unwrap().definition(None).title,
         resolve(Label::UpdateTimesQuestionTitle, lang)
     );
     assert_eq!(pending.decision(), None);
@@ -358,7 +358,7 @@ fn a_finish_before_selecting_a_splits_destination_leaves_the_file_alone() {
     fs::write(&path, original).unwrap();
     let lang = Lang::Dutch;
     let mut app = application(lang);
-    let window = app.main_window.as_ref().unwrap();
+    let window = app.windows.main().unwrap();
     let auto_splitter = window.auto_splitter_command_sink();
     let timer = window.shared_timer();
     drop(auto_splitter.start());
@@ -383,7 +383,7 @@ fn a_finish_before_selecting_a_splits_destination_leaves_the_file_alone() {
     assert_eq!(pending.decision(), None);
     let times = question(&app);
     assert_eq!(
-        app.dialogs.get_mut(&times).unwrap().definition(None).title,
+        app.windows.get_mut(times).unwrap().definition(None).title,
         resolve(Label::UpdateTimesQuestionTitle, lang)
     );
     respond(&mut app, &FontContext::new(FontMgr::new()), Label::Cancel);
@@ -429,10 +429,7 @@ fn chooser_resumed_saves_refresh_prepared_splits_and_layouts() {
         };
         let step = if kind == Kind::Splits {
             dirty_splits(&app);
-            app.main_window
-                .as_ref()
-                .unwrap()
-                .check_workflow_splits(confirmed)
+            app.windows.main().unwrap().check_workflow_splits(confirmed)
         } else {
             // The current unsaved layout has more components than the prepared
             // destination, making a missed chooser refresh observable.
@@ -457,7 +454,7 @@ fn chooser_resumed_saves_refresh_prepared_splits_and_layouts() {
             FileChoice::Selected(path),
         );
         assert!(request.take().is_none());
-        assert!(app.dialogs.is_empty());
+        assert!(!app.windows.has_dialogs());
         match kind {
             Kind::Splits => assert_eq!(game(&app), "fixture.unsaved-game"),
             Kind::Layout => assert_eq!(
@@ -491,7 +488,7 @@ fn an_invalid_saved_snapshot_drops_the_open_batch_and_reports_failure() {
         &FileStep::Finished(Ok(saved.into())),
     );
     assert!(request.take().is_none());
-    assert_eq!(app.dialogs.len(), 1);
+    assert_eq!(app.windows.dialog_count(), 1);
     assert!(app.pending.documents.is_empty());
 }
 
@@ -525,11 +522,11 @@ fn a_cancelled_or_failed_save_chooser_stops_the_waiting_workflow() {
         );
 
         assert_eq!(pending.decision(), Some(QuitDecision::Cancelled));
-        assert!(app.has_window(MAIN_WINDOW_KEY));
-        assert_eq!(app.dialogs.len(), usize::from(reported));
+        assert!(app.windows.contains(MAIN_WINDOW_KEY));
+        assert_eq!(app.windows.dialog_count(), usize::from(reported));
         assert!(
-            app.main_window
-                .as_ref()
+            app.windows
+                .main()
                 .unwrap()
                 .main_window_dialog_state()
                 .splits_modified
@@ -545,7 +542,7 @@ fn a_stale_reset_chooser_cannot_write_or_consume_a_new_documents_reset() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("old.lss");
     let mut app = application(lang);
-    let main = app.main_window.as_mut().unwrap();
+    let main = app.windows.main_mut().unwrap();
     main.reset_saves().set_enabled(true);
     let sink = main.auto_splitter_command_sink();
     drop(sink.start());
@@ -562,7 +559,7 @@ fn a_stale_reset_chooser_cannot_write_or_consume_a_new_documents_reset() {
     );
 
     assert!(!path.exists());
-    let main = app.main_window.as_ref().unwrap();
+    let main = app.windows.main().unwrap();
     let current = main.reset_saves().document().unwrap();
     assert!(current != original);
     assert!(main.reset_saves().take(current).is_some());
@@ -601,7 +598,7 @@ fn an_open_chooser_suspends_hotkeys_and_refuses_resets_and_other_choosers() {
             .map(|choice| &choice.purpose),
         Some(FilePurpose::Main(MainWindowFile::Open(Kind::Splits), _))
     ));
-    assert!(app.dialogs.is_empty());
+    assert!(!app.windows.has_dialogs());
 
     app.abandon_file_choice_of(LAYOUT_EDITOR_WINDOW_KEY);
     assert!(app.pending.file_choice.is_some());
@@ -639,7 +636,7 @@ fn request_background_image(app: &mut LiveSplitOne, fonts: &FontContext) -> Imag
         Layout::from_settings(settings),
         app.shared_layout.window_size(),
     );
-    let editor = app.layout_editor.insert(LayoutEditorWindow::new(
+    let editor = app.windows.set_layout_editor(LayoutEditorWindow::new(
         app.shared_layout.clone(),
         timer,
         Some(fonts.clone()),
@@ -662,7 +659,7 @@ fn browsing_returns_to_the_current_image_swatch_on_open_and_cancel() {
     for choose in [true, false] {
         let mut app = application(Lang::English);
         let row = request_background_image(&mut app, &fonts);
-        let editor = app.layout_editor.as_mut().unwrap();
+        let editor = app.windows.layout_editor_mut().unwrap();
         let old = editor.shown_image().unwrap();
         editor.theme_changed();
         let current = editor.shown_image().unwrap();
@@ -678,7 +675,7 @@ fn browsing_returns_to_the_current_image_swatch_on_open_and_cancel() {
             },
         );
 
-        let editor = app.layout_editor.as_mut().unwrap();
+        let editor = app.windows.layout_editor_mut().unwrap();
         editor
             .accessibility_tree("fixture", &fonts, 500.0, 700.0)
             .unwrap();
@@ -690,7 +687,7 @@ fn browsing_returns_to_the_current_image_swatch_on_open_and_cancel() {
         assert_eq!(background.brightness, 0.57);
         assert_eq!(current.selected_image().is_some(), choose);
         assert!(old.selected_image().is_none());
-        assert!(app.dialogs.is_empty());
+        assert!(!app.windows.has_dialogs());
     }
 }
 
@@ -724,7 +721,7 @@ fn dropping_a_background_switches_from_color_and_keeps_its_adjustments() {
     assert_eq!(background.brightness, 0.57);
     assert!(!background.image.is_empty());
     assert!(app.pending.file_choice.is_none());
-    assert!(app.dialogs.is_empty());
+    assert!(!app.windows.has_dialogs());
 
     fs::write(&path, b"invalid image").unwrap();
     app.select_background_image(owner, row, Some(path));
@@ -732,7 +729,7 @@ fn dropping_a_background_switches_from_color_and_keeps_its_adjustments() {
         app.shared_layout.settings().general.background,
         LayoutBackground::Image(background)
     );
-    assert_eq!(app.dialogs.len(), 1);
+    assert_eq!(app.windows.dialog_count(), 1);
 }
 
 #[test]
@@ -750,9 +747,9 @@ fn chosen_images_are_selected_and_unreadable_ones_reported() {
             FilePurpose::Image(row),
             FileChoice::Selected(image.clone()),
         );
-        let shown = app.layout_editor.as_ref().unwrap().shown_image().unwrap();
+        let shown = app.windows.layout_editor().unwrap().shown_image().unwrap();
         assert!(shown.selected_image().is_some());
-        assert!(app.dialogs.is_empty());
+        assert!(!app.windows.has_dialogs());
 
         app.finish_file_choice(
             LAYOUT_EDITOR_WINDOW_KEY,
@@ -761,7 +758,7 @@ fn chosen_images_are_selected_and_unreadable_ones_reported() {
         );
         let dialog = question(&app);
         assert_eq!(
-            app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
+            app.windows.get_mut(dialog).unwrap().definition(None).title,
             resolve(Label::FailedToOpenImageTitle, lang)
         );
     }
@@ -789,8 +786,8 @@ fn saving_an_import_suggests_a_native_copy_and_preserves_the_source() {
         fs::write(&source, original).unwrap();
         let mut app = application(lang);
         app.open_document(kind, source.clone());
-        assert!(app.dialogs.is_empty());
-        let window = app.main_window.as_mut().unwrap();
+        assert!(!app.windows.has_dialogs());
+        let window = app.windows.main_mut().unwrap();
         let step = match kind {
             Kind::Splits => window.save_splits(SplitsSave::Current),
             Kind::Layout => window.save_layout(),
@@ -808,7 +805,7 @@ fn saving_an_import_suggests_a_native_copy_and_preserves_the_source() {
             FileChoice::Selected(destination.clone()),
         );
 
-        assert!(app.dialogs.is_empty());
+        assert!(!app.windows.has_dialogs());
         assert_eq!(fs::read(&source).unwrap(), original.as_bytes());
         let native = match kind {
             Kind::Splits => document::read_run(&destination, lang).unwrap().1,
@@ -816,8 +813,8 @@ fn saving_an_import_suggests_a_native_copy_and_preserves_the_source() {
         };
         assert!(native);
         assert_eq!(
-            app.main_window
-                .as_ref()
+            app.windows
+                .main()
                 .unwrap()
                 .file_chooser(file)
                 .file_name
@@ -831,7 +828,7 @@ fn saving_an_import_suggests_a_native_copy_and_preserves_the_source() {
 fn first_save_uses_the_runs_extended_filename_until_a_destination_is_chosen() {
     let lang = Lang::English;
     let mut app = application(lang);
-    let window = app.main_window.as_ref().unwrap();
+    let window = app.windows.main().unwrap();
     let save = MainWindowFile::SaveSplits(SplitsSave::Current);
     let timer = window.shared_timer();
     for (game, category, expected) in [
@@ -864,7 +861,7 @@ fn first_save_uses_the_runs_extended_filename_until_a_destination_is_chosen() {
         FileChoice::CreateNew(path.clone()),
     );
     assert!(document::read_run(&path, lang).unwrap().1);
-    let window = app.main_window.as_ref().unwrap();
+    let window = app.windows.main().unwrap();
     assert_eq!(
         window.file_chooser(save).file_name.as_deref(),
         Some("practice.lss")
@@ -883,7 +880,7 @@ fn import_name_conflicts_leave_the_save_chooser_in_the_source_folder() {
         fs::write(&source, original).unwrap();
         let mut app = application(Lang::English);
         app.open_document(Kind::Splits, source);
-        let window = app.main_window.as_ref().unwrap();
+        let window = app.windows.main().unwrap();
         let chooser = window.file_chooser(MainWindowFile::SaveSplits(SplitsSave::Current));
         assert_eq!(chooser.directory.as_deref(), Some(directory.path()));
         assert_eq!(chooser.file_name, None);
@@ -911,7 +908,7 @@ fn only_open_choosers_suggest_the_last_file_after_startup_recovery() {
         config.parse_layout_or_default(&fallback, lang);
     });
 
-    let window = app.main_window.as_ref().unwrap();
+    let window = app.windows.main().unwrap();
     let menu = window.menu_state();
     assert!(menu.current_splits_path.is_none() && menu.current_layout_path.is_none());
     for (kind, save, name) in [
@@ -933,7 +930,7 @@ fn only_open_choosers_suggest_the_last_file_after_startup_recovery() {
 fn save_choosers_label_their_format_picker_in_the_users_language() {
     for &lang in SUPPORTED_LANGUAGES {
         let app = application(lang);
-        let window = app.main_window.as_ref().unwrap();
+        let window = app.windows.main().unwrap();
 
         for file in [
             MainWindowFile::SaveSplits(SplitsSave::Current),
@@ -970,12 +967,12 @@ fn choosing_splits_linked_to_the_default_layout_checks_before_reset() {
         app.open_document(Kind::Splits, current.clone());
         modify_layout(&app);
         let edited_count = app.shared_layout.settings().components.len();
-        let timer = app.main_window.as_ref().unwrap().shared_timer();
+        let timer = app.windows.main().unwrap().shared_timer();
         timer.write().unwrap().start().unwrap();
         timer.write().unwrap().split().unwrap();
         let open = || FilePurpose::Main(MainWindowFile::Open(Kind::Splits), FileFollowUp::Nothing);
         app.finish_file_choice(MAIN_WINDOW_KEY, open(), FileChoice::Cancelled);
-        assert!(app.dialogs.is_empty());
+        assert!(!app.windows.has_dialogs());
         assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Ended);
 
         app.finish_file_choice(
@@ -987,7 +984,7 @@ fn choosing_splits_linked_to_the_default_layout_checks_before_reset() {
         respond(&mut app, &fonts, Label::Yes); // Save current splits.
         let key = question(&app);
         assert_eq!(
-            app.dialogs.get_mut(&key).unwrap().definition(None).title,
+            app.windows.get_mut(key).unwrap().definition(None).title,
             resolve(Label::SaveLayoutQuestionTitle, Lang::English)
         );
         respond(&mut app, &fonts, answer);
@@ -1015,14 +1012,14 @@ fn choosing_splits_linked_to_the_default_layout_checks_before_reset() {
 #[test]
 fn an_open_command_waits_for_a_chosen_document_before_touching_the_timer() {
     let mut app = application(Lang::Dutch);
-    let timer = app.main_window.as_ref().unwrap().shared_timer();
+    let timer = app.windows.main().unwrap().shared_timer();
     timer.write().unwrap().start().unwrap();
     app.begin_main_window_workflow(MainWindowWorkflow::OpenSplits);
     // No native window is attached, so the chooser reports unavailability.
     // A save prompt here would mean Open inspected the live run too early.
     let key = question(&app);
     assert_eq!(
-        app.dialogs.get_mut(&key).unwrap().definition(None).title,
+        app.windows.get_mut(key).unwrap().definition(None).title,
         resolve(Label::FileChooserFailedTitle, Lang::Dutch)
     );
     assert_eq!(

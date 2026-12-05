@@ -64,16 +64,16 @@ impl LiveSplitOne {
                     | TextPromptSubmit::GenerateGoal => localization::Label::ComparisonsMenu,
                 };
                 let result = self
-                    .splits_editor
-                    .as_mut()
+                    .windows
+                    .splits_editor_mut()
                     .map(|window| window.submit_text_prompt(submit, text));
                 (dialog, error_label, result)
             }
             TextPromptCommand::CopyComparison { dialog, comparison } => (
                 dialog,
                 localization::Label::CopyComparison,
-                self.splits_editor
-                    .as_mut()
+                self.windows
+                    .splits_editor_mut()
                     .map(|window| window.copy_comparison_name(&comparison)),
             ),
             TextPromptCommand::Close(dialog) => return self.close_window(dialog),

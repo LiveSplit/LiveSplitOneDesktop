@@ -54,7 +54,8 @@ fn click_window(
 ) {
     // Fit the full editor, including its footer, without creating a surface.
     let (tree, paths) = app
-        .window_mut(key)
+        .windows
+        .get_mut(key)
         .unwrap()
         .accessibility_tree("fixture", fonts, 1000.0, 700.0)
         .unwrap()
@@ -113,7 +114,7 @@ fn install_fixture(app: &mut LiveSplitOne, wasm: &[u8]) -> tempfile::TempDir {
     let path = files.path().join("route.wasm");
     fs::write(&path, wasm).unwrap();
 
-    let main = app.main_window.as_mut().unwrap();
+    let main = app.windows.main_mut().unwrap();
     let candidate = Builder::new_current_thread()
         .build()
         .unwrap()
@@ -153,7 +154,7 @@ fn same_tick_reset_then_start_survives_the_next_ui_wake() {
         TimerPhase::Ended,
     ] {
         let mut app = support::application(Lang::German);
-        let main = app.main_window.as_ref().unwrap();
+        let main = app.windows.main().unwrap();
         let timer = main.shared_timer();
         let sink = main.auto_splitter_command_sink();
         if initial != TimerPhase::NotRunning {
@@ -203,7 +204,7 @@ fn same_tick_reset_then_start_survives_the_next_ui_wake() {
 #[test]
 fn a_menu_reset_still_asks_about_best_times_with_a_running_module() {
     let (mut app, _files) = application_with_module(Lang::German);
-    let main = app.main_window.as_mut().unwrap();
+    let main = app.windows.main_mut().unwrap();
     let timer = main.shared_timer();
     main.apply_menu_command(Command::StartTimer);
     main.apply_menu_command(Command::Split);
@@ -226,7 +227,7 @@ fn saving_a_completed_reset_preserves_the_attempt_at_the_time_of_the_save() {
     for manual_save_after_restart in [false, true] {
         let (mut app, dir) = application_with_module(lang);
         let path = dir.path().join("current.lss");
-        let main = app.main_window.as_mut().unwrap();
+        let main = app.windows.main_mut().unwrap();
         assert!(
             main.save_splits_to(path.clone(), SplitsSave::Current)
                 .is_ok()
@@ -256,8 +257,8 @@ fn saving_a_completed_reset_preserves_the_attempt_at_the_time_of_the_save() {
                 .is_some()
         );
         assert_eq!(
-            app.main_window
-                .as_ref()
+            app.windows
+                .main()
                 .unwrap()
                 .shared_timer()
                 .read()
@@ -286,7 +287,7 @@ fn quit_saves_runtime_settings_changed_before_or_during_confirmation() {
     for during_layout_question in [false, true] {
         let (mut app, dir) = application_with_module(lang);
         let path = dir.path().join("current.lss");
-        let main = app.main_window.as_mut().unwrap();
+        let main = app.windows.main_mut().unwrap();
         let runtime = main.auto_splitting_runtime();
         assert!(main.save_layout_to(dir.path().join("current.ls1l")).is_ok());
         assert!(
@@ -311,7 +312,7 @@ fn quit_saves_runtime_settings_changed_before_or_during_confirmation() {
         }
         let key = question(&app);
         assert_eq!(
-            app.dialogs.get_mut(&key).unwrap().definition(None).title,
+            app.windows.get_mut(key).unwrap().definition(None).title,
             resolve(Label::SaveSplitsQuestionTitle, lang)
         );
         respond(&mut app, &fonts, Label::Yes);
@@ -333,7 +334,7 @@ fn cancel_close_and_ok_own_settings_reset_and_module_deactivation() {
     let (mut app, _files) = application_with_module(lang);
     let (executor, _idle) = BackgroundExecutor::idle_for_tests().unwrap();
     app.background = Some(executor);
-    let main = app.main_window.as_ref().unwrap();
+    let main = app.windows.main().unwrap();
     let timer = main.shared_timer();
     let runtime = main.auto_splitting_runtime();
     let path = runtime.loaded_path().unwrap();
@@ -359,7 +360,7 @@ fn cancel_close_and_ok_own_settings_reset_and_module_deactivation() {
         } else {
             assert!(app.on_window_close_requested(SPLITS_EDITOR_WINDOW_KEY));
         }
-        assert!(app.splits_editor.is_none());
+        assert!(app.windows.splits_editor().is_none());
         assert!(runtime.settings_map().unwrap().is_empty());
         let timer = timer.read().unwrap();
         assert_eq!(
@@ -383,7 +384,7 @@ fn cancel_close_and_ok_own_settings_reset_and_module_deactivation() {
     app.handle_splits_editor_command(SplitsEditorWindowCommand::Apply {
         run: Box::new(Run::new()),
     });
-    assert!(app.splits_editor.is_some());
+    assert!(app.windows.splits_editor().is_some());
     assert_eq!(runtime.settings_map().unwrap(), map);
     let error = support::question(&app);
     app.close_window(error);
@@ -426,7 +427,7 @@ fn cancel_close_and_ok_own_settings_reset_and_module_deactivation() {
 fn accepting_an_unrelated_edit_preserves_unloaded_module_data_verbatim() {
     let lang = Lang::German;
     let mut app = support::application(lang);
-    let main = app.main_window.as_mut().unwrap();
+    let main = app.windows.main_mut().unwrap();
     let mut run = main.current_run();
     // Other frontends can store XML that the ASR settings schema does not own.
     let original = "<Custom><Route version='1'>  </Route></Custom>";
@@ -440,8 +441,8 @@ fn accepting_an_unrelated_edit_preserves_unloaded_module_data_verbatim() {
         resolve(Label::Ok, lang),
     );
     assert_eq!(
-        app.main_window
-            .as_ref()
+        app.windows
+            .main()
             .unwrap()
             .current_run()
             .auto_splitter_settings(),
@@ -454,7 +455,7 @@ fn settings_apply_and_cancel_preserve_the_attempt_and_module() {
     let lang = Lang::German;
     let (mut app, _files) = application_with_module(lang);
     let fonts = FontContext::new(FontMgr::new());
-    let main = app.main_window.as_ref().unwrap();
+    let main = app.windows.main().unwrap();
     let sink = main.auto_splitter_command_sink();
     let timer = main.shared_timer();
     let runtime = main.auto_splitting_runtime();
@@ -463,17 +464,18 @@ fn settings_apply_and_cancel_preserve_the_attempt_and_module() {
     // Use the same menu dispatch as a user. Starting while the settings are
     // open must be possible, just like opening them after an attempt starts.
     let update = app
-        .main_window
-        .as_mut()
+        .windows
+        .main_mut()
         .unwrap()
         .apply_menu_command(Command::AutoSplitter);
     app.apply_update(update);
-    assert!(app.has_window(key));
-    assert!(!app.has_window(SPLITS_EDITOR_WINDOW_KEY));
+    assert!(app.windows.contains(key));
+    assert!(!app.windows.contains(SPLITS_EDITOR_WINDOW_KEY));
     assert!(app.hotkey_blocker.is_blocked());
     for focused in [false, true] {
         let update = app
-            .window_mut(key)
+            .windows
+            .get_mut(key)
             .unwrap()
             .dispatch_event(Event::WindowFocused(focused));
         app.apply_update(update);
@@ -497,7 +499,7 @@ fn settings_apply_and_cancel_preserve_the_attempt_and_module() {
             Role::Button,
             resolve(Label::Apply, lang),
         );
-        assert!(app.has_window(key));
+        assert!(app.windows.contains(key));
         assert_eq!(
             runtime.settings_map().unwrap().get("Route"),
             Some(&Value::Bool(expected))
@@ -526,12 +528,12 @@ fn settings_apply_and_cancel_preserve_the_attempt_and_module() {
     );
 
     let update = app
-        .main_window
-        .as_mut()
+        .windows
+        .main_mut()
         .unwrap()
         .apply_menu_command(Command::AutoSplitter);
     app.apply_update(update);
-    assert!(app.has_window(key));
+    assert!(app.windows.contains(key));
     click_window(&mut app, &fonts, key, Role::Switch, "Route");
     assert!(app.on_window_close_requested(key));
     assert_eq!(
@@ -553,7 +555,7 @@ fn module_writes_refresh_the_same_control_and_survive_cancel() {
 
     let lang = Lang::French;
     let (app, _files) = application_with_module(lang);
-    let runtime = app.main_window.as_ref().unwrap().auto_splitting_runtime();
+    let runtime = app.windows.main().unwrap().auto_splitting_runtime();
     let appearance = app.ui_state.appearance.reader().get();
     let mut module = ModuleDraft::current(runtime.clone());
     let mut form = AutoSplitterSettingsEditor::<SplitsEditorAction>::new(runtime.loaded_path());
@@ -598,7 +600,7 @@ fn cancelling_reset_preserves_module_writes_after_the_last_refresh() {
     let lang = Lang::German;
     let (mut app, _files) = application_with_module(lang);
     let fonts = FontContext::new(FontMgr::new());
-    let main = app.main_window.as_ref().unwrap();
+    let main = app.windows.main().unwrap();
     let timer = main.shared_timer();
     let runtime = main.auto_splitting_runtime();
     let mut original = runtime.settings_map().unwrap();
@@ -639,14 +641,14 @@ fn menu_opens_setup_only_while_idle_when_no_module_is_loaded() {
     let mut app = support::application(lang);
     let fonts = FontContext::new(FontMgr::new());
     let update = app
-        .main_window
-        .as_mut()
+        .windows
+        .main_mut()
         .unwrap()
         .apply_menu_command(Command::AutoSplitter);
     app.apply_update(update);
     let (tree, _) = app
-        .splits_editor
-        .as_mut()
+        .windows
+        .splits_editor_mut()
         .unwrap()
         .accessibility_tree("setup", &fonts, 1000.0, 700.0)
         .unwrap()
@@ -655,7 +657,7 @@ fn menu_opens_setup_only_while_idle_when_no_module_is_loaded() {
         && node.label() == Some(resolve(Label::AutoSplitter, lang))
         && node.is_selected() == Some(true)));
     app.close_window(SPLITS_EDITOR_WINDOW_KEY);
-    let main = app.main_window.as_mut().unwrap();
+    let main = app.windows.main_mut().unwrap();
     drop(main.auto_splitter_command_sink().start());
     assert!(
         !main
@@ -666,8 +668,8 @@ fn menu_opens_setup_only_while_idle_when_no_module_is_loaded() {
     );
     let stale = main.apply_menu_command(Command::AutoSplitter);
     app.apply_update(stale);
-    assert!(!app.has_window(SPLITS_EDITOR_WINDOW_KEY));
-    assert!(!app.has_window(AUTO_SPLITTER_WINDOW_KEY));
+    assert!(!app.windows.contains(SPLITS_EDITOR_WINDOW_KEY));
+    assert!(!app.windows.contains(AUTO_SPLITTER_WINDOW_KEY));
 }
 
 #[test]
@@ -684,7 +686,7 @@ fn replacing_the_module_rejects_settings_from_the_previous_instance_at_the_same_
         "Route",
     );
 
-    let main = app.main_window.as_mut().unwrap();
+    let main = app.windows.main_mut().unwrap();
     let timer = main.shared_timer();
     let path = main.auto_splitting_runtime().loaded_path().unwrap();
     let candidate = Builder::new_current_thread()
@@ -705,6 +707,6 @@ fn replacing_the_module_rejects_settings_from_the_previous_instance_at_the_same_
         Role::Button,
         resolve(Label::Apply, lang),
     );
-    assert!(!app.has_window(AUTO_SPLITTER_WINDOW_KEY));
+    assert!(!app.windows.contains(AUTO_SPLITTER_WINDOW_KEY));
     assert!(stored_settings(&timer).settings_map().is_empty());
 }

@@ -34,20 +34,20 @@ impl LiveSplitOne {
     }
 
     fn open_auto_splitter_settings(&mut self) {
-        if self.auto_splitter_settings.is_some() {
+        if self.windows.auto_splitter().is_some() {
             return;
         }
-        if let Some(editor) = &mut self.splits_editor {
+        if let Some(editor) = self.windows.splits_editor_mut() {
             editor.show_auto_splitter();
             return;
         }
 
-        let Some(main) = &self.main_window else {
+        let Some(main) = self.windows.main() else {
             return;
         };
         let runtime = main.auto_splitting_runtime();
         if let Some(path) = runtime.loaded_path() {
-            self.auto_splitter_settings = Some(AutoSplitterWindow::new(
+            self.windows.auto_splitter = Some(AutoSplitterWindow::new(
                 runtime,
                 path,
                 self.ui_state.language.reader(),
@@ -59,18 +59,18 @@ impl LiveSplitOne {
             // Installation edits the game's module selection. Reuse the idle
             // editor for setup; an in-flight start still wins under the timer lock.
             self.open_splits_editor();
-            if let Some(editor) = &mut self.splits_editor {
+            if let Some(editor) = self.windows.splits_editor_mut() {
                 editor.show_auto_splitter();
             }
         }
     }
 
     fn open_splits_editor(&mut self) {
-        if self.splits_editor.is_some() || self.auto_splitter_settings.is_some() {
+        if self.windows.splits_editor().is_some() || self.windows.auto_splitter().is_some() {
             return;
         }
 
-        let Some(main) = self.main_window.as_ref() else {
+        let Some(main) = self.windows.main() else {
             return;
         };
         let Some(session) = main.auto_splitter_command_sink().begin_splits_edit() else {
@@ -80,7 +80,7 @@ impl LiveSplitOne {
         let preparation = main.auto_splitter_preparation();
         self.set_main_window_hotkeys_suspended(true);
 
-        self.splits_editor = Some(
+        self.windows.splits_editor = Some(
             SplitsEditorWindow::new(
                 session,
                 auto_splitting_runtime,
@@ -96,9 +96,9 @@ impl LiveSplitOne {
         );
 
         if let (Some(editor), Some(executor), Some(main)) = (
-            &mut self.splits_editor,
+            &mut self.windows.splits_editor,
             &self.background,
-            &mut self.main_window,
+            &mut self.windows.main,
         ) {
             main.suspend_auto_splitter_load();
 
@@ -113,17 +113,17 @@ impl LiveSplitOne {
     }
 
     fn open_layout_editor(&mut self) {
-        if self.layout_editor.is_some() {
+        if self.windows.layout_editor().is_some() {
             return;
         }
 
         self.set_main_window_hotkeys_suspended(true);
         let timer = self
-            .main_window
-            .as_ref()
+            .windows
+            .main()
             .expect("layout editor should only open while the main window exists")
             .shared_timer();
-        self.layout_editor = Some(LayoutEditorWindow::new(
+        self.windows.layout_editor = Some(LayoutEditorWindow::new(
             self.shared_layout.clone(),
             timer,
             self.fonts.clone(),
@@ -135,38 +135,35 @@ impl LiveSplitOne {
     }
 
     fn open_settings(&mut self) {
-        if self.settings_window.is_some() {
+        if self.windows.settings().is_some() {
             return;
         }
 
         let inputs = SettingsWindowInputs {
             automatic_language: self.ui_state.automatic_language.clone(),
             appearance: self.ui_state.appearance.reader(),
-            hotkey_display_resolver: self
-                .main_window
-                .as_ref()
-                .map(MainWindow::hotkey_display_resolver),
+            hotkey_display_resolver: self.windows.main().map(MainWindow::hotkey_display_resolver),
             hotkey_permission_help: self
-                .main_window
-                .as_ref()
+                .windows
+                .main()
                 .and_then(MainWindow::hotkey_permission_help),
         };
 
         self.set_main_window_hotkeys_suspended(true);
         // The configuration's borrow ends before any widget is built.
         let opening = self.config.read(Config::settings_preferences);
-        self.settings_window = Some(SettingsWindow::new(opening, inputs, &self.controls));
+        self.windows.settings = Some(SettingsWindow::new(opening, inputs, &self.controls));
 
         self.sync_main_window_dialog_state();
     }
 
     fn open_about(&mut self) {
-        if self.about_window.is_some() {
+        if self.windows.about().is_some() {
             return;
         }
 
         self.set_main_window_hotkeys_suspended(true);
-        self.about_window = Some(AboutWindow::new(
+        self.windows.about = Some(AboutWindow::new(
             self.ui_state.language.reader(),
             self.ui_state.appearance.reader(),
             self.controls.popups.clone(),

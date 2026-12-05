@@ -22,7 +22,7 @@ use crate::{
 };
 use livesplit_core::{Lang, Layout, Run, Segment, Timer};
 use livesplit_gui::{
-    Application, FontContext, WindowKey,
+    Application, FontContext,
     accesskit::{Action, ActionRequest, Role, TreeId},
     graphics::text::FontMgr,
     input::{KeyEvent, NamedKey},
@@ -32,7 +32,8 @@ use livesplit_gui::{
 #[track_caller]
 fn next_settings_choice(app: &mut LiveSplitOne, fonts: &FontContext, old: &str) {
     let (tree, paths) = app
-        .window_mut(SETTINGS_WINDOW_KEY)
+        .windows
+        .get_mut(SETTINGS_WINDOW_KEY)
         .expect("the test opened Settings")
         .accessibility_tree("fixture", fonts, WIDTH, EDITOR_HEIGHT)
         .expect("the real Settings controls lay out without a native surface")
@@ -97,15 +98,17 @@ fn settings_cancel_restores_preferences_and_removes_owned_dialogs() {
             kind: MessageDialogKind::Error,
         },
     ));
-    let dialog = WindowKey::new(app.next_dialog_key - 1);
-    assert_eq!(app.ownership.owner(dialog), Some(SETTINGS_WINDOW_KEY));
+    let dialog = app
+        .windows
+        .newest_dialog_of(SETTINGS_WINDOW_KEY)
+        .expect("Settings owns the dialog it asked for");
 
     // Owner cancellation also handles a live child. It must finish routing before
     // removing either content object, then restore the persisted preference input.
     activate(&mut app, &fonts, SETTINGS_WINDOW_KEY, Label::Cancel);
-    assert!(!app.has_window(SETTINGS_WINDOW_KEY));
-    assert!(!app.has_window(dialog));
-    assert!(app.ownership.is_empty());
+    assert!(!app.windows.contains(SETTINGS_WINDOW_KEY));
+    assert!(!app.windows.contains(dialog));
+    assert!(app.windows.ownership().is_empty());
 
     assert_eq!(
         get_locale_opt(app.ui_state.selected_language),
@@ -152,7 +155,7 @@ fn layout_footer_routes_commit_and_discard_to_the_shared_session() {
         let timer = Timer::new(run)
             .expect("the timer fixture contains one valid segment")
             .into_shared();
-        app.layout_editor = Some(LayoutEditorWindow::new(
+        app.windows.set_layout_editor(LayoutEditorWindow::new(
             app.shared_layout.clone(),
             timer,
             Some(fonts.clone()),
@@ -177,7 +180,7 @@ fn layout_footer_routes_commit_and_discard_to_the_shared_session() {
             if apply { Label::Ok } else { Label::Cancel },
         );
 
-        assert!(!app.has_window(LAYOUT_EDITOR_WINDOW_KEY));
+        assert!(!app.windows.contains(LAYOUT_EDITOR_WINDOW_KEY));
         assert!(app.shared_layout.try_with_editor_mut(|_| ()).is_none());
 
         assert_eq!(
@@ -199,6 +202,6 @@ fn about_close_keeps_other_auxiliary_content_open() {
     }
 
     activate(&mut app, &fonts, ABOUT_WINDOW_KEY, Label::Ok);
-    assert!(!app.has_window(ABOUT_WINDOW_KEY));
-    assert!(app.has_window(SETTINGS_WINDOW_KEY));
+    assert!(!app.windows.contains(ABOUT_WINDOW_KEY));
+    assert!(app.windows.contains(SETTINGS_WINDOW_KEY));
 }

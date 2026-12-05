@@ -2,7 +2,7 @@
 //! config and window registry belong to each fixture, including its previewed
 //! language, preferences and dialog ownership.
 use crate::{
-    app::{AppUiState, LiveSplitOne},
+    app::{AppUiState, LiveSplitOne, windows::Registry},
     layout::shared::SharedLayout,
     localization,
     storage::config::{Config, SharedConfig},
@@ -10,14 +10,12 @@ use crate::{
     ui::{
         editor_controls::EditorControls,
         windows::{
-            FIRST_DIALOG_WINDOW_KEY_RAW, MAIN_WINDOW_KEY, MessageDialogKind, MessageDialogWindow,
-            SplitsEditorWindowUiInputs,
+            MAIN_WINDOW_KEY, MessageDialogKind, MessageDialogWindow, SplitsEditorWindowUiInputs,
         },
     },
 };
 use livesplit_core::{Lang, Layout};
 use livesplit_gui::WindowKey;
-use std::collections::HashMap;
 
 pub fn application(config: Config) -> LiveSplitOne {
     let ui_state = AppUiState::from_config(
@@ -38,39 +36,32 @@ pub fn application(config: Config) -> LiveSplitOne {
         shared_layout,
         hotkey_blocker: MainWindowCommandBlocker::default(),
         pending_main_window_commands: PendingMainWindowCommandQueue::default(),
-        ownership: Default::default(),
-        main_window: None,
-        splits_editor: None,
-        auto_splitter_settings: None,
-        layout_editor: None,
-        settings_window: None,
-        about_window: None,
-        dialogs: HashMap::new(),
-        modal_hosts: HashMap::new(),
+        windows: Registry::new(None),
         pending: Default::default(),
         global_redraw_requested: false,
-        next_dialog_key: FIRST_DIALOG_WINDOW_KEY_RAW,
         fonts: None,
         controls: EditorControls::for_tests(),
     }
 }
 
+/// Add an empty message dialog. It names the main window as its owner,
+/// but a windowless application has no main window, so no ownership is
+/// recorded for it.
 pub fn add_dialog(app: &mut LiveSplitOne) -> WindowKey {
-    let key = WindowKey::new(app.next_dialog_key);
-    app.next_dialog_key += 1;
+    let language = app.ui_state.language.reader();
+    let appearance = app.ui_state.appearance.reader();
 
-    let dialog = MessageDialogWindow::message(
-        key,
-        MAIN_WINDOW_KEY,
-        String::new(),
-        String::new(),
-        MessageDialogKind::Info,
-        app.ui_state.language.reader(),
-        app.ui_state.appearance.reader(),
-    );
-
-    app.dialogs.insert(key, Box::new(dialog));
-    key
+    app.windows.insert_unowned_dialog(|key| {
+        Box::new(MessageDialogWindow::message(
+            key,
+            MAIN_WINDOW_KEY,
+            String::new(),
+            String::new(),
+            MessageDialogKind::Info,
+            language,
+            appearance,
+        ))
+    })
 }
 
 #[track_caller]
@@ -81,7 +72,7 @@ pub fn open_editor(app: &mut LiveSplitOne, run: livesplit_core::Run) {
     use livesplit_core::auto_splitting;
     use std::sync::Arc;
 
-    app.splits_editor = Some(SplitsEditorWindow::new(
+    app.windows.set_splits_editor(SplitsEditorWindow::new(
         run.into(),
         Arc::new(auto_splitting::Runtime::new()),
         app.config.clone(),

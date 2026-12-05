@@ -91,12 +91,9 @@ fn open(app: &mut LiveSplitOne, dialog: Dialog) -> WindowKey {
 #[track_caller]
 fn window(app: &mut LiveSplitOne, key: WindowKey) -> &mut dyn RoutedWindow {
     if key == ABOUT_WINDOW_KEY {
-        app.about_window.as_mut().expect("About has been opened")
+        app.windows.about_mut().expect("About has been opened")
     } else {
-        app.dialogs
-            .get_mut(&key)
-            .expect("dialog has been opened")
-            .as_mut()
+        app.windows.get_mut(key).expect("dialog has been opened")
     }
 }
 

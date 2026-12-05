@@ -73,7 +73,7 @@ fn cancelling_a_split_row_preview_restores_the_timer_size_and_allows_quit() {
     let fonts = FontContext::new(FontMgr::new());
     let mut surface = surfaces::raster_n32_premul(ORIGINAL.into()).unwrap();
     let mut size = ORIGINAL;
-    let main = app.main_window.as_mut().unwrap();
+    let main = app.windows.main_mut().unwrap();
     main.resized(size.to_logical(SCALE), SCALE);
     let mut render = |main: &mut MainWindow, size: PhysicalSize<u32>| {
         let logical = size.to_logical::<f32>(SCALE);
@@ -99,7 +99,7 @@ fn cancelling_a_split_row_preview_restores_the_timer_size_and_allows_quit() {
 
         // The window system acknowledges each request in whole physical pixels.
         // Feed those actual dimensions into the next frame as the runner does.
-        let main = app.main_window.as_mut().unwrap();
+        let main = app.windows.main_mut().unwrap();
         let requested = render(main, size).unwrap().unwrap();
         size = requested.to_physical(SCALE);
         main.resized(size.to_logical(SCALE), SCALE);
@@ -110,7 +110,7 @@ fn cancelling_a_split_row_preview_restores_the_timer_size_and_allows_quit() {
 
     app.close_layout_editor(false);
     assert!(
-        render(app.main_window.as_mut().unwrap(), size)
+        render(app.windows.main_mut().unwrap(), size)
             .unwrap()
             .is_none()
     );
@@ -131,12 +131,12 @@ fn main_window_close_preserves_unsaved_splits_and_can_be_cancelled() {
         assert!(!app.on_window_close_requested(MAIN_WINDOW_KEY));
         question(&app);
         respond(&mut app, &fonts, Label::Cancel);
-        assert!(app.has_window(MAIN_WINDOW_KEY));
-        assert!(app.dialogs.is_empty());
+        assert!(app.windows.contains(MAIN_WINDOW_KEY));
+        assert!(!app.windows.has_dialogs());
 
         assert!(
-            app.main_window
-                .as_ref()
+            app.windows
+                .main()
                 .unwrap()
                 .shared_timer()
                 .read()
@@ -167,7 +167,7 @@ fn repeated_quits_share_a_question_and_cancellation_allows_a_fresh_retry() {
         respond(&mut app, &fonts, Label::Cancel);
         assert_eq!(first.decision(), Some(QuitDecision::Cancelled));
         assert_eq!(second.decision(), Some(QuitDecision::Cancelled));
-        assert!(app.has_window(MAIN_WINDOW_KEY));
+        assert!(app.windows.contains(MAIN_WINDOW_KEY));
 
         let retry = pending(app.on_quit_requested(QuitReason::Application));
         assert_ne!(question(&app), dialog);
@@ -175,7 +175,7 @@ fn repeated_quits_share_a_question_and_cancellation_allows_a_fresh_retry() {
         assert_eq!(retry.decision(), Some(QuitDecision::Allowed));
         assert_eq!(first.decision(), Some(QuitDecision::Cancelled));
         assert!(app.windows().is_empty());
-        assert!(app.ownership.is_empty());
+        assert!(app.windows.ownership().is_empty());
     }
 }
 
@@ -188,7 +188,7 @@ fn native_dialog_dismissal_and_owner_teardown_cancel_pending_quits() {
     assert!(app.on_window_close_requested(dialog));
     app.on_window_closed(dialog);
     assert_eq!(dismissed.decision(), Some(QuitDecision::Cancelled));
-    assert!(app.has_window(MAIN_WINDOW_KEY));
+    assert!(app.windows.contains(MAIN_WINDOW_KEY));
 
     let abandoned = pending(app.on_quit_requested(QuitReason::Application));
     drop(app);
@@ -215,8 +215,8 @@ fn quitting_stays_pending_across_splits_and_layout_questions() {
         assert_ne!(layout_question, splits_question);
 
         assert_eq!(
-            app.dialogs
-                .get_mut(&layout_question)
+            app.windows
+                .get_mut(layout_question)
                 .unwrap()
                 .definition(None)
                 .title,
@@ -240,7 +240,7 @@ fn an_unavailable_save_never_authorizes_native_termination() {
     // The existing workflow adapter reports unsuccessful saves when main
     // content is absent. This exercises its failure return without reaching a
     // file chooser or persisted preferences, just as other workflow tests do.
-    app.main_window = None;
+    drop(app.windows.take_main());
     respond(&mut app, &fonts, Label::Yes);
     assert_eq!(pending.decision(), Some(QuitDecision::Cancelled));
     assert!(!app.pending.restart.take_approved());
@@ -255,7 +255,7 @@ fn a_finish_while_quit_waits_for_a_layout_decision_keeps_the_attempt() {
     let fonts = FontContext::new(FontMgr::new());
     let mut app = application(lang);
     modify_layout(&app);
-    let window = app.main_window.as_ref().unwrap();
+    let window = app.windows.main().unwrap();
     let timer = window.shared_timer();
     let auto_splitter = window.auto_splitter_command_sink();
     drop(auto_splitter.start());
@@ -263,7 +263,7 @@ fn a_finish_while_quit_waits_for_a_layout_decision_keeps_the_attempt() {
     respond(&mut app, &fonts, Label::No); // Skip saving the unfinished attempt.
     let layout = question(&app);
     assert_eq!(
-        app.dialogs.get_mut(&layout).unwrap().definition(None).title,
+        app.windows.get_mut(layout).unwrap().definition(None).title,
         resolve(Label::SaveLayoutQuestionTitle, lang)
     );
 
@@ -272,7 +272,7 @@ fn a_finish_while_quit_waits_for_a_layout_decision_keeps_the_attempt() {
     assert_eq!(quit.decision(), None);
     let times = question(&app);
     assert_eq!(
-        app.dialogs.get_mut(&times).unwrap().definition(None).title,
+        app.windows.get_mut(times).unwrap().definition(None).title,
         resolve(Label::UpdateTimesQuestionTitle, lang)
     );
     respond(&mut app, &fonts, Label::Cancel);
@@ -297,7 +297,7 @@ fn quit_rechecks_a_pause_after_saving_but_allows_live_clock_updates() {
         let mut app = application(lang);
         app.open_document(Kind::Splits, path.clone());
         modify_layout(&app);
-        let window = app.main_window.as_ref().unwrap();
+        let window = app.windows.main().unwrap();
         let auto_splitter = window.auto_splitter_command_sink();
         let timer = window.shared_timer();
         drop(auto_splitter.start());
@@ -316,7 +316,7 @@ fn quit_rechecks_a_pause_after_saving_but_allows_live_clock_updates() {
             assert_eq!(quit.decision(), None);
             let splits = question(&app);
             assert_eq!(
-                app.dialogs.get_mut(&splits).unwrap().definition(None).title,
+                app.windows.get_mut(splits).unwrap().definition(None).title,
                 resolve(Label::SaveSplitsQuestionTitle, lang)
             );
             respond(&mut app, &fonts, Label::Cancel);
@@ -355,11 +355,7 @@ fn quit_offers_to_save_new_auto_splitter_data_without_accepting_a_declined_pb() 
         app.open_document(Kind::Splits, splits.clone());
         app.open_document(Kind::Layout, layout.clone());
         modify_layout(&app);
-        let sink = app
-            .main_window
-            .as_ref()
-            .unwrap()
-            .auto_splitter_command_sink();
+        let sink = app.windows.main().unwrap().auto_splitter_command_sink();
         drop(sink.start());
         drop(sink.split());
         let quit = pending(app.on_quit_requested(QuitReason::Application));
@@ -377,7 +373,7 @@ fn quit_offers_to_save_new_auto_splitter_data_without_accepting_a_declined_pb() 
         assert_eq!(quit.decision(), None);
         let key = question(&app);
         assert_eq!(
-            app.dialogs.get_mut(&key).unwrap().definition(None).title,
+            app.windows.get_mut(key).unwrap().definition(None).title,
             resolve(Label::SaveSplitsQuestionTitle, lang)
         );
         respond(&mut app, &fonts, Label::Yes);
@@ -414,11 +410,7 @@ fn a_splits_confirmation_acknowledges_only_the_settings_in_its_write() {
         write_run(&path, "Current");
         let mut app = application(lang);
         app.open_document(Kind::Splits, path.clone());
-        let sink = app
-            .main_window
-            .as_ref()
-            .unwrap()
-            .auto_splitter_command_sink();
+        let sink = app.windows.main().unwrap().auto_splitter_command_sink();
         drop(sink.start());
         drop(sink.split());
         let quit = pending(app.on_quit_requested(QuitReason::Application));
@@ -439,7 +431,7 @@ fn a_splits_confirmation_acknowledges_only_the_settings_in_its_write() {
         if during_write {
             let key = question(&app);
             assert_eq!(
-                app.dialogs.get_mut(&key).unwrap().definition(None).title,
+                app.windows.get_mut(key).unwrap().definition(None).title,
                 resolve(Label::SaveSplitsQuestionTitle, lang)
             );
             respond(&mut app, &fonts, Label::Yes);
@@ -469,11 +461,7 @@ fn declining_newer_splits_reopens_only_a_layout_that_changed_again() {
     for edit_layout_again in [false, true] {
         let mut app = application(lang);
         modify_layout(&app);
-        let sink = app
-            .main_window
-            .as_ref()
-            .unwrap()
-            .auto_splitter_command_sink();
+        let sink = app.windows.main().unwrap().auto_splitter_command_sink();
         let quit = pending(app.on_quit_requested(QuitReason::Application));
         let mut settings = StoredAutoSplitterSettings::new();
         settings.set_script_path(Some("first.wasm"));
@@ -481,7 +469,7 @@ fn declining_newer_splits_reopens_only_a_layout_that_changed_again() {
         respond(&mut app, &fonts, Label::No); // Discard the layout.
         let key = question(&app);
         assert_eq!(
-            app.dialogs.get_mut(&key).unwrap().definition(None).title,
+            app.windows.get_mut(key).unwrap().definition(None).title,
             resolve(Label::SaveSplitsQuestionTitle, lang)
         );
 
@@ -496,7 +484,7 @@ fn declining_newer_splits_reopens_only_a_layout_that_changed_again() {
         if edit_layout_again {
             let key = question(&app);
             assert_eq!(
-                app.dialogs.get_mut(&key).unwrap().definition(None).title,
+                app.windows.get_mut(key).unwrap().definition(None).title,
                 resolve(Label::SaveLayoutQuestionTitle, lang)
             );
             respond(&mut app, &fonts, Label::No);

@@ -199,7 +199,7 @@ impl LiveSplitOne {
         // the new language. An unchanged locale keeps every layout cache valid.
         self.sync_text_locale();
 
-        for window in self.open_windows_mut() {
+        for window in self.windows.iter_mut() {
             window.theme_changed();
         }
 

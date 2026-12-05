@@ -66,8 +66,8 @@ pub fn write_layout(path: &Path) {
 
 #[track_caller]
 pub fn game(app: &LiveSplitOne) -> String {
-    app.main_window
-        .as_ref()
+    app.windows
+        .main()
         .unwrap()
         .current_run()
         .game_name()
@@ -78,7 +78,7 @@ pub fn game(app: &LiveSplitOne) -> String {
 fn rejecting_an_empty_editor_run_preserves_the_timer_and_reports_its_language() {
     for &lang in SUPPORTED_LANGUAGES {
         let mut app = application(lang);
-        let window = app.main_window.as_mut().unwrap();
+        let window = app.windows.main_mut().unwrap();
         let previous = window.current_run();
         let error = window.replace_run(Run::new()).unwrap_err();
         assert_eq!(error, resolve(Label::EmptySplitsError, lang));
@@ -103,7 +103,7 @@ fn applying_an_editor_run_keeps_the_saved_names_until_save() {
         app.config
             .read(|config| config.known_splits().eq([(game, category, path.as_path())]))
     };
-    let window = app.main_window.as_mut().unwrap();
+    let window = app.windows.main_mut().unwrap();
     let mut edited = window.current_run();
     edited.set_game_name("fixture.edited");
     edited.set_category_name("fixture.category");
@@ -130,7 +130,7 @@ fn document_changes_persist_the_final_paths_and_geometry_with_the_timer_unlocked
         Some(LinkedLayout::Path(layout.to_str().unwrap().into())),
     );
     let mut app = application(lang);
-    let window = app.main_window.as_mut().unwrap();
+    let window = app.windows.main_mut().unwrap();
     let timer = window.shared_timer();
     let writes = Rc::new(RefCell::new(Vec::new()));
 
@@ -192,7 +192,7 @@ fn saving_a_layout_publishes_its_link_only_after_the_file_is_written() {
     let mut app = application(lang);
     modify_layout(&app);
     let components = app.shared_layout.settings().components.len();
-    let window = app.main_window.as_mut().unwrap();
+    let window = app.windows.main_mut().unwrap();
     let timer = window.shared_timer();
     let mut run = default_run(lang);
     run.set_linked_layout(Some(LinkedLayout::Default));
@@ -253,14 +253,14 @@ fn overwriting_the_current_layout_preserves_the_runs_independent_link() {
     let linked = LinkedLayout::Path(dir.path().join("missing.ls1l").to_str().unwrap().into());
     let mut run = default_run(lang);
     run.set_linked_layout(Some(linked.clone()));
-    let timer = app.main_window.as_ref().unwrap().shared_timer();
+    let timer = app.windows.main().unwrap().shared_timer();
     timer.write().unwrap().set_run(run).unwrap();
     timer.write().unwrap().mark_as_unmodified();
 
     modify_layout(&app);
     assert!(
-        app.main_window
-            .as_mut()
+        app.windows
+            .main_mut()
             .unwrap()
             .save_layout()
             .saved()
@@ -289,7 +289,7 @@ fn a_finish_during_layout_persistence_delays_an_incoming_run() {
     app.open_document(Kind::Splits, current);
     app.open_document(Kind::Layout, layout);
     modify_layout(&app);
-    let window = app.main_window.as_ref().unwrap();
+    let window = app.windows.main().unwrap();
     let auto_splitter = window.auto_splitter_command_sink();
     let timer = window.shared_timer();
     drop(auto_splitter.start());
@@ -308,7 +308,7 @@ fn a_finish_during_layout_persistence_delays_an_incoming_run() {
     assert!(!app.shared_layout.is_modified());
     let times = question(&app);
     assert_eq!(
-        app.dialogs.get_mut(&times).unwrap().definition(None).title,
+        app.windows.get_mut(times).unwrap().definition(None).title,
         resolve(Label::UpdateTimesQuestionTitle, lang)
     );
     respond(&mut app, &fonts, Label::Cancel);
@@ -328,7 +328,7 @@ fn invalid_documents_report_errors_before_confirmation_or_timer_mutation() {
     for &lang in SUPPORTED_LANGUAGES {
         for path in [&splits, &layout, &missing] {
             let mut app = application(lang);
-            let timer = app.main_window.as_ref().unwrap().shared_timer();
+            let timer = app.windows.main().unwrap().shared_timer();
             timer.write().unwrap().start().unwrap();
             let previous_game = game(&app);
             let config = app
@@ -349,7 +349,7 @@ fn invalid_documents_report_errors_before_confirmation_or_timer_mutation() {
             let dialog = question(&app);
 
             assert_eq!(
-                app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
+                app.windows.get_mut(dialog).unwrap().definition(None).title,
                 resolve(Kind::for_path(path).error_title(), lang),
             );
         }
@@ -373,7 +373,7 @@ fn auxiliary_windows_delay_deliveries_and_cancel_discards_only_its_batch() {
     app.on_open_files(vec![first, discarded]);
     app.on_open_files(vec![independent.clone()]);
     app.on_lifecycle_work();
-    assert!(app.dialogs.is_empty());
+    assert!(!app.windows.has_dialogs());
     assert_eq!(game(&app), previous);
 
     app.close_window(SETTINGS_WINDOW_KEY);
@@ -389,7 +389,7 @@ fn auxiliary_windows_delay_deliveries_and_cancel_discards_only_its_batch() {
         Some(independent)
     );
 
-    assert!(app.dialogs.is_empty() && app.pending.documents.is_empty());
+    assert!(!app.windows.has_dialogs() && app.pending.documents.is_empty());
 }
 
 #[test]
@@ -415,7 +415,7 @@ fn file_snapshots_survive_confirmations_and_batches_advance_in_order() {
     let dialog = question(&app);
 
     assert_eq!(
-        app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
+        app.windows.get_mut(dialog).unwrap().definition(None).title,
         resolve(Label::SaveLayoutQuestionTitle, Lang::Japanese)
     );
 
@@ -425,7 +425,7 @@ fn file_snapshots_survive_confirmations_and_batches_advance_in_order() {
     assert_eq!(app.shared_layout.settings().components.len(), 1);
     assert_eq!(app.config.read(Config::current_layout_path), Some(layout));
     assert!(app.config.read(Config::direct_layout_save_path).is_some());
-    assert!(app.dialogs.is_empty() && app.pending.documents.is_empty());
+    assert!(!app.windows.has_dialogs() && app.pending.documents.is_empty());
 }
 
 #[test]
@@ -442,7 +442,7 @@ fn reopen_targets_existing_timer_or_its_deepest_dialog_without_resurrection() {
 
     let owner = question(&app);
     app.open_message_dialog(owner, String::new(), String::new(), MessageDialogKind::Info);
-    let child = app.ownership.children(owner)[0];
+    let child = app.windows.ownership().children(owner)[0];
     assert_eq!(app.on_reopen(), Some(child));
     app.close_window(owner);
     assert_eq!(app.on_reopen(), Some(MAIN_WINDOW_KEY));
@@ -461,7 +461,7 @@ fn a_failed_open_discards_remaining_paths_and_empty_deliveries_stay_idle() {
     let original = game(&app);
     app.on_open_files(Vec::new());
     app.on_lifecycle_work();
-    assert!(app.pending.documents.is_empty() && app.dialogs.is_empty());
+    assert!(app.pending.documents.is_empty() && !app.windows.has_dialogs());
 
     app.on_open_files(vec![rejected, skipped]);
     app.on_lifecycle_work();
@@ -469,7 +469,7 @@ fn a_failed_open_discards_remaining_paths_and_empty_deliveries_stay_idle() {
     app.close_window(error);
     app.on_lifecycle_work();
     assert_eq!(game(&app), original);
-    assert!(app.pending.documents.is_empty() && app.dialogs.is_empty());
+    assert!(app.pending.documents.is_empty() && !app.windows.has_dialogs());
     app.take_global_redraw_request();
     assert!(!app.take_global_redraw_request());
 }
@@ -492,8 +492,8 @@ fn known_splits_open_through_the_replacement_questions() {
         assert_ne!(game(&app), "fixture.known");
 
         let update = app
-            .main_window
-            .as_mut()
+            .windows
+            .main_mut()
             .unwrap()
             .apply_menu_command(crate::ui::menu::model::Command::OpenKnownSplits(0));
         let Some(MainWindowCommand::OpenKnown(Kind::Splits, path)) = update.message else {
@@ -505,7 +505,7 @@ fn known_splits_open_through_the_replacement_questions() {
         // Unsaved splits are asked about before the known file replaces them.
         let dialog = question(&app);
         assert_eq!(
-            app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
+            app.windows.get_mut(dialog).unwrap().definition(None).title,
             resolve(Label::SaveSplitsQuestionTitle, lang)
         );
         respond(&mut app, &fonts, Label::No);
@@ -514,7 +514,7 @@ fn known_splits_open_through_the_replacement_questions() {
             app.config.read(Config::current_splits_path),
             Some(known.clone())
         );
-        assert!(app.dialogs.is_empty());
+        assert!(!app.windows.has_dialogs());
     }
 }
 
@@ -531,7 +531,7 @@ fn saving_before_open_records_only_the_attempt_times_the_runner_accepts() {
         let mut app = application(Lang::English);
         app.handle_main_window_command(MainWindowCommand::OpenKnown(Kind::Splits, current.clone()));
         dirty_splits(&app);
-        let timer = app.main_window.as_ref().unwrap().shared_timer();
+        let timer = app.windows.main().unwrap().shared_timer();
         {
             let mut timer = timer.write().unwrap();
             timer.start().unwrap();
@@ -589,7 +589,7 @@ fn saving_before_reopening_the_current_file_opens_what_was_saved() {
                 .unwrap()
                 .contains("fixture.unsaved-game")
         );
-        assert!(app.dialogs.is_empty());
+        assert!(!app.windows.has_dialogs());
     }
 }
 
@@ -611,7 +611,7 @@ fn saving_before_reopening_the_current_layout_opens_the_saved_edit() {
     app.handle_main_window_command(MainWindowCommand::OpenKnown(Kind::Layout, current));
     respond(&mut app, &fonts, Label::Yes);
     assert_eq!(app.shared_layout.settings().components.len(), 2);
-    assert!(app.dialogs.is_empty());
+    assert!(!app.windows.has_dialogs());
 }
 
 #[test]
@@ -625,14 +625,14 @@ fn a_known_file_that_cannot_be_read_reports_it_without_asking_first() {
     dirty_splits(&app);
     fs::remove_file(&known).unwrap();
 
-    let timer = app.main_window.as_ref().unwrap().shared_timer();
+    let timer = app.windows.main().unwrap().shared_timer();
     timer.write().unwrap().start().unwrap();
     app.handle_main_window_command(MainWindowCommand::OpenKnown(Kind::Splits, known.clone()));
 
     assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Running);
     let dialog = question(&app);
     assert_eq!(
-        app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
+        app.windows.get_mut(dialog).unwrap().definition(None).title,
         resolve(Label::OpenSplitsFailedTitle, Lang::French)
     );
 }
@@ -641,8 +641,8 @@ fn a_known_file_that_cannot_be_read_reports_it_without_asking_first() {
 fn a_forgotten_known_index_opens_nothing() {
     let mut app = application(Lang::English);
     let update = app
-        .main_window
-        .as_mut()
+        .windows
+        .main_mut()
         .unwrap()
         .apply_menu_command(crate::ui::menu::model::Command::OpenKnownSplits(0));
     assert!(update.message.is_none());
@@ -680,8 +680,8 @@ fn known_layouts_open_through_the_replacement_questions() {
         modify_layout(&app);
 
         let update = app
-            .main_window
-            .as_mut()
+            .windows
+            .main_mut()
             .unwrap()
             .apply_menu_command(crate::ui::menu::model::Command::OpenKnownLayout(0));
         let Some(MainWindowCommand::OpenKnown(Kind::Layout, path)) = update.message else {
@@ -693,7 +693,7 @@ fn known_layouts_open_through_the_replacement_questions() {
         // An unsaved layout is asked about before the known file replaces it.
         let dialog = question(&app);
         assert_eq!(
-            app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
+            app.windows.get_mut(dialog).unwrap().definition(None).title,
             resolve(Label::SaveLayoutQuestionTitle, lang)
         );
         respond(&mut app, &fonts, Label::No);
@@ -702,7 +702,7 @@ fn known_layouts_open_through_the_replacement_questions() {
             app.config.read(Config::current_layout_path),
             Some(known.clone())
         );
-        assert!(app.dialogs.is_empty());
+        assert!(!app.windows.has_dialogs());
     }
 }
 
@@ -718,7 +718,7 @@ fn a_known_layout_that_cannot_be_read_reports_it_without_asking_first() {
 
     let dialog = question(&app);
     assert_eq!(
-        app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
+        app.windows.get_mut(dialog).unwrap().definition(None).title,
         resolve(Label::OpenLayoutFailedTitle, Lang::French)
     );
 }
@@ -744,7 +744,7 @@ fn a_linked_layout_uses_the_snapshot_or_the_runners_own_save() {
         app.on_lifecycle_work();
         let key = question(&app);
         assert_eq!(
-            app.dialogs.get_mut(&key).unwrap().definition(None).title,
+            app.windows.get_mut(key).unwrap().definition(None).title,
             resolve(Label::SaveLayoutQuestionTitle, Lang::Japanese)
         );
         // Another writer cannot change what No installs. Yes must install
@@ -778,7 +778,7 @@ fn unusable_or_absent_links_leave_the_dirty_layout_in_place() {
             link.map(|path| LinkedLayout::Path(path.to_str().unwrap().into())),
         );
         app.open_document(Kind::Splits, splits.clone());
-        assert!(app.dialogs.is_empty());
+        assert!(!app.windows.has_dialogs());
         assert_eq!(game(&app), "Incoming");
         assert_eq!(app.shared_layout.settings().components.len(), count);
         assert!(app.shared_layout.is_modified());
@@ -798,7 +798,7 @@ fn saving_a_layout_over_the_pending_splits_stops_before_reset() {
     app.open_document(Kind::Layout, path.clone());
     modify_layout(&app);
     let previous = game(&app);
-    let timer = app.main_window.as_ref().unwrap().shared_timer();
+    let timer = app.windows.main().unwrap().shared_timer();
     timer.write().unwrap().start().unwrap();
 
     // Another program reused the open layout's filename for splits. Saving
@@ -814,7 +814,7 @@ fn saving_a_layout_over_the_pending_splits_stops_before_reset() {
     assert!(app.pending.documents.is_empty());
     let key = question(&app);
     assert_eq!(
-        app.dialogs.get_mut(&key).unwrap().definition(None).title,
+        app.windows.get_mut(key).unwrap().definition(None).title,
         resolve(Label::OpenSplitsFailedTitle, lang)
     );
     let (saved, _) = document::read_layout(&path).unwrap();
@@ -847,7 +847,7 @@ fn saving_splits_over_an_incoming_layout_link_preserves_layout_edits() {
     // The splits save succeeded, so its destination can no longer supply a
     // linked layout. Opening the run must leave our edited layout in place.
     assert_eq!(game(&app), "Incoming");
-    assert!(app.dialogs.is_empty());
+    assert!(!app.windows.has_dialogs());
     assert_eq!(app.shared_layout.settings().components.len(), edited);
     assert!(app.shared_layout.is_modified());
     assert!(app.config.read(Config::current_layout_path).is_none());
@@ -869,7 +869,7 @@ fn a_failed_layout_save_aborts_a_linked_open_before_reset() {
     app.open_document(Kind::Layout, current.clone());
     modify_layout(&app);
     let previous = game(&app);
-    let timer = app.main_window.as_ref().unwrap().shared_timer();
+    let timer = app.windows.main().unwrap().shared_timer();
     timer.write().unwrap().start().unwrap();
     app.open_document(Kind::Splits, incoming);
     respond(&mut app, &fonts, Label::No); // Skip saving the running splits.
@@ -880,7 +880,7 @@ fn a_failed_layout_save_aborts_a_linked_open_before_reset() {
     respond(&mut app, &fonts, Label::Yes);
     let key = question(&app);
     assert_eq!(
-        app.dialogs.get_mut(&key).unwrap().definition(None).title,
+        app.windows.get_mut(key).unwrap().definition(None).title,
         resolve(Label::SaveLayoutFailedTitle, Lang::English)
     );
     assert_eq!(game(&app), previous);
@@ -910,14 +910,14 @@ fn a_failed_splits_save_preserves_the_file_and_live_edits_for_retry() {
     respond(&mut app, &fonts, Label::Yes);
     let dialog = question(&app);
     assert_eq!(
-        app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
+        app.windows.get_mut(dialog).unwrap().definition(None).title,
         resolve(Label::SaveSplitsFailedTitle, Lang::English)
     );
     assert_eq!(fs::read(&current).unwrap(), original);
     assert_eq!(game(&app), "fixture.unsaved-game");
     assert!(
-        app.main_window
-            .as_ref()
+        app.windows
+            .main()
             .unwrap()
             .current_run()
             .has_been_modified()
