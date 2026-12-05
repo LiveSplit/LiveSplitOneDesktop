@@ -6,7 +6,7 @@ use crate::{
     app::{LiveSplitOne, workflows::file_choices::FilePurpose},
     localization,
     ui::{
-        commands::{MessageDialogKind, SplitsEditorWindowCommand},
+        commands::SplitsEditorWindowCommand,
         windows::{AcceptedAutoSplitter, SPLITS_EDITOR_WINDOW_KEY},
     },
 };
@@ -49,13 +49,10 @@ impl LiveSplitOne {
                         self.close_window(SPLITS_EDITOR_WINDOW_KEY);
                     }
                     Err(error) => {
-                        self.open_message_dialog(
+                        self.open_error(
                             SPLITS_EDITOR_WINDOW_KEY,
-                            self.ui_state
-                                .resolve(localization::Label::ApplySplitsFailedTitle)
-                                .to_owned(),
+                            localization::Label::ApplySplitsFailedTitle,
                             error,
-                            MessageDialogKind::Error,
                         );
                     }
                 }

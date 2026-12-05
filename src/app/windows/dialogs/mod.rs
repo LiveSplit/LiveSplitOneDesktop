@@ -5,6 +5,7 @@
 
 use crate::{
     app::{LiveSplitOne, windows::dispatch::RoutedWindow},
+    localization::Label,
     ui::{
         commands::PromptDialogConfig,
         windows::{
@@ -41,6 +42,18 @@ impl LiveSplitOne {
                 appearance,
             ))
         })
+    }
+
+    /// Open an error message titled with the localized `title`, and return
+    /// its key like `open_message_dialog`.
+    pub fn open_error(
+        &mut self,
+        owner: WindowKey,
+        title: Label,
+        detail: String,
+    ) -> Option<WindowKey> {
+        let title = self.ui_state.resolve(title).to_owned();
+        self.open_message_dialog(owner, title, detail, MessageDialogKind::Error)
     }
 
     /// Open a question dialog and return its key, or None when neither its

@@ -18,7 +18,7 @@ use crate::{
     storage::{config::Config, documents::SaveDestination, images, replacement::Overwrite},
     timer::commands::ResetSaveDocument,
     ui::{
-        commands::{MainWindowWorkflowResponse, MessageDialogKind, WorkflowCompletion},
+        commands::{MainWindowWorkflowResponse, WorkflowCompletion},
         windows::{
             FileStep, ImageRow, LAYOUT_EDITOR_WINDOW_KEY, LayoutBackgroundBinding, MAIN_WINDOW_KEY,
             MainWindowFile, SETTINGS_WINDOW_KEY, SplitsEditorFile, background_image_chooser,
@@ -233,13 +233,10 @@ impl LiveSplitOne {
                     FailureReason::Interrupted => Label::FileChooserInterrupted,
                     FailureReason::NotLocal => Label::FileChooserNotLocal,
                 };
-                self.open_message_dialog(
+                self.open_error(
                     owner,
-                    self.ui_state
-                        .resolve(Label::FileChooserFailedTitle)
-                        .to_owned(),
+                    Label::FileChooserFailedTitle,
                     self.ui_state.resolve(description).to_owned(),
-                    MessageDialogKind::Error,
                 );
                 return;
             }
@@ -359,14 +356,7 @@ impl LiveSplitOne {
         let bytes = match bytes {
             Ok(bytes) => bytes,
             Err(description) => {
-                self.open_message_dialog(
-                    owner,
-                    self.ui_state
-                        .resolve(Label::FailedToOpenImageTitle)
-                        .to_owned(),
-                    description,
-                    MessageDialogKind::Error,
-                );
+                self.open_error(owner, Label::FailedToOpenImageTitle, description);
                 return false;
             }
         };

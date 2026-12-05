@@ -10,10 +10,7 @@
 use crate::{
     app::{LiveSplitOne, windows::lifecycle::Outcome},
     localization,
-    ui::commands::{
-        DialogContinuation, MessageDialogCommand, MessageDialogKind, TextPromptCommand,
-        TextPromptSubmit,
-    },
+    ui::commands::{DialogContinuation, MessageDialogCommand, TextPromptCommand, TextPromptSubmit},
 };
 
 impl LiveSplitOne {
@@ -84,12 +81,7 @@ impl LiveSplitOne {
                 self.global_redraw_requested = true;
             }
             Some(Err(error)) => {
-                self.open_message_dialog(
-                    dialog,
-                    self.ui_state.resolve(error_label).to_owned(),
-                    error,
-                    MessageDialogKind::Error,
-                );
+                self.open_error(dialog, error_label, error);
             }
             None => self.close_window(dialog),
         }

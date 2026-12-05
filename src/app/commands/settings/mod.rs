@@ -14,8 +14,8 @@ use crate::{
     storage::config::SettingsPreferences,
     ui::{
         commands::{
-            DialogButtonConfig, DialogButtonLabel, DialogContinuation, MessageDialogKind,
-            QuestionDialogConfig, SettingsWindowCommand,
+            DialogButtonConfig, DialogButtonLabel, DialogContinuation, QuestionDialogConfig,
+            SettingsWindowCommand,
         },
         windows::{MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY},
     },
@@ -104,13 +104,10 @@ impl LiveSplitOne {
                         );
                     }
                     Some(Err(error)) => {
-                        self.open_message_dialog(
+                        self.open_error(
                             SETTINGS_WINDOW_KEY,
-                            self.ui_state
-                                .resolve(localization::Label::ApplyHotkeysFailedTitle)
-                                .to_owned(),
+                            localization::Label::ApplyHotkeysFailedTitle,
                             error,
-                            MessageDialogKind::Error,
                         );
                     }
                     None => {}
@@ -172,17 +169,14 @@ impl LiveSplitOne {
                 }
             }
             Err(error) => {
-                self.open_message_dialog(
+                self.open_error(
                     SETTINGS_WINDOW_KEY,
-                    self.ui_state
-                        .resolve(localization::Label::SaveSettingsFailedTitle)
-                        .to_owned(),
+                    localization::Label::SaveSettingsFailedTitle,
                     format!(
                         "{}\n\n{error}",
                         self.ui_state
                             .resolve(localization::Label::SaveSettingsFailedDescription)
                     ),
-                    MessageDialogKind::Error,
                 );
             }
         }

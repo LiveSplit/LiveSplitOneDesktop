@@ -6,7 +6,6 @@ use crate::{
     app::LiveSplitOne,
     localization::Label,
     ui::{
-        commands::MessageDialogKind,
         links as browser,
         windows::{ABOUT_WINDOW_KEY, SETTINGS_WINDOW_KEY},
     },
@@ -89,12 +88,7 @@ impl LiveSplitOne {
             ),
         };
 
-        self.open_message_dialog(
-            link.owner(),
-            self.ui_state.resolve(title).to_owned(),
-            description,
-            MessageDialogKind::Error,
-        );
+        self.open_error(link.owner(), title, description);
     }
 }
 

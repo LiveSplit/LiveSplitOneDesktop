@@ -8,10 +8,7 @@
 use crate::{
     app::LiveSplitOne,
     storage::documents::{Kind, OpenRequest, Prepared},
-    ui::{
-        commands::MessageDialogKind,
-        windows::{MAIN_WINDOW_KEY, finish_file_action},
-    },
+    ui::windows::{MAIN_WINDOW_KEY, finish_file_action},
 };
 use livesplit_gui::{WindowKey, widgets::Update};
 use std::{
@@ -68,11 +65,10 @@ impl LiveSplitOne {
     }
 
     pub fn report_unreadable_document(&mut self, kind: Kind, path: &Path, error: &dyn Error) {
-        self.open_message_dialog(
+        self.open_error(
             MAIN_WINDOW_KEY,
-            self.ui_state.resolve(kind.error_title()).to_owned(),
+            kind.error_title(),
             format!("{}: {error}", path.display()),
-            MessageDialogKind::Error,
         );
     }
 
