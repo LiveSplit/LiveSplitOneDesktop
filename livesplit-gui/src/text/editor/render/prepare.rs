@@ -9,16 +9,13 @@
 #[cfg(not(native_text))]
 use crate::text::{
     accessible::Font,
-    editor::{
-        TextInputSingleLineAlign,
-        layout::{FieldFormat, TextMetrics},
-    },
+    editor::layout::{FieldFormat, TextMetrics},
 };
 use crate::{
     FontContext, ImeCursorArea,
     graphics::{
         Color, Point, Rect,
-        text::{Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
+        text::{ParagraphStyle, TextDirection, TextStyle},
     },
     interaction::events::ImeHint,
     text::{
@@ -32,11 +29,11 @@ use crate::{
                     sanitized_paragraph_width, secret_text_origin_y, snap_caret_rect_horizontally,
                     suggestion_slot_width, trailing_slot,
                 },
-                paragraph::{build_paragraph, make_text_style},
+                paragraph::{Run, build_paragraph, field_alignment, make_text_style},
             },
             render::glyphs,
         },
-        paragraph::{CaretPosition, caret_rect_for_display, caret_rect_for_range},
+        paragraph::{CaretPosition, Paragraph, caret_rect, caret_rect_for_range, horizontal},
     },
 };
 use std::ops::Range;
@@ -157,12 +154,9 @@ impl PreparedTextInput {
                         italic: false,
                     },
                     fill: style.colors.fill,
-                    align: match style.content.alignment() {
-                        TextInputSingleLineAlign::Start => accesskit::TextAlign::Left,
-                        TextInputSingleLineAlign::Center => accesskit::TextAlign::Center,
-                        TextInputSingleLineAlign::End => accesskit::TextAlign::Right,
-                    },
+                    align: style.content.alignment(),
                 },
+                display_text: self.text.display_text,
                 ime_cursor_area: self.caret.map(|caret| caret.area()),
             },
             style.line_height(),
@@ -244,7 +238,7 @@ fn prepare_adornments(
             style.label_font_size,
             style.colors.label,
             label_width,
-            false,
+            Run::Adornment,
             style,
         ),
         origin: label_origin,
@@ -260,7 +254,7 @@ fn prepare_adornments(
             style.text_font_size,
             style.colors.label,
             style.single_line_layout_width,
-            false,
+            Run::Adornment,
             style,
         )
     });
@@ -462,13 +456,20 @@ fn shape_text(
                 style.text_font_size,
                 style.colors.placeholder,
                 style.single_line_layout_width,
-                false,
+                Run::Adornment,
                 style,
             )
         });
     let mut paragraph_style = ParagraphStyle::new();
     paragraph_style.set_text_style(&base_text_style);
-    let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+    paragraph_style.set_text_align(field_alignment(input.is_multiline()));
+    let mut builder = horizontal::builder(
+        &mut paragraph_style,
+        fonts.collection(),
+        &display_text,
+        input.writing_direction(),
+        field_alignment(input.is_multiline()),
+    );
     let composition = glyphs::add_runs(
         &mut builder,
         input,
@@ -479,6 +480,9 @@ fn shape_text(
     );
 
     let mut paragraph = builder.build();
+    if input.is_secret_masked() {
+        paragraph.use_glyph_order();
+    }
     paragraph.layout(if input.is_multiline() {
         text_bounds.width().max(1.0)
     } else {
@@ -512,7 +516,11 @@ fn position_text(
         // they are unfocused: start at the beginning of the value instead of
         // preserving whatever caret-following scroll position happened to be
         // active while the field was last edited.
-        input.set_horizontal_scroll(0.0);
+        let scroll = match text.paragraph.direction_at_line(0) {
+            TextDirection::LTR => 0.0,
+            TextDirection::RTL => (paragraph_width - visible_bounds.width()).max(0.0),
+        };
+        input.set_horizontal_scroll(scroll);
     } else if let Some(display_caret) = input.display_caret() {
         let caret_rect = caret_rect_for_range(
             &text.paragraph,
@@ -549,6 +557,7 @@ fn position_text(
                 paragraph_width,
                 style.caret_width,
                 style.content.alignment(),
+                text.paragraph.direction_at_line(0),
             )
         } else {
             bounds.left - input.horizontal_scroll()
@@ -616,7 +625,7 @@ fn prepare_text_paint(
             } else {
                 style.single_line_layout_width
             },
-            true,
+            Run::hint(input),
             style,
         );
 
@@ -628,6 +637,7 @@ fn prepare_text_paint(
                 width,
                 0.0,
                 style.content.alignment(),
+                placeholder.direction_at_line(0),
             )
         } else {
             geometry.bounds.left
@@ -639,7 +649,7 @@ fn prepare_text_paint(
         })
     } else {
         let inline_preview = inline_preview.and_then(|paragraph| {
-            let caret_rect = caret_rect_for_display(
+            let caret_rect = caret_rect(
                 &text.paragraph,
                 &text.display_text,
                 CaretPosition::downstream(text.display_text.len()),

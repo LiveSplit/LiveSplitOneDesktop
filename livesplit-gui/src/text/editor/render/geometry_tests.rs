@@ -73,6 +73,284 @@ fn rasterize(
     (layout, pixels)
 }
 
+#[test]
+fn rtl_field_value_aligns_with_the_visible_field_at_both_shaping_widths() {
+    use crate::graphics::text::{RectHeightStyle, RectWidthStyle, TextDirection};
+
+    let fonts = FontContext::new(FontMgr::new());
+    let style = style();
+    for multiline in [false, true] {
+        let mut input = TextInput::new("שלום".into(), multiline);
+        input.set_writing_direction(Some(TextDirection::RTL));
+        let frame = prepare::prepare(&fonts, &mut input, &style, props());
+        let boxes = frame.text.paragraph.get_rects_for_range(
+            0..4,
+            RectHeightStyle::Tight,
+            RectWidthStyle::Tight,
+        );
+        let right = boxes.iter().map(|b| b.rect.right).reduce(f32::max).unwrap();
+        let gap = frame.geometry.bounds.right - (frame.geometry.origin.x + right);
+        assert!(
+            gap.abs() <= style.caret_width + 1.0,
+            "multiline={multiline}, gap={gap}"
+        );
+    }
+}
+
+#[test]
+fn multiline_field_aligns_paragraphs_independently_until_overridden() {
+    use crate::graphics::text::TextDirection::{LTR, RTL};
+
+    let fonts = FontContext::new(FontMgr::new());
+    let mut input = TextInput::new("English\nשלום 12\n123\n(مرحبا)\nEnglish".into(), true);
+    for (override_direction, expected) in [
+        (None, [LTR, RTL, LTR, RTL, LTR]),
+        (Some(RTL), [RTL; 5]),
+        (Some(LTR), [LTR; 5]),
+    ] {
+        input.set_writing_direction(override_direction);
+        let frame = prepare::prepare(&fonts, &mut input, &style(), props());
+        let paragraph = &frame.text.paragraph;
+        let lines = paragraph.get_line_metrics();
+        assert_eq!(lines.len(), expected.len());
+        for (index, (line, direction)) in lines.iter().zip(expected).enumerate() {
+            let gap = match direction {
+                LTR => line.left,
+                RTL => f64::from(paragraph.max_width()) - line.left - line.width,
+            };
+            assert!(gap.abs() <= 1.0, "line {index}, {direction:?}: gap={gap}");
+        }
+    }
+}
+
+#[cfg(not(native_text))]
+#[test]
+fn unicode_separators_paint_as_spaces_with_chromes_run_order_and_line_edges() {
+    use crate::{
+        graphics::text::{RectHeightStyle, RectWidthStyle},
+        text::paragraph::{WrapSpace, line_edge},
+    };
+    let fonts = FontContext::new(FontMgr::new());
+    for (text, order, home, end) in [
+        ("אב\u{2028}abc", &[3, 4, 5, 2, 1, 0][..], 0, 6),
+        ("אב\u{2029}abc", &[2, 1, 0, 3, 4, 5], 0, 3),
+        ("אב\u{2029}ab\u{2029}הו", &[2, 1, 0, 3, 4, 5, 7, 6], 6, 3),
+    ] {
+        let mut input = TextInput::new(text.into(), true);
+        let frame = prepare::prepare(&fonts, &mut input, &style(), props());
+        let paragraph = &frame.text.paragraph;
+        assert_eq!(paragraph.line_number(), 1);
+        let mut last = None;
+        for &unit in order {
+            let rects = paragraph.get_rects_for_range(
+                unit..unit + 1,
+                RectHeightStyle::Tight,
+                RectWidthStyle::Tight,
+            );
+            let rect = rects[0].rect;
+            assert!(
+                rect.width() > 0.0 && last.is_none_or(|x| rect.left > x),
+                "{text:?} at {unit}: {rect:?}, previous {last:?}"
+            );
+            last = Some(rect.left);
+        }
+        for (move_to_end, expected) in [(false, home), (true, end)] {
+            let offset = line_edge(paragraph, text, 0, move_to_end, WrapSpace::Kept)
+                .unwrap()
+                .offset;
+            assert_eq!(text[..offset].encode_utf16().count(), expected);
+        }
+    }
+}
+
+#[cfg(not(native_text))]
+#[test]
+fn arrow_keys_paint_the_same_bidi_run_edges_as_chromium() {
+    use crate::{
+        graphics::{Point, text::TextDirection},
+        text::editor::Movement,
+    };
+
+    // Measure both the stored offset and the painted position. At a bidi
+    // junction two different physical edges can represent the same offset.
+    // These are the offsets in screen order from caret pixels in Chromium
+    // with the default bidi settings. Comparing order keeps the test independent of font metrics.
+    let fonts = FontContext::new(FontMgr::new());
+    let style = style();
+    for (text, direction, visual) in [
+        (
+            "abc אבג def",
+            TextDirection::RTL,
+            &[11, 9, 10, 8, 7, 6, 5, 4, 3, 1, 2, 0][..],
+        ),
+        (
+            "אבג abc דהו",
+            TextDirection::LTR,
+            &[0, 2, 1, 3, 4, 5, 6, 7, 8, 10, 9, 11],
+        ),
+        ("aקל12יםd", TextDirection::LTR, &[0, 1, 6, 3, 4, 5, 2, 7, 8]),
+        ("abc", TextDirection::RTL, &[3, 1, 2, 0]),
+    ] {
+        let mut input = TextInput::new(text.into(), false);
+        input.set_writing_direction(Some(direction));
+        let frame = prepare::prepare(&fonts, &mut input, &style, props());
+        let layout = frame.into_layout(props().outer_rect, &style);
+        let bounds = layout.text_bounds();
+        let hit = layout.hit_test(&input, Point::new(bounds.left, bounds.center_y()));
+        input.set_caret(hit.text_index, false);
+        input.set_caret_affinity(hit.affinity);
+
+        // Chrome maps a click in the empty area left of an RTL input to the
+        // logical end, even when its final word is Latin. The next Left
+        // must stay at that same offset and painted edge.
+        let edge = if direction == TextDirection::RTL {
+            text.len()
+        } else {
+            0
+        };
+        assert_eq!(input.display_caret(), Some(edge));
+        let clicked = layout.caret_rect(&input).unwrap();
+        input.move_character(Movement::Left, false, layout.paragraph_for(text));
+        assert_eq!(input.display_caret(), Some(edge));
+        assert_eq!(layout.caret_rect(&input).unwrap(), clicked);
+
+        for key in [Movement::Right, Movement::Left] {
+            let forward = (key == Movement::Right) == (direction == TextDirection::LTR);
+            let mut stops = Vec::new();
+            for step in 0..visual.len() {
+                let offset = input.display_caret().unwrap();
+                let index = text[..offset].chars().count();
+                assert_eq!(
+                    index,
+                    if forward {
+                        step
+                    } else {
+                        visual.len() - 1 - step
+                    }
+                );
+                let x = layout.caret_rect(&input).unwrap().left;
+                let frame = prepare::prepare(&fonts, &mut input, &style, props());
+                assert_eq!(frame.caret.unwrap().rect.left, x.round());
+                stops.push((index, x));
+                input.move_character(key, false, layout.paragraph_for(text));
+            }
+            assert_eq!(
+                layout.caret_rect(&input).unwrap().left,
+                stops.last().unwrap().1
+            );
+            stops.sort_by(|a, b| a.1.total_cmp(&b.1));
+            assert!(
+                stops.windows(2).all(|s| s[0].1 < s[1].1),
+                "{text}: {stops:?}"
+            );
+            assert_eq!(
+                stops.iter().map(|s| s.0).collect::<Vec<_>>(),
+                visual,
+                "{text}"
+            );
+        }
+    }
+}
+
+#[cfg(not(native_text))]
+#[test]
+fn field_uses_the_first_glyph_on_the_new_visual_line() {
+    use crate::graphics::text::{RectHeightStyle, RectWidthStyle};
+    use crate::text::boundaries::utf16_to_utf8;
+    let text = "abc def ghi jkl mno pqr stu vwx yz\nabc אבג";
+    let mut input = TextInput::new(text.into(), true);
+    let fonts = FontContext::new(FontMgr::new());
+    let mut props = props();
+    props.outer_rect = Rect::from_wh(90.0, 170.0);
+    let frame = prepare::prepare(&fonts, &mut input, &style(), props);
+    let lines = frame.text.paragraph.get_line_metrics();
+    assert!(lines.len() > 2);
+    for line in &lines[1..] {
+        let unit = line.start_index;
+        input.set_caret(utf16_to_utf8(text, unit), false);
+        let caret = prepare::prepare(&fonts, &mut input, &style(), props)
+            .caret
+            .unwrap()
+            .rect;
+        let glyphs = frame.text.paragraph.get_rects_for_range(
+            unit..unit + 1,
+            RectHeightStyle::Tight,
+            RectWidthStyle::Tight,
+        );
+        let glyph = glyphs[0].rect.with_offset(frame.geometry.origin);
+        assert!(
+            (caret.left - glyph.left).abs() <= 1.0
+                && caret.top <= glyph.center_y()
+                && glyph.center_y() <= caret.bottom,
+            "{unit}: {caret:?} vs {glyph:?}"
+        );
+    }
+}
+
+#[cfg(win32_backend)]
+#[test]
+fn text_services_reports_the_visible_side_of_a_wrapped_caret() {
+    use crate::{graphics::text::Affinity, text::boundaries::utf16_to_utf8};
+
+    let text = "abc אבג def ghi jkl mno pqr stu";
+    let fonts = FontContext::new(FontMgr::new());
+    let style = style();
+    let mut input = TextInput::new(text.into(), true);
+    let mut props = props();
+    props.outer_rect = Rect::from_wh(90.0, 170.0);
+    let frame = prepare::prepare(&fonts, &mut input, &style, props);
+    let wrap = frame.text.paragraph.get_line_metrics()[1].start_index;
+    let layout = frame.into_layout(props.outer_rect, &style);
+    input.set_caret(utf16_to_utf8(text, wrap), false);
+
+    // Both positions have the same TSF offset. Crossing the soft wrap
+    // moves the candidate window to the other line without a text edit.
+    let [(first_top, first_layout), (next_top, next_layout)] =
+        [Affinity::Upstream, Affinity::Downstream].map(|affinity| {
+            input.set_caret_affinity(affinity);
+            let visible = layout.caret_rect(&input).unwrap();
+            let (reported, _) = layout.range_bounds(&input, wrap..wrap, None);
+            assert_eq!(reported, visible);
+            (reported.top, layout.range_layout(&input, None))
+        });
+    assert!(first_top < next_top);
+    assert!(first_layout != next_layout);
+}
+
+#[cfg(not(native_text))]
+#[test]
+fn cached_bidi_carets_use_the_displayed_snapshot_and_conceal_masked_runs() {
+    use crate::{graphics::text::TextDirection, text::boundaries::grapheme_boundaries};
+
+    let fonts = FontContext::new(FontMgr::new());
+    let style = style();
+    let mut input = TextInput::new("abc אבג".into(), false);
+    input.set_writing_direction(Some(TextDirection::RTL));
+    input.set_caret(0, false);
+    let layout = prepare::prepare(&fonts, &mut input, &style, props())
+        .into_layout(props().outer_rect, &style);
+    let before = layout.caret_rect(&input).unwrap();
+    input.set_text_and_reset_history("x".into());
+    input.set_caret(0, false);
+    assert_eq!(layout.caret_rect(&input).unwrap(), before);
+
+    let secret = "אבג abc";
+    input.set_text_and_reset_history(secret.into());
+    input.set_secret(true);
+    let layout = prepare::prepare(&fonts, &mut input, &style, props())
+        .into_layout(props().outer_rect, &style);
+    let mut previous = None;
+    for offset in grapheme_boundaries(secret) {
+        input.set_caret(offset, false);
+        let x = layout.caret_rect(&input).unwrap().left;
+        assert!(
+            previous.is_none_or(|left| left < x),
+            "masked offset {offset}, x={x}"
+        );
+        previous = Some(x);
+    }
+}
+
 // Caret painting belongs to the portable editing engine.
 #[cfg(not(native_text))]
 #[test]
@@ -309,6 +587,27 @@ fn reserved_and_overlay_units_keep_the_same_end_aligned_caret_clearance() {
     assert_eq!(reserved_caret.position, overlay_caret.position);
     assert_eq!(reserved_caret.size, overlay_caret.size);
     assert!(overlay_caret.position.x + overlay_caret.size.0 <= reserved.text_bounds().right + 1.0);
+}
+
+#[test]
+fn placeholder_inherits_the_fields_explicit_writing_direction() {
+    use crate::graphics::text::TextDirection;
+
+    let fonts = FontContext::new(FontMgr::new());
+    let style = style();
+    for multiline in [false, true] {
+        let mut input = TextInput::new(String::new(), multiline);
+        input.set_writing_direction(Some(TextDirection::RTL));
+        let props = TextInputProps {
+            caption: TextInputCaption::Placeholder("Search"),
+            ..props()
+        };
+        let frame = prepare::prepare(&fonts, &mut input, &style, props);
+        let TextPaint::Placeholder(hint) = &frame.paint else {
+            panic!("expected a visible placeholder")
+        };
+        assert_eq!(hint.paragraph.direction_at_line(0), TextDirection::RTL);
+    }
 }
 
 #[test]

@@ -646,13 +646,18 @@ fn a_masked_value_moves_by_the_lines_its_mask_wraps_into() {
 }
 
 #[test]
-fn every_kind_of_line_break_opens_a_line_of_its_own() {
+fn vertical_movement_distinguishes_crlf_from_a_unicode_line_separator() {
     let (none, shift) = (ModifiersState::empty(), ModifiersState::SHIFT);
 
-    // CR LF and the line separator end lines like LF: from the end, after
-    // the final break, Up reaches the previous line's start. (Fields count
-    // only LF as a paragraph break, so this is line movement, not Ctrl+Up.)
-    for (text, previous) in [("a\r\nb\r\n", 3), ("a\u{2028}b\u{2028}", 4)] {
+    // CRLF opens a new line. Chrome's textarea paints U+2028 inline like
+    // a space, so Up from that single physical line goes to the field start.
+    for (text, previous) in [
+        ("a\r\nb\r\n", 3),
+        ("a\u{2028}b\u{2028}", 0),
+        ("a\u{b}b\u{b}", 0),
+        ("a\u{c}b\u{c}", 0),
+        ("a\u{85}b\u{85}", 0),
+    ] {
         let mut field = TextInputField::new((), text.into(), true);
         field.input.set_caret(text.len(), false);
         assert!(press(&mut field, none, NamedKey::ArrowUp), "{text:?}");

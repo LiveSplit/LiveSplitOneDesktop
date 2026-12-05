@@ -23,6 +23,133 @@ use crate::{
 use std::{slice, time::Duration};
 
 #[test]
+fn backward_word_at_a_nonempty_line_start_keeps_the_chrome_textarea_position() {
+    let mut field = TextInputField::new((), "ab\nגד\n\nef\n".into(), true);
+    let layouts = [layout(&mut field.input)];
+    let mut controller = controller_without_clipboard();
+    for (from, movement, to) in [
+        (3, Movement::WordRight, 3), // Logical backward in the Hebrew line.
+        ("ab\nגד\n".len(), Movement::WordLeft, "ab\nגד".len()), // Empty line.
+        ("ab\nגד\n\n".len(), Movement::WordLeft, "ab\nגד\n\n".len()),
+        (
+            field.input.text().len(),
+            Movement::WordLeft,
+            field.input.text().len() - 1,
+        ),
+    ] {
+        field.input.set_caret(from, false);
+        controller.apply_edit_command(
+            slice::from_mut(&mut field),
+            &layouts,
+            EditCommand::Move {
+                movement,
+                extend: false,
+            },
+        );
+        assert_eq!(field.input.selection_range(), to..to);
+    }
+}
+
+#[test]
+fn vertical_movement_into_an_embedded_latin_run_uses_the_rendered_edge() {
+    use crate::graphics::text::TextDirection;
+    let text = "אב\nabc אבג\nדה";
+    let mut field = TextInputField::new((), text.into(), true);
+    field.input.set_writing_direction(Some(TextDirection::RTL));
+    let layouts = [layout(&mut field.input)];
+    let mut controller = controller_without_clipboard();
+    for (from, movement) in [
+        (0, Movement::Down),
+        (text.rfind('ד').unwrap(), Movement::Up),
+    ] {
+        field.input.set_caret(from, false);
+        controller.apply_edit_command(
+            slice::from_mut(&mut field),
+            &layouts,
+            EditCommand::Move {
+                movement,
+                extend: false,
+            },
+        );
+        let edge = text.find('a').unwrap();
+        assert_eq!(field.input.selection_range(), edge..edge);
+    }
+}
+
+#[test]
+fn multiline_field_preserves_shift_intent_across_a_change_of_line_direction() {
+    let text = "abc אבג def\nLeft to right.\nשלום עולם\nfinal";
+    let mut field = TextInputField::new((), text.into(), true);
+    let layouts = [layout(&mut field.input)];
+    let mut controller = controller_without_clipboard();
+    let mut send = |field: &mut TextInputField<()>, movement, extend| {
+        controller.apply_edit_command(
+            slice::from_mut(field),
+            &layouts,
+            EditCommand::Move { movement, extend },
+        )
+    };
+    let hebrew = text.find("שלום").unwrap();
+    field.input.set_caret(hebrew - 1, false);
+    for pos in [hebrew, hebrew - 1] {
+        send(&mut field, Movement::Right, false);
+        assert_eq!(field.input.selection_range(), pos..pos);
+    }
+
+    field.input.set_caret(0, false);
+    for (offset, ch) in text.char_indices() {
+        send(&mut field, Movement::Right, true);
+        assert_eq!(field.input.selection_range(), 0..offset + ch.len_utf8());
+        assert_eq!(field.input.anchor(), 0);
+    }
+    // The very first Shift step, even from a click inside the opposing line,
+    // also follows the field. Ctrl+Shift uses the same choice at word granularity.
+    field.input.set_caret(hebrew, false);
+    send(&mut field, Movement::WordRight, true);
+    let word = if POLICY.skip_spaces_forward {
+        "שלום "
+    } else {
+        "שלום"
+    };
+    assert_eq!(field.input.selection_range(), hebrew..hebrew + word.len());
+}
+
+#[test]
+fn explicit_rtl_arrows_extend_from_the_anchor_and_collapse_at_the_visual_edge() {
+    use crate::graphics::text::TextDirection;
+    let mut field = TextInputField::new((), "אבג abc דהו".into(), true);
+    field.input.set_writing_direction(Some(TextDirection::RTL));
+    let layouts = [layout(&mut field.input)];
+    let mut controller = controller_without_clipboard();
+    let start = field.input.text().find("abc").unwrap() + 1;
+    let target = start - 1;
+    for extend in [false, true] {
+        field.input.set_caret(start, false);
+        assert!(controller.apply_edit_command(
+            slice::from_mut(&mut field),
+            &layouts,
+            EditCommand::Move {
+                movement: Movement::Right,
+                extend
+            }
+        ));
+        assert_eq!(field.input.display_caret(), Some(target));
+        assert_eq!(field.input.anchor(), if extend { start } else { target });
+    }
+    field.input.set_selection(start, start + 1);
+    controller.apply_edit_command(
+        slice::from_mut(&mut field),
+        &layouts,
+        EditCommand::Move {
+            movement: Movement::Right,
+            extend: false,
+        },
+    );
+    let edge = start + 1;
+    assert_eq!(field.input.selection_range(), edge..edge);
+}
+
+#[test]
 fn edit_context_tracks_history_and_invalidates_focus_without_native_services() {
     let mut fields = [
         TextInputField::new((), "first".into(), false),
@@ -407,7 +534,15 @@ fn masked_word_actions_do_not_disclose_segmentation() {
     // segmentation rules. Every caret position must have the same policy.
     // Test the translated intentions: native word shortcuts differ by platform
     // and are covered by the keyboard/backend tests, independently of masking.
-    for text in ["alpha beta!", "a, b.\nnext", "日本語 한국어 中文"] {
+    // A masked RTL value, including one with a hidden paragraph break, must
+    // keep the same physical word-arrow directions as the visible LTR bullets.
+    for text in [
+        "alpha beta!",
+        "a, b.\nnext",
+        "日本語 한국어 中文",
+        "אבג",
+        "abc\nאב",
+    ] {
         let mut field = TextInputField::new((), text.into(), true);
         field.input.set_secret(true);
 

@@ -3,7 +3,7 @@
 use crate::{
     graphics::{
         Canvas, Color, Paint, Rect,
-        text::{Paragraph, ParagraphBuilder, RectHeightStyle, RectWidthStyle, TextStyle},
+        text::{RectHeightStyle, RectWidthStyle, TextStyle},
     },
     text::{
         boundaries::utf8_range_to_utf16,
@@ -16,7 +16,7 @@ use crate::{
                 prepare::{PreparedTextInput, TextPaint},
             },
         },
-        paragraph::line_right_limit,
+        paragraph::{Paragraph, ParagraphBuilder, line_right_limit},
     },
 };
 use std::ops::Range;

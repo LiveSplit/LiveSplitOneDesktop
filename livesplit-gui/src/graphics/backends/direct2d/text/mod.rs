@@ -20,7 +20,10 @@ mod render;
 use crate::graphics::{
     Color, Paint,
     backends::direct2d::{self, factories},
-    text::{FontEdging, FontMetrics, FontStyle, LayoutLocale, Slant, TextAlign, TextDecoration},
+    text::{
+        FontEdging, FontMetrics, FontStyle, LayoutLocale, Slant, TextAlign, TextDecoration,
+        TextDirection,
+    },
 };
 use livesplit_core::rendering::{TEXT_FONT, TIMER_FONT};
 use std::{
@@ -860,6 +863,7 @@ impl TextStyle {
 #[derive(Clone, Default)]
 pub struct ParagraphStyle {
     text_style: TextStyle,
+    direction: TextDirection,
     align: TextAlign,
     max_lines: Option<usize>,
     ellipsis: Option<String>,
@@ -879,6 +883,12 @@ impl ParagraphStyle {
 
     pub fn set_text_align(&mut self, align: TextAlign) -> &mut Self {
         self.align = align;
+        self
+    }
+
+    /// Resolve neutral characters and embedded runs against this paragraph direction.
+    pub fn set_text_direction(&mut self, direction: TextDirection) -> &mut Self {
+        self.direction = direction;
         self
     }
 

@@ -14,7 +14,7 @@ pub use crate::appearance::styles::{
     TextInputStyle,
 };
 use crate::{
-    graphics::Rect,
+    graphics::{Rect, text::TextDirection},
     interaction::events::ImeHint,
     text::{
         boundaries::{clamp_to_char_boundary, utf16_to_utf8},
@@ -171,6 +171,10 @@ pub struct TextInput {
     anchor: usize,
     multiline: bool,
     horizontal_scroll: f32,
+    direction: Option<TextDirection>,
+    // Native selections can contain disjoint UTF-16 ranges. Most fields
+    // retain only the primary anchor and caret and never allocate here.
+    additional: Vec<Range<usize>>,
     revision: u64,
     // Counts deliberate history resets (`set_text_and_reset_history`), so a
     // native editor that keeps its own undo history can discard it as well.
@@ -193,6 +197,8 @@ impl TextInput {
             anchor: caret,
             multiline,
             horizontal_scroll: 0.0,
+            direction: None,
+            additional: Vec::new(),
             revision: 0,
             history_resets: 0,
             editing: Editing::new(),
@@ -212,6 +218,36 @@ impl TextInput {
         }
 
         self.secret = secret;
+    }
+
+    /// Override this field's base writing direction, including neutral text
+    /// and the meaning of its horizontal editing commands. None restores the
+    /// field default: independent paragraph directions in a multiline field.
+    /// Masked passwords always present a left-to-right row.
+    pub fn set_writing_direction(&mut self, direction: Option<TextDirection>) {
+        if self.direction != direction {
+            self.direction = direction;
+            self.bump_revision();
+        }
+    }
+
+    pub(crate) fn writing_direction(&self) -> Option<TextDirection> {
+        if self.is_secret_masked() {
+            Some(TextDirection::LTR)
+        } else {
+            self.direction
+        }
+    }
+
+    pub(crate) fn additional_ranges(&self) -> &[Range<usize>] {
+        &self.additional
+    }
+
+    pub(crate) fn set_additional_ranges(&mut self, ranges: &[Range<usize>]) {
+        if self.additional != ranges {
+            ranges.clone_into(&mut self.additional);
+            self.bump_revision();
+        }
     }
 
     pub fn is_secret(&self) -> bool {
@@ -312,11 +348,20 @@ impl TextInput {
         Some(self.text[selection].to_owned())
     }
 
+    fn forget_selection_geometry(&mut self) {
+        self.additional.clear();
+        self.editing.forget_column();
+    }
+
     pub fn set_selection(&mut self, anchor: usize, caret: usize) {
         let anchor = clamp_to_char_boundary(&self.text, anchor);
         let caret = clamp_to_char_boundary(&self.text, caret);
 
-        if self.anchor != anchor || self.caret != caret || self.editing.has_composition() {
+        if self.anchor != anchor
+            || self.caret != caret
+            || self.editing.has_composition()
+            || !self.additional.is_empty()
+        {
             self.bump_revision();
         }
 
@@ -324,7 +369,7 @@ impl TextInput {
         self.anchor = anchor;
         self.caret = caret;
         self.editing.end_composition();
-        self.editing.forget_column();
+        self.forget_selection_geometry();
     }
 
     pub fn set_caret(&mut self, index: usize, extend: bool) {
@@ -333,6 +378,7 @@ impl TextInput {
         // Pointer motion within the same glyph must not invalidate the shaped
         // paragraph on every event. Clearing composition still changes geometry.
         if self.caret != index
+            || !self.additional.is_empty()
             || (!extend && (self.anchor != index || self.editing.has_composition()))
         {
             self.bump_revision();
@@ -346,7 +392,7 @@ impl TextInput {
             self.editing.end_composition();
         }
 
-        self.editing.forget_column();
+        self.forget_selection_geometry();
     }
 
     pub fn replace_selection(&mut self, replacement: &str) {
@@ -372,7 +418,7 @@ impl TextInput {
         self.anchor = 0;
         self.caret = self.text.len();
         self.editing.end_composition();
-        self.editing.forget_column();
+        self.forget_selection_geometry();
     }
 
     pub fn clear_selection(&mut self) {
@@ -382,7 +428,7 @@ impl TextInput {
 
         self.editing.break_coalescing();
         self.anchor = self.caret;
-        self.editing.forget_column();
+        self.forget_selection_geometry();
     }
 
     pub fn set_text_and_reset_history(&mut self, text: String) {
@@ -432,7 +478,7 @@ impl TextInput {
         self.caret = caret;
         self.anchor = caret;
         self.editing.end_composition();
-        self.editing.forget_column();
+        self.forget_selection_geometry();
         self.horizontal_scroll = 0.0;
     }
 

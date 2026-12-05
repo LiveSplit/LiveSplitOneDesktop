@@ -166,7 +166,7 @@ impl<T: Clone + 'static> Markdown<T> {
         clipboard: RichClipboard,
         link_action: impl FnMut(&str, &str) -> T,
     ) -> Self {
-        Self::with_overlays(
+        Self::for_window(
             document,
             images,
             style,

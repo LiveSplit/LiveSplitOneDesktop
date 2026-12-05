@@ -8,11 +8,14 @@ mod export;
 #[cfg(test)]
 mod tests;
 
-use crate::text::{
-    boundaries::{next_grapheme_boundary, previous_grapheme_boundary},
-    markdown::{Content, Document},
-    selection::TextUnits,
-    words::{ClickUnit, Policy, Words},
+use crate::{
+    graphics::text::TextDirection,
+    text::{
+        boundaries::{next_grapheme_boundary, previous_grapheme_boundary},
+        markdown::{Content, Document},
+        selection::TextUnits,
+        words::{ClickUnit, Policy, Words},
+    },
 };
 use std::{ops::Range, sync::OnceLock};
 
@@ -67,13 +70,16 @@ impl Selection {
     }
 }
 
+struct IndexedBlock {
+    text: String,
+    direction: TextDirection,
+    /// Segment only blocks actually navigated by word. Eager segmentation
+    /// would run the Thai LSTM model even for documents that are only read.
+    words: OnceLock<Words>,
+}
+
 pub(crate) struct Index {
-    blocks: Vec<String>,
-    /// Each block's word analysis, made on first use: most documents are
-    /// never navigated by words, and segmenting every block (an LSTM model
-    /// for Thai and similar scripts; see `words`) would slow down opening
-    /// them.
-    words: Vec<OnceLock<Words>>,
+    blocks: Vec<IndexedBlock>,
     empty: bool,
 }
 
@@ -81,31 +87,34 @@ impl Index {
     /// Allocate once per document, never per frame. Object placeholders preserve
     /// a stable selectable range while asynchronous images load or fail.
     pub fn new(document: &Document) -> Self {
-        let blocks: Vec<String> = document
+        let blocks: Vec<_> = document
             .blocks
             .iter()
-            .map(|block| {
-                block
+            .map(|block| IndexedBlock {
+                text: block
                     .spans
                     .iter()
                     .map(|span| match &span.content {
                         Content::Text(text) => text.as_str(),
                         Content::Image { .. } => OBJECT,
                     })
-                    .collect()
+                    .collect(),
+                direction: block.direction(),
+                words: OnceLock::new(),
             })
             .collect();
-        let empty = blocks.iter().all(String::is_empty);
-        let words = blocks.iter().map(|_| OnceLock::new()).collect();
-        Self {
-            blocks,
-            words,
-            empty,
-        }
+        let empty = blocks.iter().all(|block| block.text.is_empty());
+        Self { blocks, empty }
     }
 
     pub fn body(&self, block: usize) -> &str {
-        self.blocks.get(block).map_or("", String::as_str)
+        self.blocks.get(block).map_or("", |block| &block.text)
+    }
+
+    pub fn direction(&self, block: usize) -> TextDirection {
+        self.blocks
+            .get(block)
+            .map_or(TextDirection::LTR, |block| block.direction)
     }
 
     pub fn end(&self) -> Position {
@@ -136,8 +145,8 @@ impl Index {
     /// block's text concatenates its spans, so `hel**lo**` is one word.
     /// None for a document without blocks, whose positions clamp to block 0.
     fn words(&self, block: usize) -> Option<&Words> {
-        let words = self.words.get(block)?;
-        Some(words.get_or_init(|| Words::new(self.body(block))))
+        let block = self.blocks.get(block)?;
+        Some(block.words.get_or_init(|| Words::new(&block.text)))
     }
 
     /// Move by one grapheme, crossing to the adjacent block at an edge.

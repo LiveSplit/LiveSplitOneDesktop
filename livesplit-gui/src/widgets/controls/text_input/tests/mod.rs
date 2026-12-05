@@ -50,6 +50,7 @@ fn native_edits_project_committed_unicode_without_replaying_expired_focus() {
         value: Some(native::Value {
             text: "é🔒한".into(),
             selection: 1..3,
+            additional: Vec::new(),
         }),
         command: None,
         composing: false,
@@ -69,6 +70,7 @@ fn native_edits_project_committed_unicode_without_replaying_expired_focus() {
     edit.value = Some(native::Value {
         text: "stale".into(),
         selection: 0..0,
+        additional: Vec::new(),
     });
     assert!(!Widget::<()>::handle_event(&mut widget, Event::NativeText(&edit)).needs_redraw);
     assert_eq!(model.text(), "é🔒한");
@@ -105,6 +107,7 @@ fn a_native_move_only_updates_the_original_blurred_field_and_value() {
         value: Some(native::Value {
             text: "ab".into(),
             selection: 1..1,
+            additional: Vec::new(),
         }),
         command: None,
         composing: false,

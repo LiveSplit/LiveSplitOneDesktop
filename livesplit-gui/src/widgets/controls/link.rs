@@ -10,10 +10,13 @@ use crate::{
     graphics::{
         Canvas, Color, Image, Paint, Point, RRect, Rect, Sampling,
         drawing::draw_control_outline,
-        text::{FontStyle, LayoutFonts, LineMetrics, Paragraph, RectHeightStyle, RectWidthStyle},
+        text::{FontStyle, LayoutFonts, LineMetrics, RectHeightStyle, RectWidthStyle},
     },
     interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
-    text::accessible::{self, Font, Run},
+    text::{
+        accessible::{self, Font, Run},
+        paragraph::Paragraph,
+    },
     widgets::{
         ButtonData, ContextMenuTrigger, Event, Icon, LinkMenuLabels, Measure, OverlayProducer,
         Update, Widget,
@@ -80,6 +83,7 @@ fn shape_caption(
         width,
         FontStyle::normal(),
     )
+    .into()
 }
 
 #[derive(Default)]

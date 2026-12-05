@@ -16,6 +16,10 @@ skia-windows = ["dep:skia-safe"]
 # builds do not contain them.
 test-support = []
 
+[build-dependencies]
+# Compile the AppKit rich-text view against the target SDK with ARC.
+cc = "1"
+
 [dependencies]
 # Match the web renderer's bare-URL recognition, including punctuation and IRIs.
 linkify = "0.11.0"
@@ -35,23 +39,18 @@ tokio = { workspace = true, features = ["rt-multi-thread", "time", "net", "sync"
 # implementation serves both, so characters and words agree on the Unicode
 # version. The ICU4X crates it builds on are already in the tree through
 # `url`'s IDNA support.
-# TODO: On macOS, native fields already leave ordinary editing to AppKit, but
-# this is still needed there for custom text such as selectable Markdown, for
-# accepting an inline completion by character or word (Right, Option+Right),
-# for the grapheme units that text blocks and Markdown report to
-# accessibility, and for the caret and input-method geometry the application
-# still computes for native fields (`text_input::geometry`). The goal there is that all text becomes real AppKit text,
-# which segments, selects, completes and reports itself. Once none of these
-# remain, this dependency can move to the Windows and Linux targets and its
-# data leaves the macOS build.
+# On macOS the native views perform selection. Inline completion, retained
+# accessibility text and input-method geometry still need these boundaries.
 icu_segmenter = "2.4.0"
 # The Unicode properties behind word movement (general category and bidi
 # class, for Blink's character tests in `words::movement`) and Backspace
 # (emoji and combining-class properties in `text_input::backspace`). The
 # crate is already in the tree through `url`'s IDNA support and ICU4X's
-# segmenter; this names it with the same data. Word movement serves custom
-# text on macOS too, so this is not limited to the portable editing engine.
+# segmenter. Native fields also accept word-sized inline completions.
 icu_properties = "2.4.0"
+# Resolve embedding levels and visual runs for horizontal caret movement.
+# Text remains in logical order for editing and clipboard operations.
+unicode-bidi = "0.3.18"
 # The GUI's input and geometry vocabulary. winit-core builds its keyboard,
 # cursor and coordinate types on these crates and re-exports them, so widgets
 # and applications can name them without depending on winit, and the winit

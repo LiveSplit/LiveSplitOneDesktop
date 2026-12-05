@@ -215,7 +215,7 @@ impl State {
                 position,
             } => {
                 if let Some(drag) = self.release_at(content, *position) {
-                    if let Drag::Click { origin } = drag {
+                    if let Drag::Click { origin, .. } = drag {
                         content.handle_event(Event::MouseInput {
                             state: ElementState::Pressed,
                             button: MouseButton::Left,

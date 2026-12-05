@@ -26,13 +26,16 @@ use objc2_app_kit::{
     NSDraggingContext, NSDraggingInfo, NSDraggingSession, NSEventType, NSMenuItem,
     NSMenuItemValidation, NSMutableParagraphStyle, NSParagraphStyleAttributeName, NSPasteboard,
     NSPasteboardTypeString, NSTextDelegate, NSTextInputClient, NSTextView, NSTextViewDelegate,
+    NSWritingDirection,
 };
 use objc2_foundation::{
-    NSNotFound, NSNotification, NSObjectProtocol, NSRange, NSRect, NSSize, NSString, NSUndoManager,
+    NSArray, NSNotFound, NSNotification, NSObjectProtocol, NSRange, NSRect, NSSize, NSString,
+    NSUndoManager, NSValue,
 };
 use std::{
     cell::{Cell, OnceCell, RefCell},
     collections::VecDeque,
+    ops::Range,
 };
 
 /// The editing lease and pending output of one native field, independent of
@@ -326,16 +329,60 @@ impl Binding {
 impl Field {
     /// Complete a move after the destination has inserted and taken focus.
     /// Using the source's own text system keeps deletion in its undo history.
-    pub(crate) fn remove_dragged_text(&self, before: &str, range: NSRange) -> Option<Value> {
+    pub(crate) fn remove_dragged_text(
+        &self,
+        before: &str,
+        ranges: &NSArray<NSValue>,
+    ) -> Option<Value> {
         if self.target().is_some() || self.string().to_string() != before {
             return None;
         }
+        // The range snapshot and the verified source string come from the
+        // same native editor before the destination took focus. Let TextKit
+        // delete all visual fragments as one undoable user action.
         self.setEditable(true);
-        self.replace("", range);
-        let value = value_of(&self.string(), self.selectedRange());
+        self.setSelectedRanges(ranges);
+        self.breakUndoCoalescing();
+        // SAFETY: A nil sender is valid for NSText's standard Delete action.
+        unsafe { self.delete(None) };
+        self.breakUndoCoalescing();
+        let value = self.value();
         self.setEditable(false);
         self.setSelectable(false);
         (value.text != before).then_some(value)
+    }
+
+    /// Revalidate the drag payload before transferring focus. For a natural
+    /// bidi selection, AppKit defines how the pieces are serialized. Ask it
+    /// only on release and use a private pasteboard so Copy stays untouched.
+    pub(crate) fn dragged_ranges(&self, dragged: &NSString) -> Option<Retained<NSArray<NSValue>>> {
+        let ranges = self.selectedRanges();
+        let range = self.selectedRange();
+        if ranges.len() == 1 {
+            let value = self.string();
+            return (range.length > 0
+                && range.end() <= value.length()
+                && *value.substringWithRange(range) == *dragged)
+                .then_some(ranges);
+        }
+        if ranges.is_empty() {
+            return None;
+        }
+        let board = NSPasteboard::pasteboardWithUniqueName();
+        // SAFETY: AppKit exports the plain text type. releaseGlobally ends
+        // only this private board's registration after its contents are read.
+        let matches = unsafe {
+            let kind = NSPasteboardTypeString;
+            // TextKit's natural selection can span disjoint ranges. It
+            // exports their combined string using the view's advertised
+            // types; requesting only NSPasteboardTypeString can fail.
+            let matches = self
+                .writeSelectionToPasteboard_types(&board, &self.writablePasteboardTypes())
+                && board.stringForType(kind).as_deref() == Some(dragged);
+            let _: () = msg_send![&*board, releaseGlobally];
+            matches
+        };
+        matches.then_some(ranges)
     }
 
     pub(crate) fn new(mtm: MainThreadMarker, wake: WakeHandle) -> Retained<Self> {
@@ -415,7 +462,12 @@ impl Field {
     /// grows horizontally. A multi-line field inserts newlines itself and wraps
     /// at its width. Its lines use the retained layout's fixed line height, so
     /// the field the retained layout sized holds exactly as many native lines.
-    pub(crate) fn set_multiline(&self, multiline: bool, line_height: f32) {
+    pub(crate) fn set_multiline(
+        &self,
+        multiline: bool,
+        line_height: f32,
+        direction: NSWritingDirection,
+    ) {
         self.ivars().multiline.set(multiline);
         self.setFieldEditor(!multiline);
         self.setHorizontallyResizable(!multiline);
@@ -431,6 +483,7 @@ impl Field {
         // The style replaces every paragraph's attributes, including the
         // field's alignment (centered color channels, right-aligned times).
         style.setAlignment(self.alignment());
+        style.setBaseWritingDirection(direction);
         if multiline {
             let line_height = f64::from(line_height);
             style.setMinimumLineHeight(line_height);
@@ -448,6 +501,26 @@ impl Field {
                 );
             }
         }
+    }
+
+    /// NSTextView retains its native selection affinity. Keep all its ranges
+    /// when projecting the value so the same selection survives remounting.
+    pub(crate) fn additional_ranges(&self) -> Vec<Range<usize>> {
+        self.selectedRanges()
+            .iter()
+            .skip(1)
+            .map(|value| {
+                // SAFETY: NSTextView documents selectedRanges as NSValues containing NSRange.
+                let range = unsafe { value.rangeValue() };
+                range.location..range.location.saturating_add(range.length)
+            })
+            .collect()
+    }
+
+    fn value(&self) -> Value {
+        let mut value = value_of(&self.string(), self.selectedRange());
+        value.additional = self.additional_ranges();
+        value
     }
 
     pub(crate) fn target(&self) -> Option<Token> {
@@ -495,9 +568,7 @@ impl Field {
     }
 
     pub(crate) fn drain(&self) -> Option<Edit> {
-        self.ivars().drain(self.hasMarkedText(), || {
-            value_of(&self.string(), self.selectedRange())
-        })
+        self.ivars().drain(self.hasMarkedText(), || self.value())
     }
 
     /// Replace the whole text without editing it. `setString:` sends no text
@@ -567,5 +638,6 @@ pub(crate) fn value_of(text: &NSString, range: NSRange) -> Value {
     Value {
         text: text.to_string(),
         selection: range.location..range.location.saturating_add(range.length),
+        additional: Vec::new(),
     }
 }

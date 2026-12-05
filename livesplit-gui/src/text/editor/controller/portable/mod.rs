@@ -504,7 +504,7 @@ impl TextInputController {
         }
         let (gesture, selection) = count.begin(
             hit.hit,
-            extend_existing.then(|| input.anchor()),
+            extend_existing.then(|| layouts[hit.field_index].selection_anchor(input)),
             &mut *input,
         );
 

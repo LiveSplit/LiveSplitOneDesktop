@@ -70,6 +70,56 @@ fn laid_out(source: &str) -> State {
 }
 
 #[test]
+fn each_markdown_block_aligns_at_its_reading_start_across_spans_and_line_breaks() {
+    use crate::graphics::text::TextDirection;
+
+    let state = laid_out(
+        "Latin אבג\n\n123 **שלום** [abc](https://example.org/)  \nEnglish\n\nالعربية\n\n123\n\n- שלום",
+    );
+    let expected = [
+        TextDirection::LTR,
+        TextDirection::RTL,
+        TextDirection::RTL,
+        TextDirection::LTR,
+        TextDirection::RTL,
+    ];
+    assert_eq!(state.layouts.len(), expected.len());
+
+    for (block, direction) in expected.into_iter().enumerate() {
+        let layout = state.layouts[block].borrow();
+        let shape = layout.shape.as_ref().unwrap();
+        let paragraph = &shape.paragraph;
+        assert_eq!(state.index.direction(block), direction);
+        assert_eq!(paragraph.line_number(), if block == 1 { 2 } else { 1 });
+        for line in paragraph.get_line_metrics() {
+            let gap = match direction {
+                TextDirection::LTR => line.left,
+                TextDirection::RTL => f64::from(paragraph.max_width()) - line.left - line.width,
+            };
+            assert!(
+                gap.abs() <= 1.0,
+                "block {block}, line {}, gap {gap}",
+                line.line_number
+            );
+        }
+
+        if block == 1 {
+            let link = shape.links[0][0];
+            assert!(link.left > paragraph.max_width() / 2.0);
+            let hit = state.hit(layout.origin + link.center(), false).unwrap();
+            let label = state.index.body(block).find("abc").unwrap();
+            assert_eq!(hit.caret.block, block);
+            assert!((label..=label + "abc".len()).contains(&hit.caret.offset));
+        }
+        if block == 4 {
+            let (_, marker) = shape.positioned_marker(0.0).unwrap();
+            assert!(marker.left >= paragraph.max_width());
+            assert!(layout.origin.x + marker.right <= layout.rect.right);
+        }
+    }
+}
+
+#[test]
 fn pointer_drag_crosses_blocks_and_cannot_activate_a_pending_link() {
     use crate::{ClickSettings, widgets::Event};
     use std::time::Instant;
@@ -117,6 +167,57 @@ fn pointer_drag_crosses_blocks_and_cannot_activate_a_pending_link() {
     state.drag = None;
     assert!(!state.frame_request().animation);
     assert!(!state.captures_pointer());
+}
+
+#[cfg(not(native_text))]
+#[test]
+fn bidi_drag_recovers_its_original_anchor_after_crossing_a_block_and_returning() {
+    use crate::{ClickSettings, graphics::Point};
+    use std::time::Instant;
+
+    let mut state = laid_out("abcאבג\n\nnext");
+    let (press, inside) = {
+        let layout = state.layouts[0].borrow();
+        let shape = layout.shape.as_ref().unwrap();
+        let right = layout.origin.x + shape.paragraph.longest_line();
+        // Just inside the right edge of the trailing Hebrew run. Reaching
+        // its first internal caret must extend from the inner, not outer,
+        // insertion point even after Markdown's pending-click threshold.
+        let press = Point::new(right - 1.0, layout.rect.center_y());
+        let inside = state
+            .caret(Position {
+                block: 0,
+                offset: "abcא".len(),
+            })
+            .unwrap()
+            .center();
+        (press, inside)
+    };
+    let other = state
+        .caret(Position {
+            block: 1,
+            offset: 2,
+        })
+        .unwrap()
+        .center();
+    let mut content = Column::<()>::new();
+    assert!(state.press_at(
+        &mut content,
+        press,
+        ClickSettings::SINGLE,
+        Instant::now(),
+        None
+    ));
+    for (point, anchor) in [(inside, 3), (other, "abcאבג".len()), (inside, 3)] {
+        state.drag_to(&mut content, point).unwrap();
+        assert_eq!(
+            state.view.selection.get().anchor,
+            Position {
+                block: 0,
+                offset: anchor
+            }
+        );
+    }
 }
 
 #[test]
@@ -473,6 +574,43 @@ fn moved(state: &mut State, from: Position, movement: crate::text::editor::Movem
     state.view.selection.get().focus
 }
 
+#[cfg(not(native_text))]
+#[test]
+fn repeated_right_at_oppositely_directed_paragraphs_follows_the_focused_block() {
+    use crate::text::editor::Movement;
+
+    let mut state = laid_out("Left to right.\n\nשלום עולם");
+    let english_end = Position {
+        block: 0,
+        offset: "Left to right.".len(),
+    };
+    let hebrew_start = Position {
+        block: 1,
+        offset: 0,
+    };
+    let mut content = Column::<()>::new();
+    // Both gestures revisit the break in Chrome's caret browsing. Each
+    // paragraph is its own block, unlike the lines in a single textarea.
+    for extend in [false, true] {
+        state.select(english_end, english_end);
+        for expected in [hebrew_start, english_end, hebrew_start] {
+            state.command(
+                &mut content,
+                EditCommand::Move {
+                    movement: Movement::Right,
+                    extend,
+                },
+            );
+            let selection = state.view.selection.get();
+            assert_eq!(selection.focus, expected);
+            assert_eq!(
+                selection.anchor,
+                if extend { english_end } else { expected }
+            );
+        }
+    }
+}
+
 #[test]
 fn up_and_down_follow_laid_out_lines_across_blocks_and_reach_the_ends() {
     use crate::text::editor::Movement;
@@ -556,10 +694,9 @@ fn moving_down_leaves_a_code_block_ending_in_a_line_break() {
     assert_eq!(state.index.body(0), "x\n");
     let mut focus = Position::default();
 
-    for _ in 0..2 {
-        focus = moved(&mut state, focus, Movement::Down);
-    }
-
+    focus = moved(&mut state, focus, Movement::Down);
+    assert_eq!(focus.block, 0);
+    focus = moved(&mut state, focus, Movement::Down);
     assert_eq!(focus.block, 1);
 
     // Paragraph and page movement from the block also end.
@@ -610,20 +747,20 @@ fn paragraph_movement_lands_where_line_steps_through_the_block_would() {
 }
 
 #[test]
-fn a_line_separator_ending_a_paragraph_opens_a_line_of_its_own() {
+fn vertical_movement_respects_the_platform_layout_of_a_unicode_line_separator() {
     use crate::text::editor::Movement;
 
-    // A paragraph ending in a line separator has an empty last line, as one
-    // ending in LF does: Down reaches it, then the next paragraph, and
-    // paragraph and page movement end.
+    // AppKit keeps a second line here. Blink paints the separator inline,
+    // so the first Down in that convention reaches the following block.
     let mut state = laid_out("x\u{2028}\n\nafter");
     assert!(state.index.body(0).ends_with('\u{2028}'));
     let mut focus = Position::default();
 
-    for _ in 0..2 {
+    if cfg!(native_text) {
         focus = moved(&mut state, focus, Movement::Down);
+        assert_eq!(focus.block, 0);
     }
-
+    focus = moved(&mut state, focus, Movement::Down);
     assert_eq!(focus.block, 1);
     assert_eq!(
         moved(&mut state, Position::default(), Movement::ParagraphDown).block,
@@ -634,12 +771,19 @@ fn a_line_separator_ending_a_paragraph_opens_a_line_of_its_own() {
         1
     );
 
-    // Home on that empty line stays on it.
+    // Home follows the rendered line, including an empty one after a break.
     let end = Position {
         block: 0,
         offset: state.index.body(0).len(),
     };
-    assert_eq!(moved(&mut state, end, Movement::LineStart), end);
+    assert_eq!(
+        moved(&mut state, end, Movement::LineStart),
+        if cfg!(native_text) {
+            end
+        } else {
+            Position::default()
+        }
+    );
 }
 
 #[test]

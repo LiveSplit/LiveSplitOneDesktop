@@ -23,3 +23,10 @@ pub struct MarkdownStyle {
     pub marker_gap: f32,
     pub image_max_height: f32,
 }
+
+impl MarkdownStyle {
+    /// Logical pixels between cell or code-block text and its filled background.
+    pub(crate) const BLOCK_PADDING: f32 = 8.0;
+    /// Thickness of thematic breaks and quotation bars in logical pixels.
+    pub(crate) const RULE_THICKNESS: f32 = 1.0;
+}

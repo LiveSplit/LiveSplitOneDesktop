@@ -38,6 +38,13 @@ fn main() {
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
 
     if target_os == "macos" {
+        let document = "src/platform/os/macos/document/view.m";
+        println!("cargo::rerun-if-changed={document}");
+        cc::Build::new()
+            .file(document)
+            .flag("-fobjc-arc")
+            .flag("-fblocks")
+            .compile("lso_document");
         println!("cargo::rustc-cfg=native_text");
         // Only a compiled native region backend needs one frame to mount a
         // newly constructed viewport. Actual attachment can still be declined.

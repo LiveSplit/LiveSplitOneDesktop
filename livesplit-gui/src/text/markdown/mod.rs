@@ -9,6 +9,7 @@ pub(crate) mod selection;
 #[cfg(test)]
 mod tests;
 
+use crate::{graphics::text::TextDirection, text::paragraph::horizontal::automatic_direction};
 use url::Url;
 
 /// Formatting carried by one inline span, including nested emphasis.
@@ -34,6 +35,17 @@ pub enum Content {
         title: Option<String>,
         inline: bool,
     },
+}
+
+impl Content {
+    /// Length in shaped text and native attributed storage. An image occupies
+    /// one object-replacement character regardless of its alternative text.
+    pub(crate) fn utf16_len(&self) -> usize {
+        match self {
+            Self::Text(value) => value.encode_utf16().count(),
+            Self::Image { .. } => 1,
+        }
+    }
 }
 
 /// Authored inline content with independent formatting and optional link action.
@@ -74,6 +86,23 @@ pub struct Block {
     /// A list marker belongs outside the body, including for image-only items.
     pub marker: Option<String>,
     pub spans: Vec<Span>,
+}
+
+impl Block {
+    /// One Markdown block corresponds to one HTML element with dir=auto.
+    /// Line wrapping, explicit line breaks, list markers and image alt labels
+    /// do not start a new direction context within that element.
+    pub(crate) fn direction(&self) -> TextDirection {
+        automatic_direction(
+            self.spans
+                .iter()
+                .filter_map(|span| match &span.content {
+                    Content::Text(text) => Some(text.as_str()),
+                    Content::Image { .. } => None,
+                })
+                .flat_map(str::chars),
+        )
+    }
 }
 
 /// An editable projection of parsed content. Site adapters may add plain-text
@@ -139,6 +168,10 @@ impl Document {
 }
 
 fn web_url(value: &str, base: Option<&Url>) -> Option<String> {
+    parse_web_url(value, base).map(Into::into)
+}
+
+pub(crate) fn parse_web_url(value: &str, base: Option<&Url>) -> Option<Url> {
     // WHATWG URL parsing treats backslashes as slashes for web origins. Reject
     // them before joining so Windows/UNC/device paths cannot become downloads
     // from a different host. Root-relative web paths still use forward slashes.
@@ -149,7 +182,12 @@ fn web_url(value: &str, base: Option<&Url>) -> Option<String> {
     let url = Url::parse(value)
         .ok()
         .or_else(|| base.and_then(|base| base.join(value).ok()))?;
-    is_web_url(&url).then(|| url.into())
+    is_web_url(&url).then_some(url)
+}
+
+/// Only resolved, public web URLs may become active links or clipboard links.
+pub(crate) fn web_target(value: &str) -> bool {
+    parse_web_url(value, None).is_some()
 }
 
 fn is_web_url(url: &Url) -> bool {

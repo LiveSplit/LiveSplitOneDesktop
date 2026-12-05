@@ -9,6 +9,8 @@ mod hints;
 mod link_area;
 #[cfg(all(test, win32_backend))]
 mod menu_tests;
+#[cfg(native_text)]
+mod native;
 mod paragraph;
 mod resources;
 mod selection;
@@ -18,9 +20,9 @@ mod tests;
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, RichClipboard,
-    graphics::{Canvas, Image, Point, Rect},
+    graphics::{Canvas, Image, Point, Rect, text::TextDirection},
     interaction::events::CursorIcon,
-    text::markdown::{Document, Kind},
+    text::markdown::{Block, Document, Kind},
     widgets::{
         Column, ContextMenuTrigger, Event, Flexible, Insets, Measure, OverlayProducer, Padding,
         Row, TabStart, Update, VerticalAlign, Widget,
@@ -47,12 +49,70 @@ pub type MarkdownImages = HashMap<String, Image>;
 /// Link messages use ordinary widget routing; its image input never performs IO
 /// or schedules frames on the caller's behalf.
 pub struct Markdown<T> {
+    body: Box<dyn Widget<T>>,
+}
+
+impl<T> Widget<T> for Markdown<T> {
+    fn single_child(&self) -> Option<&dyn Widget<T>> {
+        Some(&*self.body)
+    }
+
+    fn single_child_mut(&mut self) -> Option<&mut dyn Widget<T>> {
+        Some(&mut *self.body)
+    }
+
+    fn handle_event(&mut self, event: Event<'_>) -> Update<T> {
+        self.body.handle_event(event)
+    }
+}
+
+pub(crate) struct Retained<T> {
     content: Column<Intent<T>>,
     menu: Menu<T>,
     selection: selection::State,
 }
 
 impl<T: Clone + 'static> Markdown<T> {
+    pub(crate) fn for_window(
+        document: Arc<Document>,
+        images: MarkdownImageHandle,
+        style: MarkdownStyle,
+        popups: &OverlayProducer,
+        labels: MarkdownLabels,
+        clipboard: RichClipboard,
+        link_action: impl FnMut(&str, &str) -> T,
+    ) -> Self {
+        #[cfg(native_text)]
+        if let Some(surface) = crate::platform::controls::document::Body::new(labels.document) {
+            surface.set_menu_labels(
+                labels.link.open,
+                labels.link.copy_address,
+                labels.copy,
+                labels.select_all,
+            );
+            return Self {
+                body: Box::new(native::DocumentView::new(
+                    surface,
+                    document,
+                    images,
+                    style,
+                    link_action,
+                )),
+            };
+        }
+        Self {
+            body: Box::new(Self::with_overlays(
+                document,
+                images,
+                style,
+                popups,
+                labels,
+                clipboard,
+                link_action,
+            )),
+        }
+    }
+
     /// Link actions are captured once at construction. The target has already
     /// been resolved/validated by Document::resolve_urls; labels remain authored.
     pub(crate) fn with_overlays(
@@ -63,14 +123,14 @@ impl<T: Clone + 'static> Markdown<T> {
         labels: MarkdownLabels,
         clipboard: RichClipboard,
         mut link_action: impl FnMut(&str, &str) -> T,
-    ) -> Self {
+    ) -> Retained<T> {
         let menu = Menu::new(labels.link, popups, clipboard.clone());
         let selection = selection::State::new(document.clone(), labels, clipboard);
         let mut content = Column::new().spacing(style.block_spacing);
         let mut index = 0;
 
         while index < document.blocks.len() {
-            let left = document.blocks[index].section_depth as f32 * style.indent;
+            let left = section_left(&document.blocks[index], &style);
             if let Kind::TableCell { row, .. } = document.blocks[index].kind {
                 let mut cells = Row::new().vertical_align(VerticalAlign::Stretch);
 
@@ -117,11 +177,43 @@ impl<T: Clone + 'static> Markdown<T> {
             }
         }
 
-        Self {
+        Retained {
             content,
             selection,
             menu,
         }
+    }
+}
+
+// The section margin insets a whole row from the left. List and quote
+// nesting below it instead follows each paragraph's reading direction.
+fn section_left(block: &Block, style: &MarkdownStyle) -> f32 {
+    block.section_depth as f32 * style.indent
+}
+
+fn paragraph_insets(block: &Block, style: &MarkdownStyle, direction: TextDirection) -> Insets {
+    let padding = if matches!(block.kind, Kind::Code | Kind::TableCell { .. }) {
+        MarkdownStyle::BLOCK_PADDING
+    } else {
+        0.0
+    };
+    // Inline links have padding just like standalone Link controls. Reserve
+    // that gutter inside every paragraph, including those without links, so
+    // their text stays aligned and edge links keep a complete outline when a
+    // scroll viewport clips exactly at the document bounds. Existing code /
+    // table padding already provides room; do not add a second gutter there.
+    let horizontal = padding.max(style.link.padding_x);
+    let vertical = padding.max(style.link.padding_y);
+    let indent = block.indent as f32 * style.list_indent + block.quote_depth as f32 * style.indent;
+    let (left, right) = match direction {
+        TextDirection::LTR => (horizontal + indent, horizontal),
+        TextDirection::RTL => (horizontal, horizontal + indent),
+    };
+    Insets {
+        left,
+        right,
+        top: vertical,
+        bottom: vertical,
     }
 }
 
@@ -155,7 +247,7 @@ fn activation<T>(mut update: Update<Intent<T>>) -> Update<T> {
     update.replace_message(message)
 }
 
-impl<T> Widget<T> for Markdown<T> {
+impl<T> Widget<T> for Retained<T> {
     fn set_viewport(&mut self, viewport: Rect) {
         self.selection.set_viewport(viewport);
     }

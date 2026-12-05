@@ -1,8 +1,8 @@
-//! The private, memory-backed AppKit face of native text fields.
+//! The memory-backed AppKit font shared by native fields and Markdown documents.
 //!
 //! The descriptor owns the same immutable face used by the Skia renderer, so
-//! native text matches the retained text around it. Each native size is
-//! created only at preparation or an actual caller-style change.
+//! native text matches the retained text around it. Callers prepare a font
+//! when constructing or restyling a view and reuse it while drawing.
 
 use crate::GuiResult;
 use livesplit_core::rendering::TEXT_FONT;

@@ -8,10 +8,13 @@ use crate::{
     FontContext,
     graphics::{
         Color,
-        text::{FontStyle, Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
+        text::{FontStyle, ParagraphStyle, TextAlign, TextDirection, TextStyle},
     },
-    text::editor::{
-        TextInput, TextInputCaption, TextInputStyle, layout::geometry::LABEL_TO_TEXT_GAP,
+    text::{
+        editor::{
+            TextInput, TextInputCaption, TextInputStyle, layout::geometry::LABEL_TO_TEXT_GAP,
+        },
+        paragraph::{Paragraph, horizontal},
     },
 };
 
@@ -33,7 +36,7 @@ pub fn measure_text_input_height(
             style.label_font_size,
             style.colors.label,
             text_width,
-            false,
+            Run::Adornment,
             style,
         )
         .height()
@@ -55,7 +58,7 @@ pub fn measure_text_input_height(
                 } else {
                     style.single_line_layout_width
                 },
-                true,
+                Run::hint(input),
                 style,
             )
             .height()
@@ -66,6 +69,7 @@ pub fn measure_text_input_height(
     } else {
         build_paragraph(
             fonts,
+            // Measure the displayed glyphs. Masked bullets have an LTR base.
             &display_text,
             style.text_font_size,
             style.colors.text,
@@ -74,7 +78,7 @@ pub fn measure_text_input_height(
             } else {
                 style.single_line_layout_width
             },
-            false,
+            Run::Value(input.writing_direction()),
             style,
         )
         .height()
@@ -84,23 +88,68 @@ pub fn measure_text_input_height(
     style.padding_y + label_space + text_height + style.padding_y
 }
 
+/// Adornments follow their text direction; an editable value can carry
+/// an explicit direction, which measurement and final shaping must share.
+pub(crate) enum Run {
+    Adornment,
+    Hint {
+        multiline: bool,
+        direction: Option<TextDirection>,
+    },
+    Value(Option<TextDirection>),
+}
+
+impl Run {
+    /// The placeholder inherits an explicit field direction even when its
+    /// own first strong character points the other way.
+    pub(crate) fn hint(input: &TextInput) -> Self {
+        Self::Hint {
+            multiline: input.is_multiline(),
+            direction: input.writing_direction(),
+        }
+    }
+}
+
+/// Multiline paragraphs wrap within the actual field. A single line shapes
+/// against a large measuring width, so its physical origin must stay at zero
+/// until the caller positions it inside the visible field.
+pub(crate) fn field_alignment(multiline: bool) -> TextAlign {
+    if multiline {
+        TextAlign::Start
+    } else {
+        TextAlign::Left
+    }
+}
+
 pub(crate) fn build_paragraph(
     fonts: &FontContext,
     text: &str,
     font_size: f32,
     color: Color,
     width: f32,
-    italic_hint: bool,
+    run: Run,
     style: &TextInputStyle,
 ) -> Paragraph {
     let mut paragraph_style = ParagraphStyle::new();
     let text_style = make_text_style(font_size, color, style);
     paragraph_style.set_text_style(&text_style);
-
-    let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+    let align = field_alignment(matches!(
+        run,
+        Run::Hint {
+            multiline: true,
+            ..
+        }
+    ));
+    paragraph_style.set_text_align(align);
+    let base = match run {
+        Run::Value(direction) | Run::Hint { direction, .. } => direction,
+        Run::Adornment => None,
+    };
+    let mut builder =
+        horizontal::builder(&mut paragraph_style, fonts.collection(), text, base, align);
     let mut run_style = text_style.clone();
 
-    if italic_hint {
+    if matches!(run, Run::Hint { .. }) {
         run_style.set_font_style(FontStyle::italic());
     }
 
@@ -129,7 +178,10 @@ mod tests {
         FontContext,
         appearance::theme::{Appearance, FONT_SIZE_TEXT_BOX},
         graphics::{Color, text::FontMgr},
-        text::editor::{TextInputContent, TextInputStyle, layout::paragraph::build_paragraph},
+        text::editor::{
+            TextInputContent, TextInputStyle,
+            layout::paragraph::{Run, build_paragraph},
+        },
     };
 
     #[test]
@@ -147,7 +199,7 @@ mod tests {
                 FONT_SIZE_TEXT_BOX,
                 Color::WHITE,
                 UNBOUNDED_WIDTH,
-                false,
+                Run::Adornment,
                 style,
             )
             .longest_line()

@@ -15,3 +15,5 @@ pub(crate) mod switch;
 pub(crate) mod text_editor;
 
 mod metrics;
+#[cfg(native_text)]
+pub(crate) use crate::platform::os::macos::document;

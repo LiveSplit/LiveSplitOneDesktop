@@ -5,10 +5,7 @@
 
 use crate::{
     AccessibilityBuilder,
-    graphics::{
-        Rect,
-        text::{Affinity, Paragraph},
-    },
+    graphics::{Rect, text::Affinity},
     text::{
         accessible::{self, Glyph, PasswordMetrics, Run},
         boundaries::utf8_to_utf16,
@@ -16,6 +13,7 @@ use crate::{
             RangeLayout, TextInput, TextInputLayout, accessibility::FieldDocument,
             field::PASSWORD_MASK,
         },
+        paragraph::Paragraph,
     },
 };
 use accesskit::{Action, Node, NodeId, TextPosition, TextSelection};
@@ -185,7 +183,7 @@ impl FieldDocument for EditorDocument {
             if layout.format.fill.a() != 0 {
                 field.set_background_color(accessible::color(layout.format.fill));
             }
-            field.set_text_align(layout.format.align);
+            field.set_text_align(layout.accessible_alignment(input.is_multiline(), 0));
         }
         let mark = input
             .composing_text()
@@ -217,7 +215,10 @@ impl FieldDocument for EditorDocument {
                 {
                     clip = Rect::new_empty();
                 }
-                Some((layout.range_layout(viewport), (paragraph, origin, clip)))
+                Some((
+                    layout.range_layout(input, viewport),
+                    (paragraph, origin, clip),
+                ))
             });
         let key = painted.map(|(key, _)| key);
         let mut cache = self.cache.borrow_mut();
@@ -264,6 +265,15 @@ impl FieldDocument for EditorDocument {
                 painted.map(|(_, (_, origin, clip))| (origin, clip)),
                 password,
             );
+            if input.is_multiline()
+                && painted.is_some()
+                && let Some(layout) = layout
+            {
+                for run in &mut new_runs {
+                    run.node
+                        .set_text_align(layout.accessible_alignment(true, run.line));
+                }
+            }
             // An empty SkParagraph can have no line metrics. Both renderers
             // already know the insertion point they positioned for the IME.
             if text.is_empty()
@@ -358,14 +368,51 @@ mod tests {
         AccessibilityBuilder,
         accessibility::{DocumentOptions, rect_to_accesskit},
         graphics::Rect,
-        text::editor::{
-            TextInput,
-            accessibility::{EditableField, EditorDocument, FieldDocument, document::measure},
-            test_layout,
+        text::{
+            editor::{
+                TextInput,
+                accessibility::{EditableField, EditorDocument, FieldDocument, document::measure},
+                test_layout,
+            },
+            paragraph::{self, CaretPosition},
         },
     };
 
-    use accesskit::{Node, Role};
+    use accesskit::{Node, Role, TextAlign};
+
+    #[test]
+    fn document_runs_report_the_alignment_of_their_painted_paragraph() {
+        let mut input = TextInput::new("abc\nאבג 123".into(), true);
+        let layout = test_layout(&mut input);
+        let mut document = EditorDocument::default();
+        document.painted(&input.document_owner, input.revision());
+        let bounds = Rect::from_wh(320.0, 80.0);
+        let mut builder = AccessibilityBuilder::new("", bounds);
+        let mut field = Node::new(Role::MultilineTextInput);
+        field.set_bounds(rect_to_accesskit(bounds));
+        document.append(
+            &mut builder,
+            &mut vec![0],
+            &mut field,
+            &input,
+            Some(&layout),
+            None,
+        );
+        assert_eq!(field.text_align(), Some(TextAlign::Left));
+
+        let cache = document.cache.borrow();
+        let runs = &cache.as_ref().unwrap().runs;
+        assert!(runs.iter().any(|run| run.line == 1));
+        for run in runs {
+            // The digits read left to right inside the right-aligned paragraph.
+            let expected = if run.line == 0 {
+                TextAlign::Left
+            } else {
+                TextAlign::Right
+            };
+            assert_eq!(run.node.text_align(), Some(expected));
+        }
+    }
 
     #[test]
     fn native_documents_choose_committed_or_marked_text_and_its_own_geometry() {
@@ -465,7 +512,7 @@ mod tests {
         for glyph in glyphs {
             assert_eq!(
                 Some(glyph.line),
-                paragraph.get_line_number_at(glyph.byte),
+                paragraph::line_at(paragraph, &text, CaretPosition::downstream(glyph.byte)),
                 "byte {}",
                 glyph.byte
             );

@@ -70,7 +70,9 @@ impl<T> ParagraphView<T> {
                 for run in &mut pieces {
                     font.apply(&mut run.node);
                     run.node.set_language(cache.fonts.fonts().locale().as_ref());
-                    run.node.set_text_align(accesskit::TextAlign::Left);
+                    run.node.set_text_align(accessible::start_alignment(
+                        paragraph.direction_at_line(run.line),
+                    ));
                     if matches!(block.kind, Kind::Code | Kind::TableCell { .. }) {
                         run.node
                             .set_background_color(accessible::color(self.style.code_background));

@@ -16,10 +16,8 @@ use crate::{
         boundaries::utf8_range_to_utf16,
         editing::bindings as edit_bindings,
         editor::{TextInput, TextInputLayout, layout::FALLBACK_CARET_LINE_FRACTION},
-        paragraph::{
-            CaretPosition, WrapSpace, caret_rect_for_display, hit::hit_offsets, line_at, line_edge,
-        },
-        selection::Hit,
+        paragraph::{CaretPosition, WrapSpace, line_at, line_edge},
+        selection::{Anchor, Hit},
     },
 };
 
@@ -72,17 +70,51 @@ impl TextInputLayout {
         point: Point,
         dragging_word: bool,
     ) -> Hit<usize> {
-        let display_text = input.display_text();
-
+        // An event can precede the next paint. A cached run boundary is only
+        // meaningful for the value that supplied this layout's glyphs.
+        let composition;
+        let display_text = if input.has_active_preedit() {
+            composition = input.display_text();
+            composition.as_str()
+        } else {
+            input.text()
+        };
+        let boundaries = if input.is_secret_masked() || self.display_text != display_text {
+            None
+        } else {
+            self.paragraph.boundaries()
+        };
         let local = self.paragraph_point(point);
 
         Hit::in_paragraph(
             &self.paragraph,
-            &display_text,
+            display_text,
             local,
             dragging_word,
+            boundaries,
             |offset| input.display_to_text_index(offset),
         )
+    }
+
+    /// Shift-drag reuses a stored selection endpoint; Blink resolves that
+    /// offset to its rendered inline fragment before comparing bidi levels.
+    pub(crate) fn selection_anchor(&self, input: &TextInput) -> Anchor<usize> {
+        let position = input.anchor();
+        let boundary = self.paragraph.boundaries().and_then(|boundaries| {
+            if input.is_secret_masked()
+                || input.has_active_preedit()
+                || self.display_text != input.text()
+            {
+                return None;
+            }
+            boundaries.existing_anchor(
+                &self.paragraph,
+                input.text(),
+                CaretPosition::downstream(position),
+                |i| i,
+            )
+        });
+        Anchor { position, boundary }
     }
 
     fn paragraph_point(&self, point: Point) -> Point {
@@ -103,22 +135,16 @@ impl TextInputLayout {
         {
             return None;
         }
-        let local = self.paragraph_point(point);
-        let hit = hit_offsets(
-            input.text(),
-            self.paragraph.get_glyph_position_at_coordinate(local),
-        );
-        let mut caret = caret_rect_for_display(
-            &self.paragraph,
-            input.text(),
-            CaretPosition {
-                offset: hit.caret,
-                affinity: hit.affinity,
-            },
-            self.line_height,
-            self.caret_width,
-        )
-        .with_offset(self.text_origin);
+        let hit = self.selection_hit(input, point, false);
+        let mut caret = self
+            .local_caret_rect(
+                CaretPosition {
+                    offset: hit.caret,
+                    affinity: hit.affinity,
+                },
+                self.line_height,
+            )
+            .with_offset(self.text_origin);
         // A caret at the rightmost visible edge still occupies its full width.
         let x = caret.left.clamp(
             self.text_bounds.left,
@@ -144,15 +170,12 @@ impl TextInputLayout {
         let display_text = input.display_text();
         let display_index = input.display_caret().unwrap_or(0);
         let preferred_x = input.preferred_x().unwrap_or_else(|| {
-            caret_rect_for_display(
-                &self.paragraph,
-                &display_text,
+            self.local_caret_rect(
                 CaretPosition {
                     offset: display_index,
                     affinity: input.caret_affinity(),
                 },
                 self.line_height * FALLBACK_CARET_LINE_FRACTION,
-                self.caret_width,
             )
             .left
         });
@@ -212,14 +235,8 @@ impl TextInputLayout {
             affinity: input.caret_affinity(),
         };
         let preferred_x = input.preferred_x().unwrap_or_else(|| {
-            caret_rect_for_display(
-                &self.paragraph,
-                &display_text,
-                caret,
-                self.line_height * FALLBACK_CARET_LINE_FRACTION,
-                self.caret_width,
-            )
-            .left
+            self.local_caret_rect(caret, self.line_height * FALLBACK_CARET_LINE_FRACTION)
+                .left
         });
 
         let target = if input.is_multiline() && !input.is_secret_masked() {
@@ -300,15 +317,12 @@ impl TextInputLayout {
 
         let display_text = input.display_text();
 
-        let caret = caret_rect_for_display(
-            &self.paragraph,
-            &display_text,
+        let caret = self.local_caret_rect(
             CaretPosition {
                 offset: input.display_caret().unwrap_or(0),
                 affinity: input.caret_affinity(),
             },
             self.line_height * FALLBACK_CARET_LINE_FRACTION,
-            self.caret_width,
         );
 
         let preferred_x = input.preferred_x().unwrap_or(caret.left);
@@ -434,11 +448,21 @@ impl TextInputLayout {
         point: Point,
         extend: bool,
     ) {
-        let hit = hit_offsets(
+        // Blink resolves the destination column through the target inline
+        // fragment, including its bidi hit adjustment, just as a click does.
+        let hit = Hit::in_paragraph(
+            &self.paragraph,
             display_text,
-            self.paragraph.get_glyph_position_at_coordinate(point),
+            point,
+            false,
+            if self.display_text == display_text && !input.is_secret_masked() {
+                self.paragraph.boundaries()
+            } else {
+                None
+            },
+            |offset| input.display_to_text_index(offset),
         );
-        let target_index = input.display_to_text_index(hit.caret);
+        let target_index = hit.caret;
         let anchor = if extend { input.anchor() } else { target_index };
         input.set_selection(anchor, target_index);
         input.set_preferred_x(Some(point.x));

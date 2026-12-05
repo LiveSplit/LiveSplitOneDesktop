@@ -518,6 +518,10 @@ impl WindowState {
     /// Apply the text bodies the content published after the frame that just
     /// painted, mounting or moving their native views.
     pub(crate) fn present_native_text(&mut self) {
+        #[cfg(native_text)]
+        self.native_text_frame
+            .documents
+            .present(self.window.native(), &self.wake);
         let projections = self.native_text_frame.projections();
         let result = self
             .text_editor

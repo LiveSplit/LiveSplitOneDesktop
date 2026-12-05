@@ -5,8 +5,11 @@
 //! text; returned rectangles use paragraph-local or explicit logical coordinates.
 
 use crate::{
-    graphics::{Rect, text::Paragraph},
-    text::editor::{TextInputCaption, TextInputSingleLineAlign, TextInputStyle},
+    graphics::{Rect, text::TextDirection},
+    text::{
+        editor::{TextInputCaption, TextInputSingleLineAlign, TextInputStyle},
+        paragraph::Paragraph,
+    },
 };
 
 // Logical pixels between an internal label and the editable row. Measurement and
@@ -90,6 +93,7 @@ pub(crate) fn aligned_single_line_text_x(
     paragraph_width: f32,
     right_inset: f32,
     align: TextInputSingleLineAlign,
+    direction: TextDirection,
 ) -> f32 {
     let max_x = visible_text_bounds.right - paragraph_width - right_inset;
 
@@ -98,7 +102,10 @@ pub(crate) fn aligned_single_line_text_x(
     }
 
     match align {
-        TextInputSingleLineAlign::Start => text_bounds.left,
+        TextInputSingleLineAlign::Start => match direction {
+            TextDirection::LTR => text_bounds.left,
+            TextDirection::RTL => max_x,
+        },
         TextInputSingleLineAlign::Center => {
             let centered_x =
                 text_bounds.left + ((text_bounds.width() - paragraph_width) * 0.5).max(0.0);

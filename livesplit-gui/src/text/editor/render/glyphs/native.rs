@@ -1,13 +1,13 @@
 //! The native view draws the text, its selection, composition and caret.
 
 use crate::{
-    graphics::{
-        Canvas,
-        text::{ParagraphBuilder, TextStyle},
-    },
-    text::editor::{
-        SelectionAppearance, TextInput, TextInputProps, TextInputStyle,
-        render::{glyphs::Composition, prepare::PreparedTextInput},
+    graphics::{Canvas, text::TextStyle},
+    text::{
+        editor::{
+            SelectionAppearance, TextInput, TextInputProps, TextInputStyle,
+            render::{glyphs::Composition, prepare::PreparedTextInput},
+        },
+        paragraph::ParagraphBuilder,
     },
 };
 

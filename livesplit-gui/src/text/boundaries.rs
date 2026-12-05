@@ -8,7 +8,7 @@ use std::ops::Range;
 /// clusters), ascending from 0 to its length. They come from ICU4X like word
 /// boundaries (`crate::text::words`), so both agree on the same Unicode version.
 /// The segmenter borrows compiled-in data and allocates nothing.
-fn grapheme_boundaries(text: &str) -> impl Iterator<Item = usize> + '_ {
+pub(crate) fn grapheme_boundaries(text: &str) -> impl Iterator<Item = usize> + '_ {
     GraphemeClusterSegmenter::new().segment_str(text)
 }
 

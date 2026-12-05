@@ -1,14 +1,19 @@
 //! Hit testing, caret placement and visual lines for shaped paragraphs.
 //! Callers pass the exact display string used for shaping and choose their own editing policy.
 
+pub(crate) mod chromium;
 pub(crate) mod hit;
+pub(crate) mod horizontal;
+mod inline_text;
+mod layout;
+pub(crate) use layout::{HARD_BREAKS, Paragraph, ParagraphBuilder};
+pub(crate) mod pointer;
 
 use crate::{
     graphics::{
         Point, Rect,
         text::{
-            Affinity, Paragraph, PositionWithAffinity, RectHeightStyle, RectWidthStyle, TextBox,
-            TextDirection,
+            Affinity, PositionWithAffinity, RectHeightStyle, RectWidthStyle, TextBox, TextDirection,
         },
     },
     text::{
@@ -59,22 +64,27 @@ fn trailing_edge(text_box: &TextBox) -> f32 {
     }
 }
 
-/// The caret at `caret`: before the character that
-/// starts there, or after the one that ends there at a line's or the text's
-/// end, or at a soft wrap with upstream affinity. A character's
-/// leading and trailing edges follow its run's direction, so a caret inside
-/// right-to-left text stands where that text is read from, not mirrored.
-pub(crate) fn caret_rect_for_display(
+/// Resolve the wrap affinity first. The chosen line supplies both the glyph
+/// edge and the clipping bounds for the caret, including at paragraph ends.
+pub(crate) fn caret_rect(
     paragraph: &Paragraph,
     display_text: &str,
     caret: CaretPosition,
     fallback_height: f32,
     caret_width: f32,
 ) -> Rect {
+    let units = utf8_to_utf16(display_text, caret.offset);
+    let line = line_at_units(paragraph, units, caret.affinity);
+    // Blink resolves a stored offset to a visual fragment. At the start of
+    // an RTL field beginning with a Latin run, it paints after that run.
+    // The logical offset still names the start for editing and accessibility.
+    let glyph = paragraph
+        .boundaries()
+        .and_then(|boundaries| boundaries.rendered_glyph(paragraph, display_text, caret));
     let CaretPosition {
         offset: display_index,
         affinity,
-    } = caret;
+    } = glyph.unwrap_or(caret);
     let box_rect = |text_box: &TextBox, x: f32| {
         Rect::from_xywh(
             x,
@@ -106,7 +116,9 @@ pub(crate) fn caret_rect_for_display(
         let previous = previous_grapheme_boundary(display_text, display_index);
 
         // After a hard line break the caret starts the next line.
-        if let Some(line) = line_after_break(paragraph, utf8_to_utf16(display_text, display_index))
+        if display_text[..display_index].ends_with(layout::NATIVE_BREAKS)
+            && let Some(line) =
+                line_after_break(paragraph, utf8_to_utf16(display_text, display_index))
             && let Some(line_metrics) = paragraph.get_line_metrics_at(line)
         {
             return Some(Rect::from_xywh(
@@ -139,11 +151,43 @@ pub(crate) fn caret_rect_for_display(
     // Whitespace at a soft wrap hangs past the layout width rather than
     // wrapping, so a caret after it could stand outside the text box and be
     // clipped. Keep the whole caret left of its line's `line_right_limit`.
-    // Only the right edge is limited: every paragraph here is laid out left
-    // to right, where whitespace hangs on that side.
-    let line = line_at(paragraph, display_text, caret);
+    // A right-to-left line can instead hang its whitespace off the left.
+    // Both bounds are in physical layout coordinates.
+    // At a hard paragraph edge the adjoining glyph can face the other
+    // direction. A visual arrow can choose the paragraph's own edge (e.g.
+    // End after Hebrew at the end of an English line). A mouse hit on the
+    // last glyph keeps upstream affinity and therefore stays at that glyph.
+    let virtual_start = affinity == Affinity::Upstream
+        && (display_index == 0 || display_text[..display_index].ends_with(layout::NATIVE_BREAKS));
+    let virtual_end = affinity == Affinity::Downstream
+        && (display_index == display_text.len()
+            || display_text[display_index..].starts_with(layout::NATIVE_BREAKS));
+    if glyph.is_none()
+        && (virtual_start || virtual_end)
+        && let Some(line) = line
+        && let Some(metrics) = paragraph.get_line_metrics_at(line)
+    {
+        // A masked LF occupies a bullet, even when it happens to sit at a
+        // soft wrap. Only the renderer can confirm an actual hard break.
+        let at_start =
+            virtual_start && (units == 0 || line_after_break(paragraph, units) == Some(line));
+        let at_end = virtual_end && metrics.hard_break && units == metrics.end_index;
+        if at_start || at_end {
+            let right = at_start == (paragraph.direction_at_line(line) == TextDirection::RTL);
+            let x = (metrics.left + if right { metrics.width } else { 0.0 }) as f32;
+            // Some renderers omit trailing spaces from line width. Keep a real
+            // glyph edge that already lies farther out on that side.
+            let x = if right {
+                x.max(rect.left)
+            } else {
+                x.min(rect.left)
+            };
+            rect.right = x + rect.width();
+            rect.left = x;
+        }
+    }
     let right_limit = (line_right_limit(paragraph, line) - caret_width).max(0.0);
-    let shift = rect.left.min(right_limit) - rect.left;
+    let shift = rect.left.clamp(0.0, right_limit) - rect.left;
     rect.left += shift;
     rect.right += shift;
     rect
@@ -171,7 +215,7 @@ pub(crate) fn line_right_limit(paragraph: &Paragraph, line: Option<usize>) -> f3
 /// line ends; after a hard line break it starts the next line either way. A
 /// caret at the end of the text is on the last line, which after a final
 /// line break is the empty line the break opens, where
-/// `caret_rect_for_display` draws it.
+/// the caret geometry draws it.
 ///
 /// Whether a line ends in a hard break comes from the layout, not from the
 /// text: the renderer knows every break it recognizes (CR LF and the Unicode
@@ -182,10 +226,17 @@ pub(crate) fn line_at(
     display_text: &str,
     caret: CaretPosition,
 ) -> Option<usize> {
-    let utf16 = utf8_to_utf16(display_text, caret.offset);
+    line_at_units(
+        paragraph,
+        utf8_to_utf16(display_text, caret.offset),
+        caret.affinity,
+    )
+}
+
+fn line_at_units(paragraph: &Paragraph, utf16: usize, affinity: Affinity) -> Option<usize> {
     let line = line_containing(paragraph, utf16)?;
 
-    if caret.affinity == Affinity::Upstream && starts_at_soft_wrap(paragraph, line, utf16) {
+    if affinity == Affinity::Upstream && starts_at_soft_wrap(paragraph, line, utf16) {
         return Some(line - 1);
     }
 
@@ -211,6 +262,7 @@ impl<P> Hit<P> {
         text: &str,
         point: Point,
         dragging_word: bool,
+        boundaries: Option<&pointer::Boundaries>,
         position: impl Fn(usize) -> P,
     ) -> Self {
         let hit = paragraph.get_glyph_position_at_coordinate(point);
@@ -220,9 +272,16 @@ impl<P> Hit<P> {
         } else {
             offsets.character
         };
-        Self {
-            caret: position(offsets.caret),
+        let caret = CaretPosition {
+            offset: offsets.caret,
             affinity: offsets.affinity,
+        };
+        let boundary = boundaries.and_then(|table| table.get(paragraph, text, caret));
+        let caret = boundary.map_or(caret, |b| b.outer);
+        Self {
+            caret: position(caret.offset),
+            affinity: caret.affinity,
+            boundary: boundary.map(|b| b.in_positions(&position)),
             word: position(word),
         }
     }
@@ -322,6 +381,23 @@ pub(crate) fn line_edge(
 ) -> Option<CaretPosition> {
     let metrics = paragraph.get_line_metrics_at(line)?;
 
+    // A plaintext line can contain several Unicode paragraphs. After visual
+    // reordering its outside fragment can end in the middle of the source.
+    if paragraph.has_inline_paragraphs(line) {
+        let start = CaretPosition::downstream(utf16_to_utf8(display_text, metrics.start_index));
+        if let Some(edge) = paragraph
+            .boundaries()?
+            .line_edge(paragraph, display_text, start, end)
+            && edge.offset
+                != if end {
+                    utf16_to_utf8(display_text, metrics.end_index)
+                } else {
+                    start.offset
+                }
+        {
+            return Some(edge);
+        }
+    }
     let (index, affinity) = if !end {
         (metrics.start_index, Affinity::Downstream)
     } else if metrics.hard_break {
@@ -379,24 +455,125 @@ pub(crate) fn caret_rect_for_range(
         }
     }
 
-    caret_rect_for_display(paragraph, display_text, caret, fallback_height, caret_width)
+    caret_rect(paragraph, display_text, caret, fallback_height, caret_width)
 }
 
 #[cfg(test)]
 mod tests {
     use crate::{
         FontContext,
-        graphics::text::{
-            Affinity, FontMgr, Paragraph, ParagraphBuilder, ParagraphStyle, PositionWithAffinity,
-            RectHeightStyle, RectWidthStyle, TextDirection, TextStyle,
+        graphics::{
+            Point,
+            text::{
+                Affinity, FontMgr, ParagraphStyle, PositionWithAffinity, RectHeightStyle,
+                RectWidthStyle, TextDirection, TextStyle,
+            },
         },
         text::{
             boundaries::utf8_range_to_utf16,
             paragraph::{
-                CaretPosition, caret_rect_for_display, hit::hit_offsets, line_at, word_drag_offset,
+                CaretPosition, Paragraph, ParagraphBuilder, caret_rect, hit::hit_offsets, line_at,
+                word_drag_offset,
             },
         },
     };
+
+    #[test]
+    fn mixed_direction_arrows_can_cross_every_soft_wrap_in_both_directions() {
+        use crate::text::{
+            editor::Movement,
+            paragraph::horizontal::{ArrowAction, Body, character},
+        };
+        let fonts = FontContext::new(FontMgr::new());
+        let text = "abc אבג def 123 مرحبا xyz אבג abc";
+        let p = paragraph(&fonts, text, 65.0);
+        assert!(p.line_number() > 1);
+        let mut caret = 0;
+        for (movement, end) in [(Movement::Right, text.len()), (Movement::Left, 0)] {
+            let mut seen = Vec::new();
+            while caret != end {
+                assert!(!seen.contains(&caret), "cycle at {caret:?} in {seen:?}");
+                seen.push(caret);
+                caret = character(
+                    Body {
+                        text,
+                        layout: Some(&p),
+                        direction: None,
+                    },
+                    caret,
+                    ArrowAction::Move,
+                    movement,
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn independently_directed_paragraphs_keep_hit_and_range_offsets_across_breaks() {
+        use crate::graphics::text::TextAlign;
+        let fonts = FontContext::new(FontMgr::new());
+        let text = "🎨abc\r\nאבג 123 xyz\nabc";
+        let hebrew = text.find("אבג").unwrap();
+        let last = text.rfind("abc").unwrap();
+        let mut style = ParagraphStyle::new();
+        let mut run = TextStyle::new();
+        run.set_font_size(18.0);
+        style.set_text_style(&run);
+        let mut builder =
+            ParagraphBuilder::directed(&style, fonts.collection(), text, None, TextAlign::Left);
+        // A pushed style spans the CRLF, and individual add_text calls may
+        // supply the two halves of that break independently.
+        builder.push_style(&run);
+        builder.add_text(&text[..hebrew - 1]);
+        builder.add_text(&text[hebrew - 1..last]);
+        builder.pop();
+        builder.add_text(&text[last..]);
+        let mut p = builder.build();
+        p.layout(400.0);
+        let metrics = p.get_line_metrics();
+        assert_eq!(metrics.len(), 3);
+        for (i, start) in [0, hebrew, last].into_iter().enumerate() {
+            assert_eq!(metrics[i].start_index, text[..start].encode_utf16().count());
+            assert_eq!(line_at(&p, text, CaretPosition::downstream(start)), Some(i));
+            let end = start + text[start..].chars().next().unwrap().len_utf8();
+            let rect = p.get_rects_for_range(
+                utf8_range_to_utf16(text, start..end),
+                RectHeightStyle::Tight,
+                RectWidthStyle::Tight,
+            )[0];
+            assert_eq!(
+                rect.direct,
+                if i == 1 {
+                    TextDirection::RTL
+                } else {
+                    TextDirection::LTR
+                }
+            );
+            let edge = if i == 1 {
+                rect.rect.right - 0.1
+            } else {
+                rect.rect.left + 0.1
+            };
+            assert_eq!(
+                hit_offsets(
+                    text,
+                    p.get_glyph_position_at_coordinate((edge, rect.rect.center_y()))
+                )
+                .caret,
+                start
+            );
+        }
+        let bounds_at = |start, len| {
+            p.get_rects_for_range(
+                utf8_range_to_utf16(text, start..start + len),
+                RectHeightStyle::Tight,
+                RectWidthStyle::Tight,
+            )[0]
+            .rect
+        };
+        assert!(bounds_at(hebrew, 2).left > bounds_at(text.find("xyz").unwrap(), 1).right);
+        assert_eq!(metrics[0].end_including_newline - metrics[0].end_index, 2);
+    }
 
     #[test]
     fn a_caret_inside_right_to_left_text_stands_at_its_leading_edge() {
@@ -428,22 +605,83 @@ mod tests {
         );
 
         // Before BET, after ALEF: between the two letters, not left of BET.
-        let caret =
-            caret_rect_for_display(&paragraph, text, CaretPosition::downstream(3), 10.0, 1.0);
+        let caret = caret_rect(&paragraph, text, CaretPosition::downstream(3), 10.0, 1.0);
         assert!((caret.left - bet.rect.right).abs() < 0.5);
         assert!((caret.left - bet.rect.left).abs() > 1.0);
 
         // After the last Hebrew letter, before "b": GIMEL's trailing edge is
         // its left side, next to "a".
         let gimel = letter(5..7);
-        let caret =
-            caret_rect_for_display(&paragraph, text, CaretPosition::downstream(7), 10.0, 1.0);
+        let caret = caret_rect(&paragraph, text, CaretPosition::downstream(7), 10.0, 1.0);
         let b = letter(7..8);
         assert!(
             (caret.left - b.rect.left).abs() < 0.5,
             "before b in the left-to-right run"
         );
         assert!(gimel.rect.left < b.rect.left);
+    }
+
+    #[test]
+    fn hits_on_both_halves_of_mixed_direction_glyphs_round_trip_to_their_caret_edges() {
+        let fonts = FontContext::new(FontMgr::new());
+
+        for (text, letter, direction) in [
+            ("Split (שלום) 12.34 / Any%", 'ו', TextDirection::RTL),
+            ("العربية (12.34) — Final Split", 'ب', TextDirection::RTL),
+            ("العربية (12.34) — Final Split", '2', TextDirection::LTR),
+        ] {
+            let start = text
+                .find(letter)
+                .expect("the sample contains its test glyph");
+            let end = start + letter.len_utf8();
+
+            for width in [90.0, 600.0] {
+                let paragraph = paragraph(&fonts, text, width);
+                assert_eq!(paragraph.line_number() > 1, width == 90.0, "{text}");
+                let boxes = paragraph.get_rects_for_range(
+                    utf8_range_to_utf16(text, start..end),
+                    RectHeightStyle::Tight,
+                    RectWidthStyle::Tight,
+                );
+                let [glyph] = boxes.as_slice() else {
+                    panic!("expected one glyph box for {letter} in {text}");
+                };
+                assert_eq!(glyph.direct, direction);
+
+                // Click inside each half. At the exact edge the neighbouring
+                // run may legitimately own the same pixel at a different offset.
+                let rect = glyph.rect;
+                let (leading, trailing) = match direction {
+                    TextDirection::LTR => (rect.left, rect.right),
+                    TextDirection::RTL => (rect.right, rect.left),
+                };
+                for (offset, edge, opposite) in
+                    [(start, leading, trailing), (end, trailing, leading)]
+                {
+                    let point = Point::new(edge + (opposite - edge) * 0.25, rect.center_y());
+                    let hit = hit_offsets(text, paragraph.get_glyph_position_at_coordinate(point));
+                    assert_eq!(hit.caret, offset, "{text} at {point:?}");
+                    let caret = caret_rect(
+                        &paragraph,
+                        text,
+                        CaretPosition {
+                            offset: hit.caret,
+                            affinity: hit.affinity,
+                        },
+                        10.0,
+                        1.0,
+                    );
+                    assert!(
+                        (caret.left - edge).abs() < 1.0,
+                        "{text}: {caret:?} vs {edge}"
+                    );
+                    assert!(
+                        caret.top <= point.y && point.y <= caret.bottom,
+                        "{text}: {caret:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
@@ -464,8 +702,7 @@ mod tests {
             paragraph.get_rects_for_range(0..1, RectHeightStyle::Tight, RectWidthStyle::Tight)[0]
                 .rect;
         assert!(glyph.right > 2.0, "the glyph overflows");
-        let caret =
-            caret_rect_for_display(&paragraph, "W", CaretPosition::downstream(1), 10.0, 1.0);
+        let caret = caret_rect(&paragraph, "W", CaretPosition::downstream(1), 10.0, 1.0);
         // As in Blink, the whole caret stays within the line's extent.
         assert!(
             (caret.right - glyph.right).abs() < 0.5,
@@ -501,7 +738,7 @@ mod tests {
             offset: 201,
             affinity: Affinity::Upstream,
         };
-        let caret = caret_rect_for_display(&paragraph, &text, after_spaces, 10.0, 1.0);
+        let caret = caret_rect(&paragraph, &text, after_spaces, 10.0, 1.0);
         assert!(caret.right <= width + 0.01, "{caret:?} in {width}");
     }
 
@@ -536,7 +773,7 @@ mod tests {
         }
 
         let [downstream, upstream] =
-            carets.map(|caret| caret_rect_for_display(paragraph, text, caret, 10.0, 1.0));
+            carets.map(|caret| caret_rect(paragraph, text, caret, 10.0, 1.0));
         assert!(
             (downstream.left - upstream.left).abs() < 0.01
                 && (downstream.top - upstream.top).abs() < 0.01,

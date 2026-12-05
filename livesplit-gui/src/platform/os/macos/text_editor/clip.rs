@@ -392,23 +392,19 @@ impl Clip {
             else {
                 return false;
             };
-            let range = field.selectedRange();
             let value = field.string();
             // SAFETY: AppKit exports this immutable pasteboard type.
             let dragged = sender
                 .draggingPasteboard()
                 .stringForType(unsafe { NSPasteboardTypeString });
-            if range.length == 0
-                || range.end() > value.length()
-                || dragged.as_deref() != Some(&*value.substringWithRange(range))
-            {
+            let Some(ranges) = dragged.as_ref().and_then(|text| field.dragged_ranges(text)) else {
                 return false;
-            }
+            };
             Some((
                 field,
                 Rc::downgrade(&parent.ivars().activity),
                 value.to_string(),
-                range,
+                ranges,
             ))
         } else {
             None
@@ -454,8 +450,8 @@ impl Clip {
                 NSPasteboardTypeString
             });
         if inserted
-            && let Some((source, body, before, range)) = moving
-            && let Some(value) = source.remove_dragged_text(&before, range)
+            && let Some((source, body, before, ranges)) = moving
+            && let Some(value) = source.remove_dragged_text(&before, &ranges)
         {
             self.ivars().drag_edits.borrow_mut().push_back(Edit {
                 target: EditTarget::DragSource { body, before },

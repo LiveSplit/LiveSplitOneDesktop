@@ -7,6 +7,8 @@
 //! UI-thread windows and native lifetimes.
 
 mod backdrop;
+pub(crate) mod document;
+mod font;
 pub(crate) mod popup;
 pub(crate) mod preferences;
 pub(crate) mod view;

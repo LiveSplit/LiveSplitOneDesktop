@@ -5,7 +5,7 @@
 //! A focus token prevents an edit from reaching a remounted or refocused field.
 
 use crate::{
-    graphics::{Color, Rect},
+    graphics::{Color, Rect, text::TextDirection},
     text::editor::{
         EditCommand, Movement, NumberSpacing, TextInputCaret, TextInputSingleLineAlign,
         editing::Token,
@@ -29,15 +29,19 @@ pub struct NativeTextBodies<'a>(pub(crate) &'a Frame);
 /// Visible textbox bodies collected from one successfully rendered widget tree.
 /// The runtime owns the scratch buffer and applies it after the tree traversal.
 #[derive(Default)]
-pub struct Frame(RefCell<Vec<Candidate>>);
+pub struct Frame {
+    fields: RefCell<Vec<Candidate>>,
+    #[cfg(native_text)]
+    pub(crate) documents: crate::host::document::Frame,
+}
 
 impl Frame {
     pub(crate) fn push(&self, candidate: Candidate) {
-        self.0.borrow_mut().push(candidate);
+        self.fields.borrow_mut().push(candidate);
     }
 
     pub(crate) fn projections(&mut self) -> &mut Vec<Candidate> {
-        self.0.get_mut()
+        self.fields.get_mut()
     }
 }
 
@@ -66,6 +70,7 @@ pub(crate) struct Geometry {
     /// aligned to `baseline`. Multi-line fields grow with their content, so
     /// the native view never scrolls; an enclosing viewport scrolls the field.
     pub(crate) multiline: bool,
+    pub(crate) direction: Option<TextDirection>,
     /// A masked secret, edited by the platform's password control. A revealed
     /// secret is plain text and uses the ordinary body.
     pub(crate) secret: bool,
@@ -218,6 +223,8 @@ pub(crate) struct Value {
     pub(crate) text: String,
     /// Selection measured in the native text system's UTF-16 code units.
     pub(crate) selection: Range<usize>,
+    /// Additional UTF-16 ranges in AppKit’s natural selection, in native order.
+    pub(crate) additional: Vec<Range<usize>>,
 }
 
 /// Regular input belongs to one focus lease. Moving between fields finishes

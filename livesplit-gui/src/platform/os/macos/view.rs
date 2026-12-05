@@ -4,12 +4,12 @@
 //! This module owns no window, host or retained state; each host creates and
 //! releases its own views. Everything here runs on the AppKit main thread.
 
-use crate::graphics::Rect;
+use crate::graphics::{Color, Rect};
 use objc2::{
     MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained,
     runtime::NSObjectProtocol,
 };
-use objc2_app_kit::NSView;
+use objc2_app_kit::{NSColor, NSView};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 
 define_class!(
@@ -53,5 +53,16 @@ pub(crate) fn frame_in(root: &NSView, rect: Rect) -> NSRect {
     NSRect::new(
         NSPoint::new(bounds.origin.x + f64::from(rect.left), top),
         NSSize::new(f64::from(rect.width()), f64::from(rect.height())),
+    )
+}
+
+/// An sRGB AppKit color for a retained color, whose channels are bytes.
+pub(crate) fn color(value: Color) -> Retained<NSColor> {
+    const BYTE_TO_UNIT: f64 = 1.0 / 255.0;
+    NSColor::colorWithSRGBRed_green_blue_alpha(
+        f64::from(value.r()) * BYTE_TO_UNIT,
+        f64::from(value.g()) * BYTE_TO_UNIT,
+        f64::from(value.b()) * BYTE_TO_UNIT,
+        f64::from(value.a()) * BYTE_TO_UNIT,
     )
 }

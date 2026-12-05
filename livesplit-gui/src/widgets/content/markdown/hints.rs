@@ -78,8 +78,9 @@ pub fn project(block: &Block) -> Interactions {
     }
 
     for span in &block.spans {
-        let (label, length, bytes) = match &span.content {
-            Content::Text(value) => (value.as_str(), value.encode_utf16().count(), value.len()),
+        let length = span.content.utf16_len();
+        let (label, bytes) = match &span.content {
+            Content::Text(value) => (value.as_str(), value.len()),
             Content::Image { alt, title, .. } => {
                 let text = help(&[
                     title.as_deref(),
@@ -96,7 +97,7 @@ pub fn project(block: &Block) -> Interactions {
                 }
 
                 image_index += 1;
-                (alt.as_str(), 1, OBJECT.len())
+                (alt.as_str(), OBJECT.len())
             }
         };
 

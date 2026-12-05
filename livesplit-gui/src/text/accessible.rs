@@ -5,9 +5,9 @@ use crate::{
     accessibility::geometry::rect_to_accesskit,
     graphics::{
         Color, Point, Rect,
-        text::{Paragraph, RectHeightStyle, RectWidthStyle, TextDirection as Direction},
+        text::{RectHeightStyle, RectWidthStyle, TextDirection as Direction},
     },
-    text::{boundaries::graphemes, words::Words},
+    text::{boundaries::graphemes, paragraph::Paragraph, words::Words},
 };
 use accesskit::{Node, Role, TextDirection};
 use std::ops::Range;
@@ -32,6 +32,15 @@ pub(crate) fn color(c: Color) -> accesskit::Color {
         green: c.g(),
         blue: c.b(),
         alpha: c.a(),
+    }
+}
+
+/// AccessKit describes physical alignment. Start alignment belongs to the
+/// paragraph, even for an opposite-direction word within that paragraph.
+pub(crate) fn start_alignment(direction: Direction) -> accesskit::TextAlign {
+    match direction {
+        Direction::LTR => accesskit::TextAlign::Left,
+        Direction::RTL => accesskit::TextAlign::Right,
     }
 }
 

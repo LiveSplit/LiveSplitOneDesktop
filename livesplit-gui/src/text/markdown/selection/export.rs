@@ -3,11 +3,11 @@
 //! image/link destinations are checked again. Export performs no asset fetching.
 
 use crate::text::markdown::{
-    Block, Content, Document, Format, Kind, is_web_url,
+    Block, Content, Document, Format, Kind,
     selection::{Index, OBJECT, Selection, containers::Containers},
+    web_target,
 };
 use std::ops::Range;
-use url::Url;
 
 pub(crate) struct Fragment {
     pub plain: String,
@@ -24,10 +24,6 @@ fn escape(output: &mut String, text: &str) {
             _ => output.push(character),
         }
     }
-}
-
-fn web_target(value: &str) -> bool {
-    !value.contains('\\') && Url::parse(value).is_ok_and(|url| is_web_url(&url))
 }
 
 fn formatted(

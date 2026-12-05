@@ -5,14 +5,18 @@ pub(crate) mod backspace;
 
 use crate::{
     TextDragOrigin,
-    graphics::text::Affinity,
+    graphics::text::{Affinity, TextDirection},
     interaction::events::ImeSurrounding,
     text::{
         boundaries::{clamp_to_char_boundary, next_grapheme_boundary, previous_grapheme_boundary},
         editor::{
-            KillBuffer, TextInput,
+            KillBuffer, Movement, TextInput,
             composition::{Clause, Cursor},
             field::editing::portable::backspace::backspace_start,
+        },
+        paragraph::{
+            Paragraph,
+            horizontal::{self, ArrowAction},
         },
         selection::TextUnits,
         words::{self, platform_policy::POLICY},
@@ -215,38 +219,83 @@ impl TextInput {
     }
 
     pub fn move_left(&mut self, extend: bool) {
-        if !extend && self.has_selection() {
-            let selection = self.selection_range();
-            self.set_caret(selection.start, false);
-            return;
-        }
-
-        let previous = previous_grapheme_boundary(&self.text, self.caret);
-        self.set_caret(previous, extend);
-    }
-
-    /// Word movements start from the caret (the selection's focus) even when a
-    /// range is selected, unlike character movements, which collapse it to an
-    /// edge. Blink does the same: `SelectionModifier::ModifyMovingForward`
-    /// moves words from the visible focus and characters to the range's end.
-    pub fn move_word_left(&mut self, extend: bool) {
-        let target = self.word_destination(WordDirection::Backward);
-        self.move_by_word(target, extend);
+        self.move_character(Movement::Left, extend, None);
     }
 
     pub fn move_right(&mut self, extend: bool) {
-        if !extend && self.has_selection() {
-            let selection = self.selection_range();
-            self.set_caret(selection.end, false);
-            return;
-        }
+        self.move_character(Movement::Right, extend, None);
+    }
 
-        let next = next_grapheme_boundary(&self.text, self.caret);
-        self.set_caret(next, extend);
+    pub(crate) fn move_character(
+        &mut self,
+        movement: Movement,
+        extend: bool,
+        paragraph: Option<&Paragraph>,
+    ) {
+        let action = ArrowAction::new(extend, self.has_selection().then_some(self.anchor));
+        let target = if self.is_secret_masked() {
+            // The bullets expose grapheme editing, never the writing direction
+            // or paragraph boundaries of the underlying password.
+            let previous = horizontal::backwards(movement, TextDirection::LTR);
+            horizontal::logical_character(
+                &self.text,
+                self.caret,
+                action.collapse_anchor(),
+                previous,
+            )
+        } else {
+            let direction = self.writing_direction();
+            horizontal::character(
+                horizontal::Body {
+                    text: &self.text,
+                    layout: paragraph,
+                    direction,
+                },
+                self.caret,
+                action,
+                movement,
+            )
+        };
+        self.set_caret(target, extend);
+    }
+
+    pub fn move_word_left(&mut self, extend: bool) {
+        self.move_horizontal_word(Movement::WordLeft, extend);
     }
 
     pub fn move_word_right(&mut self, extend: bool) {
-        let target = self.word_destination(WordDirection::Forward);
+        self.move_horizontal_word(Movement::WordRight, extend);
+    }
+
+    pub(crate) fn move_horizontal_word(&mut self, movement: Movement, extend: bool) {
+        let base = horizontal::Body {
+            text: &self.text,
+            layout: None,
+            direction: self.writing_direction(),
+        }
+        .arrow_direction(self.caret, extend);
+        let direction = if horizontal::backwards(movement, base) {
+            WordDirection::Backward
+        } else {
+            WordDirection::Forward
+        };
+        // Blink's textarea stores each nonempty line in its own text node.
+        // PreviousWordPosition can resolve back to the start of that node
+        // on successive presses. Empty lines have only a break to cross.
+        // This is a navigation rule; word deletion still joins lines.
+        let target = if matches!(direction, WordDirection::Backward)
+            && !self.is_secret_masked()
+            && self.text[..self.caret].ends_with('\n')
+            && self
+                .text
+                .as_bytes()
+                .get(self.caret)
+                .is_some_and(|&ch| ch != b'\n')
+        {
+            self.caret
+        } else {
+            self.word_destination(direction)
+        };
         self.move_by_word(target, extend);
     }
 

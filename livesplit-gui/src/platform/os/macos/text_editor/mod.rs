@@ -7,7 +7,6 @@
 mod clip;
 mod editor;
 mod field;
-mod font;
 mod secure;
 
 use crate::{
@@ -15,12 +14,9 @@ use crate::{
     platform::{
         backend::NativeWindow,
         os::macos::{
+            font::{Face, with_tabular_numbers},
             scrollers,
-            text_editor::{
-                clip::Clip,
-                editor::Editor,
-                font::{Face, with_tabular_numbers},
-            },
+            text_editor::{clip::Clip, editor::Editor},
             view::frame_in,
         },
     },
@@ -336,9 +332,7 @@ impl Mounted {
             return false;
         }
 
-        let selection = &candidate.seed.selection;
-        self.editor
-            .select(NSRange::new(selection.start, selection.len()));
+        self.editor.select(&candidate.seed);
         self.activity.set(Activity::attached(false));
         self.clip.accept_idle_drops(false);
         true
@@ -401,15 +395,7 @@ impl Mounted {
             }
         }
         if self.activity.get().is_editing() {
-            let selection = &self.seed.selection;
-            let range = NSRange::new(selection.start, selection.len());
-            if self
-                .editor
-                .selected_range()
-                .is_some_and(|current| current != range)
-            {
-                self.editor.select(range);
-            }
+            self.editor.select(&self.seed);
         }
         if reset_history {
             self.editor.clear_history();
@@ -441,10 +427,12 @@ impl Mounted {
             self.editor.set_alignment(geometry.alignment);
         }
         if self.geometry.is_none_or(|old| {
-            old.multiline != geometry.multiline || old.line_height != geometry.line_height
+            old.multiline != geometry.multiline
+                || old.line_height != geometry.line_height
+                || old.direction != geometry.direction
         }) {
             self.editor
-                .set_multiline(geometry.multiline, geometry.line_height);
+                .set_multiline(geometry.multiline, geometry.line_height, geometry.direction);
         }
 
         let mut visible = geometry.text;

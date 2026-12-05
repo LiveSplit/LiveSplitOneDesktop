@@ -459,6 +459,15 @@ impl ParagraphStyle {
         self
     }
 
+    /// Resolve neutral characters and embedded runs against this paragraph direction.
+    pub fn set_text_direction(&mut self, direction: TextDirection) -> &mut Self {
+        self.0.set_text_direction(match direction {
+            TextDirection::LTR => sk_text::TextDirection::LTR,
+            TextDirection::RTL => sk_text::TextDirection::RTL,
+        });
+        self
+    }
+
     /// Lay out at most this many lines; `None` is unlimited.
     pub fn set_max_lines(&mut self, lines: impl Into<Option<usize>>) -> &mut Self {
         self.0.set_max_lines(lines);
@@ -688,6 +697,11 @@ impl Paragraph {
         &self,
         point: impl Into<Point>,
     ) -> PositionWithAffinity {
+        // FIXME: SkParagraph m157 counts the hard break as a visible glyph
+        // on the left of an RTL line. Both range boxes and pointer hits
+        // shift, so Up/Down in an RTL field such as "אב\nabc אבג\nדה" can
+        // land a character away. Recheck with skia-safe once it includes
+        // https://github.com/google/skia/commit/c81da582c257fec9279f9b7d3cf9f440af940f1f
         let hit = self
             .0
             .get_glyph_position_at_coordinate(skia::point(point.into()));

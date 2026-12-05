@@ -11,6 +11,7 @@ use crate::{
         editing::bindings as edit_bindings,
         editor::{EditCommand, Movement},
         markdown::selection::Position,
+        paragraph::horizontal::{self, ArrowAction},
         words::platform_policy::POLICY,
     },
     widgets::{
@@ -127,25 +128,91 @@ impl State {
         let selection = self.view.selection.get();
         let position = selection.focus;
         let downstream = |position| (position, Affinity::Downstream);
+        let body = horizontal::Body {
+            text: self.index.body(position.block),
+            layout: None,
+            direction: Some(self.index.direction(position.block)),
+        };
 
         match movement {
             Movement::Left | Movement::Right => {
-                let backwards = movement == Movement::Left;
-
-                downstream(if !extend && !selection.is_empty() {
+                let collapse = !extend && !selection.is_empty();
+                if collapse && selection.anchor.block != position.block {
                     let (start, end) = selection.ordered();
-
-                    if backwards { start } else { end }
-                } else {
-                    self.index.step(position, backwards)
+                    let direction = {
+                        let first = self.layouts.get(start.block).map(|layout| layout.borrow());
+                        let last = self.layouts.get(end.block).map(|layout| layout.borrow());
+                        let endpoint = |pos: Position, layout| {
+                            (
+                                horizontal::Body {
+                                    text: self.index.body(pos.block),
+                                    layout,
+                                    direction: Some(self.index.direction(pos.block)),
+                                },
+                                pos.offset,
+                            )
+                        };
+                        horizontal::selection_direction(
+                            endpoint(
+                                start,
+                                first
+                                    .as_ref()
+                                    .and_then(|l| l.shape.as_ref())
+                                    .map(|s| &s.paragraph),
+                            ),
+                            endpoint(
+                                end,
+                                last.as_ref()
+                                    .and_then(|l| l.shape.as_ref())
+                                    .map(|s| &s.paragraph),
+                            ),
+                            body.block_direction(),
+                        )
+                    };
+                    return downstream(if horizontal::backwards(movement, direction) {
+                        start
+                    } else {
+                        end
+                    });
+                }
+                let layout = self
+                    .layouts
+                    .get(position.block)
+                    .map(|layout| layout.borrow());
+                let paragraph = layout
+                    .as_ref()
+                    .and_then(|layout| layout.shape.as_ref())
+                    .map(|shape| &shape.paragraph);
+                let next = horizontal::character(
+                    horizontal::Body {
+                        layout: paragraph,
+                        ..body
+                    },
+                    position.offset,
+                    ArrowAction::new(extend, collapse.then_some(selection.anchor.offset)),
+                    movement,
+                );
+                if !collapse && next == position.offset {
+                    let backwards = horizontal::backwards(
+                        movement,
+                        body.arrow_direction(position.offset, extend),
+                    );
+                    if (backwards && position.offset == 0)
+                        || (!backwards && position.offset == body.text.len())
+                    {
+                        return downstream(self.index.step(position, backwards));
+                    }
+                }
+                downstream(Position {
+                    offset: next,
+                    ..position
                 })
             }
-            // Words move from the focus even across an existing range, like
-            // the fields' portable engine (see `move_word_left`).
             Movement::WordLeft | Movement::WordRight => {
-                let target = self
-                    .index
-                    .step_word(position, movement == Movement::WordLeft, POLICY);
+                let base = body.arrow_direction(position.offset, extend);
+                let target =
+                    self.index
+                        .step_word(position, horizontal::backwards(movement, base), POLICY);
 
                 downstream(if extend {
                     POLICY.extended_focus(selection.anchor, position, target)

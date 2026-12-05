@@ -8,7 +8,7 @@ use crate::{
     interaction::text_drag::Pending,
     text::{
         drag_preview::{Preview, SelectedText},
-        selection::{Click, ClickCount, Gesture},
+        selection::{Click, ClickCount},
     },
     widgets::{
         Column, Event, ScrollRequest, Update, Widget,
@@ -114,7 +114,7 @@ impl State {
 
         let (gesture, selection) = count.begin(
             hit,
-            extend.then(|| self.view.selection.get().anchor),
+            extend.then(|| self.selection_anchor()),
             self.index.as_ref(),
         );
         self.select(selection.anchor, selection.focus);
@@ -126,7 +126,10 @@ impl State {
                 pointer: point,
             }
         } else {
-            Drag::Click { origin: point }
+            Drag::Click {
+                origin: point,
+                gesture,
+            }
         });
         content.handle_event(Event::CursorLeft);
         true
@@ -149,16 +152,14 @@ impl State {
         self.pointer = Some(point);
         let drag = self.drag.as_mut()?;
 
-        if let Drag::Click { origin } = drag {
+        if let Drag::Click { origin, gesture } = drag {
             let delta = point - *origin;
 
             if delta.x * delta.x + delta.y * delta.y < DRAG_DISTANCE * DRAG_DISTANCE {
                 return None;
             }
             *drag = Drag::Selection {
-                gesture: Gesture::Characters {
-                    anchor: self.view.selection.get().anchor,
-                },
+                gesture: *gesture,
                 pointer: point,
             };
         }

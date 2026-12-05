@@ -7,23 +7,26 @@
 
 use crate::{
     WakeHandle,
-    graphics::{Color, Rect},
-    platform::os::macos::text_editor::{
-        field::{Field, LineExtent},
-        secure::SecureField,
+    graphics::{Color, Rect, text::TextDirection},
+    platform::os::macos::{
+        text_editor::{
+            field::{Field, LineExtent},
+            secure::SecureField,
+        },
+        view::color,
     },
     text::editor::{
         TextInputCaret, TextInputSingleLineAlign,
         editing::Token,
-        native::{Edit, Geometry, Keys},
+        native::{Edit, Geometry, Keys, Value},
     },
 };
 use objc2::{MainThreadMarker, MainThreadOnly, Message, rc::Retained};
 use objc2_app_kit::{
     NSBorderType, NSColor, NSFont, NSScrollView, NSTextAlignment, NSTextInputClient, NSView,
-    NSWindow,
+    NSWindow, NSWritingDirection,
 };
-use objc2_foundation::{NSPoint, NSRange, NSRect, NSSize, NSString};
+use objc2_foundation::{NSArray, NSPoint, NSRange, NSRect, NSSize, NSString, NSValue};
 
 /// Logical points between an `NSTextField`'s frame and its text. A borderless
 /// text field cell draws (and its field editor edits) text inset by the line
@@ -236,22 +239,40 @@ impl Editor {
         }
     }
 
-    /// The current selection while it can be observed; a secure field has one
-    /// only while its field editor is attached.
-    pub(crate) fn selected_range(&self) -> Option<NSRange> {
-        match self {
-            Self::Text { field, .. } => Some(field.selectedRange()),
-            Self::Secure(field) => field.selected_range(),
-        }
-    }
-
-    pub(crate) fn select(&self, range: NSRange) {
+    /// Avoid reapplying a projected selection unchanged: AppKit retains the
+    /// active end, affinity and natural selection of the live control.
+    pub(crate) fn select(&self, value: &Value) {
+        let range = NSRange::new(value.selection.start, value.selection.len());
         match self {
             Self::Text { field, .. } => {
-                field.setSelectedRange(range);
+                if field.selectedRange() == range && field.additional_ranges() == value.additional {
+                    return;
+                }
+                if value.additional.is_empty() {
+                    field.setSelectedRange(range);
+                } else {
+                    let ranges: Vec<_> = std::iter::once(range)
+                        .chain(
+                            value
+                                .additional
+                                .iter()
+                                .map(|r| NSRange::new(r.start, r.len())),
+                        )
+                        .map(|range| {
+                            // SAFETY: NSValue copies the UTF-16 range; every range
+                            // belongs to the text being seeded in this same update.
+                            unsafe { NSValue::valueWithRange(range) }
+                        })
+                        .collect();
+                    field.setSelectedRanges(&NSArray::from_retained_slice(&ranges));
+                }
                 field.scrollRangeToVisible(range);
             }
-            Self::Secure(field) => field.select(range),
+            Self::Secure(field) => {
+                if field.selected_range().is_some_and(|old| old != range) {
+                    field.select(range);
+                }
+            }
         }
     }
 
@@ -304,10 +325,23 @@ impl Editor {
         }
     }
 
-    pub(crate) fn set_multiline(&self, multiline: bool, line_height: f32) {
+    pub(crate) fn set_multiline(
+        &self,
+        multiline: bool,
+        line_height: f32,
+        direction: Option<TextDirection>,
+    ) {
         // Secrets are always one line.
         if let Self::Text { field, .. } = self {
-            field.set_multiline(multiline, line_height);
+            field.set_multiline(
+                multiline,
+                line_height,
+                match direction {
+                    Some(TextDirection::RTL) => NSWritingDirection::RightToLeft,
+                    Some(TextDirection::LTR) => NSWritingDirection::LeftToRight,
+                    None => NSWritingDirection::Natural,
+                },
+            );
         }
     }
 
@@ -364,10 +398,10 @@ fn layout_line(
 /// Wrapping paragraphs filling the field's text area from its top. The field
 /// grows with its content, so the native view never needs to scroll.
 ///
-/// FIXME: No application field is multi-line yet, so this native multi-line
-/// body (wrapping, the fixed line height from `Field::set_multiline`, growth
-/// with the content and newline insertion) has never been exercised on macOS.
-/// Verify it on a Mac when the first multi-line field is added.
+/// Keep the view's native TextKit 2 layout here. Asking for an NSLayoutManager,
+/// even just to read a metric, switches the view into TextKit 1 compatibility.
+/// On a Mac with a left-to-right locale that can left-align every paragraph
+/// in a mixed-direction field despite its natural alignment.
 fn layout_wrapping(scroll: &NSScrollView, field: &Field, geometry: Geometry, visible: Rect) {
     field.set_line_extent(None);
     let width = f64::from(geometry.text.width());
@@ -403,15 +437,4 @@ fn layout_secure(field: &SecureField, geometry: Geometry, visible: Rect) {
             height,
         ),
     ));
-}
-
-/// An sRGB AppKit color for a retained color, whose channels are bytes.
-fn color(value: Color) -> Retained<NSColor> {
-    const BYTE_TO_UNIT: f64 = 1.0 / 255.0;
-    NSColor::colorWithSRGBRed_green_blue_alpha(
-        f64::from(value.r()) * BYTE_TO_UNIT,
-        f64::from(value.g()) * BYTE_TO_UNIT,
-        f64::from(value.b()) * BYTE_TO_UNIT,
-        f64::from(value.a()) * BYTE_TO_UNIT,
-    )
 }

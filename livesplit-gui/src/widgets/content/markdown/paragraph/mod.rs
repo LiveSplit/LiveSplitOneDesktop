@@ -4,7 +4,10 @@
 
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult,
-    graphics::{Canvas, Paint, Point, Rect, Sampling, paint, text::LayoutFonts},
+    graphics::{
+        Canvas, Paint, Point, Rect, Sampling, paint,
+        text::{LayoutFonts, TextDirection},
+    },
     interaction::events::CursorIcon,
     text::markdown::{Content, Document, Kind},
     widgets::{
@@ -14,6 +17,7 @@ use crate::{
         content::markdown::{
             hints::{self, Interactions},
             link_area::{Action, Geometry, Intent, LinkArea},
+            paragraph_insets,
             selection::{self, BlockSelection},
             shape::{self, Shape},
         },
@@ -58,14 +62,11 @@ pub struct ParagraphView<T> {
     cache: Option<Cache>,
     rect: Rect,
     selection: Option<BlockSelection>,
+    direction: OnceCell<TextDirection>,
     selection_paint: selection::Paint,
     #[cfg(test)]
     pub shapes: usize,
 }
-
-// Logical padding around code and table cells, separate from nesting indentation.
-const BLOCK_PADDING: f32 = 8.0;
-const RULE_HEIGHT: f32 = 1.0;
 
 impl<T: Clone + 'static> ParagraphView<T> {
     pub fn new(
@@ -120,6 +121,7 @@ impl<T: Clone + 'static> ParagraphView<T> {
             cache: None,
             rect: Rect::new_empty(),
             selection: None,
+            direction: OnceCell::new(),
             selection_paint: selection::Paint::default(),
             #[cfg(test)]
             shapes: 0,
@@ -128,38 +130,34 @@ impl<T: Clone + 'static> ParagraphView<T> {
 }
 
 impl<T> ParagraphView<T> {
+    fn direction(&self) -> TextDirection {
+        *self.direction.get_or_init(|| {
+            self.selection.as_ref().map_or_else(
+                || self.document.blocks[self.index].direction(),
+                |selection| selection.index.direction(self.index),
+            )
+        })
+    }
+
     pub fn with_selection(mut self, selection: BlockSelection) -> Self {
         self.selection = Some(selection);
         self
     }
 
     fn insets(&self) -> Insets {
-        let block = &self.document.blocks[self.index];
-        let padding = if matches!(block.kind, Kind::Code | Kind::TableCell { .. }) {
-            BLOCK_PADDING
-        } else {
-            0.0
-        };
-        // Inline links have padding just like standalone Link controls. Reserve
-        // that gutter inside every paragraph, including those without links, so
-        // their text stays aligned and edge links keep a complete outline when a
-        // scroll viewport clips exactly at the document bounds. Existing code /
-        // table padding already provides room; do not add a second gutter there.
-        let horizontal = padding.max(self.style.link.padding_x);
-        let vertical = padding.max(self.style.link.padding_y);
-        Insets {
-            left: horizontal
-                + block.indent as f32 * self.style.list_indent
-                + block.quote_depth as f32 * self.style.indent,
-            right: horizontal,
-            top: vertical,
-            bottom: vertical,
-        }
+        self.cache.as_ref().map_or_else(
+            || {
+                paragraph_insets(
+                    &self.document.blocks[self.index],
+                    &self.style,
+                    self.direction(),
+                )
+            },
+            |cache| cache.shape.insets,
+        )
     }
 
     fn prepare(&mut self, fonts: &FontContext, width: f32) {
-        let insets = self.insets();
-        let width = (width - insets.left - insets.right).max(1.0);
         let revision = self.images.revision();
 
         if let Some(cache) = &mut self.cache
@@ -195,8 +193,8 @@ impl<T> ParagraphView<T> {
             &images,
             &self.style,
             width,
-            &self.interactions.anchors,
-            &self.interactions.hints,
+            &self.interactions,
+            self.direction(),
         );
 
         for (index, geometry) in self.geometry.iter().enumerate() {
@@ -333,7 +331,7 @@ impl<T> Widget<Intent<T>> for ParagraphView<T> {
         if self.document.blocks[self.index].kind == Kind::Rule {
             return Ok(Measure {
                 width,
-                height: RULE_HEIGHT,
+                height: MarkdownStyle::RULE_THICKNESS,
             });
         }
 
@@ -431,9 +429,12 @@ impl<T> Widget<Intent<T>> for ParagraphView<T> {
 
             canvas.draw_rect(
                 Rect::from_xywh(
-                    self.rect.left,
+                    match self.direction() {
+                        TextDirection::LTR => self.rect.left,
+                        TextDirection::RTL => self.rect.right - MarkdownStyle::RULE_THICKNESS,
+                    },
                     self.rect.top,
-                    RULE_HEIGHT,
+                    MarkdownStyle::RULE_THICKNESS,
                     self.rect.height(),
                 ),
                 &paint,

@@ -67,6 +67,27 @@ pub(crate) struct Hit<P> {
     pub caret: P,
     pub affinity: Affinity,
     pub word: P,
+    pub boundary: Option<RunBoundary<P>>,
+}
+
+/// The two logical insertion points at one physical edge. The ordinary hit
+/// belongs to the enclosing run. The inner point is usable while selecting
+/// *inside* the nested run. Positions include the document block, so a drag
+/// into a different block automatically leaves the original embedding.
+#[derive(Clone, Copy)]
+pub(crate) struct RunBoundary<P> {
+    pub inner: P,
+    pub start: P,
+    pub end: P,
+    pub affinity: Affinity,
+    pub left: bool,
+    pub level: u8,
+}
+
+impl<P: Ord + Copy> RunBoundary<P> {
+    fn contains(self, point: P) -> bool {
+        self.start <= point && point <= self.end
+    }
 }
 
 /// The directed selection to display, including which line owns its focus.
@@ -91,11 +112,18 @@ pub(crate) enum Unit {
     Paragraph,
 }
 
-/// A character drag keeps one anchor. A unit drag can anchor at either edge
-/// of the pressed unit when the pointer changes direction.
+#[derive(Clone, Copy)]
+pub(crate) struct Anchor<P> {
+    pub position: P,
+    pub boundary: Option<RunBoundary<P>>,
+}
+
+/// Retain the original press even when its visible selection endpoint changes.
+/// Blink reinterprets a bidi boundary on each mouse move. Feeding the adjusted
+/// anchor into the next move would make reversing a drag depend on its history.
 #[derive(Clone, Copy)]
 pub(crate) enum Gesture<P> {
-    Characters { anchor: P },
+    Characters(Anchor<P>),
     Units { unit: Unit, start: P, end: P },
 }
 
@@ -106,13 +134,19 @@ impl ClickCount {
     pub fn begin<P: Copy>(
         self,
         hit: Hit<P>,
-        extend_from: Option<P>,
+        extend_from: Option<Anchor<P>>,
         text: impl TextUnits<P>,
     ) -> (Gesture<P>, Selection<P>) {
         let (unit, clicked) = match self {
             Self::Single => {
-                let anchor = extend_from.unwrap_or(hit.caret);
-                return (Gesture::Characters { anchor }, hit.selection_from(anchor));
+                let anchor = extend_from.unwrap_or(Anchor {
+                    position: hit.caret,
+                    boundary: hit.boundary,
+                });
+                return (
+                    Gesture::Characters(anchor),
+                    hit.selection_from(anchor.position),
+                );
             }
             Self::Double => (Unit::Word, text.clicked_word(hit.word, POLICY)),
             Self::Triple => (Unit::Paragraph, ClickUnit::new(text.paragraph(hit.caret))),
@@ -159,7 +193,31 @@ impl<P: Ord + Copy> Gesture<P> {
     /// Unit lookup is lazy so ordinary character drags never segment the text.
     pub fn extend(self, anchor: P, hit: Hit<P>, text: impl TextUnits<P>) -> Selection<P> {
         match self {
-            Self::Characters { anchor } => hit.selection_from(anchor),
+            Self::Characters(Anchor {
+                position: anchor,
+                boundary,
+            }) => {
+                if let Some(base) = boundary {
+                    // RangeSelectionAdjuster gives the base priority. Opposite
+                    // edges can delimit the entire run: keep the outer range
+                    // there, and restore it as soon as the drag leaves the run.
+                    let other_edge = hit.boundary.is_some_and(|extent| {
+                        extent.left != base.left && extent.level >= base.level
+                    });
+                    if !other_edge && anchor != hit.caret && base.contains(hit.caret) {
+                        return hit.selection_from(base.inner);
+                    }
+                } else if let Some(extent) = hit.boundary
+                    && extent.contains(anchor)
+                {
+                    return Selection {
+                        anchor,
+                        focus: extent.inner,
+                        affinity: extent.affinity,
+                    };
+                }
+                hit.selection_from(anchor)
+            }
             Self::Units { unit, start, end } => {
                 let target = match unit {
                     Unit::Word => text.word(hit.word),

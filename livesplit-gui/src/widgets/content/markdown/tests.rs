@@ -329,7 +329,7 @@ fn markdown_focus_moves_from_text_selection_into_links_in_both_directions() {
 
 /// A fixed CPU surface isolates document painting from OS focus/blink timing.
 #[track_caller]
-fn selection_pixels(widget: &mut Markdown<()>, fonts: &FontContext, caret: bool) -> Vec<u8> {
+fn selection_pixels(widget: &mut dyn Widget<()>, fonts: &FontContext, caret: bool) -> Vec<u8> {
     use crate::graphics::Color;
 
     const WIDTH: i32 = 300;
@@ -804,7 +804,7 @@ fn selection_across_link_and_image_uses_the_document_offsets() {
         |_, _| (),
     );
     widget.layout(&fonts, bounds).unwrap();
-    let publish = |widget: &Markdown<()>| {
+    let publish = |widget: &dyn Widget<()>| {
         let mut builder = AccessibilityBuilder::new("fixture", bounds);
         let mut nodes = Vec::new();
         widget.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);

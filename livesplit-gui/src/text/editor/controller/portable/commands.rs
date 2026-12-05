@@ -144,10 +144,16 @@ impl TextInputController {
         viewport: Option<Rect>,
     ) -> bool {
         match movement {
-            Movement::Left => fields[index].input.move_left(extend),
-            Movement::Right => fields[index].input.move_right(extend),
-            Movement::WordLeft => fields[index].input.move_word_left(extend),
-            Movement::WordRight => fields[index].input.move_word_right(extend),
+            Movement::Left | Movement::Right => {
+                let input = &mut fields[index].input;
+                let paragraph = layouts
+                    .get(index)
+                    .and_then(|layout| layout.paragraph_for(input.text()));
+                input.move_character(movement, extend, paragraph);
+            }
+            Movement::WordLeft | Movement::WordRight => {
+                fields[index].input.move_horizontal_word(movement, extend);
+            }
             Movement::Up => return self.move_vertical(fields, layouts, index, -1, extend),
             Movement::Down => return self.move_vertical(fields, layouts, index, 1, extend),
             Movement::PageUp | Movement::PageDown => {

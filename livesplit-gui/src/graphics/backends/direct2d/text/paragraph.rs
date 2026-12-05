@@ -54,7 +54,8 @@ use windows::{
             DWRITE_FONT_FEATURE, DWRITE_FONT_FEATURE_TAG, DWRITE_FONT_LINE_GAP_USAGE_DISABLED,
             DWRITE_FONT_METRICS, DWRITE_GLYPH_OFFSET, DWRITE_GLYPH_RUN, DWRITE_HIT_TEST_METRICS,
             DWRITE_INLINE_OBJECT_METRICS, DWRITE_LINE_METRICS, DWRITE_LINE_SPACING,
-            DWRITE_LINE_SPACING_METHOD_PROPORTIONAL, DWRITE_TEXT_ALIGNMENT,
+            DWRITE_LINE_SPACING_METHOD_PROPORTIONAL, DWRITE_READING_DIRECTION_LEFT_TO_RIGHT,
+            DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_TEXT_ALIGNMENT,
             DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_JUSTIFIED,
             DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_RANGE,
             DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP,
@@ -256,6 +257,7 @@ pub(crate) struct LayoutKey {
     default_font: FontKey,
     default_size: u32,
     align: TextAlign,
+    direction: TextDirection,
     max_lines: Option<usize>,
     ellipsis: bool,
     width: u32,
@@ -592,6 +594,7 @@ impl Paragraph {
         hash_font(&self.default_font, &mut hasher);
         self.style.text_style.font_size.to_bits().hash(&mut hasher);
         self.style.align.hash(&mut hasher);
+        self.style.direction.hash(&mut hasher);
         self.style.max_lines.hash(&mut hasher);
         self.style.ellipsis.is_some().hash(&mut hasher);
         width.to_bits().hash(&mut hasher);
@@ -621,6 +624,7 @@ impl Paragraph {
             && key.default_font.matches(&self.default_font)
             && key.default_size == self.style.text_style.font_size.to_bits()
             && key.align == self.style.align
+            && key.direction == self.style.direction
             && key.max_lines == self.style.max_lines
             && key.ellipsis == self.style.ellipsis.is_some()
             && key.width == width.to_bits()
@@ -650,6 +654,7 @@ impl Paragraph {
             },
             default_size: self.style.text_style.font_size.to_bits(),
             align: self.style.align,
+            direction: self.style.direction,
             max_lines: self.style.max_lines,
             ellipsis: self.style.ellipsis.is_some(),
             width: width.to_bits(),
@@ -665,6 +670,10 @@ impl Paragraph {
         let single_line = self.style.max_lines == Some(1);
         // SAFETY: The format is live; these only set options.
         unsafe {
+            format.SetReadingDirection(match self.style.direction {
+                TextDirection::LTR => DWRITE_READING_DIRECTION_LEFT_TO_RIGHT,
+                TextDirection::RTL => DWRITE_READING_DIRECTION_RIGHT_TO_LEFT,
+            })?;
             format.SetWordWrapping(if single_line {
                 DWRITE_WORD_WRAPPING_NO_WRAP
             } else {
@@ -672,11 +681,14 @@ impl Paragraph {
             })?;
             // An unbounded layout box has no edge to align to; Skia then
             // lays lines out from the left as well.
-            format.SetTextAlignment(if finite {
-                alignment(self.style.align)
-            } else {
-                DWRITE_TEXT_ALIGNMENT_LEADING
-            })?;
+            format.SetTextAlignment(alignment(
+                if finite {
+                    self.style.align
+                } else {
+                    TextAlign::Left
+                },
+                self.style.direction,
+            ))?;
         }
 
         let layout_width = if finite { width.max(0.0) } else { f32::MAX };
@@ -1312,8 +1324,10 @@ fn text_format(font: &ResolvedFont, size: f32, locale: &str) -> Result<IDWriteTe
     }
 }
 
-fn alignment(align: TextAlign) -> DWRITE_TEXT_ALIGNMENT {
+fn alignment(align: TextAlign, direction: TextDirection) -> DWRITE_TEXT_ALIGNMENT {
     match align {
+        TextAlign::Left if direction == TextDirection::RTL => DWRITE_TEXT_ALIGNMENT_TRAILING,
+        TextAlign::Right if direction == TextDirection::RTL => DWRITE_TEXT_ALIGNMENT_LEADING,
         TextAlign::Left | TextAlign::Start => DWRITE_TEXT_ALIGNMENT_LEADING,
         TextAlign::Right | TextAlign::End => DWRITE_TEXT_ALIGNMENT_TRAILING,
         TextAlign::Center => DWRITE_TEXT_ALIGNMENT_CENTER,

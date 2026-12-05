@@ -410,7 +410,7 @@ impl Client for Field {
         self.access(|input, layout| {
             Ok((
                 input.revision(),
-                layout.map(|(layout, viewport)| layout.range_layout(viewport)),
+                layout.map(|(layout, viewport)| layout.range_layout(input, viewport)),
             ))
         })
     }

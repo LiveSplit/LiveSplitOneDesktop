@@ -283,12 +283,12 @@ fn list_text_and_markers_have_independent_wrapping_geometry() {
 }
 
 #[test]
-fn compact_list_gutter_keeps_bullets_and_two_digit_numbers_inside_the_block() {
+fn list_gutter_keeps_both_ordinary_and_oversized_markers_inside_the_block() {
     let fonts = FontContext::new(FontMgr::new());
     let popups = PopupCommandQueue::new();
     let style = Appearance::Dark.markdown_style();
 
-    for markdown in ["- Item", "10. Item", "99. Item"] {
+    for markdown in ["- Item", "10. Item", "99. Item", "1234. Item", "1234. שלום"] {
         let mut paragraph = ParagraphView::new(
             Arc::new(Document::parse(markdown)),
             0,
@@ -310,10 +310,14 @@ fn compact_list_gutter_keeps_bullets_and_two_digit_numbers_inside_the_block() {
             .as_ref()
             .unwrap();
 
-        // Reducing list padding must not push ordinary number markers outside
-        // the document's left edge, where an ancestor scroll clip would hide it.
+        let insets = paragraph.insets();
+        let leading = match paragraph.direction() {
+            TextDirection::LTR => insets.left,
+            TextDirection::RTL => insets.right,
+        };
+        // Size the gutter from the actual marker, on the paragraph's reading edge.
         assert!(
-            marker.longest_line() + style.marker_gap <= paragraph.insets().left,
+            marker.longest_line() + style.marker_gap <= leading,
             "marker exceeds the list gutter: {markdown}"
         );
     }

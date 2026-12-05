@@ -1,16 +1,14 @@
 //! Hit testing and caret navigation over final, cached Markdown paragraph shapes.
 //! Positions stay in window coordinates; temporary flex measurements are never
-//! published here. No geometry query allocates or mutates a selection.
+//! published here. A mixed-direction line lazily caches its pointer boundaries.
 
 use crate::widgets::content::markdown::selection::accessibility::PublishedRun;
 use crate::{
     graphics::{Point, Rect, text::Affinity},
     text::{
         markdown::selection::Position,
-        paragraph::{
-            CaretPosition, WrapSpace, caret_rect_for_display, hit::hit_offsets, line_at, line_edge,
-        },
-        selection::Hit,
+        paragraph::{CaretPosition, WrapSpace, caret_rect, line_at, line_edge},
+        selection::{Anchor, Hit},
     },
     widgets::content::markdown::{selection::State, shape::Shape},
 };
@@ -65,8 +63,24 @@ impl State {
             self.index.body(block),
             Point::new(local.x, local.y),
             dragging_word,
+            shape.paragraph.boundaries(),
             |offset| Position { block, offset },
         ))
+    }
+
+    pub fn selection_anchor(&self) -> Anchor<Position> {
+        let position = self.view.selection.get().anchor;
+        let boundary = self.layouts.get(position.block).and_then(|layout| {
+            let layout = layout.borrow();
+            let shape = layout.shape.as_ref()?;
+            shape.paragraph.boundaries()?.existing_anchor(
+                &shape.paragraph,
+                self.index.body(position.block),
+                CaretPosition::downstream(position.offset),
+                |offset| Position { offset, ..position },
+            )
+        });
+        Anchor { position, boundary }
     }
 
     /// The shaped block of the row starting at block `row` (blocks sharing a
@@ -127,7 +141,7 @@ impl State {
 
         // A read-only navigation anchor is one logical pixel wide; its height
         // follows the shaped line rather than a second independent font metric.
-        let rect = caret_rect_for_display(
+        let rect = caret_rect(
             &shape.paragraph,
             text,
             CaretPosition {
@@ -337,17 +351,18 @@ impl State {
         let paragraph = &layout.shape.as_ref()?.paragraph;
         let metrics = paragraph.get_line_metrics_at(line.line)?;
         let center = metrics.baseline + (metrics.descent - metrics.ascent) * 0.5;
-        let hit = paragraph
-            .get_glyph_position_at_coordinate(Point::new(x - layout.origin.x, center as f32));
-        let offsets = hit_offsets(self.index.body(line.block), hit);
-
-        Some((
-            Position {
+        let hit = Hit::in_paragraph(
+            paragraph,
+            self.index.body(line.block),
+            Point::new(x - layout.origin.x, center as f32),
+            false,
+            paragraph.boundaries(),
+            |offset| Position {
                 block: line.block,
-                offset: offsets.caret,
+                offset,
             },
-            offsets.affinity,
-        ))
+        );
+        Some((hit.caret, hit.affinity))
     }
 
     /// The caret a page above or below, as Chromium's page movement finds it

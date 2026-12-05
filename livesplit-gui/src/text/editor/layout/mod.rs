@@ -19,10 +19,11 @@ pub use navigation::TextInputHit;
 
 use crate::{
     ImeCursorArea,
-    graphics::{Point, Rect, text::Paragraph},
+    graphics::{Point, Rect},
     text::{
+        boundaries::clamp_to_char_boundary,
         editor::{TextInput, TextInputSpinDirection},
-        paragraph::{CaretPosition, caret_rect_for_display},
+        paragraph::{CaretPosition, Paragraph, caret_rect},
     },
 };
 
@@ -64,6 +65,8 @@ pub(crate) struct RangeLayout {
     metrics: TextMetrics,
     line_height: f32,
     caret_width: f32,
+    // At a wrap the active caret can switch lines at the same document offset.
+    caret_affinity: crate::graphics::text::Affinity,
     viewport: Option<Rect>,
 }
 
@@ -85,7 +88,7 @@ pub(crate) struct FieldFormat {
     pub(crate) language: std::rc::Rc<str>,
     pub(crate) font: crate::text::accessible::Font,
     pub(crate) fill: crate::graphics::Color,
-    pub(crate) align: accesskit::TextAlign,
+    pub(crate) align: crate::text::editor::TextInputSingleLineAlign,
 }
 
 pub(crate) struct TextInputContentLayout {
@@ -96,6 +99,7 @@ pub(crate) struct TextInputContentLayout {
     pub metrics: TextMetrics,
     #[cfg(not(native_text))]
     pub format: FieldFormat,
+    pub display_text: String,
     pub ime_cursor_area: Option<ImeCursorArea>,
 }
 
@@ -108,6 +112,7 @@ pub struct TextInputLayout {
     metrics: TextMetrics,
     #[cfg(not(native_text))]
     pub(crate) format: FieldFormat,
+    display_text: String,
     ime_cursor_area: Option<ImeCursorArea>,
     line_height: f32,
     caret_width: f32,
@@ -162,6 +167,7 @@ impl TextInputLayout {
             #[cfg(not(native_text))]
             format,
             paragraph,
+            display_text,
             ime_cursor_area,
         } = content;
         let TextInputControlsLayout {
@@ -179,6 +185,7 @@ impl TextInputLayout {
             #[cfg(not(native_text))]
             format,
             paragraph,
+            display_text,
             ime_cursor_area,
             line_height,
             caret_width,
@@ -188,6 +195,13 @@ impl TextInputLayout {
             status,
             pointer_area,
         }
+    }
+
+    /// An input event may arrive between a text edit and its next frame.
+    /// A wrap measured for the old value must never index the new one.
+    #[cfg(not(native_text))]
+    pub(crate) fn paragraph_for(&self, text: &str) -> Option<&Paragraph> {
+        (text == self.display_text).then_some(&self.paragraph)
     }
 
     pub fn contains(&self, point: Point) -> bool {
@@ -206,9 +220,27 @@ impl TextInputLayout {
         (self.outer_rect == bounds).then_some((&self.paragraph, self.text_origin))
     }
 
+    #[cfg(not(native_text))]
+    pub(crate) fn accessible_alignment(
+        &self,
+        multiline: bool,
+        line: usize,
+    ) -> accesskit::TextAlign {
+        use crate::text::{accessible, editor::TextInputSingleLineAlign};
+        // Multiline layout always uses the start of each paragraph. Only
+        // single-line fields use the numeric content's center or right edge.
+        match (multiline, self.format.align) {
+            (true, _) | (false, TextInputSingleLineAlign::Start) => {
+                accessible::start_alignment(self.paragraph.direction_at_line(line))
+            }
+            (false, TextInputSingleLineAlign::Center) => accesskit::TextAlign::Center,
+            (false, TextInputSingleLineAlign::End) => accesskit::TextAlign::Right,
+        }
+    }
+
     /// Compare the inputs to range geometry without walking the paragraph.
     #[cfg(not(native_text))]
-    pub(crate) fn range_layout(&self, viewport: Option<Rect>) -> RangeLayout {
+    pub(crate) fn range_layout(&self, input: &TextInput, viewport: Option<Rect>) -> RangeLayout {
         RangeLayout {
             bounds: self.text_bounds,
             origin: self.text_origin,
@@ -216,6 +248,7 @@ impl TextInputLayout {
             metrics: self.metrics,
             line_height: self.line_height,
             caret_width: self.caret_width,
+            caret_affinity: input.caret_affinity(),
             viewport,
         }
     }
@@ -237,16 +270,17 @@ impl TextInputLayout {
             return (Rect::new_empty(), true);
         }
         if range.is_empty() {
-            let text = input.display_text();
-            let at = crate::text::boundaries::utf16_to_utf8(&text, range.start);
-            let caret = caret_rect_for_display(
-                &self.paragraph,
-                &text,
-                CaretPosition::downstream(at),
-                self.line_height * FALLBACK_CARET_LINE_FRACTION,
-                self.caret_width,
-            )
-            .with_offset(self.text_origin);
+            let at = crate::text::boundaries::utf16_to_utf8(&self.display_text, range.start);
+            // TSF identifies a position by its UTF-16 offset. At a wrap or
+            // a bidi boundary that can name two visual carets. Report the
+            // edge the user sees when the service asks about the active one.
+            let mut position = CaretPosition::downstream(at);
+            if input.display_caret() == Some(at) {
+                position.affinity = input.caret_affinity();
+            }
+            let caret = self
+                .local_caret_rect(position, self.line_height * FALLBACK_CARET_LINE_FRACTION)
+                .with_offset(self.text_origin);
             let mut visible = caret;
             if !visible.intersect(clip) {
                 return (Rect::new_empty(), true);
@@ -338,19 +372,29 @@ impl TextInputLayout {
     }
 
     fn caret_rect_with_height(&self, input: &TextInput, fallback_height: f32) -> Option<Rect> {
-        let display_text = input.display_text();
         Some(
-            caret_rect_for_display(
-                &self.paragraph,
-                &display_text,
+            self.local_caret_rect(
                 CaretPosition {
                     offset: input.display_caret()?,
                     affinity: input.caret_affinity(),
                 },
                 fallback_height,
-                self.caret_width,
             )
             .with_offset(self.text_origin),
+        )
+    }
+
+    /// An edit can precede the next frame. Only the displayed snapshot owns
+    /// the cached glyph edges. Clamp a newer offset to that snapshot while
+    /// a caller needs the position on the still-visible layout.
+    fn local_caret_rect(&self, mut caret: CaretPosition, fallback_height: f32) -> Rect {
+        caret.offset = clamp_to_char_boundary(&self.display_text, caret.offset);
+        caret_rect(
+            &self.paragraph,
+            &self.display_text,
+            caret,
+            fallback_height,
+            self.caret_width,
         )
     }
 }

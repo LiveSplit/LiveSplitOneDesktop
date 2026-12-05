@@ -173,6 +173,7 @@ impl NativeBody {
             number_spacing: style.content.number_spacing(),
             alignment: style.content.alignment(),
             multiline: input.is_multiline(),
+            direction: input.writing_direction(),
             secret: input.is_secret() && !input.is_secret_visible(),
             caret: style.effective_caret(),
             line_height: style.line_height(),
@@ -216,12 +217,13 @@ pub(crate) fn project_value(input: &mut TextInput, value: &Value) -> bool {
         input.set_committed_text(value.text.clone());
     }
 
-    if changed || input.selection_range() != (start..end) {
+    let selection_changed =
+        input.selection_range() != (start..end) || input.additional_ranges() != value.additional;
+    if changed || selection_changed {
         input.set_selection(start, end);
-        return true;
+        input.set_additional_ranges(&value.additional);
     }
-
-    false
+    changed || selection_changed
 }
 
 fn value(input: &TextInput) -> Value {
@@ -230,12 +232,32 @@ fn value(input: &TextInput) -> Value {
     Value {
         text: text.to_owned(),
         selection: utf8_to_utf16(text, selection.start)..utf8_to_utf16(text, selection.end),
+        additional: input.additional_ranges().to_vec(),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use crate::text::editor::{TextInput, body::project_value, native::Value};
+
+    #[test]
+    fn native_ranges_survive_a_round_trip_and_clear_on_explicit_selection() {
+        let mut input = TextInput::new("abc אבג def".into(), false);
+        let seed = Value {
+            text: input.text().to_owned(),
+            selection: 2..4,
+            additional: vec![5..7, 8..9],
+        };
+        assert!(project_value(&mut input, &seed));
+        assert!(!project_value(&mut input, &seed));
+        let next = super::value(&input);
+        assert_eq!(next.selection, seed.selection);
+        assert_eq!(next.additional, seed.additional);
+        let revision = input.revision();
+        input.set_selection(2, 4);
+        assert!(super::value(&input).additional.is_empty());
+        assert_ne!(input.revision(), revision);
+    }
 
     #[test]
     fn committed_values_keep_the_history_but_deliberate_resets_discard_it() {
@@ -248,6 +270,7 @@ mod tests {
             &Value {
                 text: "ab".into(),
                 selection: 2..2,
+                additional: Vec::new(),
             },
         ));
         assert_eq!(input.text(), "ab");

@@ -6,19 +6,19 @@ use crate::{
     graphics::{
         Image, Rect,
         text::{
-            FontStyle, Paragraph, ParagraphBuilder, ParagraphStyle, PlaceholderAlignment,
-            PlaceholderStyle, RectHeightStyle, RectWidthStyle, TextBaseline, TextDecoration,
-            TextStyle,
+            FontStyle, ParagraphStyle, PlaceholderAlignment, PlaceholderStyle, RectHeightStyle,
+            RectWidthStyle, TextAlign, TextBaseline, TextDecoration, TextDirection, TextStyle,
         },
     },
     text::{
         accessible::Font,
         markdown::{Block, Content, Kind, Span},
+        paragraph::{Paragraph, ParagraphBuilder},
     },
     widgets::{
-        MarkdownImages, MarkdownStyle,
+        Insets, MarkdownImages, MarkdownStyle,
         content::{
-            markdown::hints::{Anchor, Hint},
+            markdown::{hints::Interactions, paragraph_insets},
             typography::build_paragraph,
         },
         controls::link::visible_link_fragments,
@@ -34,6 +34,7 @@ pub struct Picture {
 }
 
 pub struct Shape {
+    pub insets: Insets,
     pub paragraph: Paragraph,
     pub pictures: Vec<Picture>,
     pub links: Vec<Vec<Rect>>,
@@ -48,10 +49,14 @@ impl Shape {
     pub(crate) fn positioned_marker(&self, gap: f32) -> Option<(&Paragraph, Rect)> {
         let marker = self.marker.as_ref()?;
         let width = marker.longest_line();
+        let x = match self.paragraph.direction_at_line(0) {
+            TextDirection::LTR => -gap - width,
+            TextDirection::RTL => self.paragraph.max_width() + gap,
+        };
         Some((
             marker,
             Rect::from_xywh(
-                -gap - width,
+                x,
                 self.paragraph.alphabetic_baseline() - marker.alphabetic_baseline(),
                 width,
                 marker.height(),
@@ -96,10 +101,39 @@ pub fn shape(
     images: &MarkdownImages,
     style: &MarkdownStyle,
     width: f32,
-    links: &[Anchor],
-    hints: &[Hint],
+    interactions: &Interactions,
+    direction: TextDirection,
 ) -> Shape {
+    let Interactions {
+        anchors: links,
+        hints,
+        ..
+    } = interactions;
     let size = font_size(block, style);
+
+    // Shape the marker once with the block, outside its wrapping text box.
+    let marker = block.marker.as_ref().map(|marker| {
+        build_paragraph(
+            fonts,
+            marker,
+            size,
+            style.body.font_families,
+            style.body.color,
+            f32::INFINITY,
+            FontStyle::normal(),
+        )
+    });
+    let mut insets = paragraph_insets(block, style, direction);
+    if let Some(marker) = &marker {
+        // Keep the usual column unless a wide number would be clipped at the
+        // block edge. The first and wrapped lines must still share a column.
+        let leading = match direction {
+            TextDirection::LTR => &mut insets.left,
+            TextDirection::RTL => &mut insets.right,
+        };
+        *leading = leading.max(marker.longest_line() + style.marker_gap);
+    }
+    let width = (width - insets.left - insets.right).max(1.0);
 
     let mut base = TextStyle::new();
     base.set_font_size(size)
@@ -107,7 +141,26 @@ pub fn shape(
         .set_color(style.body.color);
     let mut paragraph_style = ParagraphStyle::new();
     paragraph_style.set_text_style(&base);
-    let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+    // Align the native layout itself so painting, selection, links, and
+    // accessibility all see the same x coordinates after wrapping.
+    paragraph_style.set_text_direction(direction);
+    paragraph_style.set_text_align(TextAlign::Start);
+    let mut builder = if block.spans.iter().any(|span| {
+        matches!(&span.content, Content::Text(value) if ParagraphBuilder::needs_projection(value))
+    }) {
+        // The layout needs the complete logical text to resolve Unicode
+        // paragraph separators across style spans and inline images.
+        let mut source = String::new();
+        for span in &block.spans {
+            match &span.content {
+                Content::Text(text) => source.push_str(text),
+                Content::Image { .. } => source.push('\u{fffc}'),
+            }
+        }
+        ParagraphBuilder::directed(&paragraph_style, fonts.collection(), &source, Some(direction), TextAlign::Start)
+    } else {
+        ParagraphBuilder::uniform(&paragraph_style, fonts.collection(), direction)
+    };
     let mut pictures = Vec::new();
     let mut text_offset = 0;
 
@@ -179,7 +232,7 @@ pub fn shape(
                     text_offset,
                     rect: Rect::new_empty(),
                     image,
-                    alternative,
+                    alternative: alternative.into(),
                 });
                 text_offset += crate::text::markdown::selection::OBJECT.len();
             }
@@ -237,25 +290,13 @@ pub fn shape(
         })
         .collect();
 
-    // Shape the marker once with the block, outside its wrapping text box.
-    let marker = block.marker.as_ref().map(|marker| {
-        build_paragraph(
-            fonts,
-            marker,
-            size,
-            style.body.font_families,
-            style.body.color,
-            style.list_indent.max(width),
-            FontStyle::normal(),
-        )
-    });
-
     Shape {
+        insets,
         paragraph,
         pictures,
         links,
         link_text,
         hints,
-        marker,
+        marker: marker.map(Into::into),
     }
 }

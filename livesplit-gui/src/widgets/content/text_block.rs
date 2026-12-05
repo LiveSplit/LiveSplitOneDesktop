@@ -11,7 +11,10 @@ use crate::{
         Canvas, Color, Point, Rect,
         text::{LayoutFonts, Paragraph, TextAlign},
     },
-    text::accessible::{self, Font, Run},
+    text::{
+        accessible::{self, Font, Run},
+        paragraph,
+    },
     widgets::{
         Event, Measure, Update, Widget,
         content::typography::{
@@ -47,7 +50,7 @@ pub struct TextBlock {
     heading: Option<NonZeroUsize>,
     // Geometry belongs to the paragraph, so moving a caption leaves both
     // caches valid. Layout and paint share the same shaped paragraph.
-    shape: Option<(LayoutFonts, f32, Paragraph)>,
+    shape: Option<(LayoutFonts, f32, paragraph::Paragraph)>,
     runs: OnceCell<Vec<Run>>,
     /// Measurements by available width, most recently used last. Layout caches
     /// revalidate by remeasuring every child on each frame, which for a long
@@ -112,7 +115,8 @@ impl TextBlock {
                     self.bounded_line(fonts, rect.width())
                 } else {
                     shape_text_block(fonts, &self.style, &self.text, rect.width())
-                },
+                }
+                .into(),
             ));
             self.runs.take();
         }

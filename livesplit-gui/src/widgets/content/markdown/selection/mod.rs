@@ -74,6 +74,7 @@ enum Drag {
     },
     Click {
         origin: Point,
+        gesture: Gesture<Position>,
     },
     Selection {
         gesture: Gesture<Position>,
@@ -85,7 +86,7 @@ impl Drag {
     fn pointer(&self) -> Point {
         match self {
             Self::Export { pending, .. } => pending.origin,
-            Self::Click { origin } => *origin,
+            Self::Click { origin, .. } => *origin,
             Self::Selection { pointer, .. } => *pointer,
         }
     }

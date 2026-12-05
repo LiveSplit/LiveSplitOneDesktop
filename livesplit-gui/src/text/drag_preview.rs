@@ -6,9 +6,9 @@ use crate::{
     TextDragImage,
     graphics::{
         AlphaType, Color, ColorType, ImageInfo, Point, Rect, Surface, surfaces,
-        text::{Paragraph, RectHeightStyle, RectWidthStyle},
+        text::{RectHeightStyle, RectWidthStyle},
     },
-    text::boundaries::utf8_range_to_utf16,
+    text::{boundaries::utf8_range_to_utf16, paragraph::Paragraph},
 };
 use dpi::{PhysicalPosition, PhysicalSize};
 use std::ops::Range;
