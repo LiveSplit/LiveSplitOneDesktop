@@ -5,6 +5,8 @@
 //! each short-lived popup. There is no GPU readback in the presentation path.
 
 mod buffer_history;
+mod fence_event;
+mod fence_wait;
 
 use crate::{
     GuiResult, diagnostics,
@@ -15,7 +17,9 @@ use crate::{
         os::windows::{
             self,
             present::{
-                BUFFER_COUNT, d3d::buffer_history::BufferHistory, frame_admission, styles,
+                BUFFER_COUNT,
+                d3d::{buffer_history::BufferHistory, fence_event::FenceEvents, fence_wait::Wake},
+                frame_admission, styles,
                 workers::frame_wait::FrameWaiter,
             },
         },
@@ -25,7 +29,7 @@ use crate::{
 };
 use ::windows::{
     Win32::{
-        Foundation::{CloseHandle, HANDLE, HWND, WAIT_OBJECT_0},
+        Foundation::{HWND, WAIT_OBJECT_0, WAIT_TIMEOUT},
         Graphics::{
             Direct3D::D3D_FEATURE_LEVEL_11_0,
             Direct3D12::{
@@ -48,7 +52,7 @@ use ::windows::{
                 IDXGIFactory4, IDXGISwapChain3,
             },
         },
-        System::Threading::{CreateEventW, WaitForSingleObject},
+        System::Threading::WaitForSingleObject,
     },
     core::Interface,
 };
@@ -62,6 +66,13 @@ use skia_safe::{
 };
 use std::{cell::RefCell, io, rc::Rc};
 
+/// How long one resize or teardown waits for the GPU to finish its work, in
+/// milliseconds, the unit of Win32 waits, so a removed or hung adapter cannot
+/// freeze the UI for good. A wait that runs out before the GPU finished is an
+/// error: a resizing window then presents without the GPU, and a closing one
+/// abandons Skia's shared context.
+const FENCE_TIMEOUT_MILLIS: u32 = 5_000;
+
 pub(crate) struct Device {
     // Declaration order is intentional: Skia releases cached GPU objects while
     // its native device and queue are still alive.
@@ -70,22 +81,8 @@ pub(crate) struct Device {
     factory: IDXGIFactory4,
     composition: IDCompositionDevice,
     fence: ID3D12Fence,
-    fence_event: Event,
     fence_value: u64,
-}
-
-struct Event(HANDLE);
-impl Drop for Event {
-    fn drop(&mut self) {
-        // SAFETY: This event owns the handle. Device releases its fence before
-        // this event, so no pending fence notification targets the handle
-        // after it is closed. Reporting failure must not interrupt other drops.
-        if let Err(error) = unsafe { CloseHandle(self.0) } {
-            diagnostics::report(format_args!(
-                "[rendering] Cannot close GPU fence event: {error}"
-            ));
-        }
-    }
+    fence_events: FenceEvents,
 }
 
 impl Device {
@@ -155,17 +152,14 @@ impl Device {
         let composition = unsafe { DCompositionCreateDevice(None::<&IDXGIDevice>)? };
         // SAFETY: The D3D12 device is live; the fence is an owned reference.
         let fence = unsafe { backend.device.CreateFence(0, D3D12_FENCE_FLAG_NONE)? };
-        // SAFETY: An unnamed auto-reset event with default security has no
-        // preconditions; `Event` owns and closes the handle.
-        let fence_event = Event(unsafe { CreateEventW(None, false, false, None)? });
         Ok(Self {
             context,
             backend,
             factory,
             composition,
             fence,
-            fence_event,
             fence_value: 0,
+            fence_events: FenceEvents::new()?,
         })
     }
 
@@ -185,33 +179,64 @@ impl Device {
 
         self.fence_value += 1;
 
-        // SAFETY: The queue, fence and event are live for `self` and used on
-        // this thread only. SetEventOnCompletion needs the event to stay open
-        // until the fence signals it or is released. A timed-out wait below can
-        // leave that notification pending, but `Device` declares `fence`
-        // before `fence_event`, so the fence is released before the event is
-        // closed and never signals a closed handle.
-        unsafe {
+        // SAFETY: The queue and fence are live for `self` and used on this
+        // thread only.
+        let completed = unsafe {
             self.backend.queue.Signal(&self.fence, self.fence_value)?;
+            self.fence.GetCompletedValue() >= self.fence_value
+        };
 
-            if self.fence.GetCompletedValue() < self.fence_value {
-                self.fence
-                    .SetEventOnCompletion(self.fence_value, self.fence_event.0)?;
-
-                // A removed/hung adapter must not freeze the UI forever. Errors
-                // are surfaced to the owner, which replaces this presenter.
-                if WaitForSingleObject(self.fence_event.0, 5000) != WAIT_OBJECT_0 {
-                    return Err(
-                        io::Error::other("GPU fence timed out during surface teardown").into(),
-                    );
-                }
-            }
+        if !completed {
+            self.wait_for_fence()?;
         }
+
         // Retire Skia's completed command lists before callers release wrapped
         // swap-chain resources. Keep the shared glyph/image cache alive during
         // interactive resizing instead of purging every window's GPU resources.
         self.context.check_async_work_completion();
         Ok(())
+    }
+
+    /// Block until the fence reaches `fence_value`, for at most
+    /// `FENCE_TIMEOUT_MILLIS`.
+    fn wait_for_fence(&mut self) -> GuiResult<()> {
+        // A wait that gives up leaves its notification registered. On an
+        // event shared by all waits, that late signal would wake a later
+        // wait, possibly another window's, before its own work finished, so
+        // each wait gets an event no notification refers to.
+        let event = self.fence_events.take()?;
+
+        // SAFETY: The fence and event are live and used on this thread. The
+        // event has to stay open until the notification signals it, which
+        // `FenceEvents` ensures.
+        let registered = unsafe {
+            self.fence
+                .SetEventOnCompletion(self.fence_value, event.handle())
+        };
+
+        if let Err(error) = registered {
+            let fate = fence_wait::rejected_registration(error.code());
+            self.fence_events.give_back(event, fate);
+            return Err(error.into());
+        }
+
+        // SAFETY: The event is live and waited on this thread.
+        let wake = match unsafe { WaitForSingleObject(event.handle(), FENCE_TIMEOUT_MILLIS) } {
+            WAIT_OBJECT_0 => Wake::Signaled,
+            WAIT_TIMEOUT => Wake::TimedOut,
+            // An event is never abandoned, so this is WAIT_FAILED, whose cause
+            // the thread's last error holds until the next OS call.
+            _ => Wake::Failed(io::Error::last_os_error()),
+        };
+
+        // SAFETY: The fence is live and queried on this thread.
+        let completed = unsafe { self.fence.GetCompletedValue() } >= self.fence_value;
+        let (result, fate) = fence_wait::settle(wake, completed);
+        self.fence_events.give_back(event, fate);
+
+        // A removed or hung adapter must not freeze the UI forever. Errors are
+        // surfaced to the caller (see `FENCE_TIMEOUT_MILLIS`).
+        Ok(result?)
     }
 
     #[cfg(test)]
