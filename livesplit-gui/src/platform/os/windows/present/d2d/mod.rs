@@ -12,15 +12,13 @@
 
 use crate::{
     GuiResult, diagnostics,
-    graphics::{Canvas, buffers::size::validate_size, factories},
+    graphics::{Canvas, factories},
     host::wake::WakeHandle,
     platform::{
         backend::NativeWindow,
-        os::windows::{
-            self,
-            present::{
-                self, BUFFER_COUNT, frame_admission, styles, workers::frame_wait::FrameWaiter,
-            },
+        os::windows::present::{
+            self, BUFFER_COUNT, frame_admission, styles, swap_chain,
+            workers::frame_wait::FrameWaiter,
         },
         windowing::NativeWindowOps,
     },
@@ -28,7 +26,7 @@ use crate::{
 };
 use ::windows::{
     Win32::{
-        Foundation::{HMODULE, HWND, S_OK},
+        Foundation::{HMODULE, S_OK},
         Graphics::{
             Direct2D::{
                 Common::{
@@ -51,14 +49,8 @@ use ::windows::{
                 IDCompositionVisual,
             },
             Dxgi::{
-                Common::{
-                    DXGI_ALPHA_MODE_IGNORE, DXGI_ALPHA_MODE_PREMULTIPLIED,
-                    DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC,
-                },
-                DXGI_PRESENT, DXGI_SCALING_STRETCH, DXGI_SWAP_CHAIN_DESC1,
-                DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT,
-                DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL, DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIDevice,
-                IDXGIFactory2, IDXGISurface, IDXGISwapChain2,
+                Common::DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_PRESENT, IDXGIDevice, IDXGIFactory2,
+                IDXGISurface, IDXGISwapChain2,
             },
         },
     },
@@ -139,37 +131,6 @@ impl Device {
             #[cfg(test)]
             abandoned: false,
         })
-    }
-
-    fn swap_chain(&self, size: (u32, u32), transparent: bool) -> GuiResult<IDXGISwapChain2> {
-        // SAFETY: The device and description are live for the call.
-        let chain = unsafe {
-            self.factory.CreateSwapChainForComposition(
-                &self.d3d,
-                &DXGI_SWAP_CHAIN_DESC1 {
-                    Width: size.0,
-                    Height: size.1,
-                    Format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                    SampleDesc: DXGI_SAMPLE_DESC {
-                        Count: 1,
-                        Quality: 0,
-                    },
-                    BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
-                    BufferCount: BUFFER_COUNT,
-                    Flags: DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT.0 as u32,
-                    Scaling: DXGI_SCALING_STRETCH,
-                    SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
-                    AlphaMode: if transparent {
-                        DXGI_ALPHA_MODE_PREMULTIPLIED
-                    } else {
-                        DXGI_ALPHA_MODE_IGNORE
-                    },
-                    ..Default::default()
-                },
-                None,
-            )?
-        };
-        Ok(chain.cast()?)
     }
 
     fn back_buffer_target(
@@ -282,36 +243,14 @@ impl Presenter {
         let shared = device.borrow();
         shared.check()?;
 
-        let hwnd = HWND(
-            windows::present::window_hwnd(&window)
-                .ok_or_else(|| io::Error::other("window has no HWND"))?,
-        );
-
-        let size = window.surface_size();
-        // DXGI cannot create zero-sized composition buffers. A minimized window
-        // uses a placeholder until its first nonzero resize; it is never drawn.
-        let size = (size.width.max(1), size.height.max(1));
-        validate_size(size.0, size.1)?;
-        let swap_chain = shared.swap_chain(size, transparent)?;
-        // SAFETY: The swap chain is live.
-        unsafe { swap_chain.SetMaximumFrameLatency(1)? };
-
-        let frame_waiter = FrameWaiter::new(
-            // SAFETY: This UI-thread-owned swap chain stays live for the call.
-            // FrameWaiter takes ownership of the returned waitable handle.
-            unsafe { swap_chain.GetFrameLatencyWaitableObject() },
-            wake,
-        )?;
-        // SAFETY: The composition device, HWND and swap chain are live; the
-        // target and visual are released before the window.
-        let (target, visual) = unsafe {
-            let target = shared.composition.CreateTargetForHwnd(hwnd, true)?;
-            let visual = shared.composition.CreateVisual()?;
-            visual.SetContent(&swap_chain)?;
-            target.SetRoot(&visual)?;
-            shared.composition.Commit()?;
-            (target, visual)
-        };
+        let hwnd = swap_chain::hwnd(&window)?;
+        let size = swap_chain::initial_size(&window)?;
+        let swap_chain = swap_chain::create(&shared.factory, &shared.d3d, size, transparent)?;
+        let frame_waiter = swap_chain::frame_waiter(&swap_chain, wake)?;
+        // SAFETY: `window` keeps `hwnd` alive, and this runs on its UI thread.
+        // The presenter declares, and so drops, its `target` before `window`.
+        let (target, visual) =
+            unsafe { swap_chain::attach(&shared.composition, hwnd, &swap_chain)? };
 
         drop(shared);
 
@@ -358,16 +297,9 @@ impl Presenter {
         // SAFETY: The context is live; clearing its target releases the
         // back buffer. No drawing session is open between frames.
         unsafe { self.device.borrow().canvas.context().SetTarget(None) };
-        // SAFETY: No references to the buffers remain.
-        unsafe {
-            self.swap_chain.ResizeBuffers(
-                BUFFER_COUNT,
-                width,
-                height,
-                DXGI_FORMAT_B8G8R8A8_UNORM,
-                DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT,
-            )?;
-        }
+        // SAFETY: No references to the buffers remain, and Direct3D 11
+        // synchronizes the GPU's use of them itself.
+        unsafe { swap_chain::resize(&self.swap_chain, width, height)? };
 
         self.size = (width, height);
         self.history = FlipSequence::default();
@@ -480,22 +412,9 @@ impl Drop for Presenter {
         // presentation is torn down.
         self.frame_waiter.stop();
         let device = self.device.borrow();
-        // SAFETY: The target and composition device remain owned on this UI
-        // thread. Detach before releasing the swap chain; even a failed
-        // detach must still release the buffers below.
-        unsafe {
-            if let Err(error) = self.target.SetRoot(None::<&IDCompositionVisual>) {
-                diagnostics::report(format_args!(
-                    "[rendering] Cannot detach composition target: {error}"
-                ));
-            }
-
-            if let Err(error) = device.composition.Commit() {
-                diagnostics::report(format_args!(
-                    "[rendering] Cannot commit composition teardown: {error}"
-                ));
-            }
-        }
+        // Detach before releasing the swap chain; even a failed detach must
+        // still release the buffers below.
+        swap_chain::detach(&device.composition, &self.target);
 
         // The shared context may still target this window's back buffer, and
         // a frame this window drew but never presented may still be open.
@@ -566,7 +485,7 @@ mod tests {
                 D2D1_ALPHA_MODE_IGNORE, D2D1_BITMAP_PROPERTIES1, D2D1_PIXEL_FORMAT,
                 DXGI_FORMAT_B8G8R8A8_UNORM, Device,
             },
-            software,
+            software, swap_chain,
         },
         presentation::contracts::SurfaceOptions,
     };
@@ -765,7 +684,7 @@ mod tests {
         use ::windows::Win32::Graphics::Dxgi::DXGI_PRESENT;
 
         let device = Device::new().unwrap();
-        let chain = device.swap_chain(SIZE, true).unwrap();
+        let chain = swap_chain::create(&device.factory, &device.d3d, SIZE, true).unwrap();
         let target = device.back_buffer_target(&chain, false).unwrap();
         let canvas = &device.canvas;
         // SAFETY: The bitmap is owned by this device and outlives the draws.

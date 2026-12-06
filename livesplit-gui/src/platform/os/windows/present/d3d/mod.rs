@@ -10,18 +10,15 @@ mod fence_wait;
 
 use crate::{
     GuiResult, diagnostics,
-    graphics::{Canvas, buffers::size::validate_size, from_skia_canvas},
+    graphics::{Canvas, from_skia_canvas},
     host::wake::WakeHandle,
     platform::{
         backend::NativeWindow,
-        os::windows::{
-            self,
-            present::{
-                BUFFER_COUNT,
-                d3d::{buffer_history::BufferHistory, fence_event::FenceEvents, fence_wait::Wake},
-                frame_admission, styles,
-                workers::frame_wait::FrameWaiter,
-            },
+        os::windows::present::{
+            BUFFER_COUNT,
+            d3d::{buffer_history::BufferHistory, fence_event::FenceEvents, fence_wait::Wake},
+            frame_admission, styles, swap_chain,
+            workers::frame_wait::FrameWaiter,
         },
         windowing::NativeWindowOps,
     },
@@ -29,7 +26,7 @@ use crate::{
 };
 use ::windows::{
     Win32::{
-        Foundation::{HWND, WAIT_OBJECT_0, WAIT_TIMEOUT},
+        Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
         Graphics::{
             Direct3D::D3D_FEATURE_LEVEL_11_0,
             Direct3D12::{
@@ -41,15 +38,8 @@ use ::windows::{
                 IDCompositionVisual,
             },
             Dxgi::{
-                Common::{
-                    DXGI_ALPHA_MODE_IGNORE, DXGI_ALPHA_MODE_PREMULTIPLIED,
-                    DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC,
-                },
-                CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_ERROR_NOT_FOUND, DXGI_PRESENT,
-                DXGI_SCALING_STRETCH, DXGI_SWAP_CHAIN_DESC1,
-                DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT,
-                DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL, DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIDevice,
-                IDXGIFactory4, IDXGISwapChain3,
+                Common::DXGI_FORMAT_B8G8R8A8_UNORM, CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE,
+                DXGI_ERROR_NOT_FOUND, DXGI_PRESENT, IDXGIDevice, IDXGIFactory4, IDXGISwapChain3,
             },
         },
         System::Threading::WaitForSingleObject,
@@ -282,76 +272,17 @@ impl Presenter {
             shared.backend.device.GetDeviceRemovedReason()?;
         }
 
-        let hwnd = HWND(
-            windows::present::window_hwnd(&window)
-                .ok_or_else(|| io::Error::other("window has no HWND"))?,
-        );
-
-        let size = window.surface_size();
-        // DXGI cannot create zero-sized composition buffers. A minimized window
-        // uses a placeholder until its first nonzero resize; it is never drawn.
-        let size = (size.width.max(1), size.height.max(1));
-        validate_size(size.0, size.1)?;
-
-        // SAFETY: The factory and queue are live, and the description is a
-        // local that outlives the call. The size was validated above, and the
-        // swap chain is an owned COM reference.
-        let swap_chain: IDXGISwapChain3 = unsafe {
-            shared.factory.CreateSwapChainForComposition(
-                &shared.backend.queue,
-                &DXGI_SWAP_CHAIN_DESC1 {
-                    Width: size.0,
-                    Height: size.1,
-                    Format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                    SampleDesc: DXGI_SAMPLE_DESC {
-                        Count: 1,
-                        Quality: 0,
-                    },
-                    BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
-                    BufferCount: BUFFER_COUNT,
-                    Flags: DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT.0 as u32,
-                    Scaling: DXGI_SCALING_STRETCH,
-                    SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
-                    AlphaMode: if transparent {
-                        DXGI_ALPHA_MODE_PREMULTIPLIED
-                    } else {
-                        DXGI_ALPHA_MODE_IGNORE
-                    },
-                    ..Default::default()
-                },
-                None,
-            )?
-        }
-        .cast()?;
-
-        // SAFETY: The swap chain was created above with the frame latency
-        // waitable flag, which this setting requires.
-        unsafe {
-            swap_chain.SetMaximumFrameLatency(1)?;
-        }
-
-        let frame_waiter = FrameWaiter::new(
-            // SAFETY: This UI-thread-owned swap chain stays live for the call.
-            // FrameWaiter takes ownership of the returned waitable handle.
-            unsafe { swap_chain.GetFrameLatencyWaitableObject() },
-            wake,
-        )?;
-
+        let hwnd = swap_chain::hwnd(&window)?;
+        let size = swap_chain::initial_size(&window)?;
+        let swap_chain: IDXGISwapChain3 =
+            swap_chain::create(&shared.factory, &shared.backend.queue, size, transparent)?
+                .cast()?;
+        let frame_waiter = swap_chain::frame_waiter(&swap_chain, wake)?;
         // SAFETY: `window` keeps `hwnd` alive, and this runs on its UI thread.
         // The presenter declares, and so drops, its `target` before `window`,
         // so the target never outlives the HWND it composes into.
-        let target = unsafe { shared.composition.CreateTargetForHwnd(hwnd, true)? };
-        // SAFETY: The composition device is live; the visual is owned.
-        let visual = unsafe { shared.composition.CreateVisual()? };
-        // SAFETY: The visual and target were created above from the live
-        // composition device, and `swap_chain` is a live IDXGISwapChain1,
-        // which SetContent accepts as a visual's content. All three are owned
-        // here for the duration of the calls.
-        unsafe {
-            visual.SetContent(&swap_chain)?;
-            target.SetRoot(&visual)?;
-            shared.composition.Commit()?;
-        }
+        let (target, visual) =
+            unsafe { swap_chain::attach(&shared.composition, hwnd, &swap_chain)? };
 
         drop(shared);
 
@@ -426,17 +357,8 @@ impl Presenter {
         // finished all submitted work. After device removal the fence reports
         // UINT64_MAX as completed and the wait is skipped, but a removed
         // device executes no further work. `surfaces` no longer holds a
-        // wrapped buffer, so no reference to the old buffers remains, as
-        // ResizeBuffers requires. The flags match those of creation.
-        unsafe {
-            self.swap_chain.ResizeBuffers(
-                BUFFER_COUNT,
-                width,
-                height,
-                DXGI_FORMAT_B8G8R8A8_UNORM,
-                DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT,
-            )?;
-        }
+        // wrapped buffer, so no reference to the old buffers remains.
+        unsafe { swap_chain::resize(&self.swap_chain, width, height)? };
 
         self.size = (width, height);
         self.history = BufferHistory::default();
@@ -540,22 +462,9 @@ impl Drop for Presenter {
         // presentation is torn down.
         self.frame_waiter.stop();
         let mut device = self.device.borrow_mut();
-        // SAFETY: The target and composition device remain owned on this UI
-        // thread. Detach before draining/releasing their swap-chain resources;
-        // even a failed detach must still reach the existing GPU cleanup below.
-        unsafe {
-            if let Err(error) = self.target.SetRoot(None::<&IDCompositionVisual>) {
-                diagnostics::report(format_args!(
-                    "[rendering] Cannot detach composition target: {error}"
-                ));
-            }
-
-            if let Err(error) = device.composition.Commit() {
-                diagnostics::report(format_args!(
-                    "[rendering] Cannot commit composition teardown: {error}"
-                ));
-            }
-        }
+        // Detach before draining and releasing the swap chain's resources;
+        // even a failed detach must still reach the GPU cleanup below.
+        swap_chain::detach(&device.composition, &self.target);
 
         if let Err(error) = device.wait_idle() {
             diagnostics::report(format_args!("[rendering] GPU teardown: {error}"));

@@ -20,6 +20,7 @@ pub(crate) mod d3d;
 mod frame_admission;
 pub(crate) mod software;
 mod styles;
+mod swap_chain;
 
 pub(crate) use crate::platform::os::windows::handle::window_hwnd;
 use crate::{graphics::text::TextAntialiasing, presentation::contracts::SurfaceOptions};
