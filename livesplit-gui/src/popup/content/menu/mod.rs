@@ -40,7 +40,7 @@ use crate::{
         PopupCommandProducer, PopupUpdate,
         content::{
             Input, PopupAccessibilityInputs, PopupContent, PopupPaintInputs,
-            menu::layout::{Rows, action_grid_button_rects, menu_control_rect},
+            menu::layout::{Rows, action_grid_button_at, menu_control_rect},
             menu_pointer::{MenuPointer, MenuTarget, PointerMenu},
         },
     },
@@ -751,30 +751,20 @@ impl MenuPopup {
             return None;
         }
 
-        for (index, entry) in self.rows.entries().iter().enumerate() {
-            let row = self.item_rect(index, width);
-
-            match entry {
-                PopupMenuEntry::Action { .. }
-                | PopupMenuEntry::Submenu { .. }
-                | PopupMenuEntry::ButtonGrid { .. }
-                | PopupMenuEntry::Toggle { .. }
-                    if row.contains(point) =>
-                {
-                    return Some(index);
-                }
-
-                // Row tops only increase, so once a row starts below the
-                // pointer no later row can contain it. Its bottom edge is not
-                // a safe bound: at fractional text scales a row's rounded
-                // bottom can lie a hair below the next row's top, and stopping
-                // there would miss the next row's own top edge.
-                _ if point.y < row.top => return None,
-                _ => {}
-            }
-        }
-
-        None
+        // Only actions, submenus, grids and toggles are targets. A point on
+        // a header's rounded bottom edge can still be on the target below
+        // it, which `rows_near` yields next.
+        self.rows
+            .rows_near(point.y, self.scroll_offset)
+            .find(|&index| {
+                matches!(
+                    self.rows.entries()[index],
+                    PopupMenuEntry::Action { .. }
+                        | PopupMenuEntry::Submenu { .. }
+                        | PopupMenuEntry::ButtonGrid { .. }
+                        | PopupMenuEntry::Toggle { .. }
+                ) && self.item_rect(index, width).contains(point)
+            })
     }
 
     fn entry_action(&self, index: usize) -> Option<(usize, bool)> {
@@ -905,12 +895,12 @@ impl MenuPopup {
             return None;
         };
 
-        action_grid_button_rects(
+        action_grid_button_at(
             self.item_rect(index, self.logical_width as f32),
             *columns,
             buttons,
+            point,
         )
-        .position(|rect| rect.contains(point))
     }
 
     fn hover_detail_at(&self, index: usize, point: Point) -> Option<HoverDetail> {

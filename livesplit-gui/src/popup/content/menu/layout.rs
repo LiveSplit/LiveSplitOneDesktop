@@ -9,12 +9,13 @@
 
 use crate::{
     appearance::theme::TextScale,
-    graphics::Rect,
+    graphics::{Point, Rect},
     widgets::{
         PopupMenuButton, PopupMenuEntry,
         overlays::popup_menu::geometry::{ACTION_ROW_HEIGHT, MENU_PADDING, SEPARATOR_HEIGHT},
     },
 };
+use std::ops::Range;
 
 /// The rows one menu opened with, and where each of them is.
 ///
@@ -117,6 +118,28 @@ impl Rows {
             extent.height,
         )
     }
+
+    /// The rows that may contain a point `y` logical pixels down a menu whose
+    /// rows are scrolled up by `scroll_offset`, in order, found by binary
+    /// search: the last row whose top is at or above `y`, after the row
+    /// before it.
+    ///
+    /// At fractional text scales a row's rounded bottom (see `rect`) can lie
+    /// a hair below the next row's top. The earlier row of such an overlap
+    /// comes first, so callers taking the first row that contains the point
+    /// resolve it as a scan from the top would. No row before these two can
+    /// reach `y`: every row is at least a separator tall, far more than such
+    /// a rounding error. That holds until positions reach tens of millions
+    /// of logical pixels, where `f32` rounding grows to a separator's
+    /// height; a menu's rows stay far below that at any realistic text
+    /// scale.
+    pub(crate) fn rows_near(&self, y: f32, scroll_offset: f32) -> Range<usize> {
+        let starting_above = self
+            .extents
+            .partition_point(|extent| MENU_PADDING + extent.top - scroll_offset <= y);
+
+        starting_above.saturating_sub(2)..starting_above
+    }
 }
 
 /// The space between neighboring buttons of a button grid, horizontally and
@@ -169,46 +192,131 @@ pub(crate) fn menu_entry_height(entry: &PopupMenuEntry, scale: TextScale) -> f32
 
 /// The rectangles of a button grid's buttons, in button order.
 ///
-/// This yields them lazily rather than collecting them. Hit testing runs on
-/// every pointer move over a grid and only needs the first match, and
-/// painting and accessibility pair each rectangle with its button, so none of
-/// them needs a list of its own.
+/// This yields them lazily rather than collecting them. Painting,
+/// accessibility and help anchors pair each rectangle with its button, so
+/// none of them needs a list of its own.
 pub(crate) fn action_grid_button_rects(
     item_rect: Rect,
     columns: usize,
     buttons: &[PopupMenuButton],
 ) -> impl Iterator<Item = Rect> {
-    let count = buttons.len();
-    let grid_rect = menu_control_rect(item_rect);
+    let cells = GridCells::new(item_rect, columns, buttons.len());
+    (0..cells.count).map(move |index| cells.rect(index))
+}
 
-    // Without buttons the range below is empty. Keep at least one column and
-    // row anyway, so the unused sizes stay finite instead of dividing by zero.
-    let columns = columns.clamp(1, count.max(1));
-    let rows = count.div_ceil(columns).max(1);
-    let button_width =
-        ((grid_rect.width() - GRID_BUTTON_GAP * (columns - 1) as f32) / columns as f32).max(1.0);
-    let button_height =
-        ((grid_rect.height() - GRID_BUTTON_GAP * (rows - 1) as f32) / rows as f32).max(1.0);
+/// The button of a grid in `item_rect` that contains `point`, if any.
+pub(crate) fn action_grid_button_at(
+    item_rect: Rect,
+    columns: usize,
+    buttons: &[PopupMenuButton],
+    point: Point,
+) -> Option<usize> {
+    GridCells::new(item_rect, columns, buttons.len()).button_at(point)
+}
 
-    (0..count).map(move |index| {
-        let row = index / columns;
-        let column = index % columns;
-        let left = grid_rect.left + column as f32 * (button_width + GRID_BUTTON_GAP);
-        let top = grid_rect.top + row as f32 * (button_height + GRID_BUTTON_GAP);
-        let right = if column + 1 == columns {
-            grid_rect.right
+/// Where the cells of a button grid are inside its row.
+///
+/// Buttons fill the row's control area column by column and row by row,
+/// separated by `GRID_BUTTON_GAP`; the last column and row take what the
+/// others leave, and a short last row leaves its trailing cells empty.
+#[derive(Clone, Copy)]
+struct GridCells {
+    area: Rect,
+    count: usize,
+    columns: usize,
+    rows: usize,
+    button_width: f32,
+    button_height: f32,
+}
+
+impl GridCells {
+    fn new(item_rect: Rect, columns: usize, count: usize) -> Self {
+        let area = menu_control_rect(item_rect);
+
+        // Without buttons no cell exists. Keep at least one column and row
+        // anyway, so the unused sizes stay finite instead of dividing by zero.
+        let columns = columns.clamp(1, count.max(1));
+        let rows = count.div_ceil(columns).max(1);
+
+        Self {
+            area,
+            count,
+            columns,
+            rows,
+            button_width: ((area.width() - GRID_BUTTON_GAP * (columns - 1) as f32)
+                / columns as f32)
+                .max(1.0),
+            button_height: ((area.height() - GRID_BUTTON_GAP * (rows - 1) as f32) / rows as f32)
+                .max(1.0),
+        }
+    }
+
+    /// Where the cells in `column` start horizontally.
+    fn left(&self, column: usize) -> f32 {
+        self.area.left + column as f32 * (self.button_width + GRID_BUTTON_GAP)
+    }
+
+    /// Where the cells in `row` start vertically.
+    fn top(&self, row: usize) -> f32 {
+        self.area.top + row as f32 * (self.button_height + GRID_BUTTON_GAP)
+    }
+
+    fn rect(&self, index: usize) -> Rect {
+        let row = index / self.columns;
+        let column = index % self.columns;
+        let left = self.left(column);
+        let top = self.top(row);
+        let right = if column + 1 == self.columns {
+            self.area.right
         } else {
-            left + button_width
+            left + self.button_width
         };
 
-        let bottom = if row + 1 == rows {
-            grid_rect.bottom
+        let bottom = if row + 1 == self.rows {
+            self.area.bottom
         } else {
-            top + button_height
+            top + self.button_height
         };
 
         Rect::from_xywh(left, top, (right - left).max(1.0), (bottom - top).max(1.0))
-    })
+    }
+
+    /// The cell containing `point`, found without visiting every cell: hit
+    /// testing runs on every pointer move over a grid.
+    ///
+    /// Cells start further right with each column and further down with
+    /// each row, and each is narrower and shorter than the step to the next,
+    /// so only the last column and row starting at or before the point can
+    /// contain it. That cell decides with the same rectangle painting uses,
+    /// so a gap or a missing cell of a short last row contains nothing. As
+    /// with rows (see `Rows::rows_near`), this assumes `f32` rounding stays
+    /// far below the gap between cells, which holds for any grid that fits
+    /// on a monitor.
+    fn button_at(&self, point: Point) -> Option<usize> {
+        let column = last_at_or_before(self.columns, |column| self.left(column), point.x)?;
+        let row = last_at_or_before(self.rows, |row| self.top(row), point.y)?;
+        let index = row * self.columns + column;
+
+        (index < self.count && self.rect(index).contains(point)).then_some(index)
+    }
+}
+
+/// The last of `count` increasing positions, `position(0)` onwards, that is
+/// at or before `value`, by binary search.
+fn last_at_or_before(count: usize, position: impl Fn(usize) -> f32, value: f32) -> Option<usize> {
+    let (mut low, mut high) = (0, count);
+
+    while low < high {
+        let middle = low + (high - low) / 2;
+
+        if position(middle) <= value {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+
+    low.checked_sub(1)
 }
 
 /// The area a row's control (a toggle or a button grid) fills: the row less

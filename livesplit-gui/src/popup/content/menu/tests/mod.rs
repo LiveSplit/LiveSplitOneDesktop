@@ -19,6 +19,7 @@ use crate::{
 
 mod accessibility;
 mod grid;
+mod layout;
 
 pub(crate) fn key(named: NamedKey) -> KeyEvent {
     KeyEvent {
