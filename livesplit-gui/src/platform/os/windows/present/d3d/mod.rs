@@ -240,10 +240,12 @@ impl Device {
     }
 
     #[cfg(test)]
+    #[track_caller]
     pub(crate) fn abandon_for_test(&mut self) {
         // Exercise real submission failure and backend recovery without
         // disrupting the user's display driver or removing a physical device.
-        self.wait_idle().unwrap();
+        self.wait_idle()
+            .expect("the test's GPU finishes its work before being abandoned");
         self.context.abandon();
     }
 }
