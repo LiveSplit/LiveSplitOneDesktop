@@ -195,7 +195,7 @@ impl MainWindow {
     pub fn replace_run(&mut self, run: Run) -> Result<(), String> {
         let lang = self
             .config
-            .read(|config| Self::configured_language(config, &self.automatic_language));
+            .read(|config| Self::configured_language(config, &self.languages.automatic));
         let mut timer = self
             .timer
             .write()

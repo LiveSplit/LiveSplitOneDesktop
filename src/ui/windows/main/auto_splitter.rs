@@ -145,14 +145,16 @@ impl MainWindow {
         match result
             .map_err(|error| error.to_string())
             .and_then(|result| {
-                result.map_err(|error| catalog_error_text(&error, self.language.get()).to_owned())
+                result.map_err(|error| {
+                    catalog_error_text(&error, self.languages.live.get()).to_owned()
+                })
             }) {
             Ok(Some(prepared)) => self.adopt_auto_splitter(prepared.module),
             Ok(None) => {
                 self.sync_live_auto_splitter_settings_into_timer();
             }
             Err(error) => {
-                let (title, description) = load_error_dialog(&error, self.language.get());
+                let (title, description) = load_error_dialog(&error, self.languages.live.get());
                 // Background results use the same owned command boundary as
                 // content events, without waiting for a future menu selection.
                 return Update::redraw_with(MainWindowCommand::OpenMessageDialog {

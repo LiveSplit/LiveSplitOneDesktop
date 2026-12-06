@@ -113,7 +113,7 @@ impl livesplit_gui::WindowPresentation for MainWindow {
                 &mut self.image_cache,
                 &timer.snapshot(),
                 self.config
-                    .read(|config| Self::configured_language(config, &self.automatic_language)),
+                    .read(|config| Self::configured_language(config, &self.languages.automatic)),
             );
         }
 

@@ -100,7 +100,7 @@ impl MainWindow {
     pub fn new_splits(&mut self) {
         let lang = self
             .config
-            .read(|config| Self::configured_language(config, &self.automatic_language));
+            .read(|config| Self::configured_language(config, &self.languages.automatic));
         let run = document::default_run(lang);
         {
             let mut timer = self
@@ -127,7 +127,7 @@ impl MainWindow {
             self.config.update(|config| {
                 config.new_layout(
                     Some(&mut timer),
-                    Self::configured_language(config, &self.automatic_language),
+                    Self::configured_language(config, &self.languages.automatic),
                 )
             })
         };
@@ -231,7 +231,7 @@ impl MainWindow {
                         config.apply_splits_file(
                             &mut timer,
                             file,
-                            Self::configured_language(config, &self.automatic_language),
+                            Self::configured_language(config, &self.languages.automatic),
                         )
                     });
                     if result.is_ok() {

@@ -382,7 +382,7 @@ impl MainWindow {
         let state = self.menu_state();
         let lang = self
             .config
-            .read(|config| Self::configured_language(config, &self.automatic_language));
+            .read(|config| Self::configured_language(config, &self.languages.automatic));
         let (entries, actions) = build_main_window_menu_entries(&state, lang);
         let source = PopupSourceId::new();
         source.observe_expansion();

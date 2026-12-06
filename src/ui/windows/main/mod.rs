@@ -92,8 +92,9 @@ pub struct MainWindow {
     // Sizing can run outside drawing, so it retains the same validated font context
     // supplied by the runtime rather than consulting an ambient current runtime.
     fonts: Option<FontContext>,
-    language: localization::LanguageHandle,
-    automatic_language: localization::AutomaticLanguage,
+    // Kept as the caller's pair so every use names which of the two
+    // policies on `MainWindowLanguageInputs` it follows.
+    languages: MainWindowLanguageInputs,
     popups: livesplit_gui::PopupCommandProducer,
 }
 
@@ -180,8 +181,7 @@ impl MainWindow {
             initial_resize_sync_pending: true,
             pending_programmatic_resize: None,
             fonts: None,
-            language: languages.live,
-            automatic_language: languages.automatic,
+            languages,
             popups: popups.clone(),
         };
 
@@ -190,7 +190,7 @@ impl MainWindow {
 
     /// Resolve live presentation text without changing saved rendering/default policy.
     fn resolve(&self, label: localization::Label) -> &'static str {
-        localization::resolve(label, self.language.get())
+        localization::resolve(label, self.languages.live.get())
     }
 
     pub fn set_always_on_top_suspended(&mut self, suspended: bool) {

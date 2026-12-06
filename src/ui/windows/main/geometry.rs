@@ -56,7 +56,7 @@ impl MainWindow {
         let current_window_size = self.shared_layout.window_size();
         let lang = self
             .config
-            .read(|config| Self::configured_language(config, &self.automatic_language));
+            .read(|config| Self::configured_language(config, &self.languages.automatic));
         let timer = self
             .timer
             .read()
