@@ -189,26 +189,10 @@ impl FontContext {
         }))
     }
 
-    /// Lay out paragraphs built from now on for `locale`, a BCP 47 tag such as
-    /// `ja-JP` or `zh-Hant`: the application's UI language. Skia picks fallback
-    /// fonts for it, which decides the glyph forms of Han characters shared by
-    /// Chinese, Japanese and Korean. Paragraphs already built keep their
-    /// locale: the GUI's caches of shaped text compare
-    /// [`FontContext::locale_generation`] and shape again, while an application
-    /// rebuilds the paragraphs it keeps itself.
-    pub fn set_locale(&self, locale: &str) {
-        self.0.locale.set(locale);
-    }
-
-    /// The locale new paragraphs are laid out for, as last set.
-    pub fn locale(&self) -> Rc<str> {
-        self.0.locale.tag()
-    }
-
-    /// Changes whenever [`FontContext::set_locale`] changes the locale, so a
-    /// cache can tell that its paragraphs were laid out for another language.
-    pub fn locale_generation(&self) -> u64 {
-        self.0.locale.generation()
+    /// The locale this context's paragraphs are laid out for. The shared
+    /// font context API in `graphics::text` reads and changes it.
+    pub(crate) fn layout_locale(&self) -> &LayoutLocale {
+        &self.0.locale
     }
 
     /// Borrow the originating manager for family enumeration and typeface matching.

@@ -28,6 +28,32 @@ pub use crate::graphics::backend::text::{
 };
 
 impl FontContext {
+    /// Lay out text for `locale`, a BCP 47 tag such as `ja-JP` or `zh-Hant`:
+    /// the application's UI language. It becomes the default locale of the
+    /// font collections this context hands out from now on; paragraphs built
+    /// from a collection obtained earlier, and text styles that set their own
+    /// locale, are unaffected. The backend passes the locale to its paragraph
+    /// layout (DirectWrite's text format, Skia's paragraph styles), where it
+    /// decides font fallback and so the glyph forms of Han characters shared
+    /// by Chinese, Japanese and Korean. Paragraphs already built keep their
+    /// locale: the GUI's caches of shaped text compare
+    /// [`FontContext::locale_generation`] and shape again, while an
+    /// application rebuilds the paragraphs it keeps itself.
+    pub fn set_locale(&self, locale: &str) {
+        self.layout_locale().set(locale);
+    }
+
+    /// The locale new paragraphs are laid out for, as last set.
+    pub fn locale(&self) -> Rc<str> {
+        self.layout_locale().tag()
+    }
+
+    /// Changes whenever [`FontContext::set_locale`] changes the locale, so a
+    /// cache can tell that its paragraphs were laid out for another language.
+    pub fn locale_generation(&self) -> u64 {
+        self.layout_locale().generation()
+    }
+
     /// Styles advertised by the selected family, with bundled aliases resolved
     /// in paragraph lookup order. Missing or invalid names have no faces.
     pub fn family_styles(&self, family: &str) -> Vec<FontStyle> {
