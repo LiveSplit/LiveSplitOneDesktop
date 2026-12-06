@@ -1,59 +1,112 @@
 //! Connects timer window events and Settings actions to keyboard routing.
-//! Native activation and hook ownership stay in the platform facility; modal
-//! suspension applies only to the keyboard producer's timer command handle.
+//!
+//! [`Keyboard`] owns the timer's keyboard command input: native hotkey
+//! registration, the gated command handle it feeds, the suspension gate and
+//! the modifier state used to translate focused key presses. Native activation
+//! and hook ownership stay in the platform facility; modal suspension applies
+//! only to the keyboard producer's timer command handle.
 
 use crate::{
     localization::Label,
-    platform::hotkeys,
-    storage::config::Config,
+    platform::hotkeys::{self, Routing},
+    storage::config::{Config, SharedConfig},
     timer::{
-        commands::MainWindowCommandSink,
+        commands::{MainWindowCommandBlocker, MainWindowCommandSink},
         hotkeys::{self as hotkey, HotkeyDisplayResolver},
     },
     ui::{commands::MainWindowCommand, windows::main::MainWindow},
 };
-use livesplit_core::{HotkeyConfig, HotkeySystem, hotkey::Result as HotkeyResult};
-use livesplit_gui::{diagnostics, input::KeyEvent, widgets::Update};
+use livesplit_core::{
+    HotkeyConfig, HotkeySystem,
+    hotkey::{Error as HotkeyError, Result as HotkeyResult},
+};
+use livesplit_gui::{
+    diagnostics,
+    input::{KeyEvent, ModifiersState},
+    widgets::Update,
+};
 
-impl MainWindow {
+/// The timer's keyboard command input, global and focused.
+///
+/// Field order is teardown order, and matches the order these had as separate
+/// MainWindow fields.
+pub struct Keyboard {
+    // The command handle every hotkey dispatches through. It is gated by
+    // `blocker`, so a callback queued before suspension is still refused.
+    sink: MainWindowCommandSink,
+    blocker: MainWindowCommandBlocker,
+    // Native registration is optional: unavailable hooks must never prevent the
+    // timer, its controls or the editors from starting.
+    routing: Routing<MainWindowCommandSink>,
+    modifiers: ModifiersState,
+}
+
+impl Keyboard {
+    /// Gate `commands` behind `blocker` and register the saved `bindings`.
+    /// Failing to register returns the error next to a keyboard that still
+    /// handles focused keys and can retry from Settings.
+    pub fn new(
+        commands: &MainWindowCommandSink,
+        blocker: MainWindowCommandBlocker,
+        bindings: HotkeyConfig,
+        initialize: impl FnOnce(
+            MainWindowCommandSink,
+            HotkeyConfig,
+        ) -> HotkeyResult<HotkeySystem<MainWindowCommandSink>>,
+    ) -> (Self, Option<HotkeyError>) {
+        let sink = commands.with_hotkey_blocker(blocker.clone());
+        let (system, error) = match initialize(sink.clone(), bindings) {
+            Ok(system) => (Some(system), None),
+            Err(error) => (None, Some(error)),
+        };
+
+        let keyboard = Self {
+            sink,
+            blocker,
+            routing: Routing::new(system),
+            modifiers: ModifiersState::default(),
+        };
+
+        (keyboard, error)
+    }
+
     pub fn set_application_active(&mut self, active: bool) {
-        self.hotkeys
-            .set_application_active(active, self.hotkey_blocker.is_blocked());
+        self.routing
+            .set_application_active(active, self.blocker.is_blocked());
     }
 
     /// Match auxiliary-window/topmost suspension. Registration is changed only
     /// on transitions, while the producer gate also catches in-flight callbacks
     /// if unregistering fails or a callback was queued before suspension.
-    pub fn set_hotkeys_suspended(&mut self, suspended: bool) {
-        if self.hotkey_blocker.is_blocked() == suspended {
+    pub fn set_suspended(&mut self, suspended: bool) {
+        if self.blocker.is_blocked() == suspended {
             return;
         }
 
-        self.hotkey_blocker.set_blocked(suspended);
-        self.hotkeys.sync_registration(suspended);
+        self.blocker.set_blocked(suspended);
+        self.routing.sync_registration(suspended);
     }
 
-    pub fn handle_focused_timer_hotkey(&mut self, event: &KeyEvent) -> Update<MainWindowCommand> {
-        if !self
-            .hotkeys
-            .accepts_focused_key(self.hotkey_blocker.is_blocked())
-        {
-            return Update::none();
+    pub fn set_modifiers(&mut self, modifiers: ModifiersState) {
+        self.modifiers = modifiers;
+    }
+
+    /// Dispatch a key pressed while the timer has focus. Returns whether a
+    /// binding ran.
+    pub fn handle_focused(&mut self, event: &KeyEvent, config: &SharedConfig) -> bool {
+        if !self.routing.accepts_focused_key(self.blocker.is_blocked()) {
+            return false;
         }
         let Some(key) = hotkey::hotkey_from_key_event(event, self.modifiers) else {
-            return Update::none();
+            return false;
         };
-        let config = self.hotkeys.bindings(|| self.config.read(Config::hotkeys));
-        Update::redraw_if(hotkey::dispatch_binding(config, key, &self.hotkey_sink))
-    }
-
-    pub fn apply_hotkey_config(&mut self, config: HotkeyConfig) -> Result<(), String> {
-        self.apply_hotkey_config_with(config, HotkeySystem::with_config)
+        let bindings = self.routing.bindings(|| config.read(Config::hotkeys));
+        hotkey::dispatch_binding(bindings, key, &self.sink)
     }
 
     /// Supply initialization explicitly so unavailable native hooks can be tested
     /// without creating registrations or depending on desktop permissions.
-    fn apply_hotkey_config_with(
+    fn configure_with(
         &mut self,
         config: HotkeyConfig,
         initialize: impl FnOnce(
@@ -61,39 +114,34 @@ impl MainWindow {
             HotkeyConfig,
         ) -> HotkeyResult<HotkeySystem<MainWindowCommandSink>>,
     ) -> Result<(), String> {
-        self.hotkeys
-            .configure(config, self.hotkey_blocker.is_blocked(), |bindings| {
-                initialize(self.hotkey_sink.clone(), bindings)
+        self.routing
+            .configure(config, self.blocker.is_blocked(), |bindings| {
+                initialize(self.sink.clone(), bindings)
             })
             .map_err(|error| error.to_string())
     }
 
     /// Opening Settings is an explicit observation boundary, never a frame query.
-    pub fn hotkey_permission_help(&self) -> Option<Label> {
-        if self.hotkeys.has_hook() {
+    pub fn permission_help(&self) -> Option<Label> {
+        if self.routing.has_hook() {
             None
         } else {
             hotkeys::settings_help()
         }
     }
 
-    /// Request access from an explicit Settings action, then retry saved bindings.
-    /// Missing grants remain diagnostic-only; the editor keeps its drafts.
-    pub fn request_hotkey_access(&mut self) {
-        self.request_hotkey_access_with(hotkeys::request, HotkeySystem::with_config);
-    }
-
     /// The OS prompt runs without holding the hook mutex. Keep saved bindings
     /// separate from Settings drafts, and retain ordinary editor suspension.
-    fn request_hotkey_access_with(
+    fn request_access_with(
         &mut self,
+        saved: &SharedConfig,
         request: impl FnOnce() -> HotkeyResult<()>,
         initialize: impl FnOnce(
             MainWindowCommandSink,
             HotkeyConfig,
         ) -> HotkeyResult<HotkeySystem<MainWindowCommandSink>>,
     ) {
-        if self.hotkeys.has_hook() {
+        if self.routing.has_hook() {
             return;
         }
 
@@ -104,17 +152,55 @@ impl MainWindow {
             return;
         }
 
-        let config = self.config.read(Config::hotkeys);
+        let config = saved.read(Config::hotkeys);
 
         // There is no working hook to reconfigure, so this path can only fail
         // initialization, already diagnosed by the ordinary retry policy.
-        if let Err(error) = self.apply_hotkey_config_with(config, initialize) {
+        if let Err(error) = self.configure_with(config, initialize) {
             diagnostics::report(format_args!("Cannot retry global hotkeys: {error}"));
         }
     }
 
+    pub fn display_resolver(&self) -> HotkeyDisplayResolver {
+        HotkeyDisplayResolver::new(self.routing.display_hook())
+    }
+}
+
+impl MainWindow {
+    pub fn set_application_active(&mut self, active: bool) {
+        self.keyboard.set_application_active(active);
+    }
+
+    /// Suspend global and focused hotkeys while another window owns input.
+    pub fn set_hotkeys_suspended(&mut self, suspended: bool) {
+        self.keyboard.set_suspended(suspended);
+    }
+
+    pub fn handle_focused_timer_hotkey(&mut self, event: &KeyEvent) -> Update<MainWindowCommand> {
+        Update::redraw_if(self.keyboard.handle_focused(event, &self.config))
+    }
+
+    pub fn apply_hotkey_config(&mut self, config: HotkeyConfig) -> Result<(), String> {
+        self.keyboard
+            .configure_with(config, HotkeySystem::with_config)
+    }
+
+    pub fn hotkey_permission_help(&self) -> Option<Label> {
+        self.keyboard.permission_help()
+    }
+
+    /// Request access from an explicit Settings action, then retry saved bindings.
+    /// Missing grants remain diagnostic-only; the editor keeps its drafts.
+    pub fn request_hotkey_access(&mut self) {
+        self.keyboard.request_access_with(
+            &self.config,
+            hotkeys::request,
+            HotkeySystem::with_config,
+        );
+    }
+
     pub fn hotkey_display_resolver(&self) -> HotkeyDisplayResolver {
-        HotkeyDisplayResolver::new(self.hotkeys.display_hook())
+        self.keyboard.display_resolver()
     }
 }
 
@@ -177,7 +263,7 @@ mod tests {
             main.handle_event(Event::WindowFocused(true));
             main.capture_context_menu_item(Command::Settings);
             main.handle_event(Event::WindowFocused(false));
-            assert!(!main.hotkeys.wants_global_registration(false));
+            assert!(!main.keyboard.routing.wants_global_registration(false));
 
             // Escape may restore focus to the timer. Switching directly from
             // the menu has no further timer focus event at all.
@@ -187,7 +273,7 @@ mod tests {
             }
 
             main.set_application_active(false);
-            assert!(main.hotkeys.wants_global_registration(false));
+            assert!(main.keyboard.routing.wants_global_registration(false));
         }
     }
 
@@ -208,20 +294,20 @@ mod tests {
                 ..HotkeyConfig::default()
             };
 
-            let result = main.apply_hotkey_config_with(config, |_, received| {
+            let result = main.keyboard.configure_with(config, |_, received| {
                 attempts += 1;
                 assert_eq!(received.split, Some(hotkey));
                 Err(Error::AlreadyRegistered)
             });
 
             assert!(result.is_ok());
-            assert!(!main.hotkeys.has_hook());
-            assert!(main.hotkey_blocker.is_blocked());
+            assert!(!main.keyboard.routing.has_hook());
+            assert!(main.keyboard.blocker.is_blocked());
         }
 
         assert_eq!(attempts, 2);
         main.set_hotkeys_suspended(false);
-        assert!(!main.hotkey_blocker.is_blocked());
+        assert!(!main.keyboard.blocker.is_blocked());
     }
 
     #[test]
@@ -229,17 +315,19 @@ mod tests {
         let mut main = main_without_hooks(SharedConfig::default());
         main.set_hotkeys_suspended(true);
 
-        main.request_hotkey_access_with(
+        main.keyboard.request_access_with(
+            &main.config,
             || Err(Error::PermissionRequired(Permission::InputMonitoring)),
             |_, _| panic!("denied permission must not create a native hook"),
         );
 
-        assert!(!main.hotkeys.has_hook());
-        assert!(main.hotkey_blocker.is_blocked());
+        assert!(!main.keyboard.routing.has_hook());
+        assert!(main.keyboard.blocker.is_blocked());
         let saved = main.config.read(Config::hotkeys);
         let attempts = Cell::new(0);
 
-        main.request_hotkey_access_with(
+        main.keyboard.request_access_with(
+            &main.config,
             || Ok(()),
             |_, config| {
                 attempts.set(attempts.get() + 1);
@@ -249,8 +337,8 @@ mod tests {
         );
 
         assert_eq!(attempts.get(), 1);
-        assert!(!main.hotkeys.has_hook());
-        assert!(main.hotkey_blocker.is_blocked());
+        assert!(!main.keyboard.routing.has_hook());
+        assert!(main.keyboard.blocker.is_blocked());
         assert_eq!(main.config.read(Config::hotkeys).split, saved.split);
     }
 }

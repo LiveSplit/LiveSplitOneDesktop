@@ -8,7 +8,6 @@ use crate::{
     integrations::{auto_splitter_catalog::PreparationGate, the_run::TheRunIntegration},
     layout::{renderer::Renderer as SceneRenderer, shared::SharedLayout},
     localization,
-    platform::hotkeys::Routing,
     storage::config::{Config, SharedConfig},
     timer::commands::{
         MainWindowCommandBlocker, MainWindowCommandSink, PendingMainWindowCommandQueue,
@@ -18,9 +17,7 @@ use livesplit_core::{
     HotkeyConfig, HotkeySystem, Lang, SharedTimer, Timer, hotkey, layout::LayoutState,
     settings::ImageCache,
 };
-use livesplit_gui::{
-    FontContext, ResizeDirection, dpi::LogicalSize, graphics::Point, input::ModifiersState,
-};
+use livesplit_gui::{FontContext, ResizeDirection, dpi::LogicalSize, graphics::Point};
 use std::{
     sync::{Arc, RwLock},
     time::Instant,
@@ -47,7 +44,7 @@ pub struct MainWindowLanguageInputs {
 
 pub struct MainWindow {
     background: Option<livesplit_gui::BackgroundExecutor>,
-    // Declared before the hotkeys so the module's command producer is released
+    // Declared before `keyboard` so the module's command producer is released
     // before the native hook's, as it was when these were separate fields.
     auto_splitter: auto_splitter::Host,
     config: SharedConfig,
@@ -56,11 +53,7 @@ pub struct MainWindow {
     timer: SharedTimer,
     command_sink: MainWindowCommandSink,
     the_run: TheRunIntegration,
-    hotkey_sink: MainWindowCommandSink,
-    hotkey_blocker: MainWindowCommandBlocker,
-    // Native registration is optional: unavailable hooks must never prevent the
-    // timer, its controls or the editors from starting.
-    hotkeys: Routing<MainWindowCommandSink>,
+    keyboard: hotkeys::Keyboard,
     image_cache: ImageCache,
     renderer: SceneRenderer,
     // Published explicitly by rendering the last scene. Scheduling reads this
@@ -69,7 +62,6 @@ pub struct MainWindow {
     split_scroll: scroll::SplitScroll,
     cursor_position: Option<Point>,
     resize_direction: Option<ResizeDirection>,
-    modifiers: ModifiersState,
     always_on_top_suspended: bool,
     // Whether the modeless auto splitter settings window is open, focused or
     // not. The application publishes it whenever its window set changes.
@@ -126,7 +118,6 @@ impl MainWindow {
             move |event, timer| observer.handle_event(event, timer),
         );
 
-        let hotkey_sink = command_sink.with_hotkey_blocker(hotkey_blocker.clone());
         command_sink
             .reset_saves()
             .set_enabled(config.read(Config::save_on_reset));
@@ -135,11 +126,12 @@ impl MainWindow {
         // the auto splitter runtime here lets it drive the exact same command
         // path as hotkeys and menus, including reset interception.
         let auto_splitter = auto_splitter::Host::new(preparation);
-        let (hotkey_system, hotkey_error) =
-            match initialize_hotkeys(hotkey_sink.clone(), config.read(Config::hotkeys)) {
-                Ok(system) => (Some(system), None),
-                Err(error) => (None, Some(error)),
-            };
+        let (keyboard, hotkey_error) = hotkeys::Keyboard::new(
+            &command_sink,
+            hotkey_blocker,
+            config.read(Config::hotkeys),
+            initialize_hotkeys,
+        );
 
         let window = Self {
             background: None,
@@ -150,16 +142,13 @@ impl MainWindow {
             timer,
             command_sink,
             the_run,
-            hotkey_sink,
-            hotkey_blocker,
-            hotkeys: Routing::new(hotkey_system),
+            keyboard,
             image_cache: ImageCache::new(),
             renderer: SceneRenderer::new(),
             layout_animates: false,
             split_scroll: scroll::SplitScroll::default(),
             cursor_position: None,
             resize_direction: None,
-            modifiers: ModifiersState::default(),
             always_on_top_suspended: false,
             editing_auto_splitter: false,
             context_menu: None,

@@ -197,7 +197,7 @@ impl WindowWidget for MainWindow {
                 Update::none()
             }
             Event::ModifiersChanged(modifiers) => {
-                self.modifiers = modifiers;
+                self.keyboard.set_modifiers(modifiers);
                 Update::none()
             }
             Event::Frame { window, .. } => {
