@@ -170,14 +170,18 @@ impl<M> PopupPanel<M> {
             | Event::Edit { .. } => true,
             _ => false,
         };
-        let escape = matches!(&event, Event::KeyboardInput(key) if key.state == ElementState::Pressed && key.logical_key == Key::Named(NamedKey::Escape))
-            || matches!(
-                &event,
-                Event::Edit {
-                    command: EditCommand::Cancel,
-                    ..
-                }
-            );
+        let escape = matches!(
+            &event,
+            Event::KeyboardInput(key)
+                if key.state == ElementState::Pressed
+                    && key.logical_key == Key::Named(NamedKey::Escape)
+        ) || matches!(
+            &event,
+            Event::Edit {
+                command: EditCommand::Cancel,
+                ..
+            }
+        );
         let update = self.root.handle_event(event);
         // Let a field cancel an active composition before dismissing its host,
         // and let any control that claims the key keep it even when it has

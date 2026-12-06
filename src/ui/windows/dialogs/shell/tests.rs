@@ -410,10 +410,14 @@ fn prompt_focus_exposes_ime_and_preserves_owned_text_on_default_and_cancel() {
             .is_none()
     );
 
-    assert!(
-        matches!(press(&mut dialog, NamedKey::Enter, base + ACTIVATABLE).message,
-        Some(TextPromptCommand::Submit { dialog: KEY, submit: TextPromptSubmit::AddVariable, text }) if text == "  fixture.value  ")
-    );
+    assert!(matches!(
+        press(&mut dialog, NamedKey::Enter, base + ACTIVATABLE).message,
+        Some(TextPromptCommand::Submit {
+            dialog: KEY,
+            submit: TextPromptSubmit::AddVariable,
+            text,
+        }) if text == "  fixture.value  "
+    ));
 
     assert!(matches!(
         press(&mut dialog, NamedKey::Escape, base + ACTIVATABLE).message,
@@ -429,8 +433,14 @@ fn prompt_focus_exposes_ime_and_preserves_owned_text_on_default_and_cancel() {
         |_, _, _| DialogKeyAction::Default,
     );
 
-    assert!(matches!(update.message,
-        Some(TextPromptCommand::Submit { dialog: KEY, submit: TextPromptSubmit::AddVariable, text }) if text == "  fixture.value  "));
+    assert!(matches!(
+        update.message,
+        Some(TextPromptCommand::Submit {
+            dialog: KEY,
+            submit: TextPromptSubmit::AddVariable,
+            text,
+        }) if text == "  fixture.value  "
+    ));
 }
 
 #[test]

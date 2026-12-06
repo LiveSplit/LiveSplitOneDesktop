@@ -179,9 +179,10 @@ fn vertical_navigation_closes_an_existing_child_without_opening_a_replacement() 
         let update = menu.handle_keyboard_input(&key(named));
         assert!(update.redraw_popup && !update.should_close() && !update.redraw_owner);
         assert_eq!(update.result, None);
-        assert!(
-            matches!(&queue.drain()[..], [PopupCommand::Close { source_id }] if source_id.matches(&source))
-        );
+        assert!(matches!(
+            &queue.drain()[..],
+            [PopupCommand::Close { source_id }] if source_id.matches(&source)
+        ));
         assert!(menu.child_source_id.is_none() && menu.open_submenu_index.is_none());
     }
 }

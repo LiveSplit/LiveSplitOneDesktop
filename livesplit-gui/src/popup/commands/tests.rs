@@ -208,9 +208,10 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
         _ => panic!("the first queued fixture is a dropdown open"),
     }
 
-    assert!(
-        matches!(&snapshot[1], PopupCommand::Close { source_id } if source_id.matches(&dropdown_source))
-    );
+    assert!(matches!(
+        &snapshot[1],
+        PopupCommand::Close { source_id } if source_id.matches(&dropdown_source)
+    ));
 
     match &snapshot[2] {
         PopupCommand::Open {
@@ -225,9 +226,10 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
             assert!(source_id.matches(&menu_source));
             assert_eq!(*owner_window_id, other_owner);
             assert!(request.is_submenu());
-            assert!(
-                matches!(&request.entries[..], [PopupMenuEntry::Action { id: 7, label, .. }] if label == "fixture.menu")
-            );
+            assert!(matches!(
+                &request.entries[..],
+                [PopupMenuEntry::Action { id: 7, label, .. }] if label == "fixture.menu"
+            ));
             assert_eq!(request.anchor.origin(), Point::new(4.0, 5.0));
             assert_eq!(request.screen_position, PhysicalPosition::new(40, 50));
             assert_eq!(request.logical_width, 180.0);
@@ -283,9 +285,10 @@ fn draining_detaches_the_snapshot_before_followup_publication() {
     assert!(
         matches!(&snapshot[..], [PopupCommand::Close { source_id }] if source_id.matches(&first))
     );
-    assert!(
-        matches!(&queue.drain()[..], [PopupCommand::Close { source_id }] if source_id.matches(&later))
-    );
+    assert!(matches!(
+        &queue.drain()[..],
+        [PopupCommand::Close { source_id }] if source_id.matches(&later)
+    ));
     assert!(queue.drain().is_empty());
 }
 
@@ -307,13 +310,15 @@ fn owned_queues_isolate_producers_and_drains_on_the_same_thread() {
             source_id: second_source.clone(),
         })
         .expect("the second fixture queue is still owned");
-    assert!(
-        matches!(&first.drain()[..], [PopupCommand::Close { source_id }] if source_id.matches(&first_source))
-    );
+    assert!(matches!(
+        &first.drain()[..],
+        [PopupCommand::Close { source_id }] if source_id.matches(&first_source)
+    ));
     assert!(first.drain().is_empty());
-    assert!(
-        matches!(&second.drain()[..], [PopupCommand::Close { source_id }] if source_id.matches(&second_source))
-    );
+    assert!(matches!(
+        &second.drain()[..],
+        [PopupCommand::Close { source_id }] if source_id.matches(&second_source)
+    ));
     assert!(second.drain().is_empty());
 }
 
@@ -343,9 +348,10 @@ fn cloned_producers_publish_after_a_detached_snapshot_without_holding_its_borrow
     }
 
     assert_eq!(snapshot.len(), 1);
-    assert!(
-        matches!(&queue.drain()[..], [PopupCommand::Close { source_id }] if source_id.matches(&later))
-    );
+    assert!(matches!(
+        &queue.drain()[..],
+        [PopupCommand::Close { source_id }] if source_id.matches(&later)
+    ));
     assert!(queue.drain().is_empty());
 }
 

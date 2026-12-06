@@ -53,7 +53,7 @@ use windows::{
             D2D1_PROPERTY_TYPE_VECTOR4, D2D1_ROUNDED_RECT, D2D1_TEXT_ANTIALIAS_MODE,
             D2D1_TEXT_ANTIALIAS_MODE_CLEARTYPE, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, ID2D1Brush,
             ID2D1DeviceContext, ID2D1Effect, ID2D1Geometry, ID2D1LinearGradientBrush,
-            ID2D1SolidColorBrush,
+            ID2D1SolidColorBrush, ID2D1StrokeStyle1,
         },
         Imaging::IWICBitmap,
     },
@@ -504,7 +504,7 @@ impl Canvas {
         &self,
         paint: &Paint,
         fill: impl FnOnce(&ID2D1Brush),
-        stroke: impl FnOnce(&ID2D1Brush, f32, &windows::Win32::Graphics::Direct2D::ID2D1StrokeStyle1),
+        stroke: impl FnOnce(&ID2D1Brush, f32, &ID2D1StrokeStyle1),
     ) {
         let Some(brush) = self.begin(paint) else {
             return;

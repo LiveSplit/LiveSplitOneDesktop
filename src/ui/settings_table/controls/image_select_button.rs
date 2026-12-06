@@ -129,9 +129,11 @@ mod tests {
         );
 
         assert!(cache.lookup(image.id()).is_none());
-        assert!(
-            matches!(control.current_value(&current, Some(&mut cache)), Some(Value::LayoutBackground(SettingsLayoutBackground::Image(selected))) if selected.image == *image.id())
-        );
+        assert!(matches!(
+            control.current_value(&current, Some(&mut cache)),
+            Some(Value::LayoutBackground(SettingsLayoutBackground::Image(selected)))
+                if selected.image == *image.id()
+        ));
         assert!(cache.lookup(image.id()).is_some());
         assert_eq!(control.image.image_id(), *image.id());
         assert!(control.image.selected_image().is_some());

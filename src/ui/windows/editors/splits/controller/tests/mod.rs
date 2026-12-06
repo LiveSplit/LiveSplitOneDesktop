@@ -237,9 +237,15 @@ fn icon_read_failure_returns_a_localized_dialog_without_mutating_or_replaying() 
             };
             let update = editor.apply_icon_selection(target, Err(failure));
             assert!(update.needs_redraw);
-            assert!(matches!(update.message,
-                Some(SplitsEditorWindowCommand::OpenMessageDialog { title, description, kind: MessageDialogKind::Error })
-                if title == resolve(Label::FailedToOpenImageTitle, lang) && description == "fixture.icon: 診断"));
+            assert!(matches!(
+                update.message,
+                Some(SplitsEditorWindowCommand::OpenMessageDialog {
+                    title,
+                    description,
+                    kind: MessageDialogKind::Error,
+                }) if title == resolve(Label::FailedToOpenImageTitle, lang)
+                    && description == "fixture.icon: 診断"
+            ));
 
             let mut after = String::new();
             saver::livesplit::save_run(editor.run(), &mut after).unwrap();
@@ -286,9 +292,15 @@ fn comparison_import_returns_error_or_prompt_without_a_handoff_slot() {
             .comparisons
             .comparison_import_update(Err("fixture.read: 診断".into()), editor.language.get());
         assert!(update.needs_redraw);
-        assert!(matches!(update.message,
-            Some(SplitsEditorWindowCommand::OpenMessageDialog { title, description, kind: MessageDialogKind::Error })
-            if title == resolve(Label::OpenSplitsFailedTitle, lang) && description == "fixture.read: 診断"));
+        assert!(matches!(
+            update.message,
+            Some(SplitsEditorWindowCommand::OpenMessageDialog {
+                title,
+                description,
+                kind: MessageDialogKind::Error,
+            }) if title == resolve(Label::OpenSplitsFailedTitle, lang)
+                && description == "fixture.read: 診断"
+        ));
         let imported = editor.run().clone();
 
         let update = editor
@@ -319,10 +331,15 @@ fn comparison_import_rejects_empty_splits_before_asking_for_a_name() {
         let mut editor = window_with_language(&LiveLanguage::new(lang));
         let before = editor.run().clone();
         let update = editor.finish_file_choice(SplitsEditorFile::ImportComparison, path.clone());
-        assert!(matches!(update.message,
-            Some(SplitsEditorWindowCommand::OpenMessageDialog { title, description, kind: MessageDialogKind::Error })
-            if title == resolve(Label::OpenSplitsFailedTitle, lang)
-                && description == resolve(Label::EmptySplitsError, lang)));
+        assert!(matches!(
+            update.message,
+            Some(SplitsEditorWindowCommand::OpenMessageDialog {
+                title,
+                description,
+                kind: MessageDialogKind::Error,
+            }) if title == resolve(Label::OpenSplitsFailedTitle, lang)
+                && description == resolve(Label::EmptySplitsError, lang)
+        ));
         assert_eq!(editor.run(), &before);
     }
 }
@@ -449,9 +466,15 @@ fn repeated_comparison_copies_preserve_existing_times_and_report_a_missing_sourc
             .comparison_header_menu_name
             .replace(Some("missing".into()));
         let update = WindowWidget::popup_result(&mut editor, &result);
-        assert!(matches!(update.message,
-            Some(SplitsEditorWindowCommand::OpenMessageDialog { title, description, kind: MessageDialogKind::Error })
-            if title == resolve(Label::CopyComparison, lang) && description == resolve(Label::CopyComparisonError, lang)));
+        assert!(matches!(
+            update.message,
+            Some(SplitsEditorWindowCommand::OpenMessageDialog {
+                title,
+                description,
+                kind: MessageDialogKind::Error,
+            }) if title == resolve(Label::CopyComparison, lang)
+                && description == resolve(Label::CopyComparisonError, lang)
+        ));
     }
 }
 
@@ -1253,9 +1276,14 @@ fn chosen_files_continue_their_purpose() {
         SplitsEditorFile::GameIcon,
         directory.path().join("missing.png"),
     );
-    assert!(matches!(update.message,
-        Some(SplitsEditorWindowCommand::OpenMessageDialog { title, kind: MessageDialogKind::Error, .. })
-        if title == resolve(Label::FailedToOpenImageTitle, Lang::English)));
+    assert!(matches!(
+        update.message,
+        Some(SplitsEditorWindowCommand::OpenMessageDialog {
+            title,
+            kind: MessageDialogKind::Error,
+            ..
+        }) if title == resolve(Label::FailedToOpenImageTitle, Lang::English)
+    ));
 
     let splits = directory.path().join("imported.lss");
     let mut bytes = String::new();

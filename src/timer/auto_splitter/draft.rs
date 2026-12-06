@@ -86,7 +86,12 @@ impl ModuleDraft {
     /// The settings window may outlive a document switch or module reload.
     /// Path equality is insufficient when two runs select the same file.
     pub fn applies_to(&self, active: &Arc<Runtime<MainWindowCommandSink>>) -> bool {
-        matches!(self, Self::Current(settings) if Arc::ptr_eq(settings.runtime(), active) && active.settings_widgets().is_some())
+        matches!(
+            self,
+            Self::Current(settings)
+                if Arc::ptr_eq(settings.runtime(), active)
+                    && active.settings_widgets().is_some()
+        )
     }
 
     /// Apply starts a new undo boundary. The module already has the edits.

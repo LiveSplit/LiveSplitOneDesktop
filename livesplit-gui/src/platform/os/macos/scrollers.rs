@@ -41,7 +41,8 @@ define_class!(
             } else {
                 // SAFETY: NSView's hitTest: has this signature. Let AppKit
                 // decide whether a fading overlay currently takes hits.
-                let hit: Option<Retained<NSView>> = unsafe { msg_send![super(self), hitTest: point] };
+                let hit: Option<Retained<NSView>> =
+                    unsafe { msg_send![super(self), hitTest: point] };
                 hit.filter(|view| is_scroller(view))
             }
         }
@@ -66,7 +67,10 @@ impl Clip {
     pub(crate) fn mount(root: &NSView, depth: usize, blocked: Rc<Cell<bool>>) -> Retained<Self> {
         // SAFETY: Initialize this NSView subclass with its declared ivars.
         let clip: Retained<Self> = unsafe {
-            msg_send![super(Self::alloc(root.mtm()).set_ivars(State { blocked, depth })), initWithFrame: NSRect::ZERO]
+            msg_send![
+                super(Self::alloc(root.mtm()).set_ivars(State { blocked, depth })),
+                initWithFrame: NSRect::ZERO
+            ]
         };
         clip.setClipsToBounds(true);
         clip.setHidden(true);

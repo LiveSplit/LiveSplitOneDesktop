@@ -135,7 +135,10 @@ impl<T: Clone + 'static> Markdown<T> {
                 let mut cells = Row::new().vertical_align(VerticalAlign::Stretch);
 
                 while index < document.blocks.len()
-                    && matches!(document.blocks[index].kind, Kind::TableCell { row: current, .. } if current == row)
+                    && matches!(
+                        document.blocks[index].kind,
+                        Kind::TableCell { row: current, .. } if current == row
+                    )
                 {
                     cells = cells.push(
                         Flexible::new(

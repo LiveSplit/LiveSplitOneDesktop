@@ -57,6 +57,8 @@ cfg_select! {
         // duplicating it.
         #[path = "os/linux/popup.rs"]
         mod popup_backend;
-        pub(crate) use self::presentation::softbuffer::{RenderContext, WindowPresenter as Presenter};
+        pub(crate) use self::presentation::softbuffer::{
+            RenderContext, WindowPresenter as Presenter,
+        };
     }
 }

@@ -193,9 +193,10 @@ fn icon_menu_expansion_follows_its_own_popup_lifetime() {
     assert!(queue.drain().is_empty());
     assert!(node.supports_action(Action::Collapse));
     target.handle_accessibility_action(&[], &request(Action::Collapse));
-    assert!(
-        matches!(queue.drain().as_slice(), [crate::popup::PopupCommand::Close { source_id }] if source_id.matches(&source))
-    );
+    assert!(matches!(
+        queue.drain().as_slice(),
+        [crate::popup::PopupCommand::Close { source_id }] if source_id.matches(&source)
+    ));
     assert_eq!(published(&target).1.is_expanded(), Some(true));
     dirty.set(false);
     drop(visible);

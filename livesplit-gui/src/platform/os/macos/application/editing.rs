@@ -95,8 +95,12 @@ define_class!(
             let item: Retained<NSMenuItem> = item.into();
 
             match item.action() {
-                Some(selector) if selector == sel!(performClose:) => receiver.ivars().close.is_live(),
-                selector => selector.and_then(action).is_some_and(|action| receiver.ivars().allows(action)),
+                Some(selector) if selector == sel!(performClose:) => {
+                    receiver.ivars().close.is_live()
+                }
+                selector => selector
+                    .and_then(action)
+                    .is_some_and(|action| receiver.ivars().allows(action)),
             }
         }
     }

@@ -157,7 +157,13 @@ pub fn shape(
                 Content::Image { .. } => source.push('\u{fffc}'),
             }
         }
-        ParagraphBuilder::directed(&paragraph_style, fonts.collection(), &source, Some(direction), TextAlign::Start)
+        ParagraphBuilder::directed(
+            &paragraph_style,
+            fonts.collection(),
+            &source,
+            Some(direction),
+            TextAlign::Start,
+        )
     } else {
         ParagraphBuilder::uniform(&paragraph_style, fonts.collection(), direction)
     };

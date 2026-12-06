@@ -26,12 +26,13 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSAccessibility, NSControl, NSControlTextEditingDelegate, NSFocusRingType, NSLineBreakMode,
-    NSSecureTextField, NSTextField, NSTextFieldDelegate, NSTextInputClient, NSTextView,
+    NSResponder, NSSecureTextField, NSTextField, NSTextFieldDelegate, NSTextInputClient,
+    NSTextView, NSView,
 };
 use objc2_foundation::{NSNotification, NSObjectProtocol, NSRange, NSRect, NSString};
 
 define_class!(
-    #[unsafe(super(NSSecureTextField, NSTextField, NSControl, objc2_app_kit::NSView, objc2_app_kit::NSResponder))]
+    #[unsafe(super(NSSecureTextField, NSTextField, NSControl, NSView, NSResponder))]
     #[thread_kind = MainThreadOnly]
     #[name = "LiveSplitGuiPersistentSecureField"]
     #[ivars = Binding]
@@ -93,7 +94,10 @@ impl SecureField {
     pub(crate) fn new(mtm: MainThreadMarker, wake: WakeHandle) -> Retained<Self> {
         // SAFETY: Initialize ivars before constructing the AppKit control.
         let field: Retained<Self> = unsafe {
-            msg_send![super(Self::alloc(mtm).set_ivars(Binding::new(wake))), initWithFrame: NSRect::ZERO]
+            msg_send![
+                super(Self::alloc(mtm).set_ivars(Binding::new(wake))),
+                initWithFrame: NSRect::ZERO
+            ]
         };
         // The retained chrome draws the box, border and focus outline.
         field.setBezeled(false);

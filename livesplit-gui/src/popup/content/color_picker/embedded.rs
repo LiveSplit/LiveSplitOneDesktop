@@ -227,7 +227,10 @@ impl<M> Widget<M> for ColorEditor {
         // The parent reconciles focus before delivering a press. Retain the
         // editing session when the user grabs its already selected text.
         let picker = self.handle.0.borrow();
-        matches!(picker.focused_target(), Some(field @ Target::Field(_)) if field.rect(&picker).contains(position))
+        matches!(
+            picker.focused_target(),
+            Some(field @ Target::Field(_)) if field.rect(&picker).contains(position)
+        )
     }
 
     fn captures_pointer(&self) -> bool {

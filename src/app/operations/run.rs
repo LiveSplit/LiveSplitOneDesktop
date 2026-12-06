@@ -229,7 +229,11 @@ impl LiveSplitOne {
                     None => workflow.check_splits(MainWindowDialogState::default(), None),
                 },
                 WorkflowStep::CheckLayout(workflow) => {
-                    let replaces_linked_layout = matches!(&completion, WorkflowCompletion::OpenDocument(request) if request.replaces_linked_layout());
+                    let replaces_linked_layout = matches!(
+                        &completion,
+                        WorkflowCompletion::OpenDocument(request)
+                            if request.replaces_linked_layout()
+                    );
                     match self.windows.main() {
                         Some(window) => {
                             window.check_workflow_layout(workflow, replaces_linked_layout)

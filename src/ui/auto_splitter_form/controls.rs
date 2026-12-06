@@ -280,7 +280,11 @@ impl<A: SettingsButtons> AutoSplitterSettingsEditor<A> {
 
     fn file_setting(&self, key: &str) -> Option<&AutoSplitterSettingBinding> {
         self.bindings.iter().find(|binding| {
-            matches!(binding, AutoSplitterSettingBinding::FileSelect { key: binding_key, .. } if binding_key == key)
+            matches!(
+                binding,
+                AutoSplitterSettingBinding::FileSelect { key: binding_key, .. }
+                    if binding_key == key
+            )
         })
     }
 }

@@ -197,7 +197,9 @@ fn image_and_link_titles_survive_nested_alt_text_and_url_resolution() {
     assert_eq!(span.format.link_title.as_deref(), Some("link title"));
 
     assert_matches!(&span.content, Content::Image { source, alt, title, .. }
-        if source == "https://example.org/outer.png" && alt == "outer inner alt" && title.as_deref() == Some("image title")
+        if source == "https://example.org/outer.png"
+            && alt == "outer inner alt"
+            && title.as_deref() == Some("image title")
     );
 
     assert_eq!(document.images().count(), 1);

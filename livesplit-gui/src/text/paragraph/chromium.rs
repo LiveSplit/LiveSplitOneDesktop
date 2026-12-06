@@ -24,7 +24,10 @@ pub(crate) struct Run {
 /// Unicode Bidi_Control, used by Blink's OffsetMapping when a stored caret
 /// touches zero-width formatting marks next to an inline fragment.
 fn bidi_control(c: char) -> bool {
-    matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    matches!(
+        c,
+        '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+    )
 }
 
 pub(crate) struct Line {

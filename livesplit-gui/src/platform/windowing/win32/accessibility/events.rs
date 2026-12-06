@@ -54,7 +54,11 @@ impl<'a> Changes<'a> {
         let after = focused_caret(tree)?;
         let (field, bounds) = after;
         let queued = self.events.iter().position(|event| {
-            matches!(event, Event::Simple(id, kind) if *id == field && *kind == UIA_Text_TextSelectionChangedEventId)
+            matches!(
+                event,
+                Event::Simple(id, kind)
+                    if *id == field && *kind == UIA_Text_TextSelectionChangedEventId
+            )
         });
         let previous_bounds = before.filter(|(id, _)| *id == field).map(|(_, rect)| rect);
         if let Some(index) = queued {

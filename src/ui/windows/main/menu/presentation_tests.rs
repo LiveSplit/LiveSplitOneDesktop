@@ -118,22 +118,50 @@ fn saved_menu_language_preserves_timer_controls_comparisons_and_dirty_indicators
                 MainWindow::configured_language(&config, &automatic),
             );
 
-            assert!(
-                matches!(action(&entries, &actions, Command::Settings), PopupMenuEntry::Action {label, ..} if label == resolve(Label::Settings, saved))
-            );
-            assert!(
-                matches!(action(&entries, &actions, Command::EditSplits), PopupMenuEntry::Action {enabled, label, ..} if *enabled == (phase == TimerPhase::NotRunning) && label == resolve(Label::Edit, saved))
-            );
+            assert!(matches!(
+                action(&entries, &actions, Command::Settings),
+                PopupMenuEntry::Action { label, .. } if label == resolve(Label::Settings, saved)
+            ));
+            assert!(matches!(
+                action(&entries, &actions, Command::EditSplits),
+                PopupMenuEntry::Action { enabled, label, .. }
+                    if *enabled == (phase == TimerPhase::NotRunning)
+                        && label == resolve(Label::Edit, saved)
+            ));
 
             for (index, name) in comparisons.iter().enumerate() {
-                assert!(
-                    matches!(action(&entries, &actions, Command::SetComparison(index)), PopupMenuEntry::Action {label, active, ..} if label == name && *active == (index == 1))
-                );
+                assert!(matches!(
+                    action(&entries, &actions, Command::SetComparison(index)),
+                    PopupMenuEntry::Action { label, active, .. }
+                        if label == name && *active == (index == 1)
+                ));
             }
 
-            assert!(entries.iter().any(|entry| matches!(entry, PopupMenuEntry::Submenu {label, dirty: true, ..} if label == resolve(Label::Splits, saved))));
-            assert!(entries.iter().any(|entry| matches!(entry, PopupMenuEntry::Submenu {label, dirty: false, ..} if label == resolve(Label::Layout, saved))));
-            assert!(entries.iter().any(|entry| matches!(entry, PopupMenuEntry::Toggle {left_id, right_id, left_label, right_label, selected: MenuToggleSide::Right} if actions.get(*left_id) == Some(&Command::SetTimingMethod(TimingMethod::RealTime)) && actions.get(*right_id) == Some(&Command::SetTimingMethod(TimingMethod::GameTime)) && left_label == resolve(Label::RealTime, saved) && right_label == resolve(Label::GameTime, saved))));
+            assert!(entries.iter().any(|entry| matches!(
+                entry,
+                PopupMenuEntry::Submenu { label, dirty: true, .. }
+                    if label == resolve(Label::Splits, saved)
+            )));
+            assert!(entries.iter().any(|entry| matches!(
+                entry,
+                PopupMenuEntry::Submenu { label, dirty: false, .. }
+                    if label == resolve(Label::Layout, saved)
+            )));
+            let real_time = Command::SetTimingMethod(TimingMethod::RealTime);
+            let game_time = Command::SetTimingMethod(TimingMethod::GameTime);
+            assert!(entries.iter().any(|entry| matches!(
+                entry,
+                PopupMenuEntry::Toggle {
+                    left_id,
+                    right_id,
+                    left_label,
+                    right_label,
+                    selected: MenuToggleSide::Right,
+                } if actions.get(*left_id) == Some(&real_time)
+                    && actions.get(*right_id) == Some(&game_time)
+                    && left_label == resolve(Label::RealTime, saved)
+                    && right_label == resolve(Label::GameTime, saved)
+            )));
 
             if let Some(expected_enabled) = enabled {
                 let PopupMenuEntry::ButtonGrid { buttons, .. } = &entries[0] else {
@@ -180,9 +208,11 @@ fn saved_menu_language_preserves_timer_controls_comparisons_and_dirty_indicators
                     ))
                 );
             } else {
-                assert!(
-                    matches!(action(&entries, &actions, Command::StartTimer), PopupMenuEntry::Action {label, enabled: true, ..} if label == resolve(Label::StartTimer, saved))
-                );
+                assert!(matches!(
+                    action(&entries, &actions, Command::StartTimer),
+                    PopupMenuEntry::Action { label, enabled: true, .. }
+                        if label == resolve(Label::StartTimer, saved)
+                ));
             }
         }
     }

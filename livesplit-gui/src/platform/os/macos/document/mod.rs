@@ -116,11 +116,18 @@ impl Body {
         // SAFETY: The LSODocument owns the attributed storage and retains
         // these styles. All floating point arguments to its selectors are doubles.
         unsafe {
-            let _: () = msg_send![&*self.view, beginBody: &*font, foreground: &*color(style.body.color),
-                link: &*color(style.link.colors.text), background: &*color(style.code_background),
-                border: &*color(style.border), spacing: f64::from(style.block_spacing),
-                padding: f64::from(MarkdownStyle::BLOCK_PADDING), ruleThickness: f64::from(MarkdownStyle::RULE_THICKNESS),
-                imageHeight: f64::from(style.image_max_height)];
+            let _: () = msg_send![
+                &*self.view,
+                beginBody: &*font,
+                foreground: &*color(style.body.color),
+                link: &*color(style.link.colors.text),
+                background: &*color(style.code_background),
+                border: &*color(style.border),
+                spacing: f64::from(style.block_spacing),
+                padding: f64::from(MarkdownStyle::BLOCK_PADDING),
+                ruleThickness: f64::from(MarkdownStyle::RULE_THICKNESS),
+                imageHeight: f64::from(style.image_max_height)
+            ];
         }
     }
 
@@ -161,11 +168,26 @@ impl Body {
         // SAFETY: Table coordinates come from the parsed block; -1 selects
         // ordinary paragraph layout. The view copies each new paragraph style.
         unsafe {
-            let _: () = msg_send![&*self.view, beginParagraph: f64::from(size), leading: f64::from(leading),
-                trailing: f64::from(trailing), sectionLeft: f64::from(section_left), rtl: Bool::new(direction == TextDirection::RTL), bold: Bool::new(bold),
-                code: Bool::new(block.kind == Kind::Code), row: row, column: column, columns: columns, heading: heading];
+            let _: () = msg_send![
+                &*self.view,
+                beginParagraph: f64::from(size),
+                leading: f64::from(leading),
+                trailing: f64::from(trailing),
+                sectionLeft: f64::from(section_left),
+                rtl: Bool::new(direction == TextDirection::RTL),
+                bold: Bool::new(bold),
+                code: Bool::new(block.kind == Kind::Code),
+                row: row,
+                column: column,
+                columns: columns,
+                heading: heading
+            ];
             if let Some(marker) = &block.marker {
-                let _: () = msg_send![&*self.view, appendMarker: &*NSString::from_str(marker), gap: f64::from(style.marker_gap)];
+                let _: () = msg_send![
+                    &*self.view,
+                    appendMarker: &*NSString::from_str(marker),
+                    gap: f64::from(style.marker_gap)
+                ];
             }
         }
     }
@@ -187,9 +209,15 @@ impl Body {
         // SAFETY: All objects are live through the call. TextKit copies the
         // text and retains any URL and tooltip as attributed string values.
         unsafe {
-            let _: () = msg_send![&*self.view, appendText: &*NSString::from_str(value), flags: flags,
-                picture: Bool::new(picture), link: url, index: link.map_or(0, |(i,_)| i),
-                help: &*NSString::from_str(help)];
+            let _: () = msg_send![
+                &*self.view,
+                appendText: &*NSString::from_str(value),
+                flags: flags,
+                picture: Bool::new(picture),
+                link: url,
+                index: link.map_or(0, |(i, _)| i),
+                help: &*NSString::from_str(help)
+            ];
         }
     }
 

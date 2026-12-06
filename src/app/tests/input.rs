@@ -164,9 +164,10 @@ fn application_menu_commands_keep_existing_routes_without_popup_item_ids() {
     ] {
         let update = app.windows.main_mut().unwrap().apply_menu_command(command);
         assert!(update.needs_redraw);
-        assert!(
-            matches!(update.message, Some(MainWindowCommand::BeginWorkflow(workflow)) if workflow == expected)
-        );
+        assert!(matches!(
+            update.message,
+            Some(MainWindowCommand::BeginWorkflow(workflow)) if workflow == expected
+        ));
     }
 
     let main = app.windows.main_mut().unwrap();

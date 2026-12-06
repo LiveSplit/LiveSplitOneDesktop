@@ -101,9 +101,19 @@ define_class!(
 
     impl Field {
         #[unsafe(method(draggingSession:sourceOperationMaskForDraggingContext:))]
-        fn drag_operations(&self, session: &NSDraggingSession, context: NSDraggingContext) -> NSDragOperation {
+        fn drag_operations(
+            &self,
+            session: &NSDraggingSession,
+            context: NSDraggingContext,
+        ) -> NSDragOperation {
             // SAFETY: Forward AppKit's live session and context to NSTextView.
-            let native: NSDragOperation = unsafe { msg_send![super(self), draggingSession: session, sourceOperationMaskForDraggingContext: context] };
+            let native: NSDragOperation = unsafe {
+                msg_send![
+                    super(self),
+                    draggingSession: session,
+                    sourceOperationMaskForDraggingContext: context
+                ]
+            };
             if context == NSDraggingContext::OutsideApplication {
                 native & NSDragOperation::Copy
             } else {
@@ -112,12 +122,20 @@ define_class!(
         }
 
         #[unsafe(method(dragOperationForDraggingInfo:type:))]
-        fn drop_operation(&self, sender: &ProtocolObject<dyn NSDraggingInfo>, kind: &NSString) -> NSDragOperation {
+        fn drop_operation(
+            &self,
+            sender: &ProtocolObject<dyn NSDraggingInfo>,
+            kind: &NSString,
+        ) -> NSDragOperation {
             // SAFETY: Preserve NSTextView's validation, including rejection
             // inside its own selection and the native Option-copy modifier.
-            let native: NSDragOperation = unsafe { msg_send![super(self), dragOperationForDraggingInfo: sender, type: kind] };
+            let native: NSDragOperation = unsafe {
+                msg_send![super(self), dragOperationForDraggingInfo: sender, type: kind]
+            };
             if !native.is_empty()
-                && let Some(source) = sender.draggingSource().and_then(|view| view.downcast::<Field>().ok())
+                && let Some(source) = sender
+                    .draggingSource()
+                    .and_then(|view| view.downcast::<Field>().ok())
                 && source.window() != self.window()
             {
                 return sender.draggingSourceOperationMask() & NSDragOperation::Copy;

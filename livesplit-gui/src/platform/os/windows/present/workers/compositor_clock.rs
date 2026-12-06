@@ -170,11 +170,16 @@ impl CompositorClock {
 
                     if ready {
                         if state.retry_at.take().is_some() {
-                            diagnostics::report(format_args!("[rendering] compositor clock recovered"));
+                            diagnostics::report(format_args!(
+                                "[rendering] compositor clock recovered"
+                            ));
                         }
                     } else {
                         if state.retry_at.is_none() {
-                            diagnostics::report(format_args!("[rendering] compositor clock unavailable ({result:#x}); pacing without it until recovery"));
+                            diagnostics::report(format_args!(
+                                "[rendering] compositor clock unavailable ({result:#x}); \
+                                 pacing without it until recovery"
+                            ));
                         }
 
                         state.retry_at = Some(Instant::now() + Duration::from_secs(1));

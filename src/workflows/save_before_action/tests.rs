@@ -99,9 +99,10 @@ fn saving_a_new_layout_link_only_rechecks_splits_for_run_replacement() {
             modified_layout: None,
             ..dirty()
         };
-        assert!(
-            matches!(inspect(save.after_layout_relink(), after_save), WorkflowStep::Finish(action) if action == workflow)
-        );
+        assert!(matches!(
+            inspect(save.after_layout_relink(), after_save),
+            WorkflowStep::Finish(action) if action == workflow
+        ));
     }
 }
 

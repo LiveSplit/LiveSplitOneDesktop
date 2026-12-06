@@ -248,8 +248,10 @@ fn removal_has_a_localized_accessible_name_and_routes_the_authored_variable() {
             },
         );
 
-        assert!(
-            matches!(update.message.unwrap().command, SplitsEditorCommand::Variables(VariablesCommand::RemoveCustomVariable(name)) if name == "fixture.variable")
-        );
+        assert!(matches!(
+            update.message.unwrap().command,
+            SplitsEditorCommand::Variables(VariablesCommand::RemoveCustomVariable(name))
+                if name == "fixture.variable"
+        ));
     }
 }

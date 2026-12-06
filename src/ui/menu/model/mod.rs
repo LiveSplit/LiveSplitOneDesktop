@@ -324,7 +324,10 @@ impl State {
             command,
             label: resolve(label, lang),
             enabled,
-            selected: matches!(command, Command::SetTimingMethod(method) if method == self.current_timing_method),
+            selected: matches!(
+                command,
+                Command::SetTimingMethod(method) if method == self.current_timing_method
+            ),
             disabled_reason: (command == Command::EditSplits
                 && self.current_phase != TimerPhase::NotRunning)
                 .then(|| resolve(Label::EditWhileRunningError, lang)),

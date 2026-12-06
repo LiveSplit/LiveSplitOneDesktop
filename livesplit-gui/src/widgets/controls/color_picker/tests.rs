@@ -469,9 +469,11 @@ fn keyboard_and_accessibility_activation_schedule_one_owner_frame_and_blur_cance
     assert_eq!(button(&picker).is_expanded(), Some(true));
     assert!(!act(&mut picker, Action::Expand).needs_redraw);
     assert!(act(&mut picker, Action::Collapse).needs_redraw);
-    assert!(
-        matches!(queue.drain().as_slice(), [crate::popup::PopupCommand::Close { source_id }] if source_id.matches(&picker.popup.source))
-    );
+    assert!(matches!(
+        queue.drain().as_slice(),
+        [crate::popup::PopupCommand::Close { source_id }]
+            if source_id.matches(&picker.popup.source)
+    ));
     drop(opening);
     assert_eq!(button(&picker).is_expanded(), Some(false));
 }

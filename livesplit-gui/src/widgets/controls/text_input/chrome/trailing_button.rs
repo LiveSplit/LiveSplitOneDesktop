@@ -234,8 +234,10 @@ impl<T: TextInputChrome> TextInput<T> {
                 _ => false,
             };
 
-            let button_update = if matches!(event, Event::MouseInput { button, .. } if *button != MouseButton::Left)
-            {
+            let button_update = if matches!(
+                event,
+                Event::MouseInput { button, .. } if *button != MouseButton::Left
+            ) {
                 Update::none()
             } else {
                 toggle.button.handle_event((*event).clone())

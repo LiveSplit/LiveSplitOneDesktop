@@ -276,7 +276,8 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
         ) || (WindowState::RETAINED_TEXT_STORE
             && (matches!(event, WindowEvent::Focused(false))
                 || matches!(&event, WindowEvent::Keyboard(key)
-                    if key.state == ElementState::Pressed && key.logical_key == Key::Named(NamedKey::Tab))))
+                    if key.state == ElementState::Pressed
+                        && key.logical_key == Key::Named(NamedKey::Tab))))
         {
             self.finish_native_composition(window_id);
         }

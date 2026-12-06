@@ -203,11 +203,13 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
             ]) {
                 let target = node(&current.0, Role::Button, resolve(label, lang));
 
-                assert!(
-                    matches!(action(dialog, &current, target, Action::Click, None),
-                    Some(WindowCommand::MessageDialog(MessageDialogCommand { dialog, next: Some(DialogContinuation::RespondSumOfBestCleaning(decision)) }))
-                    if dialog == key && decision == expected)
-                );
+                assert!(matches!(
+                    action(dialog, &current, target, Action::Click, None),
+                    Some(WindowCommand::MessageDialog(MessageDialogCommand {
+                        dialog,
+                        next: Some(DialogContinuation::RespondSumOfBestCleaning(decision)),
+                    })) if dialog == key && decision == expected
+                ));
             }
         }
 
@@ -301,11 +303,14 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
         assert_eq!(dialog.definition(None).title, "fixture.prompt");
         let confirm = node(&current.0, Role::Button, "fixture.confirm");
 
-        assert!(
-            matches!(action(dialog, &current, confirm, Action::Click, None),
-            Some(WindowCommand::TextPrompt(TextPromptCommand::Submit { dialog, submit: TextPromptSubmit::AddVariable, text }))
-            if dialog == prompt && text == "fixture.edited")
-        );
+        assert!(matches!(
+            action(dialog, &current, confirm, Action::Click, None),
+            Some(WindowCommand::TextPrompt(TextPromptCommand::Submit {
+                dialog,
+                submit: TextPromptSubmit::AddVariable,
+                text,
+            })) if dialog == prompt && text == "fixture.edited"
+        ));
 
         let cancel = node(&current.0, Role::Button, resolve(Label::Cancel, lang));
 

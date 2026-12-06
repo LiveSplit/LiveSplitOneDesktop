@@ -565,8 +565,10 @@ mod tests {
                 data: None,
             },
         );
-        assert!(
-            matches!(update.message, Some(AboutWindowCommand::OpenLink(url)) if url == format!("https://github.com/{login}"))
-        );
+        assert!(matches!(
+            update.message,
+            Some(AboutWindowCommand::OpenLink(url))
+                if url == format!("https://github.com/{login}")
+        ));
     }
 }

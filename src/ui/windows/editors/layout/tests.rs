@@ -405,9 +405,10 @@ fn editor_text_and_shell_actions_follow_live_language_without_replacing_focus() 
                 },
             );
 
-            assert!(
-                matches!(update.message, Some(LayoutEditorWindowCommand::Close { apply: actual }) if actual == apply)
-            );
+            assert!(matches!(
+                update.message,
+                Some(LayoutEditorWindowCommand::Close { apply: actual }) if actual == apply
+            ));
         }
 
         assert_eq!(
@@ -516,10 +517,11 @@ fn the_background_value_cell_accepts_files_and_its_name_cell_does_not() {
         );
         assert_eq!(target.get().is_some(), is_swatch);
         if release {
-            assert!(
-                matches!(update.message, Some(LayoutEditorWindowCommand::ChooseImage(row, Some(dropped)))
-                if dropped == path && editor.image_control(row).is_some())
-            );
+            assert!(matches!(
+                update.message,
+                Some(LayoutEditorWindowCommand::ChooseImage(row, Some(dropped)))
+                    if dropped == path && editor.image_control(row).is_some()
+            ));
         } else {
             assert!(update.message.is_none());
         }
