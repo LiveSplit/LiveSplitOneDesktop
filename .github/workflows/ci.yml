@@ -65,7 +65,10 @@ jobs:
       CARGO_PROFILE_TEST_DEBUG: '0'
       CARGO_BUILD_JOBS: '3'
       WORKSPACE_FEATURES: ${{ matrix.features }}
-      ARTIFACT_NAME: LiveSplitOne-${{ matrix.artifact }}-dev
+      # Only the distributed executable needs release optimization. Keep checks
+      # and tests on their normal profiles, and allow manual dev builds off master.
+      PACKAGE_PROFILE: ${{ github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && 'release' || 'dev' }}
+      ARTIFACT_PLATFORM: ${{ matrix.artifact }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -137,27 +140,37 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           python3 -B -m unittest discover -s tools/macos -v
-          python3 tools/macos/bundle.py --profile dev
+          python3 tools/macos/bundle.py --profile "$PACKAGE_PROFILE"
 
-      - name: Prepare the development build for download
+      - name: Build the release executable
+        # The macOS bundler already builds just this binary with the selected profile.
+        if: env.PACKAGE_PROFILE == 'release' && runner.os != 'macOS'
+        run: cargo build --locked --release --bin LiveSplitOne --features "$WORKSPACE_FEATURES"
+
+      - name: Prepare the build for download
         id: package
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          # Cargo calls the development profile 'dev' but stores it under 'debug'.
+          PROFILE_DIR: ${{ env.PACKAGE_PROFILE == 'dev' && 'debug' || env.PACKAGE_PROFILE }}
         # Preserve Unix executable permissions and the signed macOS bundle on download.
         run: |
-          mkdir -p "$RUNNER_TEMP/dev-artifact"
-          archive="$RUNNER_TEMP/dev-artifact/$ARTIFACT_NAME"
+          mkdir -p "$RUNNER_TEMP/package"
+          name="LiveSplitOne-$ARTIFACT_PLATFORM-$PACKAGE_PROFILE"
+          archive="$RUNNER_TEMP/package/$name"
           case "$RUNNER_OS" in
-            Windows) python -m zipfile -c "$archive.zip" target/debug/LiveSplitOne.exe ;;
-            Linux) tar -czf "$archive.tar.gz" -C target/debug LiveSplitOne ;;
-            macOS) ditto -c -k --sequesterRsrc --keepParent 'target/bundle/debug/LiveSplit One.app' "$archive.zip" ;;
+            Windows) python -m zipfile -c "$archive.zip" "target/$PROFILE_DIR/LiveSplitOne.exe" ;;
+            Linux) tar -czf "$archive.tar.gz" -C "target/$PROFILE_DIR" LiveSplitOne ;;
+            macOS) ditto -c -k --sequesterRsrc --keepParent "target/bundle/$PROFILE_DIR/LiveSplit One.app" "$archive.zip" ;;
           esac
+          echo "name=$name" >> "$GITHUB_OUTPUT"
 
-      - name: Retain the development build
+      - name: Retain the packaged build
         if: steps.package.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ${{ env.ARTIFACT_NAME }}
-          path: ${{ runner.temp }}/dev-artifact/
+          name: ${{ steps.package.outputs.name }}
+          path: ${{ runner.temp }}/package/
           compression-level: 0 # The release archives are already compressed.
           overwrite: true # A rerun may already have an artifact for this matrix entry.
           retention-days: 7
@@ -184,7 +197,7 @@ jobs:
       - name: Collect this run's release archives
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: LiveSplitOne-*-dev
+          pattern: LiveSplitOne-*-release
           path: assets
           merge-multiple: true
 
@@ -193,7 +206,7 @@ jobs:
           MACOS_SIGNING_CERT_SHA1: ${{ vars.MACOS_SIGNING_CERT_SHA1 }}
           MACOS_SIGNING_P12: ${{ secrets.MACOS_SIGNING_P12 }}
           MACOS_SIGNING_P12_PASSWORD: ${{ secrets.MACOS_SIGNING_P12_PASSWORD }}
-        run: bash tools/macos/sign_release.sh assets/LiveSplitOne-macos-dev.zip
+        run: bash tools/macos/sign_release.sh assets/LiveSplitOne-macos-release.zip
 
       - name: Update the rolling release and its tag
         env:
@@ -218,7 +231,7 @@ jobs:
 
           if ! gh release view latest --json id > /dev/null; then
             gh release create latest --draft --target "$GITHUB_SHA" --title latest \
-              --notes 'Development builds from master. These downloads are replaced after CI passes.'
+              --notes 'Optimized builds from master. These downloads are replaced after CI passes.'
           fi
 
           gh release upload latest "${archives[@]}" --clobber
