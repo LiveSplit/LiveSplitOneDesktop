@@ -213,7 +213,7 @@ fn actions_do_what_the_matching_input_does() {
     // A submenu opens as Enter opens it.
     act(&mut menu, Action::Click, "fixture.submenu");
     assert!(matches!(&queue.drain()[..], [PopupCommand::Open { .. }]));
-    assert_eq!(menu.open_submenu_index, Some(5));
+    assert_eq!(menu.open_submenu_index(), Some(5));
     assert_eq!(
         Tree::of(&menu).node("fixture.submenu").1.is_expanded(),
         Some(true)

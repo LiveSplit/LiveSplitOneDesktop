@@ -339,8 +339,8 @@ fn submenu_requests_and_closes_keep_fifo_and_the_originating_queue() {
     parent.window_id = Some(parent_owner);
     assert!(parent.open_submenu(0, PopupMenuInitialSelection::None));
     let source = parent
-        .child_source_id
-        .clone()
+        .submenu_source()
+        .cloned()
         .expect("the child was requested");
 
     assert!(
@@ -695,8 +695,8 @@ fn expired_menu_producers_clear_children_and_do_not_record_failed_opens() {
     );
 
     assert!(popup.frame_request().deadline.is_none());
-    assert!(popup.child_source_id.is_none());
-    assert!(popup.open_submenu_index.is_none());
+    assert!(popup.submenu.is_none());
+    assert!(popup.open_submenu_index().is_none());
     assert!(popup.tooltip.open_source().is_none());
     assert!(popup.tooltip.open_target().is_none());
 }
@@ -790,7 +790,7 @@ fn aiming_menu(queue: &PopupCommandQueue) -> (MenuPopup, [Point; 3]) {
 
     parent.handle_cursor_moved(rows[0]);
     assert!(matches!(&queue.drain()[..], [PopupCommand::Open { .. }]));
-    assert_eq!(parent.open_submenu_index, Some(0));
+    assert_eq!(parent.open_submenu_index(), Some(0));
     (parent, rows)
 }
 
@@ -804,14 +804,14 @@ fn a_pointer_heading_for_the_submenu_across_other_rows_keeps_it() {
     parent.handle_cursor_moved(Point::new(rows[0].x + 50.0, rows[1].y));
     assert_eq!(parent.hovered_index, Some(1));
     assert!(queue.drain().is_empty());
-    assert_eq!(parent.open_submenu_index, Some(0));
+    assert_eq!(parent.open_submenu_index(), Some(0));
 
     // Reaching it keeps it, with its row highlighted again.
     parent.handle_cursor_left();
     assert_eq!(parent.hovered_index, Some(0));
     assert!(parent.frame_request().deadline.is_none());
     assert!(queue.drain().is_empty());
-    assert_eq!(parent.open_submenu_index, Some(0));
+    assert_eq!(parent.open_submenu_index(), Some(0));
 }
 
 #[test]
@@ -837,7 +837,7 @@ fn clicking_another_submenu_row_on_the_way_drops_the_replaced_submenus_aim() {
     parent.menu_mouse_input(ElementState::Pressed, MouseButton::Left, Some(third));
     parent.menu_mouse_input(ElementState::Released, MouseButton::Left, Some(third));
     assert!(matches!(&queue.drain()[..], [PopupCommand::Open { .. }]));
-    assert_eq!(parent.open_submenu_index, Some(2));
+    assert_eq!(parent.open_submenu_index(), Some(2));
     assert!(parent.frame_request().deadline.is_none());
 }
 
@@ -859,7 +859,7 @@ fn a_diagonal_of_pixel_steps_keeps_the_submenu() {
 
     assert_eq!(parent.hovered_index, Some(1));
     assert!(queue.drain().is_empty());
-    assert_eq!(parent.open_submenu_index, Some(0));
+    assert_eq!(parent.open_submenu_index(), Some(0));
 }
 
 #[test]
@@ -871,11 +871,11 @@ fn moving_along_the_menu_switches_at_once() {
     // over without waiting.
     parent.handle_cursor_moved(rows[1]);
     assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
-    assert_eq!(parent.open_submenu_index, None);
+    assert_eq!(parent.open_submenu_index(), None);
 
     parent.handle_cursor_moved(rows[2]);
     assert!(matches!(&queue.drain()[..], [PopupCommand::Open { .. }]));
-    assert_eq!(parent.open_submenu_index, Some(2));
+    assert_eq!(parent.open_submenu_index(), Some(2));
 }
 
 #[test]
@@ -887,7 +887,7 @@ fn a_mostly_downward_move_switches_at_once_even_drifting_toward_the_submenu() {
     // moving down a menu does: no waiting for a submenu it is not after.
     parent.handle_cursor_moved(Point::new(rows[0].x + 14.0, rows[1].y));
     assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
-    assert_eq!(parent.open_submenu_index, None);
+    assert_eq!(parent.open_submenu_index(), None);
     assert!(parent.frame_request().deadline.is_none());
 }
 
@@ -896,19 +896,19 @@ fn the_steepest_path_that_counts_is_the_one_to_a_tall_submenus_far_corner() {
     let queue = PopupCommandQueue::new();
     let (mut parent, rows) = aiming_menu(&queue);
     // A tall submenu, such as many comparisons, reaching far below the menu.
-    let child = parent.child_rect.expect("the open submenu has a place");
-    parent.child_rect = Some(Rect::from_xywh(
-        child.left,
-        child.top,
-        child.width(),
-        1000.0,
-    ));
+    let child = parent
+        .submenu
+        .as_ref()
+        .expect("the open submenu has a place")
+        .rect;
+    parent.submenu.as_mut().expect("a submenu is open").rect =
+        Rect::from_xywh(child.left, child.top, child.width(), 1000.0);
 
     // Steeply down toward its lower rows: the same move that switches for a
     // short submenu keeps a tall one.
     parent.handle_cursor_moved(Point::new(rows[0].x + 14.0, rows[1].y));
     assert!(queue.drain().is_empty());
-    assert_eq!(parent.open_submenu_index, Some(0));
+    assert_eq!(parent.open_submenu_index(), Some(0));
 }
 
 #[test]
@@ -919,7 +919,9 @@ fn a_pointer_stopping_on_its_way_lets_its_row_take_over_after_40_ms_idle() {
     let first = Point::new(rows[0].x + 50.0, rows[1].y);
     parent.handle_cursor_moved(first);
     let moved = parent
-        .submenu_aim
+        .submenu
+        .as_ref()
+        .and_then(|submenu| submenu.aim)
         .expect("the diagonal arms pointer aim")
         .moved;
     let idle_timeout = Duration::from_millis(40);
@@ -939,7 +941,7 @@ fn a_pointer_stopping_on_its_way_lets_its_row_take_over_after_40_ms_idle() {
 
     parent.handle_update(deadline);
     assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
-    assert_eq!(parent.open_submenu_index, None);
+    assert_eq!(parent.open_submenu_index(), None);
     assert!(parent.frame_request().deadline.is_none());
 }
 
@@ -948,13 +950,17 @@ fn the_triangle_follows_a_submenu_that_opened_on_the_left() {
     let queue = PopupCommandQueue::new();
     let (mut parent, rows) = aiming_menu(&queue);
     // The backend flipped the submenu to the menu's left.
-    let child = parent.child_rect.expect("the open submenu has a place");
-    parent.child_rect = Some(Rect::from_xywh(
+    let child = parent
+        .submenu
+        .as_ref()
+        .expect("the open submenu has a place")
+        .rect;
+    parent.submenu.as_mut().expect("a submenu is open").rect = Rect::from_xywh(
         SUBMENU_OVERLAP - child.width(),
         child.top,
         child.width(),
         child.height(),
-    ));
+    );
 
     // Down and right is now away from it.
     parent.handle_cursor_moved(Point::new(rows[0].x + 50.0, rows[1].y));
@@ -962,15 +968,15 @@ fn the_triangle_follows_a_submenu_that_opened_on_the_left() {
 
     // Down and left heads for it.
     let (mut parent, rows) = aiming_menu(&queue);
-    parent.child_rect = Some(Rect::from_xywh(
+    parent.submenu.as_mut().expect("a submenu is open").rect = Rect::from_xywh(
         SUBMENU_OVERLAP - child.width(),
         child.top,
         child.width(),
         child.height(),
-    ));
+    );
     parent.handle_cursor_moved(Point::new(rows[0].x - 50.0, rows[1].y));
     assert!(queue.drain().is_empty());
-    assert_eq!(parent.open_submenu_index, Some(0));
+    assert_eq!(parent.open_submenu_index(), Some(0));
 }
 
 #[test]
@@ -1006,10 +1012,11 @@ fn a_degenerate_triangle_does_not_keep_a_flipped_submenu_open() {
 
     let queue = PopupCommandQueue::new();
     let (mut parent, _) = aiming_menu(&queue);
-    parent.child_rect = Some(Rect::from_xywh(-192.0, -171.0, 200.0, 172.0));
+    parent.submenu.as_mut().expect("a submenu is open").rect =
+        Rect::from_xywh(-192.0, -171.0, 200.0, 172.0);
     parent.handle_cursor_moved(Point::new(6.0, 22.0));
     parent.handle_cursor_moved(Point::new(8.0, 54.0));
-    assert!(parent.child_source_id.is_none());
+    assert!(parent.submenu.is_none());
     assert!(parent.frame_request().deadline.is_none());
 }
 
@@ -1023,7 +1030,7 @@ fn closing_a_child_cancels_a_pending_pointer_transition() {
         .deadline
         .expect("the diagonal move arms aim");
     parent.forget_child();
-    assert!(parent.child_rect.is_none());
+    assert!(parent.submenu.is_none());
     assert!(parent.frame_request().deadline.is_none());
     assert!(!parent.handle_update(deadline).redraw_popup);
     assert!(queue.drain().is_empty());

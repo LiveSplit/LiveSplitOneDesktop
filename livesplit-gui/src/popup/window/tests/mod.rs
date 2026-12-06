@@ -845,7 +845,10 @@ fn color_picker_keyboard_focus_and_ime_commit_report_ordered_updates() {
 
 #[test]
 fn child_replacement_closes_only_the_matching_menu_source_slot() {
-    use crate::popup::content::menu::{MenuTooltip, MenuTooltipTarget};
+    use crate::{
+        graphics::Rect,
+        popup::content::menu::{MenuTooltip, MenuTooltipTarget, OpenSubmenu},
+    };
 
     // The seeded submenu and tooltip both refer to this actual request entry.
     // Source assignment models an already-requested replacement; calling the
@@ -869,9 +872,11 @@ fn child_replacement_closes_only_the_matching_menu_source_slot() {
         panic!("the menu fixture must contain menu content");
     };
 
-    menu.open_submenu_index = Some(ENTRY_INDEX);
-    menu.child_source_id = Some(old_child.source_id.clone());
-    menu.child_source_id = Some(new_child.source_id.clone());
+    menu.submenu = Some(OpenSubmenu::requested(
+        ENTRY_INDEX,
+        new_child.source_id.clone(),
+        Rect::default(),
+    ));
     menu.tooltip = MenuTooltip::Open {
         target: MenuTooltipTarget::Entry(ENTRY_INDEX),
         source_id: new_tooltip.source_id.clone(),
@@ -882,10 +887,8 @@ fn child_replacement_closes_only_the_matching_menu_source_slot() {
             panic!("the menu fixture must retain menu content");
         };
         (
-            menu.child_source_id
-                .as_ref()
-                .map(|id| new_child.source_matches(id)),
-            menu.open_submenu_index,
+            menu.submenu_source().map(|id| new_child.source_matches(id)),
+            menu.open_submenu_index(),
             menu.tooltip
                 .open_source()
                 .map(|id| new_tooltip.source_matches(id)),

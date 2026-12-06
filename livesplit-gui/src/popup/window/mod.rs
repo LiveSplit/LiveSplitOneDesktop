@@ -265,7 +265,7 @@ impl PopupWindow {
 
     pub(crate) fn submenu_source(&self) -> Option<&PopupSourceId> {
         match &self.kind {
-            PopupKind::Menu(menu) => menu.child_source_id.as_ref(),
+            PopupKind::Menu(menu) => menu.submenu_source(),
             _ => None,
         }
     }
@@ -309,8 +309,7 @@ impl PopupWindow {
             // Focus may also stay on the owner (Wayland) or briefly return to
             // it (Windows), neither of which tells us which child still exists.
             if menu
-                .child_source_id
-                .as_ref()
+                .submenu_source()
                 .is_some_and(|id| child.source_matches(id))
             {
                 menu.forget_child();

@@ -61,7 +61,7 @@ fn explicit_submenu_entry_and_pointer_hover_keep_their_opening_contracts() {
         };
 
         assert_eq!(Some(owner_window_id), menu.window_id);
-        assert!(request.is_submenu() && source_id.matches(menu.child_source_id.as_ref().unwrap()));
+        assert!(request.is_submenu() && source_id.matches(menu.submenu_source().unwrap()));
         let mut child = MenuPopup::new(*request, None, menu.appearance.clone(), producer, false);
 
         assert_eq!(
@@ -89,7 +89,7 @@ fn explicit_submenu_entry_and_pointer_hover_keep_their_opening_contracts() {
         "the opening release must leave the submenu closed"
     );
     assert!(menu.handle_cursor_moved(point).redraw_popup);
-    assert_eq!(menu.open_submenu_index, Some(0));
+    assert_eq!(menu.open_submenu_index(), Some(0));
     let [
         PopupCommand::Open {
             popup: PopupOpen::Menu {
@@ -146,7 +146,7 @@ fn initial_submenu_focus_skips_disabled_rows_without_opening_a_descendant() {
     let mut child = MenuPopup::new(*request, None, parent.appearance.clone(), producer, false);
     child.window_id = parent.window_id;
     assert_eq!(child.keyboard_index(), Some(2));
-    assert!(child.child_source_id.is_none());
+    assert!(child.submenu.is_none());
 
     assert!(
         queue.drain().is_empty(),
@@ -174,7 +174,7 @@ fn vertical_navigation_closes_an_existing_child_without_opening_a_replacement() 
         let mut menu = navigable_menu(&queue);
         menu.handle_keyboard_input(&key(NamedKey::Home));
         menu.handle_keyboard_input(&key(NamedKey::ArrowRight));
-        let source = menu.child_source_id.clone().unwrap();
+        let source = menu.submenu_source().cloned().unwrap();
         assert_eq!(queue.drain().len(), 1);
         let update = menu.handle_keyboard_input(&key(named));
         assert!(update.redraw_popup && !update.should_close() && !update.redraw_owner);
@@ -183,7 +183,7 @@ fn vertical_navigation_closes_an_existing_child_without_opening_a_replacement() 
             &queue.drain()[..],
             [PopupCommand::Close { source_id }] if source_id.matches(&source)
         ));
-        assert!(menu.child_source_id.is_none() && menu.open_submenu_index.is_none());
+        assert!(menu.submenu.is_none());
     }
 }
 
@@ -504,7 +504,7 @@ fn vertical_navigation_selects_submenu_rows_without_opening_them() {
             "{named:?} must stay in the current menu"
         );
 
-        assert!(menu.child_source_id.is_none());
+        assert!(menu.submenu.is_none());
     }
 }
 
@@ -732,9 +732,12 @@ fn a_glide_and_a_submenu_switch_deadline_share_one_frame_request() {
     let queue = PopupCommandQueue::new();
     let mut menu = long_menu_with(&queue, long_rows(20, true), 200.0, Appearance::Dark, true);
     let moved = Instant::now();
-    menu.submenu_aim = Some(SubmenuAim {
-        origin: Point::default(),
-        moved,
+    menu.submenu = Some(OpenSubmenu {
+        aim: Some(SubmenuAim {
+            origin: Point::default(),
+            moved,
+        }),
+        ..OpenSubmenu::requested(0, PopupSourceId::new(), Rect::default())
     });
     menu.handle_mouse_wheel(&wheel(-1.0), ScrollSource::Wheel);
 
@@ -811,11 +814,11 @@ fn a_submenu_entered_during_a_glide_stays_open() {
         let max = menu.max_scroll_offset();
         menu.glide.push(WHEEL_LINE_HEIGHT, menu.scroll_offset, max);
         menu.handle_keyboard_input(&key(named));
-        assert!(menu.child_source_id.is_some(), "{named:?}");
+        assert!(menu.submenu.is_some(), "{named:?}");
         assert!(!menu.frame_request().animation, "{named:?}");
 
         menu.advance_glide(Instant::now() + Duration::from_secs(1));
-        assert!(menu.child_source_id.is_some(), "{named:?}");
+        assert!(menu.submenu.is_some(), "{named:?}");
         assert_eq!(menu.scroll_offset, 0.0);
     }
 }
@@ -949,7 +952,7 @@ fn scrolling_closes_a_submenu_opened_beside_a_row_that_moved() {
 
     menu.handle_mouse_wheel(&wheel(-1.0), ScrollSource::Wheel);
     assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
-    assert!(menu.child_source_id.is_none());
+    assert!(menu.submenu.is_none());
 }
 
 #[test]

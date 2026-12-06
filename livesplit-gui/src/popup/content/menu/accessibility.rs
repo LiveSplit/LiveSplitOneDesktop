@@ -69,7 +69,7 @@ impl MenuPopup {
                 PopupMenuEntry::Submenu { label, enabled, .. } => {
                     let mut node = menu_item(Role::MenuItem, label, entry.tooltip());
                     node.set_has_popup(HasPopup::Menu);
-                    node.set_expanded(self.open_submenu_index == Some(index));
+                    node.set_expanded(self.open_submenu_index() == Some(index));
                     if *enabled {
                         node.add_action(Action::Expand);
                         node.add_action(Action::Collapse);
@@ -219,7 +219,7 @@ impl MenuPopup {
                 )
             }
             (Action::Collapse, Some(PopupMenuEntry::Submenu { .. }))
-                if self.open_submenu_index == Some(index) =>
+                if self.open_submenu_index() == Some(index) =>
             {
                 PopupUpdate::from(self.close_child_popup())
             }

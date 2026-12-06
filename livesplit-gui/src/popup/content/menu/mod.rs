@@ -89,19 +89,14 @@ pub(crate) struct MenuPopup {
     // Wheel notches gliding toward their target (see `scroll::Glide`).
     // Keyboard selection, which reveals its row, cancels it.
     glide: Glide,
-    pub(crate) open_submenu_index: Option<usize>,
-    pub(crate) child_source_id: Option<PopupSourceId>,
+    /// The submenu one of the rows opened, while it is open.
+    pub(crate) submenu: Option<OpenSubmenu>,
     /// Help for the selected row or grid button, waiting or open.
     pub(crate) tooltip: MenuTooltip,
     // The presenter can round the requested width to a physical pixel. Keep
     // the actual text layout result for each painted row at that width.
     painted_width: Option<f32>,
     clipped_captions: Vec<Option<bool>>,
-    /// The pointer heading for the open submenu across other rows (see
-    /// `sync_hover_submenu_at`).
-    submenu_aim: Option<SubmenuAim>,
-    /// Where the open submenu is, in this menu's logical coordinates.
-    child_rect: Option<Rect>,
     /// Where this menu's surface is on screen, if the platform tells; see
     /// `child_opened`.
     known_screen_position: Option<PhysicalPosition<i32>>,
@@ -174,7 +169,11 @@ impl PopupContent for MenuPopup {
     }
 
     fn frame_request(&self) -> FrameRequest {
-        let switch = self.submenu_aim.map(|aim| aim.moved + SUBMENU_AIM_TIMEOUT);
+        let switch = self
+            .submenu
+            .as_ref()
+            .and_then(|submenu| submenu.aim)
+            .map(|aim| aim.moved + SUBMENU_AIM_TIMEOUT);
         FrameRequest::new(self.glide.is_active(), self.pending_tooltip_deadline())
             .merge(FrameRequest::deadline(switch))
     }
@@ -269,6 +268,19 @@ enum HoverDetail {
 pub(crate) enum MenuTooltipTarget {
     Entry(usize),
     GridButton(usize, usize),
+}
+
+/// A submenu that a row of this menu opened.
+pub(crate) struct OpenSubmenu {
+    /// The row that opened it.
+    index: usize,
+    /// The source it was requested as.
+    source_id: PopupSourceId,
+    /// Where it is, in this menu's logical coordinates.
+    rect: Rect,
+    /// The pointer heading for it across other rows (see
+    /// `sync_hover_submenu_at`).
+    aim: Option<SubmenuAim>,
 }
 
 /// A pointer heading for the open submenu after leaving its row.
@@ -373,13 +385,10 @@ impl MenuPopup {
             scroll_offset: 0.0,
             wheel_glide: appearance.get().wheel_glide(wheel_glides),
             glide: Glide::default(),
-            open_submenu_index: None,
-            child_source_id: None,
+            submenu: None,
             tooltip: MenuTooltip::Closed,
             painted_width: None,
             clipped_captions: Vec::new(),
-            submenu_aim: None,
-            child_rect: None,
             known_screen_position: None,
             window_id: None,
             monitor_bounds: None,
@@ -611,10 +620,10 @@ impl MenuPopup {
         // reached it: the submenu stays, and its row is highlighted again.
         let mut changed = self.close_tooltip();
 
-        if self.child_source_id.is_some() && self.open_submenu_index.is_some() {
-            self.submenu_aim = None;
-            changed |= self.hovered_index != self.open_submenu_index;
-            self.hovered_index = self.open_submenu_index;
+        if let Some(submenu) = &mut self.submenu {
+            submenu.aim = None;
+            changed |= self.hovered_index != Some(submenu.index);
+            self.hovered_index = Some(submenu.index);
         }
 
         PopupUpdate::from(changed)

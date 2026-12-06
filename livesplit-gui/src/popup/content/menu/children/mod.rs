@@ -14,8 +14,8 @@ use crate::{
         PopupWindow,
         content::menu::{
             LABEL_FONT_SIZE, LABEL_MARGIN, MAX_SUBMENU_WIDTH, MENU_PADDING, MenuPopup, MenuTooltip,
-            MenuTooltipTarget, PendingTooltip, SUBMENU_AIM_TIMEOUT, SUBMENU_OVERLAP, SubmenuAim,
-            label_inset,
+            MenuTooltipTarget, OpenSubmenu, PendingTooltip, SUBMENU_AIM_TIMEOUT, SUBMENU_OVERLAP,
+            SubmenuAim, label_inset,
             layout::{action_grid_button_rects, menu_entry_height},
             menu_height_limit, render,
         },
@@ -38,6 +38,16 @@ mod tests;
 impl MenuPopup {
     pub(crate) fn inherit_placement(&mut self, parent: &Self) {
         self.monitor_bounds = parent.monitor_bounds;
+    }
+
+    /// The row whose submenu is open.
+    pub(crate) fn open_submenu_index(&self) -> Option<usize> {
+        self.submenu.as_ref().map(|submenu| submenu.index)
+    }
+
+    /// The source the open submenu was requested as.
+    pub(crate) fn submenu_source(&self) -> Option<&PopupSourceId> {
+        self.submenu.as_ref().map(|submenu| &submenu.source_id)
     }
 
     /// Open, replace or close the submenu for the hovered row at `now`,
@@ -63,34 +73,34 @@ impl MenuPopup {
     ) -> bool {
         // A timer may have been queued before a child closed. Only an armed
         // pointer transition may switch rows without fresh pointer movement.
-        if motion.is_none() && self.submenu_aim.is_none() {
+        let aim = self.submenu.as_ref().and_then(|submenu| submenu.aim);
+
+        if motion.is_none() && aim.is_none() {
             return false;
         }
 
-        if self.child_source_id.is_some()
-            && self.open_submenu_index.is_some()
-            && self.hovered_index != self.open_submenu_index
+        if let Some(submenu) = &mut self.submenu
+            && self.hovered_index != Some(submenu.index)
         {
             match motion {
                 Some((from, to)) => {
-                    let origin = self.submenu_aim.map_or(from, |aim| aim.origin);
+                    let origin = aim.map_or(from, |aim| aim.origin);
 
-                    if self.heads_for_child(origin, to) {
-                        self.submenu_aim = Some(SubmenuAim { origin, moved: now });
+                    if submenu.heads_for(origin, to) {
+                        submenu.aim = Some(SubmenuAim { origin, moved: now });
                         return false;
                     }
                 }
-                None if self
-                    .submenu_aim
-                    .is_some_and(|aim| now < aim.moved + SUBMENU_AIM_TIMEOUT) =>
-                {
+                None if aim.is_some_and(|aim| now < aim.moved + SUBMENU_AIM_TIMEOUT) => {
                     return false;
                 }
                 None => {}
             }
         }
 
-        self.submenu_aim = None;
+        if let Some(submenu) = &mut self.submenu {
+            submenu.aim = None;
+        }
 
         let Some(index) = self.hovered_index else {
             return self.close_child_popup();
@@ -115,7 +125,7 @@ impl MenuPopup {
             return false;
         }
 
-        if self.open_submenu_index == Some(index) && self.child_source_id.is_some() {
+        if self.open_submenu_index() == Some(index) {
             return false;
         }
 
@@ -152,45 +162,14 @@ impl MenuPopup {
 
         // Where the submenu was asked to open, until its window says where
         // it did (see `child_opened`).
-        self.child_rect = Some(Rect::from_xywh(
+        let rect = Rect::from_xywh(
             row.right,
             row.top,
             logical_width as f32,
             self.child_logical_height(entries) as f32,
-        ));
-        self.open_submenu_index = Some(index);
-        self.child_source_id = Some(source_id);
-        // Pointer aim belongs to the submenu it was heading for. A click on
-        // another submenu row can replace that submenu mid-aim.
-        self.submenu_aim = None;
+        );
+        self.submenu = Some(OpenSubmenu::requested(index, source_id, rect));
         true
-    }
-
-    /// Whether a pointer that left the submenu's row at `origin`, now at
-    /// `to`, heads for the open submenu, on whichever side it opened: it lies
-    /// in the triangle from just behind `origin` to the submenu's edge facing
-    /// it, so the steepest path that counts is the one to the submenu's far
-    /// corner, however tall the submenu is. The corner sits `AIM_SLACK`
-    /// behind, away from the submenu, because a triangle with its corner at
-    /// the pointer has no width there, and the first one-pixel step of a
-    /// slow diagonal, straight down, would leave it.
-    fn heads_for_child(&self, origin: Point, to: Point) -> bool {
-        let Some(child) = self.child_rect else {
-            return false;
-        };
-        let (edge, toward) = if child.left >= origin.x {
-            (child.left, 1.0)
-        } else {
-            (child.right, -1.0)
-        };
-        triangle_contains(
-            [
-                Point::new(origin.x - toward * AIM_SLACK, origin.y),
-                Point::new(edge, child.top),
-                Point::new(edge, child.bottom),
-            ],
-            to,
-        )
     }
 
     /// Learn where the submenu opened by `source` actually is, once its
@@ -200,20 +179,17 @@ impl MenuPopup {
     /// popup position relative to this parent (Wayland). Before configuration,
     /// the requested rectangle remains the best available estimate.
     pub(crate) fn child_opened(&mut self, source: &PopupSourceId, window: &Window) {
-        if !self
-            .child_source_id
-            .as_ref()
-            .is_some_and(|id| id.matches(source))
-        {
+        let Some(submenu) = self
+            .submenu
+            .as_mut()
+            .filter(|submenu| submenu.source_id.matches(source))
+        else {
             return;
-        }
+        };
 
         if let Some(position) = window.popup_parent_position() {
-            self.child_rect = Some(relative_child_bounds(
-                position,
-                window.surface_size(),
-                window.scale_factor(),
-            ));
+            submenu.rect =
+                relative_child_bounds(position, window.surface_size(), window.scale_factor());
             return;
         }
 
@@ -224,35 +200,21 @@ impl MenuPopup {
             return;
         };
 
-        self.child_rect = Some(child_bounds(
-            own,
-            child,
-            window.surface_size(),
-            self.scale_factor,
-        ));
+        submenu.rect = child_bounds(own, child, window.surface_size(), self.scale_factor);
     }
 
     /// Forget a matching child without queuing a second close. Pointer aim is
     /// owned by that opening and must not survive Escape in the child.
     pub(crate) fn forget_child(&mut self) {
-        self.child_source_id = None;
-        self.open_submenu_index = None;
-        self.submenu_aim = None;
-        self.child_rect = None;
+        self.submenu = None;
     }
 
     pub(crate) fn close_child_popup(&mut self) -> bool {
-        self.submenu_aim = None;
-        self.child_rect = None;
-
-        let Some(source_id) = self.child_source_id.take() else {
-            self.open_submenu_index = None;
+        let Some(submenu) = self.submenu.take() else {
             return false;
         };
 
-        self.open_submenu_index = None;
-
-        if let Err(error) = self.producer.request_popup_close(&source_id) {
+        if let Err(error) = self.producer.request_popup_close(&submenu.source_id) {
             diagnostics::report(format_args!("Failed to request submenu close: {error}"));
         }
 
@@ -565,10 +527,49 @@ impl MenuPopup {
 }
 
 /// How far behind the pointer the safe triangle starts, in logical pixels;
-/// see `heads_for_child`. Just enough for one-pixel steps: a larger head
-/// start widens the triangle near the pointer, and a move straight down the
-/// menu would keep the submenu for a row or more.
+/// see `OpenSubmenu::heads_for`. Just enough for one-pixel steps: a larger
+/// head start widens the triangle near the pointer, and a move straight down
+/// the menu would keep the submenu for a row or more.
 const AIM_SLACK: f32 = 2.0;
+
+impl OpenSubmenu {
+    /// A submenu just requested at `rect`, without pointer aim: aim belongs
+    /// to the submenu it heads for, and a click on another submenu row can
+    /// replace that submenu mid-aim.
+    pub(crate) fn requested(index: usize, source_id: PopupSourceId, rect: Rect) -> Self {
+        Self {
+            index,
+            source_id,
+            rect,
+            aim: None,
+        }
+    }
+
+    /// Whether a pointer that left the submenu's row at `origin`, now at
+    /// `to`, heads for this submenu, on whichever side it opened: it lies in
+    /// the triangle from just behind `origin` to the submenu's edge facing
+    /// it, so the steepest path that counts is the one to the submenu's far
+    /// corner, however tall the submenu is. The corner sits `AIM_SLACK`
+    /// behind, away from the submenu, because a triangle with its corner at
+    /// the pointer has no width there, and the first one-pixel step of a
+    /// slow diagonal, straight down, would leave it.
+    fn heads_for(&self, origin: Point, to: Point) -> bool {
+        let child = self.rect;
+        let (edge, toward) = if child.left >= origin.x {
+            (child.left, 1.0)
+        } else {
+            (child.right, -1.0)
+        };
+        triangle_contains(
+            [
+                Point::new(origin.x - toward * AIM_SLACK, origin.y),
+                Point::new(edge, child.top),
+                Point::new(edge, child.bottom),
+            ],
+            to,
+        )
+    }
+}
 
 /// Protocol-relative positions are already in parent logical units. Unlike
 /// desktop geometry they have no physical desktop scale to divide out; the
