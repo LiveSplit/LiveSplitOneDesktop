@@ -10,7 +10,7 @@
 //! widths so native size rounding cannot cause alternating full-list reflows.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupValue,
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupValue, ScrollFrame, Window,
     accesskit::{ActionRequest, NodeId},
     appearance::theme::{Appearance, AppearanceHandle},
     graphics::{Canvas, Color, Paint, Point, Rect},
@@ -24,7 +24,7 @@ use crate::{
         scroll::{Glide, visible_document_offset, wheel},
     },
     popup::{
-        PopupUpdate,
+        PopupChrome, PopupUpdate,
         content::{
             Input, KeyboardReturn, PopupAccessibilityInputs, PopupContent, PopupPaintInputs,
             dropdown::cache::RowMetrics,
@@ -169,8 +169,8 @@ impl PopupContent for DropdownPopup {
     fn admitted_frame(
         &mut self,
         now: Instant,
-        _window: &crate::Window,
-        _scroll: crate::ScrollFrame<'_>,
+        _window: &Window,
+        _scroll: ScrollFrame<'_>,
     ) -> PopupUpdate {
         self.advance_glide(now);
         PopupUpdate::none()
@@ -603,7 +603,7 @@ impl DropdownPopup {
         width: f32,
         height: f32,
         material: bool,
-        chrome: crate::popup::PopupChrome,
+        chrome: PopupChrome,
     ) -> GuiResult<()> {
         let style = &self.request.style;
         let backdrop =

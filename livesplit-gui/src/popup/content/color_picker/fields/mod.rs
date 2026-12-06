@@ -8,13 +8,22 @@
 //! explicit proposal so publication can still precede synchronization. Geometry must match the
 //! current mode; drawing reuses layout storage without copying validity or bounds.
 
+mod editing;
 pub(crate) mod model;
 
+// These fixtures drive the portable editor's pointer, IME and menu behavior.
+#[cfg(all(test, not(native_text)))]
+mod tests;
+
+#[cfg(test)]
+mod edit_tests;
+
 use crate::{
-    EditingContext, FontContext, ImeCursorArea, TextClipboard,
+    EditingContext, FontContext, ImeCursorArea, TextClipboard, TextDragOrigin, TextDragSource,
+    TextDrop,
     appearance::theme::{Appearance, FONT_FAMILIES, FONT_SIZE_BODY, FONT_SIZE_HIDDEN},
     graphics::{
-        Canvas, Color, Point, Size,
+        Canvas, Color, Point, Rect, Size,
         color::editing::{ColorValue, PickedColor},
     },
     interaction::events::{Ime, KeyEvent, ModifiersState},
@@ -23,23 +32,16 @@ use crate::{
         geometry::ColorPickerGeometry,
     },
     text::editor::{
-        FieldPointer, SelectionAppearance, TextInput, TextInputCaption, TextInputColors,
-        TextInputContent, TextInputController, TextInputLayout, TextInputProps, TextInputStyle,
+        FieldPointer, NATIVE_EDITING, SelectionAppearance, TextInput, TextInputCaption,
+        TextInputColors, TextInputContent, TextInputController, TextInputLayout, TextInputProps,
+        TextInputStyle,
         accessibility::EditableField,
         body::NativeBody,
         native::{Edit as NativeTextEdit, Frame as NativeTextFrame, Keys},
     },
     widgets::{ColorPickerLabels, ColorPickerStyle},
 };
-
-mod editing;
-
-// These fixtures drive the portable editor's pointer, IME and menu behavior.
-#[cfg(all(test, not(native_text)))]
-mod tests;
-
-#[cfg(test)]
-mod edit_tests;
+use std::rc::Rc;
 
 pub(crate) enum ColorInputEdit {
     Unfocused,
@@ -58,14 +60,14 @@ pub(crate) struct ColorPickerInputs {
     layouts: Vec<TextInputLayout>,
     #[cfg(win32_backend)]
     painted_revisions: Vec<u64>,
-    pub(crate) viewport: Option<crate::graphics::Rect>,
+    pub(crate) viewport: Option<Rect>,
 }
 
 fn bodies_for(fields: &ColorInputFields) -> Vec<NativeBody> {
     fields
         .fields()
         .iter()
-        .map(|_| NativeBody::bind(crate::text::editor::NATIVE_EDITING))
+        .map(|_| NativeBody::bind(NATIVE_EDITING))
         .collect()
 }
 
@@ -239,7 +241,7 @@ impl ColorPickerInputs {
     pub(crate) fn handle_pointer(
         &mut self,
         event: FieldPointer,
-        source: Option<&dyn crate::TextDragSource>,
+        source: Option<&dyn TextDragSource>,
     ) -> bool {
         self.controller
             .handle_pointer(self.fields.fields_mut(), &self.layouts, event, source, None)
@@ -249,12 +251,12 @@ impl ColorPickerInputs {
         self.controller.captures_pointer()
     }
 
-    pub(crate) fn text_drop(&mut self, drop: crate::TextDrop<'_>) -> bool {
+    pub(crate) fn text_drop(&mut self, drop: TextDrop<'_>) -> bool {
         self.controller
             .text_drop(self.fields.fields_mut(), &self.layouts, None, drop)
     }
 
-    pub(crate) fn finish_text_move(&mut self, origin: &std::rc::Rc<crate::TextDragOrigin>) -> bool {
+    pub(crate) fn finish_text_move(&mut self, origin: &Rc<TextDragOrigin>) -> bool {
         self.controller
             .finish_text_move(self.fields.fields_mut(), origin)
     }
@@ -431,10 +433,7 @@ impl crate::text::editor::editing::retained::Model
 
     fn visit(
         &self,
-        body: &mut dyn FnMut(
-            &mut crate::text::editor::TextInput,
-            crate::text::editor::editing::retained::Layout<'_>,
-        ),
+        body: &mut dyn FnMut(&mut TextInput, crate::text::editor::editing::retained::Layout<'_>),
     ) -> Option<()> {
         let inputs = self.upgrade()?;
         let mut inputs = inputs.try_borrow_mut().ok()?;

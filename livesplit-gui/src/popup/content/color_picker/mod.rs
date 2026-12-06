@@ -2,19 +2,40 @@
 //!
 //! The request supplies color state and style. Child modules own windowless channel
 //! validation, the retained text form, geometry and painting; this module publishes
-//! their results in input order. The runner owns native windows and focus resolution.
-//! Both hosts use window-local logical coordinates; the embedded form supplies
-//! its layout origin. The runner owns the native window and popup hierarchy.
+//! their results in input order. The runner owns the native window, the popup
+//! hierarchy and focus resolution. Both hosts use window-local logical
+//! coordinates; the embedded form supplies its layout origin.
 //! Paint callers supply resolved appearance for live input defaults; the request's
 //! colors and initial editing state remain independent of that input.
 
+mod accessibility;
+mod channel;
+mod editing;
+mod embedded;
+mod feedback;
 pub(crate) mod fields;
+mod geometry;
+mod navigation;
+mod palette;
+mod render;
+
+#[cfg(test)]
+mod navigation_tests;
+
+#[cfg(test)]
+mod preview_tests;
+
+// The nested text menu and IME cases exercise the portable engine.
+#[cfg(all(test, not(native_text)))]
+mod tests;
 
 use crate::{
     AccessibilityBuilder, ClickSettings, EditingContext, FontContext, FrameRequest, GuiResult,
-    ImeCursorArea, PopupValue, Window, WindowId,
+    ImeCursorArea, PopupResult, PopupSourceId, PopupValue, ScrollFrame, TextDragOrigin,
+    TextDragSource, TextDrop, Window, WindowId,
     accesskit::{ActionRequest, NodeId},
     appearance::theme::Appearance,
+    diagnostics,
     graphics::{
         Canvas, Color, Point,
         color::editing::{ColorValue, PickedColor},
@@ -34,6 +55,7 @@ use crate::{
                 channel::Channel,
                 feedback::Feedback,
                 fields::{ColorInputEdit, ColorPickerInputs, model::ColorPickerMode},
+                geometry::ColorPickerGeometry,
                 navigation::{ColorAction, Focus, Hover, Target},
             },
         },
@@ -48,30 +70,9 @@ use crate::{
     },
 };
 use dpi::{LogicalSize, PhysicalPosition};
-use geometry::ColorPickerGeometry;
-use std::{cell::RefCell, rc::Rc, time::Instant};
+use std::{cell::RefCell, mem, rc::Rc, time::Instant};
 
-mod accessibility;
-mod channel;
-mod editing;
-mod embedded;
-mod feedback;
-
-pub use embedded::{ColorEditor, ColorEditorHandle};
-mod geometry;
-mod navigation;
-mod palette;
-mod render;
-
-#[cfg(test)]
-mod navigation_tests;
-
-#[cfg(test)]
-mod preview_tests;
-
-// The nested text menu and IME cases exercise the portable engine.
-#[cfg(all(test, not(native_text)))]
-mod tests;
+pub use crate::popup::content::color_picker::embedded::{ColorEditor, ColorEditorHandle};
 
 pub(crate) struct ColorPickerPopup {
     request: ColorPickerPopupRequest,
@@ -93,9 +94,9 @@ pub(crate) struct ColorPickerPopup {
     pressed_button: Option<ColorAction>,
     palette_feedback: Feedback,
     // Each opening addresses only this picker, even if native window IDs are reused.
-    sample_source: crate::PopupSourceId,
+    sample_source: PopupSourceId,
     sample_commands: PopupCommandProducer,
-    sample_deadline: Option<std::time::Instant>,
+    sample_deadline: Option<Instant>,
     cursor_position: Point,
     window_id: Option<WindowId>,
     window_screen_position: PhysicalPosition<i32>,
@@ -120,7 +121,7 @@ impl PopupContent for ColorPickerPopup {
         &mut self,
         now: Instant,
         _window: &Window,
-        _scroll: crate::ScrollFrame<'_>,
+        _scroll: ScrollFrame<'_>,
     ) -> PopupUpdate {
         self.advance_feedback(now);
         PopupUpdate::none()
@@ -266,7 +267,7 @@ impl ColorPickerPopup {
         }
     }
 
-    fn text_drop(&mut self, drop: crate::TextDrop<'_>) -> PopupUpdate {
+    fn text_drop(&mut self, drop: TextDrop<'_>) -> PopupUpdate {
         if self.inputs.borrow_mut().text_drop(drop) {
             let target = self
                 .inputs
@@ -280,7 +281,7 @@ impl ColorPickerPopup {
         }
     }
 
-    fn finish_text_move(&mut self, origin: &std::rc::Rc<crate::TextDragOrigin>) -> PopupUpdate {
+    fn finish_text_move(&mut self, origin: &Rc<TextDragOrigin>) -> PopupUpdate {
         if self.inputs.borrow_mut().finish_text_move(origin) {
             self.apply_text_input_state()
         } else {
@@ -324,7 +325,7 @@ impl ColorPickerPopup {
         PopupUpdate::none()
     }
 
-    fn handle_result(&mut self, result: &crate::PopupResult) -> PopupUpdate {
+    fn handle_result(&mut self, result: &PopupResult) -> PopupUpdate {
         if let Some(PopupValue::Color(color)) = result.for_source(&self.sample_source) {
             return self.publish_color(color);
         }
@@ -349,7 +350,7 @@ impl ColorPickerPopup {
         button: MouseButton,
         position: Option<Point>,
         click_settings: ClickSettings,
-        source: Option<&dyn crate::TextDragSource>,
+        source: Option<&dyn TextDragSource>,
     ) -> PopupUpdate {
         // A backend may coalesce motion into the button event. Apply the final
         // drag position before releasing capture, including its color result. A
@@ -496,7 +497,7 @@ impl ColorPickerPopup {
             origin: Point::default(),
             drag_target: None,
             sample_commands: producer.clone(),
-            sample_source: crate::PopupSourceId::new(),
+            sample_source: PopupSourceId::new(),
             sample_deadline: None,
             help,
             copy_icon: Icon::from_definition(&COPY_ICON).expect("the built-in copy icon is valid"),
@@ -591,7 +592,7 @@ impl ColorPickerPopup {
         // keeps its checkmark for this hover (or this keyboard focus), without
         // a timeout or any idle frames.
         let confirmed = success.then(|| self.current_color());
-        let changed = std::mem::replace(&mut self.copied_color, confirmed) != confirmed;
+        let changed = mem::replace(&mut self.copied_color, confirmed) != confirmed;
         PopupUpdate::from(self.dismiss_help(ColorAction::Copy) || changed)
     }
 
@@ -606,12 +607,12 @@ impl ColorPickerPopup {
                 .sample_commands
                 .pick_screen_color(owner, self.sample_source.clone())
             {
-                crate::diagnostics::report(format_args!("Cannot request screen color: {error}"));
+                diagnostics::report(format_args!("Cannot request screen color: {error}"));
             }
         } else {
             // Accessibility or keyboard activation can precede all pointer input
             // in an embedded editor. One frame supplies its actual native owner.
-            self.sample_deadline = Some(std::time::Instant::now());
+            self.sample_deadline = Some(Instant::now());
         }
         PopupUpdate::redraw_popup()
     }
@@ -653,7 +654,7 @@ impl ColorPickerPopup {
     }
 
     pub(crate) fn publish_draft(&mut self, draft: PickedColor) -> PopupUpdate {
-        let previous = std::mem::replace(&mut self.draft, draft);
+        let previous = mem::replace(&mut self.draft, draft);
         let changed = previous.color() != draft.color();
         // The fields follow the color; the popup redraws for the change anyway.
         let drafts_changed = self.sync_inputs_from_color(false);
@@ -722,7 +723,7 @@ impl ColorPickerPopup {
         } else {
             Hover::at(self, self.cursor_position)
         };
-        let previous = std::mem::replace(&mut self.hovered, hit);
+        let previous = mem::replace(&mut self.hovered, hit);
         if previous == hit {
             return false;
         }
@@ -784,7 +785,7 @@ impl ColorPickerPopup {
     fn move_pointer(
         &mut self,
         position: Point,
-        source: Option<&dyn crate::TextDragSource>,
+        source: Option<&dyn TextDragSource>,
     ) -> PopupUpdate {
         self.cursor_position = position;
         let changed = self.update_hover_state()
@@ -817,7 +818,7 @@ impl ColorPickerPopup {
         state: ElementState,
         button: MouseButton,
         click_settings: ClickSettings,
-        source: Option<&dyn crate::TextDragSource>,
+        source: Option<&dyn TextDragSource>,
     ) -> PopupUpdate {
         let height = self.popup_height() as f32;
 

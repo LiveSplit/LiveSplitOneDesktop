@@ -8,7 +8,7 @@ pub use styles::PopupStyles;
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
-    PopupCommandProducer, PopupQueueClosed, PopupSourceId, Window,
+    PopupCommandProducer, PopupQueueClosed, PopupSourceId, ScrollFrame, Window,
     accesskit::{ActionRequest, NodeId},
     appearance::theme::Appearance,
     dpi::LogicalSize,
@@ -218,7 +218,7 @@ impl<M> PopupContent for PopupPanel<M> {
         &mut self,
         now: Instant,
         window: &Window,
-        scroll: crate::ScrollFrame<'_>,
+        scroll: ScrollFrame<'_>,
     ) -> PopupUpdate {
         self.handle_event(Event::Frame {
             now,

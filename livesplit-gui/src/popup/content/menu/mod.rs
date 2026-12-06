@@ -25,10 +25,11 @@ mod render;
 mod tests;
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, PopupValue, Window, WindowId,
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupValue, ScrollFrame, Window,
+    WindowId,
     accesskit::{ActionRequest, NodeId},
     appearance::theme::{Appearance, AppearanceHandle, TextScale},
-    graphics::{Color, Point, Rect},
+    graphics::{Canvas, Color, Point, Rect},
     host::window::anchor::PopupAnchor,
     interaction::{
         bindings::popup,
@@ -162,7 +163,7 @@ impl PopupContent for MenuPopup {
         appearance.panel_fill_color()
     }
 
-    fn prepare(&mut self, _fonts: &FontContext) -> crate::GuiResult<()> {
+    fn prepare(&mut self, _fonts: &FontContext) -> GuiResult<()> {
         // The opener has supplied its monitor bounds by now. Preserve the
         // caller's normal width, but let larger text use available work area.
         // Submenus already measure their entries before computing their anchor.
@@ -186,7 +187,7 @@ impl PopupContent for MenuPopup {
         &mut self,
         now: Instant,
         _window: &Window,
-        _scroll: crate::ScrollFrame<'_>,
+        _scroll: ScrollFrame<'_>,
     ) -> PopupUpdate {
         self.advance_glide(now);
         PopupUpdate::none()
@@ -228,13 +229,13 @@ impl PopupContent for MenuPopup {
 
     fn render(
         &mut self,
-        canvas: &crate::graphics::Canvas,
+        canvas: &Canvas,
         fonts: &FontContext,
         width: f32,
         height: f32,
         _caret_visible: bool,
         paint: PopupPaintInputs<'_>,
-    ) -> crate::GuiResult<()> {
+    ) -> GuiResult<()> {
         Self::render(self, canvas, fonts, width, height, paint.surface())
     }
 

@@ -15,12 +15,12 @@ pub(crate) mod tooltip;
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
-    Window,
+    PopupValue, ScrollFrame, Window,
     accesskit::{ActionRequest, NodeId},
     appearance::theme::Appearance,
     graphics::{Canvas, Color},
     interaction::events::{CursorIcon, KeyEvent, ModifiersState},
-    popup::{PopupUpdate, drawing::material::PopupSurface},
+    popup::{PopupChrome, PopupUpdate, drawing::material::PopupSurface},
     text::editor::{EditCommand, TextInputContextMenuLabelsHandle},
     widgets::Event,
 };
@@ -30,13 +30,13 @@ use std::time::Instant;
 /// Read-only data for one popup paint. Fonts remain a separately borrowed service;
 /// these inputs cannot create windows, publish effects or schedule frames.
 pub(crate) struct PopupPaintInputs<'a> {
-    pub(crate) chrome: crate::popup::PopupChrome,
-    pub appearance: Appearance,
+    pub(crate) chrome: PopupChrome,
+    pub(crate) appearance: Appearance,
     /// Whether a native material (macOS glass, Windows acrylic) shows behind
     /// the window this frame: the backend installed one and the presenter
     /// shows what lies behind transparent pixels. Content then leaves its
     /// panel to the material (see `material`).
-    pub material: bool,
+    pub(crate) material: bool,
     // Only the custom text context menu reads the labels.
     #[cfg_attr(
         native_text,
@@ -101,7 +101,7 @@ impl<'a> Input<'a> {
 /// its owner. An optional selection is delivered before normal editing resumes.
 #[derive(Clone)]
 pub(crate) struct KeyboardReturn {
-    pub result: Option<crate::PopupValue>,
+    pub result: Option<PopupValue>,
 }
 
 /// Local content behavior, independent of native window and hierarchy policy.
@@ -120,7 +120,7 @@ pub(crate) trait PopupContent {
 
     /// The native surface is ready. Children may use its identity and scale
     /// for nested popup requests. The runner retains ownership of the window.
-    fn on_window_opened(&mut self, _window: &crate::Window) {}
+    fn on_window_opened(&mut self, _window: &Window) {}
 
     /// The frames the content needs. A deadline is one-shot local work,
     /// delivered as `Event::Frame` through `input` independently of painting
@@ -142,7 +142,7 @@ pub(crate) trait PopupContent {
         &mut self,
         _now: Instant,
         _window: &Window,
-        _scroll: crate::ScrollFrame<'_>,
+        _scroll: ScrollFrame<'_>,
     ) -> PopupUpdate {
         PopupUpdate::none()
     }

@@ -4,8 +4,8 @@
 //! picker, expressed in the host window's logical coordinates.
 
 use crate::{
-    AccessibilityBuilder, EditingContext, FontContext, GuiResult, ImeCursorArea,
-    PopupCommandProducer, PopupStyles, TextClipboard,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    PopupCommandProducer, PopupSourceId, PopupStyles, TextClipboard,
     accessibility::is_accessible_rect,
     accesskit::{ActionRequest, NodeId},
     appearance::theme::Appearance,
@@ -70,7 +70,7 @@ impl ColorEditorHandle {
         let mut picker = self.0.borrow_mut();
         let mode = picker.inputs.borrow().mode();
         // A result for the old gradient stop cannot recolor its replacement.
-        picker.sample_source = crate::PopupSourceId::new();
+        picker.sample_source = PopupSourceId::new();
         picker.sample_deadline = None;
         picker.swatch_editing.reset_target();
         picker.copied_color = None;
@@ -215,7 +215,7 @@ impl<M> Widget<M> for ColorEditor {
         )
     }
 
-    fn frame_request(&self) -> crate::FrameRequest {
+    fn frame_request(&self) -> FrameRequest {
         self.handle.0.borrow().frame_request()
     }
 
