@@ -95,7 +95,7 @@ impl MainWindow {
 
         State {
             current_phase: timer.current_phase(),
-            auto_splitter_active: self.auto_splitter_path.is_some(),
+            auto_splitter_active: self.auto_splitter.is_attached(),
             editing_splits: self.command_sink.editing_splits(),
             editing_auto_splitter: self.editing_auto_splitter,
             current_split_index: timer.current_split_index(),
@@ -137,7 +137,7 @@ impl MainWindow {
         });
 
         if !known_matches
-            || state.auto_splitter_active != self.auto_splitter_path.is_some()
+            || state.auto_splitter_active != self.auto_splitter.is_attached()
             || state.editing_splits != self.command_sink.editing_splits()
             || state.editing_auto_splitter != self.editing_auto_splitter
         {

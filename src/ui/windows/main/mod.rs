@@ -5,10 +5,7 @@
 //! field order determines implicit resource teardown.
 
 use crate::{
-    integrations::{
-        auto_splitter_catalog::{CatalogError, CatalogService, Installation, PreparationGate},
-        the_run::TheRunIntegration,
-    },
+    integrations::{auto_splitter_catalog::PreparationGate, the_run::TheRunIntegration},
     layout::{renderer::Renderer as SceneRenderer, shared::SharedLayout},
     localization,
     platform::hotkeys::Routing,
@@ -18,14 +15,13 @@ use crate::{
     },
 };
 use livesplit_core::{
-    HotkeyConfig, HotkeySystem, Lang, SharedTimer, Timer, auto_splitting, hotkey,
-    layout::LayoutState, settings::ImageCache,
+    HotkeyConfig, HotkeySystem, Lang, SharedTimer, Timer, hotkey, layout::LayoutState,
+    settings::ImageCache,
 };
 use livesplit_gui::{
     FontContext, ResizeDirection, dpi::LogicalSize, graphics::Point, input::ModifiersState,
 };
 use std::{
-    path::PathBuf,
     sync::{Arc, RwLock},
     time::Instant,
 };
@@ -42,8 +38,6 @@ mod menu;
 mod scroll;
 mod window;
 
-type AutoSplitterLoad = livesplit_gui::BackgroundTask<Result<Option<Installation>, CatalogError>>;
-
 /// Presentation follows live previews; saved rendering/default choices resolve
 /// Automatic through the same application's independent observation cache.
 pub struct MainWindowLanguageInputs {
@@ -53,10 +47,9 @@ pub struct MainWindowLanguageInputs {
 
 pub struct MainWindow {
     background: Option<livesplit_gui::BackgroundExecutor>,
-    catalog_service: CatalogService,
-    auto_splitter_preparation: PreparationGate,
-    auto_splitter_load: Option<AutoSplitterLoad>,
-    catalog_warmup: Option<livesplit_gui::BackgroundTask<()>>,
+    // Declared before the hotkeys so the module's command producer is released
+    // before the native hook's, as it was when these were separate fields.
+    auto_splitter: auto_splitter::Host,
     config: SharedConfig,
     shared_layout: SharedLayout,
     layout_state: LayoutState,
@@ -65,8 +58,6 @@ pub struct MainWindow {
     the_run: TheRunIntegration,
     hotkey_sink: MainWindowCommandSink,
     hotkey_blocker: MainWindowCommandBlocker,
-    auto_splitting_runtime: Arc<auto_splitting::Runtime<MainWindowCommandSink>>,
-    auto_splitter_path: Option<PathBuf>,
     // Native registration is optional: unavailable hooks must never prevent the
     // timer, its controls or the editors from starting.
     hotkeys: Routing<MainWindowCommandSink>,
@@ -143,7 +134,7 @@ impl MainWindow {
         // routes timer mutations through the app's normal workflows. Keeping
         // the auto splitter runtime here lets it drive the exact same command
         // path as hotkeys and menus, including reset interception.
-        let auto_splitting_runtime = Arc::new(auto_splitting::Runtime::new());
+        let auto_splitter = auto_splitter::Host::new(preparation);
         let (hotkey_system, hotkey_error) =
             match initialize_hotkeys(hotkey_sink.clone(), config.read(Config::hotkeys)) {
                 Ok(system) => (Some(system), None),
@@ -152,10 +143,7 @@ impl MainWindow {
 
         let window = Self {
             background: None,
-            catalog_service: CatalogService::default(),
-            auto_splitter_preparation: preparation,
-            auto_splitter_load: None,
-            catalog_warmup: None,
+            auto_splitter,
             config,
             shared_layout,
             layout_state: LayoutState::default(),
@@ -164,8 +152,6 @@ impl MainWindow {
             the_run,
             hotkey_sink,
             hotkey_blocker,
-            auto_splitting_runtime,
-            auto_splitter_path: None,
             hotkeys: Routing::new(hotkey_system),
             image_cache: ImageCache::new(),
             renderer: SceneRenderer::new(),
@@ -223,14 +209,7 @@ impl MainWindow {
     }
 
     pub fn enable_background(&mut self, executor: livesplit_gui::BackgroundExecutor) {
-        // Fetch the session catalog independently of module loading. A local
-        // override can start immediately even if the network is slow, and an
-        // editor opening during startup can share this same pending request.
-        let catalog = self.catalog_service.clone();
-        self.catalog_warmup = Some(executor.spawn(async move {
-            // This only warms the cache; refresh failures are diagnosed by the service.
-            let _ = catalog.lookup(String::new()).await;
-        }));
+        self.auto_splitter.warm_catalog(&executor);
         self.background = Some(executor);
         self.apply_the_run_settings();
         self.load_run_auto_splitter_state();

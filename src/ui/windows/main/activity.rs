@@ -9,7 +9,7 @@ use livesplit_core::TimerPhase;
 
 impl MainWindow {
     pub fn requires_background_activity(&self) -> bool {
-        requires_activity(self.auto_splitter_path.is_some(), || {
+        requires_activity(self.auto_splitter.is_attached(), || {
             self.timer
                 .read()
                 .expect("timer lock should not be poisoned")
