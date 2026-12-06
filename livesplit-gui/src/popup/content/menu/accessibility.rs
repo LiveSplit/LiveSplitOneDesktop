@@ -18,8 +18,8 @@ use crate::{
     popup::{
         PopupUpdate,
         content::menu::{
-            KeyboardSelection, MENU_PADDING, MenuPopup, MenuToggleSide,
-            layout::{action_grid_button_rects, menu_control_rect, menu_entry_height},
+            KeyboardSelection, MenuPopup, MenuToggleSide,
+            layout::{action_grid_button_rects, toggle_halves},
             menu_action,
         },
     },
@@ -40,12 +40,9 @@ impl MenuPopup {
     pub(crate) fn accessibility_nodes(&self, builder: &mut AccessibilityBuilder) -> Vec<NodeId> {
         let width = self.logical_width as f32;
         let mut items = Vec::new();
-        let mut top = MENU_PADDING - self.scroll_offset;
 
         for (index, entry) in self.rows.entries().iter().enumerate() {
-            let height = menu_entry_height(entry, self.text_scale);
-            let row = Rect::from_xywh(0.0, top, width, height);
-            top += height;
+            let row = self.item_rect(index, width);
 
             match entry {
                 PopupMenuEntry::Action {
@@ -91,20 +88,11 @@ impl MenuPopup {
                     selected: selected_side,
                     ..
                 } => {
-                    let toggle = menu_control_rect(row);
-                    let half = toggle.width() * 0.5;
+                    let [left, right] = toggle_halves(row);
 
                     for (side, label, rect) in [
-                        (
-                            MenuToggleSide::Left,
-                            left_label,
-                            Rect::from_xywh(toggle.left, toggle.top, half, toggle.height()),
-                        ),
-                        (
-                            MenuToggleSide::Right,
-                            right_label,
-                            Rect::from_xywh(toggle.left + half, toggle.top, half, toggle.height()),
-                        ),
+                        (MenuToggleSide::Left, left_label, left),
+                        (MenuToggleSide::Right, right_label, right),
                     ] {
                         let mut node = menu_item(Role::MenuItemRadio, label, None);
                         let selected = *selected_side == side;

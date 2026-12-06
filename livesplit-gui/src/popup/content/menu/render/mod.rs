@@ -20,8 +20,8 @@ use crate::{
     popup::{
         ActionButton,
         content::menu::{
-            LABEL_FONT_SIZE, MENU_PADDING, MenuPopup, MenuToggleSide, grids, label_inset, label_x,
-            layout::{action_grid_button_rects, menu_control_rect, menu_entry_height},
+            LABEL_FONT_SIZE, MenuPopup, MenuToggleSide, grids, label_inset, label_x,
+            layout::{action_grid_button_rects, menu_control_rect, toggle_halves},
         },
         drawing::{
             draw_menu_highlight, draw_menu_panel, draw_menu_separator, material::PopupSurface,
@@ -106,13 +106,14 @@ impl MenuPopup {
             canvas.clip_rect(viewport, true);
         }
 
-        // Walk offsets once. item_rect computes a prefix sum and would make
-        // painting a long history menu quadratic even when most rows are hidden.
-        let mut top = MENU_PADDING - self.scroll_offset;
-        for index in 0..self.rows.entries().len() {
-            let height = menu_entry_height(&self.rows.entries()[index], self.text_scale);
-            let row = Rect::from_xywh(0.0, top, width, height);
-            top += height;
+        // Only the rows near the viewport are visited, so painting a long
+        // menu costs what its visible rows cost.
+        let rows = self
+            .rows
+            .rows_between(viewport.top, viewport.bottom, self.scroll_offset);
+
+        for index in rows {
+            let row = self.rows.rect(index, width, self.scroll_offset);
 
             if row.bottom < viewport.top || row.top > viewport.bottom {
                 continue;
@@ -358,14 +359,7 @@ fn draw_menu_toggle(
     style: &SegmentedControlStyle,
 ) {
     let rect = menu_control_rect(item_rect);
-    let left_rect = Rect::from_xywh(rect.left, rect.top, rect.width() * 0.5, rect.height());
-
-    let right_rect = Rect::from_xywh(
-        left_rect.right,
-        rect.top,
-        rect.width() - left_rect.width(),
-        rect.height(),
-    );
+    let [left_rect, right_rect] = toggle_halves(item_rect);
 
     let border_radius = style.border_radius;
     let border_width = style.border_width;

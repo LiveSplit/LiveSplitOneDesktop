@@ -7,7 +7,7 @@
 use crate::{
     FontContext, WindowId,
     appearance::theme::{Appearance, AppearanceHandle, LiveAppearance},
-    graphics::text::FontMgr,
+    graphics::{icons::PLUS_ICON, text::FontMgr},
     interaction::events::{ElementState, MouseButton, NamedKey},
     popup::{
         PopupCommandProducer,
@@ -392,6 +392,76 @@ fn submenu_requests_and_closes_keep_fifo_and_the_originating_queue() {
     }] if *owner_window_id == child_owner && request.is_submenu()));
     assert!(independent.drain().is_empty());
     assert!(queue.drain().is_empty());
+}
+
+#[test]
+fn help_and_submenus_anchor_where_the_scrolled_menu_places_their_rows() {
+    let queue = PopupCommandQueue::new();
+    let mut entries: Vec<_> = (0..8)
+        .map(|id| PopupMenuEntry::action(id, "fixture.action"))
+        .collect();
+    entries.push(PopupMenuEntry::button_grid(
+        2,
+        (0..3).map(|id| widgets::PopupMenuButton::action(id, &PLUS_ICON, "fixture.cell", "")),
+    ));
+    entries.push(PopupMenuEntry::submenu(
+        "fixture.submenu",
+        [PopupMenuEntry::action(9, "fixture.child")],
+    ));
+
+    // A fractional text scale and offset make rounding differences between
+    // ways of placing a row visible.
+    let scale = theme::TextScale::new(1.37).unwrap();
+    let mut popup = menu_with(
+        entries,
+        200.0,
+        Some(FontContext::new(FontMgr::new())),
+        LiveAppearance::new(Appearance::Dark.with_text_scale(scale)).reader(),
+        queue.producer(),
+    );
+    popup.window_id = Some(WindowId::from_raw(46));
+    popup.limit_height(150.0);
+    popup.scroll_offset = popup.max_scroll_offset() - 0.37;
+    assert!(popup.scroll_offset > 0.0, "the fixture scrolls");
+    let row = |index| popup.item_rect(index, 200.0);
+    let viewport = popup.rows_viewport(200.0);
+
+    let (_, request) = popup
+        .tooltip_request(MenuTooltipTarget::Entry(9), "fixture.help")
+        .unwrap();
+    assert!(viewport.contains(row(9).center()), "the row is visible");
+    let outset = (0.0, request.style.offset_y);
+    assert_eq!(request.anchor.rect, row(9).with_outset(outset));
+
+    let (_, request) = popup
+        .tooltip_request(MenuTooltipTarget::GridButton(8, 2), "fixture.help")
+        .unwrap();
+    let widgets::PopupMenuEntry::ButtonGrid { columns, buttons } = &popup.rows.entries()[8] else {
+        panic!("the ninth row is a grid");
+    };
+    let cell = action_grid_button_rects(row(8), *columns, buttons)
+        .nth(2)
+        .unwrap();
+    assert!(viewport.contains(cell.center()), "the cell is visible");
+    assert_eq!(
+        request.anchor.rect,
+        cell.with_outset((0.0, request.style.offset_y))
+    );
+
+    let submenu_row = row(9);
+    assert!(popup.open_submenu(9, PopupMenuInitialSelection::None));
+    let [
+        PopupCommand::Open {
+            popup: PopupOpen::Menu { request, .. },
+        },
+    ] = &queue.drain()[..]
+    else {
+        panic!("the row requests one submenu");
+    };
+    assert_eq!(
+        request.anchor,
+        PopupAnchor::Beside(submenu_row.with_inset((SUBMENU_OVERLAP, -MENU_PADDING)))
+    );
 }
 
 #[test]

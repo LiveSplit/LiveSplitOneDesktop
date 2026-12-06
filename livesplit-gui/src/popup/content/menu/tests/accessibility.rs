@@ -3,9 +3,13 @@
 
 use crate::{
     AccessibilityBuilder, PopupValue,
+    accessibility::rect_to_accesskit,
     accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role, Toggled, TreeId},
     graphics::{Rect, icons::PLUS_ICON},
-    popup::content::menu::tests::*,
+    popup::content::menu::{
+        layout::{action_grid_button_rects, menu_entry_height, toggle_halves},
+        tests::*,
+    },
     widgets::PopupMenuButton,
 };
 use std::collections::HashMap;
@@ -14,38 +18,7 @@ use std::collections::HashMap;
 fn every_kind(queue: &PopupCommandQueue) -> MenuPopup {
     MenuPopup::new(
         PopupMenuPopupRequest {
-            entries: vec![
-                PopupMenuEntry::header("fixture.header"),
-                PopupMenuEntry::action(10, "fixture.action").with_tooltip("fixture.row.help"),
-                PopupMenuEntry::action(11, "fixture.current")
-                    .with_active(true)
-                    .with_tooltip("fixture.current"),
-                PopupMenuEntry::disabled_action(12, "fixture.disabled"),
-                PopupMenuEntry::Separator,
-                PopupMenuEntry::submenu(
-                    "fixture.submenu",
-                    [PopupMenuEntry::action(20, "fixture.child")],
-                ),
-                PopupMenuEntry::toggle(
-                    30,
-                    "fixture.left",
-                    31,
-                    "fixture.right",
-                    MenuToggleSide::Right,
-                ),
-                PopupMenuEntry::button_grid(
-                    2,
-                    [
-                        PopupMenuButton::action(40, &PLUS_ICON, "fixture.add", "fixture.help"),
-                        PopupMenuButton::disabled_action(
-                            41,
-                            &PLUS_ICON,
-                            "fixture.unavailable",
-                            "fixture.help",
-                        ),
-                    ],
-                ),
-            ],
+            entries: every_kind_entries(),
             anchor: PopupAnchor::Point(Point::new(0.0, 0.0)),
             screen_position: PhysicalPosition::new(0, 0),
             logical_width: 200.0,
@@ -58,6 +31,43 @@ fn every_kind(queue: &PopupCommandQueue) -> MenuPopup {
         queue.producer(),
         false,
     )
+}
+
+/// One entry of every kind: a header, three actions (one checked, one
+/// disabled), a separator, a submenu, a toggle and a two-button grid.
+fn every_kind_entries() -> Vec<PopupMenuEntry> {
+    vec![
+        PopupMenuEntry::header("fixture.header"),
+        PopupMenuEntry::action(10, "fixture.action").with_tooltip("fixture.row.help"),
+        PopupMenuEntry::action(11, "fixture.current")
+            .with_active(true)
+            .with_tooltip("fixture.current"),
+        PopupMenuEntry::disabled_action(12, "fixture.disabled"),
+        PopupMenuEntry::Separator,
+        PopupMenuEntry::submenu(
+            "fixture.submenu",
+            [PopupMenuEntry::action(20, "fixture.child")],
+        ),
+        PopupMenuEntry::toggle(
+            30,
+            "fixture.left",
+            31,
+            "fixture.right",
+            MenuToggleSide::Right,
+        ),
+        PopupMenuEntry::button_grid(
+            2,
+            [
+                PopupMenuButton::action(40, &PLUS_ICON, "fixture.add", "fixture.help"),
+                PopupMenuButton::disabled_action(
+                    41,
+                    &PLUS_ICON,
+                    "fixture.unavailable",
+                    "fixture.help",
+                ),
+            ],
+        ),
+    ]
 }
 
 /// The menu's tree: its nodes by label, their paths, and the focus.
@@ -248,4 +258,123 @@ fn submenu_expand_and_collapse_follow_the_opening_state() {
         Some(false)
     );
     assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
+}
+
+#[test]
+fn every_item_is_where_the_menu_places_it_and_scrolled_rows_stay() {
+    let queue = PopupCommandQueue::new();
+
+    // Fractional text scales and offsets make rounding differences between
+    // ways of placing a row visible.
+    for factor in [1.0, 1.37, 2.25] {
+        let mut menu = open_menu(
+            &queue,
+            PopupMenuPopupRequest {
+                logical_width: 200.0,
+                max_logical_height: Some(120.0),
+                ..menu_request(every_kind_entries())
+            },
+            Appearance::Dark.with_text_scale(TextScale::new(factor).unwrap()),
+        );
+        let max = menu.max_scroll_offset();
+        assert!(max > 0.0, "the fixture scrolls");
+
+        for offset in [0.0, max * 0.37, max] {
+            menu.scroll_offset = offset;
+            let tree = Tree::of(&menu);
+            let bounds = |label| tree.node(label).1.bounds();
+            let placed = |rect| Some(rect_to_accesskit(rect));
+            let row = |index| menu.item_rect(index, 200.0);
+
+            for (label, index) in [
+                ("fixture.header", 0),
+                ("fixture.action", 1),
+                ("fixture.current", 2),
+                ("fixture.disabled", 3),
+                ("fixture.submenu", 5),
+            ] {
+                assert_eq!(
+                    bounds(label),
+                    placed(row(index)),
+                    "{label} at {factor}, {offset}"
+                );
+            }
+
+            // A toggle's sides end where the pointer finds the other side.
+            let [left, right] = toggle_halves(row(6));
+            assert_eq!(bounds("fixture.left"), placed(left), "{offset}");
+            assert_eq!(bounds("fixture.right"), placed(right), "{offset}");
+            let seam = Point::new(right.left, right.center_y());
+            assert!(menu.toggle_side_at(6, seam) == Some(MenuToggleSide::Right));
+            let before = Point::new(seam.x.next_down(), seam.y);
+            assert!(menu.toggle_side_at(6, before) == Some(MenuToggleSide::Left));
+
+            let PopupMenuEntry::ButtonGrid { columns, buttons } = &menu.rows.entries()[7] else {
+                panic!("the eighth row is a grid");
+            };
+            let mut cells = action_grid_button_rects(row(7), *columns, buttons);
+            assert_eq!(bounds("fixture.add"), placed(cells.next().unwrap()));
+            assert_eq!(bounds("fixture.unavailable"), placed(cells.next().unwrap()));
+        }
+
+        // Scrolled to the end, the header is above the visible rows, and
+        // assistive technology still found it there.
+        assert!(menu.item_rect(0, 200.0).bottom <= menu.rows_viewport(200.0).top);
+    }
+}
+
+#[test]
+fn a_long_menu_announces_its_last_row_where_the_pointer_finds_it() {
+    let queue = PopupCommandQueue::new();
+    let entries: Vec<_> = (0..1000)
+        .map(|id| PopupMenuEntry::action(id, "fixture.action"))
+        .chain((0..1000).map(|id| {
+            PopupMenuEntry::toggle(
+                id,
+                "fixture.left",
+                id,
+                "fixture.right",
+                MenuToggleSide::Left,
+            )
+        }))
+        .collect();
+    let last = entries.len() - 1;
+    let mut menu = open_menu(
+        &queue,
+        PopupMenuPopupRequest {
+            logical_width: 200.0,
+            max_logical_height: Some(300.0),
+            ..menu_request(entries)
+        },
+        Appearance::Dark.with_text_scale(TextScale::new(1.37).unwrap()),
+    );
+    menu.scroll_offset = menu.max_scroll_offset();
+    let row = menu.item_rect(last, 200.0);
+
+    // Adding each row's height to a running top from the scrolled padding,
+    // as painting and assistive technology once did, accumulates rounding
+    // over a long menu until the last row lands visibly elsewhere.
+    let walked = menu
+        .rows
+        .entries()
+        .iter()
+        .take(last)
+        .fold(MENU_PADDING - menu.scroll_offset, |top, entry| {
+            top + menu_entry_height(entry, menu.text_scale)
+        });
+    assert!(
+        (walked - row.top).abs() > 1.0,
+        "the fixture accumulates a visible error: {walked} and {}",
+        row.top
+    );
+
+    let tree = Tree::of(&menu);
+    let [left, _] = toggle_halves(row);
+    let (_, node) = tree
+        .nodes
+        .iter()
+        .find(|(id, _)| tree.paths.get(id).is_some_and(|path| path == &[last, 0]))
+        .expect("the last toggle's left side is an item");
+    assert_eq!(node.bounds(), Some(rect_to_accesskit(left)));
+    assert_eq!(menu.hit_test(left.center()), Some(last));
 }

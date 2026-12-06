@@ -40,7 +40,7 @@ use crate::{
         PopupCommandProducer, PopupUpdate,
         content::{
             Input, PopupAccessibilityInputs, PopupContent, PopupPaintInputs,
-            menu::layout::{Rows, action_grid_button_at, menu_control_rect},
+            menu::layout::{Rows, action_grid_button_at, toggle_halves},
             menu_pointer::{MenuPointer, MenuTarget, PointerMenu},
         },
     },
@@ -933,17 +933,15 @@ impl MenuPopup {
             return None;
         };
 
-        let toggle_rect = menu_control_rect(self.item_rect(index, self.logical_width as f32));
+        let [left, right] = toggle_halves(self.item_rect(index, self.logical_width as f32));
 
-        if !toggle_rect.contains(point) {
-            return None;
-        }
-
-        Some(if point.x < toggle_rect.center_x() {
-            MenuToggleSide::Left
+        if left.contains(point) {
+            Some(MenuToggleSide::Left)
+        } else if right.contains(point) {
+            Some(MenuToggleSide::Right)
         } else {
-            MenuToggleSide::Right
-        })
+            None
+        }
     }
 
     fn toggle_action(&self, index: usize, side: MenuToggleSide) -> Option<usize> {

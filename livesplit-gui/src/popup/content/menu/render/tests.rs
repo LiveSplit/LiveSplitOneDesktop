@@ -10,6 +10,7 @@ use crate::{
     interaction::events::NamedKey,
     popup::{
         content::menu::{
+            MENU_PADDING,
             render::*,
             tests::{grid_menu, key, menu_request, open_menu, toggle_menu},
         },

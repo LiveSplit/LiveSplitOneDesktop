@@ -193,3 +193,49 @@ fn indexed_grid_cells_find_the_cell_a_scan_of_every_cell_finds() {
         }
     }
 }
+
+#[test]
+fn painting_visits_every_row_that_reaches_into_the_viewport() {
+    let queue = PopupCommandQueue::new();
+
+    for factor in [1.0, 1.2, 1.37, 2.25] {
+        let appearance = Appearance::Dark.with_text_scale(TextScale::new(factor).unwrap());
+
+        // A menu that fits shows every row; a limited one shows some.
+        for limit in [10_000.0, 300.0, 97.0] {
+            let mut menu = long_menu_with(&queue, mixed_rows(), limit, appearance, false);
+            let max = menu.max_scroll_offset();
+
+            // Scrolled exactly to a row's top, the row before it ends at the
+            // viewport's top edge.
+            let row_tops = (0..menu.rows.entries().len())
+                .filter_map(|index| menu.rows.span(index).map(|(top, _)| top))
+                .filter(|&top| top <= max);
+
+            for offset in [0.0, 13.37, max / 3.0, max].into_iter().chain(row_tops) {
+                menu.scroll_offset = offset;
+                let viewport = menu.rows_viewport(200.0);
+                let visited = menu
+                    .rows
+                    .rows_between(viewport.top, viewport.bottom, offset);
+                let visible: Vec<_> = (0..menu.rows.entries().len())
+                    .filter(|&index| {
+                        let row = menu.item_rect(index, 200.0);
+                        row.bottom >= viewport.top && row.top <= viewport.bottom
+                    })
+                    .collect();
+
+                let case = format!("at {factor}, limited to {limit}, scrolled by {offset}");
+                assert!(!visible.is_empty(), "{case}");
+                assert!(
+                    visible.iter().all(|index| visited.contains(index)),
+                    "{visited:?} misses some of {visible:?} {case}"
+                );
+                assert!(
+                    visited.len() <= visible.len() + 1,
+                    "{visited:?} visits far more than {visible:?} {case}"
+                );
+            }
+        }
+    }
+}

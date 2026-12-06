@@ -102,8 +102,9 @@ impl Rows {
     /// The row at `index` in a menu `width` wide whose rows are scrolled up
     /// by `scroll_offset`, in the menu's logical coordinates.
     ///
-    /// Input and submenu and help anchors place rows through this one
-    /// projection, so a row's edges round the same way for all of them.
+    /// Input, painting, assistive technology and submenu and help anchors
+    /// all place rows through this one projection, so a row's edges round
+    /// the same way for each of them.
     ///
     /// # Panics
     ///
@@ -139,6 +140,19 @@ impl Rows {
             .partition_point(|extent| MENU_PADDING + extent.top - scroll_offset <= y);
 
         starting_above.saturating_sub(2)..starting_above
+    }
+
+    /// The rows that may show between `top` and `bottom`, inclusive, in a
+    /// menu whose rows are scrolled up by `scroll_offset`, found by binary
+    /// search. Every row reaching into that span is in the range; its first
+    /// row may end just above it (see `rows_near`).
+    pub(crate) fn rows_between(&self, top: f32, bottom: f32, scroll_offset: f32) -> Range<usize> {
+        let start = self.rows_near(top, scroll_offset).start;
+        let end = self
+            .extents
+            .partition_point(|extent| MENU_PADDING + extent.top - scroll_offset <= bottom);
+
+        start..end.max(start)
     }
 }
 
@@ -317,6 +331,19 @@ fn last_at_or_before(count: usize, position: impl Fn(usize) -> f32, value: f32) 
     }
 
     low.checked_sub(1)
+}
+
+/// The left and right sides of the toggle in `item_rect`. They meet at the
+/// control's center, so the pointer, painting and assistive technology agree
+/// on where one side ends and the other begins.
+pub(crate) fn toggle_halves(item_rect: Rect) -> [Rect; 2] {
+    let area = menu_control_rect(item_rect);
+    let seam = area.center_x();
+
+    [
+        Rect::from_ltrb(area.left, area.top, seam, area.bottom),
+        Rect::from_ltrb(seam, area.top, area.right, area.bottom),
+    ]
 }
 
 /// The area a row's control (a toggle or a button grid) fills: the row less

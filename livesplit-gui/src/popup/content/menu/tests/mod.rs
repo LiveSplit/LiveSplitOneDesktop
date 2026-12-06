@@ -12,7 +12,7 @@ use crate::{
     popup::{
         PopupClose,
         commands::{PopupCommand, PopupOpen},
-        content::menu::*,
+        content::menu::{layout::menu_control_rect, *},
     },
     widgets::{PopupMenuButton, PopupMenuInitialSelection},
 };
