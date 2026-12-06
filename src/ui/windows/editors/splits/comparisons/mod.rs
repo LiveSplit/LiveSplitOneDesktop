@@ -184,6 +184,37 @@ pub fn comparison_name_prompt_config(
     }
 }
 
+/// The prompt for the target time from which the editor generates a goal
+/// comparison.
+pub fn goal_comparison_prompt_config(lang: Lang) -> TextPromptDialogConfig {
+    TextPromptDialogConfig {
+        title: resolve(Label::GenerateGoalComparison, lang).to_owned(),
+        description: resolve(Label::GenerateGoalComparisonPrompt, lang).to_owned(),
+        label: resolve(Label::Time, lang).to_owned(),
+        default_value: String::new(),
+        confirm_label: resolve(Label::Generate, lang).to_owned(),
+        submit: TextPromptSubmit::GenerateGoal,
+    }
+}
+
+/// The prompt that renames `comparison_name`. It starts with the current name,
+/// and its submission carries that name as the comparison to rename.
+pub fn rename_comparison_prompt_config(
+    comparison_name: String,
+    lang: Lang,
+) -> TextPromptDialogConfig {
+    TextPromptDialogConfig {
+        title: resolve(Label::RenameComparison, lang).to_owned(),
+        description: format!("{} {comparison_name}", resolve(Label::Current, lang)),
+        label: resolve(Label::NewName, lang).to_owned(),
+        default_value: comparison_name.clone(),
+        confirm_label: resolve(Label::Rename, lang).to_owned(),
+        submit: TextPromptSubmit::RenameComparison {
+            old_name: comparison_name,
+        },
+    }
+}
+
 pub fn next_copy_comparison_name(comparison_name: &str, lang: Lang) -> String {
     let copy_suffix = resolve(Label::CopySuffix, lang);
 

@@ -13,7 +13,8 @@ use crate::{
             comparisons::{
                 ComparisonsCommand, build_cleaning_menu_entries,
                 build_comparison_header_menu_entries, build_comparisons_menu_entries,
-                comparison_name_prompt_config, next_copy_comparison_name,
+                comparison_name_prompt_config, goal_comparison_prompt_config,
+                next_copy_comparison_name, rename_comparison_prompt_config,
             },
             metadata::build_game_icon_menu_entries,
             segments::{SegmentCommand, build_segment_icon_menu_entries},
@@ -323,6 +324,31 @@ fn prompts_use_supplied_language_and_preserve_defaults_and_owned_submissions() {
         assert_eq!(config.confirm_label, resolve(Label::Add, lang));
         assert!(config.default_value.is_empty());
         assert!(matches!(config.submit, TextPromptSubmit::AddVariable));
+
+        let config = goal_comparison_prompt_config(lang);
+        assert_eq!(config.title, resolve(Label::GenerateGoalComparison, lang));
+        assert_eq!(
+            config.description,
+            resolve(Label::GenerateGoalComparisonPrompt, lang)
+        );
+        assert_eq!(config.label, resolve(Label::Time, lang));
+        assert_eq!(config.confirm_label, resolve(Label::Generate, lang));
+        assert!(config.default_value.is_empty());
+        assert!(matches!(config.submit, TextPromptSubmit::GenerateGoal));
+
+        let config = rename_comparison_prompt_config(DEFAULT_NAME.to_owned(), lang);
+        assert_eq!(config.title, resolve(Label::RenameComparison, lang));
+        assert_eq!(
+            config.description,
+            format!("{} {DEFAULT_NAME}", resolve(Label::Current, lang))
+        );
+        assert_eq!(config.label, resolve(Label::NewName, lang));
+        assert_eq!(config.confirm_label, resolve(Label::Rename, lang));
+        assert_eq!(config.default_value, DEFAULT_NAME);
+        assert!(matches!(
+            config.submit,
+            TextPromptSubmit::RenameComparison { old_name } if old_name == DEFAULT_NAME
+        ));
     }
 }
 

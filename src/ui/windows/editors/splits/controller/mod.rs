@@ -15,13 +15,14 @@ use crate::{
         commands::{MessageDialogKind, PromptDialogConfig, SplitsEditorWindowCommand},
         image_chooser as file_dialog,
         windows::{
-            TextPromptDialogConfig, TextPromptSubmit,
+            TextPromptSubmit,
             editors::splits::{
                 SplitsEditorWindow,
                 auto_splitter::AutoSplitterCommand,
                 comparisons::{
                     CleaningMenuAction, ComparisonHeaderMenuAction, ComparisonsCommand,
                     ComparisonsEditor, ComparisonsMenuAction, comparison_name_prompt_config,
+                    goal_comparison_prompt_config, rename_comparison_prompt_config,
                 },
                 icon_menu::IconMenuAction,
                 segments::{EditorRowTarget, SegmentCommand},
@@ -133,20 +134,11 @@ impl SplitsEditorWindow {
                         SplitsEditorFile::ImportComparison,
                     ))
                 }
-                ComparisonsMenuAction::GenerateGoal => {
-                    Update::redraw_with(SplitsEditorWindowCommand::OpenPromptDialog(
-                        PromptDialogConfig::Text(TextPromptDialogConfig {
-                            title: self.resolve(Label::GenerateGoalComparison).to_owned(),
-                            description: self
-                                .resolve(Label::GenerateGoalComparisonPrompt)
-                                .to_owned(),
-                            label: self.resolve(Label::Time).to_owned(),
-                            default_value: String::new(),
-                            confirm_label: self.resolve(Label::Generate).to_owned(),
-                            submit: TextPromptSubmit::GenerateGoal,
-                        }),
-                    ))
-                }
+                ComparisonsMenuAction::GenerateGoal => Update::redraw_with(
+                    SplitsEditorWindowCommand::OpenPromptDialog(PromptDialogConfig::Text(
+                        goal_comparison_prompt_config(self.language.get()),
+                    )),
+                ),
                 ComparisonsMenuAction::Copy => {
                     Update::redraw_with(SplitsEditorWindowCommand::OpenPromptDialog(
                         PromptDialogConfig::CopyComparison {
@@ -174,23 +166,11 @@ impl SplitsEditorWindow {
                 }
             },
             MenuAction::Header(action, comparison_name) => match action {
-                ComparisonHeaderMenuAction::Rename => {
-                    Update::redraw_with(SplitsEditorWindowCommand::OpenPromptDialog(
-                        PromptDialogConfig::Text(TextPromptDialogConfig {
-                            title: self.resolve(Label::RenameComparison).to_owned(),
-                            description: format!(
-                                "{} {comparison_name}",
-                                self.resolve(Label::Current)
-                            ),
-                            label: self.resolve(Label::NewName).to_owned(),
-                            default_value: comparison_name.clone(),
-                            confirm_label: self.resolve(Label::Rename).to_owned(),
-                            submit: TextPromptSubmit::RenameComparison {
-                                old_name: comparison_name,
-                            },
-                        }),
-                    ))
-                }
+                ComparisonHeaderMenuAction::Rename => Update::redraw_with(
+                    SplitsEditorWindowCommand::OpenPromptDialog(PromptDialogConfig::Text(
+                        rename_comparison_prompt_config(comparison_name, self.language.get()),
+                    )),
+                ),
                 ComparisonHeaderMenuAction::Copy => {
                     match self.copy_comparison_name(&comparison_name) {
                         Ok(()) => Update::redraw(),
