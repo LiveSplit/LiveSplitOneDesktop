@@ -76,6 +76,9 @@ pub fn build_setting_row<Message: Clone + 'static>(
         appearance: appearance.captured,
     };
 
+    // Every dropdown setting builds the same row; only its choices differ.
+    let dropdown = |kind| build_dropdown_row(row, &field.value, kind, lang);
+
     match &field.value {
         Value::Bool(current) => {
             let handle = ToggleHandle::new(*current);
@@ -143,60 +146,17 @@ pub fn build_setting_row<Message: Clone + 'static>(
             context.images,
             messages.clone(),
         ),
-        Value::LayoutDirection(_) => build_dropdown_row(
-            row,
-            &field.value,
-            DropdownSettingKind::LayoutDirection,
-            lang,
-        ),
-        Value::Alignment(_) => {
-            build_dropdown_row(row, &field.value, DropdownSettingKind::Alignment, lang)
-        }
-        Value::Accuracy(_) => {
-            build_dropdown_row(row, &field.value, DropdownSettingKind::Accuracy, lang)
-        }
-        Value::DigitsFormat(_) => {
-            build_dropdown_row(row, &field.value, DropdownSettingKind::DigitsFormat, lang)
-        }
-        Value::OptionalTimingMethod(_) => build_dropdown_row(
-            row,
-            &field.value,
-            DropdownSettingKind::OptionalTimingMethod,
-            lang,
-        ),
-        Value::SubsplitDisplayMode(_) => build_dropdown_row(
-            row,
-            &field.value,
-            DropdownSettingKind::SubsplitDisplayMode,
-            lang,
-        ),
-        Value::IconDisplayMode(_) => build_dropdown_row(
-            row,
-            &field.value,
-            DropdownSettingKind::IconDisplayMode,
-            lang,
-        ),
-        Value::ColumnKind(_) => {
-            build_dropdown_row(row, &field.value, DropdownSettingKind::ColumnKind, lang)
-        }
-        Value::ColumnStartWith(_) => build_dropdown_row(
-            row,
-            &field.value,
-            DropdownSettingKind::ColumnStartWith,
-            lang,
-        ),
-        Value::ColumnUpdateWith(_) => build_dropdown_row(
-            row,
-            &field.value,
-            DropdownSettingKind::ColumnUpdateWith,
-            lang,
-        ),
-        Value::ColumnUpdateTrigger(_) => build_dropdown_row(
-            row,
-            &field.value,
-            DropdownSettingKind::ColumnUpdateTrigger,
-            lang,
-        ),
+        Value::LayoutDirection(_) => dropdown(DropdownSettingKind::LayoutDirection),
+        Value::Alignment(_) => dropdown(DropdownSettingKind::Alignment),
+        Value::Accuracy(_) => dropdown(DropdownSettingKind::Accuracy),
+        Value::DigitsFormat(_) => dropdown(DropdownSettingKind::DigitsFormat),
+        Value::OptionalTimingMethod(_) => dropdown(DropdownSettingKind::OptionalTimingMethod),
+        Value::SubsplitDisplayMode(_) => dropdown(DropdownSettingKind::SubsplitDisplayMode),
+        Value::IconDisplayMode(_) => dropdown(DropdownSettingKind::IconDisplayMode),
+        Value::ColumnKind(_) => dropdown(DropdownSettingKind::ColumnKind),
+        Value::ColumnStartWith(_) => dropdown(DropdownSettingKind::ColumnStartWith),
+        Value::ColumnUpdateWith(_) => dropdown(DropdownSettingKind::ColumnUpdateWith),
+        Value::ColumnUpdateTrigger(_) => dropdown(DropdownSettingKind::ColumnUpdateTrigger),
         Value::Color(current) => build_color_row(row, *current),
         Value::OptionalColor(current) => {
             optional_color::row(row, *current, appearance.live, apply_message)
