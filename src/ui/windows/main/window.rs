@@ -1,8 +1,9 @@
 //! Owns MainWindow's event callbacks and command-independent presentation contract.
-//! Menu, file, timer, hotkey and geometry policies stay in sibling implementations.
-//! The UI thread invokes these callbacks, which also own demand-driven timer frames,
-//! layout/image-cache ordering, alpha-capable creation, scroll input and
-//! passive resize handling on every target.
+//! Menu, file, timer, hotkey and geometry policies stay in sibling implementations,
+//! and the timer view owns drawing and its layout/image-cache ordering. The UI
+//! thread invokes these callbacks, which also own demand-driven timer frames,
+//! alpha-capable creation, scroll input and passive resize handling on every
+//! target.
 
 use crate::{
     layout::shared::sizes_match_within_physical_pixel,
@@ -82,7 +83,7 @@ impl WindowContent for MainWindow {
 
 impl livesplit_gui::WindowPresentation for MainWindow {
     fn frame_request(&self) -> FrameRequest {
-        FrameRequest::new(self.layout_animates, self.menu_open_deadline)
+        FrameRequest::new(self.view.animates(), self.menu_open_deadline)
     }
 
     fn render(
@@ -104,34 +105,19 @@ impl livesplit_gui::WindowPresentation for MainWindow {
         height: f32,
         _render_state: RenderState,
     ) -> GuiResult<Option<LogicalSize<f64>>> {
-        {
-            let timer = self
-                .timer
-                .read()
-                .expect("timer lock should not be poisoned");
-
-            self.shared_layout.update_state(
-                &mut self.layout_state,
-                &mut self.image_cache,
-                &timer.snapshot(),
-                self.config
-                    .read(|config| Self::configured_language(config, &self.languages.automatic)),
-            );
-        }
-
-        let output = self.renderer.render(
+        let lang = self
+            .config
+            .read(|config| Self::configured_language(config, &self.languages.automatic));
+        let recommended_size = self.view.render(
             frame,
             fonts,
-            &self.layout_state,
-            &self.image_cache,
+            &self.shared_layout,
+            &self.timer,
+            lang,
             [width, height],
         );
 
-        self.layout_animates = output.animation;
-        // Collection is required; its count is not used for rendering decisions.
-        let _ = self.image_cache.collect();
-
-        if let Some([width, height]) = output.recommended_size {
+        if let Some([width, height]) = recommended_size {
             let requested_size = LogicalSize::new(width.max(1.0) as f64, height.max(1.0) as f64);
             self.set_programmatic_window_size(requested_size);
         }

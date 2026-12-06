@@ -6,17 +6,15 @@
 
 use crate::{
     integrations::{auto_splitter_catalog::PreparationGate, the_run::TheRunIntegration},
-    layout::{renderer::Renderer as SceneRenderer, shared::SharedLayout},
+    layout::shared::SharedLayout,
     localization,
     storage::config::{Config, SharedConfig},
     timer::commands::{
         MainWindowCommandBlocker, MainWindowCommandSink, PendingMainWindowCommandQueue,
     },
+    ui::windows::main::view::TimerView,
 };
-use livesplit_core::{
-    HotkeyConfig, HotkeySystem, Lang, SharedTimer, Timer, hotkey, layout::LayoutState,
-    settings::ImageCache,
-};
+use livesplit_core::{HotkeyConfig, HotkeySystem, Lang, SharedTimer, Timer, hotkey};
 use livesplit_gui::{FontContext, dpi::LogicalSize};
 use std::{
     sync::{Arc, RwLock},
@@ -33,6 +31,7 @@ mod geometry;
 mod hotkeys;
 mod menu;
 mod scroll;
+mod view;
 mod window;
 
 /// Presentation follows live previews; saved rendering/default choices resolve
@@ -49,16 +48,11 @@ pub struct MainWindow {
     auto_splitter: auto_splitter::Host,
     config: SharedConfig,
     shared_layout: SharedLayout,
-    layout_state: LayoutState,
     timer: SharedTimer,
     command_sink: MainWindowCommandSink,
     the_run: TheRunIntegration,
     keyboard: hotkeys::Keyboard,
-    image_cache: ImageCache,
-    renderer: SceneRenderer,
-    // Published explicitly by rendering the last scene. Scheduling reads this
-    // in constant time; external commands request a fresh scene through a wake.
-    layout_animates: bool,
+    view: TimerView,
     split_scroll: scroll::SplitScroll,
     pointer: Option<geometry::Pointer>,
     always_on_top_suspended: bool,
@@ -71,9 +65,6 @@ pub struct MainWindow {
     menu_open_deadline: Option<Instant>,
     initial_resize_sync_pending: bool,
     pending_programmatic_resize: Option<LogicalSize<f64>>,
-    // Sizing can run outside drawing, so it retains the same validated font context
-    // supplied by the runtime rather than consulting an ambient current runtime.
-    fonts: Option<FontContext>,
     // Kept as the caller's pair so every use names which of the two
     // policies on `MainWindowLanguageInputs` it follows.
     languages: MainWindowLanguageInputs,
@@ -137,14 +128,11 @@ impl MainWindow {
             auto_splitter,
             config,
             shared_layout,
-            layout_state: LayoutState::default(),
             timer,
             command_sink,
             the_run,
             keyboard,
-            image_cache: ImageCache::new(),
-            renderer: SceneRenderer::new(),
-            layout_animates: false,
+            view: TimerView::new(),
             split_scroll: scroll::SplitScroll::default(),
             pointer: None,
             always_on_top_suspended: false,
@@ -153,7 +141,6 @@ impl MainWindow {
             menu_open_deadline: None,
             initial_resize_sync_pending: true,
             pending_programmatic_resize: None,
-            fonts: None,
             languages,
             popups: popups.clone(),
         };
@@ -183,7 +170,7 @@ impl MainWindow {
 
     /// Supply the runtime's validated font context once, before window callbacks.
     pub fn set_fonts(&mut self, fonts: FontContext) {
-        self.fonts = Some(fonts);
+        self.view.set_fonts(fonts);
     }
 
     pub fn shared_timer(&self) -> SharedTimer {

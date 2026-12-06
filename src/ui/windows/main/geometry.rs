@@ -1,13 +1,10 @@
-//! Owns existing border hit testing and main-window sizing calculations.
-//! Native event callbacks and file operations remain with sibling implementations.
-//! Callers use logical sizes with the supplied window scale, and preserve the
-//! distinction between programmatic/passive synchronization and user resizing;
-//! layout recommendations consume the existing timer/layout state without extra work.
+//! Owns border hit testing and the main window's programmatic size requests.
+//! Native event callbacks and file operations remain with sibling implementations,
+//! and the timer view computes layout size recommendations. Callers use logical
+//! sizes with the supplied window scale, and preserve the distinction between
+//! programmatic/passive synchronization and user resizing.
 
-use crate::{
-    layout::renderer::recommended_layout_resolution,
-    platform::capabilities::supports_drag_resize_window, ui::windows::main::MainWindow,
-};
+use crate::{platform::capabilities::supports_drag_resize_window, ui::windows::main::MainWindow};
 use livesplit_core::layout::Layout;
 use livesplit_gui::{ResizeDirection, Window, dpi::LogicalSize, graphics::Point};
 
@@ -74,41 +71,11 @@ impl MainWindow {
     }
 
     pub fn recommended_window_size_for_layout(&mut self, layout: &mut Layout) -> LogicalSize<f64> {
-        let current_window_size = self.shared_layout.window_size();
         let lang = self
             .config
             .read(|config| Self::configured_language(config, &self.languages.automatic));
-        let timer = self
-            .timer
-            .read()
-            .expect("timer lock should not be poisoned");
-        let snapshot = timer.snapshot();
-
-        self.shared_layout.update_state(
-            &mut self.layout_state,
-            &mut self.image_cache,
-            &snapshot,
-            lang,
-        );
-
-        let next_state = layout.state(&mut self.image_cache, &snapshot, lang);
-
-        self.fonts
-            .as_ref()
-            .and_then(|fonts| {
-                recommended_layout_resolution(
-                    fonts,
-                    &self.layout_state,
-                    [
-                        current_window_size.width as f32,
-                        current_window_size.height as f32,
-                    ],
-                    &next_state,
-                    &self.image_cache,
-                )
-            })
-            .map(|[width, height]| LogicalSize::new(width.max(1.0) as f64, height.max(1.0) as f64))
-            .unwrap_or(current_window_size)
+        self.view
+            .recommended_size(&self.shared_layout, layout, &self.timer, lang)
     }
 }
 
