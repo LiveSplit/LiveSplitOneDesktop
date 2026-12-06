@@ -379,7 +379,7 @@ fn quit_offers_to_save_new_auto_splitter_data_without_accepting_a_declined_pb() 
         respond(&mut app, &fonts, Label::Yes);
         assert_eq!(quit.decision(), Some(QuitDecision::Allowed));
 
-        let disk = RunFile::read(splits.clone(), lang).unwrap().into_parts().0;
+        let disk = RunFile::read(splits.clone()).unwrap().into_parts().0;
         assert!(
             disk.segment(0)
                 .personal_best_split_time()
@@ -437,7 +437,7 @@ fn a_splits_confirmation_acknowledges_only_the_settings_in_its_write() {
             respond(&mut app, &fonts, Label::Yes);
         }
         assert_eq!(quit.decision(), Some(QuitDecision::Allowed));
-        let run = RunFile::read(path.clone(), lang).unwrap().into_parts().0;
+        let run = RunFile::read(path.clone()).unwrap().into_parts().0;
         assert_eq!(
             run.stored_auto_splitter_settings().unwrap().script_path(),
             Some("new.wasm")

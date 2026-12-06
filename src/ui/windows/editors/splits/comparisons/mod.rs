@@ -10,6 +10,7 @@ use crate::{
     storage::documents::{self as document, Kind},
     ui::{
         commands::{PromptDialogConfig, SplitsEditorWindowCommand},
+        document_errors,
         windows::{MessageDialogKind, TextPromptDialogConfig, TextPromptSubmit},
     },
 };
@@ -282,7 +283,8 @@ impl ComparisonsEditor {
     /// The run to import from the chosen splits, and the comparison name it
     /// suggests, or why it cannot be read.
     pub fn read_import_run(path: &Path, lang: Lang) -> Result<(Run, String), String> {
-        let (run, _) = document::read_run(path, lang).map_err(|error| error.to_string())?;
+        let (run, _) = document::read_run(path)
+            .map_err(|error| document_errors::open_error_text(&error, lang).into_owned())?;
         let default_name = path
             .file_stem()
             .and_then(|stem| stem.to_str())

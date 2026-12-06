@@ -2,6 +2,7 @@
 
 pub mod auto_splitter_form;
 pub mod catalog_errors;
+pub mod document_errors;
 pub mod editor_controls;
 pub mod settings_table;
 

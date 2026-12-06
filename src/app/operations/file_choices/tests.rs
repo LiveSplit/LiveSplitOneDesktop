@@ -259,7 +259,7 @@ fn layout_save_as_during_quit_offers_to_save_the_new_run_link() {
             resolve(Label::SaveSplitsQuestionTitle, lang)
         );
         respond(&mut app, &fonts, answer);
-        let disk = RunFile::read(splits.clone(), lang).unwrap().into_parts().0;
+        let disk = RunFile::read(splits.clone()).unwrap().into_parts().0;
         let new_link = LinkedLayout::Path(layout.to_str().unwrap().into());
         let expected_link = if matches!(answer, Label::Yes) {
             &new_link
@@ -410,7 +410,7 @@ fn chooser_resumed_saves_refresh_prepared_splits_and_layouts() {
             Kind::Layout => write_layout(&path),
         }
         let request = OpenRequest::new(
-            Prepared::read_as(kind, path.clone(), Lang::English).unwrap(),
+            Prepared::read_as(kind, path.clone()).unwrap(),
             Vec::new().into_iter(),
         );
         let mut app = application(Lang::English);
@@ -472,7 +472,7 @@ fn an_invalid_saved_snapshot_drops_the_open_batch_and_reports_failure() {
     let path = directory.path().join("saved.lss");
     write_run(&path, "fixture.old");
     let request = OpenRequest::new(
-        Prepared::read(path.clone(), Lang::English).unwrap(),
+        Prepared::read(path.clone()).unwrap(),
         vec![directory.path().join("next.lss")].into_iter(),
     );
     let saved = Saved::write(
@@ -808,7 +808,7 @@ fn saving_an_import_suggests_a_native_copy_and_preserves_the_source() {
         assert!(!app.windows.has_dialogs());
         assert_eq!(fs::read(&source).unwrap(), original.as_bytes());
         let native = match kind {
-            Kind::Splits => document::read_run(&destination, lang).unwrap().1,
+            Kind::Splits => document::read_run(&destination).unwrap().1,
             Kind::Layout => document::read_layout(&destination).unwrap().1,
         };
         assert!(native);
@@ -860,7 +860,7 @@ fn first_save_uses_the_runs_extended_filename_until_a_destination_is_chosen() {
         choose(save),
         FileChoice::CreateNew(path.clone()),
     );
-    assert!(document::read_run(&path, lang).unwrap().1);
+    assert!(document::read_run(&path).unwrap().1);
     let window = app.windows.main().unwrap();
     assert_eq!(
         window.file_chooser(save).file_name.as_deref(),

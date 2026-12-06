@@ -4,7 +4,7 @@
 //! the on-disk format and write protection for sessions recovering from a failed load.
 
 use crate::storage::{
-    config::{Config, ConfigResult, FileStatus, SelectedFile},
+    config::{Config, FileStatus, SelectedFile},
     documents as document,
 };
 use livesplit_core::{Lang, Layout, Run, Timer, TimingMethod, run::LinkedLayout};
@@ -17,7 +17,7 @@ impl Config {
         let Some(selected) = &mut self.splits.current else {
             return document::default_run(lang);
         };
-        match selected.restore(|path| document::read_run(path, lang)) {
+        match selected.restore(document::read_run) {
             Ok(run) => {
                 // The file's names may have changed in another application.
                 // The next preference write will persist the entry.
@@ -71,9 +71,9 @@ impl Config {
         timer: &mut Timer,
         file: document::RunFile,
         lang: Lang,
-    ) -> ConfigResult<Option<Layout>> {
+    ) -> Result<Option<Layout>, document::EmptyRun> {
         let (run, path, native, linked_layout) = file.into_parts();
-        document::replace_run(timer, run, lang)?;
+        document::replace_run(timer, run)?;
 
         self.splits.current = Some(SelectedFile::loaded(path, native));
         self.splits.apply_current_state(timer);

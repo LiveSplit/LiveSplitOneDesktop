@@ -47,7 +47,7 @@ fn saving_as_files_the_destination_only_under_the_names_written() {
     let mut edited = timer.run().clone();
     edited.set_game_name("fixture.renamed-game");
     edited.set_category_name("fixture.renamed-category");
-    document::replace_run(&mut timer, edited, Lang::English).unwrap();
+    document::replace_run(&mut timer, edited).unwrap();
     let timer = timer.into_shared();
     save_named_run(&mut config, &timer, path.clone());
 

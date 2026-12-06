@@ -1,9 +1,9 @@
 //! File-boundary validation and continuation ownership without UI or preferences.
 //! Fixtures use temporary documents; malformed files are never rewritten.
 
-use crate::{localization::SUPPORTED_LANGUAGES, storage::documents::*};
+use crate::storage::documents::*;
 use livesplit_core::{Segment, TimeSpan, run::saver::livesplit};
-use std::thread;
+use std::{assert_matches, thread};
 
 #[track_caller]
 fn snapshot(timer: &SharedTimer) -> SplitsSnapshot<'_> {
@@ -41,10 +41,7 @@ fn a_split_during_persistence_stays_unsaved_until_the_next_write() {
         .unwrap();
     assert!(first.has_newer_splits());
     assert!(timer.read().unwrap().run().has_been_modified());
-    let disk = RunFile::read(path.clone(), Lang::English)
-        .unwrap()
-        .into_parts()
-        .0;
+    let disk = RunFile::read(path.clone()).unwrap().into_parts().0;
     assert!(
         disk.segment(0)
             .personal_best_split_time()
@@ -57,7 +54,7 @@ fn a_split_during_persistence_stays_unsaved_until_the_next_write() {
         .unwrap();
     assert!(!second.has_newer_splits());
     assert!(!timer.read().unwrap().run().has_been_modified());
-    let disk = RunFile::read(path, Lang::English).unwrap().into_parts().0;
+    let disk = RunFile::read(path).unwrap().into_parts().0;
     assert_eq!(
         disk.segment(0).personal_best_split_time(),
         timer.read().unwrap().run().segment(0).split_time()
@@ -128,10 +125,7 @@ fn only_persistent_variable_updates_during_a_save_require_another_write() {
             .unwrap();
         assert_eq!(saved.has_newer_splits(), changed);
         assert_eq!(timer.read().unwrap().run().has_been_modified(), changed);
-        let disk = RunFile::read(path.clone(), Lang::English)
-            .unwrap()
-            .into_parts()
-            .0;
+        let disk = RunFile::read(path.clone()).unwrap().into_parts().0;
         assert_eq!(disk.metadata().custom_variable_value("temporary"), None);
         assert_eq!(
             disk.metadata().custom_variable_value("permanent"),
@@ -162,7 +156,7 @@ fn a_save_decision_compares_the_current_persistent_variable_values() {
 }
 
 #[test]
-fn empty_runs_and_layouts_are_rejected_in_every_language() {
+fn empty_runs_and_layouts_are_rejected_without_touching_the_files() {
     let directory = tempfile::tempdir().unwrap();
     let splits = directory.path().join("empty.lss");
     let layout = directory.path().join("empty.LS1L");
@@ -170,13 +164,14 @@ fn empty_runs_and_layouts_are_rejected_in_every_language() {
     fs::write(&layout, r#"{"components":[]}"#).unwrap();
     let original = fs::read(&layout).unwrap();
 
-    for &lang in SUPPORTED_LANGUAGES {
-        let Err(error) = Prepared::read(splits.clone(), lang) else {
-            panic!("empty splits are invalid")
-        };
-        assert_eq!(error.to_string(), resolve(Label::EmptySplitsError, lang));
-        assert!(Prepared::read(layout.clone(), lang).is_err());
-    }
+    let Err(error) = Prepared::read(splits) else {
+        panic!("empty splits are invalid")
+    };
+    assert_matches!(error, OpenError::EmptyRun);
+    let Err(error) = Prepared::read(layout.clone()) else {
+        panic!("a layout without components is invalid")
+    };
+    assert_matches!(error, OpenError::Layout(_));
 
     assert_eq!(fs::read(layout).unwrap(), original);
 }
@@ -188,7 +183,7 @@ fn a_file_snapshot_is_owned_and_alternative_responses_deliver_it_only_once() {
     let mut run = default_run(Lang::English);
     run.set_game_name("fixture.prepared-game");
     write_run(&path, &run);
-    let document = Prepared::read(path.clone(), Lang::English).unwrap();
+    let document = Prepared::read(path.clone()).unwrap();
     assert_eq!(document.kind(), Kind::Splits);
 
     let request = OpenRequest::new(
@@ -220,7 +215,7 @@ fn replacing_one_hard_link_keeps_the_other_entry_and_its_pending_snapshot() {
     write_run(&path, &run);
     fs::hard_link(&path, &alias).unwrap();
     let request = OpenRequest::new(
-        Prepared::read(alias.clone(), Lang::English).unwrap(),
+        Prepared::read(alias.clone()).unwrap(),
         Vec::new().into_iter(),
     );
     run.set_game_name("fixture.saved");
@@ -229,17 +224,13 @@ fn replacing_one_hard_link_keeps_the_other_entry_and_its_pending_snapshot() {
     let saved = Saved::write(Kind::Splits, &path, bytes.into_bytes(), Overwrite::Allow).unwrap();
     run.set_game_name("fixture.external-writer");
     write_run(&path, &run);
-    request.refresh_saved(&saved, Lang::English).unwrap();
+    request.refresh_saved(&saved).unwrap();
     let Prepared::Splits(file) = request.take().unwrap().document else {
         panic!("splits remain splits");
     };
     assert_eq!(file.into_parts().0.game_name(), "fixture.original");
     assert_eq!(
-        RunFile::read(alias, Lang::English)
-            .unwrap()
-            .into_parts()
-            .0
-            .game_name(),
+        RunFile::read(alias).unwrap().into_parts().0.game_name(),
         "fixture.original"
     );
 }
@@ -257,21 +248,18 @@ fn saved_layouts_refresh_from_the_write_and_other_files_keep_their_snapshot() {
     fs::write(&path, &original).unwrap();
     fs::write(&other, &original).unwrap();
     let request = OpenRequest::new(
-        Prepared::read(path.clone(), Lang::English).unwrap(),
+        Prepared::read(path.clone()).unwrap(),
         Vec::new().into_iter(),
     );
-    let unrelated = OpenRequest::new(
-        Prepared::read(other, Lang::English).unwrap(),
-        Vec::new().into_iter(),
-    );
+    let unrelated = OpenRequest::new(Prepared::read(other).unwrap(), Vec::new().into_iter());
     let mut settings = Layout::default_layout(Lang::English).settings();
     settings.components.truncate(1);
     let mut bytes = Vec::new();
     settings.write_json(&mut bytes).unwrap();
     let saved = Saved::write(Kind::Layout, &path, bytes, Overwrite::Allow).unwrap();
     fs::write(path, b"external invalid contents").unwrap();
-    request.refresh_saved(&saved, Lang::English).unwrap();
-    unrelated.refresh_saved(&saved, Lang::English).unwrap();
+    request.refresh_saved(&saved).unwrap();
+    unrelated.refresh_saved(&saved).unwrap();
     let Prepared::Layout(file) = request.take().unwrap().document else {
         panic!("layout remains layout");
     };
@@ -302,24 +290,18 @@ fn splits_saved_over_a_pending_layout_invalidate_only_the_replaced_entry() {
     .unwrap();
     fs::hard_link(&path, &alias).unwrap();
     let pending = |path| {
-        Prepared::read(path, lang)
-            .map(|document| OpenRequest::new(document, Vec::new().into_iter()))
+        Prepared::read(path).map(|document| OpenRequest::new(document, Vec::new().into_iter()))
     };
     let replaced = pending(path.clone()).unwrap();
     let retained = pending(alias).unwrap();
     let timer = Timer::new(default_run(lang)).unwrap().into_shared();
     let saved = snapshot(&timer).save(path, |_, _| {}).unwrap();
 
-    for &lang in SUPPORTED_LANGUAGES {
-        assert_eq!(
-            replaced
-                .refresh_saved(&saved, lang)
-                .unwrap_err()
-                .to_string(),
-            resolve(Label::FileSavedAsDifferentType, lang)
-        );
-    }
-    retained.refresh_saved(&saved, lang).unwrap();
+    assert_matches!(
+        replaced.refresh_saved(&saved),
+        Err(OpenError::SavedAsDifferentType)
+    );
+    retained.refresh_saved(&saved).unwrap();
     assert_eq!(retained.take().unwrap().document.kind(), Kind::Layout);
 }
 
@@ -330,7 +312,7 @@ fn saving_splits_with_a_changed_layout_link_updates_the_pending_replacement() {
     let mut run = default_run(Lang::English);
     write_run(&path, &run);
     let request = OpenRequest::new(
-        Prepared::read(path.clone(), Lang::English).unwrap(),
+        Prepared::read(path.clone()).unwrap(),
         Vec::new().into_iter(),
     );
     assert!(!request.replaces_linked_layout());
@@ -342,7 +324,7 @@ fn saving_splits_with_a_changed_layout_link_updates_the_pending_replacement() {
         livesplit::save_run(&run, &mut bytes).unwrap();
         let saved =
             Saved::write(Kind::Splits, &path, bytes.into_bytes(), Overwrite::Allow).unwrap();
-        request.refresh_saved(&saved, Lang::English).unwrap();
+        request.refresh_saved(&saved).unwrap();
         assert_eq!(request.replaces_linked_layout(), replaces);
     }
 }
@@ -375,10 +357,7 @@ fn opening_a_symlink_and_saving_its_target_uses_the_exact_saved_bytes() {
     let mut run = default_run(Lang::English);
     write_run(&target, &run);
     symlink("run.lss", &alias).unwrap();
-    let request = OpenRequest::new(
-        Prepared::read(alias, Lang::English).unwrap(),
-        Vec::new().into_iter(),
-    );
+    let request = OpenRequest::new(Prepared::read(alias).unwrap(), Vec::new().into_iter());
     run.set_game_name("fixture.saved");
     let mut xml = String::new();
     livesplit::save_run(&run, &mut xml).unwrap();
@@ -388,7 +367,7 @@ fn opening_a_symlink_and_saving_its_target_uses_the_exact_saved_bytes() {
     fs::remove_file(&target).unwrap();
     run.set_game_name("fixture.external");
     write_run(&target, &run);
-    request.refresh_saved(&saved, Lang::English).unwrap();
+    request.refresh_saved(&saved).unwrap();
     let Prepared::Splits(file) = request.take().unwrap().document else {
         panic!("expected splits");
     };

@@ -7,14 +7,14 @@
 
 use crate::{
     app::LiveSplitOne,
-    storage::documents::{Kind, OpenRequest, Prepared},
-    ui::windows::{MAIN_WINDOW_KEY, finish_file_action},
+    storage::documents::{Kind, OpenError, OpenRequest, Prepared},
+    ui::{
+        document_errors,
+        windows::{MAIN_WINDOW_KEY, finish_file_action},
+    },
 };
 use livesplit_gui::{WindowKey, widgets::Update};
-use std::{
-    error::Error,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 #[cfg(test)]
 pub mod tests;
@@ -40,11 +40,10 @@ impl LiveSplitOne {
             };
             let Some(path) = batch.next() else { continue };
             let kind = Kind::for_path(&path);
-            let lang = self.ui_state.effective_language();
 
-            match Prepared::read(path.clone(), lang) {
+            match Prepared::read(path.clone()) {
                 Ok(document) => self.begin_document_workflow(document, batch),
-                Err(error) => self.report_unreadable_document(kind, &path, &*error),
+                Err(error) => self.report_unreadable_document(kind, &path, &error),
             }
         }
     }
@@ -56,19 +55,22 @@ impl LiveSplitOne {
     /// on the content that was read. The menu command supplies its kind,
     /// so its extension is not consulted.
     pub fn open_document(&mut self, kind: Kind, path: PathBuf) {
-        let lang = self.ui_state.effective_language();
-
-        match Prepared::read_as(kind, path.clone(), lang) {
+        match Prepared::read_as(kind, path.clone()) {
             Ok(document) => self.begin_document_workflow(document, Vec::new().into_iter()),
-            Err(error) => self.report_unreadable_document(kind, &path, &*error),
+            Err(error) => self.report_unreadable_document(kind, &path, &error),
         }
     }
 
-    pub fn report_unreadable_document(&mut self, kind: Kind, path: &Path, error: &dyn Error) {
+    pub fn report_unreadable_document(&mut self, kind: Kind, path: &Path, error: &OpenError) {
+        let lang = self.ui_state.effective_language();
         self.open_error(
             MAIN_WINDOW_KEY,
-            kind.error_title(),
-            format!("{}: {error}", path.display()),
+            document_errors::open_failed_title(kind),
+            format!(
+                "{}: {}",
+                path.display(),
+                document_errors::open_error_text(error, lang)
+            ),
         );
     }
 

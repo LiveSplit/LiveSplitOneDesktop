@@ -354,13 +354,13 @@ impl LiveSplitOne {
             return true;
         };
 
-        if let Err(error) = request.refresh_saved(saved, self.ui_state.effective_language()) {
+        if let Err(error) = request.refresh_saved(saved) {
             // Parsing failed before activation. Stop before resetting the live timer.
             if let Some(ready) = request.take() {
                 self.report_unreadable_document(
                     ready.document.kind(),
                     ready.document.path(),
-                    &*error,
+                    &error,
                 );
             }
             return false;

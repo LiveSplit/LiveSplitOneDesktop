@@ -184,8 +184,8 @@ impl SelectedFile {
     /// parser can identify a source as imported or eligible for direct saves.
     fn restore<T>(
         &mut self,
-        read: impl FnOnce(&Path) -> document::Result<(T, bool)>,
-    ) -> document::Result<T> {
+        read: impl FnOnce(&Path) -> Result<(T, bool), document::OpenError>,
+    ) -> Result<T, document::OpenError> {
         self.status = FileStatus::Unloaded;
         let (document, can_save) = read(&self.path)?;
         self.status = FileStatus::loaded(can_save);

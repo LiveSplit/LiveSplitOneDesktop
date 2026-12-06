@@ -245,7 +245,7 @@ fn saving_a_completed_reset_preserves_the_attempt_at_the_time_of_the_save() {
             );
         }
         app.take_global_redraw_request();
-        let run = RunFile::read(path, lang).unwrap().into_parts().0;
+        let run = RunFile::read(path).unwrap().into_parts().0;
         assert_eq!(
             run.attempt_count(),
             if manual_save_after_restart { 2 } else { 1 }
@@ -317,7 +317,7 @@ fn quit_saves_runtime_settings_changed_before_or_during_confirmation() {
         );
         respond(&mut app, &fonts, Label::Yes);
         assert_eq!(quit.decision(), Some(QuitDecision::Allowed));
-        let run = RunFile::read(path, lang).unwrap().into_parts().0;
+        let run = RunFile::read(path).unwrap().into_parts().0;
         assert_eq!(
             run.stored_auto_splitter_settings()
                 .unwrap()

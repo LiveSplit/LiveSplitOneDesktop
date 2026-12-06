@@ -4,10 +4,13 @@
 //! event before optional saving, and comparison/timing preferences keep their order.
 
 use crate::{
-    storage::documents as document,
-    ui::windows::{
-        MainWindowAction, MainWindowDialogState,
-        main::{FileStep, MainWindow},
+    storage::documents::{self as document, EmptyRun},
+    ui::{
+        document_errors,
+        windows::{
+            MainWindowAction, MainWindowDialogState,
+            main::{FileStep, MainWindow},
+        },
     },
     workflows::save_before_action::{ConfirmedWorkflow, WorkflowReset, WorkflowStep},
 };
@@ -200,7 +203,8 @@ impl MainWindow {
             .timer
             .write()
             .expect("timer lock should not be poisoned");
-        document::replace_run(&mut timer, run, lang).map_err(|error| error.to_string())?;
+        document::replace_run(&mut timer, run)
+            .map_err(|EmptyRun| document_errors::empty_run_text(lang).to_owned())?;
         self.reset_saves().replace_document();
         Ok(())
     }

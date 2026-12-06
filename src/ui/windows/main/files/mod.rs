@@ -14,13 +14,17 @@ use crate::{
     storage::{
         config::Config,
         documents::{
-            self as document, AutoSplitterData, Kind, Prepared, SaveDestination, SplitsSnapshot,
+            self as document, AutoSplitterData, EmptyRun, Kind, Prepared, SaveDestination,
+            SplitsSnapshot,
         },
     },
     timer::commands::{ResetSaveDocument, ResetSaves},
-    ui::windows::main::{
-        MainWindow,
-        files::action::{FileAction, FileActionError, FileActionResult, SaveEffect},
+    ui::{
+        document_errors,
+        windows::main::{
+            MainWindow,
+            files::action::{FileAction, FileActionError, FileActionResult, SaveEffect},
+        },
     },
     workflows::save_before_action::SplitsSave,
 };
@@ -222,26 +226,30 @@ impl MainWindow {
     pub fn apply_document(&mut self, document: Prepared) -> FileActionResult {
         match document {
             Prepared::Splits(file) => {
+                // A default linked layout and the empty-run message both follow
+                // the saved language, not a live preview.
+                let lang = self
+                    .config
+                    .read(|config| Self::configured_language(config, &self.languages.automatic));
                 let result = {
                     let mut timer = self
                         .timer
                         .write()
                         .expect("timer lock should not be poisoned");
-                    let result = self.config.update(|config| {
-                        config.apply_splits_file(
-                            &mut timer,
-                            file,
-                            Self::configured_language(config, &self.languages.automatic),
-                        )
-                    });
+                    let result = self
+                        .config
+                        .update(|config| config.apply_splits_file(&mut timer, file, lang));
                     if result.is_ok() {
                         self.reset_saves().replace_document();
                     }
                     result
                 };
 
-                let layout = result.map_err(|error| {
-                    FileActionError::new(self.resolve(Label::OpenSplitsFailedTitle), error)
+                let layout = result.map_err(|EmptyRun| {
+                    FileActionError::new(
+                        self.resolve(Label::OpenSplitsFailedTitle),
+                        document_errors::empty_run_text(lang),
+                    )
                 })?;
                 self.load_run_auto_splitter_state();
                 if let Some(layout) = layout {

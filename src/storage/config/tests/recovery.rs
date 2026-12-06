@@ -8,7 +8,7 @@ use crate::{
             tests::{layout_bytes, remembered, write_named_run},
             *,
         },
-        documents::default_run,
+        documents::{self as document, default_run},
     },
 };
 use livesplit_core::{
@@ -42,8 +42,8 @@ fn assert_empty_layout_rejected(path: &Path) {
         panic!("a layout with no components must be rejected at the file boundary");
     };
     assert_matches!(
-        error.downcast_ref::<layout::parser::Error>(),
-        Some(layout::parser::Error::Empty)
+        error,
+        document::OpenError::Layout(layout::parser::Error::Empty)
     );
 }
 
@@ -197,7 +197,10 @@ fn explicit_empty_splits_open_keeps_the_previous_run_and_configuration() {
         };
         let mut retained_run = String::new();
         livesplit::save_run(timer.run(), &mut retained_run).unwrap();
-        assert_eq!(error.to_string(), resolve(Label::EmptySplitsError, lang));
+        assert_matches!(
+            error.downcast_ref::<document::OpenError>(),
+            Some(document::OpenError::EmptyRun)
+        );
         assert_eq!(retained_run, original_run);
         assert_eq!(serde_json::to_string(&config).unwrap(), before);
         assert!(config.direct_splits_save_path().is_some());

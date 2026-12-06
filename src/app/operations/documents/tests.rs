@@ -9,13 +9,14 @@ use crate::{
         LiveSplitOne,
         tests::support::{self, dirty_splits, question, respond},
     },
-    localization::{Label, SUPPORTED_LANGUAGES, resolve},
+    localization::{Label, SUPPORTED_LANGUAGES, locale, resolve},
     storage::{
-        config::Config,
+        config::{Config, appearance::ThemePreference},
         documents::{self as document, Kind, Prepared, default_run},
     },
     ui::{
         commands::{AuxiliaryWindow, MainWindowCommand, MessageDialogKind},
+        document_errors,
         windows::{MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY},
     },
     workflows::save_before_action::SplitsSave,
@@ -24,7 +25,7 @@ use livesplit_core::{
     Lang, Layout, LayoutEditor, Run, TimerPhase,
     run::{LinkedLayout, saver::livesplit},
 };
-use livesplit_gui::{Application, FontContext, graphics::text::FontMgr};
+use livesplit_gui::{Application, FontContext, accesskit::Role, graphics::text::FontMgr};
 use std::{
     cell::{Cell, RefCell},
     fs,
@@ -64,6 +65,16 @@ pub fn write_layout(path: &Path) {
     fs::write(path, bytes).unwrap();
 }
 
+/// A supported language whose text differs from `lang`'s, for previews that
+/// must be told apart from the configured language.
+fn other_language(lang: Lang) -> Lang {
+    if locale(lang) == locale(Lang::German) {
+        Lang::Japanese
+    } else {
+        Lang::German
+    }
+}
+
 #[track_caller]
 pub fn game(app: &LiveSplitOne) -> String {
     app.windows
@@ -78,11 +89,61 @@ pub fn game(app: &LiveSplitOne) -> String {
 fn rejecting_an_empty_editor_run_preserves_the_timer_and_reports_its_language() {
     for &lang in SUPPORTED_LANGUAGES {
         let mut app = application(lang);
+        // Replacing the run reports in the configured language, not in a
+        // Settings preview, so preview a different one to tell them apart.
+        let preview = other_language(lang);
+        app.set_ui_preferences(Some(preview), ThemePreference::Automatic);
         let window = app.windows.main_mut().unwrap();
         let previous = window.current_run();
         let error = window.replace_run(Run::new()).unwrap_err();
         assert_eq!(error, resolve(Label::EmptySplitsError, lang));
+        assert_ne!(error, resolve(Label::EmptySplitsError, preview));
         assert_eq!(window.current_run(), previous);
+    }
+}
+
+#[test]
+fn rejected_opens_report_their_path_and_reason_in_the_live_language() {
+    let fonts = FontContext::new(FontMgr::new());
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("empty.lss");
+    let mut bytes = String::new();
+    livesplit::save_run(&Run::new(), &mut bytes).unwrap();
+    fs::write(&path, bytes).unwrap();
+
+    for &lang in SUPPORTED_LANGUAGES {
+        let mut app = application(lang);
+        // Opens report in the live interface language, so a Settings preview
+        // that differs from the configured language must be the one shown.
+        let preview = other_language(lang);
+        app.set_ui_preferences(Some(preview), ThemePreference::Automatic);
+        app.open_document(Kind::Splits, path.clone());
+
+        let expected = format!(
+            "{}: {}",
+            path.display(),
+            resolve(Label::EmptySplitsError, preview)
+        );
+
+        let key = question(&app);
+        let dialog = app.windows.get_mut(key).unwrap();
+
+        assert_eq!(
+            dialog.definition(None).title,
+            resolve(document_errors::open_failed_title(Kind::Splits), preview)
+        );
+
+        let (tree, _) = dialog
+            .accessibility_tree("fixture", &fonts, 500.0, 360.0)
+            .unwrap()
+            .into_parts();
+
+        assert!(
+            tree.nodes
+                .iter()
+                .any(|(_, node)| node.role() == Role::Label
+                    && node.value() == Some(expected.as_str()))
+        );
     }
 }
 
@@ -150,7 +211,7 @@ fn document_changes_persist_the_final_paths_and_geometry_with_the_timer_unlocked
         })
     });
 
-    let file = Prepared::read(splits.clone(), lang).unwrap();
+    let file = Prepared::read(splits.clone()).unwrap();
     assert!(window.apply_document(file).is_ok());
     assert_eq!(
         writes.take(),
@@ -166,7 +227,7 @@ fn document_changes_persist_the_final_paths_and_geometry_with_the_timer_unlocked
         writes.take(),
         [(Some(splits.clone()), None, app.shared_layout.window_size())]
     );
-    let file = Prepared::read(layout.clone(), lang).unwrap();
+    let file = Prepared::read(layout.clone()).unwrap();
     assert!(window.apply_document(file).is_ok());
     assert_eq!(
         writes.take(),
@@ -233,7 +294,7 @@ fn saving_a_layout_publishes_its_link_only_after_the_file_is_written() {
     assert_eq!(writes.get(), 1);
     assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Ended);
     assert!(!app.shared_layout.is_modified());
-    let Prepared::Layout(file) = Prepared::read(path, lang).unwrap() else {
+    let Prepared::Layout(file) = Prepared::read(path).unwrap() else {
         panic!("expected a saved layout")
     };
     assert_eq!(file.into_parts().0.settings().components.len(), components);
@@ -350,7 +411,10 @@ fn invalid_documents_report_errors_before_confirmation_or_timer_mutation() {
 
             assert_eq!(
                 app.windows.get_mut(dialog).unwrap().definition(None).title,
-                resolve(Kind::for_path(path).error_title(), lang),
+                resolve(
+                    document_errors::open_failed_title(Kind::for_path(path)),
+                    lang
+                ),
             );
         }
     }
@@ -547,10 +611,9 @@ fn saving_before_open_records_only_the_attempt_times_the_runner_accepts() {
         respond(&mut app, &fonts, Label::Yes);
         assert_eq!(game(&app), "Incoming");
 
-        let (run, _, _, _) =
-            crate::storage::documents::RunFile::read(current.clone(), Lang::English)
-                .unwrap()
-                .into_parts();
+        let (run, _, _, _) = document::RunFile::read(current.clone())
+            .unwrap()
+            .into_parts();
         assert_eq!(run.game_name(), "fixture.unsaved-game");
         assert_eq!(
             run.segment(0)
@@ -852,7 +915,7 @@ fn saving_splits_over_an_incoming_layout_link_preserves_layout_edits() {
     assert!(app.shared_layout.is_modified());
     assert!(app.config.read(Config::current_layout_path).is_none());
     assert_eq!(
-        document::read_run(&path, lang).unwrap().0.game_name(),
+        document::read_run(&path).unwrap().0.game_name(),
         "fixture.unsaved-game"
     );
 }
@@ -928,8 +991,6 @@ fn a_failed_splits_save_preserves_the_file_and_live_edits_for_retry() {
     app.open_document(Kind::Splits, incoming);
     respond(&mut app, &fonts, Label::Yes);
     assert_eq!(game(&app), "Incoming");
-    let (run, _, _, _) = crate::storage::documents::RunFile::read(current, Lang::English)
-        .unwrap()
-        .into_parts();
+    let (run, _, _, _) = document::RunFile::read(current).unwrap().into_parts();
     assert_eq!(run.game_name(), "fixture.unsaved-game");
 }

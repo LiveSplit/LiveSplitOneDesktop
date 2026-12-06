@@ -1,6 +1,10 @@
 //! Reads, validates and writes application documents independently of windows
 //! and preferences. Pending opens retain their parsed content and file identity.
 //! Callers confirm replacements and publish file paths after activation succeeds.
+//!
+//! Failures are returned as [`OpenError`], [`SaveError`] and [`EmptyRun`], and
+//! carry no user-facing text: callers localize the application's own failures
+//! when they show them, and show technical causes verbatim.
 
 use crate::{
     localization::{Label, resolve},
@@ -19,10 +23,11 @@ use livesplit_gui::diagnostics;
 use std::{
     cell::RefCell,
     error::Error,
-    fs,
+    fmt, fs,
     io::{self, Cursor, Read, Write},
     path::{self, Path, PathBuf},
     rc::Rc,
+    str::Utf8Error,
     vec::IntoIter,
 };
 
@@ -32,7 +37,137 @@ mod tests;
 
 pub use auto_splitter_data::AutoSplitterData;
 
-pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
+/// A run without segments, which the timer cannot hold. Its display text is a
+/// diagnostic; the application shows its own localized message instead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EmptyRun;
+
+impl fmt::Display for EmptyRun {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("the splits do not contain any segments")
+    }
+}
+
+impl Error for EmptyRun {}
+
+/// Why a document could not be read, or a pending open could not be refreshed
+/// from a save.
+#[derive(Debug)]
+pub enum OpenError {
+    Io(io::Error),
+    /// Layouts are text; their bytes must be UTF-8.
+    Encoding(Utf8Error),
+    Splits(composite::Error),
+    Layout(layout::parser::Error),
+    EmptyRun,
+    /// A save replaced the pending file with the other document kind.
+    SavedAsDifferentType,
+}
+
+impl fmt::Display for OpenError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(error) => error.fmt(f),
+            Self::Encoding(error) => error.fmt(f),
+            Self::Splits(error) => error.fmt(f),
+            Self::Layout(error) => error.fmt(f),
+            Self::EmptyRun => EmptyRun.fmt(f),
+            Self::SavedAsDifferentType => {
+                f.write_str("the file was just saved as a different document type")
+            }
+        }
+    }
+}
+
+impl Error for OpenError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Io(error) => Some(error),
+            Self::Encoding(error) => Some(error),
+            Self::Splits(error) => Some(error),
+            Self::Layout(error) => Some(error),
+            Self::EmptyRun | Self::SavedAsDifferentType => None,
+        }
+    }
+}
+
+impl From<io::Error> for OpenError {
+    fn from(error: io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+impl From<Utf8Error> for OpenError {
+    fn from(error: Utf8Error) -> Self {
+        Self::Encoding(error)
+    }
+}
+
+impl From<composite::Error> for OpenError {
+    fn from(error: composite::Error) -> Self {
+        Self::Splits(error)
+    }
+}
+
+impl From<layout::parser::Error> for OpenError {
+    fn from(error: layout::parser::Error) -> Self {
+        Self::Layout(error)
+    }
+}
+
+impl From<EmptyRun> for OpenError {
+    fn from(EmptyRun: EmptyRun) -> Self {
+        Self::EmptyRun
+    }
+}
+
+/// Why a document could not be written. Every cause is technical and shown
+/// verbatim.
+#[derive(Debug)]
+pub enum SaveError {
+    Io(io::Error),
+    /// Serializing splits writes into a string, which reports no details.
+    Splits(fmt::Error),
+    Layout(serde_json::Error),
+}
+
+impl fmt::Display for SaveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(error) => error.fmt(f),
+            Self::Splits(error) => error.fmt(f),
+            Self::Layout(error) => error.fmt(f),
+        }
+    }
+}
+
+impl Error for SaveError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Io(error) => Some(error),
+            Self::Splits(error) => Some(error),
+            Self::Layout(error) => Some(error),
+        }
+    }
+}
+
+impl From<io::Error> for SaveError {
+    fn from(error: io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+impl From<fmt::Error> for SaveError {
+    fn from(error: fmt::Error) -> Self {
+        Self::Splits(error)
+    }
+}
+
+impl From<serde_json::Error> for SaveError {
+    fn from(error: serde_json::Error) -> Self {
+        Self::Layout(error)
+    }
+}
 
 /// Layouts recognized by external opens and offered by the layout chooser.
 /// Other files go through core's composite splits parser on external open.
@@ -104,13 +239,6 @@ impl Kind {
             Self::Splits
         }
     }
-
-    pub fn error_title(self) -> Label {
-        match self {
-            Self::Splits => Label::OpenSplitsFailedTitle,
-            Self::Layout => Label::OpenLayoutFailedTitle,
-        }
-    }
 }
 
 /// A parsed, non-empty run and its source identity. Private fields prevent
@@ -124,11 +252,11 @@ pub struct RunFile {
 }
 
 impl RunFile {
-    pub fn read(path: PathBuf, lang: Lang) -> Result<Self> {
+    pub fn read(path: PathBuf) -> Result<Self, OpenError> {
         let (source, mut file) = Source::open(&path)?;
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes)?;
-        let (run, native) = parse_run(&bytes, &path, lang)?;
+        let (run, native) = parse_run(&bytes, &path)?;
 
         Ok(Self {
             linked_layout: LayoutReplacement::prepare(&run),
@@ -178,7 +306,7 @@ pub struct LayoutFile {
 }
 
 impl LayoutFile {
-    pub fn read(path: PathBuf) -> Result<Self> {
+    pub fn read(path: PathBuf) -> Result<Self, OpenError> {
         let (source, mut file) = Source::open(&path)?;
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes)?;
@@ -191,7 +319,7 @@ impl LayoutFile {
         })
     }
 
-    fn replace_snapshot(&mut self, bytes: &[u8], source: Source) -> Result<()> {
+    fn replace_snapshot(&mut self, bytes: &[u8], source: Source) -> Result<(), OpenError> {
         (self.layout, self.native) = parse_layout(bytes)?;
         self.source = source;
         Ok(())
@@ -215,15 +343,15 @@ pub enum Prepared {
 
 impl Prepared {
     /// Read a file as the kind its extension names.
-    pub fn read(path: PathBuf, lang: Lang) -> Result<Self> {
-        Self::read_as(Kind::for_path(&path), path, lang)
+    pub fn read(path: PathBuf) -> Result<Self, OpenError> {
+        Self::read_as(Kind::for_path(&path), path)
     }
 
     /// Read a file as `kind` whatever its extension, for files whose kind is
     /// already known, such as those the configuration's histories list.
-    pub fn read_as(kind: Kind, path: PathBuf, lang: Lang) -> Result<Self> {
+    pub fn read_as(kind: Kind, path: PathBuf) -> Result<Self, OpenError> {
         match kind {
-            Kind::Splits => RunFile::read(path, lang).map(Self::Splits),
+            Kind::Splits => RunFile::read(path).map(Self::Splits),
             Kind::Layout => LayoutFile::read(path).map(Self::Layout),
         }
     }
@@ -323,7 +451,7 @@ impl<'a> SplitsSnapshot<'a> {
         self,
         destination: impl Into<SaveDestination>,
         record: impl FnOnce(PathBuf, &Timer),
-    ) -> Result<Saved> {
+    ) -> Result<Saved, SaveError> {
         let SaveDestination { path, overwrite } = destination.into();
         self.persist_snapshot(|source, bytes| {
             let saved = Saved::write(Kind::Splits, &path, bytes, overwrite)?;
@@ -334,8 +462,8 @@ impl<'a> SplitsSnapshot<'a> {
 
     fn persist_snapshot(
         self,
-        persist: impl FnOnce(&Timer, Vec<u8>) -> Result<Saved>,
-    ) -> Result<Saved> {
+        persist: impl FnOnce(&Timer, Vec<u8>) -> Result<Saved, SaveError>,
+    ) -> Result<Saved, SaveError> {
         let Self {
             live,
             mut source,
@@ -422,13 +550,18 @@ impl Saved {
         path: &Path,
         settings: &LayoutSettings,
         overwrite: Overwrite,
-    ) -> Result<Self> {
+    ) -> Result<Self, SaveError> {
         let mut bytes = Vec::new();
         settings.write_json(&mut bytes)?;
         Self::write(Kind::Layout, path, bytes, overwrite)
     }
 
-    pub fn write(kind: Kind, path: &Path, bytes: Vec<u8>, overwrite: Overwrite) -> Result<Self> {
+    pub fn write(
+        kind: Kind,
+        path: &Path,
+        bytes: Vec<u8>,
+        overwrite: Overwrite,
+    ) -> Result<Self, SaveError> {
         let replacement =
             overwrite.write(path, Contents::Document, |file| file.write_all(&bytes))?;
         Ok(Self {
@@ -494,7 +627,7 @@ impl OpenRequest {
     /// Symbolic links resolve to their target. An independent hard-linked
     /// entry retains the old file. Content is always taken from the save
     /// receipt, even if another process has since rewritten the destination.
-    pub fn refresh_saved(&self, saved: &Saved, lang: Lang) -> Result<()> {
+    pub fn refresh_saved(&self, saved: &Saved) -> Result<(), OpenError> {
         let mut ready = self.0.borrow_mut();
         let Some(ready) = ready.as_mut() else {
             return Ok(());
@@ -505,12 +638,12 @@ impl OpenRequest {
             // type. Activating its old contents would reset the live timer and
             // give the stale document direct-save access to the new file.
             if ready.document.kind() != saved.kind {
-                return Err(resolve(Label::FileSavedAsDifferentType, lang).into());
+                return Err(OpenError::SavedAsDifferentType);
             }
 
             match &mut ready.document {
                 Prepared::Splits(file) => {
-                    let (run, native) = parse_run(&saved.bytes, &file.path, lang)?;
+                    let (run, native) = parse_run(&saved.bytes, &file.path)?;
                     if file.run.linked_layout() != run.linked_layout() {
                         file.linked_layout = LayoutReplacement::prepare(&run);
                     }
@@ -543,7 +676,7 @@ impl OpenRequest {
 
 /// Read a non-empty JSON or XML layout and whether its format supports direct
 /// saving. Reject unusable content before callers publish a path or save access.
-pub fn read_layout(path: &Path) -> Result<(Layout, bool)> {
+pub fn read_layout(path: &Path) -> Result<(Layout, bool), OpenError> {
     parse_layout(&fs::read(path)?)
 }
 
@@ -557,31 +690,27 @@ pub fn default_run(lang: Lang) -> Run {
 
 /// Install an edited or opened run. An empty replacement leaves the timer
 /// untouched. File history belongs to the caller that opened or saved a file.
-pub fn replace_run(timer: &mut Timer, run: Run, lang: Lang) -> io::Result<()> {
-    timer.set_run(run).map_err(|_| empty_run_error(lang))
-}
-
-fn empty_run_error(lang: Lang) -> io::Error {
-    io::Error::other(resolve(Label::EmptySplitsError, lang))
+pub fn replace_run(timer: &mut Timer, run: Run) -> Result<(), EmptyRun> {
+    timer.set_run(run).map_err(|_| EmptyRun)
 }
 
 /// Read a non-empty run and whether its format supports direct saves. Startup
 /// resolves linked layouts separately. A comparison import only needs the run.
-pub fn read_run(path: &Path, lang: Lang) -> Result<(Run, bool)> {
-    parse_run(&fs::read(path)?, path, lang)
+pub fn read_run(path: &Path) -> Result<(Run, bool), OpenError> {
+    parse_run(&fs::read(path)?, path)
 }
 
 /// Disk reads and the workflow's serialized snapshot obey the same validation;
 /// changing either path alone must not admit a run the timer cannot activate.
-fn parse_run(bytes: &[u8], path: &Path, lang: Lang) -> Result<(Run, bool)> {
+fn parse_run(bytes: &[u8], path: &Path) -> Result<(Run, bool), OpenError> {
     let parsed = composite::parse(bytes, Some(path))?;
     if parsed.run.is_empty() {
-        return Err(empty_run_error(lang).into());
+        return Err(OpenError::EmptyRun);
     }
     Ok((parsed.run, parsed.kind == TimerKind::LiveSplit))
 }
 
-fn parse_layout(bytes: &[u8]) -> Result<(Layout, bool)> {
+fn parse_layout(bytes: &[u8]) -> Result<(Layout, bool), OpenError> {
     let file = std::str::from_utf8(bytes)?;
 
     if let Ok(settings) = LayoutSettings::from_json(Cursor::new(&file)) {
