@@ -5,12 +5,14 @@ use crate::{
     app::tests::support::{application, question, respond},
     localization::{Label, SUPPORTED_LANGUAGES, resolve},
     platform::capabilities,
+    storage::config::WriteError,
     ui::{
         commands::{AuxiliaryWindow, MainWindowCommand},
         windows::{MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY},
     },
 };
 use livesplit_gui::{FontContext, QuitReason, graphics::text::FontMgr};
+use std::io;
 
 #[test]
 fn only_a_newly_saved_renderer_change_offers_restart() {
@@ -21,7 +23,10 @@ fn only_a_newly_saved_renderer_change_offers_restart() {
         let startup = app.ui_state.startup_hardware_acceleration;
         let settings = MainWindowCommand::OpenWindow(AuxiliaryWindow::Settings);
         app.handle_main_window_command(settings.clone());
-        app.finish_settings_save(Err("fixture write failed".into()));
+        app.finish_settings_save(Err(WriteError::Io {
+            path: "fixture.config.json".into(),
+            source: io::Error::other("fixture write failed"),
+        }));
         assert!(app.windows.contains(SETTINGS_WINDOW_KEY));
         let error = question(&app);
         assert_eq!(

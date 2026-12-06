@@ -1,9 +1,10 @@
 //! Exercise preference schema compatibility, write protection and retry behavior with temporary files.
 
 use crate::{
-    localization::{Label, SUPPORTED_LANGUAGES, get_locale_opt, locale, resolve},
+    localization::{SUPPORTED_LANGUAGES, get_locale_opt, locale},
     storage::config::{tests::remembered, *},
 };
+use std::assert_matches;
 
 #[test]
 fn first_launch_uses_writable_defaults_without_creating_a_file_on_load() {
@@ -132,11 +133,9 @@ fn unsupported_versions_and_incomplete_settings_are_protected_on_load() {
         fs::write(&path, &bytes).unwrap();
         let (config, warning) = Config::load_from_path(&path);
         assert_eq!(warning.as_deref(), Some(path.as_path()));
-        assert!(
-            config
-                .write_config(&path)
-                .unwrap_err()
-                .is::<ConfigRecoveryRequired>()
+        assert_matches!(
+            config.write_config(&path),
+            Err(WriteError::RecoveryRequired { .. })
         );
         assert_eq!(fs::read(&path).unwrap(), bytes);
     }
@@ -214,11 +213,9 @@ fn malformed_config_uses_usable_defaults_and_blocks_every_write_until_restart() 
             // explicit Settings apply; defaults cannot authorize either.
             config.set_main_window_size(LogicalSize::new(600.0, 700.0));
 
-            assert!(
-                config
-                    .write_config(&path)
-                    .unwrap_err()
-                    .is::<ConfigRecoveryRequired>()
+            assert_matches!(
+                config.write_config(&path),
+                Err(WriteError::RecoveryRequired { .. })
             );
 
             let error = config
@@ -234,13 +231,13 @@ fn malformed_config_uses_usable_defaults_and_blocks_every_write_until_restart() 
                         the_run: TheRunSettings::default(),
                     },
                     &path,
-                    lang,
                 )
-                .unwrap_err()
-                .to_string();
-            assert!(error.contains(resolve(Label::SettingsRecoveryRequired, lang)));
-            assert!(error.contains(&path.display().to_string()));
-            assert!(!error.contains("fixture.private-upload-key"));
+                .unwrap_err();
+            assert!(!error.to_string().contains("fixture.private-upload-key"));
+            let WriteError::RecoveryRequired { path: refused } = error else {
+                panic!("defaults must not replace a configuration that failed to load");
+            };
+            assert_eq!(refused, path);
             assert_eq!(config.selected_theme(), ThemePreference::Light);
 
             assert_eq!(
@@ -327,11 +324,13 @@ fn settings_write_failure_keeps_session_values_and_allows_a_real_retry() {
         fs::create_dir(&path).unwrap();
         let mut config = Config::default();
         let error = config
-            .apply_settings_to_path(settings(lang), &path, lang)
+            .apply_settings_to_path(settings(lang), &path)
             .unwrap_err();
-        let description = error.to_string();
-        assert!(description.contains(&path.display().to_string()));
-        assert!(!description.contains("fixture.private-upload-key"));
+        assert!(!error.to_string().contains("fixture.private-upload-key"));
+        let WriteError::Io { path: failed, .. } = error else {
+            panic!("a directory at the configuration path must fail to be written");
+        };
+        assert_eq!(failed, path);
 
         assert_eq!(
             get_locale_opt(config.selected_language()),
@@ -348,7 +347,7 @@ fn settings_write_failure_keeps_session_values_and_allows_a_real_retry() {
         // Repair the same destination and retry the same session values.
         fs::remove_dir(&path).unwrap();
         config
-            .apply_settings_to_path(settings(lang), &path, lang)
+            .apply_settings_to_path(settings(lang), &path)
             .unwrap();
         let persisted: Config = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
 

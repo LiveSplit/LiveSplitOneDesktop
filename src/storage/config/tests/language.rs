@@ -30,7 +30,8 @@ fn default_run_uses_explicit_language_and_requires_save_as() {
 }
 
 #[test]
-fn default_layout_uses_explicit_language_without_changing_saved_selection() -> ConfigResult<()> {
+fn default_layout_uses_explicit_language_without_changing_saved_selection() -> serde_json::Result<()>
+{
     for &lang in SUPPORTED_LANGUAGES {
         let mut config = config_with_other_language(lang);
         let saved_selection = config.settings.language.clone();

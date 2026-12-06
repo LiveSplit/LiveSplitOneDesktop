@@ -197,10 +197,7 @@ fn explicit_empty_splits_open_keeps_the_previous_run_and_configuration() {
         };
         let mut retained_run = String::new();
         livesplit::save_run(timer.run(), &mut retained_run).unwrap();
-        assert_matches!(
-            error.downcast_ref::<document::OpenError>(),
-            Some(document::OpenError::EmptyRun)
-        );
+        assert_matches!(error, document::OpenError::EmptyRun);
         assert_eq!(retained_run, original_run);
         assert_eq!(serde_json::to_string(&config).unwrap(), before);
         assert!(config.direct_splits_save_path().is_some());

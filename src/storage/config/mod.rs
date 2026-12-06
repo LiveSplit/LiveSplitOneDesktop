@@ -1,8 +1,9 @@
 //! Owns persisted preferences, document history and startup timer integration.
 //!
 //! Live UI preferences and automatic-language observation belong to callers. Pass
-//! the resolved persisted language to operations that create defaults or errors;
-//! an uncommitted settings preview must not change those results. Shared access is
+//! the resolved persisted language to operations that create defaults; an
+//! uncommitted settings preview must not change those results. Write failures are
+//! returned as [`WriteError`], which callers localize when they show it. Shared access is
 //! UI-thread confined, and callbacks must not reenter the same configuration borrow.
 //! Loaded layouts need at least one component before their path or save permission
 //! can be published; startup recovery and explicit-open rejection stay distinct.
@@ -59,8 +60,6 @@ impl SharedConfig {
         f(&mut self.0.borrow_mut())
     }
 }
-
-type ConfigResult<T> = Result<T, Box<dyn Error>>;
 
 /// Everything the Settings window edits: what it opens with, and what one
 /// explicit Apply hands back, including the hotkey bindings. Values become active for the session even if their disk write fails; callers
@@ -130,18 +129,41 @@ enum ConfigSavePermission {
     RecoveryRequired,
 }
 
+/// Why preferences could not be written to `path`. The display text is a
+/// diagnostic without the path, which callers print next to it; Settings maps
+/// each kind to localized text before showing it to the user.
 #[derive(Debug)]
-struct ConfigRecoveryRequired;
+pub enum WriteError {
+    /// The configuration failed to load at startup. This session's values came
+    /// from defaults and must not replace the file.
+    RecoveryRequired {
+        path: PathBuf,
+    },
+    Io {
+        path: PathBuf,
+        source: io::Error,
+    },
+}
 
-impl fmt::Display for ConfigRecoveryRequired {
+impl fmt::Display for WriteError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // Technical diagnostics use this text; Settings maps the typed failure
-        // to localized recovery instructions before showing it to the user.
-        f.write_str("configuration recovery is required before saving")
+        match self {
+            Self::RecoveryRequired { .. } => {
+                f.write_str("configuration recovery is required before saving")
+            }
+            Self::Io { source, .. } => source.fmt(f),
+        }
     }
 }
 
-impl Error for ConfigRecoveryRequired {}
+impl Error for WriteError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::RecoveryRequired { .. } => None,
+            Self::Io { source, .. } => Some(source),
+        }
+    }
+}
 
 /// Preferences remember the path to retry on launch. Only a successful read
 /// or save associates the displayed document with that path. Store the path
@@ -444,22 +466,16 @@ impl Config {
     /// A failed write keeps these values alongside any applied native hotkeys.
     /// Bindings are also saved when hooks remain unavailable, for a later session.
     /// Rolling back only configuration would leave a working hook inconsistent.
-    /// Supply the resolved UI language for recovery instructions, including when
-    /// the selected preference is Automatic. Failed startup loads require restart.
-    pub fn apply_settings(
-        &mut self,
-        settings: SettingsPreferences,
-        lang: Lang,
-    ) -> ConfigResult<()> {
-        self.apply_settings_to_path(settings, &config_path(), lang)
+    /// Failed startup loads require restart.
+    pub fn apply_settings(&mut self, settings: SettingsPreferences) -> Result<(), WriteError> {
+        self.apply_settings_to_path(settings, &config_path())
     }
 
     fn apply_settings_to_path(
         &mut self,
         settings: SettingsPreferences,
         path: &Path,
-        lang: Lang,
-    ) -> ConfigResult<()> {
+    ) -> Result<(), WriteError> {
         self.hotkeys = settings.hotkeys;
         self.settings.language = localization::get_locale_opt(settings.lang).map(str::to_owned);
         self.settings.theme = settings.theme;
@@ -468,18 +484,7 @@ impl Config {
         self.settings.hardware_acceleration = settings.hardware_acceleration;
         self.integrations.speedrun_com = settings.speedrun_com;
         self.set_the_run_settings(settings.the_run);
-        self.write_config(path).map_err(|error| {
-            if error.is::<ConfigRecoveryRequired>() {
-                format!(
-                    "{}\n\n{}",
-                    localization::resolve(localization::Label::SettingsRecoveryRequired, lang),
-                    path.display()
-                )
-                .into()
-            } else {
-                format!("{}: {error}", path.display()).into()
-            }
-        })
+        self.write_config(path)
     }
 
     pub fn persist(&self) {
@@ -578,26 +583,35 @@ impl Config {
         }
     }
 
-    fn write_config(&self, path: &Path) -> ConfigResult<()> {
+    fn write_config(&self, path: &Path) -> Result<(), WriteError> {
         // This guard belongs at the final shared write boundary, not just in
         // load(): resizes, file workflows and Settings all persist preferences.
         // Do not re-enable writes if the file becomes readable or is moved in
         // this session: these values still came from defaults, not that file.
         if self.save_permission == ConfigSavePermission::RecoveryRequired {
-            return Err(ConfigRecoveryRequired.into());
+            return Err(WriteError::RecoveryRequired {
+                path: path.to_owned(),
+            });
         }
 
-        let parent = path
-            .parent()
-            .ok_or_else(|| io::Error::other("configuration path has no parent"))?;
-        create_dir_all(parent)?;
-        file_replacement::write(path, Contents::Preferences, |file| {
-            let mut writer = io::BufWriter::new(file);
-            serde_json::to_writer_pretty(&mut writer, self)?;
-            writer.write_all(b"\n")?;
-            writer.flush()
-        })?;
-        Ok(())
+        let write = || {
+            let parent = path
+                .parent()
+                .ok_or_else(|| io::Error::other("configuration path has no parent"))?;
+            create_dir_all(parent)?;
+            file_replacement::write(path, Contents::Preferences, |file| {
+                let mut writer = io::BufWriter::new(file);
+                serde_json::to_writer_pretty(&mut writer, self)?;
+                writer.write_all(b"\n")?;
+                writer.flush()
+            })?;
+            Ok(())
+        };
+
+        write().map_err(|source| WriteError::Io {
+            path: path.to_owned(),
+            source,
+        })
     }
 }
 

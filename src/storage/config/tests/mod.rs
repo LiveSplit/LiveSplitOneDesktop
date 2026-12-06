@@ -25,11 +25,15 @@ impl Config {
         timer: &mut Timer,
         path: PathBuf,
         lang: Lang,
-    ) -> ConfigResult<Option<Layout>> {
+    ) -> Result<Option<Layout>, document::OpenError> {
         Ok(self.apply_splits_file(timer, document::RunFile::read(path)?, lang)?)
     }
 
-    fn open_layout(&mut self, timer: Option<&mut Timer>, path: &Path) -> ConfigResult<Layout> {
+    fn open_layout(
+        &mut self,
+        timer: Option<&mut Timer>,
+        path: &Path,
+    ) -> Result<Layout, document::OpenError> {
         Ok(self.apply_layout_file(timer, document::LayoutFile::read(path.into())?))
     }
 }

@@ -19,7 +19,7 @@ use crate::{
     integrations::the_run,
     localization,
     platform::capabilities,
-    storage::config::SettingsPreferences,
+    storage::config::{SettingsPreferences, WriteError},
     ui::{
         commands::{
             DialogButtonConfig, DialogButtonLabel, DialogContinuation, QuestionDialogConfig,
@@ -79,10 +79,9 @@ impl LiveSplitOne {
                             speedrun_com,
                             ..
                         } = preferences;
-                        let resolved_lang = self.ui_state.automatic_language.resolve(lang);
                         let saved = self
                             .config
-                            .update(|config| config.apply_settings(preferences, resolved_lang));
+                            .update(|config| config.apply_settings(preferences));
 
                         if let Some(main_window) = self.windows.main() {
                             main_window.apply_the_run_settings();
@@ -94,11 +93,7 @@ impl LiveSplitOne {
                         }
 
                         self.set_ui_preferences(lang, theme);
-                        self.finish_settings_save(
-                            saved
-                                .map(|()| hardware_acceleration)
-                                .map_err(|error| error.to_string()),
-                        );
+                        self.finish_settings_save(saved.map(|()| hardware_acceleration));
                     }
                     Some(Err(error)) => {
                         self.open_error(
@@ -127,7 +122,7 @@ impl LiveSplitOne {
     /// Complete persistence after session settings and live inputs are applied.
     /// Failure keeps Settings open for a retry; closing it later retains the
     /// already-applied session values, just as a successful Apply would.
-    pub fn finish_settings_save(&mut self, result: Result<bool, String>) {
+    pub fn finish_settings_save(&mut self, result: Result<bool, WriteError>) {
         match result {
             Ok(hardware_acceleration) => {
                 self.close_window(SETTINGS_WINDOW_KEY);
@@ -166,14 +161,27 @@ impl LiveSplitOne {
                 }
             }
             Err(error) => {
+                // The applied preferences already set the interface language,
+                // so this text follows the language the user just chose.
+                let failed = self
+                    .ui_state
+                    .resolve(localization::Label::SaveSettingsFailedDescription);
+                let description = match error {
+                    WriteError::RecoveryRequired { path } => format!(
+                        "{failed}\n\n{}\n\n{}",
+                        self.ui_state
+                            .resolve(localization::Label::SettingsRecoveryRequired),
+                        path.display()
+                    ),
+                    WriteError::Io { path, source } => {
+                        format!("{failed}\n\n{}: {source}", path.display())
+                    }
+                };
+
                 self.open_error(
                     SETTINGS_WINDOW_KEY,
                     localization::Label::SaveSettingsFailedTitle,
-                    format!(
-                        "{}\n\n{error}",
-                        self.ui_state
-                            .resolve(localization::Label::SaveSettingsFailedDescription)
-                    ),
+                    description,
                 );
             }
         }
