@@ -7,7 +7,7 @@
 
 use crate::{
     FontContext, GuiResult,
-    appearance::theme::{self, RowHighlight},
+    appearance::theme::{self, Appearance, RowHighlight},
     graphics::{
         Canvas, Color, Paint, Point, RRect, Rect,
         drawing::{
@@ -18,13 +18,14 @@ use crate::{
         text::Paragraph,
     },
     popup::{
-        ActionButton,
+        ActionButton, PopupCommandProducer,
         content::menu::{
             LABEL_FONT_SIZE, MenuPopup, MenuToggleSide, grids, label_inset, label_x,
             layout::{action_grid_button_rects, menu_control_rect, toggle_halves},
         },
         drawing::{
-            draw_menu_highlight, draw_menu_panel, draw_menu_separator, material::PopupSurface,
+            draw_menu_highlight, draw_menu_panel, draw_menu_separator,
+            material::{Backdrop, PopupSurface},
             menu_entry_text_color, menu_icon,
         },
     },
@@ -55,6 +56,69 @@ fn entry_icons(entries: &[PopupMenuEntry]) -> Vec<Option<Icon>> {
         .collect()
 }
 
+/// What painting a menu measured and built, kept for its later paints and
+/// for its tooltips.
+#[derive(Default)]
+pub(crate) struct PaintCache {
+    // The presenter can round the requested width to a physical pixel. Keep
+    // the actual text layout result for each painted row at that width.
+    width: Option<f32>,
+    clipped_captions: Vec<Option<bool>>,
+    // Build on first paint, whose explicit palette may differ from the owner
+    // snapshot. Selection stays in the parent when presentation is rebuilt.
+    grid_controls: Option<grids::Controls>,
+    // One compiled icon per entry that shows one, built on first paint like
+    // the grid controls. Entries are immutable once a menu paints, and an
+    // icon's geometry does not depend on the palette, so later paints only
+    // recolor and place them; this keeps parsing and outline construction
+    // (see `Icon`) out of every redraw.
+    entry_icons: Option<Vec<Option<Icon>>>,
+}
+
+impl PaintCache {
+    /// The width the rows were last painted at, in logical pixels.
+    pub(crate) fn width(&self) -> Option<f32> {
+        self.width
+    }
+
+    /// Whether row `index` clipped its caption when it was last painted at
+    /// `width`. None if no result was recorded for it at that width: it has
+    /// not been painted since, or it is not an action or submenu row.
+    pub(crate) fn clipped_caption(&self, index: usize) -> Option<bool> {
+        self.clipped_captions.get(index).copied().flatten()
+    }
+
+    /// Make the cache fit a paint of `entries` at `width`, for `appearance`
+    /// over `backdrop`: forget clipping measured at another width and build
+    /// what is missing or was built for another palette.
+    fn prepare(
+        &mut self,
+        entries: &[PopupMenuEntry],
+        width: f32,
+        appearance: Appearance,
+        backdrop: Backdrop,
+        producer: &PopupCommandProducer,
+    ) {
+        if self.width != Some(width) {
+            self.width = Some(width);
+            self.clipped_captions.clear();
+            self.clipped_captions.resize(entries.len(), None);
+        }
+
+        if self.grid_controls.as_ref().is_none_or(|controls| {
+            controls.appearance != appearance || controls.backdrop != backdrop
+        }) {
+            self.grid_controls = Some(grids::Controls::new(
+                entries, appearance, backdrop, producer,
+            ));
+        }
+
+        if self.entry_icons.is_none() {
+            self.entry_icons = Some(entry_icons(entries));
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ControlHighlight<T> {
     Pointer(T),
@@ -71,30 +135,16 @@ impl MenuPopup {
         surface: PopupSurface,
     ) -> GuiResult<()> {
         let appearance = surface.appearance;
-        if self.painted_width != Some(width) {
-            self.painted_width = Some(width);
-            self.clipped_captions.clear();
-            self.clipped_captions
-                .resize(self.rows.entries().len(), None);
-        }
         let (_panel, backdrop) = draw_menu_panel(canvas, Rect::from_wh(width, height), surface);
+        self.paint.prepare(
+            self.rows.entries(),
+            width,
+            appearance,
+            backdrop,
+            &self.producer,
+        );
 
         let has_icons = self.rows.has_icons();
-
-        if self.grid_controls.as_ref().is_none_or(|controls| {
-            controls.appearance != appearance || controls.backdrop != backdrop
-        }) {
-            self.grid_controls = Some(grids::Controls::new(
-                self.rows.entries(),
-                appearance,
-                backdrop,
-                &self.producer,
-            ));
-        }
-
-        if self.entry_icons.is_none() {
-            self.entry_icons = Some(entry_icons(self.rows.entries()));
-        }
 
         // Scrolled rows stop at the padding, and rows out of view are not
         // painted. A menu that fits paints as before, without a clip.
@@ -209,6 +259,7 @@ impl MenuPopup {
                     buttons,
                     highlight,
                     &mut self
+                        .paint
                         .grid_controls
                         .as_mut()
                         .expect("menu controls are initialized before painting rows")
@@ -275,13 +326,14 @@ impl MenuPopup {
                     text_width,
                     self.text_scale.apply(LABEL_FONT_SIZE),
                 );
-                self.clipped_captions[index] = Some(paragraph.is_truncated());
+                self.paint.clipped_captions[index] = Some(paragraph.is_truncated());
 
                 let text_y =
                     item_rect.top + ((item_rect.height() - paragraph.height()) * 0.5).max(0.0);
                 paragraph.paint(canvas, Point::new(text_x, text_y));
 
                 if let Some(icon) = self
+                    .paint
                     .entry_icons
                     .as_mut()
                     .and_then(|icons| icons.get_mut(index))

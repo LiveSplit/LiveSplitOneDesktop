@@ -353,25 +353,20 @@ impl MenuPopup {
                 };
                 // Keyboard selection can precede the first paint of a row.
                 // In that case use the same layout the row will paint.
-                let clipped = self
-                    .clipped_captions
-                    .get(index)
-                    .copied()
-                    .flatten()
-                    .unwrap_or_else(|| {
-                        let width = self.painted_width.unwrap_or(self.logical_width as f32);
-                        let available = width - label_inset(entry, self.rows.has_icons());
-                        self.fonts.as_ref().is_some_and(|fonts| {
-                            render::entry_line(
-                                fonts,
-                                label,
-                                Color::WHITE,
-                                available,
-                                self.text_scale.apply(LABEL_FONT_SIZE),
-                            )
-                            .is_truncated()
-                        })
-                    });
+                let clipped = self.paint.clipped_caption(index).unwrap_or_else(|| {
+                    let width = self.paint.width().unwrap_or(self.logical_width as f32);
+                    let available = width - label_inset(entry, self.rows.has_icons());
+                    self.fonts.as_ref().is_some_and(|fonts| {
+                        render::entry_line(
+                            fonts,
+                            label,
+                            Color::WHITE,
+                            available,
+                            self.text_scale.apply(LABEL_FONT_SIZE),
+                        )
+                        .is_truncated()
+                    })
+                });
                 let caption = clipped.then_some(label.as_ref());
                 let description = entry.tooltip();
                 (caption.is_some() || description.is_some())

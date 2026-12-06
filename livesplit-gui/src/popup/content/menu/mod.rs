@@ -41,13 +41,16 @@ use crate::{
         PopupCommandProducer, PopupUpdate,
         content::{
             Input, PopupAccessibilityInputs, PopupContent, PopupPaintInputs,
-            menu::layout::{Rows, action_grid_button_at, toggle_halves},
+            menu::{
+                layout::{Rows, action_grid_button_at, toggle_halves},
+                render::PaintCache,
+            },
             menu_pointer::{MenuPointer, MenuTarget, PointerMenu},
         },
     },
     widgets::{
-        Event, Icon, MenuToggleSide, PopupMenuEntry, PopupMenuInitialSelection,
-        PopupMenuPopupRequest, TooltipDelay,
+        Event, MenuToggleSide, PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest,
+        TooltipDelay,
         overlays::{
             popup_menu::geometry::{
                 LABEL_MARGIN, MENU_PADDING, WHEEL_LINE_HEIGHT, label_x, menu_height_limit,
@@ -93,10 +96,6 @@ pub(crate) struct MenuPopup {
     pub(crate) submenu: Option<OpenSubmenu>,
     /// Help for the selected row or grid button, waiting or open.
     pub(crate) tooltip: MenuTooltip,
-    // The presenter can round the requested width to a physical pixel. Keep
-    // the actual text layout result for each painted row at that width.
-    painted_width: Option<f32>,
-    clipped_captions: Vec<Option<bool>>,
     /// Where this menu's surface is on screen, if the platform tells; see
     /// `child_opened`.
     known_screen_position: Option<PhysicalPosition<i32>>,
@@ -116,15 +115,8 @@ pub(crate) struct MenuPopup {
     // Descendants stay attached to the queue that opened this menu. The weak
     // producer cannot retain queued content or prolong the consumer's lifetime.
     producer: PopupCommandProducer,
-    // Build on first paint, whose explicit palette may differ from the owner
-    // snapshot. Selection stays in the parent when presentation is rebuilt.
-    grid_controls: Option<grids::Controls>,
-    // One compiled icon per entry that shows one, built on first paint like
-    // the grid controls. Entries are immutable once a menu paints, and an
-    // icon's geometry does not depend on the palette, so later paints only
-    // recolor and place them; this keeps parsing and outline construction
-    // (see `Icon`) out of every redraw.
-    entry_icons: Option<Vec<Option<Icon>>>,
+    /// What painting measured and built, for later paints and for tooltips.
+    paint: PaintCache,
 }
 
 impl PointerMenu for MenuPopup {
@@ -387,8 +379,6 @@ impl MenuPopup {
             glide: Glide::default(),
             submenu: None,
             tooltip: MenuTooltip::Closed,
-            painted_width: None,
-            clipped_captions: Vec::new(),
             known_screen_position: None,
             window_id: None,
             monitor_bounds: None,
@@ -397,8 +387,7 @@ impl MenuPopup {
             text_scale,
             appearance,
             producer,
-            grid_controls: None,
-            entry_icons: None,
+            paint: PaintCache::default(),
         };
 
         if initial_selection == PopupMenuInitialSelection::FirstSelectable {

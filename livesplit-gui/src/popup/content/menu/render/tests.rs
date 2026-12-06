@@ -313,11 +313,11 @@ fn shared_grid_controls_preserve_cell_paint_and_cache_unchanged_presentations() 
 
         let mut menu = grid_menu(&queue, &[true, false], 2);
         pixels(&mut menu, &fonts, appearance);
-        let cached = menu.grid_controls.as_ref().unwrap().rows[0].as_ptr();
+        let cached = menu.paint.grid_controls.as_ref().unwrap().rows[0].as_ptr();
         pixels(&mut menu, &fonts, appearance);
 
         assert_eq!(
-            menu.grid_controls.as_ref().unwrap().rows[0].as_ptr(),
+            menu.paint.grid_controls.as_ref().unwrap().rows[0].as_ptr(),
             cached
         );
     }
@@ -469,11 +469,12 @@ fn entry_icons_are_built_once_on_first_paint_and_repaint_identically() {
         ]),
         theme::Appearance::Dark,
     );
-    assert!(menu.entry_icons.is_none());
+    assert!(menu.paint.entry_icons.is_none());
 
     for appearance in [theme::Appearance::Dark, theme::Appearance::Light] {
         let first = pixels(&mut menu, &fonts, appearance);
         let built = menu
+            .paint
             .entry_icons
             .as_ref()
             .map(|icons| icons.iter().map(Option::is_some).collect::<Vec<_>>());
