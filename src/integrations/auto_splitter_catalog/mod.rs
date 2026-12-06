@@ -20,14 +20,13 @@ use std::{
     error,
     fmt::{self, Display, Formatter},
     fs,
-    io::Write,
+    io::{self, Write},
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
 use tokio::{sync::OnceCell, task, time};
 
-type Error = Box<dyn error::Error + Send + Sync>;
 const CATALOG_FILENAME: &str = "auto-splitters.xml.gz";
 
 /// Structured service failures; Display is a locale-independent diagnostic.
@@ -39,19 +38,24 @@ pub enum CatalogError {
     Unavailable,
     Diagnostic(String),
 }
+
 impl CatalogError {
-    fn from_box(error: Error) -> Self {
-        match error.downcast::<Self>() {
-            Ok(error) => *error,
-            Err(error) => Self::Diagnostic(error.to_string()),
-        }
+    /// Wrap a failure from an external facility (XML, I/O, HTTP, the runtime
+    /// or the task executor). Its text is the facility's own diagnostic and is
+    /// kept verbatim; only the built-in kinds are application-owned text that
+    /// the UI localizes. Converting where each failure occurs, rather than
+    /// boxing every error and recovering the kind by downcasting later, keeps
+    /// the kinds visible in the signatures.
+    fn diagnostic(error: impl Display) -> Self {
+        Self::Diagnostic(error.to_string())
     }
 }
+
 impl Display for CatalogError {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        // Workers can log failures while preferences change or no UI exists.
-        // Keep built-in kinds intact through boxing and report their identifiers
-        // here; application text is resolved only at the presentation boundary.
+        // Workers can log failures while preferences change or no UI exists,
+        // so report built-in kinds by their identifiers here; application text
+        // is resolved only at the presentation boundary.
         match self {
             Self::Diagnostic(message) => f.write_str(message),
             kind => fmt::Debug::fmt(kind, f),
@@ -77,7 +81,7 @@ struct Catalog {
     names: BTreeMap<String, String>,
 }
 impl Catalog {
-    fn parse(source: String) -> Result<Self, Error> {
+    fn parse(source: String) -> Result<Self, CatalogError> {
         List::new(&source)
             .get_for_game("")
             .map_err(|_| CatalogError::InvalidCatalog)?;
@@ -86,10 +90,14 @@ impl Catalog {
         let mut games = Vec::new();
 
         loop {
-            match reader.read_event()? {
+            match reader.read_event().map_err(CatalogError::diagnostic)? {
                 Event::Start(tag) if tag.name().as_ref() == "Game" => {
-                    let text = reader.read_text(tag.name())?;
-                    let name = quick_xml::escape::unescape(&text)?.into_owned();
+                    let text = reader
+                        .read_text(tag.name())
+                        .map_err(CatalogError::diagnostic)?;
+                    let name = quick_xml::escape::unescape(&text)
+                        .map_err(CatalogError::diagnostic)?
+                        .into_owned();
                     games.push(name);
                 }
                 Event::End(tag) if tag.name().as_ref() == "AutoSplitter" => {
@@ -110,12 +118,15 @@ impl Catalog {
         Ok(Self { source, names })
     }
 
-    fn for_game(&self, game: &str) -> Result<Option<CatalogEntry>, Error> {
+    fn for_game(&self, game: &str) -> Result<Option<CatalogEntry>, CatalogError> {
         let Some(name) = self.names.get(&game.to_lowercase()) else {
             return Ok(None);
         };
 
-        let Some(splitter) = List::new(&self.source).get_for_game(name)? else {
+        let Some(splitter) = List::new(&self.source)
+            .get_for_game(name)
+            .map_err(CatalogError::diagnostic)?
+        else {
             return Ok(None);
         };
 
@@ -158,29 +169,30 @@ impl CatalogService {
                     Downloader::new()?.download_list(DEFAULT_LIST_URL).await
                 })
                 .await;
-                task::spawn_blocking(move || -> Result<Arc<Catalog>, Error> {
+                task::spawn_blocking(move || {
                     let fresh = match downloaded {
                         Ok(Ok(source)) => Catalog::parse(source),
-                        Ok(Err(error)) => Err(error.into()),
-                        Err(error) => Err(error.into()),
+                        Ok(Err(error)) => Err(CatalogError::diagnostic(error)),
+                        Err(error) => Err(CatalogError::diagnostic(error)),
                     };
 
                     cache_catalog(cache::path(CATALOG_FILENAME).as_deref(), fresh).map(Arc::new)
                 })
                 .await
-                .map_err(|error| CatalogError::Diagnostic(error.to_string()))?
-                .map_err(CatalogError::from_box)
+                .map_err(CatalogError::diagnostic)?
             })
             .await?
             .clone();
         task::spawn_blocking(move || catalog.for_game(&game))
             .await
-            .map_err(|error| CatalogError::Diagnostic(error.to_string()))?
-            .map_err(CatalogError::from_box)
+            .map_err(CatalogError::diagnostic)?
     }
 }
 
-fn cache_catalog(path: Option<&Path>, fresh: Result<Catalog, Error>) -> Result<Catalog, Error> {
+fn cache_catalog(
+    path: Option<&Path>,
+    fresh: Result<Catalog, CatalogError>,
+) -> Result<Catalog, CatalogError> {
     let Some(path) = path else { return fresh };
     match fresh {
         Ok(catalog) => {
@@ -207,8 +219,9 @@ fn cache_catalog(path: Option<&Path>, fresh: Result<Catalog, Error>) -> Result<C
     }
 }
 
-fn read_cached_catalog(path: &Path) -> Result<Catalog, Error> {
-    Catalog::parse(String::from_utf8(cache::read(path)?)?)
+fn read_cached_catalog(path: &Path) -> Result<Catalog, CatalogError> {
+    let bytes = cache::read(path).map_err(CatalogError::diagnostic)?;
+    Catalog::parse(String::from_utf8(bytes).map_err(CatalogError::diagnostic)?)
 }
 
 pub fn is_web_url(url: &str) -> bool {
@@ -257,14 +270,18 @@ pub fn managed_path(directory: &Path, canonical_game: &str) -> PathBuf {
     directory.join("managed").join(name)
 }
 
-fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), CatalogError> {
     let directory = path.parent().ok_or(CatalogError::NoDataDirectory)?;
-    fs::create_dir_all(directory)?;
-    let mut temporary = tempfile::NamedTempFile::new_in(directory)?;
-    temporary.write_all(bytes)?;
-    temporary.as_file().sync_all()?;
-    temporary.persist(path).map_err(|error| error.error)?;
-    Ok(())
+
+    (|| -> io::Result<()> {
+        fs::create_dir_all(directory)?;
+        let mut temporary = tempfile::NamedTempFile::new_in(directory)?;
+        temporary.write_all(bytes)?;
+        temporary.as_file().sync_all()?;
+        temporary.persist(path).map_err(|error| error.error)?;
+        Ok(())
+    })()
+    .map_err(CatalogError::diagnostic)
 }
 
 /// A usable candidate with any warning about falling back to an installed module.
@@ -294,8 +311,8 @@ pub async fn download_and_prepare(
     .await;
 
     let bytes = match download {
-        Ok(result) => result.map_err(|error| CatalogError::Diagnostic(error.to_string())),
-        Err(error) => Err(CatalogError::Diagnostic(error.to_string())),
+        Ok(result) => result.map_err(CatalogError::diagnostic),
+        Err(error) => Err(CatalogError::diagnostic(error)),
     };
 
     preparation
@@ -305,7 +322,7 @@ pub async fn download_and_prepare(
                 .inspect(|prepared| prepared.module.restore_settings(&settings))
         })
         .await
-        .map_err(CatalogError::from_box)?
+        .map_err(CatalogError::diagnostic)?
 }
 
 fn update_and_prepare(
@@ -314,11 +331,11 @@ fn update_and_prepare(
     sink: MainWindowCommandSink,
 ) -> Result<Installation, CatalogError> {
     let previous = fs::read(path).ok();
-    let update = (|| -> Result<PreparedAutoSplitter, Error> {
+    let update = (|| -> Result<PreparedAutoSplitter, CatalogError> {
         let bytes = download?;
 
         if !bytes.starts_with(b"\0asm\x01\0\0\0") {
-            return Err(CatalogError::InvalidDownload.into());
+            return Err(CatalogError::InvalidDownload);
         }
 
         atomic_write(path, &bytes)?;
@@ -332,10 +349,10 @@ fn update_and_prepare(
                 if let Some(previous) = &previous {
                     atomic_write(path, previous)?;
                 } else {
-                    fs::remove_file(path)?;
+                    fs::remove_file(path).map_err(CatalogError::diagnostic)?;
                 }
 
-                Err(error)
+                Err(CatalogError::diagnostic(error))
             }
         }
     })();
@@ -343,14 +360,12 @@ fn update_and_prepare(
     match update {
         Ok(module) => Ok(module.into()),
         Err(error) => {
-            let error = CatalogError::from_box(error);
-
             if previous.is_some() {
                 diagnostics::report(format_args!(
                     "Auto splitter update failed; using installed module: {error}"
                 ));
                 let module = PreparedAutoSplitter::load(path.to_owned(), sink)
-                    .map_err(CatalogError::from_box)?;
+                    .map_err(CatalogError::diagnostic)?;
                 Ok(Installation {
                     module,
                     warning: Some(error),
@@ -428,17 +443,26 @@ pub async fn prepare_local(
                 .inspect(|module| module.restore_settings(&settings))
         })
         .await
-        .map_err(CatalogError::from_box)?
-        .map_err(CatalogError::from_box)
+        .map_err(CatalogError::diagnostic)?
+        .map_err(CatalogError::diagnostic)
 }
 
 #[cfg(test)]
 mod tests {
     //! Catalog/cache/install fixtures use private storage and runtimes. Error
-    //! round trips need no service or UI; the network smoke remains opt-in.
+    //! kinds are checked where real parsing and installation produce them; the
+    //! network smoke remains opt-in.
+
+    use crate::integrations::auto_splitter_catalog::{
+        test_support::{START_TIMER_WASM, sink},
+        *,
+    };
+    use livesplit_core::{StoredAutoSplitterSettings, TimerPhase, auto_splitting};
+    use std::{assert_matches, collections::BTreeSet, fs, thread, time::Instant};
+    use tokio::runtime::Builder;
 
     #[test]
-    fn boxed_service_errors_preserve_kinds_and_verbatim_diagnostics() {
+    fn diagnostics_name_built_in_kinds_and_keep_external_text_verbatim() {
         for (error, expected) in [
             (CatalogError::InvalidDownload, "InvalidDownload"),
             (CatalogError::NoDataDirectory, "NoDataDirectory"),
@@ -449,31 +473,55 @@ mod tests {
                 "  module: 診断\n",
             ),
         ] {
-            let kind = mem::discriminant(&error);
-            let boxed: Error = Box::new(error);
-            let recovered = CatalogError::from_box(boxed);
-            assert_eq!(mem::discriminant(&recovered), kind);
-            assert_eq!(recovered.to_string(), expected);
-        }
-
-        let cause = io::Error::other("external diagnostic: {details}\r\n");
-        let error = CatalogError::from_box(Box::new(cause));
-
-        match error {
-            CatalogError::Diagnostic(message) => {
-                assert_eq!(message, "external diagnostic: {details}\r\n");
-            }
-            _ => panic!("external errors retain their diagnostic content"),
+            assert_eq!(error.to_string(), expected);
         }
     }
 
-    use crate::integrations::auto_splitter_catalog::{
-        test_support::{START_TIMER_WASM, sink},
-        *,
-    };
-    use livesplit_core::{StoredAutoSplitterSettings, TimerPhase, auto_splitting};
-    use std::{collections::BTreeSet, fs, io, mem, thread, time::Instant};
-    use tokio::runtime::Builder;
+    #[test]
+    fn parsing_and_installation_report_their_domain_kinds() {
+        assert_matches!(
+            Catalog::parse("<html/>".into()).err(),
+            Some(CatalogError::InvalidCatalog)
+        );
+
+        let directory = tempfile::tempdir().unwrap();
+        let path = managed_path(directory.path(), "Test");
+        let (sink, _) = sink();
+
+        assert_matches!(
+            update_and_prepare(&path, Ok(b"<html>error</html>".to_vec()), sink.clone()).err(),
+            Some(CatalogError::InvalidDownload)
+        );
+
+        // A failed download reaches the caller unchanged, including text that
+        // looks like formatting syntax or carries trailing whitespace.
+        let offline = "offline: {details}\r\n";
+
+        assert_matches!(
+            update_and_prepare(&path, Err(CatalogError::Diagnostic(offline.into())), sink.clone())
+                .err(),
+            Some(CatalogError::Diagnostic(message)) if message == offline
+        );
+
+        // The runtime's own rejection of a module is external text, not one of
+        // the built-in kinds the UI would translate. Loading the same bytes
+        // from an unmanaged path supplies the runtime's text to compare with.
+        let invalid_module = b"\0asm\x01\0\0\0invalid".to_vec();
+        let unmanaged = directory.path().join("unmanaged.wasm");
+        fs::write(&unmanaged, &invalid_module).unwrap();
+
+        let runtime_text = PreparedAutoSplitter::load(unmanaged, sink.clone())
+            .err()
+            .unwrap()
+            .to_string();
+
+        assert_matches!(
+            update_and_prepare(&path, Ok(invalid_module), sink).err(),
+            Some(CatalogError::Diagnostic(message)) if message == runtime_text
+        );
+
+        assert!(!path.exists());
+    }
 
     const CATALOG: &str = r#"<AutoSplitters>
         <AutoSplitter>

@@ -2,8 +2,11 @@
 //! selected path and settings before activation and reports catalogue errors.
 
 use crate::timer::commands::{MainWindowCommandBlocker, MainWindowCommandSink};
-use livesplit_core::{StoredAutoSplitterSettings, auto_splitting::Runtime};
-use std::{error::Error, path::PathBuf, sync::Arc};
+use livesplit_core::{
+    StoredAutoSplitterSettings,
+    auto_splitting::{self, Runtime},
+};
+use std::{path::PathBuf, sync::Arc};
 
 /// Candidate runtimes cannot issue timer commands before the UI adopts them.
 /// Cancelling a job discards this value; non-interruptible compilation can then
@@ -16,10 +19,7 @@ pub struct PreparedAutoSplitter {
 impl PreparedAutoSplitter {
     /// Load a candidate behind its own gate. Every command stays blocked
     /// until the owner explicitly adopts this particular runtime.
-    pub fn load(
-        path: PathBuf,
-        sink: MainWindowCommandSink,
-    ) -> Result<Self, Box<dyn Error + Send + Sync>> {
+    pub fn load(path: PathBuf, sink: MainWindowCommandSink) -> Result<Self, auto_splitting::Error> {
         let (sink, activation) = sink.deferred();
         // An update may consume a game event only once. Keep the worker
         // suspended while the background result is waiting for the UI.

@@ -20,7 +20,7 @@ use std::{
 use tokio::{
     runtime::{Builder, Runtime},
     sync::{TryAcquireError, oneshot},
-    task::{JoinError, JoinHandle},
+    task::JoinHandle,
     time,
 };
 
@@ -28,11 +28,26 @@ use tokio::{
 // schedule fixture workers. Ordering assertions use handshakes, never this delay.
 const FIXTURE_TIMEOUT: Duration = Duration::from_secs(10);
 
+#[track_caller]
 fn runtime() -> Runtime {
     Builder::new_current_thread().enable_all().build().unwrap()
 }
 
-async fn blocked_job(gate: PreparationGate) -> (JoinHandle<Result<(), Error>>, mpsc::Sender<()>) {
+/// Why a fixture job never reported that it entered the gate.
+#[derive(Debug)]
+enum StartFailure {
+    /// The job did not start within the fixture timeout.
+    TimedOut,
+    /// The job ended without reporting that it started.
+    Dropped,
+}
+
+/// Start a job that holds the gate until its sender is used. The caller
+/// unwraps the result: `#[track_caller]` does not apply to async functions, so
+/// a failed handshake is returned for the test to report at its own line.
+async fn blocked_job(
+    gate: PreparationGate,
+) -> Result<(JoinHandle<Result<(), GateError>>, mpsc::Sender<()>), StartFailure> {
     let (entered, started) = oneshot::channel();
     let (release, released) = mpsc::channel();
     let task = tokio::spawn(async move {
@@ -46,11 +61,11 @@ async fn blocked_job(gate: PreparationGate) -> (JoinHandle<Result<(), Error>>, m
         })
         .await
     });
-    time::timeout(FIXTURE_TIMEOUT, started)
-        .await
-        .unwrap()
-        .unwrap();
-    (task, release)
+    match time::timeout(FIXTURE_TIMEOUT, started).await {
+        Ok(Ok(())) => Ok((task, release)),
+        Ok(Err(_)) => Err(StartFailure::Dropped),
+        Err(_) => Err(StartFailure::TimedOut),
+    }
 }
 
 #[test]
@@ -58,7 +73,7 @@ fn cloned_gates_serialize_running_preparations() {
     runtime().block_on(async {
         let gate = PreparationGate::new();
         let clone = gate.clone();
-        let (first, release) = blocked_job(gate).await;
+        let (first, release) = blocked_job(gate).await.unwrap();
         assert_matches!(clone.0.try_acquire(), Err(TryAcquireError::NoPermits));
         let mut next = pin!(clone.run(|| "second"));
         assert_matches!(
@@ -76,7 +91,7 @@ fn cloned_gates_serialize_running_preparations() {
 fn cancelling_a_receiver_keeps_running_work_admitted_until_return() {
     runtime().block_on(async {
         let gate = PreparationGate::new();
-        let (first, release) = blocked_job(gate.clone()).await;
+        let (first, release) = blocked_job(gate.clone()).await.unwrap();
         first.abort();
         assert!(first.await.unwrap_err().is_cancelled());
         // The async owner is gone; the blocking closure must still own admission.
@@ -96,7 +111,7 @@ fn cancelling_a_receiver_keeps_running_work_admitted_until_return() {
 fn cancelling_a_waiter_does_not_run_its_work_or_block_later_jobs() {
     runtime().block_on(async {
         let gate = PreparationGate::new();
-        let (first, release) = blocked_job(gate.clone()).await;
+        let (first, release) = blocked_job(gate.clone()).await.unwrap();
         let ran = Arc::new(AtomicBool::new(false));
         let observed = ran.clone();
         {
@@ -121,7 +136,7 @@ fn cancelling_a_waiter_does_not_run_its_work_or_block_later_jobs() {
 fn independent_gates_do_not_share_a_process_global_limit() {
     runtime().block_on(async {
         let first_gate = PreparationGate::new();
-        let (first, release) = blocked_job(first_gate.clone()).await;
+        let (first, release) = blocked_job(first_gate.clone()).await.unwrap();
         let independent = PreparationGate::new();
 
         assert_eq!(
@@ -149,11 +164,7 @@ fn work_errors_and_panics_release_admission() {
             .await
             .unwrap_err();
 
-        assert!(
-            error
-                .downcast_ref::<JoinError>()
-                .is_some_and(JoinError::is_panic)
-        );
+        assert_matches!(error, GateError::Join(error) if error.is_panic());
 
         assert_eq!(gate.run(|| "recovered").await.unwrap(), "recovered");
     });
