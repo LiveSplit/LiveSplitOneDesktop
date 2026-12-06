@@ -16,10 +16,7 @@ use crate::{
 };
 use livesplit_core::{HotkeyConfig, HotkeySystem, Lang, SharedTimer, Timer, hotkey};
 use livesplit_gui::{FontContext, dpi::LogicalSize};
-use std::{
-    sync::{Arc, RwLock},
-    time::Instant,
-};
+use std::sync::{Arc, RwLock};
 
 mod actions;
 mod activity;
@@ -59,16 +56,12 @@ pub struct MainWindow {
     // Whether the modeless auto splitter settings window is open, focused or
     // not. The application publishes it whenever its window set changes.
     editing_auto_splitter: bool,
-    context_menu: Option<menu::ContextMenu>,
-    // Accessibility actions arrive without a native window. A one-shot deadline
-    // lets the same focus-anchored menu open even when the timer is stopped.
-    menu_open_deadline: Option<Instant>,
+    menu: menu::Opener,
     initial_resize_sync_pending: bool,
     pending_programmatic_resize: Option<LogicalSize<f64>>,
     // Kept as the caller's pair so every use names which of the two
     // policies on `MainWindowLanguageInputs` it follows.
     languages: MainWindowLanguageInputs,
-    popups: livesplit_gui::PopupCommandProducer,
 }
 
 impl MainWindow {
@@ -137,12 +130,10 @@ impl MainWindow {
             pointer: None,
             always_on_top_suspended: false,
             editing_auto_splitter: false,
-            context_menu: None,
-            menu_open_deadline: None,
+            menu: menu::Opener::new(popups.clone()),
             initial_resize_sync_pending: true,
             pending_programmatic_resize: None,
             languages,
-            popups: popups.clone(),
         };
 
         (window, hotkey_error)

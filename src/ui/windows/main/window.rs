@@ -83,7 +83,7 @@ impl WindowContent for MainWindow {
 
 impl livesplit_gui::WindowPresentation for MainWindow {
     fn frame_request(&self) -> FrameRequest {
-        FrameRequest::new(self.view.animates(), self.menu_open_deadline)
+        FrameRequest::new(self.view.animates(), self.menu.open_deadline())
     }
 
     fn render(
@@ -181,7 +181,7 @@ impl WindowWidget for MainWindow {
                 self.apply_popup_result(result).unwrap_or_else(Update::none)
             }
             Event::Focused(false) | Event::WindowFocused(false) => {
-                self.menu_open_deadline = None;
+                self.menu.take_request();
                 self.split_scroll.clear();
                 Update::none()
             }
@@ -190,7 +190,7 @@ impl WindowWidget for MainWindow {
                 Update::none()
             }
             Event::Frame { window, .. } => {
-                if self.menu_open_deadline.take().is_some() {
+                if self.menu.take_request() {
                     self.open_keyboard_context_menu(window);
                 }
                 Update::redraw()

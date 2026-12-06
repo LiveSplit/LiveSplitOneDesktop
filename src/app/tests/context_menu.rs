@@ -117,6 +117,30 @@ fn context_menu_result_belongs_to_one_opening_and_can_be_selected_once() {
 }
 
 #[test]
+fn a_refused_publication_keeps_the_previous_opening_and_answers_a_queued_request() {
+    let mut app = application(Lang::English);
+    let main = app.windows.main_mut().unwrap();
+    let retained = main.capture_context_menu_item(Command::About);
+
+    // The popup was dismissed without a selection, so its opening remains
+    // while an accessibility request queues another one.
+    assert!(main.handle_context_menu_action(Action::Expand));
+    assert!(main.frame_request().deadline.is_some());
+
+    // Any publication attempt answers the queued request, even one the popup
+    // queue refuses, and a refusal leaves the previous opening selectable.
+    main.refuse_context_menu_publication();
+    assert_eq!(main.frame_request(), FrameRequest::default());
+    assert!(
+        main.apply_popup_result(&retained)
+            .unwrap()
+            .message
+            .is_some()
+    );
+    assert!(main.apply_popup_result(&retained).is_none());
+}
+
+#[test]
 fn timer_surface_exposes_one_focused_context_menu_button() {
     let fonts = FontContext::new(FontMgr::new());
     for &lang in SUPPORTED_LANGUAGES {

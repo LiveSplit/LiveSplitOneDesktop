@@ -16,7 +16,7 @@ use crate::{
     },
     workflows::save_before_action::{MainWindowWorkflow, SplitsSave},
 };
-use livesplit_core::event::CommandSink;
+use livesplit_core::{Lang, event::CommandSink};
 use livesplit_gui::{
     PopupCommandProducer, PopupResult, PopupSourceId, PopupValue, Window,
     accesskit::Action,
@@ -43,6 +43,121 @@ pub struct ContextMenu {
     source: PopupSourceId,
     actions: PopupMenuActionMap<Command>,
     state: State,
+}
+
+/// The timer's context menu between openings: the last opening published,
+/// an accessibility request waiting for a frame, and the popup queue both go
+/// through.
+///
+/// The two are independent rather than one state machine. Escape closes the
+/// popup but keeps its opening, so a request can be queued while an opening
+/// exists. Every publication attempt answers a queued request. A publication
+/// the popup queue accepts replaces the previous opening, even if the runtime
+/// later declines to show its popup; one the queue refuses keeps it. Only a
+/// valid selection consumes an opening.
+pub struct Opener {
+    published: Option<ContextMenu>,
+    // Accessibility actions arrive without a native window. A one-shot deadline
+    // lets the same focus-anchored menu open even when the timer is stopped.
+    open_deadline: Option<Instant>,
+    popups: PopupCommandProducer,
+}
+
+impl Opener {
+    pub fn new(popups: PopupCommandProducer) -> Self {
+        Self {
+            published: None,
+            open_deadline: None,
+            popups,
+        }
+    }
+
+    /// When a queued accessibility request wants a frame to open the menu in.
+    pub fn open_deadline(&self) -> Option<Instant> {
+        self.open_deadline
+    }
+
+    /// Drop a queued accessibility request, returning whether there was one.
+    pub fn take_request(&mut self) -> bool {
+        self.open_deadline.take().is_some()
+    }
+
+    pub fn expanded(&self) -> bool {
+        // The selection map survives Escape. Only the runtime knows whether
+        // the native popup actually opened and when it was dismissed.
+        self.published
+            .as_ref()
+            .and_then(|menu| menu.source.expanded())
+            == Some(true)
+    }
+
+    /// AccessKit actions arrive without the borrowed window needed for placement.
+    /// Defer opening to one owner frame. Closing uses the displayed opening's
+    /// source so a late command cannot dismiss a different popup.
+    pub fn handle_action(&mut self, action: Action) -> bool {
+        match action {
+            Action::Click | Action::Expand | Action::ShowContextMenu
+                if self.open_deadline.is_none() && !self.expanded() =>
+            {
+                self.open_deadline = Some(Instant::now());
+                true
+            }
+            Action::Collapse => {
+                let pending = self.open_deadline.take().is_some();
+                if let Some(menu) = &self.published
+                    && menu.source.expanded() == Some(true)
+                {
+                    if let Err(error) = self.popups.request_popup_close(&menu.source) {
+                        diagnostics::report(format_args!("Cannot close timer menu: {error}"));
+                    }
+                    return true;
+                }
+                pending
+            }
+            _ => false,
+        }
+    }
+
+    /// Consume the opening `result` selects from, returning the command and
+    /// the snapshot that assigned its indices.
+    fn take_selection(&mut self, result: &PopupResult) -> Option<(Command, State)> {
+        let menu = self.published.as_ref()?;
+        let PopupValue::Menu(id) = result.for_source(&menu.source)? else {
+            return None;
+        };
+        let command = *menu.actions.get(id)?;
+        // Only a valid selection consumes the opening. A late reply from an
+        // older popup must leave the current menu available to its own click.
+        let selected = self.published.take()?;
+        Some((command, selected.state))
+    }
+
+    /// Build the menu for `state` and hand it to `publish`, which returns
+    /// whether the popup queue accepted it. Only an accepted publication
+    /// replaces the previous opening.
+    fn publish(
+        &mut self,
+        state: State,
+        lang: Lang,
+        publish: impl FnOnce(PopupSourceId, PopupMenuHandle, &PopupCommandProducer) -> bool,
+    ) -> bool {
+        // A pointer or keyboard opening also satisfies any queued accessibility request.
+        self.open_deadline = None;
+        let (entries, actions) = build_main_window_menu_entries(&state, lang);
+        let source = PopupSourceId::new();
+        source.observe_expansion();
+        let opened = publish(source.clone(), PopupMenuHandle::new(entries), &self.popups);
+
+        if opened {
+            self.published = Some(ContextMenu {
+                source,
+                actions,
+                state,
+            });
+        }
+
+        opened
+    }
 }
 
 fn keyboard_context_menu_anchor(size: PhysicalSize<u32>, scale_factor: f64) -> Point {
@@ -166,15 +281,8 @@ impl MainWindow {
         &mut self,
         result: &PopupResult,
     ) -> Option<Update<MainWindowCommand>> {
-        let menu = self.context_menu.as_ref()?;
-        let PopupValue::Menu(id) = result.for_source(&menu.source)? else {
-            return None;
-        };
-        let command = *menu.actions.get(id)?;
-        // Only a valid selection consumes the opening. A late reply from an
-        // older popup must leave the current menu available to its own click.
-        let selected = self.context_menu.take()?;
-        Some(self.apply_menu_selection(command, &selected.state))
+        let (command, shown) = self.menu.take_selection(result)?;
+        Some(self.apply_menu_selection(command, &shown))
     }
 
     /// Apply a selection on the UI thread. The caller must supply the snapshot
@@ -303,39 +411,11 @@ impl MainWindow {
     }
 
     pub fn context_menu_expanded(&self) -> bool {
-        // The selection map survives Escape. Only the runtime knows whether
-        // the native popup actually opened and when it was dismissed.
-        self.context_menu
-            .as_ref()
-            .and_then(|menu| menu.source.expanded())
-            == Some(true)
+        self.menu.expanded()
     }
 
-    /// AccessKit actions arrive without the borrowed window needed for placement.
-    /// Defer opening to one owner frame. Closing uses the displayed opening's
-    /// source so a late command cannot dismiss a different popup.
     pub fn handle_context_menu_action(&mut self, action: Action) -> bool {
-        match action {
-            Action::Click | Action::Expand | Action::ShowContextMenu
-                if self.menu_open_deadline.is_none() && !self.context_menu_expanded() =>
-            {
-                self.menu_open_deadline = Some(Instant::now());
-                true
-            }
-            Action::Collapse => {
-                let pending = self.menu_open_deadline.take().is_some();
-                if let Some(menu) = &self.context_menu
-                    && menu.source.expanded() == Some(true)
-                {
-                    if let Err(error) = self.popups.request_popup_close(&menu.source) {
-                        diagnostics::report(format_args!("Cannot close timer menu: {error}"));
-                    }
-                    return true;
-                }
-                pending
-            }
-            _ => false,
-        }
+        self.menu.handle_action(action)
     }
 
     pub fn open_context_menu(&mut self, window: &Window, cursor_position: Option<Point>) -> bool {
@@ -379,26 +459,11 @@ impl MainWindow {
         &mut self,
         publish: impl FnOnce(PopupSourceId, PopupMenuHandle, &PopupCommandProducer) -> bool,
     ) -> bool {
-        // A pointer or keyboard opening also satisfies any queued accessibility request.
-        self.menu_open_deadline = None;
         let state = self.menu_state();
         let lang = self
             .config
             .read(|config| Self::configured_language(config, &self.languages.automatic));
-        let (entries, actions) = build_main_window_menu_entries(&state, lang);
-        let source = PopupSourceId::new();
-        source.observe_expansion();
-        let opened = publish(source.clone(), PopupMenuHandle::new(entries), &self.popups);
-
-        if opened {
-            self.context_menu = Some(ContextMenu {
-                source,
-                actions,
-                state,
-            });
-        }
-
-        opened
+        self.menu.publish(state, lang, publish)
     }
 }
 
@@ -414,9 +479,15 @@ mod tests {
         #[track_caller]
         pub fn capture_context_menu_item(&mut self, command: Command) -> PopupResult {
             self.publish_context_menu(|_, _, _| true);
-            let menu = self.context_menu.as_ref().unwrap();
+            let menu = self.menu.published.as_ref().unwrap();
             let id = presentation_tests::id(&menu.actions, command);
             PopupResult::new(menu.source.clone(), PopupValue::Menu(id))
+        }
+
+        /// Attempt a publication the popup queue refuses.
+        #[track_caller]
+        pub fn refuse_context_menu_publication(&mut self) {
+            assert!(!self.publish_context_menu(|_, _, _| false));
         }
 
         /// Dispatch against the current snapshot in windowless command fixtures.
