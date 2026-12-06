@@ -56,15 +56,9 @@ impl FontBinding {
         Self {
             mode,
             family,
-            style: DropdownHandle::new(font_style_labels(lang), Some(font_style_index(font.style))),
-            weight: DropdownHandle::new(
-                font_weight_labels(lang),
-                Some(font_weight_index(font.weight)),
-            ),
-            stretch: DropdownHandle::new(
-                font_stretch_labels(lang),
-                Some(font_stretch_index(font.stretch)),
-            ),
+            style: STYLES.dropdown(font.style, lang),
+            weight: WEIGHTS.dropdown(font.weight, lang),
+            stretch: STRETCHES.dropdown(font.stretch, lang),
         }
     }
 
@@ -98,9 +92,9 @@ impl FontBinding {
         }
         Some(SettingsFont {
             family: self.family.selected_text().unwrap_or_default(),
-            style: font_style_from_index(self.style.selected_index()?)?,
-            weight: font_weight_from_index(self.weight.selected_index()?)?,
-            stretch: font_stretch_from_index(self.stretch.selected_index()?)?,
+            style: STYLES.at(self.style.selected_index()?)?,
+            weight: WEIGHTS.at(self.weight.selected_index()?)?,
+            stretch: STRETCHES.at(self.stretch.selected_index()?)?,
         })
     }
 
@@ -111,13 +105,13 @@ impl FontBinding {
         self.style.set_muted_options(hint, |i| {
             !family
                 .as_mut()
-                .zip(font_style_from_index(i))
+                .zip(STYLES.at(i))
                 .is_some_and(|(family, style)| family.supports_slant(layout_fonts::slant(style)))
         });
         self.weight.set_muted_options(hint, |i| {
             !family
                 .as_mut()
-                .zip(font_weight_from_index(i))
+                .zip(WEIGHTS.at(i))
                 .is_some_and(|(family, weight)| {
                     family.supports_weight(i32::from(weight.to_u16()).into())
                 })
@@ -125,7 +119,7 @@ impl FontBinding {
         self.stretch.set_muted_options(hint, |i| {
             !family
                 .as_mut()
-                .zip(font_stretch_from_index(i))
+                .zip(STRETCHES.at(i))
                 .is_some_and(|(family, stretch)| {
                     family.supports_width(layout_fonts::width(stretch))
                 })
@@ -162,128 +156,130 @@ fn font_family_dropdown_items(
     families
 }
 
-fn font_style_labels(lang: Lang) -> Vec<&'static str> {
-    vec![
-        tr(Label::Normal, lang),
-        tr(Label::Italic, lang),
-        tr(Label::Oblique, lang),
-    ]
-}
+/// The choices of one face axis's dropdown, in dropdown order, each with the
+/// text it shows. A choice's position is its position in the dropdown, so the
+/// labels, the selection for a value and the value for a selection cannot
+/// drift apart.
+struct AxisChoices<T: 'static>(&'static [(T, Label)]);
 
-const fn font_style_index(style: SettingsFontStyle) -> usize {
-    match style {
-        SettingsFontStyle::Normal => 0,
-        SettingsFontStyle::Italic => 1,
-        SettingsFontStyle::Oblique => 2,
+impl<T: Copy + PartialEq> AxisChoices<T> {
+    /// A dropdown over these choices with `current` selected.
+    fn dropdown(&self, current: T, lang: Lang) -> DropdownHandle {
+        let labels = self.0.iter().map(|&(_, label)| tr(label, lang));
+        let selected = self.0.iter().position(|&(value, _)| value == current);
+
+        DropdownHandle::new(labels, selected)
+    }
+
+    /// The value of the choice at `index`, if there is one.
+    fn at(&self, index: usize) -> Option<T> {
+        self.0.get(index).map(|&(value, _)| value)
     }
 }
 
-const fn font_style_from_index(index: usize) -> Option<SettingsFontStyle> {
-    match index {
-        0 => Some(SettingsFontStyle::Normal),
-        1 => Some(SettingsFontStyle::Italic),
-        2 => Some(SettingsFontStyle::Oblique),
-        _ => None,
-    }
-}
+const STYLES: AxisChoices<SettingsFontStyle> = AxisChoices(&[
+    (SettingsFontStyle::Normal, Label::Normal),
+    (SettingsFontStyle::Italic, Label::Italic),
+    (SettingsFontStyle::Oblique, Label::Oblique),
+]);
 
-fn font_weight_labels(lang: Lang) -> Vec<&'static str> {
-    vec![
-        tr(Label::Thin, lang),
-        tr(Label::ExtraLight, lang),
-        tr(Label::Light, lang),
-        tr(Label::SemiLight, lang),
-        tr(Label::Normal, lang),
-        tr(Label::Medium, lang),
-        tr(Label::SemiBold, lang),
-        tr(Label::Bold, lang),
-        tr(Label::ExtraBold, lang),
-        tr(Label::Black, lang),
-        tr(Label::ExtraBlack, lang),
-    ]
-}
+const WEIGHTS: AxisChoices<SettingsFontWeight> = AxisChoices(&[
+    (SettingsFontWeight::Thin, Label::Thin),
+    (SettingsFontWeight::ExtraLight, Label::ExtraLight),
+    (SettingsFontWeight::Light, Label::Light),
+    (SettingsFontWeight::SemiLight, Label::SemiLight),
+    (SettingsFontWeight::Normal, Label::Normal),
+    (SettingsFontWeight::Medium, Label::Medium),
+    (SettingsFontWeight::SemiBold, Label::SemiBold),
+    (SettingsFontWeight::Bold, Label::Bold),
+    (SettingsFontWeight::ExtraBold, Label::ExtraBold),
+    (SettingsFontWeight::Black, Label::Black),
+    (SettingsFontWeight::ExtraBlack, Label::ExtraBlack),
+]);
 
-const fn font_weight_index(weight: SettingsFontWeight) -> usize {
-    match weight {
-        SettingsFontWeight::Thin => 0,
-        SettingsFontWeight::ExtraLight => 1,
-        SettingsFontWeight::Light => 2,
-        SettingsFontWeight::SemiLight => 3,
-        SettingsFontWeight::Normal => 4,
-        SettingsFontWeight::Medium => 5,
-        SettingsFontWeight::SemiBold => 6,
-        SettingsFontWeight::Bold => 7,
-        SettingsFontWeight::ExtraBold => 8,
-        SettingsFontWeight::Black => 9,
-        SettingsFontWeight::ExtraBlack => 10,
-    }
-}
-
-const fn font_weight_from_index(index: usize) -> Option<SettingsFontWeight> {
-    match index {
-        0 => Some(SettingsFontWeight::Thin),
-        1 => Some(SettingsFontWeight::ExtraLight),
-        2 => Some(SettingsFontWeight::Light),
-        3 => Some(SettingsFontWeight::SemiLight),
-        4 => Some(SettingsFontWeight::Normal),
-        5 => Some(SettingsFontWeight::Medium),
-        6 => Some(SettingsFontWeight::SemiBold),
-        7 => Some(SettingsFontWeight::Bold),
-        8 => Some(SettingsFontWeight::ExtraBold),
-        9 => Some(SettingsFontWeight::Black),
-        10 => Some(SettingsFontWeight::ExtraBlack),
-        _ => None,
-    }
-}
-
-fn font_stretch_labels(lang: Lang) -> Vec<&'static str> {
-    vec![
-        tr(Label::UltraCondensed, lang),
-        tr(Label::ExtraCondensed, lang),
-        tr(Label::Condensed, lang),
-        tr(Label::SemiCondensed, lang),
-        tr(Label::Normal, lang),
-        tr(Label::SemiExpanded, lang),
-        tr(Label::Expanded, lang),
-        tr(Label::ExtraExpanded, lang),
-        tr(Label::UltraExpanded, lang),
-    ]
-}
-
-const fn font_stretch_index(stretch: SettingsFontStretch) -> usize {
-    match stretch {
-        SettingsFontStretch::UltraCondensed => 0,
-        SettingsFontStretch::ExtraCondensed => 1,
-        SettingsFontStretch::Condensed => 2,
-        SettingsFontStretch::SemiCondensed => 3,
-        SettingsFontStretch::Normal => 4,
-        SettingsFontStretch::SemiExpanded => 5,
-        SettingsFontStretch::Expanded => 6,
-        SettingsFontStretch::ExtraExpanded => 7,
-        SettingsFontStretch::UltraExpanded => 8,
-    }
-}
-
-const fn font_stretch_from_index(index: usize) -> Option<SettingsFontStretch> {
-    match index {
-        0 => Some(SettingsFontStretch::UltraCondensed),
-        1 => Some(SettingsFontStretch::ExtraCondensed),
-        2 => Some(SettingsFontStretch::Condensed),
-        3 => Some(SettingsFontStretch::SemiCondensed),
-        4 => Some(SettingsFontStretch::Normal),
-        5 => Some(SettingsFontStretch::SemiExpanded),
-        6 => Some(SettingsFontStretch::Expanded),
-        7 => Some(SettingsFontStretch::ExtraExpanded),
-        8 => Some(SettingsFontStretch::UltraExpanded),
-        _ => None,
-    }
-}
+const STRETCHES: AxisChoices<SettingsFontStretch> = AxisChoices(&[
+    (SettingsFontStretch::UltraCondensed, Label::UltraCondensed),
+    (SettingsFontStretch::ExtraCondensed, Label::ExtraCondensed),
+    (SettingsFontStretch::Condensed, Label::Condensed),
+    (SettingsFontStretch::SemiCondensed, Label::SemiCondensed),
+    (SettingsFontStretch::Normal, Label::Normal),
+    (SettingsFontStretch::SemiExpanded, Label::SemiExpanded),
+    (SettingsFontStretch::Expanded, Label::Expanded),
+    (SettingsFontStretch::ExtraExpanded, Label::ExtraExpanded),
+    (SettingsFontStretch::UltraExpanded, Label::UltraExpanded),
+]);
 
 #[cfg(test)]
 mod tests {
     //! Host-independent family-choice contracts; no discovery, widgets or runtime.
 
-    use crate::ui::settings_table::bindings::font::font_family_dropdown_items;
+    use crate::ui::settings_table::{
+        Label, Lang, SettingsFont, SettingsFontStretch, SettingsFontStyle, SettingsFontWeight,
+        bindings::font::{AxisChoices, STRETCHES, STYLES, WEIGHTS, font_family_dropdown_items},
+        tr,
+    };
+
+    #[track_caller]
+    fn assert_round_trips<T: Copy + PartialEq + std::fmt::Debug>(choices: &AxisChoices<T>) {
+        for (index, &(value, label)) in choices.0.iter().enumerate() {
+            let dropdown = choices.dropdown(value, Lang::German);
+            assert_eq!(dropdown.selected_index(), Some(index));
+            assert_eq!(
+                dropdown.selected_text().as_deref(),
+                Some(tr(label, Lang::German))
+            );
+            assert_eq!(choices.at(index), Some(value));
+        }
+
+        assert_eq!(choices.at(choices.0.len()), None);
+    }
+
+    #[test]
+    fn every_face_choice_selects_itself_with_its_label() {
+        assert_round_trips(&STYLES);
+        assert_round_trips(&WEIGHTS);
+        assert_round_trips(&STRETCHES);
+    }
+
+    #[test]
+    fn the_default_face_is_selected_on_every_axis() {
+        let font = SettingsFont::default();
+
+        for selected in [
+            STYLES.dropdown(font.style, Lang::English).selected_text(),
+            WEIGHTS.dropdown(font.weight, Lang::English).selected_text(),
+            STRETCHES
+                .dropdown(font.stretch, Lang::English)
+                .selected_text(),
+        ] {
+            assert_eq!(selected.as_deref(), Some(tr(Label::Normal, Lang::English)));
+        }
+    }
+
+    #[test]
+    fn faces_away_from_the_default_show_their_own_labels() {
+        // Checked against the localization directly, since a table pairing a
+        // value with a neighbor's label would still select itself.
+        for (selected, label) in [
+            (
+                STYLES.dropdown(SettingsFontStyle::Oblique, Lang::English),
+                Label::Oblique,
+            ),
+            (
+                WEIGHTS.dropdown(SettingsFontWeight::SemiLight, Lang::English),
+                Label::SemiLight,
+            ),
+            (
+                STRETCHES.dropdown(SettingsFontStretch::SemiExpanded, Lang::English),
+                Label::SemiExpanded,
+            ),
+        ] {
+            assert_eq!(
+                selected.selected_text().as_deref(),
+                Some(tr(label, Lang::English))
+            );
+        }
+    }
 
     #[test]
     fn supplied_families_are_sorted_and_deduplicated_with_existing_current_in_place() {
