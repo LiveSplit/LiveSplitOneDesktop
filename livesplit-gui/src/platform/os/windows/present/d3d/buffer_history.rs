@@ -1,6 +1,11 @@
 //! Pixel history for one flip-sequential swap chain. DXGI preserves each
 //! buffer after presentation. The presenter supplies the actual writable index
 //! and resets history on resize; a failed present discards the presenter.
+//!
+//! A Direct3D 12 swap chain reports which of its buffers is writable
+//! (`GetCurrentBackBufferIndex`), so this keeps one age per buffer index. The
+//! Direct2D presenter cannot: Direct3D 11 renames buffer zero after each flip,
+//! so its `FlipSequence` counts consecutive presents that returned `S_OK`.
 
 use crate::platform::os::windows::present::BUFFER_COUNT;
 
