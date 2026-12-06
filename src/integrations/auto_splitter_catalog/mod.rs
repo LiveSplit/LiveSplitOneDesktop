@@ -330,7 +330,27 @@ fn update_and_prepare(
     download: Result<Vec<u8>, CatalogError>,
     sink: MainWindowCommandSink,
 ) -> Result<Installation, CatalogError> {
-    let previous = fs::read(path).ok();
+    replace_and_prepare(path, fs::read(path), download, sink)
+}
+
+/// Install `download` at `path`, given the result of reading the module that
+/// is installed there. Taking the read result as a parameter lets tests inject
+/// read failures that are hard to provoke portably on a real file system.
+fn replace_and_prepare(
+    path: &Path,
+    previous: io::Result<Vec<u8>>,
+    download: Result<Vec<u8>, CatalogError>,
+    sink: MainWindowCommandSink,
+) -> Result<Installation, CatalogError> {
+    // Only a missing file means there is nothing to roll back to. Any other
+    // read failure (permissions, sharing violations, I/O errors) leaves a
+    // module in place that could not be saved.
+    let previous = match previous {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    };
+
     let update = (|| -> Result<PreparedAutoSplitter, CatalogError> {
         let bytes = download?;
 
@@ -338,6 +358,12 @@ fn update_and_prepare(
             return Err(CatalogError::InvalidDownload);
         }
 
+        // Replacing a module that could not be saved would make a failed
+        // update delete or overwrite the last working module with no way back,
+        // so stop before writing. This is checked only now, once a candidate is
+        // about to be written: a failed download or an invalid file writes
+        // nothing either way, and its own error is the more useful one.
+        let previous = previous.as_ref().map_err(CatalogError::diagnostic)?;
         atomic_write(path, &bytes)?;
 
         match PreparedAutoSplitter::load(path.to_owned(), sink.clone()) {
@@ -346,7 +372,7 @@ fn update_and_prepare(
                 // Do not replace the last working module with a corrupt or
                 // incompatible release. The compilation permit serializes all
                 // installs, including jobs whose UI receiver was cancelled.
-                if let Some(previous) = &previous {
+                if let Some(previous) = previous {
                     atomic_write(path, previous)?;
                 } else {
                     fs::remove_file(path).map_err(CatalogError::diagnostic)?;
@@ -360,7 +386,7 @@ fn update_and_prepare(
     match update {
         Ok(module) => Ok(module.into()),
         Err(error) => {
-            if previous.is_some() {
+            if matches!(previous, Ok(Some(_))) {
                 diagnostics::report(format_args!(
                     "Auto splitter update failed; using installed module: {error}"
                 ));
@@ -458,7 +484,7 @@ mod tests {
         *,
     };
     use livesplit_core::{StoredAutoSplitterSettings, TimerPhase, auto_splitting};
-    use std::{assert_matches, collections::BTreeSet, fs, thread, time::Instant};
+    use std::{assert_matches, collections::BTreeSet, fs, io, thread, time::Instant};
     use tokio::runtime::Builder;
 
     #[test]
@@ -695,6 +721,45 @@ mod tests {
         let absent = managed_path(directory.path(), "No previous installation");
         assert!(update_and_prepare(&absent, Ok(b"\0asm\x01\0\0\0invalid".to_vec()), sink).is_err());
         assert!(!absent.exists());
+    }
+
+    #[test]
+    fn an_unreadable_installation_is_never_replaced_or_removed() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = managed_path(directory.path(), "Test");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, START_TIMER_WASM).unwrap();
+        let (sink, _) = sink();
+        let mut updated = START_TIMER_WASM.to_vec();
+        updated.extend_from_slice(b"\0\x02\x01x");
+        let unreadable = || -> io::Result<Vec<u8>> { Err(io::ErrorKind::PermissionDenied.into()) };
+        let denied = io::Error::from(io::ErrorKind::PermissionDenied).to_string();
+
+        // An invalid module would otherwise be rolled back by removing the
+        // file, and a valid one would replace the module it could not save.
+        for download in [b"\0asm\x01\0\0\0invalid".to_vec(), updated] {
+            assert_matches!(
+                replace_and_prepare(&path, unreadable(), Ok(download), sink.clone()).err(),
+                Some(CatalogError::Diagnostic(message)) if message == denied
+            );
+
+            assert_eq!(fs::read(&path).unwrap(), START_TIMER_WASM);
+        }
+
+        // Without a candidate to write, the download's own failure is reported.
+        let offline = CatalogError::Diagnostic("offline".into());
+
+        assert_matches!(
+            replace_and_prepare(&path, unreadable(), Err(offline), sink.clone()).err(),
+            Some(CatalogError::Diagnostic(message)) if message == "offline"
+        );
+
+        assert_matches!(
+            replace_and_prepare(&path, unreadable(), Ok(b"<html/>".to_vec()), sink).err(),
+            Some(CatalogError::InvalidDownload)
+        );
+
+        assert_eq!(fs::read(&path).unwrap(), START_TIMER_WASM);
     }
 
     #[test]
