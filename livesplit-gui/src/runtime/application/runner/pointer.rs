@@ -1,13 +1,15 @@
 //! Native pointer translation for ordinary windows and popups.
 //!
-//! Positions and pixel wheel deltas cross into logical units here; other wheel
-//! units pass through unchanged. Dispatch keeps borrows short because callbacks
-//! may close windows. Lifecycle reconciliation and non-mouse admission stay with
-//! the native event handlers; caret, IME and redraw effects retain their ordering.
+//! Motion, leave and button events first update the receiving surface's
+//! `WindowState`, which also converts their positions into logical units, and
+//! wheel deltas are converted with its scale factor. This module then delivers
+//! each event to the window's content or the popup. Dispatch keeps borrows
+//! short because callbacks may close windows. Lifecycle reconciliation and
+//! non-mouse admission stay with the native event handlers; caret, IME and
+//! redraw effects retain their ordering.
 
 use crate::{
     WindowId, WindowKey,
-    graphics::Point,
     interaction::events::{ElementState, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase},
     runtime::application::{
         Application, PopupUpdate, Runner, WindowPresentation, content_dispatch,
@@ -57,28 +59,21 @@ impl<A: Application> Runner<A> {
     }
 
     pub(crate) fn window_pointer_moved(&mut self, key: WindowKey, position: PhysicalPosition<f64>) {
-        let scale_factor = self
+        let moved = self
             .windows
-            .get(&key)
-            .map_or(1.0, |window| window.scale_factor);
-        let window = self
-            .windows
-            .get(&key)
-            .map(|window| window.window.duplicate());
-        let position = logical_position(position, scale_factor);
+            .get_mut(&key)
+            .map(|state| (state.pointer_moved(position), state.window.duplicate()));
 
-        if let Some(window_state) = self.windows.get_mut(&key) {
-            window_state.current_cursor_position = Some(position);
-            window_state.label_tooltip.pointer_moved();
-        }
-
-        if window.as_ref().is_some_and(|window| {
-            content_dispatch::dispatch_window_event(
+        if let Some((position, window)) = moved
+            && content_dispatch::dispatch_window_event(
                 &mut self.app,
                 key,
-                Event::CursorMoved { position, window },
+                Event::CursorMoved {
+                    position,
+                    window: &window,
+                },
             )
-        }) {
+        {
             self.request_window_redraw(key);
         }
 
@@ -88,8 +83,7 @@ impl<A: Application> Runner<A> {
 
     pub(crate) fn window_pointer_left(&mut self, key: WindowKey) {
         if let Some(window_state) = self.windows.get_mut(&key) {
-            window_state.current_cursor_position = None;
-            window_state.label_tooltip.leave();
+            window_state.pointer_left();
         }
 
         if content_dispatch::dispatch_window_event(&mut self.app, key, Event::CursorLeft) {
@@ -106,44 +100,25 @@ impl<A: Application> Runner<A> {
         button: MouseButton,
         position: PhysicalPosition<f64>,
     ) {
-        let scale_factor = self
-            .windows
-            .get(&key)
-            .map_or(1.0, |window| window.scale_factor);
-        let window = self
-            .windows
-            .get(&key)
-            .map(|window| window.window.duplicate());
-        let event_position = logical_position(position, scale_factor);
+        let pressed = self.windows.get_mut(&key).map(|window_state| {
+            let (position, button) = window_state.pointer_button(state, button, position);
+            let window = window_state.window.duplicate();
+            (position, button, window_state.scale_factor, window)
+        });
 
-        let button = if let Some(window_state) = self.windows.get_mut(&key) {
-            // Wayland may clear hover state with `PointerLeft` during compositor-managed
-            // window moves, but the subsequent button press still contains valid
-            // surface-local coordinates. Prefer the position carried by the button event
-            // so clicks like "move the window, then right click" don't require an extra
-            // motion event to rebuild the cache.
-            window_state.current_cursor_position = Some(event_position);
-            window_state.label_tooltip.suspend();
-            window_state.mouse_button(state, button)
-        } else {
-            button
-        };
-
-        let position = Some(event_position);
-
-        if window.as_ref().is_some_and(|window| {
-            content_dispatch::dispatch_window_event(
+        if let Some((position, button, scale_factor, window)) = pressed
+            && content_dispatch::dispatch_window_event(
                 &mut self.app,
                 key,
                 Event::MouseInput {
-                    position,
+                    position: Some(position),
                     state,
                     button,
-                    window,
+                    window: &window,
                     click_settings: self.preferences.clicks(scale_factor),
                 },
             )
-        }) {
+        {
             if let Some(window) = self.windows.get_mut(&key) {
                 window.reset_caret_blink();
             }
@@ -162,17 +137,18 @@ impl<A: Application> Runner<A> {
         phase: TouchPhase,
         source: ScrollSource,
     ) {
-        let scale_factor = self
+        // Content still receives the wheel when the window's state is gone,
+        // with its delta unscaled.
+        let delta = self
             .windows
             .get(&key)
-            .map_or(1.0, |window| window.scale_factor);
-        let adjusted_delta = logical_wheel_delta(delta, scale_factor);
+            .map_or(delta, |window| window.logical_wheel_delta(delta));
 
         if content_dispatch::dispatch_window_event(
             &mut self.app,
             key,
             Event::MouseWheel {
-                delta: &adjusted_delta,
+                delta: &delta,
                 phase,
                 source,
             },
@@ -187,21 +163,11 @@ impl<A: Application> Runner<A> {
         position: PhysicalPosition<f64>,
     ) {
         self.refresh_menu_child_geometry(popup_window_id);
-        let scale_factor = self
-            .popups
-            .get(popup_window_id)
-            .map_or(1.0, |popup| popup.window_state.scale_factor);
-        let position = logical_position(position, scale_factor);
-
-        if let Some(popup) = self.popups.get_mut(popup_window_id) {
-            popup.window_state.current_cursor_position = Some(position);
-            popup.window_state.label_tooltip.pointer_moved();
-        }
-
         let update = self
             .popups
             .get_mut(popup_window_id)
             .map(|popup| {
+                let position = popup.window_state.pointer_moved(position);
                 popup.popup.event(Event::CursorMoved {
                     position,
                     window: &popup.window_state.window,
@@ -218,8 +184,7 @@ impl<A: Application> Runner<A> {
             .popups
             .get_mut(popup_window_id)
             .map(|popup| {
-                popup.window_state.current_cursor_position = None;
-                popup.window_state.label_tooltip.leave();
+                popup.window_state.pointer_left();
                 popup.popup.handle_cursor_left()
             })
             .unwrap_or_else(PopupUpdate::none);
@@ -235,35 +200,17 @@ impl<A: Application> Runner<A> {
         button: MouseButton,
         position: PhysicalPosition<f64>,
     ) {
-        let scale_factor = self
-            .popups
-            .get(popup_window_id)
-            .map_or(1.0, |popup| popup.window_state.scale_factor);
-        let position = logical_position(position, scale_factor);
-
-        let button = if let Some(popup) = self.popups.get_mut(popup_window_id) {
-            // Wayland interactive operations such as server-side moves can emit
-            // `PointerLeft` before the next button press even though that button press
-            // still carries fresh surface-local coordinates. Refresh the cached pointer
-            // position from the button event so popup interactions don't depend on a
-            // prior motion event.
-            popup.window_state.current_cursor_position = Some(position);
-            popup.window_state.label_tooltip.suspend();
-            popup.window_state.mouse_button(state, button)
-        } else {
-            button
-        };
-
         let update = self
             .popups
             .get_mut(popup_window_id)
             .map(|popup| {
+                let (position, button) = popup.window_state.pointer_button(state, button, position);
                 popup.popup.event(Event::MouseInput {
                     state,
                     button,
                     position: Some(position),
                     window: &popup.window_state.window,
-                    click_settings: self.preferences.clicks(scale_factor),
+                    click_settings: self.preferences.clicks(popup.window_state.scale_factor),
                 })
             })
             .unwrap_or_else(PopupUpdate::none);
@@ -277,40 +224,15 @@ impl<A: Application> Runner<A> {
         phase: TouchPhase,
         source: ScrollSource,
     ) {
-        let scale_factor = self
-            .popups
-            .get(popup_window_id)
-            .map_or(1.0, |popup| popup.window_state.scale_factor);
-        let adjusted_delta = logical_wheel_delta(delta, scale_factor);
-
         let update = self
             .popups
             .get_mut(popup_window_id)
             .map(|popup| {
-                popup
-                    .popup
-                    .handle_mouse_wheel(&adjusted_delta, phase, source)
+                let delta = popup.window_state.logical_wheel_delta(delta);
+                popup.popup.handle_mouse_wheel(&delta, phase, source)
             })
             .unwrap_or_else(PopupUpdate::none);
         self.apply_popup_update(popup_window_id, update);
         self.sync_popup_cursor_icon(popup_window_id);
-    }
-}
-
-fn logical_position(position: PhysicalPosition<f64>, scale_factor: f64) -> Point {
-    Point::new(
-        position.x as f32 / scale_factor as f32,
-        position.y as f32 / scale_factor as f32,
-    )
-}
-
-fn logical_wheel_delta(delta: MouseScrollDelta, scale_factor: f64) -> MouseScrollDelta {
-    match delta {
-        MouseScrollDelta::PixelDelta(delta) => MouseScrollDelta::PixelDelta(PhysicalPosition::new(
-            delta.x / scale_factor,
-            delta.y / scale_factor,
-        )),
-        // Only pixel deltas carry physical coordinates; preserve other units.
-        other => other,
     }
 }

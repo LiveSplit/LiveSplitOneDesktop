@@ -40,6 +40,7 @@ use std::{cell::Cell, rc::Rc, time::Instant};
 
 mod frame_admission;
 mod ime;
+mod pointer;
 mod render_completion;
 
 #[derive(Clone, Copy)]
