@@ -6,7 +6,6 @@
 //! target.
 
 use crate::{
-    layout::shared::sizes_match_within_physical_pixel,
     localization::Label,
     storage::config::Config,
     ui::{
@@ -145,21 +144,11 @@ impl livesplit_gui::WindowPresentation for MainWindow {
     }
 
     fn resized(&mut self, size: LogicalSize<f64>, scale_factor: f64) -> bool {
-        if self.initial_resize_sync_pending {
-            self.initial_resize_sync_pending = false;
-            self.pending_programmatic_resize = None;
-            return self.shared_layout.sync_window_size(size);
+        if self.size_sync.resized(size, scale_factor) {
+            self.shared_layout.sync_window_size(size)
+        } else {
+            self.shared_layout.set_window_size(size, scale_factor)
         }
-
-        if self
-            .pending_programmatic_resize
-            .is_some_and(|pending| sizes_match_within_physical_pixel(pending, size, scale_factor))
-        {
-            self.pending_programmatic_resize = None;
-            return self.shared_layout.sync_window_size(size);
-        }
-
-        self.shared_layout.set_window_size(size, scale_factor)
     }
 
     fn scale_factor_changed(&mut self, size: LogicalSize<f64>, _scale_factor: f64) -> bool {
@@ -167,7 +156,7 @@ impl livesplit_gui::WindowPresentation for MainWindow {
         // reported for the exact same physical window. Treat that as a passive
         // synchronization so we don't immediately "correct" it back and cause a
         // spurious resize during the monitor handoff.
-        self.pending_programmatic_resize = None;
+        self.size_sync.scale_factor_changed();
         self.shared_layout.sync_window_size(size)
     }
 }

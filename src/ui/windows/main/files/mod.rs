@@ -144,7 +144,7 @@ impl MainWindow {
         self.config.update(|config| {
             config.set_main_window_size(window_size);
         });
-        self.pending_programmatic_resize = Some(window_size);
+        self.size_sync.expect(window_size);
     }
 
     /// Open starts at the last selection, even if startup could not load it.

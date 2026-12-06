@@ -15,7 +15,7 @@ use crate::{
     ui::windows::main::view::TimerView,
 };
 use livesplit_core::{HotkeyConfig, HotkeySystem, Lang, SharedTimer, Timer, hotkey};
-use livesplit_gui::{FontContext, dpi::LogicalSize};
+use livesplit_gui::FontContext;
 use std::sync::{Arc, RwLock};
 
 mod actions;
@@ -57,8 +57,7 @@ pub struct MainWindow {
     // not. The application publishes it whenever its window set changes.
     editing_auto_splitter: bool,
     menu: menu::Opener,
-    initial_resize_sync_pending: bool,
-    pending_programmatic_resize: Option<LogicalSize<f64>>,
+    size_sync: geometry::SizeSync,
     // Kept as the caller's pair so every use names which of the two
     // policies on `MainWindowLanguageInputs` it follows.
     languages: MainWindowLanguageInputs,
@@ -131,8 +130,7 @@ impl MainWindow {
             always_on_top_suspended: false,
             editing_auto_splitter: false,
             menu: menu::Opener::new(popups.clone()),
-            initial_resize_sync_pending: true,
-            pending_programmatic_resize: None,
+            size_sync: geometry::SizeSync::Initial,
             languages,
         };
 

@@ -18,6 +18,7 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     Application, FontContext, FrameRequest, PopupCommandQueue, WakeHandle, WindowPresentation,
+    dpi::LogicalSize,
     graphics::{surfaces, text::FontMgr},
     theme::{CaretWidth, Motion},
     widgets::RenderState,
@@ -63,6 +64,43 @@ fn paint(app: &mut LiveSplitOne) -> FrameRequest {
         )
         .unwrap();
     app.content(MAIN_WINDOW_KEY).unwrap().frame_request()
+}
+
+#[test]
+fn only_sizes_the_timer_did_not_cause_modify_the_layout() {
+    const SCALE: f64 = 2.0;
+    // The window system rounds a requested size to whole physical pixels, so
+    // its report may differ by half a logical pixel at `SCALE`. Within that
+    // distance, synchronizing reports a changed size while a user resize does
+    // not, which tells the two paths apart.
+    let rounded = |size: LogicalSize<f64>| LogicalSize::new(size.width + 0.5, size.height - 0.5);
+    let (mut app, _) = application();
+    let main = app.windows.main_mut().unwrap();
+
+    // A DPI handoff before the first placement leaves that placement passive.
+    assert!(main.scale_factor_changed(LogicalSize::new(311.0, 523.0), SCALE));
+    assert!(main.resized(LogicalSize::new(321.0, 527.0), SCALE));
+    assert!(!app.shared_layout.is_modified());
+
+    // The renderer's size recommendation.
+    let main = app.windows.main_mut().unwrap();
+    let requested = LogicalSize::new(300.0, 500.0);
+    main.set_programmatic_window_size(requested);
+    assert!(main.resized(rounded(requested), SCALE));
+    assert!(!main.resized(rounded(requested), SCALE));
+    assert!(!app.shared_layout.is_modified());
+
+    let main = app.windows.main_mut().unwrap();
+    main.resized(LogicalSize::new(340.0, 500.0), SCALE);
+    assert!(app.shared_layout.is_modified());
+
+    // A newly installed layout requests its own size.
+    let main = app.windows.main_mut().unwrap();
+    main.new_layout();
+    let requested = app.shared_layout.window_size();
+    let main = app.windows.main_mut().unwrap();
+    assert!(main.resized(rounded(requested), SCALE));
+    assert!(!main.resized(rounded(requested), SCALE));
 }
 
 #[test]
