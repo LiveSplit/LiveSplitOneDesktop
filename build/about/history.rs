@@ -1,6 +1,9 @@
 //! Read only the marked release notes from the desktop checkout. Source
 //! archives have no history. Git emits NUL-delimited fields so multiline
 //! Markdown and localized messages retain their original whitespace.
+//!
+//! Every Git command runs on the repository at the root it is given, never on
+//! one selected by the invoking process's environment (see [`git_command`]).
 
 use std::{
     io,
@@ -20,8 +23,53 @@ pub struct History {
     pub inputs: Vec<PathBuf>,
 }
 
+/// Variables through which an invoking Git process selects its repository.
+/// Hooks and `git rebase --exec` export them (`GIT_DIR` at least), and they take
+/// precedence over the working directory. A build or test run from such a
+/// process would otherwise read, and for the test fixtures even rewrite, the
+/// invoking repository instead of the one at `root`.
+///
+/// This is the list `git rev-parse --local-env-vars` prints, kept here rather
+/// than queried so that every command does not first spawn another Git process.
+/// Like Git's own handling of commands in another repository
+/// (`prepare_other_repo_env`), it leaves out `GIT_CONFIG_PARAMETERS` and
+/// `GIT_CONFIG_COUNT`: those carry command-scoped `git -c` settings, such as a
+/// `safe.directory` a shared checkout needs, rather than a repository. It adds
+/// `GIT_INTERNAL_SUPER_PREFIX`, which Git 2.39 still lists (2.40 no longer
+/// does) and which makes that version refuse to run `rev-parse` when
+/// inherited. The about_build tests check this list against the installed Git.
+const REPOSITORY_ENV_VARS: [&str; 14] = [
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_CONFIG",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_GRAFT_FILE",
+    "GIT_INDEX_FILE",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_PREFIX",
+    "GIT_SHALLOW_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_INTERNAL_SUPER_PREFIX",
+];
+
+/// A Git command for the repository containing `root`, isolated from any
+/// repository the invoking process selected through its environment.
+pub fn git_command(root: &Path) -> Command {
+    let mut command = Command::new("git");
+    command.current_dir(root);
+
+    for name in REPOSITORY_ENV_VARS {
+        command.env_remove(name);
+    }
+
+    command
+}
+
 fn git(root: &Path, args: &[&str]) -> io::Result<String> {
-    let output = Command::new("git").current_dir(root).args(args).output()?;
+    let output = git_command(root).args(args).output()?;
     if !output.status.success() {
         return Err(io::Error::other(
             String::from_utf8_lossy(&output.stderr).trim(),
@@ -103,8 +151,7 @@ pub fn read(root: &Path) -> io::Result<History> {
     // An initialized source tree can be waiting for its first commit. Git
     // returns 1 with --quiet for an absent revision; preserve diagnostics for
     // an inaccessible or damaged checkout.
-    let head = Command::new("git")
-        .current_dir(root)
+    let head = git_command(root)
         .args(["rev-parse", "--verify", "--quiet", "HEAD"])
         .output()?;
     if head.status.code() == Some(1) {
