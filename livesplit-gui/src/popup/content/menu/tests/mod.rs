@@ -60,7 +60,7 @@ fn explicit_submenu_entry_and_pointer_hover_keep_their_opening_contracts() {
             panic!("explicit entry must open a menu");
         };
 
-        assert_eq!(Some(owner_window_id), menu.window_id);
+        assert_eq!(Some(owner_window_id), menu.surface.window_id);
         assert!(request.is_submenu() && source_id.matches(menu.submenu_source().unwrap()));
         let mut child = MenuPopup::new(*request, None, menu.appearance.clone(), producer, false);
 
@@ -144,7 +144,7 @@ fn initial_submenu_focus_skips_disabled_rows_without_opening_a_descendant() {
     };
 
     let mut child = MenuPopup::new(*request, None, parent.appearance.clone(), producer, false);
-    child.window_id = parent.window_id;
+    child.surface.window_id = parent.surface.window_id;
     assert_eq!(child.keyboard_index(), Some(2));
     assert!(child.submenu.is_none());
 
@@ -477,7 +477,7 @@ pub(crate) fn open_menu(
 
     // An opaque owner identity lets real child requests reach the test queue;
     // omitting it would hide accidental submenu opening behind a failed request.
-    menu.window_id = Some(WindowId::from_raw(1));
+    menu.surface.window_id = Some(WindowId::from_raw(1));
     menu
 }
 
@@ -805,7 +805,7 @@ fn a_submenu_entered_during_a_glide_stays_open() {
         let queue = PopupCommandQueue::new();
         let mut menu = long_menu(&queue, 20, true, 200.0);
         // An owner id lets the submenu request go out without a native window.
-        menu.window_id = Some(WindowId::from_raw(44));
+        menu.surface.window_id = Some(WindowId::from_raw(44));
         menu.handle_keyboard_input(&key(NamedKey::Home));
         assert_eq!(menu.keyboard_index(), Some(0));
 
@@ -946,7 +946,7 @@ fn keyboard_selection_scrolls_its_row_into_view() {
 fn scrolling_closes_a_submenu_opened_beside_a_row_that_moved() {
     let queue = PopupCommandQueue::new();
     let mut menu = long_menu(&queue, 20, true, 200.0);
-    menu.window_id = Some(WindowId::from_raw(44));
+    menu.surface.window_id = Some(WindowId::from_raw(44));
     assert!(menu.open_submenu(0, PopupMenuInitialSelection::None));
     assert!(matches!(&queue.drain()[..], [PopupCommand::Open { .. }]));
 

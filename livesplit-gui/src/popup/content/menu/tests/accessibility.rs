@@ -187,7 +187,7 @@ fn the_focus_follows_keyboard_selection_not_the_pointer() {
 fn actions_do_what_the_matching_input_does() {
     let queue = PopupCommandQueue::new();
     let mut menu = every_kind(&queue);
-    menu.window_id = Some(WindowId::from_raw(44));
+    menu.surface.window_id = Some(WindowId::from_raw(44));
     let tree = Tree::of(&menu);
     let act = |menu: &mut MenuPopup, action, label: &str| {
         menu.handle_accessibility_request(&tree.path(label), &request(action, tree.node(label).0))
@@ -234,7 +234,7 @@ fn actions_do_what_the_matching_input_does() {
 fn submenu_expand_and_collapse_follow_the_opening_state() {
     let queue = PopupCommandQueue::new();
     let mut menu = every_kind(&queue);
-    menu.window_id = Some(WindowId::from_raw(44));
+    menu.surface.window_id = Some(WindowId::from_raw(44));
     let tree = Tree::of(&menu);
     let (id, node) = tree.node("fixture.submenu");
     assert!(node.supports_action(Action::Expand));

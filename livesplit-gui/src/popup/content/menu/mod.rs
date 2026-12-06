@@ -96,13 +96,8 @@ pub(crate) struct MenuPopup {
     pub(crate) submenu: Option<OpenSubmenu>,
     /// Help for the selected row or grid button, waiting or open.
     pub(crate) tooltip: MenuTooltip,
-    /// Where this menu's surface is on screen, if the platform tells; see
-    /// `child_opened`.
-    known_screen_position: Option<PhysicalPosition<i32>>,
-    window_id: Option<WindowId>,
-    screen_position: PhysicalPosition<i32>,
-    monitor_bounds: Option<ScreenBounds>,
-    scale_factor: f64,
+    /// Where the menu's surface is and which monitor shows it.
+    surface: Surface,
     // Descendant tooltips measure with this menu's runtime, without acquiring
     // fonts from an unrelated loop. None explicitly disables tooltip measurement.
     fonts: Option<FontContext>,
@@ -371,7 +366,13 @@ impl MenuPopup {
             requested_screen_position: screen_position,
             logical_width,
             max_logical_height,
-            screen_position,
+            surface: Surface {
+                window_id: None,
+                scale_factor: 1.0,
+                screen_position,
+                known_screen_position: None,
+                monitor_bounds: None,
+            },
             hovered_index: None,
             keyboard_selection: None,
             scroll_offset: 0.0,
@@ -379,10 +380,6 @@ impl MenuPopup {
             glide: Glide::default(),
             submenu: None,
             tooltip: MenuTooltip::Closed,
-            known_screen_position: None,
-            window_id: None,
-            monitor_bounds: None,
-            scale_factor: 1.0,
             fonts,
             text_scale,
             appearance,
@@ -403,7 +400,7 @@ impl MenuPopup {
     }
 
     pub(crate) fn on_window_opened(&mut self, window: &Window) {
-        self.window_id = Some(window.id());
+        self.surface.window_id = Some(window.id());
         self.refresh_geometry(window);
         // A keyboard-opened submenu already has a selection, but help can
         // only open once the menu has its own native window to parent it.
@@ -411,14 +408,15 @@ impl MenuPopup {
     }
 
     pub(crate) fn refresh_geometry(&mut self, window: &Window) {
-        self.scale_factor = window.scale_factor();
+        self.surface.scale_factor = window.scale_factor();
         // Anchored windows report a parent-relative outer position on Windows.
         // Screen-space submenu fallback calculations still need the actual client origin.
-        self.known_screen_position = window.known_surface_screen_position();
-        self.screen_position = self
+        self.surface.known_screen_position = window.known_surface_screen_position();
+        self.surface.screen_position = self
+            .surface
             .known_screen_position
             .unwrap_or_else(|| window.surface_screen_position());
-        self.monitor_bounds = window
+        self.surface.monitor_bounds = window
             .popup_area()
             .map(|(position, size)| ScreenBounds {
                 left: position.x,
@@ -426,12 +424,12 @@ impl MenuPopup {
                 right: position.x + size.width as i32,
                 bottom: position.y + size.height as i32,
             })
-            .or(self.monitor_bounds);
+            .or(self.surface.monitor_bounds);
 
-        if let Some(bounds) = self.monitor_bounds {
+        if let Some(bounds) = self.surface.monitor_bounds {
             self.limit_height(menu_height_limit(
                 (bounds.bottom - bounds.top) as u32,
-                self.scale_factor,
+                self.surface.scale_factor,
             ));
         }
     }
@@ -1003,6 +1001,22 @@ impl MenuPopup {
 
 fn menu_action(id: usize) -> PopupUpdate {
     PopupUpdate::close_hierarchy_with_owner_redraw().with_result(PopupValue::Menu(id))
+}
+
+/// Where a menu's surface is and which monitor shows it, as a window last
+/// reported them: the owner's window until the menu's own opens (see
+/// `refresh_geometry`). Before any report, the opener's requested screen
+/// position stands in, and a submenu takes its monitor from its parent.
+struct Surface {
+    /// The menu's own window, which parents its submenus and tooltips.
+    window_id: Option<WindowId>,
+    scale_factor: f64,
+    /// Where the surface is on screen, known or estimated.
+    screen_position: PhysicalPosition<i32>,
+    /// Where this menu's surface is on screen, if the platform tells; see
+    /// `child_opened`.
+    known_screen_position: Option<PhysicalPosition<i32>>,
+    monitor_bounds: Option<ScreenBounds>,
 }
 
 /// The monitor showing a menu, in physical screen pixels.

@@ -31,8 +31,8 @@ fn grid_button_help_anchors_to_its_own_cell_at_the_menu_scale() {
     let queue = PopupCommandQueue::new();
     let mut popup = grid_menu(&queue, &[true, true, true], 3);
     popup.fonts = Some(FontContext::new(FontMgr::new()));
-    popup.screen_position = PhysicalPosition::new(-800, 150);
-    popup.scale_factor = 1.25;
+    popup.surface.screen_position = PhysicalPosition::new(-800, 150);
+    popup.surface.scale_factor = 1.25;
     let target = MenuTooltipTarget::GridButton(0, 0);
     let (_, request) = popup
         .tooltip_request(target, "fixture.help wider than its action button")
@@ -53,8 +53,10 @@ fn grid_button_help_anchors_to_its_own_cell_at_the_menu_scale() {
     assert_eq!(
         request.anchor.screen_position,
         PhysicalPosition::new(
-            popup.screen_position.x + (f64::from(anchor.left) * popup.scale_factor).round() as i32,
-            popup.screen_position.y + (f64::from(anchor.top) * popup.scale_factor).round() as i32,
+            popup.surface.screen_position.x
+                + (f64::from(anchor.left) * popup.surface.scale_factor).round() as i32,
+            popup.surface.screen_position.y
+                + (f64::from(anchor.top) * popup.surface.scale_factor).round() as i32,
         )
     );
 }
@@ -242,8 +244,8 @@ fn supplied_fonts_measure_tooltips_and_preserve_placement_and_source_identity() 
         assert_eq!(
             request.anchor.screen_position,
             PhysicalPosition::new(
-                menu.screen_position.x + anchor.left.round() as i32,
-                menu.screen_position.y + anchor.top.round() as i32,
+                menu.surface.screen_position.x + anchor.left.round() as i32,
+                menu.surface.screen_position.y + anchor.top.round() as i32,
             )
         );
     }
@@ -336,7 +338,7 @@ fn submenu_requests_and_closes_keep_fifo_and_the_originating_queue() {
     // These IDs distinguish parent/child requests without creating native windows.
     let parent_owner = WindowId::from_raw(44);
     let child_owner = WindowId::from_raw(45);
-    parent.window_id = Some(parent_owner);
+    parent.surface.window_id = Some(parent_owner);
     assert!(parent.open_submenu(0, PopupMenuInitialSelection::None));
     let source = parent
         .submenu_source()
@@ -386,7 +388,7 @@ fn submenu_requests_and_closes_keep_fifo_and_the_originating_queue() {
     assert!(request.entries == parent.submenu_entries(0).expect("the row is a submenu").0);
     let mut child = MenuPopup::new(*request, None, appearance.reader(), producer, false);
     drop(parent);
-    child.window_id = Some(child_owner);
+    child.surface.window_id = Some(child_owner);
     assert!(child.open_submenu(0, PopupMenuInitialSelection::None));
     assert!(matches!(&queue.drain()[..], [PopupCommand::Open {
         popup: PopupOpen::Menu { owner_window_id, request, .. }
@@ -420,7 +422,7 @@ fn help_and_submenus_anchor_where_the_scrolled_menu_places_their_rows() {
         LiveAppearance::new(Appearance::Dark.with_text_scale(scale)).reader(),
         queue.producer(),
     );
-    popup.window_id = Some(WindowId::from_raw(46));
+    popup.surface.window_id = Some(WindowId::from_raw(46));
     popup.limit_height(150.0);
     popup.scroll_offset = popup.max_scroll_offset() - 0.37;
     assert!(popup.scroll_offset > 0.0, "the fixture scrolls");
@@ -475,7 +477,7 @@ fn release_on_a_disabled_row_keeps_its_help_dismissed() {
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
-    popup.window_id = Some(WindowId::from_raw(46));
+    popup.surface.window_id = Some(WindowId::from_raw(46));
     let point = popup.item_rect(0, popup.logical_width as f32).center();
     popup.handle_cursor_moved(point);
     assert!(popup.pending_tooltip_deadline().is_some());
@@ -507,7 +509,7 @@ fn menu_tooltip_open_and_close_use_the_same_explicit_queue() {
     );
 
     let owner = WindowId::from_raw(46);
-    popup.window_id = Some(owner);
+    popup.surface.window_id = Some(owner);
     popup.hovered_index = Some(0);
     let now = Instant::now();
     assert!(!popup.sync_tooltip_at(now));
@@ -564,7 +566,7 @@ fn keyboard_selected_row_opens_its_owned_description_after_the_delay() {
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
-    popup.window_id = Some(WindowId::from_raw(47));
+    popup.surface.window_id = Some(WindowId::from_raw(47));
 
     popup.handle_keyboard_input(&key(NamedKey::Home));
     let deadline = popup
@@ -600,7 +602,7 @@ fn pending_menu_help_tracks_system_delay_without_restarting_hover() {
         queue.producer(),
     );
 
-    popup.window_id = Some(WindowId::from_raw(47));
+    popup.surface.window_id = Some(WindowId::from_raw(47));
     popup.hovered_index = Some(0);
     let started = Instant::now();
     assert!(!popup.sync_tooltip_at(started));
@@ -671,7 +673,7 @@ fn expired_menu_producers_clear_children_and_do_not_record_failed_opens() {
         queue.producer(),
     );
 
-    popup.window_id = Some(WindowId::from_raw(47));
+    popup.surface.window_id = Some(WindowId::from_raw(47));
     popup.hovered_index = Some(0);
     assert!(popup.open_submenu(0, PopupMenuInitialSelection::None));
     popup.sync_tooltip();
@@ -716,7 +718,7 @@ fn delayed_menu_help_restarts_for_new_targets_and_cancels_when_leaving() {
         queue.producer(),
     );
 
-    popup.window_id = Some(WindowId::from_raw(48));
+    popup.surface.window_id = Some(WindowId::from_raw(48));
     let first = popup.item_rect(0, 200.0).center();
     let second = popup.item_rect(1, 200.0).center();
     popup.handle_cursor_moved(first);
@@ -763,7 +765,7 @@ fn delayed_menu_help_restarts_for_new_targets_and_cancels_when_leaving() {
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
-    empty.window_id = Some(WindowId::from_raw(48));
+    empty.surface.window_id = Some(WindowId::from_raw(48));
     empty.handle_cursor_moved(first);
     assert!(empty.frame_request().deadline.is_none());
 }
@@ -785,7 +787,7 @@ fn aiming_menu(queue: &PopupCommandQueue) -> (MenuPopup, [Point; 3]) {
         appearance.reader(),
         queue.producer(),
     );
-    parent.window_id = Some(WindowId::from_raw(44));
+    parent.surface.window_id = Some(WindowId::from_raw(44));
     let rows = [0, 1, 2].map(|index| parent.item_rect(index, 200.0).center());
 
     parent.handle_cursor_moved(rows[0]);
@@ -1078,8 +1080,8 @@ fn a_side_taskbar_caps_submenus_to_the_usable_width_and_height() {
         appearance.reader(),
         queue.producer(),
     );
-    parent.scale_factor = 2.0;
-    parent.monitor_bounds = Some(ScreenBounds {
+    parent.surface.scale_factor = 2.0;
+    parent.surface.monitor_bounds = Some(ScreenBounds {
         left: 80,
         top: 40,
         right: 800,
@@ -1115,7 +1117,7 @@ fn submenu_width_for(label: &str) -> f64 {
         appearance.reader(),
         queue.producer(),
     );
-    parent.window_id = Some(WindowId::from_raw(44));
+    parent.surface.window_id = Some(WindowId::from_raw(44));
     assert!(parent.open_submenu(0, PopupMenuInitialSelection::None));
 
     let [
@@ -1175,8 +1177,8 @@ fn a_submenu_is_never_wider_than_its_monitor() {
     };
 
     // An 800 pixel wide monitor at 200 % is 400 logical pixels wide.
-    parent.scale_factor = 2.0;
-    parent.monitor_bounds = Some(ScreenBounds {
+    parent.surface.scale_factor = 2.0;
+    parent.surface.monitor_bounds = Some(ScreenBounds {
         left: 0,
         top: 0,
         right: 800,
@@ -1185,7 +1187,7 @@ fn a_submenu_is_never_wider_than_its_monitor() {
     assert_eq!(parent.measured_width(&entries), 400.0);
 
     // A monitor narrower than the menu itself leaves it the menu's width.
-    parent.monitor_bounds = Some(ScreenBounds {
+    parent.surface.monitor_bounds = Some(ScreenBounds {
         left: 0,
         top: 0,
         right: 300,
@@ -1210,8 +1212,8 @@ fn enlarged_root_menu_uses_label_width_up_to_the_monitor_work_area() {
         queue.producer(),
     );
     let requested = root.logical_width;
-    root.scale_factor = 2.0;
-    root.monitor_bounds = Some(ScreenBounds {
+    root.surface.scale_factor = 2.0;
+    root.surface.monitor_bounds = Some(ScreenBounds {
         left: 0,
         top: 0,
         right: 800,

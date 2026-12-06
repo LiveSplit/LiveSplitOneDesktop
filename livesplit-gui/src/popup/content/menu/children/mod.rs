@@ -37,7 +37,7 @@ mod tests;
 
 impl MenuPopup {
     pub(crate) fn inherit_placement(&mut self, parent: &Self) {
-        self.monitor_bounds = parent.monitor_bounds;
+        self.surface.monitor_bounds = parent.surface.monitor_bounds;
     }
 
     /// The row whose submenu is open.
@@ -129,7 +129,7 @@ impl MenuPopup {
             return false;
         }
 
-        let Some(owner_window_id) = self.window_id else {
+        let Some(owner_window_id) = self.surface.window_id else {
             return false;
         };
 
@@ -148,7 +148,8 @@ impl MenuPopup {
             owner_window_id,
             PopupMenuPopupRequest {
                 entries: entries.to_vec(),
-                screen_position: anchor.screen_position(self.screen_position, self.scale_factor),
+                screen_position: anchor
+                    .screen_position(self.surface.screen_position, self.surface.scale_factor),
                 logical_width,
                 max_logical_height: self.child_height_limit(),
 
@@ -195,12 +196,12 @@ impl MenuPopup {
 
         let (Some(child), Some(own)) = (
             window.known_surface_screen_position(),
-            self.known_screen_position,
+            self.surface.known_screen_position,
         ) else {
             return;
         };
 
-        submenu.rect = child_bounds(own, child, window.surface_size(), self.scale_factor);
+        submenu.rect = child_bounds(own, child, window.surface_size(), self.surface.scale_factor);
     }
 
     /// Forget a matching child without queuing a second close. Pointer aim is
@@ -279,7 +280,7 @@ impl MenuPopup {
             return changed;
         };
 
-        let Some(window_id) = self.window_id else {
+        let Some(window_id) = self.surface.window_id else {
             return changed;
         };
 
@@ -430,8 +431,8 @@ impl MenuPopup {
                 style,
                 target_rect,
                 size,
-                self.screen_position,
-                self.scale_factor,
+                self.surface.screen_position,
+                self.surface.scale_factor,
             ),
         ))
     }
@@ -483,9 +484,13 @@ impl MenuPopup {
 
         let preferred_limit = f64::from(self.text_scale.control_extent(MAX_SUBMENU_WIDTH as f32))
             .max(self.logical_width);
-        let limit = self.monitor_bounds.map_or(preferred_limit, |bounds| {
-            preferred_limit.min(f64::from(bounds.right - bounds.left) / self.scale_factor)
-        });
+        let limit = self
+            .surface
+            .monitor_bounds
+            .map_or(preferred_limit, |bounds| {
+                preferred_limit
+                    .min(f64::from(bounds.right - bounds.left) / self.surface.scale_factor)
+            });
 
         // At the default size a submenu retains its parent's width. Enlarged
         // menus must also fit when a high-DPI monitor has few logical pixels.
@@ -515,8 +520,14 @@ impl MenuPopup {
     /// The tallest a submenu may be: limited by the monitor this menu is on,
     /// where its submenus open, or else by this menu's own limit.
     fn child_height_limit(&self) -> Option<f64> {
-        self.monitor_bounds
-            .map(|bounds| menu_height_limit((bounds.bottom - bounds.top) as u32, self.scale_factor))
+        self.surface
+            .monitor_bounds
+            .map(|bounds| {
+                menu_height_limit(
+                    (bounds.bottom - bounds.top) as u32,
+                    self.surface.scale_factor,
+                )
+            })
             .or(self.max_logical_height)
     }
 }
