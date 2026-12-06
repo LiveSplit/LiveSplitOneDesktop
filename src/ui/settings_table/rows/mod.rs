@@ -1,9 +1,9 @@
 //! Field-to-row dispatch and the shared label/value cell composition.
 //!
 //! Basic, font and color builders own their control trees; bindings own extraction
-//! and embedding windows own apply/rebuild workflows. Keep descriptions, returned
-//! rows and binding indices in the same order, with caller-provided messages,
-//! language, styles and dynamic context.
+//! and embedding windows own apply/rebuild workflows. A row builds one field's
+//! widgets and control from caller-provided messages, language, styles and
+//! dynamic context; the panel, not the row, knows the field's position.
 
 mod basic;
 mod colors;
@@ -23,7 +23,7 @@ use crate::{
         editor_controls::EditorControls,
         settings_table::{
             Align, Appearance, ColorPicker, ColorPickerHandle, DropdownSettingKind, Field,
-            FieldHint, HorizontalAlign, HotkeyDisplayResolver, Lang, SettingBinding,
+            FieldHint, HorizontalAlign, HotkeyDisplayResolver, Lang, SettingControl,
             SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext, TextBlock,
             TextSettingKind, Toggle, ToggleHandle, Tooltip, TooltipLabel, Value, VerticalAlign,
             Widget, fills::gradient::GradientBinding,
@@ -44,13 +44,14 @@ pub struct SettingRowWidgets<Message> {
     pub value: Box<dyn Widget<Message>>,
 }
 
-/// Borrowed identity and presentation shared by one row's control builders.
+/// Borrowed text and presentation shared by one row's control builders.
+/// A row does not know its setting's position in the description; the panel
+/// pairs the returned control with it.
 /// The snapshot belongs to this assembly, not to later painting or popup opening;
 /// live button readers, fonts and dynamic run options remain separate inputs.
 #[derive(Clone, Copy)]
 struct SettingRow<'a> {
     controls: &'a EditorControls,
-    index: usize,
     label: &'a str,
     tooltip: &'a str,
     appearance: Appearance,
@@ -58,19 +59,17 @@ struct SettingRow<'a> {
 }
 
 pub fn build_setting_row<Message: Clone + 'static>(
-    index: usize,
     field: &Field,
     messages: &SettingsPanelMessages<Message>,
     hotkey_display_resolver: Option<HotkeyDisplayResolver>,
     lang: Lang,
     context: &SettingsUiContext<'_>,
     appearance: &SettingsPanelAppearance<'_>,
-) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
+) -> (SettingRowWidgets<Message>, Option<SettingControl>) {
     let apply_message = messages.apply.clone();
 
     let row = SettingRow {
         controls: context.controls,
-        index,
         lang,
         label: field.text.as_ref(),
         tooltip: field.tooltip.as_ref(),
@@ -85,10 +84,7 @@ pub fn build_setting_row<Message: Clone + 'static>(
                 .with_accessibility_label(row.label)
                 .with_message(apply_message);
 
-            (
-                row.widgets(value),
-                Some(SettingBinding::Bool { index, handle }),
-            )
+            (row.widgets(value), Some(SettingControl::Bool { handle }))
         }
         Value::String(current) => {
             if matches!(field.hint, Some(FieldHint::CustomVariable)) {

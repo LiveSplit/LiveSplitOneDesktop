@@ -138,9 +138,9 @@ fn build(description: &SettingsDescription, lang: Lang) -> BuiltSettingsPanel<()
 
 #[track_caller]
 fn colors(binding: &SettingBinding) -> &gradient::GradientControls {
-    match binding {
-        SettingBinding::Gradient { control, .. } => &control.controls,
-        SettingBinding::LayoutBackground { control, .. } => &control.colors,
+    match &binding.control {
+        SettingControl::Gradient { control } => &control.controls,
+        SettingControl::LayoutBackground { control } => &control.colors,
         _ => panic!("the fixture builds only color-family rows"),
     }
 }
@@ -269,7 +269,7 @@ fn switching_background_variants_preserves_fractional_image_adjustments() {
     )));
     let panel = build(&initial, Lang::German);
     let binding = &panel.bindings[0];
-    let SettingBinding::LayoutBackground { control, .. } = binding else {
+    let SettingControl::LayoutBackground { control } = &binding.control else {
         panic!("the image row has its own controller");
     };
     assert!(binding.current_value(&initial, None).is_none());

@@ -4,7 +4,7 @@
 use crate::ui::{
     editor_controls::image_target::ImageTarget,
     settings_table::{
-        AppearanceHandle, ColorPickerHandle, ImageCache, ImageId, SettingBinding, SettingsColor,
+        AppearanceHandle, ColorPickerHandle, ImageCache, ImageId, SettingControl, SettingsColor,
         SettingsLayoutBackground, SettingsPanelMessages,
         fills::{
             color_conversion::color_value_from_settings_color, gradient::GradientBinding,
@@ -24,17 +24,14 @@ pub fn build_gradient_row<M: Clone + 'static>(
     control: GradientBinding,
     appearance: &AppearanceHandle,
     apply: M,
-) -> (SettingRowWidgets<M>, Option<SettingBinding>) {
+) -> (SettingRowWidgets<M>, Option<SettingControl>) {
     let editor = FillEditor::colors(&control.controls);
     let button = fill_editor::button(row, appearance, editor, None, move |action| {
         (action == PopupValue::Custom(editor_popup::EDITED)).then(|| apply.clone())
     });
     (
         row.widgets(setting_value_cell(button)),
-        Some(SettingBinding::Gradient {
-            index: row.index,
-            control,
-        }),
+        Some(SettingControl::Gradient { control }),
     )
 }
 
@@ -44,7 +41,7 @@ pub fn build_layout_background_row<M: Clone + 'static>(
     appearance: &AppearanceHandle,
     images: Option<&ImageCache>,
     messages: SettingsPanelMessages<M>,
-) -> (SettingRowWidgets<M>, Option<SettingBinding>) {
+) -> (SettingRowWidgets<M>, Option<SettingControl>) {
     let control = LayoutBackgroundBinding::new(value);
     let chosen = control.image.clone();
     let saved = images
@@ -75,25 +72,19 @@ pub fn build_layout_background_row<M: Clone + 'static>(
     });
     (
         row.widgets(setting_value_cell(button)),
-        Some(SettingBinding::LayoutBackground {
-            index: row.index,
-            control,
-        }),
+        Some(SettingControl::LayoutBackground { control }),
     )
 }
 
 pub fn build_color_row<M: 'static>(
     row: SettingRow<'_>,
     value: SettingsColor,
-) -> (SettingRowWidgets<M>, Option<SettingBinding>) {
+) -> (SettingRowWidgets<M>, Option<SettingControl>) {
     let handle = ColorPickerHandle::new(color_value_from_settings_color(value));
     (
         row.widgets(setting_value_cell(
             row.color_picker(handle.clone(), row.label),
         )),
-        Some(SettingBinding::Color {
-            index: row.index,
-            handle,
-        }),
+        Some(SettingControl::Color { handle }),
     )
 }

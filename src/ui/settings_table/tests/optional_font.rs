@@ -42,7 +42,7 @@ fn edit(handle: &TextInputHandle<SettingTextChrome>, text: &str) {
 fn optional_strings_keep_empty_and_unicode_drafts_distinct_from_disabled() {
     let panel = build(Value::OptionalString(None), Lang::German, Appearance::Dark);
     let binding = &panel.bindings[0];
-    let SettingBinding::OptionalText { control, .. } = binding else {
+    let SettingControl::OptionalText { control } = &binding.control else {
         panic!("the optional string fixture has text controls");
     };
 
@@ -90,7 +90,7 @@ fn optional_unsigned_validation_ignores_hidden_drafts_and_preserves_numeric_boun
     );
 
     let binding = &panel.bindings[0];
-    let SettingBinding::OptionalText { control, .. } = binding else {
+    let SettingControl::OptionalText { control } = &binding.control else {
         panic!("the optional unsigned fixture has text controls");
     };
 
@@ -142,7 +142,7 @@ fn font_choices_retain_unavailable_families_and_drafts_across_override_toggles()
         let initial = description(Value::Font(Some(expected.clone())));
         let panel = build(initial.fields[0].value.clone(), lang, Appearance::Dark);
         let binding = &panel.bindings[0];
-        let SettingBinding::Font { control, .. } = binding else {
+        let SettingControl::Font { control } = &binding.control else {
             panic!("the font fixture has font controls");
         };
 
@@ -199,8 +199,8 @@ fn tree(panel: &mut Table<()>, fonts: &FontContext, width: f32) -> TreeUpdate {
 
 #[track_caller]
 fn override_toggle(binding: &SettingBinding) -> ToggleHandle {
-    match binding {
-        SettingBinding::OptionalText { control, .. } => control.enabled.clone(),
+    match &binding.control {
+        SettingControl::OptionalText { control } => control.enabled.clone(),
         _ => panic!("the fixture contains an optional text control"),
     }
 }
@@ -316,7 +316,7 @@ fn font_row_is_one_named_dialog_button_as_wide_as_the_color_swatch() {
             lang,
             Appearance::Light,
         );
-        let SettingBinding::Font { control, .. } = &panel.bindings[0] else {
+        let SettingControl::Font { control } = &panel.bindings[0].control else {
             panic!("the font row owns its model");
         };
         for width in [360.0, 800.0] {
@@ -363,7 +363,7 @@ fn optional_color_row_exposes_one_full_width_chooser_in_both_modes() {
             lang,
             Appearance::Light,
         );
-        let SettingBinding::OptionalColor { control, .. } = &row.bindings[0] else {
+        let SettingControl::OptionalColor { control } = &row.bindings[0].control else {
             panic!("the optional color row retains its draft");
         };
         // Unset keeps its localized value even with a translucent custom

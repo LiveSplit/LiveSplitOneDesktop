@@ -10,7 +10,7 @@ use crate::{
     ui::{
         commands::SettingsWindowCommand,
         editor_controls::EditorControls,
-        settings_table::SettingBinding,
+        settings_table::SettingControl,
         windows::{
             WindowContent, WindowWidget,
             settings::{SettingsWindow, SettingsWindowInputs},
@@ -61,7 +61,7 @@ fn explicit_access_action_is_localized_accessible_and_preserves_drafts() {
                 .setting_bindings
                 .iter()
                 .find_map(|binding| {
-                    if let SettingBinding::Hotkey { handle, .. } = binding {
+                    if let SettingControl::Hotkey { handle } = &binding.control {
                         Some(handle.clone())
                     } else {
                         None

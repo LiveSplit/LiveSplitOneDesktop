@@ -1,6 +1,7 @@
 //! Existing setting-handle bindings, change extraction and validation queries.
 //!
-//! Callers keep binding indices aligned with the supplied description and invoke
+//! Callers query a binding against the same description its panel was built
+//! from, since a binding names its setting by position there, and invoke
 //! handle access on the UI thread. Embedding windows apply returned values and
 //! surface localized errors; this module owns no window workflow. Background-image
 //! extraction may populate the optional image cache.
@@ -25,60 +26,60 @@ use crate::{
 };
 use livesplit_gui::input::KeyEvent;
 
+/// The retained control of one setting row, by the row's position in its
+/// settings description.
+///
+/// livesplit-core identifies a setting only by its position in the
+/// description it supplied, and applies changes by that position. Panel
+/// construction pairs each control with the position it enumerated, once, so
+/// no row builder or control has to carry or repeat it.
+pub struct SettingBinding {
+    pub index: usize,
+    pub control: SettingControl,
+}
+
 // Keep the closed setting vocabulary here, while compound controls own their
 // retained choices and extraction. Primitive handles need no additional controller
 // layer; embedding windows remain responsible for applying changes and errors.
-pub enum SettingBinding {
+pub enum SettingControl {
     Bool {
-        index: usize,
         handle: ToggleHandle,
     },
     Text {
-        index: usize,
         kind: TextSettingKind,
         handle: TextInputHandle<SettingTextChrome>,
     },
     OptionalText {
-        index: usize,
         control: OptionalTextBinding,
     },
     Comparison {
-        index: usize,
         handle: DropdownHandle,
         values: Vec<Option<String>>,
     },
     CustomVariable {
-        index: usize,
         handle: DropdownHandle,
         values: Vec<String>,
     },
     Font {
-        index: usize,
         control: FontBinding,
     },
     Gradient {
-        index: usize,
         control: GradientBinding,
     },
     LayoutBackground {
-        index: usize,
         control: LayoutBackgroundBinding,
     },
     Dropdown {
-        index: usize,
         kind: DropdownSettingKind,
         handle: DropdownHandle,
     },
     Color {
-        index: usize,
         handle: ColorPickerHandle,
     },
     OptionalColor {
-        index: usize,
         control: OptionalColorBinding,
     },
     Hotkey {
-        index: usize,
         handle: HotkeyButtonHandle,
     },
 }
@@ -100,15 +101,15 @@ pub fn image_row(
     bindings
         .iter()
         .find(|binding| binding.image() == Some(handle))
-        .map(|binding| ImageRow(binding.index()))
+        .map(|binding| ImageRow(binding.index))
 }
 
 impl ImageRow {
     /// Resolve the live row after a native chooser yields the UI thread. Both
     /// the image and the panel's return address belong to this generation.
     pub fn resolve(self, bindings: &[SettingBinding]) -> Option<&LayoutBackgroundBinding> {
-        bindings.iter().find_map(|binding| match binding {
-            SettingBinding::LayoutBackground { index, control } if *index == self.0 => {
+        bindings.iter().find_map(|binding| match &binding.control {
+            SettingControl::LayoutBackground { control } if binding.index == self.0 => {
                 Some(control)
             }
             _ => None,
@@ -119,33 +120,16 @@ impl ImageRow {
 impl SettingBinding {
     /// The image this row selects, for the rows that select one.
     pub fn image(&self) -> Option<&ImageSelectButtonHandle> {
-        match self {
-            Self::LayoutBackground { control, .. } => Some(&control.image),
+        match &self.control {
+            SettingControl::LayoutBackground { control } => Some(&control.image),
             _ => None,
         }
     }
 
     /// Refresh native key labels in place; unrelated setting kinds are unchanged.
     pub fn set_hotkey_display_resolver(&self, resolver: Option<HotkeyDisplayResolver>) {
-        if let Self::Hotkey { handle, .. } = self {
+        if let SettingControl::Hotkey { handle } = &self.control {
             handle.set_display_resolver(resolver);
-        }
-    }
-
-    pub const fn index(&self) -> usize {
-        match self {
-            Self::Bool { index, .. }
-            | Self::Text { index, .. }
-            | Self::OptionalText { index, .. }
-            | Self::Comparison { index, .. }
-            | Self::CustomVariable { index, .. }
-            | Self::Font { index, .. }
-            | Self::Gradient { index, .. }
-            | Self::LayoutBackground { index, .. }
-            | Self::Dropdown { index, .. }
-            | Self::Color { index, .. }
-            | Self::OptionalColor { index, .. }
-            | Self::Hotkey { index, .. } => *index,
         }
     }
 
@@ -154,10 +138,36 @@ impl SettingBinding {
         description: &SettingsDescription,
         image_cache: Option<&mut ImageCache>,
     ) -> Option<Value> {
-        let field = description.fields.get(self.index())?;
+        self.control
+            .current_value(&description.fields.get(self.index)?.value, image_cache)
+    }
 
+    pub fn has_invalid_input(&self, description: &SettingsDescription) -> bool {
+        description
+            .fields
+            .get(self.index)
+            .is_some_and(|field| self.control.has_invalid_input(&field.value))
+    }
+
+    /// Returns a redraw decision when this binding owns keyboard capture.
+    pub fn record_hotkey_input(&self, event: &KeyEvent, modifiers: ModifiersState) -> Option<bool> {
+        match &self.control {
+            SettingControl::Hotkey { handle } => handle.record_key(event, modifiers),
+            _ => None,
+        }
+    }
+}
+
+impl SettingControl {
+    /// The value this control now holds, if it differs from `current`, the
+    /// value the description supplied for its setting.
+    fn current_value(
+        &self,
+        current: &Value,
+        image_cache: Option<&mut ImageCache>,
+    ) -> Option<Value> {
         match self {
-            Self::Bool { handle, .. } => match &field.value {
+            Self::Bool { handle } => match current {
                 Value::Bool(current) => {
                     let next = handle.get();
                     (next != *current).then_some(Value::Bool(next))
@@ -166,42 +176,40 @@ impl SettingBinding {
             },
             Self::Text { handle, .. } => {
                 let next = SettingTextChrome::read_value(handle)?;
-                (field.value != next).then_some(next)
+                (*current != next).then_some(next)
             }
-            Self::OptionalText { control, .. } => control.current_value(&field.value),
-            Self::Comparison { handle, values, .. } => match &field.value {
+            Self::OptionalText { control } => control.current_value(current),
+            Self::Comparison { handle, values } => match current {
                 Value::OptionalString(current) => {
                     let next = values.get(handle.selected_index()?)?.clone();
                     (current != &next).then_some(Value::OptionalString(next))
                 }
                 _ => None,
             },
-            Self::CustomVariable { handle, values, .. } => match &field.value {
+            Self::CustomVariable { handle, values } => match current {
                 Value::String(current) => {
                     let next = values.get(handle.selected_index()?)?.clone();
                     (current != &next).then_some(Value::String(next))
                 }
                 _ => None,
             },
-            Self::Font { control, .. } => control.current_value(&field.value),
-            Self::Gradient { control, .. } => control.current_value(&field.value),
-            Self::LayoutBackground { control, .. } => {
-                control.current_value(&field.value, image_cache)
-            }
-            Self::Dropdown { kind, handle, .. } => {
-                kind.selected_index(&field.value)?;
+            Self::Font { control } => control.current_value(current),
+            Self::Gradient { control } => control.current_value(current),
+            Self::LayoutBackground { control } => control.current_value(current, image_cache),
+            Self::Dropdown { kind, handle } => {
+                kind.selected_index(current)?;
                 let next_value = kind.value_from_selected(handle.selected_index()?)?;
-                (field.value != next_value).then_some(next_value)
+                (*current != next_value).then_some(next_value)
             }
-            Self::Color { handle, .. } => match &field.value {
+            Self::Color { handle } => match current {
                 Value::Color(current) => {
                     let next = settings_color_from_color_value(handle.get());
                     (*current != next).then_some(Value::Color(next))
                 }
                 _ => None,
             },
-            Self::OptionalColor { control, .. } => control.current_value(&field.value),
-            Self::Hotkey { handle, .. } => match &field.value {
+            Self::OptionalColor { control } => control.current_value(current),
+            Self::Hotkey { handle } => match current {
                 Value::Hotkey(current) => {
                     let next = handle.value();
                     (next != *current).then_some(Value::Hotkey(next))
@@ -211,25 +219,11 @@ impl SettingBinding {
         }
     }
 
-    pub fn has_invalid_input(&self, description: &SettingsDescription) -> bool {
-        let Some(field) = description.fields.get(self.index()) else {
-            return false;
-        };
-
+    fn has_invalid_input(&self, current: &Value) -> bool {
         match self {
-            Self::Text { kind, handle, .. } => kind.has_invalid_input(&field.value, handle),
-            Self::Comparison { .. } => false,
-            Self::CustomVariable { .. } => false,
-            Self::OptionalText { control, .. } => control.has_invalid_input(),
+            Self::Text { kind, handle } => kind.has_invalid_input(current, handle),
+            Self::OptionalText { control } => control.has_invalid_input(),
             _ => false,
-        }
-    }
-
-    /// Returns a redraw decision when this binding owns keyboard capture.
-    pub fn record_hotkey_input(&self, event: &KeyEvent, modifiers: ModifiersState) -> Option<bool> {
-        match self {
-            Self::Hotkey { handle, .. } => handle.record_key(event, modifiers),
-            _ => None,
         }
     }
 }

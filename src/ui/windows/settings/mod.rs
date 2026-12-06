@@ -16,7 +16,7 @@ use crate::{
         editor_controls::EditorControls,
         settings_table::{
             ImageRow, ImageSelectButtonHandle, LayoutBackgroundBinding, SettingBinding,
-            SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext,
+            SettingControl, SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext,
             build_settings_panel, image_row,
         },
         windows::{
@@ -187,8 +187,8 @@ impl SettingsWindow {
     fn hotkey_rows(&self) -> impl Iterator<Item = (usize, Option<Hotkey>)> + Clone {
         self.setting_bindings
             .iter()
-            .filter_map(|binding| match binding {
-                SettingBinding::Hotkey { index, handle } => Some((*index, handle.value())),
+            .filter_map(|binding| match &binding.control {
+                SettingControl::Hotkey { handle } => Some((binding.index, handle.value())),
                 _ => None,
             })
     }

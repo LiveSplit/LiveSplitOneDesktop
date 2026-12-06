@@ -8,7 +8,7 @@ use crate::{
     storage::config::SettingsPreferences,
     ui::{
         commands::{MessageDialogKind, SettingsWindowCommand},
-        settings_table::SettingBinding,
+        settings_table::SettingControl,
         windows::{
             WindowContent, WindowWidget,
             settings::{
@@ -35,7 +35,7 @@ use std::collections::HashMap;
 
 #[track_caller]
 fn record(window: &mut SettingsWindow, row: usize, code: KeyCode, digit: &str) {
-    let SettingBinding::Hotkey { handle, .. } = &window.setting_bindings[row] else {
+    let SettingControl::Hotkey { handle } = &window.setting_bindings[row].control else {
         panic!("the fixture records a key in a hotkey row");
     };
     handle.set_recording(true);
@@ -167,7 +167,7 @@ fn an_unassigned_recorder_can_be_focused_armed_changed_and_left_from_the_keyboar
     let lang = window.effective_language();
     let settings = window.settings_description();
     let label = settings.fields[0].text.to_string();
-    let SettingBinding::Hotkey { handle, .. } = &window.setting_bindings[0] else {
+    let SettingControl::Hotkey { handle } = &window.setting_bindings[0].control else {
         panic!("expected a hotkey row")
     };
     let handle = handle.clone();

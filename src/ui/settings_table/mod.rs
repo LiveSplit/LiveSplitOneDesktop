@@ -2,8 +2,9 @@
 //!
 //! Signatures, value extraction and row construction live in private submodules;
 //! embedding windows still own apply/rebuild workflows and dynamic run context.
-//! Preserve field order between descriptions, rows and binding indices. Existing
-//! child widgets receive localized labels and caller-provided content, and retain
+//! The panel builds one row per description field, in order, and pairs each
+//! control with that field's position; a binding is only meaningful against the
+//! description its panel was built from. Existing child widgets receive localized labels and caller-provided content, and retain
 //! their UI-thread handles for value extraction.
 //! Callers resolve Automatic before assembly; rows never choose a language.
 //! Custom hotkey/image buttons retain the caller's appearance reader for live
@@ -69,9 +70,12 @@ use std::{path::PathBuf, rc::Rc};
 
 pub use crate::ui::settings_table::controls::toggle_visibility::ToggleVisibility;
 
-pub use crate::ui::settings_table::bindings::dropdown::DropdownSettingKind;
-pub use crate::ui::settings_table::bindings::text::{SettingTextChrome, TextSettingKind};
-pub use crate::ui::settings_table::bindings::{ImageRow, SettingBinding, image_row};
+pub use crate::ui::settings_table::bindings::{
+    ImageRow, SettingBinding, SettingControl,
+    dropdown::DropdownSettingKind,
+    image_row,
+    text::{SettingTextChrome, TextSettingKind},
+};
 pub use crate::ui::settings_table::fills::layout_background::LayoutBackgroundBinding;
 pub use signature::{SettingsPanelSignature, settings_panel_signature};
 
@@ -183,8 +187,7 @@ pub fn build_settings_panel<Message: Clone + 'static>(
     let mut content = Table::with_style(style);
     let mut bindings = Vec::new();
     for (index, field) in description.fields.iter().enumerate() {
-        let (row, binding) = build_setting_row(
-            index,
+        let (row, control) = build_setting_row(
             field,
             &messages,
             hotkey_display_resolver.clone(),
@@ -194,8 +197,8 @@ pub fn build_settings_panel<Message: Clone + 'static>(
         );
 
         content = content.push_row_boxed(row.label, row.value);
-        if let Some(binding) = binding {
-            bindings.push(binding);
+        if let Some(control) = control {
+            bindings.push(SettingBinding { index, control });
         }
     }
 

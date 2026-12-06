@@ -261,7 +261,7 @@ fn all_row_kinds_capture_owner_styles_and_rebuild_without_changing_values_or_geo
         assert!(paint(&mut independent.panel, &fonts, rect) == light);
 
         for binding in &retained.bindings {
-            assert_eq!(binding.index(), 0);
+            assert_eq!(binding.index, 0);
             assert!(!binding.has_invalid_input(&description));
 
             assert!(
@@ -312,6 +312,45 @@ fn empty_and_unavailable_variable_rows_capture_the_supplied_appearance() {
         assert!(paint(&mut fresh.panel, &fonts, rect) != dark);
         assert!(fresh.bindings.is_empty());
     }
+}
+
+#[test]
+fn bindings_name_their_description_position_past_rows_without_controls() {
+    // A custom-variable row has no control while the run has no variables, so
+    // the panel has fewer bindings than rows. Each binding must still read and
+    // report the setting it was built for. The toggles start out different, so
+    // reading the wrong field shows.
+    let description = SettingsDescription::with_fields(vec![
+        Field::new("".into(), "".into(), Value::Bool(true)),
+        Field::new(
+            "fixture.variable".into(),
+            "".into(),
+            Value::String("fixture.authored".into()),
+        )
+        .with_hint(FieldHint::CustomVariable),
+        Field::new("".into(), "".into(), Value::Bool(false)),
+    ]);
+    let owner = LiveAppearance::new(Appearance::Dark);
+    let panel = build_settings_panel(
+        &description,
+        SettingsPanelMessages::new((), |_, _| ()),
+        None,
+        Lang::English,
+        &SettingsUiContext::new(&EditorControls::for_tests()),
+        SettingsPanelAppearance::capture(&owner.reader()),
+    );
+
+    let [first, last] = panel.bindings.as_slice() else {
+        panic!("only the two toggles have controls");
+    };
+    assert_eq!((first.index, last.index), (0, 2));
+
+    let SettingControl::Bool { handle } = &last.control else {
+        panic!("the last row is a toggle");
+    };
+    handle.set(true);
+    assert!(first.current_value(&description, None).is_none());
+    assert!(last.current_value(&description, None) == Some(Value::Bool(true)));
 }
 
 #[test]
@@ -458,9 +497,12 @@ fn rows_built_from_numeric_values_line_their_digits_up() {
             SettingsDescription::with_fields(vec![Field::new("".into(), "".into(), value)]);
         let panel = build(&description, &owner.reader(), &fonts);
 
-        let handle = match &panel.bindings[..] {
-            [SettingBinding::Text { handle, .. }] => handle,
-            [SettingBinding::OptionalText { control, .. }] => &control.handle,
+        let [binding] = panel.bindings.as_slice() else {
+            panic!("{name} builds one row");
+        };
+        let handle = match &binding.control {
+            SettingControl::Text { handle, .. } => handle,
+            SettingControl::OptionalText { control } => &control.handle,
             _ => panic!("{name} builds one text field"),
         };
 

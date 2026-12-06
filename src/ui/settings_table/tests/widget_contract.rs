@@ -96,7 +96,6 @@ fn picker_rows_schedule_help_only_on_labels_with_a_description() {
             Value::Font(None),
         ] {
             let (mut row, _) = build_setting_row(
-                0,
                 &Field::new("fixture.label".into(), description.into(), value),
                 &SettingsPanelMessages::new((), |_, _| ()),
                 None,
@@ -131,7 +130,6 @@ fn settings_popup_buttons_claim_space_when_scheduling_their_panel() {
         Value::Font(None),
     ] {
         let (mut row, _) = build_setting_row(
-            0,
             &Field::new("fixture.label".into(), "".into(), value),
             &SettingsPanelMessages::new((), |_, _| ()),
             None,

@@ -332,19 +332,30 @@ fn settings_panel_assembly_delivers_live_readers_and_keeps_other_rows_captured()
             );
 
             match &panel.bindings[..] {
-                [SettingBinding::Hotkey { index: 0, handle }] => {
+                [
+                    SettingBinding {
+                        index: 0,
+                        control: SettingControl::Hotkey { handle },
+                    },
+                ] => {
                     assert!(handle.value().is_none());
                     assert!(!handle.recording());
                 }
                 [
-                    SettingBinding::LayoutBackground {
-                        index: 0, control, ..
+                    SettingBinding {
+                        index: 0,
+                        control: SettingControl::LayoutBackground { control },
                     },
                 ] => {
                     assert!(control.image.image_id().is_empty());
                     assert!(control.image.selected_image().is_none());
                 }
-                [SettingBinding::Bool { index: 0, handle }] => assert!(handle.get()),
+                [
+                    SettingBinding {
+                        index: 0,
+                        control: SettingControl::Bool { handle },
+                    },
+                ] => assert!(handle.get()),
                 _ => panic!("row assembly must preserve the fixture binding and index"),
             }
         }
@@ -403,7 +414,6 @@ fn picker_row(
     controls: &EditorControls,
 ) -> Box<dyn Widget<()>> {
     build_setting_row(
-        0,
         &Field::new("fixture".into(), "".into(), value),
         &SettingsPanelMessages::new((), |_, _| ()),
         None,
@@ -605,7 +615,6 @@ fn changing_the_optional_color_mode_repaints_the_same_field_without_relayout() {
     let controls = EditorControls::for_tests();
     let row = |value| {
         build_setting_row(
-            0,
             &Field::new("fixture".into(), "".into(), value),
             &SettingsPanelMessages::new((), |_, _| ()),
             None,
@@ -616,7 +625,7 @@ fn changing_the_optional_color_mode_repaints_the_same_field_without_relayout() {
     };
     let color = SettingsColor::rgba(0.25, 0.5, 0.75, 0.5);
     let (mut ordinary, _) = row(Value::Color(color));
-    let (mut optional, Some(SettingBinding::OptionalColor { control, .. })) =
+    let (mut optional, Some(SettingControl::OptionalColor { control })) =
         row(Value::OptionalColor(Some(color)))
     else {
         panic!("an optional field retains its color and mode");

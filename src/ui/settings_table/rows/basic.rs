@@ -8,7 +8,7 @@
 use crate::ui::settings_table::{
     Align, AppearanceHandle, Dropdown, DropdownHandle, DropdownSettingKind, Flexible,
     HorizontalAlign, Hotkey, HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget,
-    HotkeyDisplayResolver, Label, Lang, Row, SettingBinding, TextBlock, TextBlockAlign,
+    HotkeyDisplayResolver, Label, Lang, Row, SettingControl, TextBlock, TextBlockAlign,
     TextBlockStyle, TextSettingKind, Toggle, ToggleVisibility, Tooltip, Value, VerticalAlign,
     bindings::{optional_text::OptionalTextBinding, text::setting_text_input_handle},
     rows::{SettingRow, SettingRowWidgets, setting_value_cell},
@@ -22,15 +22,11 @@ pub fn build_text_row<Message: 'static>(
     row: SettingRow<'_>,
     value: String,
     kind: TextSettingKind,
-) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
+) -> (SettingRowWidgets<Message>, Option<SettingControl>) {
     let handle = setting_text_input_handle(value, "", kind, row.appearance, row.lang);
     (
         row.widgets(setting_value_cell(row.text_input(handle.clone()))),
-        Some(SettingBinding::Text {
-            index: row.index,
-            kind,
-            handle,
-        }),
+        Some(SettingControl::Text { kind, handle }),
     )
 }
 
@@ -40,7 +36,7 @@ pub fn build_hotkey_row<Message: 'static>(
     hotkey_display_resolver: Option<HotkeyDisplayResolver>,
     lang: Lang,
     appearance: &AppearanceHandle,
-) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
+) -> (SettingRowWidgets<Message>, Option<SettingControl>) {
     let handle = HotkeyButtonHandle::new(value, hotkey_display_resolver);
     let control = Row::new()
         .spacing(10.0)
@@ -63,10 +59,7 @@ pub fn build_hotkey_row<Message: 'static>(
         ));
     (
         row.widgets(setting_value_cell(control)),
-        Some(SettingBinding::Hotkey {
-            index: row.index,
-            handle,
-        }),
+        Some(SettingControl::Hotkey { handle }),
     )
 }
 
@@ -75,7 +68,7 @@ pub fn build_optional_string_row<Message: Clone + 'static>(
     value: Option<&str>,
     apply_message: Message,
     lang: Lang,
-) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
+) -> (SettingRowWidgets<Message>, Option<SettingControl>) {
     let control = OptionalTextBinding::string(value, lang, row.appearance);
     build_optional_text_row(row, control, apply_message)
 }
@@ -87,7 +80,7 @@ fn build_optional_text_row<Message: Clone + 'static>(
     row: SettingRow<'_>,
     control: OptionalTextBinding,
     apply_message: Message,
-) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
+) -> (SettingRowWidgets<Message>, Option<SettingControl>) {
     let value = Row::new()
         .spacing(OPTIONAL_TEXT_GAP)
         .vertical_align(VerticalAlign::Center)
@@ -105,10 +98,7 @@ fn build_optional_text_row<Message: Clone + 'static>(
         ));
     (
         row.widgets(setting_value_cell(value)),
-        Some(SettingBinding::OptionalText {
-            index: row.index,
-            control,
-        }),
+        Some(SettingControl::OptionalText { control }),
     )
 }
 
@@ -117,7 +107,7 @@ pub fn build_comparison_row<Message: Clone + 'static>(
     value: Option<&str>,
     comparisons: &[String],
     lang: Lang,
-) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
+) -> (SettingRowWidgets<Message>, Option<SettingControl>) {
     let mut items = vec![tr(Label::CurrentComparison, lang).to_owned()];
     let mut values = vec![None];
 
@@ -154,11 +144,7 @@ pub fn build_comparison_row<Message: Clone + 'static>(
             row.appearance.dropdown_style(),
             &row.controls.popups,
         ))),
-        Some(SettingBinding::Comparison {
-            index: row.index,
-            handle,
-            values,
-        }),
+        Some(SettingControl::Comparison { handle, values }),
     )
 }
 
@@ -167,7 +153,7 @@ pub fn build_custom_variable_row<Message: 'static>(
     value: &str,
     custom_variables: &[String],
     lang: Lang,
-) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
+) -> (SettingRowWidgets<Message>, Option<SettingControl>) {
     if custom_variables.is_empty() {
         return (
             row.widgets(setting_value_cell(
@@ -214,11 +200,7 @@ pub fn build_custom_variable_row<Message: 'static>(
             row.appearance.dropdown_style(),
             &row.controls.popups,
         ))),
-        Some(SettingBinding::CustomVariable {
-            index: row.index,
-            handle,
-            values,
-        }),
+        Some(SettingControl::CustomVariable { handle, values }),
     )
 }
 
@@ -227,7 +209,7 @@ pub fn build_optional_uint_row<Message: Clone + 'static>(
     value: Option<u64>,
     apply_message: Message,
     lang: Lang,
-) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
+) -> (SettingRowWidgets<Message>, Option<SettingControl>) {
     let control = OptionalTextBinding::uint(value, lang, row.appearance);
     build_optional_text_row(row, control, apply_message)
 }
@@ -237,7 +219,7 @@ pub fn build_dropdown_row<Message: 'static>(
     value: &Value,
     kind: DropdownSettingKind,
     lang: Lang,
-) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
+) -> (SettingRowWidgets<Message>, Option<SettingControl>) {
     let handle = DropdownHandle::new(kind.labels(lang), kind.selected_index(value));
     (
         row.widgets(setting_value_cell(Dropdown::new_with_style(
@@ -246,10 +228,6 @@ pub fn build_dropdown_row<Message: 'static>(
             row.appearance.dropdown_style(),
             &row.controls.popups,
         ))),
-        Some(SettingBinding::Dropdown {
-            index: row.index,
-            kind,
-            handle,
-        }),
+        Some(SettingControl::Dropdown { kind, handle }),
     )
 }

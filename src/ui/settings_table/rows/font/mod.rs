@@ -7,7 +7,7 @@ pub mod preview;
 use crate::{
     layout::fonts as layout_fonts,
     ui::settings_table::{
-        Appearance, AppearanceHandle, Column, Dropdown, Label, Lang, SettingBinding, SettingsFont,
+        Appearance, AppearanceHandle, Column, Dropdown, Label, Lang, SettingControl, SettingsFont,
         bindings::font::FontBinding,
         rows::{
             SettingRow, SettingRowWidgets,
@@ -33,7 +33,7 @@ pub fn build_font_row<Message: Clone + 'static>(
     lang: Lang,
     fonts: Option<&FontContext>,
     live: &AppearanceHandle,
-) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
+) -> (SettingRowWidgets<Message>, Option<SettingControl>) {
     let control = FontBinding::new(
         value,
         fonts.into_iter().flat_map(layout_fonts::families),
@@ -61,10 +61,7 @@ pub fn build_font_row<Message: Clone + 'static>(
 
     (
         row.widgets(setting_value_cell(button)),
-        Some(SettingBinding::Font {
-            index: row.index,
-            control,
-        }),
+        Some(SettingControl::Font { control }),
     )
 }
 

@@ -6,7 +6,7 @@ use crate::{
     ui::{
         editor_controls::EditorControls,
         settings_table::{
-            Appearance, AppearanceHandle, Column, Label, Lang, SettingBinding, SettingsColor,
+            Appearance, AppearanceHandle, Column, Label, Lang, SettingControl, SettingsColor,
             fills::optional_color::OptionalColorBinding,
             rows::{
                 SettingRow, SettingRowWidgets,
@@ -106,7 +106,7 @@ pub fn row<M: Clone + 'static>(
     color: Option<SettingsColor>,
     live: &AppearanceHandle,
     apply: M,
-) -> (SettingRowWidgets<M>, Option<SettingBinding>) {
+) -> (SettingRowWidgets<M>, Option<SettingControl>) {
     let model = OptionalColorBinding::new(color, row.lang);
     let value = Value {
         name: row.label.into(),
@@ -133,10 +133,7 @@ pub fn row<M: Clone + 'static>(
     .with_color_editing(row.controls, lang, |value| Some(value));
     (
         row.widgets(setting_value_cell(button)),
-        Some(SettingBinding::OptionalColor {
-            index: row.index,
-            control: model,
-        }),
+        Some(SettingControl::OptionalColor { control: model }),
     )
 }
 

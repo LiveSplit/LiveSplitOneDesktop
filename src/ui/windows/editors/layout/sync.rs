@@ -151,8 +151,8 @@ impl LayoutEditorWindow {
                     continue;
                 };
 
-                if fields.fields[binding.index()].value != next_value {
-                    pending_change = Some((binding.index(), next_value));
+                if fields.fields[binding.index].value != next_value {
+                    pending_change = Some((binding.index, next_value));
                     break;
                 }
             }
