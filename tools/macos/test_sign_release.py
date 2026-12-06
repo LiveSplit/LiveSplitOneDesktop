@@ -44,6 +44,7 @@ class ReleaseSigningTests(unittest.TestCase):
             executable = app / "Contents/MacOS/LiveSplitOne"
             executable.parent.mkdir(parents=True)
             first_requirement = None
+            original_keychains = run("security", "list-keychains", "-d", "user")
             for version, binary in (("1", "/usr/bin/true"), ("2", "/usr/bin/false")):
                 shutil.copyfile(binary, executable)
                 executable.chmod(0o755)
@@ -53,6 +54,7 @@ class ReleaseSigningTests(unittest.TestCase):
                 archive = root / f"{version}.zip"
                 run("ditto", "-c", "-k", "--keepParent", app, archive)
                 run("bash", signer, archive, env=env)
+                self.assertEqual(run("security", "list-keychains", "-d", "user"), original_keychains)
 
                 download = root / version
                 run("ditto", "-x", "-k", archive, download)

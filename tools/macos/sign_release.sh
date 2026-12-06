@@ -27,6 +27,10 @@ codesign --verify --strict -R="$identifier" "$app"
 keychain_password=$(openssl rand -hex 32)
 security create-keychain -p "$keychain_password" "$keychain"
 security unlock-keychain -p "$keychain_password" "$keychain"
+# On macOS 15, codesign also consults the user's search list when given an
+# explicit keychain. Keep the existing quoted paths; delete-keychain removes
+# our entry during cleanup.
+security list-keychains -d user | xargs security list-keychains -d user -s "$keychain"
 printf '%s' "${MACOS_SIGNING_P12:?missing project signing identity}" | base64 -D > "$work/identity.p12"
 security import "$work/identity.p12" -k "$keychain" -P "${MACOS_SIGNING_P12_PASSWORD:?missing import password}" -x -T /usr/bin/codesign
 security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
