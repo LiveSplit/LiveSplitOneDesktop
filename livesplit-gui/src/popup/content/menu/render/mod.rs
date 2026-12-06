@@ -20,8 +20,8 @@ use crate::{
     popup::{
         ActionButton,
         content::menu::{
-            LABEL_FONT_SIZE, MENU_PADDING, MenuPopup, MenuToggleSide, action_grid_button_rects,
-            grids, label_inset, label_x, menu_control_rect, menu_entry_height,
+            LABEL_FONT_SIZE, MENU_PADDING, MenuPopup, MenuToggleSide, grids, label_inset, label_x,
+            layout::{action_grid_button_rects, menu_control_rect, menu_entry_height},
         },
         drawing::{
             draw_menu_highlight, draw_menu_panel, draw_menu_separator, material::PopupSurface,

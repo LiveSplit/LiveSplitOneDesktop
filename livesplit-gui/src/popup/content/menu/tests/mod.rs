@@ -14,7 +14,7 @@ use crate::{
         commands::{PopupCommand, PopupOpen},
         content::menu::*,
     },
-    widgets::PopupMenuInitialSelection,
+    widgets::{PopupMenuButton, PopupMenuInitialSelection},
 };
 
 mod accessibility;

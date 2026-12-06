@@ -18,8 +18,9 @@ use crate::{
     popup::{
         PopupUpdate,
         content::menu::{
-            KeyboardSelection, MENU_PADDING, MenuPopup, MenuToggleSide, action_grid_button_rects,
-            menu_action, menu_control_rect, menu_entry_height,
+            KeyboardSelection, MENU_PADDING, MenuPopup, MenuToggleSide,
+            layout::{action_grid_button_rects, menu_control_rect, menu_entry_height},
+            menu_action,
         },
     },
     widgets::{PopupMenuEntry, PopupMenuInitialSelection},

@@ -15,7 +15,9 @@ use crate::{
         content::menu::{
             LABEL_FONT_SIZE, LABEL_MARGIN, MAX_SUBMENU_WIDTH, MENU_PADDING, MenuPopup,
             MenuTooltipTarget, PendingTooltip, SUBMENU_AIM_TIMEOUT, SUBMENU_OVERLAP, SubmenuAim,
-            action_grid_button_rects, label_inset, menu_entry_height, menu_height_limit, render,
+            label_inset,
+            layout::{action_grid_button_rects, menu_entry_height},
+            menu_height_limit, render,
         },
     },
     widgets::{
