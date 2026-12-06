@@ -80,7 +80,9 @@ pub struct MainWindow {
     resize_direction: Option<ResizeDirection>,
     modifiers: ModifiersState,
     always_on_top_suspended: bool,
-    pub editing_auto_splitter: bool,
+    // Whether the modeless auto splitter settings window is open, focused or
+    // not. The application publishes it whenever its window set changes.
+    editing_auto_splitter: bool,
     context_menu: Option<menu::ContextMenu>,
     // Accessibility actions arrive without a native window. A one-shot deadline
     // lets the same focus-anchored menu open even when the timer is stopped.
@@ -196,6 +198,14 @@ impl MainWindow {
         // definition keeps reading the current preference, so applying settings
         // during suspension also determines what is restored afterwards.
         self.always_on_top_suspended = suspended;
+    }
+
+    /// Record whether the auto splitter settings window is open. The timer menu
+    /// reads it through `menu_state`, and the application's native menu cache
+    /// compares it in `menu_state_matches`, so it must track the window's
+    /// lifetime, not its focus.
+    pub fn set_editing_auto_splitter(&mut self, open: bool) {
+        self.editing_auto_splitter = open;
     }
 
     /// Supply the runtime's validated font context once, before window callbacks.

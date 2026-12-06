@@ -673,6 +673,41 @@ fn menu_opens_setup_only_while_idle_when_no_module_is_loaded() {
 }
 
 #[test]
+fn the_menu_state_follows_the_settings_window_lifetime_not_its_focus() {
+    let (mut app, _files) = application_with_module(Lang::English);
+    let key = AUTO_SPLITTER_WINDOW_KEY;
+    let closed = app.windows.main().unwrap().menu_state();
+    assert!(!closed.editing_auto_splitter);
+
+    app.handle_main_window_command(MainWindowCommand::OpenWindow(AuxiliaryWindow::AutoSplitter));
+    let main = app.windows.main().unwrap();
+    assert!(main.menu_state().editing_auto_splitter);
+    // The application's native menu cache must notice the change too.
+    assert!(!main.menu_state_matches(&closed));
+
+    // Switching back to the game unfocuses the modeless settings window, but
+    // it stays open, so the menu must keep treating it as open.
+    let update = app
+        .windows
+        .get_mut(key)
+        .unwrap()
+        .dispatch_event(Event::WindowFocused(false));
+    app.apply_update(update);
+    assert!(
+        app.windows
+            .main()
+            .unwrap()
+            .menu_state()
+            .editing_auto_splitter
+    );
+
+    app.close_window(key);
+    let main = app.windows.main().unwrap();
+    assert!(!main.menu_state().editing_auto_splitter);
+    assert!(main.menu_state_matches(&closed));
+}
+
+#[test]
 fn replacing_the_module_rejects_settings_from_the_previous_instance_at_the_same_path() {
     let lang = Lang::English;
     let (mut app, _files) = application_with_module(lang);

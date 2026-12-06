@@ -43,7 +43,7 @@ impl LiveSplitOne {
         self.set_main_window_hotkeys_suspended(suspended);
 
         if let Some(window) = &mut self.windows.main {
-            window.editing_auto_splitter = self.windows.auto_splitter.is_some();
+            window.set_editing_auto_splitter(self.windows.auto_splitter.is_some());
             window.set_always_on_top_suspended(suspended);
         }
     }
