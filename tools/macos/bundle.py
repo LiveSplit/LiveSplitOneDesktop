@@ -127,7 +127,7 @@ def build_executable(profile, env, package_id):
     return executable, icon
 
 
-def write_bundle(binary, icon, output, version, localizations):
+def write_bundle(binary, icon, output, version, localizations, signing_identity="-"):
     """Publish a complete bundle once; partial failures only remove staging data."""
     if output.suffix != ".app":
         raise ValueError("Output must have the .app extension")
@@ -166,9 +166,9 @@ def write_bundle(binary, icon, output, version, localizations):
 
         run("iconutil", "-c", "icns", str(iconset), "-o", str(resources / "AppIcon.icns"))
         run("plutil", "-lint", str(contents / "Info.plist"))
-        # Local ad-hoc signing gives the assembled bundle a consistent seal. This
-        # is not Developer ID signing, notarization or a distribution artifact.
-        run("codesign", "--force", "--sign", "-", str(bundle))
+        # A persistent signer lets macOS recognize later builds for Input Monitoring.
+        # Ad-hoc signing still seals the bundle on machines without a signing key.
+        run("codesign", "--force", "--sign", signing_identity, str(bundle))
         run("codesign", "--verify", "--strict", str(bundle))
         bundle.rename(output)
 
@@ -176,6 +176,8 @@ def write_bundle(binary, icon, output, version, localizations):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", choices=("dev", "release"), default="release")
+    parser.add_argument("--sign", default="-", metavar="IDENTITY",
+                        help="Keychain signing identity name or certificate fingerprint (default: ad hoc)")
     parser.add_argument("--output", type=Path, help="New .app path; defaults to Cargo's target directory")
     args = parser.parse_args()
     if sys.platform != "darwin":
@@ -196,7 +198,7 @@ def main():
     env["MACOSX_DEPLOYMENT_TARGET"] = MINIMUM_MACOS
     binary, icon = build_executable(args.profile, env, package["id"])
     verify_deployment_target(binary)
-    write_bundle(binary, icon, output, package["version"], ROOT / "packaging/macos")
+    write_bundle(binary, icon, output, package["version"], ROOT / "packaging/macos", args.sign)
     print(output)
 
 

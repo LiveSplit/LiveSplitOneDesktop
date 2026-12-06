@@ -37,6 +37,12 @@ On macOS, you can also package an app bundle at
 python3 tools/macos/bundle.py
 ```
 
+To reuse a local Keychain identity across rebuilds, pass its certificate
+fingerprint with `--sign`. The macOS download in the `latest` release uses
+the project's self-signed identity so macOS can recognize successive builds
+when checking Input Monitoring permission. The first switch from an ad-hoc
+build may require granting access again. These downloads are not notarized.
+
 ## Related projects
 
 | Project                                   | Get started                                      | Source code                               |
