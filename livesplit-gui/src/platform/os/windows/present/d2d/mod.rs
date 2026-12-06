@@ -255,7 +255,7 @@ impl FlipSequence {
 }
 
 pub(crate) struct Presenter {
-    frame_waiter: Option<FrameWaiter>,
+    frame_waiter: FrameWaiter,
     frame_acquired: bool,
     history: FlipSequence,
     // Release the back-buffer bitmap before its swap chain, shared device and
@@ -316,7 +316,7 @@ impl Presenter {
         drop(shared);
 
         let mut presenter = Self {
-            frame_waiter: Some(frame_waiter),
+            frame_waiter,
             frame_acquired: false,
             history: FlipSequence::default(),
             target_bitmap: None,
@@ -384,7 +384,7 @@ impl Presenter {
         frame_admission::acquire(
             frame_acquired,
             || device.borrow().check(),
-            || frame_waiter.as_ref().unwrap().try_acquire(),
+            || frame_waiter.try_acquire(),
         )
     }
 
@@ -475,7 +475,10 @@ impl Presenter {
 
 impl Drop for Presenter {
     fn drop(&mut self) {
-        self.frame_waiter.take();
+        // Stop the frame waiter first, so it no longer waits on this swap
+        // chain's latency handle or wakes the loop while the window's
+        // presentation is torn down.
+        self.frame_waiter.stop();
         let device = self.device.borrow();
         // SAFETY: The target and composition device remain owned on this UI
         // thread. Detach before releasing the swap chain; even a failed

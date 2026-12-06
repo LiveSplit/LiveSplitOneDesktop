@@ -251,7 +251,7 @@ impl Device {
 }
 
 pub(crate) struct Presenter {
-    frame_waiter: Option<FrameWaiter>,
+    frame_waiter: FrameWaiter,
     frame_acquired: bool,
     history: BufferHistory,
     // Release wrapped surfaces before their swap chain, shared context and HWND.
@@ -356,7 +356,7 @@ impl Presenter {
         drop(shared);
 
         let mut presenter = Self {
-            frame_waiter: Some(frame_waiter),
+            frame_waiter,
             frame_acquired: false,
             history: BufferHistory::default(),
             surfaces: Vec::new(),
@@ -461,7 +461,7 @@ impl Presenter {
 
                 Ok(())
             },
-            || frame_waiter.as_ref().unwrap().try_acquire(),
+            || frame_waiter.try_acquire(),
         )
     }
 
@@ -535,7 +535,10 @@ impl Presenter {
 
 impl Drop for Presenter {
     fn drop(&mut self) {
-        self.frame_waiter.take();
+        // Stop the frame waiter first, so it no longer waits on this swap
+        // chain's latency handle or wakes the loop while the window's
+        // presentation is torn down.
+        self.frame_waiter.stop();
         let mut device = self.device.borrow_mut();
         // SAFETY: The target and composition device remain owned on this UI
         // thread. Detach before draining/releasing their swap-chain resources;

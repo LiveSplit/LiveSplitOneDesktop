@@ -144,10 +144,19 @@ impl FrameWaiter {
             _ => Err(io::Error::other("DXGI frame-ready handle could not be waited on").into()),
         }
     }
-}
 
-impl Drop for FrameWaiter {
-    fn drop(&mut self) {
+    /// Cancel any wait and join the worker, so it neither waits on the
+    /// latency handle nor wakes its loop afterwards. Dropping the waiter
+    /// stops it too; stopping it again does nothing.
+    ///
+    /// Stopping is final, for teardown only: no worker remains to deliver the
+    /// wake an armed `try_acquire` relies on, so the owner must not ask for
+    /// another frame afterwards.
+    pub(crate) fn stop(&mut self) {
+        let Some(thread) = self.thread.take() else {
+            return;
+        };
+
         self.shared.state.lock().unwrap().stopping = true;
         self.shared.changed.notify_one();
 
@@ -160,10 +169,14 @@ impl Drop for FrameWaiter {
 
         // Cancellation is part of the native wait set, so closing a minimized
         // window or falling back does not wait for another display refresh.
-        if let Some(thread) = self.thread.take() {
-            // A failed join means the worker already panicked and its panic hook ran.
-            let _ = thread.join();
-        }
+        // A failed join means the worker already panicked and its panic hook ran.
+        let _ = thread.join();
+    }
+}
+
+impl Drop for FrameWaiter {
+    fn drop(&mut self) {
+        self.stop();
     }
 }
 
@@ -306,5 +319,38 @@ mod tests {
         // This arms real demand with no latency signal. It intentionally does
         // not claim that the worker has entered its kernel wait before Drop.
         assert_waiter_shutdown(waiter)
+    }
+
+    #[test]
+    fn explicit_stop_terminates_the_worker_once_before_drop() -> GuiResult<()> {
+        let mut waiter = unready_waiter()?;
+        assert!(!waiter.try_acquire()?);
+        let shared = Arc::downgrade(&waiter.shared);
+
+        // SAFETY: The waiter owns its live stop event throughout capture, and
+        // stopping it below does not close that event.
+        let exit = unsafe {
+            WorkerExit::capture(
+                waiter
+                    .thread
+                    .as_ref()
+                    .expect("a newly constructed waiter owns its worker until stopped"),
+                waiter.shared.stop.0.0,
+            )?
+        };
+
+        exit.assert_shutdown(|| waiter.stop());
+        assert!(waiter.thread.is_none(), "stopping joins the worker");
+
+        // A presenter stops its waiter before teardown and drops it later;
+        // neither the second stop nor the drop may wait or fail again.
+        waiter.stop();
+        drop(waiter);
+        assert!(
+            shared.upgrade().is_none(),
+            "neither the owner nor its stopped worker may retain Shared"
+        );
+
+        Ok(())
     }
 }
