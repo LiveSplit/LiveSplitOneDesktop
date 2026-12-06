@@ -1,18 +1,123 @@
-//! The vertical extent of menu rows and the areas of the controls inside
-//! them, from the entries and the text scale alone.
+//! Where an open menu's rows are and the areas of the controls inside them.
 //!
-//! This module does not own where a row is in the menu, scrolling or which
-//! row the pointer is over; the menu derives those from these extents. Label
-//! widths and horizontal text layout stay with the menu and its painting.
+//! `Rows` owns the entries a menu opened with and measures their vertical
+//! extents once, from the entries and the opening text scale alone; rows are
+//! then placed by projecting those extents through the menu's padding, width
+//! and scroll offset. This module does not own the scroll offset, the
+//! viewport, selection or what a row does; the menu keeps those. Label widths
+//! and horizontal text layout stay with the menu and its painting.
 
 use crate::{
     appearance::theme::TextScale,
     graphics::Rect,
     widgets::{
         PopupMenuButton, PopupMenuEntry,
-        overlays::popup_menu::geometry::{ACTION_ROW_HEIGHT, SEPARATOR_HEIGHT},
+        overlays::popup_menu::geometry::{ACTION_ROW_HEIGHT, MENU_PADDING, SEPARATOR_HEIGHT},
     },
 };
+
+/// The rows one menu opened with, and where each of them is.
+///
+/// A menu's rows never change while it is open: a submenu is a menu of its
+/// own, a replacement opens a new menu, and a text scale change dismisses the
+/// menu tree before anything opens again. So the extents are measured once
+/// here, and sizing, scrolling, input and anchoring read them instead of
+/// summing row heights again: a row's place, the menu's height and the
+/// scroll bound every glide frame asks for cost the same in a long menu as
+/// in a short one. Owning the entries keeps them from changing behind the
+/// measured extents.
+pub(crate) struct Rows {
+    entries: Vec<PopupMenuEntry>,
+    /// One extent per entry, in the same order.
+    extents: Vec<Extent>,
+    /// The height of all rows together, in logical pixels.
+    height: f32,
+    /// Whether any row shows an icon, which moves every row's label to the
+    /// right (see `label_x`).
+    has_icons: bool,
+}
+
+/// Where a row is in the unscrolled column of rows, in logical pixels.
+#[derive(Clone, Copy)]
+struct Extent {
+    /// How far below the first row's top this row's top is: the heights of
+    /// the rows before it, summed in order.
+    top: f32,
+    /// The row's own height. It is kept rather than taken as the difference
+    /// to the next row's top, which differs from it by a rounding error at
+    /// fractional text scales.
+    height: f32,
+}
+
+impl Rows {
+    /// Measure `entries` at `scale`, the text scale the menu opens with.
+    pub(crate) fn new(entries: Vec<PopupMenuEntry>, scale: TextScale) -> Self {
+        let mut height = 0.0;
+
+        let extents = entries
+            .iter()
+            .map(|entry| {
+                let extent = Extent {
+                    top: height,
+                    height: menu_entry_height(entry, scale),
+                };
+                height += extent.height;
+                extent
+            })
+            .collect();
+
+        Self {
+            has_icons: entries.iter().any(|entry| entry.icon().is_some()),
+            entries,
+            extents,
+            height,
+        }
+    }
+
+    pub(crate) fn entries(&self) -> &[PopupMenuEntry] {
+        &self.entries
+    }
+
+    pub(crate) fn entry(&self, index: usize) -> Option<&PopupMenuEntry> {
+        self.entries.get(index)
+    }
+
+    /// The height of all rows together, without the menu's padding.
+    pub(crate) fn height(&self) -> f32 {
+        self.height
+    }
+
+    pub(crate) fn has_icons(&self) -> bool {
+        self.has_icons
+    }
+
+    /// The top and bottom of the row at `index` in the unscrolled column of
+    /// rows, measured from the first row's top.
+    pub(crate) fn span(&self, index: usize) -> Option<(f32, f32)> {
+        let extent = self.extents.get(index)?;
+        Some((extent.top, extent.top + extent.height))
+    }
+
+    /// The row at `index` in a menu `width` wide whose rows are scrolled up
+    /// by `scroll_offset`, in the menu's logical coordinates.
+    ///
+    /// Input and submenu and help anchors place rows through this one
+    /// projection, so a row's edges round the same way for all of them.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no row at `index`; callers hold indices of this
+    /// menu's own rows.
+    pub(crate) fn rect(&self, index: usize, width: f32, scroll_offset: f32) -> Rect {
+        let extent = self.extents[index];
+        Rect::from_xywh(
+            0.0,
+            MENU_PADDING + extent.top - scroll_offset,
+            width,
+            extent.height,
+        )
+    }
+}
 
 /// The space between neighboring buttons of a button grid, horizontally and
 /// vertically, in logical pixels, so that adjacent buttons read and hit test

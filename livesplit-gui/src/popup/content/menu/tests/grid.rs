@@ -177,12 +177,12 @@ fn pointer_takeover_replaces_grid_focus_and_escape_does_not_activate() {
         PopupClose::Subtree
     );
 
-    let PopupMenuEntry::ButtonGrid { columns, buttons } = &menu.request.entries[0] else {
+    let PopupMenuEntry::ButtonGrid { columns, buttons } = &menu.rows.entries()[0] else {
         panic!("the fixture starts with a grid");
     };
 
     let rects: Vec<_> = action_grid_button_rects(
-        menu.item_rect(0, menu.request.logical_width as f32),
+        menu.item_rect(0, menu.logical_width as f32),
         *columns,
         buttons,
     )

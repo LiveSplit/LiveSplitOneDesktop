@@ -37,11 +37,11 @@ fn grid_button_help_anchors_to_its_own_cell_at_the_menu_scale() {
     let (_, request) = popup
         .tooltip_request(target, "fixture.help wider than its action button")
         .unwrap();
-    let widgets::PopupMenuEntry::ButtonGrid { columns, buttons } = &popup.request.entries[0] else {
+    let widgets::PopupMenuEntry::ButtonGrid { columns, buttons } = &popup.rows.entries()[0] else {
         panic!("the fixture starts with a grid");
     };
     let rect = action_grid_button_rects(
-        popup.item_rect(0, popup.request.logical_width as f32),
+        popup.item_rect(0, popup.logical_width as f32),
         *columns,
         buttons,
     )
@@ -234,7 +234,7 @@ fn supplied_fonts_measure_tooltips_and_preserve_placement_and_source_identity() 
     assert!(wrapped.logical_height > short.logical_height);
 
     for request in [short, wrapped] {
-        let row = menu.item_rect(0, menu.request.logical_width as f32);
+        let row = menu.item_rect(0, menu.logical_width as f32);
 
         let anchor = row.with_outset((0.0, request.style.offset_y));
         assert_eq!(request.anchor.rect, anchor);
@@ -371,14 +371,14 @@ fn submenu_requests_and_closes_keep_fifo_and_the_originating_queue() {
     assert!(closed.matches(&source));
     assert_eq!(owner_window_id, parent_owner);
     assert!(request.is_submenu());
-    assert_eq!(request.logical_width, parent.request.logical_width);
+    assert_eq!(request.logical_width, parent.logical_width);
     // The child opens beside its parent's whole width, less the overlap on
     // each side, so a flip puts it left of the parent rather than over it.
     assert_eq!(
         request.anchor,
         PopupAnchor::Beside(
             parent
-                .item_rect(0, parent.request.logical_width as f32)
+                .item_rect(0, parent.logical_width as f32)
                 .with_inset((SUBMENU_OVERLAP, -MENU_PADDING))
         )
     );
@@ -405,9 +405,7 @@ fn release_on_a_disabled_row_keeps_its_help_dismissed() {
         queue.producer(),
     );
     popup.window_id = Some(WindowId::from_raw(46));
-    let point = popup
-        .item_rect(0, popup.request.logical_width as f32)
-        .center();
+    let point = popup.item_rect(0, popup.logical_width as f32).center();
     popup.handle_cursor_moved(point);
     assert!(popup.pending_tooltip_deadline().is_some());
     popup.menu_mouse_input(
@@ -1066,7 +1064,7 @@ fn a_submenu_is_never_wider_than_its_monitor() {
         appearance.reader(),
         queue.producer(),
     );
-    let PopupMenuEntry::Submenu { entries, .. } = parent.request.entries[0].clone() else {
+    let PopupMenuEntry::Submenu { entries, .. } = parent.rows.entries()[0].clone() else {
         unreachable!("the fixture row is a submenu");
     };
 
@@ -1105,7 +1103,7 @@ fn enlarged_root_menu_uses_label_width_up_to_the_monitor_work_area() {
         LiveAppearance::new(appearance).reader(),
         queue.producer(),
     );
-    let requested = root.request.logical_width;
+    let requested = root.logical_width;
     root.scale_factor = 2.0;
     root.monitor_bounds = Some(ScreenBounds {
         left: 0,

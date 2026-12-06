@@ -50,6 +50,12 @@ pub(crate) enum PopupAnchor {
 }
 
 impl PopupAnchor {
+    /// Whether this places a submenu beside its parent's row. Only such a
+    /// menu takes part in submenu focus and Left-arrow dismissal.
+    pub(crate) fn is_submenu(self) -> bool {
+        matches!(self, Self::Beside(_))
+    }
+
     /// Local origin of the geometry. Both desktop and protocol backends use
     /// the same origin, even when the popup opens at a different edge.
     pub(crate) fn origin(self) -> Point {

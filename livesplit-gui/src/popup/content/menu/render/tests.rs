@@ -190,7 +190,7 @@ fn grid_keyboard_focus_marks_only_the_enabled_target_and_follows_arrow_keys() {
     for appearance in [theme::Appearance::Dark, theme::Appearance::Light] {
         let queue = PopupCommandQueue::new();
         let mut menu = grid_menu(&queue, &[false, true, true, true, true, true], 3);
-        let PopupMenuEntry::ButtonGrid { columns, buttons } = &menu.request.entries[0] else {
+        let PopupMenuEntry::ButtonGrid { columns, buttons } = &menu.rows.entries()[0] else {
             panic!("the fixture starts with a grid");
         };
 
@@ -328,24 +328,23 @@ fn keyboard_opening_paints_initial_selection_without_waiting_for_an_arrow_key() 
 
     for appearance in [theme::Appearance::Dark, theme::Appearance::Light] {
         let queue = PopupCommandQueue::new();
+        let request = |initial_selection| PopupMenuPopupRequest {
+            anchor: PopupAnchor::Beside(Rect::from_wh(200.0, 30.0)),
+            initial_selection,
+            ..menu_request(vec![
+                PopupMenuEntry::action(10, "fixture.child").with_dirty(true),
+            ])
+        };
         let mut pointer = open_menu(
             &queue,
-            PopupMenuPopupRequest {
-                anchor: PopupAnchor::Beside(Rect::from_wh(200.0, 30.0)),
-                ..menu_request(vec![
-                    PopupMenuEntry::action(10, "fixture.child").with_dirty(true),
-                ])
-            },
+            request(PopupMenuInitialSelection::None),
             theme::Appearance::Dark,
         );
         let baseline = pixels(&mut pointer, &fonts, appearance);
-        pointer.request.initial_selection = PopupMenuInitialSelection::FirstSelectable;
-        let mut keyboard = MenuPopup::new(
-            pointer.request,
-            None,
-            pointer.appearance,
-            pointer.producer,
-            false,
+        let mut keyboard = open_menu(
+            &queue,
+            request(PopupMenuInitialSelection::FirstSelectable),
+            theme::Appearance::Dark,
         );
         let highlighted = pixels(&mut keyboard, &fonts, appearance);
         assert_ne!(baseline, highlighted);
@@ -377,7 +376,7 @@ fn keyboard_focus_marks_its_half_even_when_that_value_is_already_selected() {
         for selected in [MenuToggleSide::Left, MenuToggleSide::Right] {
             let queue = PopupCommandQueue::new();
             let mut menu = toggle_menu(&queue, selected);
-            let original = menu.request.entries.clone();
+            let original = menu.rows.entries().to_vec();
             let unfocused = pixels(&mut menu, &fonts, appearance);
             let rect = menu_control_rect(menu.item_rect(0, WIDTH as f32));
             menu.handle_keyboard_input(&key(NamedKey::Home));
@@ -404,7 +403,7 @@ fn keyboard_focus_marks_its_half_even_when_that_value_is_already_selected() {
                 let preview = pixels(&mut menu, &fonts, appearance);
                 assert!(changed_in_half(&unfocused, &preview, rect, focused));
                 assert!(!changed_in_half(&unfocused, &preview, rect, untouched));
-                assert!(menu.request.entries == original);
+                assert!(menu.rows.entries() == original);
                 assert!(queue.drain().is_empty());
             }
         }

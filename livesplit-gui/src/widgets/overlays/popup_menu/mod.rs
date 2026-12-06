@@ -598,7 +598,7 @@ impl PopupMenuPopupRequest {
     /// Only a child opened beside a parent row participates in submenu focus
     /// and Left-arrow dismissal. The row is required to construct this case.
     pub(crate) fn is_submenu(&self) -> bool {
-        matches!(self.anchor, PopupAnchor::Beside(_))
+        self.anchor.is_submenu()
     }
 }
 

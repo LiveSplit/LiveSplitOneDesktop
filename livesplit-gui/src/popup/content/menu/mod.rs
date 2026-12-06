@@ -29,6 +29,7 @@ use crate::{
     accesskit::{ActionRequest, NodeId},
     appearance::theme::{Appearance, AppearanceHandle, TextScale},
     graphics::{Color, Point, Rect},
+    host::window::anchor::PopupAnchor,
     interaction::{
         bindings::popup,
         events::{CursorIcon, ElementState, KeyEvent, MouseScrollDelta, ScrollSource},
@@ -39,7 +40,7 @@ use crate::{
         PopupCommandProducer, PopupUpdate,
         content::{
             Input, PopupAccessibilityInputs, PopupContent, PopupPaintInputs,
-            menu::layout::{action_grid_button_rects, menu_control_rect, menu_entry_height},
+            menu::layout::{Rows, action_grid_button_rects, menu_control_rect},
             menu_pointer::{MenuPointer, MenuTarget, PointerMenu},
         },
     },
@@ -59,7 +60,22 @@ use std::time::{Duration, Instant};
 
 pub(crate) struct MenuPopup {
     pointer: MenuPointer<usize>,
-    pub(crate) request: PopupMenuPopupRequest,
+    /// The rows the menu opened with, and where each of them is.
+    pub(crate) rows: Rows,
+    /// Where the opener anchored the menu, which native placement retains.
+    anchor: PopupAnchor,
+    /// Where the opener asked the menu's surface to be on screen, retained
+    /// with `anchor` for native placement. `screen_position` instead follows
+    /// the surface once it exists.
+    requested_screen_position: PhysicalPosition<i32>,
+    /// The width input and child anchors lay the rows out at, in logical
+    /// pixels: the opener's, or a root menu's measured width at a larger
+    /// text size (see `prepare`). Painting uses its surface's width.
+    logical_width: f64,
+    /// The tallest the menu may be, in logical pixels: the opener's limit,
+    /// lowered by the monitor the menu turns out to be on. None while the
+    /// monitor is unknown.
+    max_logical_height: Option<f64>,
     hovered_index: Option<usize>,
     keyboard_selection: Option<KeyboardSelection>,
     /// How far the rows are scrolled up, in logical pixels; zero unless the
@@ -150,14 +166,14 @@ impl PopupContent for MenuPopup {
         // The opener has supplied its monitor bounds by now. Preserve the
         // caller's normal width, but let larger text use available work area.
         // Submenus already measure their entries before computing their anchor.
-        if self.text_scale.is_enlarged() && !self.request.is_submenu() {
-            self.request.logical_width = self.measured_width(&self.request.entries);
+        if self.text_scale.is_enlarged() && !self.anchor.is_submenu() {
+            self.logical_width = self.measured_width(self.rows.entries());
         }
         Ok(())
     }
 
     fn logical_size(&self) -> LogicalSize<f64> {
-        LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
+        LogicalSize::new(self.logical_width.max(1.0), self.popup_height())
     }
 
     fn frame_request(&self) -> FrameRequest {
@@ -301,15 +317,26 @@ impl MenuPopup {
         producer: PopupCommandProducer,
         wheel_glides: bool,
     ) -> Self {
-        let select_first = matches!(
-            request.initial_selection,
-            PopupMenuInitialSelection::FirstSelectable
-        );
+        let PopupMenuPopupRequest {
+            entries,
+            screen_position,
+            logical_width,
+            max_logical_height,
+            anchor,
+            initial_selection,
+        } = request;
+        let text_scale = appearance.get().text_scale();
 
         let mut menu = Self {
             pointer: MenuPointer::default(),
-            screen_position: request.screen_position,
-            request,
+            // Measured before the initial selection below, which scrolls its
+            // row into view.
+            rows: Rows::new(entries, text_scale),
+            anchor,
+            requested_screen_position: screen_position,
+            logical_width,
+            max_logical_height,
+            screen_position,
             hovered_index: None,
             keyboard_selection: None,
             scroll_offset: 0.0,
@@ -329,18 +356,23 @@ impl MenuPopup {
             monitor_bounds: None,
             scale_factor: 1.0,
             fonts,
-            text_scale: appearance.get().text_scale(),
+            text_scale,
             appearance,
             producer,
             grid_controls: None,
             entry_icons: None,
         };
 
-        if select_first {
-            menu.select_keyboard_entry(first_selectable_index(&menu.request.entries));
+        if initial_selection == PopupMenuInitialSelection::FirstSelectable {
+            menu.select_keyboard_entry(first_selectable_index(menu.rows.entries()));
         }
 
         menu
+    }
+
+    /// Where the opener placed the menu, for native placement.
+    pub(crate) fn placement(&self) -> (PopupAnchor, PhysicalPosition<i32>) {
+        (self.anchor, self.requested_screen_position)
     }
 
     pub(crate) fn on_window_opened(&mut self, window: &Window) {
@@ -379,11 +411,10 @@ impl MenuPopup {
 
     fn limit_height(&mut self, limit: f64) {
         if self
-            .request
             .max_logical_height
             .is_none_or(|current| limit < current)
         {
-            self.request.max_logical_height = Some(limit);
+            self.max_logical_height = Some(limit);
             self.refresh_pointer_target();
         }
     }
@@ -395,18 +426,16 @@ impl MenuPopup {
     /// The popup's height for rows that need `content`: limited by the
     /// monitor, but never collapsed to nothing.
     fn popup_height_for(&self, content: f64) -> f64 {
-        self.request
-            .max_logical_height
+        self.max_logical_height
             .map_or(content, |limit| content.min(limit))
             .max(1.0)
     }
 
     /// The height every entry needs, with the padding above and below.
     fn content_height(&self) -> f64 {
-        f64::from(MENU_PADDING + self.entry_top(self.request.entries.len()) + MENU_PADDING)
+        f64::from(MENU_PADDING + self.rows.height() + MENU_PADDING)
     }
 
-    // Every glide frame asks for this bound, so the rows are summed once.
     fn max_scroll_offset(&self) -> f32 {
         let content = self.content_height();
         (content - self.popup_height_for(content)).max(0.0) as f32
@@ -490,14 +519,10 @@ impl MenuPopup {
 
     /// Scroll so that the entry at `index` is entirely visible.
     fn scroll_into_view(&mut self, index: usize) {
-        let Some(entry) = self.request.entries.get(index) else {
+        let Some((top, bottom)) = self.rows.span(index) else {
             return;
         };
-        let top = self.entry_top(index);
-        let bottom = top + menu_entry_height(entry, self.text_scale);
-        let visible = self
-            .rows_viewport(self.request.logical_width as f32)
-            .height();
+        let visible = self.rows_viewport(self.logical_width as f32).height();
 
         // Revealing the selected row is an explicit move, also when it is
         // already visible: a glide must not carry it out of view afterwards,
@@ -587,14 +612,14 @@ impl MenuPopup {
             }
             popup::KeyAction::First => {
                 let changed =
-                    self.select_keyboard_entry(first_selectable_index(&self.request.entries));
+                    self.select_keyboard_entry(first_selectable_index(self.rows.entries()));
                 let submenu_changed = self.close_child_popup();
                 let tooltip_changed = self.sync_tooltip();
                 PopupUpdate::from(changed || submenu_changed || tooltip_changed)
             }
             popup::KeyAction::Last => {
                 let changed = self.select_keyboard_edge(
-                    last_selectable_index(&self.request.entries),
+                    last_selectable_index(self.rows.entries()),
                     RowDirection::Previous,
                 );
 
@@ -623,7 +648,7 @@ impl MenuPopup {
                 }
 
                 if matches!(
-                    self.request.entries.get(index),
+                    self.rows.entry(index),
                     Some(PopupMenuEntry::ButtonGrid { .. })
                 ) {
                     return self
@@ -657,8 +682,7 @@ impl MenuPopup {
         let index = self.selected_entry();
 
         if let Some(index) = index
-            && let Some(PopupMenuEntry::ButtonGrid { columns, buttons }) =
-                self.request.entries.get(index)
+            && let Some(PopupMenuEntry::ButtonGrid { columns, buttons }) = self.rows.entry(index)
         {
             let current = self
                 .keyboard_grid_button(index)
@@ -707,7 +731,7 @@ impl MenuPopup {
             MenuToggleSide::Right => index.is_some_and(|index| {
                 self.enter_submenu(index, PopupMenuInitialSelection::FirstSelectable)
             }),
-            MenuToggleSide::Left if self.request.is_submenu() => return PopupUpdate::close(),
+            MenuToggleSide::Left if self.anchor.is_submenu() => return PopupUpdate::close(),
             MenuToggleSide::Left => self.close_child_popup(),
         };
 
@@ -715,51 +739,20 @@ impl MenuPopup {
     }
 
     fn item_rect(&self, index: usize, width: f32) -> Rect {
-        let top = MENU_PADDING + self.entry_top(index) - self.scroll_offset;
-        Rect::from_xywh(
-            0.0,
-            top,
-            width,
-            menu_entry_height(&self.request.entries[index], self.text_scale),
-        )
-    }
-
-    fn entry_top(&self, end_index: usize) -> f32 {
-        self.request
-            .entries
-            .iter()
-            .take(end_index)
-            .map(|entry| menu_entry_height(entry, self.text_scale))
-            .sum()
+        self.rows.rect(index, width, self.scroll_offset)
     }
 
     fn hit_test(&self, point: Point) -> Option<usize> {
+        let width = self.logical_width as f32;
+
         // Scrolled rows stop at the padding. Half-open bounds assign every
         // shared edge to the row or control painted below or to its right.
-        if !self
-            .rows_viewport(self.request.logical_width as f32)
-            .contains(point)
-        {
+        if !self.rows_viewport(width).contains(point) {
             return None;
         }
 
-        // Walk the row offsets once, as painting does. Asking item_rect for
-        // each row would sum every earlier row's height again, which makes a
-        // pointer move over a long history menu quadratic in its length. The
-        // running sum adds the same heights in the same order as entry_top,
-        // so each row's rectangle is bit-identical to item_rect's.
-        let width = self.request.logical_width as f32;
-        let mut offset = 0.0;
-
-        for (index, entry) in self.request.entries.iter().enumerate() {
-            let height = menu_entry_height(entry, self.text_scale);
-            let row = Rect::from_xywh(
-                0.0,
-                MENU_PADDING + offset - self.scroll_offset,
-                width,
-                height,
-            );
-            offset += height;
+        for (index, entry) in self.rows.entries().iter().enumerate() {
+            let row = self.item_rect(index, width);
 
             match entry {
                 PopupMenuEntry::Action { .. }
@@ -785,7 +778,7 @@ impl MenuPopup {
     }
 
     fn entry_action(&self, index: usize) -> Option<(usize, bool)> {
-        match self.request.entries.get(index)? {
+        match self.rows.entry(index)? {
             PopupMenuEntry::Action { id, enabled, .. } => Some((*id, *enabled)),
             PopupMenuEntry::Submenu { .. }
             | PopupMenuEntry::Header { .. }
@@ -822,8 +815,7 @@ impl MenuPopup {
 
     fn move_active(&mut self, direction: RowDirection) -> bool {
         if let Some(KeyboardSelection::GridButton { index, button }) = self.keyboard_selection
-            && let Some(PopupMenuEntry::ButtonGrid { columns, buttons }) =
-                self.request.entries.get(index)
+            && let Some(PopupMenuEntry::ButtonGrid { columns, buttons }) = self.rows.entry(index)
             && let Some(button) =
                 grid_navigation::vertical_neighbor(buttons, *columns, button, direction)
         {
@@ -831,7 +823,7 @@ impl MenuPopup {
                 .set_keyboard_selection(Some(KeyboardSelection::GridButton { index, button }));
         }
 
-        let next = next_selectable_index(&self.request.entries, self.keyboard_index(), direction);
+        let next = next_selectable_index(self.rows.entries(), self.keyboard_index(), direction);
         self.select_keyboard_edge(next, direction)
     }
 
@@ -840,7 +832,7 @@ impl MenuPopup {
     }
 
     fn select_keyboard_edge(&mut self, index: Option<usize>, direction: RowDirection) -> bool {
-        let next = index.and_then(|index| match self.request.entries.get(index) {
+        let next = index.and_then(|index| match self.rows.entry(index) {
             Some(PopupMenuEntry::ButtonGrid { buttons, .. }) => {
                 grid_navigation::enabled_edge(buttons, direction)
                     .map(|button| KeyboardSelection::GridButton { index, button })
@@ -900,7 +892,7 @@ impl MenuPopup {
     }
 
     fn submenu_entries(&self, index: usize) -> Option<(&[PopupMenuEntry], bool)> {
-        match self.request.entries.get(index)? {
+        match self.rows.entry(index)? {
             PopupMenuEntry::Submenu {
                 entries, enabled, ..
             } if !entries.is_empty() => Some((entries.as_slice(), *enabled)),
@@ -909,13 +901,12 @@ impl MenuPopup {
     }
 
     fn action_grid_button_at(&self, index: usize, point: Point) -> Option<usize> {
-        let PopupMenuEntry::ButtonGrid { columns, buttons } = self.request.entries.get(index)?
-        else {
+        let PopupMenuEntry::ButtonGrid { columns, buttons } = self.rows.entry(index)? else {
             return None;
         };
 
         action_grid_button_rects(
-            self.item_rect(index, self.request.logical_width as f32),
+            self.item_rect(index, self.logical_width as f32),
             *columns,
             buttons,
         )
@@ -923,7 +914,7 @@ impl MenuPopup {
     }
 
     fn hover_detail_at(&self, index: usize, point: Point) -> Option<HoverDetail> {
-        match self.request.entries.get(index)? {
+        match self.rows.entry(index)? {
             PopupMenuEntry::Toggle { .. } => {
                 self.toggle_side_at(index, point).map(HoverDetail::Toggle)
             }
@@ -935,7 +926,7 @@ impl MenuPopup {
     }
 
     fn grid_button_action(&self, index: usize, button_index: usize) -> Option<usize> {
-        let PopupMenuEntry::ButtonGrid { buttons, .. } = self.request.entries.get(index)? else {
+        let PopupMenuEntry::ButtonGrid { buttons, .. } = self.rows.entry(index)? else {
             return None;
         };
         let button = buttons.get(button_index)?;
@@ -948,12 +939,11 @@ impl MenuPopup {
     }
 
     fn toggle_side_at(&self, index: usize, point: Point) -> Option<MenuToggleSide> {
-        let PopupMenuEntry::Toggle { .. } = self.request.entries.get(index)? else {
+        let PopupMenuEntry::Toggle { .. } = self.rows.entry(index)? else {
             return None;
         };
 
-        let toggle_rect =
-            menu_control_rect(self.item_rect(index, self.request.logical_width as f32));
+        let toggle_rect = menu_control_rect(self.item_rect(index, self.logical_width as f32));
 
         if !toggle_rect.contains(point) {
             return None;
@@ -969,7 +959,7 @@ impl MenuPopup {
     fn toggle_action(&self, index: usize, side: MenuToggleSide) -> Option<usize> {
         let PopupMenuEntry::Toggle {
             left_id, right_id, ..
-        } = self.request.entries.get(index)?
+        } = self.rows.entry(index)?
         else {
             return None;
         };
@@ -986,7 +976,7 @@ impl MenuPopup {
     }
 
     fn toggle_selected_side(&self, index: usize) -> Option<MenuToggleSide> {
-        let PopupMenuEntry::Toggle { selected, .. } = self.request.entries.get(index)? else {
+        let PopupMenuEntry::Toggle { selected, .. } = self.rows.entry(index)? else {
             return None;
         };
 

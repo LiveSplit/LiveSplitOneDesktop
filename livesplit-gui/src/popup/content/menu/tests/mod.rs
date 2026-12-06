@@ -80,9 +80,7 @@ fn explicit_submenu_entry_and_pointer_hover_keep_their_opening_contracts() {
 
     let queue = PopupCommandQueue::new();
     let mut menu = navigable_menu(&queue);
-    let point = menu
-        .item_rect(0, menu.request.logical_width as f32)
-        .center();
+    let point = menu.item_rect(0, menu.logical_width as f32).center();
     let release = menu.menu_mouse_input(ElementState::Released, MouseButton::Right, Some(point));
     assert!(!release.redraw_popup && !release.should_close());
     assert!(
@@ -231,7 +229,7 @@ fn toggle_arrows_only_move_focus_enter_commits_and_escape_discards() {
         ] {
             let queue = PopupCommandQueue::new();
             let mut menu = toggle_menu(&queue, selected);
-            let original = menu.request.entries.clone();
+            let original = menu.rows.entries().to_vec();
             menu.handle_keyboard_input(&key(NamedKey::Home));
 
             assert_eq!(menu.keyboard_toggle_side(0), Some(selected));
@@ -242,7 +240,7 @@ fn toggle_arrows_only_move_focus_enter_commits_and_escape_discards() {
                 assert_eq!(update.result, None);
                 assert_eq!(menu.keyboard_toggle_side(0), Some(side));
                 assert!(queue.drain().is_empty());
-                assert!(menu.request.entries == original);
+                assert!(menu.rows.entries() == original);
             }
 
             let commit = menu.handle_keyboard_input(&key(NamedKey::Enter));
@@ -261,7 +259,7 @@ fn toggle_arrows_only_move_focus_enter_commits_and_escape_discards() {
                 PopupClose::Subtree
             );
 
-            assert!(cancelled.request.entries == original);
+            assert!(cancelled.rows.entries() == original);
         }
     }
 }
@@ -292,7 +290,7 @@ fn leaving_a_toggle_discards_its_draft_and_pointer_clicks_commit_on_release() {
     assert_eq!(menu.keyboard_toggle_side(0), Some(MenuToggleSide::Left));
     // Pointer movement takes over focus and clicking the right half applies it
     // on release, regardless of the discarded keyboard draft.
-    let rect = menu_control_rect(menu.item_rect(0, menu.request.logical_width as f32));
+    let rect = menu_control_rect(menu.item_rect(0, menu.logical_width as f32));
     let margin = Point::new(rect.left * 0.5, rect.center_y());
     menu.handle_cursor_moved(margin);
     assert_eq!(menu.cursor_icon(), CursorIcon::Default);
@@ -405,15 +403,14 @@ fn text_scale_resizes_menu_hit_targets_and_scrolls_the_last_action_into_view() {
     let queue = PopupCommandQueue::new();
     let base = navigable_menu(&queue);
     let default_height = base.item_rect(1, 240.0).height();
-    let mut request = base.request;
-    request.max_logical_height = Some(120.0);
     let scale = TextScale::new(2.25).unwrap();
-    let mut large = MenuPopup::new(
-        request,
-        None,
-        LiveAppearance::new(Appearance::Dark.with_text_scale(scale)).reader(),
-        queue.producer(),
-        false,
+    let mut large = open_menu(
+        &queue,
+        PopupMenuPopupRequest {
+            max_logical_height: Some(120.0),
+            ..menu_request(navigable_entries())
+        },
+        Appearance::Dark.with_text_scale(scale),
     );
     assert_eq!(
         large.item_rect(1, 240.0).height(),
@@ -428,21 +425,22 @@ fn text_scale_resizes_menu_hit_targets_and_scrolls_the_last_action_into_view() {
 }
 
 fn navigable_menu(queue: &PopupCommandQueue) -> MenuPopup {
-    open_menu(
-        queue,
-        menu_request(vec![
-            PopupMenuEntry::submenu(
-                "fixture.first",
-                [PopupMenuEntry::action(10, "fixture.child")],
-            ),
-            PopupMenuEntry::action(20, "fixture.middle"),
-            PopupMenuEntry::submenu(
-                "fixture.last",
-                [PopupMenuEntry::action(30, "fixture.child")],
-            ),
-        ]),
-        Appearance::Dark,
-    )
+    open_menu(queue, menu_request(navigable_entries()), Appearance::Dark)
+}
+
+/// A submenu, an action and another submenu.
+fn navigable_entries() -> Vec<PopupMenuEntry> {
+    vec![
+        PopupMenuEntry::submenu(
+            "fixture.first",
+            [PopupMenuEntry::action(10, "fixture.child")],
+        ),
+        PopupMenuEntry::action(20, "fixture.middle"),
+        PopupMenuEntry::submenu(
+            "fixture.last",
+            [PopupMenuEntry::action(30, "fixture.child")],
+        ),
+    ]
 }
 
 /// The request of a 240 wide root menu holding `entries`, opened by the
@@ -835,10 +833,10 @@ fn the_pointer_hits_the_row_item_rect_reports_in_a_scrolled_mixed_menu() {
 
     let viewport = menu.rows_viewport(200.0);
 
-    for index in 0..menu.request.entries.len() {
+    for index in 0..menu.rows.entries().len() {
         let row = menu.item_rect(index, 200.0);
         let interactive = !matches!(
-            menu.request.entries[index],
+            menu.rows.entries()[index],
             PopupMenuEntry::Header { .. } | PopupMenuEntry::Separator
         );
 

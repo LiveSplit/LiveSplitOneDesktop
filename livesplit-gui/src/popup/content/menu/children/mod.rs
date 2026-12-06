@@ -129,7 +129,7 @@ impl MenuPopup {
         // with this row when opening down, and its last row when flipped up.
         // Inset both horizontal edges for the usual overlap with the parent.
         let row = self
-            .item_rect(index, self.request.logical_width as f32)
+            .item_rect(index, self.logical_width as f32)
             .with_inset((SUBMENU_OVERLAP, -MENU_PADDING));
         let anchor = PopupAnchor::Beside(row);
 
@@ -370,7 +370,7 @@ impl MenuPopup {
     fn tooltip_text(&self, target: MenuTooltipTarget) -> Option<Help<'_>> {
         match target {
             MenuTooltipTarget::Entry(index) => {
-                let entry = self.request.entries.get(index)?;
+                let entry = self.rows.entry(index)?;
                 let (PopupMenuEntry::Action { label, .. } | PopupMenuEntry::Submenu { label, .. }) =
                     entry
                 else {
@@ -384,15 +384,8 @@ impl MenuPopup {
                     .copied()
                     .flatten()
                     .unwrap_or_else(|| {
-                        let width = self
-                            .painted_width
-                            .unwrap_or(self.request.logical_width as f32);
-                        let icons = self
-                            .request
-                            .entries
-                            .iter()
-                            .any(|entry| entry.icon().is_some());
-                        let available = width - label_inset(entry, icons);
+                        let width = self.painted_width.unwrap_or(self.logical_width as f32);
+                        let available = width - label_inset(entry, self.rows.has_icons());
                         self.fonts.as_ref().is_some_and(|fonts| {
                             render::entry_line(
                                 fonts,
@@ -410,8 +403,7 @@ impl MenuPopup {
                     .then(|| Help::new(caption, description.unwrap_or_default()))
             }
             MenuTooltipTarget::GridButton(index, button) => {
-                let PopupMenuEntry::ButtonGrid { buttons, .. } = self.request.entries.get(index)?
-                else {
+                let PopupMenuEntry::ButtonGrid { buttons, .. } = self.rows.entry(index)? else {
                     return None;
                 };
                 let button = buttons.get(button)?;
@@ -439,17 +431,17 @@ impl MenuPopup {
     ) -> Option<(PopupSourceId, TooltipPopupRequest)> {
         let target_rect = match target {
             MenuTooltipTarget::Entry(entry_index) => {
-                self.item_rect(entry_index, self.request.logical_width as f32)
+                self.item_rect(entry_index, self.logical_width as f32)
             }
             MenuTooltipTarget::GridButton(entry_index, button_index) => {
                 let PopupMenuEntry::ButtonGrid { columns, buttons } =
-                    self.request.entries.get(entry_index)?
+                    self.rows.entry(entry_index)?
                 else {
                     return None;
                 };
 
                 action_grid_button_rects(
-                    self.item_rect(entry_index, self.request.logical_width as f32),
+                    self.item_rect(entry_index, self.logical_width as f32),
                     *columns,
                     buttons,
                 )
@@ -479,7 +471,7 @@ impl MenuPopup {
     /// Without font resources the caller's requested width is used.
     pub(crate) fn measured_width(&self, entries: &[PopupMenuEntry]) -> f64 {
         let Some(fonts) = &self.fonts else {
-            return self.request.logical_width;
+            return self.logical_width;
         };
 
         let has_icons = entries.iter().any(|entry| entry.icon().is_some());
@@ -520,16 +512,14 @@ impl MenuPopup {
             .fold(0.0, f32::max);
 
         let preferred_limit = f64::from(self.text_scale.control_extent(MAX_SUBMENU_WIDTH as f32))
-            .max(self.request.logical_width);
+            .max(self.logical_width);
         let limit = self.monitor_bounds.map_or(preferred_limit, |bounds| {
             preferred_limit.min(f64::from(bounds.right - bounds.left) / self.scale_factor)
         });
 
         // At the default size a submenu retains its parent's width. Enlarged
         // menus must also fit when a high-DPI monitor has few logical pixels.
-        let width = f64::from(widest.ceil())
-            .min(limit)
-            .max(self.request.logical_width);
+        let width = f64::from(widest.ceil()).min(limit).max(self.logical_width);
         if !self.text_scale.is_enlarged() {
             width
         } else {
@@ -557,7 +547,7 @@ impl MenuPopup {
     fn child_height_limit(&self) -> Option<f64> {
         self.monitor_bounds
             .map(|bounds| menu_height_limit((bounds.bottom - bounds.top) as u32, self.scale_factor))
-            .or(self.request.max_logical_height)
+            .or(self.max_logical_height)
     }
 }
 

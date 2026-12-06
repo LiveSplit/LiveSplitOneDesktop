@@ -75,21 +75,17 @@ impl MenuPopup {
             self.painted_width = Some(width);
             self.clipped_captions.clear();
             self.clipped_captions
-                .resize(self.request.entries.len(), None);
+                .resize(self.rows.entries().len(), None);
         }
         let (_panel, backdrop) = draw_menu_panel(canvas, Rect::from_wh(width, height), surface);
 
-        let has_icons = self
-            .request
-            .entries
-            .iter()
-            .any(|entry| entry.icon().is_some());
+        let has_icons = self.rows.has_icons();
 
         if self.grid_controls.as_ref().is_none_or(|controls| {
             controls.appearance != appearance || controls.backdrop != backdrop
         }) {
             self.grid_controls = Some(grids::Controls::new(
-                &self.request.entries,
+                self.rows.entries(),
                 appearance,
                 backdrop,
                 &self.producer,
@@ -97,7 +93,7 @@ impl MenuPopup {
         }
 
         if self.entry_icons.is_none() {
-            self.entry_icons = Some(entry_icons(&self.request.entries));
+            self.entry_icons = Some(entry_icons(self.rows.entries()));
         }
 
         // Scrolled rows stop at the padding, and rows out of view are not
@@ -113,8 +109,8 @@ impl MenuPopup {
         // Walk offsets once. item_rect computes a prefix sum and would make
         // painting a long history menu quadratic even when most rows are hidden.
         let mut top = MENU_PADDING - self.scroll_offset;
-        for index in 0..self.request.entries.len() {
-            let height = menu_entry_height(&self.request.entries[index], self.text_scale);
+        for index in 0..self.rows.entries().len() {
+            let height = menu_entry_height(&self.rows.entries()[index], self.text_scale);
             let row = Rect::from_xywh(0.0, top, width, height);
             top += height;
 
@@ -144,7 +140,7 @@ impl MenuPopup {
         has_icons: bool,
     ) -> GuiResult<()> {
         let (appearance, backdrop) = (surface.appearance, surface.backdrop());
-        let entry = &self.request.entries[index];
+        let entry = &self.rows.entries()[index];
         let width = item_rect.width();
 
         match entry {

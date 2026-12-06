@@ -587,7 +587,7 @@ impl PopupKind {
                 let anchor = popup.request().anchor;
                 (PopupAnchor::BelowStart(anchor.rect), anchor.screen_position)
             }
-            Self::Menu(popup) => (popup.request.anchor, popup.request.screen_position),
+            Self::Menu(popup) => popup.placement(),
             Self::TextInputContextMenu(popup) => popup.placement(),
         }
     }

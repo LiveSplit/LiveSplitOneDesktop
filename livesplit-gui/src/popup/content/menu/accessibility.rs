@@ -38,11 +38,11 @@ fn menu_item(role: Role, label: &str, tooltip: Option<&str>) -> Node {
 
 impl MenuPopup {
     pub(crate) fn accessibility_nodes(&self, builder: &mut AccessibilityBuilder) -> Vec<NodeId> {
-        let width = self.request.logical_width as f32;
+        let width = self.logical_width as f32;
         let mut items = Vec::new();
         let mut top = MENU_PADDING - self.scroll_offset;
 
-        for (index, entry) in self.request.entries.iter().enumerate() {
+        for (index, entry) in self.rows.entries().iter().enumerate() {
             let height = menu_entry_height(entry, self.text_scale);
             let row = Rect::from_xywh(0.0, top, width, height);
             top += height;
@@ -191,7 +191,7 @@ impl MenuPopup {
             _ => None,
         };
 
-        match (request.action, self.request.entries.get(index)) {
+        match (request.action, self.rows.entry(index)) {
             (Action::Focus, Some(PopupMenuEntry::Toggle { .. })) => {
                 let Some(side) = side else {
                     return PopupUpdate::none();

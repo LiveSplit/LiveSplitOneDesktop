@@ -169,7 +169,7 @@ fn menu_and_submenu_paint_follow_their_owner_without_replacing_content() -> GuiR
             unreachable!()
         };
 
-        assert!(content.request.entries == expected.request.entries);
+        assert!(content.rows.entries() == expected.rows.entries());
         owner.set(Appearance::Dark);
         assert_eq!(before, pixels(&mut existing, &fonts, &reader, &labels)?);
     }
