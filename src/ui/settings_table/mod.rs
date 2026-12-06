@@ -4,8 +4,9 @@
 //! embedding windows still own apply/rebuild workflows and dynamic run context.
 //! The panel builds one row per description field, in order, and pairs each
 //! control with that field's position; a binding is only meaningful against the
-//! description its panel was built from. Existing child widgets receive localized labels and caller-provided content, and retain
-//! their UI-thread handles for value extraction.
+//! description its panel was built from. Existing child widgets receive
+//! localized labels and caller-provided content, and retain their UI-thread
+//! handles for value extraction.
 //! Callers resolve Automatic before assembly; rows never choose a language.
 //! Custom hotkey/image buttons retain the caller's appearance reader for live
 //! painting; ordinary row styles capture the caller's resolved appearance.
