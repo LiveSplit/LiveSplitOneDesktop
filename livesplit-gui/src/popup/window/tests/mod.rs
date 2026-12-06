@@ -851,8 +851,9 @@ fn child_replacement_closes_only_the_matching_menu_source_slot() {
     };
 
     // The seeded submenu and tooltip both refer to this actual request entry.
-    // Source assignment models an already-requested replacement; calling the
-    // request helpers would enqueue global commands and require native windows.
+    // They are seeded as replacements already recorded, so the old children's
+    // closes below arrive after the new sources, as they can when a submenu
+    // is replaced (see `PopupWindow::child_closed`).
     const ENTRY_INDEX: usize = 0;
     let mut parent = Fixture::Menu.make_with(vec![PopupMenuEntry::Submenu {
         label: String::new(),
