@@ -339,7 +339,9 @@ impl MainWindow {
     }
 
     pub fn open_context_menu(&mut self, window: &Window, cursor_position: Option<Point>) -> bool {
-        let Some(cursor_position) = cursor_position.or(self.cursor_position) else {
+        let Some(cursor_position) =
+            cursor_position.or(self.pointer.map(|pointer| pointer.position))
+        else {
             return false;
         };
 

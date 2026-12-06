@@ -17,7 +17,7 @@ use livesplit_core::{
     HotkeyConfig, HotkeySystem, Lang, SharedTimer, Timer, hotkey, layout::LayoutState,
     settings::ImageCache,
 };
-use livesplit_gui::{FontContext, ResizeDirection, dpi::LogicalSize, graphics::Point};
+use livesplit_gui::{FontContext, dpi::LogicalSize};
 use std::{
     sync::{Arc, RwLock},
     time::Instant,
@@ -60,8 +60,7 @@ pub struct MainWindow {
     // in constant time; external commands request a fresh scene through a wake.
     layout_animates: bool,
     split_scroll: scroll::SplitScroll,
-    cursor_position: Option<Point>,
-    resize_direction: Option<ResizeDirection>,
+    pointer: Option<geometry::Pointer>,
     always_on_top_suspended: bool,
     // Whether the modeless auto splitter settings window is open, focused or
     // not. The application publishes it whenever its window set changes.
@@ -147,8 +146,7 @@ impl MainWindow {
             renderer: SceneRenderer::new(),
             layout_animates: false,
             split_scroll: scroll::SplitScroll::default(),
-            cursor_position: None,
-            resize_direction: None,
+            pointer: None,
             always_on_top_suspended: false,
             editing_auto_splitter: false,
             context_menu: None,

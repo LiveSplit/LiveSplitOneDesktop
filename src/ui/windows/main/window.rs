@@ -11,7 +11,9 @@ use crate::{
     ui::{
         commands::MainWindowCommand,
         windows::{
-            MAIN_WINDOW_KEY, WindowContent, WindowWidget, main::MainWindow, main_window_icon,
+            MAIN_WINDOW_KEY, WindowContent, WindowWidget,
+            main::{MainWindow, geometry::Pointer},
+            main_window_icon,
         },
     },
 };
@@ -150,7 +152,8 @@ impl livesplit_gui::WindowPresentation for MainWindow {
     }
 
     fn cursor_icon(&self) -> CursorIcon {
-        self.resize_direction
+        self.pointer
+            .and_then(|pointer| pointer.resize_direction)
             .map(Into::into)
             .unwrap_or(CursorIcon::Default)
     }
@@ -207,13 +210,11 @@ impl WindowWidget for MainWindow {
                 Update::redraw()
             }
             Event::CursorMoved { position, window } => {
-                self.cursor_position = Some(position);
-                self.resize_direction = self.resize_direction_for(window, position);
+                self.pointer = Some(Pointer::over(window, position));
                 Update::none()
             }
             Event::CursorLeft => {
-                self.cursor_position = None;
-                self.resize_direction = None;
+                self.pointer = None;
                 Update::none()
             }
             Event::KeyboardInput(event) => self.handle_focused_timer_hotkey(event),
@@ -227,7 +228,8 @@ impl WindowWidget for MainWindow {
                 window,
                 ..
             } => {
-                let result = if let Some(direction) = self.resize_direction {
+                let resize_direction = self.pointer.and_then(|pointer| pointer.resize_direction);
+                let result = if let Some(direction) = resize_direction {
                     window.drag_resize_window(direction)
                 } else {
                     window.drag_window()
