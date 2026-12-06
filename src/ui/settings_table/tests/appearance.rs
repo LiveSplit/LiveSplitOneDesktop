@@ -4,16 +4,36 @@
 //! chooser or native window, publish global preferences or decode an image. Cached
 //! row styles are compared separately from controls that already paint live colors.
 
-use crate::ui::{
-    editor_controls::{EditorControls, TRASH_ICON},
-    settings_table::*,
+use crate::{
+    localization::{Label, resolve},
+    ui::{
+        editor_controls::{EditorControls, TRASH_ICON},
+        settings_table::{
+            controls::hotkey_button::{HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget},
+            *,
+        },
+    },
 };
-use livesplit_core::hotkey::display::Binding;
+use livesplit_core::{
+    Lang,
+    component::timer::DeltaGradient as SettingsDeltaGradient,
+    hotkey::display::Binding,
+    settings::{
+        BackgroundImage as SettingsBackgroundImage, Color as SettingsColor, Field,
+        Gradient as SettingsGradient, LayoutBackground as SettingsLayoutBackground,
+        ListGradient as SettingsListGradient, SettingsDescription, Value,
+    },
+};
 use livesplit_gui::{
-    PopupCommandQueue,
-    graphics::{AlphaType, ColorType, ImageInfo, Point, surfaces, text::FontMgr},
-    theme::{Contrast, LiveAppearance},
-    widgets::{ButtonStyle, ButtonVisualState, DropdownLayout, Icon, IconFit, IconStyle, LabelHit},
+    FontContext, PopupCommandQueue,
+    graphics::{
+        AlphaType, Canvas, Color, ColorType, ImageInfo, Point, Rect, surfaces, text::FontMgr,
+    },
+    theme::{Appearance, AppearanceHandle, Contrast, LiveAppearance},
+    widgets::{
+        ButtonProps, ButtonStyle, ButtonVisualState, Dropdown, DropdownHandle, DropdownLayout,
+        Event, Icon, IconFit, IconStyle, LabelHit, Update, Widget, draw_button, measure_button,
+    },
 };
 
 // A logical viewport large enough for both table rows, including the compact image editor trigger.

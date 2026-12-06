@@ -4,15 +4,40 @@
 //! No native windows, chooser, global preference changes or popup effects occur;
 //! stripes, borders and row controls retain their construction snapshots together.
 
-use crate::ui::{
-    editor_controls::EditorControls,
-    settings_table::{
-        bindings::text,
-        tests::appearance::{HEIGHT, WIDTH, paint},
-        *,
+use crate::{
+    localization::Label,
+    ui::{
+        editor_controls::EditorControls,
+        settings_table::{
+            bindings::text,
+            tests::appearance::{HEIGHT, WIDTH, paint},
+            *,
+        },
     },
 };
-use livesplit_gui::{graphics::text::FontMgr, theme::LiveAppearance, widgets::measure_text_block};
+use livesplit_core::{
+    Lang, TimingMethod,
+    component::{
+        detailed_timer::IconDisplayMode,
+        splits::{ColumnStartWith, ColumnUpdateTrigger, ColumnUpdateWith, SubsplitDisplayMode},
+        timer::DeltaGradient as SettingsDeltaGradient,
+    },
+    layout::LayoutDirection,
+    settings::{
+        Alignment, BackgroundImage as SettingsBackgroundImage, Color as SettingsColor, ColumnKind,
+        Field, FieldHint, Font as SettingsFont, Gradient as SettingsGradient,
+        LayoutBackground as SettingsLayoutBackground, ListGradient as SettingsListGradient,
+        SettingsDescription, Value,
+    },
+    timing::formatter::{Accuracy, DigitsFormat},
+};
+use livesplit_gui::{
+    FontContext,
+    graphics::{Rect, text::FontMgr},
+    text_input::TextInputSpinDirection,
+    theme::{Appearance, AppearanceHandle, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, LiveAppearance},
+    widgets::{TextInputChrome, Widget, measure_text_block},
+};
 
 #[test]
 fn table_stripes_and_border_capture_the_owner_with_stable_row_geometry() {

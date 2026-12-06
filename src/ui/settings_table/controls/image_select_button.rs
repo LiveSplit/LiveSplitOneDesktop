@@ -7,7 +7,11 @@
 
 use crate::{
     localization::{Label, resolve},
-    ui::{image_chooser as file_dialog, settings_table::*},
+    ui::image_chooser as file_dialog,
+};
+use livesplit_core::{
+    Lang,
+    settings::{Image as SettingsImage, ImageId},
 };
 use livesplit_gui::file_chooser::FileChooser;
 use std::{cell::RefCell, rc::Rc};
@@ -82,6 +86,10 @@ mod tests {
     //! image decoding, desktop resources or global preference changes are used.
 
     use crate::ui::settings_table::controls::image_select_button::*;
+    use livesplit_core::settings::{
+        BackgroundImage as SettingsBackgroundImage, Image as SettingsImage, ImageCache, ImageId,
+        LayoutBackground as SettingsLayoutBackground, Value,
+    };
 
     #[test]
     fn selecting_encoded_bytes_preserves_their_image_identity() {

@@ -6,15 +6,25 @@
 //! The supplied appearance reader preserves live colors without retaining the
 //! window or publishing preferences. Recording and selection share only the handle.
 
-use crate::ui::{editor_controls::compact_remove_button, settings_table::*};
-use livesplit_core::hotkey::display::Binding;
+use crate::{
+    localization::Label,
+    timer::hotkeys::{HotkeyDisplayResolver, hotkey_from_key_event},
+    ui::{editor_controls::compact_remove_button, settings_table::tr},
+};
+use livesplit_core::{
+    Lang,
+    hotkey::{Hotkey, display::Binding},
+};
 use livesplit_gui::{
-    FrameRequest, PopupCommandProducer,
-    accesskit::{Action, NodeId},
-    graphics::paint,
-    input::{Key, KeyEvent, PhysicalKey},
-    theme::{COMPACT_ICON_SIZE, FONT_SIZE_MENU},
-    widgets::{ActionButton, Button, ButtonData, ButtonStyle},
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupCommandProducer,
+    accesskit::{Action, ActionRequest, NodeId},
+    graphics::{Canvas, Color, Paint, Rect, paint},
+    input::{CursorIcon, ElementState, Key, KeyEvent, ModifiersState, PhysicalKey},
+    theme::{AppearanceHandle, COMPACT_ICON_SIZE, FONT_SIZE_MENU},
+    widgets::{
+        ActionButton, Button, ButtonData, ButtonProps, ButtonStyle, Event, Measure, Update, Widget,
+        draw_button, measure_button,
+    },
 };
 use std::{cell::RefCell, mem, rc::Rc};
 
@@ -527,16 +537,16 @@ mod tests {
 
     use crate::{
         localization::{Label, SUPPORTED_LANGUAGES, resolve},
+        timer::hotkeys::HotkeyDisplayResolver,
         ui::settings_table::controls::hotkey_button::*,
     };
-
     use livesplit_core::SharedTimer;
-
     use livesplit_gui::{
-        PopupCommandQueue,
-        accesskit::{Action, Role, TreeId},
-        graphics::text::FontMgr,
-        theme::LiveAppearance,
+        AccessibilityBuilder, FontContext, PopupCommandQueue,
+        accesskit::{Action, ActionRequest, Role, TreeId},
+        graphics::{Rect, text::FontMgr},
+        theme::{Appearance, LiveAppearance},
+        widgets::{Update, Widget},
     };
 
     #[test]

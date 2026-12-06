@@ -4,11 +4,10 @@
 
 use crate::{
     layout::fonts as layout_fonts,
-    localization::{SUPPORTED_LANGUAGES, color_picker_labels, text_input_context_menu_labels},
+    localization::{
+        Label, SUPPORTED_LANGUAGES, color_picker_labels, text_input_context_menu_labels,
+    },
     ui::settings_table::{
-        Appearance, Label, SettingsBackgroundImage, SettingsColor, SettingsDeltaGradient,
-        SettingsFont, SettingsGradient, SettingsImage, SettingsLayoutBackground,
-        SettingsListGradient, Value,
         bindings::font::FontBinding,
         fills::{
             gradient::{Axis, Fill, GradientBinding},
@@ -25,14 +24,22 @@ use crate::{
         tr,
     },
 };
-use livesplit_core::Lang;
+use livesplit_core::{
+    Lang,
+    component::timer::DeltaGradient as SettingsDeltaGradient,
+    settings::{
+        BackgroundImage as SettingsBackgroundImage, Color as SettingsColor, Font as SettingsFont,
+        Gradient as SettingsGradient, Image as SettingsImage,
+        LayoutBackground as SettingsLayoutBackground, ListGradient as SettingsListGradient, Value,
+    },
+};
 use livesplit_gui::{
     FontContext, PopupClose, PopupCommandQueue, PopupPanel, PopupUpdate, PopupValue,
     accesskit::{self, Action, ActionData, ActionRequest, Node, NodeId, Role, TreeId, TreeUpdate},
     graphics::{AlphaType, ColorType, ImageInfo, Rect, Surface, surfaces, text::FontMgr},
     input::{KeyEvent, NamedKey},
     text_input::TextInputContextMenuLabelsHandle,
-    theme::Contrast,
+    theme::{Appearance, Contrast},
     widgets::{Event, PresetColor, format_hex, measure_button},
 };
 

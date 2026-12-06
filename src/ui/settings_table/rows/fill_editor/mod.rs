@@ -7,15 +7,13 @@ mod preview;
 mod ramp;
 
 use crate::{
-    localization::color_picker_labels,
+    localization::{Label, color_picker_labels},
     ui::{
         editor_controls::{
             EditorControls, compact_action_icon_style, compact_action_style,
             image_target::ImageTarget,
         },
         settings_table::{
-            Appearance, AppearanceHandle, Column, Label, Lang, Row, SettingsImage, TextBlock,
-            VerticalAlign,
             fills::{
                 gradient::{Axis, Fill, GradientControls, Mode, QuarterTurn},
                 layout_background::LayoutBackgroundBinding,
@@ -35,13 +33,15 @@ use crate::{
         },
     },
 };
+use livesplit_core::{Lang, settings::Image as SettingsImage};
 use livesplit_gui::{
     ColorEditor, ColorEditorHandle, PopupPanel, PopupStyles, PopupUpdate, PopupValue,
     icons::{ARROW_UP_DOWN_ICON, ROTATE_CCW_ICON, ROTATE_CW_ICON},
+    theme::{Appearance, AppearanceHandle},
     widgets::{
-        ActionButton, Button, ButtonData, ColorValue, Flexible, IconDefinition, Insets, Padding,
-        PanelReturn, PercentageHandle, PercentageSlider, SegmentedControl, SegmentedControlHandle,
-        Widget,
+        ActionButton, Button, ButtonData, ColorValue, Column, Flexible, IconDefinition, Insets,
+        Padding, PanelReturn, PercentageHandle, PercentageSlider, Row, SegmentedControl,
+        SegmentedControlHandle, TextBlock, VerticalAlign, Widget,
     },
 };
 use std::{cell::Cell, path::Path, rc::Rc};

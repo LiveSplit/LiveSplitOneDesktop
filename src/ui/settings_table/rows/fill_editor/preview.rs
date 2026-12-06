@@ -2,18 +2,19 @@
 //! authored axes, alternating rows and opacity. Input belongs to their caller.
 
 use crate::ui::settings_table::{
-    Appearance, SettingsColor,
     fills::{
         color_conversion::color_value_from_settings_color,
         gradient::{Axis, Fill},
     },
     rows::fill_editor::FillEditor,
 };
+use livesplit_core::settings::Color as SettingsColor;
 use livesplit_gui::{
     FontContext, GuiResult,
     drawing::{draw_control_outline, draw_linear_gradient_rect},
     graphics::{Canvas, Color, Paint, Point, Rect},
     icons::FOLDER_OPEN_ICON,
+    theme::Appearance,
     widgets::{
         ButtonProps, ColorPickerStyle, Event, Icon, IconStyle, Measure, Update, Widget,
         draw_color_swatch, draw_swatch_content, draw_swatch_frame,
@@ -219,14 +220,15 @@ fn solid(canvas: &Canvas, rect: Rect, color: Color) {
 #[cfg(test)]
 mod tests {
     use crate::ui::settings_table::{
-        Appearance, SettingsColor, SettingsGradient,
         fills::gradient::{Axis, Family, Fill, GradientControls},
         rows::fill_editor::{FillEditor, preview::Sample},
         tests::appearance::{WIDTH, paint},
     };
+    use livesplit_core::settings::{Color as SettingsColor, Gradient as SettingsGradient};
     use livesplit_gui::{
         FontContext,
         graphics::{Rect, text::FontMgr},
+        theme::Appearance,
     };
 
     #[test]

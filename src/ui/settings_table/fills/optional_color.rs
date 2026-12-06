@@ -1,12 +1,20 @@
 //! Retain an optional color and its last custom draft for the lifetime of the
 //! settings row. Only the selected mode contributes a value to the layout.
 
-use crate::ui::settings_table::{
-    ColorPickerHandle, ColorValue, Label, Lang, SettingsColor, Value,
-    fills::color_conversion::{color_value_from_settings_color, settings_color_from_color_value},
-    tr,
+use crate::{
+    localization::Label,
+    ui::settings_table::{
+        fills::color_conversion::{
+            color_value_from_settings_color, settings_color_from_color_value,
+        },
+        tr,
+    },
 };
-use livesplit_gui::widgets::SegmentedControlHandle;
+use livesplit_core::{
+    Lang,
+    settings::{Color as SettingsColor, Value},
+};
+use livesplit_gui::widgets::{ColorPickerHandle, ColorValue, SegmentedControlHandle};
 
 #[derive(Clone)]
 pub struct OptionalColorBinding {

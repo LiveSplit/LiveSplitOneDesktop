@@ -4,8 +4,7 @@
 use crate::ui::{
     editor_controls::image_target::ImageTarget,
     settings_table::{
-        AppearanceHandle, ColorPickerHandle, ImageCache, ImageId, SettingControl, SettingsColor,
-        SettingsLayoutBackground, SettingsPanelMessages,
+        SettingControl, SettingsPanelMessages,
         fills::{
             color_conversion::color_value_from_settings_color, gradient::GradientBinding,
             layout_background::LayoutBackgroundBinding,
@@ -17,7 +16,10 @@ use crate::ui::{
         },
     },
 };
-use livesplit_gui::PopupValue;
+use livesplit_core::settings::{
+    Color as SettingsColor, ImageCache, ImageId, LayoutBackground as SettingsLayoutBackground,
+};
+use livesplit_gui::{PopupValue, theme::AppearanceHandle, widgets::ColorPickerHandle};
 
 pub fn build_gradient_row<M: Clone + 'static>(
     row: SettingRow<'_>,

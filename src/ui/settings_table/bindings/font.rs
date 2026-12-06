@@ -6,15 +6,18 @@
 //! explicit options. Disabling the override preserves its selections, and fixed
 //! style/weight/stretch index mappings remain independent of the host.
 
-use crate::{
-    layout::fonts as layout_fonts,
-    ui::settings_table::{
-        DropdownHandle, Label, Lang, SettingsFont, SettingsFontStretch, SettingsFontStyle,
-        SettingsFontWeight, Value, tr,
+use crate::{layout::fonts as layout_fonts, localization::Label, ui::settings_table::tr};
+use livesplit_core::{
+    Lang,
+    settings::{
+        Font as SettingsFont, FontStretch as SettingsFontStretch, FontStyle as SettingsFontStyle,
+        FontWeight as SettingsFontWeight, Value,
     },
 };
-
-use livesplit_gui::{graphics::text::FamilyStyles, widgets::SegmentedControlHandle};
+use livesplit_gui::{
+    graphics::text::FamilyStyles,
+    widgets::{DropdownHandle, SegmentedControlHandle},
+};
 
 /// Own font choices together so hiding the override cannot discard a draft or
 /// re-enumerate installed fonts. Enumeration remains a bounded construction cost;
@@ -213,10 +216,19 @@ const STRETCHES: AxisChoices<SettingsFontStretch> = AxisChoices(&[
 mod tests {
     //! Host-independent family-choice contracts; no discovery, widgets or runtime.
 
-    use crate::ui::settings_table::{
-        Label, Lang, SettingsFont, SettingsFontStretch, SettingsFontStyle, SettingsFontWeight,
-        bindings::font::{AxisChoices, STRETCHES, STYLES, WEIGHTS, font_family_dropdown_items},
-        tr,
+    use crate::{
+        localization::Label,
+        ui::settings_table::{
+            bindings::font::{AxisChoices, STRETCHES, STYLES, WEIGHTS, font_family_dropdown_items},
+            tr,
+        },
+    };
+    use livesplit_core::{
+        Lang,
+        settings::{
+            Font as SettingsFont, FontStretch as SettingsFontStretch,
+            FontStyle as SettingsFontStyle, FontWeight as SettingsFontWeight,
+        },
     };
 
     #[track_caller]

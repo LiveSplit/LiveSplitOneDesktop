@@ -3,9 +3,12 @@
 //! extracting the image variant; switching to a color keeps the image draft.
 
 use crate::ui::settings_table::{
-    ImageCache, ImageId, ImageSelectButtonHandle, SettingsBackgroundImage, SettingsGradient,
-    SettingsLayoutBackground, Value,
+    ImageSelectButtonHandle,
     fills::gradient::{Family, Fill, GradientControls},
+};
+use livesplit_core::settings::{
+    BackgroundImage as SettingsBackgroundImage, Gradient as SettingsGradient, ImageCache, ImageId,
+    LayoutBackground as SettingsLayoutBackground, Value,
 };
 use livesplit_gui::widgets::{PanelReturn, PercentageHandle};
 

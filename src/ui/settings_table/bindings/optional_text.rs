@@ -8,11 +8,14 @@
 use crate::{
     localization::{Label, resolve},
     ui::settings_table::{
-        Appearance, SettingTextChrome, TextInputHandle, TextSettingKind, ToggleHandle, Value,
-        bindings::text::setting_text_input_handle,
+        SettingTextChrome, TextSettingKind, bindings::text::setting_text_input_handle,
     },
 };
-use livesplit_core::Lang;
+use livesplit_core::{Lang, settings::Value};
+use livesplit_gui::{
+    theme::Appearance,
+    widgets::{TextInputHandle, ToggleHandle},
+};
 
 enum OptionalTextKind {
     String,

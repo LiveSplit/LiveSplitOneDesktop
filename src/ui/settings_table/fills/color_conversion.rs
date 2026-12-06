@@ -1,7 +1,8 @@
 //! Conversion between the layout's floating-point colors and the GUI picker.
 //! Keep channels unquantized until painting so opening an editor is lossless.
 
-use crate::ui::settings_table::{ColorValue, SettingsColor};
+use livesplit_core::settings::Color as SettingsColor;
+use livesplit_gui::widgets::ColorValue;
 
 pub fn settings_color_from_color_value(color: ColorValue) -> SettingsColor {
     SettingsColor::rgba(color.r, color.g, color.b, color.a)

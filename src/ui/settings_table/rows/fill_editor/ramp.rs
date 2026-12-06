@@ -3,16 +3,19 @@
 //! positions are fixed by the layout format. The pointed color tabs sit in a
 //! gutter aligned with the ramp endpoints, leaving the whole preview visible.
 
-use crate::ui::settings_table::{
-    Appearance, Label, Lang,
-    fills::gradient::{Axis, Fill, GradientControls},
-    rows::fill_editor::{
-        Command, FillEditor,
-        fields::Stop,
-        preview::{ALTERNATING_ROWS, Sample},
+use crate::{
+    localization::Label,
+    ui::settings_table::{
+        fills::gradient::{Axis, Fill, GradientControls},
+        rows::fill_editor::{
+            Command, FillEditor,
+            fields::Stop,
+            preview::{ALTERNATING_ROWS, Sample},
+        },
+        tr,
     },
-    tr,
 };
+use livesplit_core::Lang;
 use livesplit_gui::{
     AccessibilityBuilder, FontContext, GuiResult,
     accessibility::{is_accessible_rect, rect_to_accesskit},
@@ -23,6 +26,7 @@ use livesplit_gui::{
         paint::{Join, Style},
     },
     input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+    theme::Appearance,
     widgets::{Event, Measure, Update, Widget},
 };
 use std::{cell::Cell, rc::Rc};
@@ -363,13 +367,14 @@ impl Widget<Command> for Ramp {
 #[cfg(test)]
 mod tests {
     use crate::ui::settings_table::{
-        Appearance, Lang, SettingsGradient,
         fills::gradient::{Axis, Family, Fill, GradientControls},
         rows::fill_editor::{FillEditor, fields::Stop, ramp::Ramp},
     };
+    use livesplit_core::{Lang, settings::Gradient as SettingsGradient};
     use livesplit_gui::{
         graphics::{Point, Rect},
         input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
+        theme::Appearance,
         widgets::{Event, Widget},
     };
     use std::{cell::Cell, rc::Rc};

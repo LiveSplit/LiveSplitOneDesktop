@@ -4,11 +4,9 @@
 
 use crate::{
     localization::color_menu_labels,
-    ui::{
-        editor_controls::EditorControls,
-        settings_table::{Lang, rows::setting_value_cell},
-    },
+    ui::{editor_controls::EditorControls, settings_table::rows::setting_value_cell},
 };
+use livesplit_core::Lang;
 use livesplit_gui::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
     PopupCommandProducer, PopupPanel, PopupSourceId, PopupStyles, PopupUpdate, PopupValue,

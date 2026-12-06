@@ -14,17 +14,20 @@ pub mod text;
 use crate::{
     timer::hotkeys::HotkeyDisplayResolver,
     ui::settings_table::{
-        ColorPickerHandle, DropdownHandle, DropdownSettingKind, HotkeyButtonHandle, ImageCache,
-        ImageSelectButtonHandle, ModifiersState, SettingTextChrome, SettingsDescription,
-        TextInputHandle, TextSettingKind, ToggleHandle, Value,
+        DropdownSettingKind, ImageSelectButtonHandle, SettingTextChrome, TextSettingKind,
         bindings::{font::FontBinding, optional_text::OptionalTextBinding},
+        controls::hotkey_button::HotkeyButtonHandle,
         fills::{
             color_conversion::settings_color_from_color_value, gradient::GradientBinding,
             layout_background::LayoutBackgroundBinding, optional_color::OptionalColorBinding,
         },
     },
 };
-use livesplit_gui::input::KeyEvent;
+use livesplit_core::settings::{ImageCache, SettingsDescription, Value};
+use livesplit_gui::{
+    input::{KeyEvent, ModifiersState},
+    widgets::{ColorPickerHandle, DropdownHandle, TextInputHandle, ToggleHandle},
+};
 
 /// The retained control of one setting row, by the row's position in its
 /// settings description.

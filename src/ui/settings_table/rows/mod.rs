@@ -19,24 +19,37 @@ mod popup_tests;
 
 use crate::{
     localization::{color_picker_labels, text_input_action_labels},
+    timer::hotkeys::HotkeyDisplayResolver,
     ui::{
         editor_controls::EditorControls,
         settings_table::{
-            Align, Appearance, ColorPicker, ColorPickerHandle, DropdownSettingKind, Field,
-            FieldHint, HorizontalAlign, HotkeyDisplayResolver, Lang, SettingControl,
-            SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext, TextBlock,
-            TextSettingKind, Toggle, ToggleHandle, Tooltip, TooltipLabel, Value, VerticalAlign,
-            Widget, fills::gradient::GradientBinding,
+            DropdownSettingKind, SettingControl, SettingsPanelAppearance, SettingsPanelMessages,
+            SettingsUiContext, TextSettingKind,
+            controls::tooltip_label::TooltipLabel,
+            fills::gradient::GradientBinding,
+            rows::{
+                basic::{
+                    build_comparison_row, build_custom_variable_row, build_dropdown_row,
+                    build_hotkey_row, build_optional_string_row, build_optional_uint_row,
+                    build_text_row,
+                },
+                colors::{build_color_row, build_gradient_row, build_layout_background_row},
+                font::build_font_row,
+            },
         },
     },
 };
-use basic::{
-    build_comparison_row, build_custom_variable_row, build_dropdown_row, build_hotkey_row,
-    build_optional_string_row, build_optional_uint_row, build_text_row,
+use livesplit_core::{
+    Lang,
+    settings::{Field, FieldHint, Value},
 };
-use colors::{build_color_row, build_gradient_row, build_layout_background_row};
-use font::build_font_row;
-use livesplit_gui::widgets::{TextInput, TextInputChrome, TextInputHandle};
+use livesplit_gui::{
+    theme::Appearance,
+    widgets::{
+        Align, ColorPicker, ColorPickerHandle, HorizontalAlign, TextBlock, TextInput,
+        TextInputChrome, TextInputHandle, Toggle, ToggleHandle, Tooltip, VerticalAlign, Widget,
+    },
+};
 use std::rc::Rc;
 
 pub struct SettingRowWidgets<Message> {

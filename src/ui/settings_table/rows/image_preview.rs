@@ -4,9 +4,12 @@
 
 use crate::{
     layout::renderer::BackgroundSample,
-    ui::settings_table::{
-        Appearance, ImageId, ImageSelectButtonHandle, Label, Lang, SettingsImage, tr,
-    },
+    localization::Label,
+    ui::settings_table::{ImageSelectButtonHandle, tr},
+};
+use livesplit_core::{
+    Lang,
+    settings::{Image as SettingsImage, ImageId},
 };
 use livesplit_gui::{
     AccessibilityBuilder, FontContext, GuiResult,
@@ -14,9 +17,9 @@ use livesplit_gui::{
     accesskit::{Node, NodeId, Role},
     drawing::draw_checkerboard,
     graphics::{Canvas, Rect},
+    theme::Appearance,
     widgets::{ColorPickerStyle, Event, Measure, PercentageHandle, Update, Widget},
 };
-
 use std::{
     cell::{RefCell, RefMut},
     rc::Rc,

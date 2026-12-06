@@ -5,9 +5,8 @@
 //! lists; embedding windows remain responsible for their other synchronization.
 //! This module constructs no widgets.
 
-use crate::ui::settings_table::{
-    DropdownSettingKind, Field, FieldHint, SettingsDescription, TextSettingKind, Value,
-};
+use crate::ui::settings_table::{DropdownSettingKind, TextSettingKind};
+use livesplit_core::settings::{Field, FieldHint, SettingsDescription, Value};
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct SettingsPanelSignature(Vec<SettingRowSignature>);

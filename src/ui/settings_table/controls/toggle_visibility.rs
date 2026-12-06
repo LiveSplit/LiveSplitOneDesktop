@@ -4,12 +4,12 @@
 //! forwarding. Keep the child and shared toggle handle on the UI thread and use
 //! the caller's font resources for measurement and drawing.
 
-use crate::ui::settings_table::*;
 use livesplit_gui::{
-    EditingContext, FrameRequest,
-    accesskit::NodeId,
-    graphics::Point,
-    widgets::{FlexProperties, Measure, TabStart},
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
+    accesskit::{ActionRequest, NodeId},
+    graphics::{Canvas, Point, Rect},
+    input::CursorIcon,
+    widgets::{Event, FlexProperties, Measure, TabStart, ToggleHandle, Update, Widget},
 };
 
 pub struct ToggleVisibility<Message> {

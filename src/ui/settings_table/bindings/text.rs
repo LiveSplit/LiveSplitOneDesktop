@@ -6,15 +6,16 @@
 //! on the UI thread, and integer parsing and spinning respect the
 //! setting's bounds and committed text.
 
-use crate::{
-    localization::{Label, resolve},
-    ui::settings_table::{
-        Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, TextInputChrome, TextInputHandle,
-        TextInputSpinButtons, TextInputSpinDirection, TextInputStyle, Value,
+use crate::localization::{Label, resolve};
+use livesplit_core::{Lang, settings::Value};
+use livesplit_gui::{
+    text_input::{
+        TextInput, TextInputCaption, TextInputContent, TextInputSpinButtons,
+        TextInputSpinDirection, TextInputStyle,
     },
+    theme::{Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN},
+    widgets::{TextInputChrome, TextInputHandle},
 };
-use livesplit_core::Lang;
-use livesplit_gui::text_input::{TextInput, TextInputCaption, TextInputContent};
 use std::num::{IntErrorKind, ParseIntError};
 
 #[derive(Clone)]

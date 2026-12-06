@@ -20,64 +20,35 @@ mod signature;
 #[cfg(test)]
 mod tests;
 
-use crate::ui::settings_table::controls::hotkey_button::{
-    HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget,
+pub use crate::ui::settings_table::{
+    bindings::{
+        ImageRow, SettingBinding, SettingControl,
+        dropdown::DropdownSettingKind,
+        image_row,
+        text::{SettingTextChrome, TextSettingKind},
+    },
+    controls::{
+        image_select_button::{ImageSelectButtonHandle, background_image_chooser},
+        toggle_visibility::ToggleVisibility,
+    },
+    fills::layout_background::LayoutBackgroundBinding,
+    signature::{SettingsPanelSignature, settings_panel_signature},
 };
-pub use crate::ui::settings_table::controls::image_select_button::{
-    ImageSelectButtonHandle, background_image_chooser,
-};
-use crate::ui::settings_table::controls::tooltip_label::TooltipLabel;
 use crate::{
     localization::{Label, resolve},
-    timer::hotkeys::{HotkeyDisplayResolver, hotkey_from_key_event},
-    ui::editor_controls::EditorControls,
+    timer::hotkeys::HotkeyDisplayResolver,
+    ui::{editor_controls::EditorControls, settings_table::rows::build_setting_row},
 };
 use livesplit_core::{
-    Lang, TimingMethod,
-    component::{
-        detailed_timer::IconDisplayMode,
-        splits::{ColumnStartWith, ColumnUpdateTrigger, ColumnUpdateWith, SubsplitDisplayMode},
-        timer::DeltaGradient as SettingsDeltaGradient,
-    },
-    hotkey::Hotkey,
-    layout::LayoutDirection,
-    settings::{
-        Alignment, BackgroundImage as SettingsBackgroundImage, Color as SettingsColor, ColumnKind,
-        Field, FieldHint, Font as SettingsFont, FontStretch as SettingsFontStretch,
-        FontStyle as SettingsFontStyle, FontWeight as SettingsFontWeight,
-        Gradient as SettingsGradient, Image as SettingsImage, ImageCache, ImageId,
-        LayoutBackground as SettingsLayoutBackground, ListGradient as SettingsListGradient,
-        SettingsDescription, Value,
-    },
-    timing::formatter::{Accuracy, DigitsFormat},
+    Lang,
+    settings::{ImageCache, SettingsDescription},
 };
 use livesplit_gui::{
-    AccessibilityBuilder, FontContext, GuiResult,
-    accesskit::ActionRequest,
-    graphics::{Canvas, Color, Paint, Rect},
-    input::{CursorIcon, ElementState, ModifiersState},
-    text_input::{TextInputSpinButtons, TextInputSpinDirection, TextInputStyle},
-    theme::{Appearance, AppearanceHandle, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN},
-    widgets::{
-        Align, ButtonProps, ColorPicker, ColorPickerHandle, ColorValue, Column, Dropdown,
-        DropdownHandle, Event, Flexible, HorizontalAlign, Measure, Row, Spacer, Table, TableColumn,
-        TextBlock, TextBlockAlign, TextBlockStyle, TextInputChrome, TextInputHandle, Toggle,
-        ToggleHandle, Tooltip, Update, VerticalAlign, Widget, draw_button, measure_button,
-    },
+    FontContext,
+    theme::{Appearance, AppearanceHandle},
+    widgets::{Align, HorizontalAlign, Spacer, Table, TableColumn, TextBlock, VerticalAlign},
 };
-use rows::build_setting_row;
 use std::{path::PathBuf, rc::Rc};
-
-pub use crate::ui::settings_table::controls::toggle_visibility::ToggleVisibility;
-
-pub use crate::ui::settings_table::bindings::{
-    ImageRow, SettingBinding, SettingControl,
-    dropdown::DropdownSettingKind,
-    image_row,
-    text::{SettingTextChrome, TextSettingKind},
-};
-pub use crate::ui::settings_table::fills::layout_background::LayoutBackgroundBinding;
-pub use signature::{SettingsPanelSignature, settings_panel_signature};
 
 /// Explicit outputs of controls that either apply a value or report a chooser
 /// error. The owner supplies the translation into its own command vocabulary.

@@ -4,10 +4,11 @@
 
 use crate::{
     layout::fonts as layout_fonts,
-    ui::settings_table::{Appearance, Label, Lang, bindings::font::FontBinding, tr},
+    localization::Label,
+    ui::settings_table::{bindings::font::FontBinding, tr},
 };
 use livesplit_core::{
-    TimeSpan,
+    Lang, TimeSpan,
     rendering::FontKind,
     timing::formatter::{Accuracy, Regular, TimeFormatter},
 };
@@ -19,6 +20,7 @@ use livesplit_gui::{
         Canvas, Color, Rect,
         text::{LayoutFonts, Paragraph, ParagraphBuilder, ParagraphStyle, TextAlign},
     },
+    theme::Appearance,
     widgets::{Event, Measure, Update, Widget},
 };
 

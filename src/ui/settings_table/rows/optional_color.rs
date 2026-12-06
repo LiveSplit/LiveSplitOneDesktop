@@ -2,11 +2,11 @@
 //! draft across openings. The popup publishes only changes to the active value.
 
 use crate::{
-    localization::color_picker_labels,
+    localization::{Label, color_picker_labels},
     ui::{
         editor_controls::EditorControls,
         settings_table::{
-            Appearance, AppearanceHandle, Column, Label, Lang, SettingControl, SettingsColor,
+            SettingControl,
             fills::optional_color::OptionalColorBinding,
             rows::{
                 SettingRow, SettingRowWidgets,
@@ -18,12 +18,14 @@ use crate::{
         },
     },
 };
+use livesplit_core::{Lang, settings::Color as SettingsColor};
 use livesplit_gui::{
     ColorEditor, ColorEditorHandle, FontContext, GuiResult, PopupPanel, PopupUpdate, PopupValue,
     graphics::{Canvas, Rect},
+    theme::{Appearance, AppearanceHandle},
     widgets::{
-        ButtonData, ButtonProps, ColorValue, DropdownLabelCache, DropdownLayout, Event, Insets,
-        Measure, Padding, SegmentedControl, Update, Widget, draw_color_button,
+        ButtonData, ButtonProps, ColorValue, Column, DropdownLabelCache, DropdownLayout, Event,
+        Insets, Measure, Padding, SegmentedControl, Update, Widget, draw_color_button,
     },
 };
 use std::rc::Rc;

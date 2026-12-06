@@ -7,10 +7,16 @@
 //! this module owns neither widget state nor apply workflows. Callers supply the
 //! language; values of another kind, and positions past the end, have no match.
 
-use crate::ui::settings_table::{
-    Accuracy, Alignment, ColumnKind, ColumnStartWith, ColumnUpdateTrigger, ColumnUpdateWith,
-    DigitsFormat, IconDisplayMode, Label, Lang, LayoutDirection, SubsplitDisplayMode, TimingMethod,
-    Value, tr,
+use crate::{localization::Label, ui::settings_table::tr};
+use livesplit_core::{
+    Lang, TimingMethod,
+    component::{
+        detailed_timer::IconDisplayMode,
+        splits::{ColumnStartWith, ColumnUpdateTrigger, ColumnUpdateWith, SubsplitDisplayMode},
+    },
+    layout::LayoutDirection,
+    settings::{Alignment, ColumnKind, Value},
+    timing::formatter::{Accuracy, DigitsFormat},
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]

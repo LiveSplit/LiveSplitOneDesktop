@@ -2,14 +2,12 @@
 //! owns input and opens the chooser. Its face and accessible value both read
 //! the retained setting, including changes made while the popup is open.
 
-use crate::{
-    layout::fonts as layout_fonts,
-    ui::settings_table::{Appearance, Lang, bindings::font::FontBinding},
-};
-use livesplit_core::rendering::FontKind;
+use crate::{layout::fonts as layout_fonts, ui::settings_table::bindings::font::FontBinding};
+use livesplit_core::{Lang, rendering::FontKind};
 use livesplit_gui::{
     FontContext, GuiResult,
     graphics::{Canvas, Color, text::LayoutFonts},
+    theme::Appearance,
     widgets::{ButtonData, ButtonProps, DropdownLabel, DropdownLayout},
 };
 use std::rc::Rc;

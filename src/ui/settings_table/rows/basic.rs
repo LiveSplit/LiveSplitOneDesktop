@@ -5,14 +5,24 @@
 //! native windows. Existing orphaned comparison/custom-variable options and optional
 //! control visibility are preserved so merely opening an editor cannot erase them.
 
-use crate::ui::settings_table::{
-    Align, AppearanceHandle, Dropdown, DropdownHandle, DropdownSettingKind, Flexible,
-    HorizontalAlign, Hotkey, HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget,
-    HotkeyDisplayResolver, Label, Lang, Row, SettingControl, TextBlock, TextBlockAlign,
-    TextBlockStyle, TextSettingKind, Toggle, ToggleVisibility, Tooltip, Value, VerticalAlign,
-    bindings::{optional_text::OptionalTextBinding, text::setting_text_input_handle},
-    rows::{SettingRow, SettingRowWidgets, setting_value_cell},
-    tr,
+use crate::{
+    localization::Label,
+    timer::hotkeys::HotkeyDisplayResolver,
+    ui::settings_table::{
+        DropdownSettingKind, SettingControl, TextSettingKind, ToggleVisibility,
+        bindings::{optional_text::OptionalTextBinding, text::setting_text_input_handle},
+        controls::hotkey_button::{HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget},
+        rows::{SettingRow, SettingRowWidgets, setting_value_cell},
+        tr,
+    },
+};
+use livesplit_core::{Lang, hotkey::Hotkey, settings::Value};
+use livesplit_gui::{
+    theme::AppearanceHandle,
+    widgets::{
+        Align, Dropdown, DropdownHandle, Flexible, HorizontalAlign, Row, TextBlock, TextBlockAlign,
+        TextBlockStyle, Toggle, Tooltip, VerticalAlign,
+    },
 };
 
 // Logical pixels between the override toggle and its retained text field.

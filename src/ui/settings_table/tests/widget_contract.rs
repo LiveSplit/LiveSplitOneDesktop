@@ -3,9 +3,15 @@
 use crate::ui::{
     editor_controls::EditorControls,
     settings_table::{
-        Field, Lang, SettingsColor, SettingsGradient, SettingsLayoutBackground,
         SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext, ToggleVisibility,
-        TooltipLabel, Value, build_setting_row,
+        controls::tooltip_label::TooltipLabel, rows::build_setting_row,
+    },
+};
+use livesplit_core::{
+    Lang,
+    settings::{
+        Color as SettingsColor, Field, Gradient as SettingsGradient,
+        LayoutBackground as SettingsLayoutBackground, Value,
     },
 };
 use livesplit_gui::{

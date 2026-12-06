@@ -6,8 +6,9 @@ pub mod preview;
 
 use crate::{
     layout::fonts as layout_fonts,
+    localization::Label,
     ui::settings_table::{
-        Appearance, AppearanceHandle, Column, Dropdown, Label, Lang, SettingControl, SettingsFont,
+        SettingControl,
         bindings::font::FontBinding,
         rows::{
             SettingRow, SettingRowWidgets,
@@ -21,10 +22,12 @@ use crate::{
         tr,
     },
 };
+use livesplit_core::{Lang, settings::Font as SettingsFont};
 use livesplit_gui::{
     FontContext, PopupCommandProducer, PopupPanel, PopupValue,
     graphics::Color,
-    widgets::{Card, CardStyle, Insets, SegmentedControl},
+    theme::{Appearance, AppearanceHandle},
+    widgets::{Card, CardStyle, Column, Dropdown, Insets, SegmentedControl},
 };
 pub fn build_font_row<Message: Clone + 'static>(
     row: SettingRow<'_>,

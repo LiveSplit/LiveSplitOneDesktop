@@ -2,11 +2,20 @@
 //! draft; only its active variant is serialized. Timer-dependent colors are
 //! resolved by core, and file selection belongs to the background binding.
 
-use crate::ui::settings_table::{
-    ColorPickerHandle, ColorValue, Label, SettingsColor, SettingsDeltaGradient, SettingsGradient,
-    SettingsListGradient, Value,
-    fills::color_conversion::{color_value_from_settings_color, settings_color_from_color_value},
+use crate::{
+    localization::Label,
+    ui::settings_table::fills::color_conversion::{
+        color_value_from_settings_color, settings_color_from_color_value,
+    },
 };
+use livesplit_core::{
+    component::timer::DeltaGradient as SettingsDeltaGradient,
+    settings::{
+        Color as SettingsColor, Gradient as SettingsGradient, ListGradient as SettingsListGradient,
+        Value,
+    },
+};
+use livesplit_gui::widgets::{ColorPickerHandle, ColorValue};
 use std::{cell::Cell, rc::Rc};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

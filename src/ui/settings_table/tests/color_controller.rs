@@ -5,7 +5,7 @@
 //! describe user behavior independently of the row's composition tables.
 
 use crate::{
-    localization::SUPPORTED_LANGUAGES,
+    localization::{Label, SUPPORTED_LANGUAGES},
     ui::{
         editor_controls::EditorControls,
         settings_table::{
@@ -14,10 +14,21 @@ use crate::{
         },
     },
 };
+use livesplit_core::{
+    Lang,
+    component::timer::DeltaGradient as SettingsDeltaGradient,
+    settings::{
+        BackgroundImage as SettingsBackgroundImage, Color as SettingsColor, Field,
+        Gradient as SettingsGradient, LayoutBackground as SettingsLayoutBackground,
+        ListGradient as SettingsListGradient, SettingsDescription, Value,
+    },
+};
 use livesplit_gui::{
+    AccessibilityBuilder, FontContext,
     accesskit::{Action, Role, TreeUpdate},
-    graphics::text::FontMgr,
-    theme::LiveAppearance,
+    graphics::{Rect, text::FontMgr},
+    theme::{Appearance, LiveAppearance},
+    widgets::{ColorValue, Table, Widget},
 };
 
 // Binary-exact channels keep the fixture focused on value ordering and retention.

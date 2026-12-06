@@ -5,15 +5,26 @@
 //! Assertions cover values and visible focus targets, not private callback order.
 
 use crate::{
-    localization::{self, SUPPORTED_LANGUAGES},
+    localization::{self, Label, SUPPORTED_LANGUAGES},
     ui::{editor_controls::EditorControls, settings_table::*},
 };
+use livesplit_core::{
+    Lang,
+    settings::{
+        Color as SettingsColor, Field, Font as SettingsFont, FontStretch as SettingsFontStretch,
+        FontStyle as SettingsFontStyle, FontWeight as SettingsFontWeight,
+        Gradient as SettingsGradient, SettingsDescription, Value,
+    },
+};
 use livesplit_gui::{
+    AccessibilityBuilder, FontContext,
     accesskit::{
         Action, ActionData, ActionRequest, HasPopup, Invalid, Live, Role, TreeId, TreeUpdate,
     },
-    graphics::text::FontMgr,
-    theme::LiveAppearance,
+    graphics::{Rect, text::FontMgr},
+    text_input::TextInputSpinDirection,
+    theme::{Appearance, LiveAppearance},
+    widgets::{Table, TextInputChrome, TextInputHandle, ToggleHandle, Widget},
 };
 
 fn description(value: Value) -> SettingsDescription {

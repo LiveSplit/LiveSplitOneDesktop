@@ -3,12 +3,12 @@
 //! Row builders select content and localized text; the toolkit owns tooltip
 //! behavior. Both variants borrow caller fonts and stay on the UI thread.
 
-use crate::ui::settings_table::*;
 use livesplit_gui::{
-    EditingContext, FrameRequest,
-    accesskit::NodeId,
-    graphics::Point,
-    widgets::{FlexProperties, Measure, TabStart},
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
+    accesskit::{ActionRequest, NodeId},
+    graphics::{Canvas, Point, Rect},
+    input::CursorIcon,
+    widgets::{Align, Event, FlexProperties, Measure, TabStart, Tooltip, Update, Widget},
 };
 
 pub enum TooltipLabel<Message> {
