@@ -23,7 +23,7 @@ use crate::{
     popup::{ColorPickerPopup, PopupClose, commands::PopupCommandQueue, window::*},
     text::editor::EditCommand,
     widgets::{
-        ColorPickerLabels, ColorPickerPopupRequest, ColorValue, DropdownStyle,
+        ColorPickerLabels, ColorPickerPopupRequest, ColorValue, DropdownStyle, PopupMenuEntry,
         PopupMenuInitialSelection,
     },
 };
@@ -131,6 +131,13 @@ fn non_editing_popups_do_not_apply_or_bubble_native_text_commands() {
 
 impl Fixture {
     fn make(self) -> PopupWindow {
+        self.make_with(Vec::new())
+    }
+
+    /// The fixture's popup, where the menu fixtures open with `menu_entries`
+    /// as their rows. A menu's rows are fixed when it opens, so a test that
+    /// needs rows chooses them here. The other fixtures ignore them.
+    fn make_with(self, menu_entries: Vec<PopupMenuEntry>) -> PopupWindow {
         // WindowId recommends a native into_raw/from_raw round trip. This safe
         // integer wrapper is instead test-only identity: no fixture registers,
         // queries or dispatches it to a native window or the application runner.
@@ -180,7 +187,7 @@ impl Fixture {
                 source,
                 owner,
                 PopupMenuPopupRequest {
-                    entries: Vec::new(),
+                    entries: menu_entries,
                     anchor: if matches!(self, Self::Submenu) {
                         PopupAnchor::Beside(rect_anchor.rect)
                     } else {
@@ -838,13 +845,21 @@ fn color_picker_keyboard_focus_and_ime_commit_report_ordered_updates() {
 
 #[test]
 fn child_replacement_closes_only_the_matching_menu_source_slot() {
-    use crate::{popup::content::menu::MenuTooltipTarget, widgets::PopupMenuEntry};
+    use crate::popup::content::menu::MenuTooltipTarget;
 
     // The seeded submenu and tooltip both refer to this actual request entry.
     // Source assignment models an already-requested replacement; calling the
     // request helpers would enqueue global commands and require native windows.
     const ENTRY_INDEX: usize = 0;
-    let mut parent = Fixture::Menu.make();
+    let mut parent = Fixture::Menu.make_with(vec![PopupMenuEntry::Submenu {
+        label: String::new(),
+        entries: Vec::new(),
+        enabled: true,
+        active: false,
+        dirty: false,
+        icon: None,
+        tooltip: Some("".into()),
+    }]);
     let old_child = Fixture::Submenu.make();
     let new_child = Fixture::Submenu.make();
     let old_tooltip = Fixture::Tooltip.make();
@@ -854,15 +869,6 @@ fn child_replacement_closes_only_the_matching_menu_source_slot() {
         panic!("the menu fixture must contain menu content");
     };
 
-    menu.request.entries.push(PopupMenuEntry::Submenu {
-        label: String::new(),
-        entries: Vec::new(),
-        enabled: true,
-        active: false,
-        dirty: false,
-        icon: None,
-        tooltip: Some("".into()),
-    });
     menu.open_submenu_index = Some(ENTRY_INDEX);
     menu.child_source_id = Some(old_child.source_id.clone());
     menu.open_tooltip_target = Some(MenuTooltipTarget::Entry(ENTRY_INDEX));

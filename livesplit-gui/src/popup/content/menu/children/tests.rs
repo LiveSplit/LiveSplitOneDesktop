@@ -110,18 +110,37 @@ fn keyboard_grid_tooltips_follow_focus_and_do_not_reopen_at_a_clamped_edge() {
     assert!(popup.open_tooltip_target.is_none() && popup.tooltip_source_id.is_none());
 }
 
+/// A 200 wide menu with one action.
 fn menu(
     fonts: Option<FontContext>,
     appearance: AppearanceHandle,
     producer: PopupCommandProducer,
 ) -> MenuPopup {
-    let entries = vec![PopupMenuEntry::action(7, "fixture.action")];
+    menu_with(
+        vec![PopupMenuEntry::action(7, "fixture.action")],
+        200.0,
+        fonts,
+        appearance,
+        producer,
+    )
+}
+
+/// A menu opened with `entries` at `logical_width`. A menu's rows are fixed
+/// when it opens, so fixtures choose them here rather than replacing them on
+/// an open menu.
+fn menu_with(
+    entries: Vec<PopupMenuEntry>,
+    logical_width: f64,
+    fonts: Option<FontContext>,
+    appearance: AppearanceHandle,
+    producer: PopupCommandProducer,
+) -> MenuPopup {
     MenuPopup::new(
         PopupMenuPopupRequest {
             entries,
             anchor: PopupAnchor::Point(Point::new(5.0, 6.0)),
             screen_position: PhysicalPosition::new(-200, 350),
-            logical_width: 200.0,
+            logical_width,
 
             max_logical_height: None,
             initial_selection: widgets::PopupMenuInitialSelection::None,
@@ -136,18 +155,21 @@ fn menu(
 #[test]
 fn a_clipped_menu_caption_and_its_description_share_one_tooltip() {
     let queue = PopupCommandQueue::new();
-    let mut menu = menu(
-        Some(FontContext::new(FontMgr::new())),
-        LiveAppearance::new(Appearance::Dark).reader(),
-        queue.producer(),
-    );
     let caption = "fixture.path.with.a.long.common.prefix.and.a.distinct.filename";
-    menu.request.entries = vec![
-        PopupMenuEntry::action(1, caption).with_tooltip("fixture.description"),
-        PopupMenuEntry::action(2, caption),
-        PopupMenuEntry::action(3, caption).with_tooltip(caption),
-    ];
-    menu.request.logical_width = 80.0;
+    let menu_at = |logical_width| {
+        menu_with(
+            vec![
+                PopupMenuEntry::action(1, caption).with_tooltip("fixture.description"),
+                PopupMenuEntry::action(2, caption),
+                PopupMenuEntry::action(3, caption).with_tooltip(caption),
+            ],
+            logical_width,
+            Some(FontContext::new(FontMgr::new())),
+            LiveAppearance::new(Appearance::Dark).reader(),
+            queue.producer(),
+        )
+    };
+    let menu = menu_at(80.0);
     let target = MenuTooltipTarget::Entry;
     assert!(
         menu.tooltip_text(target(0))
@@ -157,7 +179,7 @@ fn a_clipped_menu_caption_and_its_description_share_one_tooltip() {
     assert!(menu.tooltip_text(target(1)).unwrap().matches(caption));
     assert!(menu.tooltip_text(target(2)).unwrap().matches(caption));
 
-    menu.request.logical_width = 1000.0;
+    let menu = menu_at(1000.0);
     assert!(
         menu.tooltip_text(target(0))
             .unwrap()
@@ -297,14 +319,19 @@ fn submenu_requests_and_closes_keep_fifo_and_the_originating_queue() {
     let queue = PopupCommandQueue::new();
     let independent = PopupCommandQueue::new();
     let appearance = LiveAppearance::new(Appearance::Dark);
-    let mut parent = menu(None, appearance.reader(), queue.producer());
-    parent.request.entries = vec![PopupMenuEntry::submenu(
-        "fixture.parent",
-        [PopupMenuEntry::submenu(
-            "fixture.child",
-            [PopupMenuEntry::action(9, "fixture.grandchild")],
+    let mut parent = menu_with(
+        vec![PopupMenuEntry::submenu(
+            "fixture.parent",
+            [PopupMenuEntry::submenu(
+                "fixture.child",
+                [PopupMenuEntry::action(9, "fixture.grandchild")],
+            )],
         )],
-    )];
+        200.0,
+        None,
+        appearance.reader(),
+        queue.producer(),
+    );
     // These IDs distinguish parent/child requests without creating native windows.
     let parent_owner = WindowId::from_raw(44);
     let child_owner = WindowId::from_raw(45);
@@ -370,14 +397,14 @@ fn submenu_requests_and_closes_keep_fifo_and_the_originating_queue() {
 #[test]
 fn release_on_a_disabled_row_keeps_its_help_dismissed() {
     let queue = PopupCommandQueue::new();
-    let mut popup = menu(
+    let mut popup = menu_with(
+        vec![PopupMenuEntry::disabled_action(7, "fixture.action").with_tooltip("fixture.help")],
+        200.0,
         Some(FontContext::new(FontMgr::new())),
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
     popup.window_id = Some(WindowId::from_raw(46));
-    popup.request.entries[0] =
-        PopupMenuEntry::disabled_action(7, "fixture.action").with_tooltip("fixture.help");
     let point = popup
         .item_rect(0, popup.request.logical_width as f32)
         .center();
@@ -402,14 +429,14 @@ fn menu_tooltip_open_and_close_use_the_same_explicit_queue() {
     queue.set_tooltip_delay(HELP_DELAY);
     let independent = PopupCommandQueue::new();
 
-    let mut popup = menu(
+    let mut popup = menu_with(
+        vec![PopupMenuEntry::action(7, "fixture.action").with_tooltip("fixture.tooltip")],
+        200.0,
         Some(FontContext::new(FontMgr::new())),
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
 
-    popup.request.entries[0] =
-        PopupMenuEntry::action(7, "fixture.action").with_tooltip("fixture.tooltip");
     let owner = WindowId::from_raw(46);
     popup.window_id = Some(owner);
     popup.hovered_index = Some(0);
@@ -456,17 +483,18 @@ fn menu_tooltip_open_and_close_use_the_same_explicit_queue() {
 #[test]
 fn keyboard_selected_row_opens_its_owned_description_after_the_delay() {
     let queue = PopupCommandQueue::new();
-    let mut popup = menu(
+    let mut popup = menu_with(
+        vec![
+            PopupMenuEntry::action(7, "fixture.action")
+                .with_tooltip(String::from("fixture.named.help")),
+            PopupMenuEntry::action(8, "fixture.next"),
+        ],
+        200.0,
         Some(FontContext::new(FontMgr::new())),
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
     popup.window_id = Some(WindowId::from_raw(47));
-    popup.request.entries = vec![
-        PopupMenuEntry::action(7, "fixture.action")
-            .with_tooltip(String::from("fixture.named.help")),
-        PopupMenuEntry::action(8, "fixture.next"),
-    ];
 
     popup.handle_keyboard_input(&key(NamedKey::Home));
     let deadline = popup
@@ -494,14 +522,14 @@ fn pending_menu_help_tracks_system_delay_without_restarting_hover() {
     let queue = PopupCommandQueue::new();
     queue.set_tooltip_delay(Duration::from_millis(650));
 
-    let mut popup = menu(
+    let mut popup = menu_with(
+        vec![PopupMenuEntry::action(7, "fixture.action").with_tooltip("fixture.tooltip")],
+        200.0,
         Some(FontContext::new(FontMgr::new())),
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
 
-    popup.request.entries[0] =
-        PopupMenuEntry::action(7, "fixture.action").with_tooltip("fixture.tooltip");
     popup.window_id = Some(WindowId::from_raw(47));
     popup.hovered_index = Some(0);
     let started = Instant::now();
@@ -559,17 +587,20 @@ fn pending_menu_help_tracks_system_delay_without_restarting_hover() {
 fn expired_menu_producers_clear_children_and_do_not_record_failed_opens() {
     let queue = PopupCommandQueue::new();
 
-    let mut popup = menu(
+    let mut popup = menu_with(
+        vec![
+            PopupMenuEntry::submenu(
+                "fixture.parent",
+                [PopupMenuEntry::action(9, "fixture.child")],
+            )
+            .with_tooltip("fixture.tooltip"),
+        ],
+        200.0,
         Some(FontContext::new(FontMgr::new())),
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
 
-    popup.request.entries[0] = PopupMenuEntry::submenu(
-        "fixture.parent",
-        [PopupMenuEntry::action(9, "fixture.child")],
-    )
-    .with_tooltip("fixture.tooltip");
     popup.window_id = Some(WindowId::from_raw(47));
     popup.hovered_index = Some(0);
     assert!(popup.open_submenu(0, PopupMenuInitialSelection::None));
@@ -604,17 +635,18 @@ fn expired_menu_producers_clear_children_and_do_not_record_failed_opens() {
 fn delayed_menu_help_restarts_for_new_targets_and_cancels_when_leaving() {
     let queue = PopupCommandQueue::new();
 
-    let mut popup = menu(
+    let mut popup = menu_with(
+        vec![
+            PopupMenuEntry::action(1, "fixture.first").with_tooltip("fixture.help.first"),
+            PopupMenuEntry::action(2, "fixture.second").with_tooltip("fixture.help.second"),
+        ],
+        200.0,
         Some(FontContext::new(FontMgr::new())),
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
 
     popup.window_id = Some(WindowId::from_raw(48));
-    popup.request.entries = vec![
-        PopupMenuEntry::action(1, "fixture.first").with_tooltip("fixture.help.first"),
-        PopupMenuEntry::action(2, "fixture.second").with_tooltip("fixture.help.second"),
-    ];
     let first = popup.item_rect(0, 200.0).center();
     let second = popup.item_rect(1, 200.0).center();
     popup.handle_cursor_moved(first);
@@ -653,9 +685,17 @@ fn delayed_menu_help_restarts_for_new_targets_and_cancels_when_leaving() {
         assert!(queue.drain().is_empty());
     }
 
-    popup.request.entries[0] = PopupMenuEntry::action(1, "fixture.empty").with_tooltip("");
-    popup.handle_cursor_moved(first);
-    assert!(popup.frame_request().deadline.is_none());
+    // A row whose help is empty arms no delay.
+    let mut empty = menu_with(
+        vec![PopupMenuEntry::action(1, "fixture.empty").with_tooltip("")],
+        200.0,
+        Some(FontContext::new(FontMgr::new())),
+        LiveAppearance::new(Appearance::Dark).reader(),
+        queue.producer(),
+    );
+    empty.window_id = Some(WindowId::from_raw(48));
+    empty.handle_cursor_moved(first);
+    assert!(empty.frame_request().deadline.is_none());
 }
 
 /// A 200 wide menu whose first and third rows open submenus of five rows,
@@ -663,13 +703,18 @@ fn delayed_menu_help_restarts_for_new_targets_and_cancels_when_leaving() {
 #[track_caller]
 fn aiming_menu(queue: &PopupCommandQueue) -> (MenuPopup, [Point; 3]) {
     let appearance = LiveAppearance::new(Appearance::Dark);
-    let mut parent = menu(None, appearance.reader(), queue.producer());
     let child = || (0..5).map(|id| PopupMenuEntry::action(id, "fixture.child"));
-    parent.request.entries = vec![
-        PopupMenuEntry::submenu("fixture.first", child()),
-        PopupMenuEntry::action(7, "fixture.second"),
-        PopupMenuEntry::submenu("fixture.third", child()),
-    ];
+    let mut parent = menu_with(
+        vec![
+            PopupMenuEntry::submenu("fixture.first", child()),
+            PopupMenuEntry::action(7, "fixture.second"),
+            PopupMenuEntry::submenu("fixture.third", child()),
+        ],
+        200.0,
+        None,
+        appearance.reader(),
+        queue.producer(),
+    );
     parent.window_id = Some(WindowId::from_raw(44));
     let rows = [0, 1, 2].map(|index| parent.item_rect(index, 200.0).center());
 
@@ -956,15 +1001,16 @@ fn a_side_taskbar_caps_submenus_to_the_usable_width_and_height() {
 fn submenu_width_for(label: &str) -> f64 {
     let queue = PopupCommandQueue::new();
     let appearance = LiveAppearance::new(Appearance::Dark);
-    let mut parent = menu(
+    let mut parent = menu_with(
+        vec![PopupMenuEntry::submenu(
+            "fixture.parent",
+            [PopupMenuEntry::action(9, label)],
+        )],
+        200.0,
         Some(FontContext::new(FontMgr::new())),
         appearance.reader(),
         queue.producer(),
     );
-    parent.request.entries = vec![PopupMenuEntry::submenu(
-        "fixture.parent",
-        [PopupMenuEntry::action(9, label)],
-    )];
     parent.window_id = Some(WindowId::from_raw(44));
     assert!(parent.open_submenu(0, PopupMenuInitialSelection::None));
 
@@ -1009,12 +1055,17 @@ fn a_submenu_is_never_wider_than_its_monitor() {
     let queue = PopupCommandQueue::new();
     let appearance = LiveAppearance::new(Appearance::Dark);
     let fonts = FontContext::new(FontMgr::new());
-    let mut parent = menu(Some(fonts), appearance.reader(), queue.producer());
     let long = "The Legend of Zelda: The Wind Waker - Any% (Tuner)".repeat(10);
-    parent.request.entries = vec![PopupMenuEntry::submenu(
-        "fixture.parent",
-        [PopupMenuEntry::action(9, &long)],
-    )];
+    let mut parent = menu_with(
+        vec![PopupMenuEntry::submenu(
+            "fixture.parent",
+            [PopupMenuEntry::action(9, &long)],
+        )],
+        200.0,
+        Some(fonts),
+        appearance.reader(),
+        queue.producer(),
+    );
     let PopupMenuEntry::Submenu { entries, .. } = parent.request.entries[0].clone() else {
         unreachable!("the fixture row is a submenu");
     };
@@ -1044,15 +1095,16 @@ fn enlarged_root_menu_uses_label_width_up_to_the_monitor_work_area() {
     let fonts = FontContext::new(FontMgr::new());
     let queue = PopupCommandQueue::new();
     let appearance = Appearance::Dark.with_text_scale(theme::TextScale::new(2.25).unwrap());
-    let mut root = menu(
+    let mut root = menu_with(
+        vec![PopupMenuEntry::action(
+            9,
+            "Lange Beschriftung mit mehreren Wörtern",
+        )],
+        200.0,
         Some(fonts.clone()),
         LiveAppearance::new(appearance).reader(),
         queue.producer(),
     );
-    root.request.entries = vec![PopupMenuEntry::action(
-        9,
-        "Lange Beschriftung mit mehreren Wörtern",
-    )];
     let requested = root.request.logical_width;
     root.scale_factor = 2.0;
     root.monitor_bounds = Some(ScreenBounds {

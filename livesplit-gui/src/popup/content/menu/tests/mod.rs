@@ -115,18 +115,21 @@ fn explicit_submenu_entry_and_pointer_hover_keep_their_opening_contracts() {
 #[test]
 fn initial_submenu_focus_skips_disabled_rows_without_opening_a_descendant() {
     let queue = PopupCommandQueue::new();
-    let mut parent = navigable_menu(&queue);
-    parent.request.entries = vec![PopupMenuEntry::submenu(
-        "fixture.parent",
-        [
-            PopupMenuEntry::header("fixture.header"),
-            PopupMenuEntry::disabled_action(1, "fixture.disabled"),
-            PopupMenuEntry::submenu(
-                "fixture.nested",
-                [PopupMenuEntry::action(2, "fixture.action")],
-            ),
-        ],
-    )];
+    let mut parent = open_menu(
+        &queue,
+        menu_request(vec![PopupMenuEntry::submenu(
+            "fixture.parent",
+            [
+                PopupMenuEntry::header("fixture.header"),
+                PopupMenuEntry::disabled_action(1, "fixture.disabled"),
+                PopupMenuEntry::submenu(
+                    "fixture.nested",
+                    [PopupMenuEntry::action(2, "fixture.action")],
+                ),
+            ],
+        )]),
+        Appearance::Dark,
+    );
     parent.handle_keyboard_input(&key(NamedKey::ArrowDown));
     parent.handle_keyboard_input(&key(NamedKey::ArrowRight));
     let [
@@ -185,34 +188,38 @@ fn vertical_navigation_closes_an_existing_child_without_opening_a_replacement() 
 }
 
 pub(crate) fn toggle_menu(queue: &PopupCommandQueue, selected: MenuToggleSide) -> MenuPopup {
-    let mut menu = navigable_menu(queue);
-    menu.request.entries = vec![PopupMenuEntry::toggle(
-        10,
-        "fixture.left",
-        20,
-        "fixture.right",
-        selected,
-    )];
-    menu
+    open_menu(
+        queue,
+        menu_request(vec![PopupMenuEntry::toggle(
+            10,
+            "fixture.left",
+            20,
+            "fixture.right",
+            selected,
+        )]),
+        Appearance::Dark,
+    )
 }
 
 pub(crate) fn grid_menu(queue: &PopupCommandQueue, enabled: &[bool], columns: usize) -> MenuPopup {
-    let mut menu = navigable_menu(queue);
-    menu.request.entries = vec![
-        PopupMenuEntry::button_grid(
-            columns,
-            enabled
-                .iter()
-                .enumerate()
-                .map(|(id, &enabled)| PopupMenuButton {
-                    enabled,
-                    ..PopupMenuButton::action(id, &PLUS_ICON, "fixture.action", "")
-                        .with_tooltip("fixture.control")
-                }),
-        ),
-        PopupMenuEntry::action(enabled.len(), "fixture.after"),
-    ];
-    menu
+    open_menu(
+        queue,
+        menu_request(vec![
+            PopupMenuEntry::button_grid(
+                columns,
+                enabled
+                    .iter()
+                    .enumerate()
+                    .map(|(id, &enabled)| PopupMenuButton {
+                        enabled,
+                        ..PopupMenuButton::action(id, &PLUS_ICON, "fixture.action", "")
+                            .with_tooltip("fixture.control")
+                    }),
+            ),
+            PopupMenuEntry::action(enabled.len(), "fixture.after"),
+        ]),
+        Appearance::Dark,
+    )
 }
 
 #[test]
@@ -262,10 +269,20 @@ fn toggle_arrows_only_move_focus_enter_commits_and_escape_discards() {
 #[test]
 fn leaving_a_toggle_discards_its_draft_and_pointer_clicks_commit_on_release() {
     let queue = PopupCommandQueue::new();
-    let mut menu = toggle_menu(&queue, MenuToggleSide::Left);
-    menu.request
-        .entries
-        .push(PopupMenuEntry::action(30, "fixture.next"));
+    let mut menu = open_menu(
+        &queue,
+        menu_request(vec![
+            PopupMenuEntry::toggle(
+                10,
+                "fixture.left",
+                20,
+                "fixture.right",
+                MenuToggleSide::Left,
+            ),
+            PopupMenuEntry::action(30, "fixture.next"),
+        ]),
+        Appearance::Dark,
+    );
     menu.handle_keyboard_input(&key(NamedKey::Home));
     menu.handle_keyboard_input(&key(NamedKey::ArrowRight));
     menu.handle_keyboard_input(&key(NamedKey::ArrowDown));
@@ -348,10 +365,25 @@ fn row_navigation_skips_ineligible_entries_wraps_and_starts_at_directional_edge(
         assert!(menu.hovered_index.is_none());
     }
 
-    menu.request.entries = vec![
-        PopupMenuEntry::Separator,
-        PopupMenuEntry::disabled_action(40, "disabled"),
-    ];
+    // A menu without an eligible row keeps no keyboard selection.
+    let mut menu = MenuPopup::new(
+        PopupMenuPopupRequest {
+            entries: vec![
+                PopupMenuEntry::Separator,
+                PopupMenuEntry::disabled_action(40, "disabled"),
+            ],
+            anchor: PopupAnchor::Point(Point::new(0.0, 0.0)),
+            screen_position: PhysicalPosition::new(0, 0),
+            logical_width: 200.0,
+
+            max_logical_height: None,
+            initial_selection: PopupMenuInitialSelection::None,
+        },
+        None,
+        LiveAppearance::new(Appearance::Dark).reader(),
+        queue.producer(),
+        false,
+    );
 
     for named in [
         NamedKey::ArrowDown,
@@ -396,30 +428,49 @@ fn text_scale_resizes_menu_hit_targets_and_scrolls_the_last_action_into_view() {
 }
 
 fn navigable_menu(queue: &PopupCommandQueue) -> MenuPopup {
-    let entries = vec![
-        PopupMenuEntry::submenu(
-            "fixture.first",
-            [PopupMenuEntry::action(10, "fixture.child")],
-        ),
-        PopupMenuEntry::action(20, "fixture.middle"),
-        PopupMenuEntry::submenu(
-            "fixture.last",
-            [PopupMenuEntry::action(30, "fixture.child")],
-        ),
-    ];
+    open_menu(
+        queue,
+        menu_request(vec![
+            PopupMenuEntry::submenu(
+                "fixture.first",
+                [PopupMenuEntry::action(10, "fixture.child")],
+            ),
+            PopupMenuEntry::action(20, "fixture.middle"),
+            PopupMenuEntry::submenu(
+                "fixture.last",
+                [PopupMenuEntry::action(30, "fixture.child")],
+            ),
+        ]),
+        Appearance::Dark,
+    )
+}
 
+/// The request of a 240 wide root menu holding `entries`, opened by the
+/// pointer. Fixtures adjust its other fields before opening it.
+pub(crate) fn menu_request(entries: Vec<PopupMenuEntry>) -> PopupMenuPopupRequest {
+    PopupMenuPopupRequest {
+        entries,
+        anchor: PopupAnchor::Point(Point::new(0.0, 0.0)),
+        screen_position: PhysicalPosition::new(0, 0),
+        logical_width: 240.0,
+
+        max_logical_height: None,
+        initial_selection: PopupMenuInitialSelection::None,
+    }
+}
+
+/// A menu opened from `request` in `appearance`. A menu's rows and text
+/// scale are fixed when it opens, so fixtures choose them in the request and
+/// the appearance rather than changing them on an open menu.
+pub(crate) fn open_menu(
+    queue: &PopupCommandQueue,
+    request: PopupMenuPopupRequest,
+    appearance: Appearance,
+) -> MenuPopup {
     let mut menu = MenuPopup::new(
-        PopupMenuPopupRequest {
-            entries,
-            anchor: PopupAnchor::Point(Point::new(0.0, 0.0)),
-            screen_position: PhysicalPosition::new(0, 0),
-            logical_width: 240.0,
-
-            max_logical_height: None,
-            initial_selection: PopupMenuInitialSelection::None,
-        },
+        request,
         None,
-        LiveAppearance::new(Appearance::Dark).reader(),
+        LiveAppearance::new(appearance).reader(),
         queue.producer(),
         false,
     );
@@ -457,23 +508,9 @@ fn vertical_navigation_selects_submenu_rows_without_opening_them() {
     }
 }
 
-/// A menu of `rows` actions, or submenus with `submenus`, that may be
-/// `limit` logical pixels tall.
-fn long_menu(queue: &PopupCommandQueue, rows: usize, submenus: bool, limit: f64) -> MenuPopup {
-    long_menu_with(queue, rows, submenus, limit, Appearance::Dark, false)
-}
-
-/// Like `long_menu`, painted and moving as `appearance` says, and opened
-/// as on a platform whose wheel notches glide where `wheel_glides` is set.
-fn long_menu_with(
-    queue: &PopupCommandQueue,
-    rows: usize,
-    submenus: bool,
-    limit: f64,
-    appearance: Appearance,
-    wheel_glides: bool,
-) -> MenuPopup {
-    let entries = (0..rows)
+/// `rows` actions, or submenus with `submenus`, each with its index as ID.
+fn long_rows(rows: usize, submenus: bool) -> Vec<PopupMenuEntry> {
+    (0..rows)
         .map(|row| {
             if submenus {
                 PopupMenuEntry::submenu("module.row", [PopupMenuEntry::action(row, "module.child")])
@@ -481,8 +518,31 @@ fn long_menu_with(
                 PopupMenuEntry::action(row, "module.row")
             }
         })
-        .collect();
+        .collect()
+}
 
+/// A menu of `rows` actions, or submenus with `submenus`, that may be
+/// `limit` logical pixels tall.
+fn long_menu(queue: &PopupCommandQueue, rows: usize, submenus: bool, limit: f64) -> MenuPopup {
+    long_menu_with(
+        queue,
+        long_rows(rows, submenus),
+        limit,
+        Appearance::Dark,
+        false,
+    )
+}
+
+/// A 200 wide menu of `entries` that may be `limit` logical pixels tall,
+/// painted and moving as `appearance` says, and opened as on a platform
+/// whose wheel notches glide where `wheel_glides` is set.
+fn long_menu_with(
+    queue: &PopupCommandQueue,
+    entries: Vec<PopupMenuEntry>,
+    limit: f64,
+    appearance: Appearance,
+    wheel_glides: bool,
+) -> MenuPopup {
     MenuPopup::new(
         PopupMenuPopupRequest {
             entries,
@@ -512,10 +572,11 @@ const LONG_MENU_SCROLL: f32 = 20.0 * 32.0 + 2.0 * MENU_PADDING - 200.0;
 #[test]
 fn command_cursor_tracks_the_row_under_a_stationary_pointer() {
     let queue = PopupCommandQueue::new();
-    let mut menu = long_menu(&queue, 20, false, 200.0);
-    menu.request.entries[1] = PopupMenuEntry::disabled_action(1, "module.disabled");
-    menu.request.entries[2] = PopupMenuEntry::separator();
-    menu.request.entries[3] = PopupMenuEntry::header("module.header");
+    let mut entries = long_rows(20, false);
+    entries[1] = PopupMenuEntry::disabled_action(1, "module.disabled");
+    entries[2] = PopupMenuEntry::separator();
+    entries[3] = PopupMenuEntry::header("module.header");
+    let mut menu = long_menu_with(&queue, entries, 200.0, Appearance::Dark, false);
     let point = menu.item_rect(0, 200.0).center();
     menu.handle_cursor_moved(point);
     assert_eq!(menu.cursor_icon(), CursorIcon::Pointer);
@@ -613,7 +674,7 @@ fn wheel_notches_glide_with_full_motion_and_land_at_once_with_reduced_motion() {
 
     for motion in [Motion::Full, Motion::Reduced] {
         let appearance = Appearance::Dark.with_motion(motion);
-        let mut menu = long_menu_with(&queue, 20, false, 200.0, appearance, true);
+        let mut menu = long_menu_with(&queue, long_rows(20, false), 200.0, appearance, true);
         menu.handle_cursor_moved(first_row);
         assert_eq!(menu.hovered_index, Some(0));
 
@@ -649,7 +710,7 @@ fn touchpad_scrolling_stops_a_glide_and_moves_the_rows_at_once() {
     }
 
     let queue = PopupCommandQueue::new();
-    let mut menu = long_menu_with(&queue, 20, false, 200.0, Appearance::Dark, true);
+    let mut menu = long_menu_with(&queue, long_rows(20, false), 200.0, Appearance::Dark, true);
     menu.handle_mouse_wheel(&wheel(-1.0), ScrollSource::Wheel);
     assert!(menu.frame_request().animation);
 
@@ -669,7 +730,7 @@ fn a_glide_and_a_submenu_switch_deadline_share_one_frame_request() {
     }
 
     let queue = PopupCommandQueue::new();
-    let mut menu = long_menu_with(&queue, 20, true, 200.0, Appearance::Dark, true);
+    let mut menu = long_menu_with(&queue, long_rows(20, true), 200.0, Appearance::Dark, true);
     let moved = Instant::now();
     menu.submenu_aim = Some(SubmenuAim {
         origin: Point::default(),
@@ -708,8 +769,7 @@ fn keyboard_selection_stops_a_glide() {
 #[test]
 fn a_toggle_side_chosen_during_a_glide_is_the_one_enter_activates() {
     let queue = PopupCommandQueue::new();
-    let mut menu = long_menu(&queue, 20, false, 200.0);
-    menu.request.entries = (0..20)
+    let toggles = (0..20)
         .map(|row| {
             PopupMenuEntry::toggle(
                 2 * row,
@@ -720,6 +780,7 @@ fn a_toggle_side_chosen_during_a_glide_is_the_one_enter_activates() {
             )
         })
         .collect();
+    let mut menu = long_menu_with(&queue, toggles, 200.0, Appearance::Dark, false);
     menu.handle_cursor_moved(Point::new(10.0, MENU_PADDING + 16.0));
     assert_eq!(menu.hovered_index, Some(0));
 
@@ -762,13 +823,13 @@ fn a_submenu_entered_during_a_glide_stays_open() {
 #[test]
 fn the_pointer_hits_the_row_item_rect_reports_in_a_scrolled_mixed_menu() {
     let queue = PopupCommandQueue::new();
-    let mut menu = long_menu(&queue, 20, false, 200.0);
-
     // Headers and separators are shorter than actions, so every later row's
     // offset depends on the sum of differing heights before it.
-    menu.request.entries[2] = PopupMenuEntry::header("module.header");
-    menu.request.entries[5] = PopupMenuEntry::separator();
-    menu.request.entries[11] = PopupMenuEntry::separator();
+    let mut entries = long_rows(20, false);
+    entries[2] = PopupMenuEntry::header("module.header");
+    entries[5] = PopupMenuEntry::separator();
+    entries[11] = PopupMenuEntry::separator();
+    let mut menu = long_menu_with(&queue, entries, 200.0, Appearance::Dark, false);
     menu.handle_mouse_wheel(&wheel(-3.0), ScrollSource::Wheel);
     assert!(menu.scroll_offset > 0.0);
 
@@ -845,8 +906,9 @@ fn a_menu_that_fits_does_not_scroll() {
 #[test]
 fn scrolling_reconciles_a_pointer_over_a_separator_or_keyboard_selection() {
     let queue = PopupCommandQueue::new();
-    let mut menu = long_menu(&queue, 20, false, 200.0);
-    menu.request.entries[0] = PopupMenuEntry::Separator;
+    let mut entries = long_rows(20, false);
+    entries[0] = PopupMenuEntry::Separator;
+    let mut menu = long_menu_with(&queue, entries, 200.0, Appearance::Dark, false);
     menu.handle_cursor_moved(menu.item_rect(0, 200.0).center());
     assert_eq!(menu.hovered_index, None);
     menu.handle_keyboard_input(&key(NamedKey::ArrowDown));

@@ -11,13 +11,13 @@ use crate::{
     popup::{
         content::menu::{
             render::*,
-            tests::{grid_menu, key, toggle_menu},
+            tests::{grid_menu, key, menu_request, open_menu, toggle_menu},
         },
         drawing::{MENU_PANEL_RADIUS, material::Backdrop},
     },
     widgets::{
         ButtonProps, ButtonVisualState, IconDefinition, IconStyle, PopupMenuEntry,
-        PopupMenuInitialSelection, Widget, draw_button,
+        PopupMenuInitialSelection, PopupMenuPopupRequest, Widget, draw_button,
     },
 };
 
@@ -328,10 +328,16 @@ fn keyboard_opening_paints_initial_selection_without_waiting_for_an_arrow_key() 
 
     for appearance in [theme::Appearance::Dark, theme::Appearance::Light] {
         let queue = PopupCommandQueue::new();
-        let mut pointer = toggle_menu(&queue, MenuToggleSide::Left);
-        pointer.request.entries =
-            vec![PopupMenuEntry::action(10, "fixture.child").with_dirty(true)];
-        pointer.request.anchor = PopupAnchor::Beside(Rect::from_wh(200.0, 30.0));
+        let mut pointer = open_menu(
+            &queue,
+            PopupMenuPopupRequest {
+                anchor: PopupAnchor::Beside(Rect::from_wh(200.0, 30.0)),
+                ..menu_request(vec![
+                    PopupMenuEntry::action(10, "fixture.child").with_dirty(true),
+                ])
+            },
+            theme::Appearance::Dark,
+        );
         let baseline = pixels(&mut pointer, &fonts, appearance);
         pointer.request.initial_selection = PopupMenuInitialSelection::FirstSelectable;
         let mut keyboard = MenuPopup::new(
@@ -422,12 +428,16 @@ fn edge_rows_and_the_retained_shadow_stay_inside_the_rounded_corners() {
     let fonts = FontContext::new(FontMgr::new());
     for appearance in [theme::Appearance::Dark, theme::Appearance::Light] {
         let queue = PopupCommandQueue::new();
-        let mut menu = toggle_menu(&queue, MenuToggleSide::Left);
         // One keyboard-selected row covers both the top and bottom edges.
-        menu.request.entries = vec![PopupMenuEntry::action(10, "fixture.only")];
-        menu.request.anchor = PopupAnchor::Beside(Rect::from_wh(200.0, 30.0));
-        menu.request.initial_selection = PopupMenuInitialSelection::FirstSelectable;
-        let mut menu = MenuPopup::new(menu.request, None, menu.appearance, menu.producer, false);
+        let mut menu = open_menu(
+            &queue,
+            PopupMenuPopupRequest {
+                anchor: PopupAnchor::Beside(Rect::from_wh(200.0, 30.0)),
+                initial_selection: PopupMenuInitialSelection::FirstSelectable,
+                ..menu_request(vec![PopupMenuEntry::action(10, "fixture.only")])
+            },
+            theme::Appearance::Dark,
+        );
 
         let height = menu.popup_height().ceil() as usize;
         let rgba = pixels(&mut menu, &fonts, appearance);
@@ -449,13 +459,16 @@ fn edge_rows_and_the_retained_shadow_stay_inside_the_rounded_corners() {
 fn entry_icons_are_built_once_on_first_paint_and_repaint_identically() {
     let fonts = FontContext::new(FontMgr::new());
     let queue = PopupCommandQueue::new();
-    let mut menu = grid_menu(&queue, &[true], 1);
-    menu.request.entries = vec![
-        PopupMenuEntry::action(1, "fixture.icon").with_icon(&PLUS_ICON),
-        PopupMenuEntry::header("fixture.header"),
-        PopupMenuEntry::action(2, "fixture.plain"),
-        PopupMenuEntry::disabled_action(3, "fixture.disabled").with_icon(&PLUS_ICON),
-    ];
+    let mut menu = open_menu(
+        &queue,
+        menu_request(vec![
+            PopupMenuEntry::action(1, "fixture.icon").with_icon(&PLUS_ICON),
+            PopupMenuEntry::header("fixture.header"),
+            PopupMenuEntry::action(2, "fixture.plain"),
+            PopupMenuEntry::disabled_action(3, "fixture.disabled").with_icon(&PLUS_ICON),
+        ]),
+        theme::Appearance::Dark,
+    );
     assert!(menu.entry_icons.is_none());
 
     for appearance in [theme::Appearance::Dark, theme::Appearance::Light] {
@@ -477,12 +490,16 @@ fn entry_icons_are_built_once_on_first_paint_and_repaint_identically() {
 fn enlarged_menu_row_centers_the_icon_beside_its_label() {
     let fonts = FontContext::new(FontMgr::new());
     let queue = PopupCommandQueue::new();
-    let mut menu = grid_menu(&queue, &[true], 1);
-    menu.request.entries = vec![PopupMenuEntry::action(1, "fixture.icon").with_icon(&PLUS_ICON)];
 
     for factor in [1.0, 2.25] {
         let scale = theme::TextScale::new(factor).unwrap();
-        menu.text_scale = scale;
+        let mut menu = open_menu(
+            &queue,
+            menu_request(vec![
+                PopupMenuEntry::action(1, "fixture.icon").with_icon(&PLUS_ICON),
+            ]),
+            theme::Appearance::Dark.with_text_scale(scale),
+        );
         let rgba = pixels(
             &mut menu,
             &fonts,
