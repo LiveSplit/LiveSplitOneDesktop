@@ -160,6 +160,9 @@ impl MenuPopup {
         ));
         self.open_submenu_index = Some(index);
         self.child_source_id = Some(source_id);
+        // Pointer aim belongs to the submenu it was heading for. A click on
+        // another submenu row can replace that submenu mid-aim.
+        self.submenu_aim = None;
         true
     }
 

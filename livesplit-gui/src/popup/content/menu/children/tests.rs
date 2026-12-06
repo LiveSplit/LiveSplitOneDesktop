@@ -815,6 +815,33 @@ fn a_pointer_heading_for_the_submenu_across_other_rows_keeps_it() {
 }
 
 #[test]
+fn clicking_another_submenu_row_on_the_way_drops_the_replaced_submenus_aim() {
+    let queue = PopupCommandQueue::new();
+    let (mut parent, rows) = aiming_menu(&queue);
+
+    // How far right of the first row's center the pointer lands on the
+    // third row, in logical pixels: far enough to stay inside the first
+    // submenu's safe triangle two rows down.
+    const TOWARD_SUBMENU: f32 = 60.0;
+
+    // Diagonally down onto the third row, still heading for the first
+    // row's submenu: the pointer aims for it, and its switch is scheduled.
+    let third = Point::new(rows[0].x + TOWARD_SUBMENU, rows[2].y);
+    parent.handle_cursor_moved(third);
+    assert_eq!(parent.hovered_index, Some(2));
+    assert!(queue.drain().is_empty());
+    assert!(parent.frame_request().deadline.is_some());
+
+    // Clicking the third row opens its own submenu instead. The aim was
+    // for the submenu it replaced, so nothing is left to switch to.
+    parent.menu_mouse_input(ElementState::Pressed, MouseButton::Left, Some(third));
+    parent.menu_mouse_input(ElementState::Released, MouseButton::Left, Some(third));
+    assert!(matches!(&queue.drain()[..], [PopupCommand::Open { .. }]));
+    assert_eq!(parent.open_submenu_index, Some(2));
+    assert!(parent.frame_request().deadline.is_none());
+}
+
+#[test]
 fn a_diagonal_of_pixel_steps_keeps_the_submenu() {
     let queue = PopupCommandQueue::new();
     let (mut parent, rows) = aiming_menu(&queue);
