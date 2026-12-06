@@ -318,12 +318,11 @@ impl PopupWindow {
             }
 
             if menu
-                .tooltip_source_id
-                .as_ref()
+                .tooltip
+                .open_source()
                 .is_some_and(|id| child.source_matches(id))
             {
-                menu.tooltip_source_id = None;
-                menu.open_tooltip_target = None;
+                menu.forget_tooltip();
             }
         }
 

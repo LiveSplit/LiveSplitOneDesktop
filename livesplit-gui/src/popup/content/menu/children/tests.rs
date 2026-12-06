@@ -65,10 +65,11 @@ fn keyboard_grid_tooltips_follow_focus_and_do_not_reopen_at_a_clamped_edge() {
     let mut popup = grid_menu(&queue, &[true, false, true], 3);
     popup.fonts = Some(FontContext::new(FontMgr::new()));
     popup.handle_keyboard_input(&key(NamedKey::Home));
-    assert!(popup.open_tooltip_target == Some(MenuTooltipTarget::GridButton(0, 0)));
+    assert!(popup.tooltip.open_target() == Some(MenuTooltipTarget::GridButton(0, 0)));
     let first = popup
-        .tooltip_source_id
-        .clone()
+        .tooltip
+        .open_source()
+        .cloned()
         .expect("Home opens the focused control's tooltip");
 
     assert!(
@@ -85,8 +86,8 @@ fn keyboard_grid_tooltips_follow_focus_and_do_not_reopen_at_a_clamped_edge() {
 
         assert!(
             popup
-                .tooltip_source_id
-                .as_ref()
+                .tooltip
+                .open_source()
                 .is_some_and(|source| source.matches(&first))
         );
 
@@ -97,7 +98,7 @@ fn keyboard_grid_tooltips_follow_focus_and_do_not_reopen_at_a_clamped_edge() {
     }
 
     popup.handle_keyboard_input(&key(NamedKey::ArrowRight));
-    assert!(popup.open_tooltip_target == Some(MenuTooltipTarget::GridButton(0, 2)));
+    assert!(popup.tooltip.open_target() == Some(MenuTooltipTarget::GridButton(0, 2)));
 
     assert!(
         matches!(&queue.drain()[..], [PopupCommand::Close { source_id }, PopupCommand::Open {
@@ -107,7 +108,7 @@ fn keyboard_grid_tooltips_follow_focus_and_do_not_reopen_at_a_clamped_edge() {
 
     popup.handle_keyboard_input(&key(NamedKey::ArrowDown));
     assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
-    assert!(popup.open_tooltip_target.is_none() && popup.tooltip_source_id.is_none());
+    assert!(popup.tooltip.open_target().is_none() && popup.tooltip.open_source().is_none());
 }
 
 /// A 200 wide menu with one action.
@@ -486,7 +487,7 @@ fn release_on_a_disabled_row_keeps_its_help_dismissed() {
     let release = popup.menu_mouse_input(ElementState::Released, MouseButton::Left, Some(point));
     assert!(!release.should_close() && release.result.is_none());
     assert!(popup.pending_tooltip_deadline().is_none());
-    assert!(popup.open_tooltip_target.is_none());
+    assert!(popup.tooltip.open_target().is_none());
 }
 
 #[test]
@@ -527,8 +528,9 @@ fn menu_tooltip_open_and_close_use_the_same_explicit_queue() {
     assert!(popup.handle_update(deadline).redraw_popup);
     assert!(popup.frame_request().deadline.is_none());
     let source = popup
-        .tooltip_source_id
-        .clone()
+        .tooltip
+        .open_source()
+        .cloned()
         .expect("the tooltip was requested");
 
     assert!(
@@ -577,7 +579,7 @@ fn keyboard_selected_row_opens_its_owned_description_after_the_delay() {
             .unwrap()
             .matches("fixture.named.help")
     );
-    assert!(popup.open_tooltip_target == Some(MenuTooltipTarget::Entry(0)));
+    assert!(popup.tooltip.open_target() == Some(MenuTooltipTarget::Entry(0)));
     assert!(matches!(&queue.drain()[..], [PopupCommand::Open { .. }]));
 
     popup.handle_keyboard_input(&key(NamedKey::ArrowDown));
@@ -695,8 +697,8 @@ fn expired_menu_producers_clear_children_and_do_not_record_failed_opens() {
     assert!(popup.frame_request().deadline.is_none());
     assert!(popup.child_source_id.is_none());
     assert!(popup.open_submenu_index.is_none());
-    assert!(popup.tooltip_source_id.is_none());
-    assert!(popup.open_tooltip_target.is_none());
+    assert!(popup.tooltip.open_source().is_none());
+    assert!(popup.tooltip.open_target().is_none());
 }
 
 #[test]
@@ -726,8 +728,8 @@ fn delayed_menu_help_restarts_for_new_targets_and_cancels_when_leaving() {
     assert!(popup.handle_update(new_deadline).redraw_popup);
     assert!(matches!(&queue.drain()[..], [PopupCommand::Open {
         popup: PopupOpen::Prepared(tooltip)
-    }] if tooltip.source_matches(popup.tooltip_source_id.as_ref().unwrap())));
-    assert!(popup.open_tooltip_target == Some(MenuTooltipTarget::Entry(1)));
+    }] if tooltip.source_matches(popup.tooltip.open_source().unwrap())));
+    assert!(popup.tooltip.open_target() == Some(MenuTooltipTarget::Entry(1)));
     assert!(popup.frame_request().deadline.is_none());
 
     popup.handle_cursor_left();

@@ -91,12 +91,8 @@ pub(crate) struct MenuPopup {
     glide: Glide,
     pub(crate) open_submenu_index: Option<usize>,
     pub(crate) child_source_id: Option<PopupSourceId>,
-    pub(crate) tooltip_source_id: Option<PopupSourceId>,
-    pub(crate) open_tooltip_target: Option<MenuTooltipTarget>,
-    // Only explanatory row help waits. Retain its target and original hover
-    // instant so live system timing updates can move the deadline without
-    // resetting hover or delivering a previous row's help after selection changes.
-    pending_tooltip: Option<PendingTooltip>,
+    /// Help for the selected row or grid button, waiting or open.
+    pub(crate) tooltip: MenuTooltip,
     // The presenter can round the requested width to a physical pixel. Keep
     // the actual text layout result for each painted row at that width.
     painted_width: Option<f32>,
@@ -286,12 +282,46 @@ struct SubmenuAim {
 }
 
 #[derive(Clone, Copy)]
-struct PendingTooltip {
+pub(crate) struct PendingTooltip {
     target: MenuTooltipTarget,
     started: Instant,
     // Keep policy, rather than resolved duration or paint style. Deadline scans
     // only read the timing cell; they do not reconstruct a theme's full style.
     delay: TooltipDelay,
+}
+
+/// The menu's own tooltip. One target at a time has help waiting or open, so
+/// the states exclude each other: a tooltip is only requested once its wait
+/// is over, and selecting another target discards both.
+pub(crate) enum MenuTooltip {
+    Closed,
+    // Only explanatory row help waits. Retain its target and original hover
+    // instant so live system timing updates can move the deadline without
+    // resetting hover or delivering a previous row's help after selection changes.
+    Pending(PendingTooltip),
+    /// Requested from the popup queue as `source_id`, explaining `target`.
+    Open {
+        target: MenuTooltipTarget,
+        source_id: PopupSourceId,
+    },
+}
+
+impl MenuTooltip {
+    /// What the open tooltip explains; None while it waits or is closed.
+    pub(crate) fn open_target(&self) -> Option<MenuTooltipTarget> {
+        match self {
+            Self::Open { target, .. } => Some(*target),
+            Self::Closed | Self::Pending(_) => None,
+        }
+    }
+
+    /// The source the open tooltip was requested as.
+    pub(crate) fn open_source(&self) -> Option<&PopupSourceId> {
+        match self {
+            Self::Open { source_id, .. } => Some(source_id),
+            Self::Closed | Self::Pending(_) => None,
+        }
+    }
 }
 
 impl MenuPopup {
@@ -345,9 +375,7 @@ impl MenuPopup {
             glide: Glide::default(),
             open_submenu_index: None,
             child_source_id: None,
-            tooltip_source_id: None,
-            open_tooltip_target: None,
-            pending_tooltip: None,
+            tooltip: MenuTooltip::Closed,
             painted_width: None,
             clipped_captions: Vec::new(),
             submenu_aim: None,

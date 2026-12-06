@@ -13,7 +13,7 @@ use crate::{
     popup::{
         PopupWindow,
         content::menu::{
-            LABEL_FONT_SIZE, LABEL_MARGIN, MAX_SUBMENU_WIDTH, MENU_PADDING, MenuPopup,
+            LABEL_FONT_SIZE, LABEL_MARGIN, MAX_SUBMENU_WIDTH, MENU_PADDING, MenuPopup, MenuTooltip,
             MenuTooltipTarget, PendingTooltip, SUBMENU_AIM_TIMEOUT, SUBMENU_OVERLAP, SubmenuAim,
             label_inset,
             layout::{action_grid_button_rects, menu_entry_height},
@@ -30,7 +30,7 @@ use crate::{
     },
 };
 use dpi::{LogicalPosition, PhysicalPosition, PhysicalSize};
-use std::time::Instant;
+use std::{mem, time::Instant};
 
 #[cfg(test)]
 mod tests;
@@ -256,20 +256,29 @@ impl MenuPopup {
         true
     }
 
-    pub(crate) fn close_tooltip(&mut self) -> bool {
-        self.pending_tooltip = None;
-        let changed = self.tooltip_source_id.is_some() || self.open_tooltip_target.is_some();
+    /// Forget the requested tooltip once its window closed by itself or its
+    /// opening was dismissed, without queuing a close.
+    pub(crate) fn forget_tooltip(&mut self) {
+        self.tooltip = MenuTooltip::Closed;
+    }
 
-        if let Some(source_id) = self.tooltip_source_id.take()
-            && let Err(error) = self.producer.request_popup_close(&source_id)
-        {
+    /// Close the open tooltip or cancel the waiting one. Returns whether a
+    /// tooltip had been requested; its window may not exist yet. A waiting
+    /// one was never requested.
+    pub(crate) fn close_tooltip(&mut self) -> bool {
+        let MenuTooltip::Open { source_id, .. } =
+            mem::replace(&mut self.tooltip, MenuTooltip::Closed)
+        else {
+            return false;
+        };
+
+        if let Err(error) = self.producer.request_popup_close(&source_id) {
             diagnostics::report(format_args!(
                 "Failed to request menu tooltip close: {error}"
             ));
         }
 
-        self.open_tooltip_target = None;
-        changed
+        true
     }
 
     pub(crate) fn sync_tooltip(&mut self) -> bool {
@@ -277,7 +286,9 @@ impl MenuPopup {
     }
 
     pub(crate) fn pending_tooltip_deadline(&self) -> Option<Instant> {
-        let pending = self.pending_tooltip?;
+        let MenuTooltip::Pending(pending) = self.tooltip else {
+            return None;
+        };
         pending
             .delay
             .deadline(pending.started, self.producer.tooltip_delay())
@@ -288,16 +299,16 @@ impl MenuPopup {
             .tooltip_target()
             .filter(|&target| self.tooltip_text(target).is_some());
 
-        if self.pending_tooltip.is_none() && selected == self.open_tooltip_target {
-            return false;
-        }
+        let pending = match self.tooltip {
+            MenuTooltip::Pending(pending) => Some(pending),
+            _ if self.tooltip.open_target() == selected => return false,
+            MenuTooltip::Closed | MenuTooltip::Open { .. } => None,
+        };
 
         // Retain the hover instant while moving within one row. Like ordinary
         // widgets, menus use the supplied style's delay; only icon actions opt
         // into immediate identification. Measure the tooltip itself only when due.
-        let pending = self
-            .pending_tooltip
-            .filter(|pending| Some(pending.target) == selected);
+        let pending = pending.filter(|pending| Some(pending.target) == selected);
         let changed = self.close_tooltip();
         let Some(target) = selected else {
             return changed;
@@ -324,7 +335,7 @@ impl MenuPopup {
         };
 
         if now < deadline {
-            self.pending_tooltip = Some(pending);
+            self.tooltip = MenuTooltip::Pending(pending);
             return changed;
         }
 
@@ -345,8 +356,7 @@ impl MenuPopup {
             return changed;
         }
 
-        self.tooltip_source_id = Some(source_id);
-        self.open_tooltip_target = Some(target);
+        self.tooltip = MenuTooltip::Open { target, source_id };
         true
     }
 
