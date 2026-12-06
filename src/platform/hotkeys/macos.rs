@@ -4,20 +4,19 @@
 //! dependency selects the required native privilege and owns all FFI; this app
 //! neither duplicates that policy nor requests access from startup or drawing.
 
-use crate::localization::{
-    Label,
-    hotkeys::{access_help, permission_description},
+use crate::platform::hotkeys::PermissionHelp;
+use livesplit_core::{
+    hotkey::{Error, Result},
+    hotkey_system,
 };
-use livesplit_core::{hotkey::Result, hotkey_system};
 
-pub fn settings_help() -> Option<Label> {
-    let error = hotkey_system::check_permission().err();
-    Some(
-        error
-            .as_ref()
-            .and_then(permission_description)
-            .unwrap_or_else(|| access_help(None)),
-    )
+pub fn settings_help() -> Option<PermissionHelp> {
+    // Granted access and failures that name no grant both leave Settings with
+    // its explicit retry, which requests access and initializes the hook again.
+    Some(match hotkey_system::check_permission() {
+        Err(Error::PermissionRequired(permission)) => PermissionHelp::Required(permission),
+        _ => PermissionHelp::Retry,
+    })
 }
 
 pub fn request() -> Result<()> {

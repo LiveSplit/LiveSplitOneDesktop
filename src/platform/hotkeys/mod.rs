@@ -3,8 +3,16 @@
 //! The window backends report application activation. Editors and dialogs can
 //! suspend both routes independently. Native key capture belongs to Core, and
 //! this module never interprets timer commands or polls focus during a keypress.
+//!
+//! It also defines the permission state that each backend reports to Settings.
+//! Backends report that state as data; choosing localized guidance for it is
+//! the UI's job, so nothing in this layer produces application text.
 
-use livesplit_core::{HotkeyConfig, HotkeySystem, event::CommandSink, hotkey};
+use livesplit_core::{
+    HotkeyConfig, HotkeySystem,
+    event::CommandSink,
+    hotkey::{self, Permission},
+};
 use livesplit_gui::diagnostics;
 use std::sync::{Arc, Mutex, Weak};
 
@@ -17,6 +25,24 @@ mod unrestricted;
 pub use macos::{request, settings_help};
 #[cfg(not(target_os = "macos"))]
 pub use unrestricted::{request, settings_help};
+
+/// What Settings can offer while no native hook exists.
+// Only macOS gates keyboard hooks behind a grant that Settings can request;
+// the other backends report no help, so their non-test builds construct no
+// variant. The shared UI still maps every variant, which keeps the mapping
+// compiled and tested on every host instead of only on macOS. Those tests
+// construct the variants, so the expectation excludes test builds.
+#[cfg_attr(
+    all(not(target_os = "macos"), not(test)),
+    expect(dead_code, reason = "only the macOS backend reports permission help")
+)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PermissionHelp {
+    /// No missing grant is known, so Settings offers an explicit retry.
+    Retry,
+    /// The hotkey library reports that this native grant is missing.
+    Required(Permission),
+}
 
 /// A focused timer can still use its saved bindings after native initialization
 /// fails. When a hook exists, exactly one route owns ordinary timer shortcuts.

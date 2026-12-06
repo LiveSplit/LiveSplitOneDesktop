@@ -11,12 +11,17 @@ use livesplit_core::{
 /// OS privilege from its English diagnostic or querying native state.
 pub fn permission_description(error: &Error) -> Option<Label> {
     match error {
-        Error::PermissionRequired(Permission::InputMonitoring) => {
-            Some(Label::HotkeyInputMonitoringRequired)
-        }
-        Error::PermissionRequired(Permission::Accessibility) => {
-            Some(Label::HotkeyAccessibilityRequired)
-        }
+        Error::PermissionRequired(permission) => required_permission(*permission),
+        _ => None,
+    }
+}
+
+/// Guidance for one missing grant. The dependency may add permissions, so one
+/// without its own text yields `None` and callers keep their generic guidance.
+pub fn required_permission(permission: Permission) -> Option<Label> {
+    match permission {
+        Permission::InputMonitoring => Some(Label::HotkeyInputMonitoringRequired),
+        Permission::Accessibility => Some(Label::HotkeyAccessibilityRequired),
         _ => None,
     }
 }

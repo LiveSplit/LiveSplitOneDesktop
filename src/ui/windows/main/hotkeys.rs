@@ -7,8 +7,11 @@
 //! only to the keyboard producer's timer command handle.
 
 use crate::{
-    localization::Label,
-    platform::hotkeys::{self, Routing},
+    localization::{
+        Label,
+        hotkeys::{access_help, required_permission},
+    },
+    platform::hotkeys::{self, PermissionHelp, Routing},
     storage::config::{Config, SharedConfig},
     timer::{
         commands::{MainWindowCommandBlocker, MainWindowCommandSink},
@@ -113,12 +116,11 @@ impl Keyboard {
             MainWindowCommandSink,
             HotkeyConfig,
         ) -> HotkeyResult<HotkeySystem<MainWindowCommandSink>>,
-    ) -> Result<(), String> {
+    ) -> HotkeyResult<()> {
         self.routing
             .configure(config, self.blocker.is_blocked(), |bindings| {
                 initialize(self.sink.clone(), bindings)
             })
-            .map_err(|error| error.to_string())
     }
 
     /// Opening Settings is an explicit observation boundary, never a frame query.
@@ -126,7 +128,7 @@ impl Keyboard {
         if self.routing.has_hook() {
             None
         } else {
-            hotkeys::settings_help()
+            hotkeys::settings_help().map(permission_help_label)
         }
     }
 
@@ -166,6 +168,16 @@ impl Keyboard {
     }
 }
 
+/// A missing grant with its own text gets that guidance. Any other state gets
+/// the generic retry guidance, as if the backend had named no grant at all.
+fn permission_help_label(help: PermissionHelp) -> Label {
+    match help {
+        PermissionHelp::Required(permission) => required_permission(permission),
+        PermissionHelp::Retry => None,
+    }
+    .unwrap_or_else(|| access_help(None))
+}
+
 impl MainWindow {
     pub fn set_application_active(&mut self, active: bool) {
         self.keyboard.set_application_active(active);
@@ -180,7 +192,9 @@ impl MainWindow {
         Update::redraw_if(self.keyboard.handle_focused(event, &self.config))
     }
 
-    pub fn apply_hotkey_config(&mut self, config: HotkeyConfig) -> Result<(), String> {
+    /// Errors are the hotkey library's own diagnostics. Settings shows them
+    /// verbatim under a localized title and keeps the previous bindings saved.
+    pub fn apply_hotkey_config(&mut self, config: HotkeyConfig) -> HotkeyResult<()> {
         self.keyboard
             .configure_with(config, HotkeySystem::with_config)
     }
@@ -209,7 +223,8 @@ mod tests {
     use crate::{
         integrations::auto_splitter_catalog::PreparationGate,
         layout::shared::SharedLayout,
-        localization::{AutomaticLanguage, LiveLanguage},
+        localization::{AutomaticLanguage, Label, LiveLanguage},
+        platform::hotkeys::PermissionHelp,
         storage::{
             config::{Config, SharedConfig},
             documents::default_run,
@@ -219,7 +234,7 @@ mod tests {
             menu::model::Command,
             windows::{
                 WindowWidget,
-                main::{MainWindow, MainWindowLanguageInputs},
+                main::{MainWindow, MainWindowLanguageInputs, hotkeys::permission_help_label},
             },
         },
     };
@@ -340,5 +355,23 @@ mod tests {
         assert!(!main.keyboard.routing.has_hook());
         assert!(main.keyboard.blocker.is_blocked());
         assert_eq!(main.config.read(Config::hotkeys).split, saved.split);
+    }
+
+    #[test]
+    fn missing_grants_get_their_own_guidance_and_everything_else_offers_retry() {
+        assert!(matches!(
+            permission_help_label(PermissionHelp::Required(Permission::InputMonitoring)),
+            Label::HotkeyInputMonitoringRequired
+        ));
+
+        assert!(matches!(
+            permission_help_label(PermissionHelp::Required(Permission::Accessibility)),
+            Label::HotkeyAccessibilityRequired
+        ));
+
+        assert!(matches!(
+            permission_help_label(PermissionHelp::Retry),
+            Label::HotkeyPermissionRetryHelp
+        ));
     }
 }

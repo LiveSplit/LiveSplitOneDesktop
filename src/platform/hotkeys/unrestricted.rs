@@ -3,10 +3,10 @@
 //! Missing hooks still follow their existing initialization and Settings policy.
 //! No native permission query or extra Settings control is introduced here.
 
-use crate::localization::Label;
+use crate::platform::hotkeys::PermissionHelp;
 use livesplit_core::hotkey::{Error, Result};
 
-pub fn settings_help() -> Option<Label> {
+pub fn settings_help() -> Option<PermissionHelp> {
     None
 }
 

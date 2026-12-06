@@ -96,10 +96,12 @@ impl LiveSplitOne {
                         self.finish_settings_save(saved.map(|()| hardware_acceleration));
                     }
                     Some(Err(error)) => {
+                        // The hotkey library's diagnostic is technical text
+                        // shown verbatim; only the title is application text.
                         self.open_error(
                             SETTINGS_WINDOW_KEY,
                             localization::Label::ApplyHotkeysFailedTitle,
-                            error,
+                            error.to_string(),
                         );
                     }
                     None => {}
