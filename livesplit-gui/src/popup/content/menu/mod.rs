@@ -600,32 +600,23 @@ impl MenuPopup {
             popup::KeyAction::Cancel => PopupUpdate::close(),
             popup::KeyAction::Next => {
                 let changed = self.move_active(RowDirection::Next);
-                let submenu_changed = self.close_child_popup();
-                let tooltip_changed = self.sync_tooltip();
-                PopupUpdate::from(changed || submenu_changed || tooltip_changed)
+                self.finish_vertical_move(changed)
             }
             popup::KeyAction::Previous => {
                 let changed = self.move_active(RowDirection::Previous);
-                let submenu_changed = self.close_child_popup();
-                let tooltip_changed = self.sync_tooltip();
-                PopupUpdate::from(changed || submenu_changed || tooltip_changed)
+                self.finish_vertical_move(changed)
             }
             popup::KeyAction::First => {
                 let changed =
                     self.select_keyboard_entry(first_selectable_index(self.rows.entries()));
-                let submenu_changed = self.close_child_popup();
-                let tooltip_changed = self.sync_tooltip();
-                PopupUpdate::from(changed || submenu_changed || tooltip_changed)
+                self.finish_vertical_move(changed)
             }
             popup::KeyAction::Last => {
                 let changed = self.select_keyboard_edge(
                     last_selectable_index(self.rows.entries()),
                     RowDirection::Previous,
                 );
-
-                let submenu_changed = self.close_child_popup();
-                let tooltip_changed = self.sync_tooltip();
-                PopupUpdate::from(changed || submenu_changed || tooltip_changed)
+                self.finish_vertical_move(changed)
             }
             popup::KeyAction::Right => self.navigate_horizontal(MenuToggleSide::Right),
             popup::KeyAction::Left => self.navigate_horizontal(MenuToggleSide::Left),
@@ -676,6 +667,17 @@ impl MenuPopup {
             }
             _ => PopupUpdate::none(),
         }
+    }
+
+    /// Finish moving the keyboard selection up or down, which `changed`
+    /// says redrew it. A submenu open beside the previous row closes, since
+    /// moving the selection never opens one, and help follows the new
+    /// selection. Both always run, so neither may be skipped by combining
+    /// them with a short-circuiting `||`.
+    fn finish_vertical_move(&mut self, changed: bool) -> PopupUpdate {
+        let submenu_changed = self.close_child_popup();
+        let tooltip_changed = self.sync_tooltip();
+        PopupUpdate::from(changed || submenu_changed || tooltip_changed)
     }
 
     fn navigate_horizontal(&mut self, side: MenuToggleSide) -> PopupUpdate {
