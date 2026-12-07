@@ -6,7 +6,10 @@ use crate::{
     ClickSettings, FontContext, Window,
     appearance::theme::{Appearance, Motion},
     graphics::{Color, Point, Rect, text::FontMgr},
-    interaction::events::{ElementState, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase},
+    interaction::{
+        events::{ElementState, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase},
+        scroll::wheel,
+    },
     popup::{PopupCommand, PopupCommandQueue, PopupOpen},
     widgets::{
         Column, Dropdown, DropdownHandle, Event, Spacer, Toggle, ToggleHandle, Widget,
@@ -117,13 +120,21 @@ fn press_clipped_control(
 ) -> (Point, Rect) {
     let position = kind.press_position(clipped);
     pane.handle_event(Event::PointerPosition { position });
-    // A previous wheel notch can still be queued when the click starts.
-    pane.handle_event(Event::MouseWheel {
-        delta: &MouseScrollDelta::wheel_steps(0.0, -1.0),
-        phase: TouchPhase::Moved,
-        source: ScrollSource::Wheel,
-    });
-    assert!(pane.frame_request().animation);
+    // AppKit owns scrolling animation on macOS. A wheel step in the
+    // windowless fixture would move the clipped target immediately there.
+    // Where the app glides, queue a notch to check that the press cancels it.
+    if wheel::GLIDES {
+        pane.handle_event(Event::MouseWheel {
+            delta: &MouseScrollDelta::wheel_steps(0.0, -1.0),
+            phase: TouchPhase::Moved,
+            source: ScrollSource::Wheel,
+        });
+        assert!(
+            pane.frame_request().animation,
+            "{kind:?} did not start gliding"
+        );
+    }
+
     primary_button(pane, window, ElementState::Pressed, position);
     assert!(!pane.frame_request().animation, "{kind:?} kept gliding");
     let original = pane
