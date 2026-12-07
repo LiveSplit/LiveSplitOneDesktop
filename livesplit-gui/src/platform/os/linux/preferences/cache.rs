@@ -7,7 +7,10 @@
 use crate::{
     appearance::theme::{Contrast, Motion, TextScale},
     host::wake::WakeHandle,
-    platform::{desktop::preferences::Visual, os::linux::preferences::DEFAULT_MOTION},
+    platform::{
+        desktop::preferences::{ColorScheme, Visual},
+        os::linux::preferences::DEFAULT_MOTION,
+    },
 };
 use std::sync::{
     Mutex,
@@ -16,6 +19,7 @@ use std::sync::{
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 struct Values {
+    color_scheme: ColorScheme,
     motion: Motion,
     contrast: Contrast,
     text_scale: TextScale,
@@ -33,6 +37,7 @@ impl Cache {
     pub(crate) fn new(wake: WakeHandle) -> Self {
         Self {
             values: Mutex::new(Some(Values {
+                color_scheme: ColorScheme(None),
                 motion: DEFAULT_MOTION,
                 contrast: Contrast::Standard,
                 text_scale: TextScale::DEFAULT,
@@ -48,10 +53,18 @@ impl Cache {
             .lock()
             .expect("preference publication must not unwind while locked");
         values.map_or_else(Visual::default, |values| Visual {
+            color_scheme: Some(values.color_scheme),
             motion: Some(values.motion),
             contrast: Some(values.contrast),
             text_scale: Some(values.text_scale),
         })
+    }
+
+    pub(crate) fn clear_color_scheme(&self) {
+        self.publish(Visual {
+            color_scheme: Some(ColorScheme(None)),
+            ..Visual::default()
+        });
     }
 
     pub(crate) fn publish(&self, observation: Visual) {
@@ -64,6 +77,10 @@ impl Cache {
                 return;
             };
             let previous = *values;
+
+            if let Some(scheme) = observation.color_scheme {
+                values.color_scheme = scheme;
+            }
 
             if let Some(motion) = observation.motion {
                 values.motion = motion;
@@ -133,6 +150,7 @@ mod tests {
             Visual {
                 motion: Some(Motion::Reduced),
                 contrast: Some(Contrast::Standard),
+                color_scheme: Some(ColorScheme(None)),
                 text_scale: Some(TextScale::DEFAULT)
             }
         );
@@ -151,6 +169,7 @@ mod tests {
             Visual {
                 motion: Some(Motion::Reduced),
                 contrast: Some(Contrast::Increased),
+                color_scheme: Some(ColorScheme(None)),
                 text_scale: Some(TextScale::DEFAULT)
             }
         );
@@ -166,6 +185,7 @@ mod tests {
             Visual {
                 motion: Some(Motion::Full),
                 contrast: Some(Contrast::Increased),
+                color_scheme: Some(ColorScheme(None)),
                 text_scale: Some(TextScale::DEFAULT)
             }
         );

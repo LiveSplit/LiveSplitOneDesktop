@@ -10,7 +10,7 @@ pub(crate) use crate::platform::preferences_backend::{
     ClickPreferences, DEFAULT_TOOLTIP_DELAY, WindowObserver,
 };
 use crate::{
-    BackgroundExecutor, ClickSettings, PopupCommandQueue,
+    BackgroundExecutor, ClickSettings, PopupCommandQueue, WindowTheme,
     appearance::theme::{CaretWidth, Contrast, Motion, TextScale},
     host::wake::WakeHandle,
     platform::{backend::NativeWindow, preferences_backend},
@@ -18,10 +18,18 @@ use crate::{
 pub(crate) use caret::CaretBlink;
 use std::time::Duration;
 
+/// A desktop provider can explicitly withdraw a preference. Keeping that
+/// observation distinct from a failed query lets Automatic use its
+/// application-defined fallback when the desktop has no preference.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ColorScheme(pub(crate) Option<WindowTheme>);
+
 /// Independent results from one visual preference snapshot. Missing observations
 /// preserve the last successful read when a native provider fails partway.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Visual {
+    // Backends that receive themes from window events leave this observation absent.
+    pub(crate) color_scheme: Option<ColorScheme>,
     pub(crate) motion: Option<Motion>,
     pub(crate) contrast: Option<Contrast>,
     pub(crate) text_scale: Option<TextScale>,
@@ -30,6 +38,7 @@ pub(crate) struct Visual {
 /// Own the last successful observation, independently of paint and frame rate.
 pub(crate) struct Monitor {
     changes: preferences_backend::Changes,
+    color_scheme: Option<ColorScheme>,
     caret_blink: CaretBlink,
     caret_width: CaretWidth,
     tooltip_delay: Duration,
@@ -42,6 +51,7 @@ pub(crate) struct Monitor {
 /// Publish independently successful observations; one failed query must not
 /// prevent unrelated preferences from changing in the same notification batch.
 pub(crate) struct Update {
+    pub(crate) color_scheme: Option<ColorScheme>,
     pub(crate) text_scale: Option<TextScale>,
     pub(crate) caret_blink: Option<CaretBlink>,
     pub(crate) caret_width: Option<CaretWidth>,
@@ -69,6 +79,7 @@ impl Monitor {
         let visual = changes.visual();
         Self {
             changes,
+            color_scheme: visual.color_scheme,
             // Until a successful first query, a visible steady caret is safer
             // than guessing whether the user has disabled blinking.
             caret_blink: preferences_backend::caret_blink().unwrap_or(CaretBlink::STEADY),
@@ -98,6 +109,12 @@ impl Monitor {
 
     pub(crate) fn clicks(&self, scale_factor: f64) -> ClickSettings {
         self.clicks.logical(scale_factor)
+    }
+
+    /// A desktop provider owns the theme even when it reports no preference.
+    /// Resume and per-window events use their own source only on other backends.
+    pub(crate) fn desktop_color_scheme(&self) -> Option<ColorScheme> {
+        self.color_scheme
     }
 
     pub(crate) fn motion(&self) -> Motion {
@@ -152,6 +169,8 @@ impl Monitor {
         let caret_width = accept_observation(&mut self.caret_width, read_width());
         let tooltip_delay = accept_observation(&mut self.tooltip_delay, read_tooltip());
         let visual = read_visual(&self.changes);
+        let color_scheme =
+            accept_observation(&mut self.color_scheme, visual.color_scheme.map(Some)).flatten();
         let text_scale = accept_observation(&mut self.text_scale, visual.text_scale);
         let motion = accept_observation(&mut self.motion, visual.motion);
         let contrast = accept_observation(&mut self.contrast, visual.contrast);
@@ -168,8 +187,10 @@ impl Monitor {
             || tooltip_delay.is_some()
             || motion.is_some()
             || contrast.is_some()
-            || text_scale.is_some())
+            || text_scale.is_some()
+            || color_scheme.is_some())
         .then_some(Update {
+            color_scheme,
             caret_blink,
             caret_width,
             tooltip_delay,
@@ -216,6 +237,7 @@ mod tests {
             changes: preferences_backend::Changes::new(WakeHandle::from_callback(|| {
                 panic!("windowless preference fixtures receive no native notification");
             })),
+            color_scheme: None,
             caret_blink: CaretBlink::STEADY,
             caret_width: CaretWidth::DEFAULT,
             tooltip_delay: Duration::from_millis(500),
@@ -402,6 +424,37 @@ mod tests {
         );
 
         assert_eq!(monitor.clicks(1.25), clicks.logical(1.25));
+    }
+
+    #[test]
+    fn desktop_color_scheme_owns_resumes_and_publishes_changes_once() {
+        let mut monitor = monitor();
+        let refresh = |monitor: &mut Monitor, color_scheme| {
+            monitor.refresh_observations(
+                true,
+                || None,
+                || None,
+                || None,
+                |_| Visual {
+                    color_scheme,
+                    ..Visual::default()
+                },
+                || None,
+            )
+        };
+
+        assert_eq!(monitor.desktop_color_scheme(), None);
+        for scheme in [Some(WindowTheme::Light), Some(WindowTheme::Dark), None] {
+            let observation = Some(ColorScheme(scheme));
+            assert_eq!(
+                refresh(&mut monitor, observation).unwrap().color_scheme,
+                observation
+            );
+            assert_eq!(monitor.desktop_color_scheme(), observation);
+            assert!(refresh(&mut monitor, observation).is_none());
+            assert!(refresh(&mut monitor, None).is_none());
+            assert_eq!(monitor.desktop_color_scheme(), observation);
+        }
     }
 
     #[test]

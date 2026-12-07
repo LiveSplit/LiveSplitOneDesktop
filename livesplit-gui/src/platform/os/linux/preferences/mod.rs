@@ -87,7 +87,10 @@ impl Changes {
             let cache = self.cache.clone();
             let (refresh, requests) = mpsc::channel(REFRESH_QUEUE_CAPACITY);
             let task = executor.spawn(async move {
-                if let Err(error) = portal::watch(cache, requests).await {
+                if let Err(error) = portal::watch(&cache, requests).await {
+                    // A lost bus can no longer vouch for the previous theme.
+                    // A later focus/resume retries the subscription.
+                    cache.clear_color_scheme();
                     diagnostics::report(format_args!(
                         "Cannot observe Linux appearance preferences: {error}"
                     ));

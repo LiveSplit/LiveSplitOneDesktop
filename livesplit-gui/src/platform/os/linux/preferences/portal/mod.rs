@@ -15,7 +15,7 @@ use crate::{
     },
 };
 use futures_lite::{StreamExt, future};
-use std::{sync::Arc, time::Duration};
+use std::time::Duration;
 use tokio::sync::mpsc;
 use zbus::{
     MatchRule, Message, MessageStream, Proxy, connection, fdo::DBusProxy, message::Type,
@@ -40,7 +40,7 @@ enum Input {
     Refresh(Option<()>),
 }
 
-pub(crate) async fn watch(cache: Arc<Cache>, mut refresh: mpsc::Receiver<()>) -> zbus::Result<()> {
+pub(crate) async fn watch(cache: &Cache, mut refresh: mpsc::Receiver<()>) -> zbus::Result<()> {
     // Construction happens inside BackgroundExecutor's Tokio task. zbus uses that
     // runtime even if another dependency also enables its async-io feature; no
     // dedicated bus executor thread or preferences polling thread is necessary.
@@ -73,7 +73,7 @@ pub(crate) async fn watch(cache: Arc<Cache>, mut refresh: mpsc::Receiver<()>) ->
     // Closing this private connection also removes all its match rules.
     bus.add_match_rule(owners).await?;
     let proxy = Proxy::new(&connection, SERVICE, PATH, INTERFACE).await?;
-    read(&proxy, &cache, true).await;
+    read(&proxy, cache, true).await;
 
     loop {
         let input = future::race(async { Input::Message(messages.next().await) }, async {
@@ -84,7 +84,7 @@ pub(crate) async fn watch(cache: Arc<Cache>, mut refresh: mpsc::Receiver<()>) ->
         match input {
             Input::Message(Some(Ok(message))) => {
                 if invalidates(&message) {
-                    read(&proxy, &cache, false).await;
+                    read(&proxy, cache, false).await;
                 }
             }
             Input::Message(Some(Err(error))) => return Err(error),
@@ -93,7 +93,7 @@ pub(crate) async fn watch(cache: Arc<Cache>, mut refresh: mpsc::Receiver<()>) ->
                     "Linux preference connection closed".into(),
                 ));
             }
-            Input::Refresh(Some(())) => read(&proxy, &cache, false).await,
+            Input::Refresh(Some(())) => read(&proxy, cache, false).await,
             Input::Refresh(None) => return Ok(()),
         }
     }
@@ -113,12 +113,16 @@ async fn read(proxy: &Proxy<'_>, cache: &Cache, allow_start: bool) {
         .await;
 
     match result {
-        Ok(Some(settings)) => cache.publish(values::decode(&settings)),
+        Ok(Some(settings)) => return cache.publish(values::decode(&settings)),
         Ok(None) => diagnostics::report(format_args!("Linux preference ReadAll returned no reply")),
         Err(error) => diagnostics::report(format_args!(
             "Cannot read Linux appearance preferences: {error}"
         )),
     }
+
+    // An unreachable portal withdraws the desktop scheme so Automatic can
+    // use its fallback. Accessibility preferences keep their last successful reads.
+    cache.clear_color_scheme();
 }
 
 fn invalidates(message: &Message) -> bool {
@@ -160,7 +164,10 @@ fn invalidates(message: &Message) -> bool {
         let body = message.body();
 
         return match body.deserialize::<(&str, &str, &str)>() {
-            Ok((service, _, new_owner)) => service == SERVICE && !new_owner.is_empty(),
+            // Losing the provider withdraws its scheme too. Read the current
+            // owner without auto-start so a queued loss cannot erase a
+            // replacement provider's newer snapshot.
+            Ok((service, _, _)) => service == SERVICE,
             Err(error) => {
                 diagnostics::report(format_args!(
                     "Invalid Linux preference owner signal: {error}"

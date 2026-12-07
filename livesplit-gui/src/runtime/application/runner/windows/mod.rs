@@ -619,7 +619,9 @@ impl<A: Application> Runner<A> {
             WindowEvent::RedrawRequested => {
                 self.render_window(key)?;
             }
-            WindowEvent::ThemeChanged(theme) => {
+            WindowEvent::ThemeChanged(theme)
+                if self.preferences.desktop_color_scheme().is_none() =>
+            {
                 self.app.on_system_theme_changed(Some(theme));
                 self.apply_global_redraw_requests();
             }

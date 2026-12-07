@@ -20,7 +20,7 @@ use livesplit_gui::{
     text_input::TextInputContextMenuLabelsHandle,
     theme::{CaretWidth, Contrast, LiveAppearance, Motion, TextScale},
 };
-use std::borrow::Cow;
+use std::{borrow::Cow, mem};
 
 impl AppUiState {
     /// Resolve Automatic without consulting another application's live selection.
@@ -108,11 +108,15 @@ impl AppUiState {
     }
 
     fn sync_system_theme(&mut self, theme: Option<WindowTheme>) -> bool {
-        if self.system_theme == theme {
+        // Remember even an overridden or withdrawn preference. Returning to
+        // Automatic then uses the latest observation. A dark preference and
+        // the dark fallback paint identically and need no window rebuild.
+        let previous = mem::replace(&mut self.system_theme, theme);
+        let selected = self.selected_theme();
+        if selected.resolve(previous) == selected.resolve(theme) {
             return false;
         }
 
-        self.system_theme = theme;
         self.publish_resolved_appearance();
         true
     }
@@ -207,13 +211,7 @@ impl LiveSplitOne {
     }
 
     pub fn sync_system_theme(&mut self, theme: Option<WindowTheme>) {
-        if !self.ui_state.sync_system_theme(theme) {
-            return;
-        }
-
-        let selected_theme = self.ui_state.selected_theme();
-
-        if selected_theme == ThemePreference::Automatic {
+        if self.ui_state.sync_system_theme(theme) {
             self.sync_ui_appearance();
         }
     }

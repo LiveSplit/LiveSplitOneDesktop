@@ -72,6 +72,10 @@ impl<A: Application> Runner<A> {
         let mut app = app;
         // Publish before on_fonts_ready builds the first tree. A notification
         // later uses the same callback, so new and mounted controls agree.
+        if let Some(scheme) = preferences.desktop_color_scheme() {
+            app.on_system_theme_changed(scheme.0);
+        }
+
         app.on_text_scale_changed(preferences.text_scale());
         app.on_motion_changed(preferences.motion());
         app.on_contrast_changed(preferences.contrast());
@@ -125,6 +129,10 @@ impl<A: Application> Runner<A> {
 
         if let Some(delay) = update.tooltip_delay {
             self.popup_commands.set_tooltip_delay(delay);
+        }
+
+        if let Some(scheme) = update.color_scheme {
+            self.app.on_system_theme_changed(scheme.0);
         }
 
         if let Some(motion) = update.motion {
@@ -212,7 +220,9 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
 
     fn resumed(&mut self, event_loop: &EventLoop) {
         self.refresh_preferences(true);
-        self.app.on_system_theme_changed(event_loop.system_theme());
+        if self.preferences.desktop_color_scheme().is_none() {
+            self.app.on_system_theme_changed(event_loop.system_theme());
+        }
     }
 
     fn surfaces_ready(&mut self, event_loop: &EventLoop) {

@@ -5,9 +5,10 @@
 //! module parses only the preference types exposed over the read-only portal.
 
 use crate::{
+    WindowTheme,
     appearance::theme::{Contrast, Motion, TextScale},
     diagnostics,
-    platform::desktop::preferences::Visual,
+    platform::desktop::preferences::{ColorScheme, Visual},
 };
 use std::collections::HashMap;
 use zbus::zvariant::OwnedValue;
@@ -28,6 +29,11 @@ const MAX_TEXT_SCALE: f64 = 3.0;
 /// Qt's logical font-size conversion uses 96 logical pixels and 72 points
 /// per inch, independently of the monitor's device pixel ratio.
 const LOGICAL_PIXELS_PER_POINT: f64 = 96.0 / 72.0;
+const COLOR_SCHEME: &str = "color-scheme";
+// Standardized uint32 values. Unknown values have no-preference semantics.
+// https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html
+const PREFER_DARK: u32 = 1;
+const PREFER_LIGHT: u32 = 2;
 const MOTION: &str = "reduced-motion";
 const CONTRAST: &str = "contrast";
 // Both standardized enums assign one to the accessibility preference and zero
@@ -40,12 +46,19 @@ pub(crate) type Settings = HashMap<String, HashMap<String, OwnedValue>>;
 pub(crate) fn is_supported(namespace: &str, key: &str) -> bool {
     matches!(
         (namespace, key),
-        (NAMESPACE, MOTION | CONTRAST) | (GNOME, GNOME_TEXT_SCALE) | (KDE, KDE_FONT)
+        (NAMESPACE, COLOR_SCHEME | MOTION | CONTRAST) | (GNOME, GNOME_TEXT_SCALE) | (KDE, KDE_FONT)
     )
 }
 
 pub(crate) fn decode(settings: &Settings) -> Visual {
     Visual {
+        color_scheme: read(settings, COLOR_SCHEME).map(|value| {
+            ColorScheme(match value {
+                PREFER_DARK => Some(WindowTheme::Dark),
+                PREFER_LIGHT => Some(WindowTheme::Light),
+                _ => None,
+            })
+        }),
         text_scale: text_scale(settings),
         motion: read(settings, MOTION).map(|value| {
             if value == ACCESSIBILITY_PREFERENCE {
@@ -178,8 +191,32 @@ mod tests {
     }
 
     #[test]
+    fn color_scheme_distinguishes_withdrawn_preferences_from_malformed_values() {
+        for (wire, expected) in [
+            (
+                OwnedValue::from(PREFER_DARK),
+                Some(ColorScheme(Some(WindowTheme::Dark))),
+            ),
+            (
+                OwnedValue::from(PREFER_LIGHT),
+                Some(ColorScheme(Some(WindowTheme::Light))),
+            ),
+            (OwnedValue::from(NO_PREFERENCE), Some(ColorScheme(None))),
+            (OwnedValue::from(u32::MAX), Some(ColorScheme(None))),
+            (OwnedValue::from(true), None),
+        ] {
+            let settings = Settings::from([(
+                NAMESPACE.into(),
+                HashMap::from([(COLOR_SCHEME.into(), wire)]),
+            )]);
+            assert_eq!(decode(&settings).color_scheme, expected);
+        }
+    }
+
+    #[test]
     fn missing_and_unknown_keys_use_defaults_and_bad_types_fail_independently() {
         let defaults = Visual {
+            color_scheme: Some(ColorScheme(None)),
             text_scale: Some(TextScale::DEFAULT),
             motion: Some(Motion::Full),
             contrast: Some(Contrast::Standard),
@@ -198,6 +235,7 @@ mod tests {
             decode(&settings),
             Visual {
                 motion: Some(Motion::Reduced),
+                color_scheme: Some(ColorScheme(None)),
                 text_scale: Some(TextScale::DEFAULT),
                 contrast: Some(Contrast::Increased)
             }
@@ -212,6 +250,7 @@ mod tests {
             decode(&settings),
             Visual {
                 motion: None,
+                color_scheme: Some(ColorScheme(None)),
                 text_scale: Some(TextScale::DEFAULT),
                 contrast: Some(Contrast::Increased)
             }
@@ -226,7 +265,7 @@ mod tests {
             .unwrap()
             .insert(CONTRAST.into(), OwnedValue::from(u32::MAX));
         assert_eq!(decode(&settings), defaults);
-        assert!(!is_supported(NAMESPACE, "color-scheme"));
+        assert!(is_supported(NAMESPACE, COLOR_SCHEME));
         assert!(!is_supported(NAMESPACE, "enable-animations"));
     }
 }

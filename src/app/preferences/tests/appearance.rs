@@ -288,3 +288,37 @@ fn explicit_overrides_record_observations_without_redraw_or_cross_instance_publi
     assert_eq!(second_reader.get(), Appearance::Light);
     assert!(!first.global_redraw_requested);
 }
+
+#[test]
+fn system_theme_callbacks_repaint_only_when_the_selected_palette_changes() {
+    let mut app = application(Config::default());
+    let retained = app.ui_state.appearance.reader();
+
+    for (scheme, expected, repaint) in [
+        (None, Appearance::Dark, false),
+        (Some(WindowTheme::Light), Appearance::Light, true),
+        (Some(WindowTheme::Dark), Appearance::Dark, true),
+        (None, Appearance::Dark, false),
+        (Some(WindowTheme::Light), Appearance::Light, true),
+        (None, Appearance::Dark, true),
+    ] {
+        app.on_system_theme_changed(scheme);
+        assert_eq!(retained.get(), expected);
+        assert_eq!(app.take_global_redraw_request(), repaint);
+    }
+
+    for (selection, expected) in [
+        (ThemePreference::Light, Appearance::Light),
+        (ThemePreference::Dark, Appearance::Dark),
+    ] {
+        app.set_ui_preferences(None, selection);
+        assert!(app.take_global_redraw_request());
+        for scheme in [Some(WindowTheme::Dark), None, Some(WindowTheme::Light)] {
+            app.on_system_theme_changed(scheme);
+            assert_eq!(retained.get(), expected);
+            assert!(!app.take_global_redraw_request());
+        }
+        app.set_ui_preferences(None, ThemePreference::Automatic);
+        assert_eq!(retained.get(), Appearance::Light);
+    }
+}

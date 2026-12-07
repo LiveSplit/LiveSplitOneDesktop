@@ -45,6 +45,7 @@ impl Changes {
             motion: motion(),
             contrast: contrast(),
             text_scale: self.text_scale(),
+            ..Visual::default()
         }
     }
 }
