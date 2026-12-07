@@ -325,34 +325,31 @@ where
             Event::MouseInput {
                 state,
                 button: MouseButton::Left,
+                position,
                 ..
             } => {
+                self.cursor_position = position.unwrap_or(self.cursor_position);
                 let hovered = self
                     .layout
                     .is_some_and(|layout| layout.contains(self.cursor_position));
+                let click = self.press.primary_button(state, hovered);
 
-                match state {
-                    ElementState::Pressed => {
-                        let pressed = self.press.press(hovered);
-                        let focused = self.press.set_hidden_focus(hovered);
-                        Update::redraw_if(pressed || focused)
+                if state == ElementState::Pressed {
+                    let focused = self.press.set_hidden_focus(hovered);
+                    return Update::redraw_if(click.changed || focused);
+                }
+
+                if click.activation.is_some() {
+                    self.handle.toggle();
+                    self.start_animation_to_current_state(Instant::now());
+
+                    if let Some(message) = self.message.clone() {
+                        Update::redraw_with(message)
+                    } else {
+                        Update::redraw()
                     }
-                    ElementState::Released => {
-                        let release = self.press.release(hovered);
-
-                        if release.activated {
-                            self.handle.toggle();
-                            self.start_animation_to_current_state(Instant::now());
-
-                            if let Some(message) = self.message.clone() {
-                                Update::redraw_with(message)
-                            } else {
-                                Update::redraw()
-                            }
-                        } else {
-                            Update::redraw_if(release.changed)
-                        }
-                    }
+                } else {
+                    Update::redraw_if(click.changed)
                 }
             }
 

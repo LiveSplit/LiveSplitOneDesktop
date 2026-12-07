@@ -369,23 +369,16 @@ where
                 }
 
                 let hovered = self.layout.contains(self.cursor_position);
+                let click = self.press.primary_button(state, hovered);
 
-                match state {
-                    ElementState::Pressed => {
-                        let changed = self.press.press(hovered);
-                        self.press.set_hidden_focus(hovered);
-                        Update::redraw_if(changed || hovered)
-                    }
-                    ElementState::Released => {
-                        let release = self.press.release(hovered);
-
-                        if release.activated {
-                            self.press.set_hidden_focus(true);
-                            Update::redraw_with(self.data.clone())
-                        } else {
-                            Update::redraw_if(release.changed)
-                        }
-                    }
+                if state == ElementState::Pressed {
+                    self.press.set_hidden_focus(hovered);
+                    Update::redraw_if(click.changed || hovered)
+                } else if click.activation.is_some() {
+                    self.press.set_hidden_focus(true);
+                    Update::redraw_with(self.data.clone())
+                } else {
+                    Update::redraw_if(click.changed)
                 }
             }
 

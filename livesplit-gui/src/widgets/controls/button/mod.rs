@@ -11,7 +11,7 @@ use crate::{
     appearance::styles::SurfaceStyle,
     graphics::{Canvas, Color, Point, Rect},
     interaction::{
-        bindings::{self, popup},
+        bindings,
         events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
         press::PressState,
     },
@@ -148,7 +148,6 @@ pub struct Button<T> {
     press: PressState,
     label_layout: LabelLayout,
     popup: Option<HasPopup>,
-    activate_on_press: bool,
 }
 
 impl<T> Button<T> {
@@ -165,7 +164,6 @@ impl<T> Button<T> {
             press: PressState::default(),
             label_layout: LabelLayout::SingleLine,
             popup: None,
-            activate_on_press: false,
         }
     }
 
@@ -241,7 +239,7 @@ impl<T> Button<T> {
         self
     }
 
-    /// Use native context-menu gestures as well as primary press or keyboard
+    /// Use native context-menu gestures as well as primary click or keyboard
     /// activation. Only buttons that expose a menu opt into this behavior.
     pub fn opens_menu(mut self) -> Self {
         self.popup = Some(HasPopup::Menu);
@@ -268,13 +266,6 @@ impl<T> Button<T> {
                 .filter(|layout| layout.label_clipped)
                 .map(|_| self.data.label())
         })
-    }
-
-    /// Preserve press activation for compact inline actions whose owning row
-    /// may disappear as soon as the action runs. Ordinary buttons use release.
-    pub fn activate_on_press(mut self) -> Self {
-        self.activate_on_press = true;
-        self
     }
 
     pub(crate) fn set_style(&mut self, style: ButtonStyle) {
@@ -345,35 +336,28 @@ impl<T> Button<T> {
         state: ElementState,
         button: MouseButton,
     ) -> ButtonResponse {
-        if self.popup == Some(HasPopup::Menu) {
-            // The opening press can transfer input to the menu immediately.
-            // Holding a pressed state until release would leave the owner
-            // looking pressed when the popup receives that release.
-            let changed = self.sync_hover(layout, point);
-            return ButtonResponse {
-                changed,
-                clicked: self.press.hovered() && popup::opens_context_menu(state, button, true),
-            };
-        }
-
         if button != MouseButton::Left {
+            if self.popup == Some(HasPopup::Menu) {
+                // Secondary activation keeps the platform's context-menu
+                // gesture. Primary activation follows ordinary buttons so
+                // a user can drag away before opening the menu.
+                let changed = self.sync_hover(layout, point);
+                return ButtonResponse {
+                    changed,
+                    clicked: self.press.hovered()
+                        && bindings::context_menu_mouse_requested(state, button),
+                };
+            }
+
             return ButtonResponse::default();
         }
 
         let hovered = layout.is_some_and(|layout| layout.contains(point));
 
-        match state {
-            ElementState::Pressed => ButtonResponse {
-                changed: self.press.press(hovered),
-                clicked: self.activate_on_press && hovered,
-            },
-            ElementState::Released => {
-                let release = self.press.release(hovered);
-                ButtonResponse {
-                    changed: release.changed,
-                    clicked: !self.activate_on_press && release.activated,
-                }
-            }
+        let click = self.press.primary_button(state, hovered);
+        ButtonResponse {
+            changed: click.changed,
+            clicked: click.activation.is_some(),
         }
     }
 }
@@ -801,7 +785,7 @@ mod tests {
     }
 
     #[test]
-    fn menu_buttons_open_once_per_gesture_while_other_buttons_keep_primary_activation() {
+    fn primary_buttons_activate_on_release_and_menu_buttons_accept_context_clicks() {
         let layout = ButtonLayout {
             rect: Rect::from_wh(100.0, 30.0),
             label_clipped: false,
@@ -817,12 +801,9 @@ mod tests {
                     for state in [ElementState::Pressed, ElementState::Released] {
                         let response =
                             button.handle_mouse_input(Some(&layout), point, state, mouse);
-                        let activates = if is_menu {
-                            (mouse == MouseButton::Left && state == ElementState::Pressed)
-                                || bindings::context_menu_mouse_requested(state, mouse)
-                        } else {
-                            mouse == MouseButton::Left && state == ElementState::Released
-                        };
+                        let activates = (mouse == MouseButton::Left
+                            && state == ElementState::Released)
+                            || (is_menu && bindings::context_menu_mouse_requested(state, mouse));
                         assert_eq!(response.clicked, layout.contains(point) && activates);
                     }
                 }

@@ -347,9 +347,11 @@ mod tests {
     //! Fuzzy ranking and semantic navigation without windows or a clipboard.
 
     use crate::{
-        FontContext, PopupCommandQueue,
+        ClickSettings, FontContext, PopupCommandQueue, Window,
         appearance::theme::{Appearance, FONT_SIZE_TEXT_BOX},
-        graphics::{Rect, text::FontMgr},
+        graphics::{Rect, surfaces, text::FontMgr},
+        interaction::events::{ElementState, MouseButton},
+        popup::{PopupCommand, PopupOpen},
         text::{
             editor::{
                 KillBuffer, SuggestionOrder, TextInput as Model, TextInputCaption, TextInputStyle,
@@ -603,6 +605,65 @@ mod tests {
                 viewport: None,
             },
         );
+    }
+
+    #[test]
+    fn suggestion_button_opens_on_release_without_moving_the_caret() {
+        let queue = PopupCommandQueue::new();
+        let handle = TextInputHandle::new(
+            Chrome {
+                suggestions: &["The Legend of Zelda"],
+                order: SuggestionOrder::Similarity,
+            },
+            "The".into(),
+            false,
+        );
+        let mut input = TextInput::with_controller(
+            handle.clone(),
+            &queue.producer(),
+            controller_without_clipboard(),
+        );
+        let fonts = FontContext::new(FontMgr::new());
+        let bounds = Rect::from_wh(600.0, 48.0);
+        let mut surface = surfaces::raster_n32_premul((600, 48)).unwrap();
+        Widget::<()>::layout(&mut input, &fonts, bounds).unwrap();
+        Widget::<()>::focus_first(&mut input);
+        handle.with_field_mut(|field| field.input.set_caret(1, false));
+        Widget::<()>::draw(&mut input, surface.canvas(), &fonts, false).unwrap();
+
+        let arrow = input.pointer_layouts()[0]
+            .suggestion_button_rect()
+            .expect("the suggestion opener is painted")
+            .center();
+        let window = Window::for_popup_test();
+        let button = |state, position| Event::MouseInput {
+            state,
+            button: MouseButton::Left,
+            position: Some(position),
+            window: &window,
+            click_settings: ClickSettings::SINGLE,
+        };
+
+        for release in [bounds.center(), arrow] {
+            Widget::<()>::handle_event(&mut input, button(ElementState::Pressed, arrow));
+            assert!(
+                queue.drain().is_empty(),
+                "holding the indicator keeps it closed"
+            );
+            Widget::<()>::handle_event(&mut input, button(ElementState::Released, release));
+            let commands = queue.drain();
+            if release == arrow {
+                assert!(matches!(
+                    commands.as_slice(),
+                    [PopupCommand::Open {
+                        popup: PopupOpen::Suggestions { .. }
+                    }]
+                ));
+            } else {
+                assert!(commands.is_empty(), "release away cancels the opening");
+            }
+            assert_eq!(handle.with_field_mut(|field| field.input.caret()), 1);
+        }
     }
 
     #[test]

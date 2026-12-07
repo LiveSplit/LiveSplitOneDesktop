@@ -21,7 +21,10 @@ use crate::{
         paint,
         text::LayoutFonts,
     },
-    interaction::events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+    interaction::{
+        events::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
+        press::Click,
+    },
     widgets::{
         Event, Measure, Update, Widget,
         controls::button::label::{draw_single_line, measure_single_line},
@@ -137,6 +140,7 @@ pub struct SegmentedControl {
     rect: Rect,
     cursor_position: Point,
     hovered_index: Option<usize>,
+    click: Click<(usize, u64)>,
     focused: bool,
     focus_visible: bool,
 }
@@ -156,6 +160,7 @@ impl SegmentedControl {
             rect: Rect::new_empty(),
             cursor_position: Point::new(0.0, 0.0),
             hovered_index: None,
+            click: Click::default(),
             focused: false,
             focus_visible: false,
         }
@@ -252,6 +257,39 @@ impl SegmentedControl {
             let rect = self.segment_rect(index, count);
             rect.contains_point_inclusive(point)
         })
+    }
+
+    fn handle_primary_button<Message>(
+        &mut self,
+        state: ElementState,
+        position: Option<Point>,
+    ) -> Update<Message> {
+        self.cursor_position = position.unwrap_or(self.cursor_position);
+        let hovered = self.hit_index(self.cursor_position);
+        let hover_changed = self.hovered_index != hovered;
+        self.hovered_index = hovered;
+
+        // A press focuses the strip. Defer the selection, and with it any
+        // editor panel swap, until release over the same choice. The label
+        // revision guards against a rebuilt list reusing the pressed index.
+        let target = hovered.map(|index| (index, self.handle.0.borrow().revision));
+        let click = self.click.input(state, target);
+        match state {
+            ElementState::Pressed => {
+                let focused = target.is_some();
+                let changed_focus = self.focused != focused || self.focus_visible;
+                self.focused = focused;
+                self.focus_visible = false;
+                Update::redraw_if(changed_focus || hover_changed)
+            }
+            ElementState::Released => {
+                let selected = click.activation.is_some_and(|activation| {
+                    let (index, _) = activation.target();
+                    self.handle.set_selected(index)
+                });
+                Update::redraw_if(selected || hover_changed)
+            }
+        }
     }
 }
 
@@ -352,6 +390,7 @@ impl<Message> Widget<Message> for SegmentedControl {
 
                 if !focused {
                     self.focus_visible = false;
+                    self.click.cancel();
                 }
 
                 Update::redraw_if(changed)
@@ -366,24 +405,17 @@ impl<Message> Widget<Message> for SegmentedControl {
             }
             Event::CursorLeft => {
                 self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
+                self.click.cancel();
                 let changed = self.hovered_index.take().is_some();
                 Update::redraw_if(changed)
             }
 
             Event::MouseInput {
-                state: ElementState::Pressed,
+                state,
                 button: MouseButton::Left,
+                position,
                 ..
-            } => {
-                let focused = self.hovered_index.is_some();
-                let changed_focus = self.focused != focused || self.focus_visible;
-                self.focused = focused;
-                self.focus_visible = false;
-                let changed = self
-                    .hovered_index
-                    .is_some_and(|index| self.handle.set_selected(index));
-                Update::redraw_if(changed || changed_focus)
-            }
+            } => self.handle_primary_button(state, position),
 
             Event::KeyboardInput(event) if self.focused && event.state == ElementState::Pressed => {
                 let items = self.handle.items();
@@ -404,6 +436,7 @@ impl<Message> Widget<Message> for SegmentedControl {
                     _ => return Update::none(),
                 };
 
+                self.click.cancel();
                 Update::redraw_if(changed).handled_key()
             }
             _ => Update::none(),
@@ -470,6 +503,7 @@ impl<Message> Widget<Message> for SegmentedControl {
         let changed = self.focused || self.focus_visible;
         self.focused = false;
         self.focus_visible = false;
+        self.click.cancel();
         changed
     }
 
@@ -477,6 +511,7 @@ impl<Message> Widget<Message> for SegmentedControl {
         let changed = !self.focused || !self.focus_visible;
         self.focused = true;
         self.focus_visible = true;
+        self.click.cancel();
         changed
     }
 

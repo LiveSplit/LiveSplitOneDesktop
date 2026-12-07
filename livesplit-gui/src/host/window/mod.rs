@@ -418,11 +418,15 @@ impl WindowIcon {
 mod tests {
     use super::*;
 
-    struct Probe(std::cell::Cell<usize>);
+    #[derive(Default)]
+    struct Probe {
+        id_queries: std::cell::Cell<usize>,
+        popup_geometry: Option<(PhysicalPosition<i32>, f64)>,
+    }
 
     impl ContentWindowOps for Probe {
         fn id(&self) -> WindowId {
-            self.0.set(self.0.get() + 1);
+            self.id_queries.set(self.id_queries.get() + 1);
             WindowId::from_raw(42)
         }
 
@@ -431,7 +435,9 @@ mod tests {
         }
 
         fn scale_factor(&self) -> f64 {
-            unreachable!("borrowing a window must not query the backend")
+            self.popup_geometry
+                .expect("only popup tests supply a window scale factor")
+                .1
         }
 
         fn surface_size(&self) -> PhysicalSize<u32> {
@@ -447,7 +453,9 @@ mod tests {
         }
 
         fn surface_screen_position(&self) -> PhysicalPosition<i32> {
-            unreachable!("borrowing a window must not query the backend")
+            self.popup_geometry
+                .expect("only popup tests supply a window screen position")
+                .0
         }
 
         fn known_surface_screen_position(&self) -> Option<PhysicalPosition<i32>> {
@@ -468,13 +476,23 @@ mod tests {
         /// The probe rejects geometry and desktop operations, which makes these
         /// tests exercise only the widget's own laid-out rectangles.
         pub fn for_widget_test() -> Self {
-            Self::new(Rc::new(Probe(std::cell::Cell::new(0))))
+            Self::new(Rc::new(Probe::default()))
+        }
+
+        /// Supply both coordinate systems for popup requests without a native
+        /// window. Window management still fails if the test invokes it.
+        #[cfg(test)]
+        pub(crate) fn for_popup_test() -> Self {
+            Self::new(Rc::new(Probe {
+                popup_geometry: Some((PhysicalPosition::new(0, 0), 1.0)),
+                ..Probe::default()
+            }))
         }
     }
 
     #[test]
     fn dispatch_reuses_the_registered_view_without_querying_native_state() {
-        let probe = Rc::new(Probe(std::cell::Cell::new(0)));
+        let probe = Rc::new(Probe::default());
         let registered = Window::new(probe.clone());
 
         for _ in 0..256 {
@@ -483,9 +501,9 @@ mod tests {
             assert_eq!(Rc::strong_count(&probe), 3);
         }
 
-        assert_eq!(probe.0.get(), 0);
+        assert_eq!(probe.id_queries.get(), 0);
         assert_eq!(registered.id(), WindowId::from_raw(42));
-        assert_eq!(probe.0.get(), 1);
+        assert_eq!(probe.id_queries.get(), 1);
     }
 
     #[test]

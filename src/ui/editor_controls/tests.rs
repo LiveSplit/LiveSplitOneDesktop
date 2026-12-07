@@ -6,11 +6,11 @@
 
 use crate::ui::editor_controls::*;
 use livesplit_gui::{
-    FontContext, PopupCommandQueue,
+    ClickSettings, FontContext, PopupCommandQueue, Window,
     graphics::{
         AlphaType, Canvas, Color, ColorType, ImageInfo, Point, Rect, surfaces, text::FontMgr,
     },
-    input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
+    input::{ElementState, Key, KeyEvent, KeyLocation, MouseButton, NamedKey, PhysicalKey},
     theme::{COMPACT_ICON_SIZE, LiveAppearance},
     widgets::{Event, Icon, Link, RenderState},
 };
@@ -53,6 +53,47 @@ fn icon_pixels(scale: f32, draw: impl FnOnce(&Canvas)) -> Vec<u8> {
         (0, 0)
     ));
     pixels
+}
+
+#[test]
+fn compact_remove_waits_for_release_and_can_be_cancelled() {
+    let fonts = FontContext::new(FontMgr::new());
+    let queue = PopupCommandQueue::new();
+    let window = Window::for_widget_test();
+    let appearance = LiveAppearance::new(Appearance::Dark);
+    let target = Rect::from_wh(COMPACT_ICON_SIZE, COMPACT_ICON_SIZE);
+    let center = target.center();
+    let outside = Point::new(target.right + COMPACT_ICON_SIZE, center.y);
+    let mut button = compact_remove_button(
+        IconAction,
+        appearance.reader(),
+        COMPACT_ICON_SIZE,
+        &queue.producer(),
+    );
+    button.layout(&fonts, target).unwrap();
+    let input = |state, position| Event::MouseInput {
+        state,
+        button: MouseButton::Left,
+        position: Some(position),
+        window: &window,
+        click_settings: ClickSettings::SINGLE,
+    };
+
+    for (release, should_remove) in [(outside, false), (center, true)] {
+        assert!(
+            button
+                .handle_event(input(ElementState::Pressed, center))
+                .message
+                .is_none()
+        );
+        assert_eq!(
+            button
+                .handle_event(input(ElementState::Released, release))
+                .message
+                .is_some(),
+            should_remove
+        );
+    }
 }
 
 #[test]

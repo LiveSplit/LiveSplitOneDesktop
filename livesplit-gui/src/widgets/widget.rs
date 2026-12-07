@@ -431,6 +431,10 @@ pub trait Widget<Message = ()> {
             .is_some_and(|child| child.captures_pointer())
     }
 
+    /// Handle input and return visible changes or an application action.
+    /// Compose a `Button` or `ActionButton` for ordinary clickable controls.
+    /// Framework widgets with their own hit geometry use the shared
+    /// `interaction::press` state to recognize a completed click.
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message>;
 
     /// How a flex container may grow or shrink this widget. Never forwarded

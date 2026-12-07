@@ -12,8 +12,9 @@ use crate::{
     accessibility::{context_menu_button, set_popup_expansion},
     graphics::{Canvas, Point, Rect, drawing::draw_control_outline},
     interaction::{
-        bindings::{self, popup},
+        bindings,
         events::{ElementState, MouseButton},
+        press::Click,
     },
     widgets::{ButtonStyle, ContextMenuTrigger, Event, OverlayProducer, PopupMenuHandle, Update},
 };
@@ -33,6 +34,7 @@ pub struct MenuTarget {
     focus_visible: bool,
     window_active: bool,
     primary_opens: bool,
+    click: Click,
     source: PopupSourceId,
     popups: OverlayProducer,
     pending_open: Option<Instant>,
@@ -61,6 +63,7 @@ impl MenuTarget {
             focus_visible: false,
             window_active: true,
             primary_opens: false,
+            click: Click::default(),
             source,
             popups: popups.clone(),
             pending_open: None,
@@ -109,6 +112,7 @@ impl MenuTarget {
         let changed = !self.focused || !self.focus_visible;
         self.focused = true;
         self.focus_visible = true;
+        self.click.cancel();
         changed
     }
 
@@ -116,6 +120,7 @@ impl MenuTarget {
         let changed = self.focused || self.focus_visible || self.pending_open.is_some();
         self.focused = false;
         self.focus_visible = false;
+        self.click.cancel();
         self.pending_open = None;
         changed
     }
@@ -144,8 +149,12 @@ impl MenuTarget {
                 self.window_active = *active;
 
                 if !active {
+                    self.click.cancel();
                     self.pending_open = None;
                 }
+            }
+            Event::CursorLeft => {
+                self.click.cancel();
             }
             Event::MouseInput {
                 state,
@@ -212,7 +221,19 @@ impl MenuTarget {
             self.pending_open = None;
         }
 
-        let opens = hit && popup::opens_context_menu(state, button, self.primary_opens);
+        let opens = if button == MouseButton::Left {
+            // A sibling can deliver the release of its own drag here. Only
+            // a primary press on this target can open its menu on release.
+            self.click
+                .input(state, (self.primary_opens && hit).then_some(()))
+                .activation
+                .is_some()
+        } else {
+            if state == ElementState::Pressed {
+                self.click.cancel();
+            }
+            hit && bindings::context_menu_mouse_requested(state, button)
+        };
 
         if opens {
             // A pointer invocation supersedes any queued keyboard request.

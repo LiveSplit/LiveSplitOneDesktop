@@ -204,14 +204,19 @@ impl<Message, P> TableViewport<Message, P> {
                     };
                 }
 
-                if self.cursor_in_viewport {
-                    self.last_press = keyboard::Press::Content(TablePart::Body);
-                    self.handle_body_event(event, FocusReveal::Reveal)
+                let part = if self.cursor_in_viewport {
+                    TablePart::Body
                 } else if self.cursor_in_header {
-                    self.last_press = keyboard::Press::Content(TablePart::Header);
-                    self.handle_header_event(event, FocusReveal::Reveal)
+                    TablePart::Header
                 } else {
-                    Update::none()
+                    return Update::none();
+                };
+                self.last_press = keyboard::Press::Content(part);
+                self.cancel_glides();
+
+                match part {
+                    TablePart::Body => self.handle_body_event(event, FocusReveal::Keep),
+                    TablePart::Header => self.handle_header_event(event, FocusReveal::Keep),
                 }
             }
             ElementState::Released => {
@@ -220,12 +225,12 @@ impl<Message, P> TableViewport<Message, P> {
                 if was_dragging {
                     Update::redraw()
                 } else {
-                    let mut update = self.handle_header_event(event.clone(), FocusReveal::Reveal);
+                    let mut update = self.handle_header_event(event.clone(), FocusReveal::Keep);
 
                     // A captured document must receive its final release even
                     // outside the clip, or it would keep dragging indefinitely.
                     if self.cursor_in_viewport || self.body.captures_pointer() {
-                        let body_update = self.handle_body_event(event, FocusReveal::Reveal);
+                        let body_update = self.handle_body_event(event, FocusReveal::Keep);
                         update.needs_redraw |= body_update.needs_redraw;
 
                         if update.message.is_none() {

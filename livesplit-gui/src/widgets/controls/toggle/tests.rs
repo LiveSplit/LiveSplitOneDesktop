@@ -277,7 +277,7 @@ fn fluent_style_replacement_preserves_existing_focus_gesture_and_animation_state
     });
     widget.handle.toggle();
     widget.start_animation_to_current_state(Instant::now());
-    widget.press.press(true);
+    widget.press.primary_button(ElementState::Pressed, true);
     let progress = widget.visual_progress;
     let animation = widget
         .animation

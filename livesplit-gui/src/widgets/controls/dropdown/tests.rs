@@ -298,10 +298,10 @@ fn accessibility_blur_routes_close_to_the_supplied_queue_and_survives_consumer_d
 
     widget.focused = true;
     widget.focus_visible = true;
-    widget.pressed = true;
+    widget.click.input(ElementState::Pressed, Some(()));
     let update = Widget::<()>::handle_accessibility_action(&mut widget, &[], &blur);
     assert!(update.needs_redraw);
-    assert!(!widget.focused && !widget.focus_visible && !widget.pressed);
+    assert!(!widget.focused && !widget.focus_visible && !widget.click.is_pressed());
     assert!(matches!(
         &commands.drain()[..],
         [PopupCommand::Close { .. }]
@@ -311,7 +311,7 @@ fn accessibility_blur_routes_close_to_the_supplied_queue_and_survives_consumer_d
     widget.focused = true;
     let update = Widget::<()>::handle_accessibility_action(&mut widget, &[], &blur);
     assert!(update.needs_redraw);
-    assert!(!widget.focused && !widget.focus_visible && !widget.pressed);
+    assert!(!widget.focused && !widget.focus_visible && !widget.click.is_pressed());
     assert!(independent.drain().is_empty());
 }
 
@@ -513,7 +513,12 @@ fn constructor_allows_placeholder_conversion_to_update_the_shared_model() {
         assert_eq!(widget.handle.selected_index(), Some(1));
         assert_eq!(widget.placeholder, "module.placeholder");
         assert!(widget.layout.is_none());
-        assert!(!widget.focused && !widget.focus_visible && !widget.hovered && !widget.pressed);
+        assert!(
+            !widget.focused
+                && !widget.focus_visible
+                && !widget.hovered
+                && !widget.click.is_pressed()
+        );
     }
 }
 
@@ -541,7 +546,7 @@ fn fluent_replacement_preserves_existing_layout_focus_gesture_and_model() {
         },
     );
 
-    widget.pressed = true;
+    widget.click.input(ElementState::Pressed, Some(()));
     let layout = widget.layout.expect("the mounted dropdown retains layout");
     let cursor = widget.cursor_position;
     widget = widget
@@ -553,7 +558,7 @@ fn fluent_replacement_preserves_existing_layout_focus_gesture_and_model() {
     assert_eq!(retained.indicator_rect, layout.indicator_rect);
     assert_eq!(widget.cursor_position, cursor);
     assert_eq!(Widget::<()>::focused_rect(&widget), Some(bounds));
-    assert!(widget.focused && widget.focus_visible && widget.hovered && widget.pressed);
+    assert!(widget.focused && widget.focus_visible && widget.hovered && widget.click.is_pressed());
     assert_eq!(widget.placeholder, "module.replacement");
 
     assert_eq!(

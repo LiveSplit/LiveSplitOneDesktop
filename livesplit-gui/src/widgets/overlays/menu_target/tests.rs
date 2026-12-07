@@ -68,7 +68,7 @@ fn primary_and_secondary_icon_menus_open_once_at_the_event_position() {
         ] {
             let (_, anchor) = target.pointer_input(state, button, Some(point));
             let opens = if button == MouseButton::Left {
-                state == ElementState::Pressed
+                state == ElementState::Released
             } else {
                 bindings::context_menu_mouse_requested(state, button)
             };
@@ -78,6 +78,28 @@ fn primary_and_secondary_icon_menus_open_once_at_the_event_position() {
             assert!(target.has_focus());
         }
         assert_eq!(openings, 1);
+    }
+}
+
+#[test]
+fn primary_icon_press_can_be_cancelled_by_releasing_elsewhere() {
+    let mut target = target(Appearance::Dark.button_style()).open_on_primary_click();
+    let rect = Rect::from_wh(32.0, 32.0);
+    target.set_bounds(rect);
+    let center = rect.center();
+    let outside = Point::new(rect.right + rect.width(), rect.center_y());
+
+    for (state, point) in [
+        (ElementState::Pressed, center),
+        (ElementState::Released, outside),
+        (ElementState::Released, center),
+    ] {
+        assert!(
+            target
+                .pointer_input(state, MouseButton::Left, Some(point))
+                .1
+                .is_none()
+        );
     }
 }
 

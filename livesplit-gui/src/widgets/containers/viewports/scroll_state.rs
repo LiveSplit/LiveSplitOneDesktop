@@ -96,6 +96,12 @@ impl ScrollState {
             .is_some_and(|offset| self.position.sync_offset(offset))
     }
 
+    /// Stop retained scrolling at its current position when a pointer press
+    /// takes over. The same geometry must remain available for release.
+    pub(crate) fn cancel_glide(&mut self) {
+        self.glide.cancel();
+    }
+
     pub(crate) fn is_native(&self) -> bool {
         self.native.is_native()
     }
@@ -131,7 +137,7 @@ impl ScrollState {
     /// offset is already there, so it cannot carry the content away from a
     /// requested position afterwards.
     pub fn set_scroll_offset(&mut self, scroll_offset: f32) -> bool {
-        self.glide.cancel();
+        self.cancel_glide();
         self.position.set_offset(scroll_offset)
     }
 

@@ -19,6 +19,7 @@ use crate::{
     interaction::{
         bindings,
         events::{CursorIcon, ElementState, MouseButton},
+        press::Click,
     },
     widgets::{
         ButtonVisualState, Event, Measure, OverlayProducer, Update, Widget,
@@ -179,7 +180,7 @@ pub struct ColorPicker {
     layout: Option<ColorPickerLayout>,
     cursor_position: Point,
     hovered: bool,
-    pressed: bool,
+    click: Click,
     focused: bool,
     focus_visible: bool,
     pending_open: Option<Instant>,
@@ -211,7 +212,7 @@ impl ColorPicker {
             layout: None,
             cursor_position: Point::new(0.0, 0.0),
             hovered: false,
-            pressed: false,
+            click: Click::default(),
             focused: false,
             focus_visible: false,
             pending_open: None,
@@ -303,13 +304,13 @@ impl<Message> Widget<Message> for ColorPicker {
             // Activation must not grant keyboard focus to an untouched control.
             Event::WindowFocused(true) => Update::none(),
             Event::Focused(focused) | Event::WindowFocused(focused) => {
+                let cancelled = !focused && self.click.cancel();
                 let changed =
-                    self.focused != focused || (!focused && (self.focus_visible || self.pressed));
+                    self.focused != focused || (!focused && self.focus_visible) || cancelled;
                 self.focused = focused;
 
                 if !focused {
                     self.focus_visible = false;
-                    self.pressed = false;
                     self.pending_open = None;
                 }
 
@@ -328,51 +329,39 @@ impl<Message> Widget<Message> for ColorPicker {
             }
             Event::CursorLeft => {
                 self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
-                let changed = self.hovered || self.pressed;
+                let changed = self.click.cancel() || self.hovered;
                 self.hovered = false;
-                self.pressed = false;
                 Update::redraw_if(changed)
             }
 
             Event::MouseInput {
                 state,
                 button: MouseButton::Left,
+                position,
                 window,
                 ..
             } => {
+                self.cursor_position = position.unwrap_or(self.cursor_position);
                 let hovered = self
                     .layout
                     .as_ref()
                     .is_some_and(|layout| layout.contains(self.cursor_position));
+                let click = self.click.input(state, hovered.then_some(()));
+                let changed = self.hovered != hovered || click.changed;
+                self.hovered = hovered;
 
-                match state {
-                    ElementState::Pressed => {
-                        let changed = self.hovered != hovered
-                            || self.pressed != hovered
-                            || self.focused != hovered
-                            || self.focus_visible;
-                        self.hovered = hovered;
-                        self.pressed = hovered;
-                        if !hovered {
-                            self.editing.blur();
-                        }
-                        self.focused = hovered;
-                        self.focus_visible = false;
-                        Update::redraw_if(changed)
+                if state == ElementState::Pressed {
+                    let focus_changed = self.focused != hovered || self.focus_visible;
+                    if !hovered {
+                        self.editing.blur();
                     }
-                    ElementState::Released => {
-                        let activated = self.pressed && hovered;
-                        let changed = self.hovered != hovered || self.pressed;
-                        self.hovered = hovered;
-                        self.pressed = false;
-
-                        if !activated {
-                            return Update::redraw_if(changed);
-                        }
-
-                        Update::redraw_if(self.open_popup(window) || changed)
-                    }
+                    self.focused = hovered;
+                    self.focus_visible = false;
+                    return Update::redraw_if(changed || focus_changed);
                 }
+
+                let opened = click.activation.is_some() && self.open_popup(window);
+                Update::redraw_if(changed || opened)
             }
             Event::KeyboardInput(key) if self.focused && bindings::button_activation(key) => {
                 if key.repeat {
@@ -457,16 +446,15 @@ impl<Message> Widget<Message> for ColorPicker {
                 let changed = !self.focused || !self.focus_visible;
                 self.focused = true;
                 self.focus_visible = true;
-                self.pressed = false;
+                self.click.cancel();
                 Update::redraw_if(changed)
             }
             Action::Blur => {
                 self.editing.blur();
-                let changed = self.focused || self.focus_visible || self.pressed;
+                let changed = self.click.cancel() || self.focused || self.focus_visible;
                 self.focused = false;
                 self.pending_open = None;
                 self.focus_visible = false;
-                self.pressed = false;
                 Update::redraw_if(changed)
             }
             _ => Update::none(),
@@ -489,11 +477,10 @@ impl<Message> Widget<Message> for ColorPicker {
 
     fn clear_focus(&mut self) -> bool {
         self.editing.blur();
-        let changed = self.focused || self.focus_visible || self.pressed;
+        let changed = self.click.cancel() || self.focused || self.focus_visible;
         self.focused = false;
         self.pending_open = None;
         self.focus_visible = false;
-        self.pressed = false;
         changed
     }
 
@@ -501,7 +488,7 @@ impl<Message> Widget<Message> for ColorPicker {
         let changed = !self.focused || !self.focus_visible;
         self.focused = true;
         self.focus_visible = true;
-        self.pressed = false;
+        self.click.cancel();
         changed
     }
 
@@ -509,7 +496,7 @@ impl<Message> Widget<Message> for ColorPicker {
         let changed = !self.focused || !self.focus_visible;
         self.focused = true;
         self.focus_visible = true;
-        self.pressed = false;
+        self.click.cancel();
         changed
     }
 
@@ -543,7 +530,7 @@ impl<Message> Widget<Message> for ColorPicker {
             &self.style,
             ButtonVisualState {
                 hovered: self.hovered,
-                pressed: self.pressed && self.hovered,
+                pressed: self.click.is_pressed() && self.hovered,
             },
             self.focus_visible,
         );

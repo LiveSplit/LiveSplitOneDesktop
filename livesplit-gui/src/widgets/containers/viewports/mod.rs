@@ -8,8 +8,13 @@ pub(crate) mod table;
 pub(crate) mod vertical;
 pub(crate) mod wheel_gesture;
 
-/// Whether an event the viewport routed to its child requests that the
-/// focused descendant be scrolled into view once the child has handled it.
+/// Whether to reveal the focused descendant after the child handles an event.
+///
+/// Like ordinary Chromium mouse focus, a click can change logical focus
+/// while leaving the viewport where it is. Scrolling on press can move the
+/// target before release, and scrolling on release can invalidate a popup's
+/// anchor. Keyboard navigation and accessibility focus can reach controls
+/// beyond the clip, so those paths still reveal focus.
 ///
 /// This only decides whether the event queues a reveal. A reveal that is
 /// already pending, for example from a focus change made through
@@ -17,11 +22,9 @@ pub(crate) mod wheel_gesture;
 /// chose.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FocusReveal {
-    /// Queue no reveal for this event. Hovering, wheel turns and frames
-    /// cannot move focus, and revealing the focused descendant after them
-    /// would undo the user's own scrolling.
+    /// Keep the scroll position for pointer input, frames and other passive
+    /// events. A separate scroll request from the child still takes effect.
     Keep,
-    /// Queue a reveal of the focused area: clicks, Tab and similar input can
-    /// move focus to a descendant that is currently scrolled out of view.
+    /// Reveal focus after keyboard navigation within the child.
     Reveal,
 }

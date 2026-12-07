@@ -199,7 +199,7 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
                 );
 
                 assert!(update.needs_redraw && update.message.is_none());
-                widget.pressed = true;
+                widget.click.input(ElementState::Pressed, Some(()));
             }
 
             assert_same(&mut actual, &mut reference, &fonts);
@@ -224,7 +224,7 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
                 );
 
                 assert!(update.needs_redraw && update.message.is_none());
-                assert!(widget.focused && widget.focus_visible && !widget.pressed);
+                assert!(widget.focused && widget.focus_visible && !widget.click.is_pressed());
                 assert!(widget.handle.set(REPLACEMENT));
             }
 
@@ -295,7 +295,12 @@ fn constructor_converts_the_label_once_and_keeps_color_model_updates_live() {
         assert_eq!(widget.handle.get(), REPLACEMENT);
         assert_eq!(widget.accessible_label, "module.converted");
         assert!(widget.layout.is_none());
-        assert!(!widget.focused && !widget.focus_visible && !widget.hovered && !widget.pressed);
+        assert!(
+            !widget.focused
+                && !widget.focus_visible
+                && !widget.hovered
+                && !widget.click.is_pressed()
+        );
 
         assert_eq!(
             Widget::<()>::frame_request(&widget),
@@ -347,7 +352,7 @@ fn constructors_and_fluent_builders_preserve_model_identity_and_mounted_state() 
             },
         );
 
-        widget.pressed = true;
+        widget.click.input(ElementState::Pressed, Some(()));
         let cursor = widget.cursor_position;
         let conversions = Rc::new(Cell::new(0));
         widget = widget
@@ -372,7 +377,9 @@ fn constructors_and_fluent_builders_preserve_model_identity_and_mounted_state() 
         );
 
         assert_eq!(widget.cursor_position, cursor);
-        assert!(widget.focused && widget.focus_visible && widget.hovered && widget.pressed);
+        assert!(
+            widget.focused && widget.focus_visible && widget.hovered && widget.click.is_pressed()
+        );
 
         assert_eq!(
             widget.style.colors.popup_fill,

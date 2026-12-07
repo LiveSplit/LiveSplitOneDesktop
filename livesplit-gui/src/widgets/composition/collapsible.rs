@@ -247,43 +247,35 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
             Event::MouseInput {
                 state,
                 button: MouseButton::Left,
+                position,
                 ..
             } => {
-                if self.header_rect.contains(self.cursor_position) {
-                    match state {
-                        ElementState::Pressed => {
-                            // Focusing the header resets its pointer state,
-                            // so the press always repaints.
-                            self.focus_header(false);
-                            self.press.press(true);
-                            Update::redraw()
-                        }
-                        ElementState::Released => {
-                            // A release over the header does not hover it
-                            // again by itself: a blur in between cleared
-                            // hover, and only pointer motion restores it.
-                            let release = self.press.release(self.press.hovered());
+                self.cursor_position = position.unwrap_or(self.cursor_position);
+                let over_header = self.header_rect.contains(self.cursor_position);
+                if state == ElementState::Pressed && over_header {
+                    // Set focus before recording the press, because focusing
+                    // the header cancels the gesture of the previous target.
+                    self.focus_header(false);
+                    self.press.primary_button(state, true);
+                    return Update::redraw();
+                }
 
-                            if release.activated {
-                                Update::redraw_if(
-                                    self.set_expanded(!self.is_expanded()) || release.changed,
-                                )
-                            } else {
-                                Update::redraw_if(release.changed)
-                            }
-                        }
-                    }
+                // A release over the header after a blur leaves hover alone.
+                // A release outside must still finish the header's click.
+                let hovered = over_header && (self.press.pressed() || self.press.hovered());
+                let click = self.press.primary_button(state, hovered);
+                if over_header {
+                    let expanded =
+                        click.activation.is_some() && self.set_expanded(!self.is_expanded());
+                    Update::redraw_if(expanded || click.changed)
                 } else {
-                    let content_update = if self.is_expanded() {
+                    let mut content_update = if self.is_expanded() {
                         self.content.handle_event(event)
                     } else {
                         Update::none()
                     };
 
-                    if state == ElementState::Pressed {
-                        self.press.cancel_press();
-                    }
-
+                    content_update.needs_redraw |= click.changed;
                     content_update
                 }
             }
@@ -689,7 +681,7 @@ mod tests {
         AccessibilityBuilder, ClickSettings, FontContext, FrameRequest, Window,
         accessibility::rect_to_accesskit,
         appearance::theme::Appearance,
-        graphics::{Rect, text::FontMgr},
+        graphics::{Point, Rect, text::FontMgr},
         interaction::events::{CursorIcon, ElementState, MouseButton},
         widgets::{
             CollapsibleHandle, CollapsibleSection, CollapsibleSectionStyle, Event, IconStyle,
@@ -770,7 +762,7 @@ mod tests {
             // Seed a press already in progress. Its cancellation is a local
             // state transition and does not require a native MouseInput window.
             if pending_press {
-                section.press.press(true);
+                section.press.primary_button(ElementState::Pressed, true);
             }
             let update = section.handle_accessibility_action(
                 &[1],
@@ -826,15 +818,38 @@ mod tests {
     }
 
     fn primary(section: &mut CollapsibleSection<()>, state: ElementState) -> Update<()> {
+        primary_at(section, state, section.header_rect.center())
+    }
+
+    fn primary_at(
+        section: &mut CollapsibleSection<()>,
+        state: ElementState,
+        position: Point,
+    ) -> Update<()> {
         let window = Window::for_widget_test();
-        let position = Some(section.header_rect.center());
         section.handle_event(Event::MouseInput {
             state,
             button: MouseButton::Left,
-            position,
+            position: Some(position),
             window: &window,
             click_settings: ClickSettings::SINGLE,
         })
+    }
+
+    #[test]
+    fn a_release_away_from_the_header_cancels_the_disclosure_click() {
+        let expanded = CollapsibleHandle::new(true);
+        let mut section = probe_section(expanded.clone());
+        primary(&mut section, ElementState::Pressed);
+
+        let header = section.header_rect;
+        let outside = Point::new(header.center_x(), header.bottom + header.height());
+        primary_at(&mut section, ElementState::Released, outside);
+        assert!(expanded.get());
+        assert!(!section.press.pressed());
+
+        primary(&mut section, ElementState::Released);
+        assert!(expanded.get());
     }
 
     fn action(action: Action) -> ActionRequest {
@@ -857,7 +872,7 @@ mod tests {
             primary(&mut section, ElementState::Pressed);
             if content_focused {
                 section.focus_first();
-                section.press.press(true);
+                section.press.primary_button(ElementState::Pressed, true);
                 section.advance_focus_within(false);
                 section.handle_accessibility_action(&[1], &action(Action::Focus));
                 assert!(section.content.has_focus());

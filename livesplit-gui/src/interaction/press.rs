@@ -1,34 +1,93 @@
-//! The pointer and focus state of a control activated by a press and release.
+//! Shared click recognition and the focus and hover state of clickable controls.
 //!
-//! Buttons, links and similar controls each tracked the same four flags:
-//! whether the pointer is over them, whether a primary press began on them,
-//! whether they have logical focus and whether that focus is shown. They
-//! changed them in the same combinations in every event handler, so a fix to
-//! one control's transitions was easily missed in another. `PressState` owns
-//! those combinations; every transition reports whether anything changed, so
-//! callers redraw only for visible changes.
-//!
-//! It does not own hit testing, enabled state or activation policy: callers
-//! decide whether the pointer is over them, reset the state while disabled and
-//! decide whether a release or a press activates them.
+//! Widgets provide the hit under each button event and handle keyboard and
+//! accessibility actions separately. Only this module creates pointer click
+//! activations. It does not perform hit testing or interpret drag gestures.
+
+use crate::interaction::events::ElementState;
+
+/// One pending click. A single target can use `()`; a control with multiple
+/// targets supplies their identities so a release cannot activate a sibling.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Click<T = ()>(Option<T>);
+
+impl<T> Default for Click<T> {
+    fn default() -> Self {
+        Self(None)
+    }
+}
+
+/// A completed pointer click. The private payload ensures that callers can
+/// only get one by delivering a release that matches an earlier press.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Activation<T>(T);
+
+impl<T> Activation<T> {
+    pub(crate) fn target(self) -> T {
+        self.0
+    }
+}
+
+pub(crate) struct ClickUpdate<T> {
+    pub(crate) changed: bool,
+    /// Composite controls also need to consume a release that ends an armed
+    /// gesture outside its original target, even though no action ran.
+    pub(crate) was_pressed: bool,
+    pub(crate) activation: Option<Activation<T>>,
+}
+
+impl<T: Eq> Click<T> {
+    /// Handle one button's press or release using the target under that event.
+    /// A release always consumes the stored press, including a cancelled click.
+    pub(crate) fn input(&mut self, state: ElementState, target: Option<T>) -> ClickUpdate<T> {
+        let previous = self.0.take();
+        let was_pressed = previous.is_some();
+
+        match state {
+            ElementState::Pressed => {
+                let changed = previous != target;
+                self.0 = target;
+                ClickUpdate {
+                    changed,
+                    was_pressed,
+                    activation: None,
+                }
+            }
+            ElementState::Released => ClickUpdate {
+                changed: was_pressed,
+                was_pressed,
+                activation: previous
+                    .filter(|pressed| Some(pressed) == target.as_ref())
+                    .map(Activation),
+            },
+        }
+    }
+
+    pub(crate) fn is_pressed(&self) -> bool {
+        self.0.is_some()
+    }
+
+    /// Abandon an incomplete gesture when the target loses pointer ownership.
+    pub(crate) fn cancel(&mut self) -> bool {
+        self.0.take().is_some()
+    }
+}
 
 /// Hover, press and focus of one press-activated control. A new state is
 /// idle: not hovered, pressed or focused.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct PressState {
     hovered: bool,
-    pressed: bool,
+    click: Click,
     focused: bool,
     focus_visible: bool,
 }
 
-/// What a primary release did.
+/// The visual effects and possible activation of a primary button event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Release {
+pub(crate) struct PressUpdate {
     pub(crate) changed: bool,
-    /// The press began on the control and was released over it, which is
-    /// what activates a control on release.
-    pub(crate) activated: bool,
+    pub(crate) activation: Option<Activation<()>>,
 }
 
 impl PressState {
@@ -37,7 +96,7 @@ impl PressState {
     }
 
     pub(crate) fn pressed(self) -> bool {
-        self.pressed
+        self.click.is_pressed()
     }
 
     /// Logical focus: keyboard activation and the accessibility focus follow
@@ -68,36 +127,24 @@ impl PressState {
 
     /// The pointer left the window, so it neither hovers nor presses.
     pub(crate) fn pointer_left(&mut self) -> bool {
-        let changed = self.hovered || self.pressed;
-        self.hovered = false;
-        self.pressed = false;
-        changed
+        let cancelled = self.click.cancel();
+        self.set_hover(false) || cancelled
     }
 
-    /// A primary press, which only starts a press when it is over the
-    /// control.
-    pub(crate) fn press(&mut self, hovered: bool) -> bool {
-        let changed = self.hovered != hovered || self.pressed != hovered;
-        self.hovered = hovered;
-        self.pressed = hovered;
-        changed
-    }
-
-    /// A primary release, which ends any press.
-    pub(crate) fn release(&mut self, hovered: bool) -> Release {
-        let release = Release {
-            changed: self.hovered != hovered || self.pressed,
-            activated: self.pressed && hovered,
-        };
-        self.hovered = hovered;
-        self.pressed = false;
-        release
+    /// Default input for a primary-click control. Use the event coordinates
+    /// for the hit when available so no intervening motion event is required.
+    pub(crate) fn primary_button(&mut self, state: ElementState, hovered: bool) -> PressUpdate {
+        let result = self.click.input(state, hovered.then_some(()));
+        PressUpdate {
+            changed: self.set_hover(hovered) || result.changed,
+            activation: result.activation,
+        }
     }
 
     /// Abandon a press without activating on release, as keyboard activation
     /// and opening a popup do.
     pub(crate) fn cancel_press(&mut self) {
-        self.pressed = false;
+        self.click.cancel();
     }
 
     /// Take or leave logical focus without showing it, as a click focuses a
@@ -112,20 +159,20 @@ impl PressState {
     /// Focus moved here by keyboard or assistive technology, which shows
     /// it. Any press is abandoned.
     pub(crate) fn focus_visibly(&mut self) -> bool {
-        let changed = !self.focused || !self.focus_visible || self.pressed;
+        let cancelled = self.click.cancel();
+        let changed = !self.focused || !self.focus_visible || cancelled;
         self.focused = true;
         self.focus_visible = true;
-        self.pressed = false;
         changed
     }
 
     /// Focus left, which also abandons any press; hover stays with the
     /// pointer.
     pub(crate) fn blur(&mut self) -> bool {
-        let changed = self.focused || self.focus_visible || self.pressed;
+        let cancelled = self.click.cancel();
+        let changed = self.focused || self.focus_visible || cancelled;
         self.focused = false;
         self.focus_visible = false;
-        self.pressed = false;
         changed
     }
 
@@ -135,7 +182,7 @@ impl PressState {
     pub(crate) fn mirror(&mut self, hovered: bool, focus_visible: bool) {
         self.hovered = hovered;
         self.focus_visible = focus_visible;
-        self.pressed = false;
+        self.click.cancel();
     }
 }
 
@@ -150,13 +197,13 @@ mod tests {
     fn a_press_released_over_the_control_activates_it() {
         let mut state = PressState::default();
 
-        assert!(state.press(true));
+        assert!(state.primary_button(ElementState::Pressed, true).changed);
         assert!(state.pressed());
         assert_eq!(
-            state.release(true),
-            Release {
+            state.primary_button(ElementState::Released, true),
+            PressUpdate {
                 changed: true,
-                activated: true,
+                activation: Some(Activation(())),
             }
         );
         assert!(state.hovered() && !state.pressed());
@@ -165,13 +212,13 @@ mod tests {
     #[test]
     fn a_press_released_elsewhere_does_not_activate() {
         let mut state = PressState::default();
-        state.press(true);
+        state.primary_button(ElementState::Pressed, true);
 
         assert_eq!(
-            state.release(false),
-            Release {
+            state.primary_button(ElementState::Released, false),
+            PressUpdate {
                 changed: true,
-                activated: false,
+                activation: None,
             }
         );
         assert!(!state.hovered());
@@ -181,24 +228,34 @@ mod tests {
     fn a_press_outside_the_control_starts_no_press() {
         let mut state = PressState::default();
 
-        assert!(!state.press(false));
+        assert!(!state.primary_button(ElementState::Pressed, false).changed);
         assert!(!state.pressed());
-        assert!(!state.release(true).activated);
+        assert!(
+            state
+                .primary_button(ElementState::Released, true)
+                .activation
+                .is_none()
+        );
     }
 
     #[test]
     fn a_cancelled_press_does_not_activate_on_release() {
         let mut state = PressState::default();
-        state.press(true);
+        state.primary_button(ElementState::Pressed, true);
         state.cancel_press();
 
-        assert!(!state.release(true).activated);
+        assert!(
+            state
+                .primary_button(ElementState::Released, true)
+                .activation
+                .is_none()
+        );
     }
 
     #[test]
     fn hovering_keeps_a_press_and_leaving_ends_it() {
         let mut state = PressState::default();
-        state.press(true);
+        state.primary_button(ElementState::Pressed, true);
 
         assert!(state.set_hover(false));
         assert!(state.pressed());
@@ -224,7 +281,7 @@ mod tests {
     fn showing_focus_again_reports_the_press_it_abandons() {
         let mut state = PressState::default();
         state.focus_visibly();
-        state.press(true);
+        state.primary_button(ElementState::Pressed, true);
 
         assert!(state.focus_visibly());
         assert!(!state.pressed());
@@ -233,9 +290,9 @@ mod tests {
     #[test]
     fn blurring_drops_focus_and_any_press_but_keeps_hover() {
         let mut state = PressState::default();
-        state.press(true);
+        state.primary_button(ElementState::Pressed, true);
         state.focus_visibly();
-        state.press(true);
+        state.primary_button(ElementState::Pressed, true);
 
         assert!(state.blur());
         assert!(!state.focused() && !state.focus_visible() && !state.pressed());
@@ -257,11 +314,41 @@ mod tests {
     fn mirroring_paints_an_owner_s_hover_and_focus_without_a_press() {
         let mut state = PressState::default();
         state.set_hidden_focus(true);
-        state.press(true);
+        state.primary_button(ElementState::Pressed, true);
 
         state.mirror(false, true);
 
         assert!(!state.hovered() && !state.pressed() && state.focus_visible());
         assert!(state.focused());
+    }
+
+    #[test]
+    fn a_composite_click_only_activates_the_target_pressed() {
+        let mut click = Click::default();
+        assert!(
+            click
+                .input(ElementState::Pressed, Some("first"))
+                .activation
+                .is_none()
+        );
+        let release = click.input(ElementState::Released, Some("second"));
+        assert!(release.was_pressed && release.activation.is_none());
+        assert!(
+            click
+                .input(ElementState::Released, Some("first"))
+                .activation
+                .is_none()
+        );
+
+        assert!(
+            click
+                .input(ElementState::Pressed, Some("second"))
+                .activation
+                .is_none()
+        );
+        let picked = click
+            .input(ElementState::Released, Some("second"))
+            .activation;
+        assert_eq!(picked.map(Activation::target), Some("second"));
     }
 }

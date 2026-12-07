@@ -343,6 +343,7 @@ impl<Message, const PANEL: bool> VerticalViewport<Message, PANEL> {
             } else if on_bar || self.scroll.is_dragging() {
                 keyboard::Press::Chrome
             } else {
+                self.scroll.cancel_glide();
                 keyboard::Press::Content(())
             };
         }
@@ -354,13 +355,18 @@ impl<Message, const PANEL: bool> VerticalViewport<Message, PANEL> {
                     .handle_mouse_input(self.layout.as_ref(), state, button),
             )
         } else if state == ElementState::Released || self.cursor_in_bounds {
-            // A primary click can move focus to a hidden descendant.
-            let reveal = if button == MouseButton::Left {
-                FocusReveal::Reveal
-            } else {
-                FocusReveal::Keep
-            };
-            self.handle_child_event(event, reveal)
+            // A release may cross the clip without an intervening move. End
+            // ordinary presses before forwarding it so a child's offscreen
+            // rectangle cannot claim the click. Captured drags still receive
+            // their final coordinates, and every child can finish its release.
+            let cancelled = button == MouseButton::Left
+                && state == ElementState::Released
+                && (!self.cursor_in_bounds || on_bar)
+                && !self.child.captures_pointer()
+                && self.child.handle_event(Event::CursorLeft).needs_redraw;
+            let mut update = self.handle_child_event(event, FocusReveal::Keep);
+            update.needs_redraw |= cancelled;
+            update
         } else {
             Update::none()
         };

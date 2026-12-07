@@ -12,6 +12,7 @@
 use crate::{
     TextClipboard,
     graphics::{Point, Rect},
+    interaction::press::Click,
     text::editor::{
         CaptionStatus, TextInputController, TextInputField, TextInputLayout, body::NativeBody,
     },
@@ -112,6 +113,7 @@ pub struct TextInput<T> {
     suggestion_menu: PopupMenuHandle,
     suggestion_actions: PopupMenuActionMap<String>,
     pending_suggestions: Option<Instant>,
+    suggestion_click: Click,
     dismissed_inline_suggestion: Option<DismissedInlineSuggestion>,
     preserve_selection_on_next_blur: bool,
     // Native activation controls focus painting; logical field focus can survive
@@ -246,6 +248,7 @@ where
             suggestion_menu: PopupMenuHandle::new(Vec::new()),
             suggestion_actions: PopupMenuActionMap::new(),
             pending_suggestions: None,
+            suggestion_click: Click::default(),
             dismissed_inline_suggestion: None,
             preserve_selection_on_next_blur: false,
             window_active: true,
@@ -316,6 +319,7 @@ where
         // Logical blur always ends both the insertion target and its transient
         // UI. Keep all cleanup independent: closing a visible menu must not
         // short-circuit the controller's blur or leave its editing lease live.
+        self.suggestion_click.cancel();
         let popup_changed = self.close_suggestion_menu();
         let help_changed = self
             .inline_actions

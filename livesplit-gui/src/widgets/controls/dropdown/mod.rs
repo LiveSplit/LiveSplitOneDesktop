@@ -18,6 +18,7 @@ use crate::{
         bindings::{self, popup},
         events::{CursorIcon, ElementState, MouseButton},
         list_navigation::{RowBoundary, RowDirection, adjacent_row},
+        press::Click,
     },
     widgets::{
         ButtonVisualState, Event, Measure, OverlayProducer, Update, Widget,
@@ -292,7 +293,7 @@ pub struct Dropdown {
     layout: Option<DropdownLayout>,
     cursor_position: Point,
     hovered: bool,
-    pressed: bool,
+    click: Click,
     focused: bool,
     focus_visible: bool,
     window_active: bool,
@@ -325,7 +326,7 @@ impl Dropdown {
             layout: None,
             cursor_position: Point::new(0.0, 0.0),
             hovered: false,
-            pressed: false,
+            click: Click::default(),
             focused: false,
             focus_visible: false,
             window_active: true,
@@ -444,7 +445,7 @@ impl<Message> Widget<Message> for Dropdown {
             Event::WindowFocused(active) => {
                 if !active {
                     self.pending_open = None;
-                    self.pressed = false;
+                    self.click.cancel();
                 }
 
                 let changed = self.focused && self.window_active != active;
@@ -460,7 +461,7 @@ impl<Message> Widget<Message> for Dropdown {
                     self.pending_open = None;
                 }
 
-                self.pressed = false;
+                self.click.cancel();
                 // Opening the native dropdown can transfer focus away from this
                 // widget. The popup manager closes it when focus leaves the whole
                 // hierarchy; closing here would dismiss it as soon as it opens.
@@ -476,47 +477,35 @@ impl<Message> Widget<Message> for Dropdown {
             }
             Event::CursorLeft => {
                 self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
-                let changed = self.hovered || self.pressed;
+                let changed = self.click.cancel() || self.hovered;
                 self.hovered = false;
-                self.pressed = false;
                 Update::redraw_if(changed)
             }
 
             Event::MouseInput {
                 state,
                 button: MouseButton::Left,
+                position,
                 window,
                 ..
             } => {
+                self.cursor_position = position.unwrap_or(self.cursor_position);
                 let hovered = self
                     .layout
                     .is_some_and(|layout| layout.contains(self.cursor_position));
+                let click = self.click.input(state, hovered.then_some(()));
+                let changed = self.hovered != hovered || click.changed;
+                self.hovered = hovered;
 
-                match state {
-                    ElementState::Pressed => {
-                        let changed = self.hovered != hovered
-                            || self.pressed != hovered
-                            || self.focused != hovered
-                            || self.focus_visible;
-                        self.hovered = hovered;
-                        self.pressed = hovered;
-                        self.focused = hovered;
-                        self.focus_visible = false;
-                        Update::redraw_if(changed)
-                    }
-                    ElementState::Released => {
-                        let activated = self.pressed && hovered;
-                        let changed = self.hovered != hovered || self.pressed;
-                        self.hovered = hovered;
-                        self.pressed = false;
-
-                        if !activated {
-                            return Update::redraw_if(changed);
-                        }
-
-                        Update::redraw_if(self.open_popup(window) || changed)
-                    }
+                if state == ElementState::Pressed {
+                    let focus_changed = self.focused != hovered || self.focus_visible;
+                    self.focused = hovered;
+                    self.focus_visible = false;
+                    return Update::redraw_if(changed || focus_changed);
                 }
+
+                let opened = click.activation.is_some() && self.open_popup(window);
+                Update::redraw_if(changed || opened)
             }
 
             Event::KeyboardInput(event) if self.focused && event.state == ElementState::Pressed => {
@@ -624,17 +613,15 @@ impl<Message> Widget<Message> for Dropdown {
 
         match request.action {
             Action::Focus => {
-                let changed = !self.focused || !self.focus_visible || self.pressed;
+                let changed = self.click.cancel() || !self.focused || !self.focus_visible;
                 self.focused = true;
                 self.focus_visible = true;
-                self.pressed = false;
                 Update::redraw_if(changed)
             }
             Action::Blur => {
-                let changed = self.focused || self.focus_visible || self.pressed;
+                let changed = self.click.cancel() || self.focused || self.focus_visible;
                 self.focused = false;
                 self.focus_visible = false;
-                self.pressed = false;
 
                 self.pending_open = None;
 
@@ -666,10 +653,9 @@ impl<Message> Widget<Message> for Dropdown {
     }
 
     fn clear_focus(&mut self) -> bool {
-        let changed = self.focused || self.focus_visible || self.pressed;
+        let changed = self.click.cancel() || self.focused || self.focus_visible;
         self.focused = false;
         self.focus_visible = false;
-        self.pressed = false;
         self.pending_open = None;
         changed
     }
@@ -681,7 +667,7 @@ impl<Message> Widget<Message> for Dropdown {
         let changed = !self.focused || !self.focus_visible;
         self.focused = true;
         self.focus_visible = true;
-        self.pressed = false;
+        self.click.cancel();
         changed
     }
 
@@ -757,7 +743,7 @@ impl<Message> Widget<Message> for Dropdown {
             label,
             ButtonVisualState {
                 hovered: self.hovered,
-                pressed: self.pressed && self.hovered,
+                pressed: self.click.is_pressed() && self.hovered,
             },
             enabled,
             focus_visible,

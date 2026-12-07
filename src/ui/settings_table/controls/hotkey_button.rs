@@ -224,9 +224,8 @@ impl HotkeyButtonWidget {
             lang,
         };
         let style = recorder.button_style();
-        let button = Button::with_style(recorder, style)
-            .activate_on_press()
-            .with_painted_face(|recorder, canvas, fonts, props| {
+        let button = Button::with_style(recorder, style).with_painted_face(
+            |recorder, canvas, fonts, props| {
                 let label = recorder.button_label();
                 let style = recorder.button_style();
                 let layout = draw_button(
@@ -246,7 +245,8 @@ impl HotkeyButtonWidget {
                     );
                 }
                 Ok(layout.label_clipped.then(|| Rc::from(label)))
-            });
+            },
+        );
         Self {
             button,
             modifiers: ModifiersState::default(),
@@ -542,12 +542,45 @@ mod tests {
     };
     use livesplit_core::SharedTimer;
     use livesplit_gui::{
-        AccessibilityBuilder, FontContext, PopupCommandQueue,
+        AccessibilityBuilder, ClickSettings, FontContext, PopupCommandQueue, Window,
         accesskit::{Action, ActionRequest, Role, TreeId},
-        graphics::{Rect, text::FontMgr},
+        graphics::{Point, Rect, text::FontMgr},
+        input::MouseButton,
         theme::{Appearance, LiveAppearance},
         widgets::{Update, Widget},
     };
+
+    #[test]
+    fn hotkey_recording_starts_only_after_a_completed_click() {
+        let fonts = FontContext::new(FontMgr::new());
+        let window = Window::for_widget_test();
+        let appearance = LiveAppearance::new(Appearance::Dark);
+        let handle = HotkeyButtonHandle::new(None, None);
+        let mut button = HotkeyButtonWidget::new(
+            "fixture.action",
+            handle.clone(),
+            appearance.reader(),
+            SUPPORTED_LANGUAGES[0],
+        );
+        let bounds = Rect::from_wh(160.0, 40.0);
+        Widget::<()>::layout(&mut button, &fonts, bounds).unwrap();
+        let center = bounds.center();
+        let outside = Point::new(bounds.right + bounds.width(), center.y);
+        let input = |state, position| Event::MouseInput {
+            state,
+            button: MouseButton::Left,
+            position: Some(position),
+            window: &window,
+            click_settings: ClickSettings::SINGLE,
+        };
+
+        for (release, recording) in [(outside, false), (center, true)] {
+            Widget::<()>::handle_event(&mut button, input(ElementState::Pressed, center));
+            assert!(!handle.recording());
+            Widget::<()>::handle_event(&mut button, input(ElementState::Released, release));
+            assert_eq!(handle.recording(), recording);
+        }
+    }
 
     #[test]
     fn localized_labels_preserve_recorded_values_with_and_without_a_resolver() {

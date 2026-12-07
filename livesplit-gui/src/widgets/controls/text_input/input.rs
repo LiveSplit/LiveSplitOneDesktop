@@ -84,6 +84,7 @@ impl<T: TextInputChrome> TextInput<T> {
             Event::WindowFocused(focused) => {
                 if !focused {
                     self.pending_suggestions = None;
+                    self.suggestion_click.cancel();
                 }
 
                 let was_active = self.window_active;
@@ -114,6 +115,7 @@ impl<T: TextInputChrome> TextInput<T> {
             }
             Event::CursorLeft => {
                 self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
+                self.suggestion_click.cancel();
                 Update::none()
             }
 
@@ -229,22 +231,34 @@ impl<T: TextInputChrome> TextInput<T> {
             return self.interpret_context_press(state, button, window);
         }
 
-        let clicked_suggestion_button = state == ElementState::Pressed
-            && button == MouseButton::Left
-            && self
+        if button == MouseButton::Left {
+            let hit = self
                 .pointer_layouts()
                 .iter()
                 .any(|layout| layout.suggestion_button_hit_test(self.cursor_position));
-
-        if clicked_suggestion_button {
-            let changed = self.model.with_field_mut(|field| {
-                let was_focused = self.controller.focused_field().is_some();
-                self.controller
-                    .set_focused_field(slice::from_mut(field), Some(0));
-                !was_focused
-            });
-            let opened = self.open_suggestion_menu(window);
-            return ControlFlow::Break(Update::redraw_if(changed || opened));
+            let click = self.suggestion_click.input(state, hit.then_some(()));
+            match state {
+                ElementState::Pressed if hit => {
+                    // The data-list indicator belongs to the text field.
+                    // Focus the field and wait until the click completes
+                    // over the indicator, as in Chromium.
+                    let changed = self.model.with_field_mut(|field| {
+                        let was_focused = self.controller.focused_field().is_some();
+                        self.controller
+                            .set_focused_field(slice::from_mut(field), Some(0));
+                        !was_focused
+                    });
+                    return ControlFlow::Break(Update::redraw_if(changed));
+                }
+                ElementState::Released if click.was_pressed => {
+                    // This press never reached the text body, so consume its
+                    // release even when the pointer ended over the text.
+                    return ControlFlow::Break(Update::redraw_if(
+                        click.activation.is_some() && self.open_suggestion_menu(window),
+                    ));
+                }
+                _ => {}
+            }
         }
 
         let layouts = pointer_geometry(&self.layouts, self.painted_rect, self.rect);

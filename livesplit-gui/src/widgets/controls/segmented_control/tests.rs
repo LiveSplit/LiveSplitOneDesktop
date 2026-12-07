@@ -1,11 +1,11 @@
-//! Windowless segmented-control construction, captured paint and model compatibility.
+//! Windowless segmented-control construction, input and paint checks.
 //!
 //! Independent UI-thread models compare explicit construction with fluent
 //! style replacement. Fixtures own CPU fonts/surfaces, publish no global preferences and
 //! create no native windows. Accessibility and native event policy are not covered here.
 
 use crate::{
-    FrameRequest,
+    ClickSettings, FrameRequest, Window,
     appearance::theme::Appearance,
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
     interaction::events::{KeyEvent, KeyLocation, PhysicalKey},
@@ -104,6 +104,51 @@ fn key(named: NamedKey) -> KeyEvent {
         key_without_modifiers: Key::Named(named),
         text_with_all_modifiers: None,
     }
+}
+
+#[test]
+fn primary_click_selects_only_on_release_over_the_same_segment() {
+    let fonts = FontContext::new(FontMgr::new());
+    let window = Window::for_widget_test();
+    let handle = SegmentedControlHandle::new(ITEMS, 0);
+    let mut control = SegmentedControl::new_with_style(
+        handle.clone(),
+        Appearance::Dark.segmented_control_style(),
+    );
+    Widget::<()>::layout(&mut control, &fonts, bounds()).unwrap();
+
+    let middle = control.segment_rect(1, ITEMS.len()).center();
+    let last = control.segment_rect(2, ITEMS.len()).center();
+    let outside = Point::new(bounds().right, bounds().bottom + INSET);
+    let button = |state, position| Event::MouseInput {
+        state,
+        button: MouseButton::Left,
+        window: &window,
+        position: Some(position),
+        click_settings: ClickSettings::SINGLE,
+    };
+
+    for (release, expected) in [(outside, 0), (last, 0), (middle, 1)] {
+        Widget::<()>::handle_event(&mut control, Event::PointerPosition { position: middle });
+        Widget::<()>::handle_event(&mut control, button(ElementState::Pressed, middle));
+        assert!(Widget::<()>::has_focus(&control));
+        assert_eq!(
+            handle.selected(),
+            0,
+            "holding the button leaves the selection"
+        );
+
+        Widget::<()>::handle_event(&mut control, button(ElementState::Released, release));
+        assert_eq!(handle.selected(), expected);
+    }
+
+    // A replacement may put an entirely different choice at the pressed index.
+    Widget::<()>::handle_event(&mut control, button(ElementState::Pressed, last));
+    handle.set_items(["fixture.first", "fixture.second", "fixture.replacement"]);
+    Widget::<()>::layout(&mut control, &fonts, bounds()).unwrap();
+    let replacement = control.segment_rect(2, ITEMS.len()).center();
+    Widget::<()>::handle_event(&mut control, button(ElementState::Released, replacement));
+    assert_eq!(handle.selected(), 1);
 }
 
 #[test]

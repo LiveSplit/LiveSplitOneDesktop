@@ -34,8 +34,8 @@ pub const TRASH_ICON: IconDefinition = IconDefinition::new(&[
 /// Compact inline removal with transparent paint and a visible keyboard outline.
 /// The target and glyph keep their requested logical-pixel size. Its host leaves
 /// the shared icon-action gutter clear for an outline that does not affect layout.
-/// Press activation preserves
-/// existing removal timing, including rows that are destroyed by their action.
+/// The button completes on release so moving off its compact target cancels
+/// the removal before it destroys the row.
 pub fn compact_remove_button<Message: ButtonData + Clone + 'static>(
     action: Message,
     appearance: AppearanceHandle,
@@ -45,7 +45,7 @@ pub fn compact_remove_button<Message: ButtonData + Clone + 'static>(
     let captured = appearance.get();
     let paint = appearance.clone();
     ActionButton::new(
-        Button::with_style(action, compact_action_style(captured, size)).activate_on_press(),
+        Button::with_style(action, compact_action_style(captured, size)),
         ButtonData::label,
         captured.tooltip_style(),
         popups,
