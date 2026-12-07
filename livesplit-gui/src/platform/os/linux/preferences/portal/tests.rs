@@ -195,7 +195,8 @@ fn private_bus_preferences_follow_changes_provider_replacement_and_drop() {
             motion: 1,
             contrast: 1,
             text_scale: 1.25,
-            scheme: Some(2),
+            // GNOME's Default reports zero at startup.
+            scheme: Some(0),
         };
         let light = Visual {
             motion: Some(Motion::Reduced),
@@ -213,8 +214,8 @@ fn private_bus_preferences_follow_changes_provider_replacement_and_drop() {
         for (scheme, expected) in [
             (Some(1), Some(WindowTheme::Dark)),
             (Some(2), Some(WindowTheme::Light)),
-            (Some(0), None),
-            (Some(2), Some(WindowTheme::Light)),
+            (Some(1), Some(WindowTheme::Dark)),
+            (Some(0), Some(WindowTheme::Light)),
             (None, None),
         ] {
             settings.0.lock().unwrap().scheme = scheme;

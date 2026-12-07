@@ -1,8 +1,8 @@
 //! Decode standard appearance and desktop-specific text-size preferences.
 //!
-//! Missing keys and unknown enum values use the portal's documented no-preference
-//! semantics; wrong wire types keep the previous successful observation. This
-//! module parses only the preference types exposed over the read-only portal.
+//! Missing keys use each preference's fallback, and unknown enum values mean
+//! no preference. Wrong wire types keep the previous successful observation.
+//! This module decodes snapshots from the read-only portal.
 
 use crate::{
     WindowTheme,
@@ -33,13 +33,11 @@ const COLOR_SCHEME: &str = "color-scheme";
 // Standardized uint32 values. Unknown values have no-preference semantics.
 // https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html
 const PREFER_DARK: u32 = 1;
-const PREFER_LIGHT: u32 = 2;
 const MOTION: &str = "reduced-motion";
 const CONTRAST: &str = "contrast";
 // Both standardized enums assign one to the accessibility preference and zero
 // to no preference. Unknown values also mean no preference, not a future mode.
 const ACCESSIBILITY_PREFERENCE: u32 = 1;
-const NO_PREFERENCE: u32 = 0;
 
 pub(crate) type Settings = HashMap<String, HashMap<String, OwnedValue>>;
 
@@ -52,22 +50,25 @@ pub(crate) fn is_supported(namespace: &str, key: &str) -> bool {
 
 pub(crate) fn decode(settings: &Settings) -> Visual {
     Visual {
-        color_scheme: read(settings, COLOR_SCHEME).map(|value| {
-            ColorScheme(match value {
-                PREFER_DARK => Some(WindowTheme::Dark),
-                PREFER_LIGHT => Some(WindowTheme::Light),
-                _ => None,
-            })
+        color_scheme: read(settings, COLOR_SCHEME, ColorScheme(None), |value| {
+            // GNOME's Default style is light and publishes no preference.
+            // Match Chromium's Linux policy for a reported value. A missing
+            // key still withdraws the scheme so the app can use its fallback.
+            ColorScheme(Some(if value == PREFER_DARK {
+                WindowTheme::Dark
+            } else {
+                WindowTheme::Light
+            }))
         }),
         text_scale: text_scale(settings),
-        motion: read(settings, MOTION).map(|value| {
+        motion: read(settings, MOTION, Motion::Full, |value| {
             if value == ACCESSIBILITY_PREFERENCE {
                 Motion::Reduced
             } else {
                 Motion::Full
             }
         }),
-        contrast: read(settings, CONTRAST).map(|value| {
+        contrast: read(settings, CONTRAST, Contrast::Standard, |value| {
             if value == ACCESSIBILITY_PREFERENCE {
                 Contrast::Increased
             } else {
@@ -117,16 +118,21 @@ fn plasma_text_scale(font: &str) -> Option<TextScale> {
     TextScale::new(factor.clamp(MIN_TEXT_SCALE, MAX_TEXT_SCALE))
 }
 
-fn read(settings: &Settings, key: &str) -> Option<u32> {
+fn read<T>(
+    settings: &Settings,
+    key: &str,
+    when_missing: T,
+    decode: impl FnOnce(u32) -> T,
+) -> Option<T> {
     let Some(value) = settings
         .get(NAMESPACE)
         .and_then(|settings| settings.get(key))
     else {
-        return Some(NO_PREFERENCE);
+        return Some(when_missing);
     };
 
     match u32::try_from(value) {
-        Ok(value) => Some(value),
+        Ok(value) => Some(decode(value)),
         Err(error) => {
             diagnostics::report(format_args!(
                 "Invalid Linux appearance preference {key}: {error}"
@@ -191,7 +197,10 @@ mod tests {
     }
 
     #[test]
-    fn color_scheme_distinguishes_withdrawn_preferences_from_malformed_values() {
+    fn color_scheme_uses_light_when_the_portal_reports_no_preference() {
+        const NO_PREFERENCE: u32 = 0;
+        const PREFER_LIGHT: u32 = 2;
+
         for (wire, expected) in [
             (
                 OwnedValue::from(PREFER_DARK),
@@ -201,8 +210,14 @@ mod tests {
                 OwnedValue::from(PREFER_LIGHT),
                 Some(ColorScheme(Some(WindowTheme::Light))),
             ),
-            (OwnedValue::from(NO_PREFERENCE), Some(ColorScheme(None))),
-            (OwnedValue::from(u32::MAX), Some(ColorScheme(None))),
+            (
+                OwnedValue::from(NO_PREFERENCE),
+                Some(ColorScheme(Some(WindowTheme::Light))),
+            ),
+            (
+                OwnedValue::from(u32::MAX),
+                Some(ColorScheme(Some(WindowTheme::Light))),
+            ),
             (OwnedValue::from(true), None),
         ] {
             let settings = Settings::from([(
