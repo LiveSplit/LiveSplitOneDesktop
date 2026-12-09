@@ -49,10 +49,18 @@ jobs:
             acl_test: storage::replacement::linux::tests::replacement_preserves_explicit_acl_and_excludes_unwanted_inherited_acl
           - name: macOS
             os: macos-15
+            # Keep the existing Apple Silicon release download URL.
             artifact: macos
             toolchain: stable
             features: ''
-            acl_test: storage::replacement::macos::tests::replacement_preserves_explicit_acl_and_excludes_unwanted_inherited_acl
+            acl_test: &macos_acl_test storage::replacement::macos::tests::replacement_preserves_explicit_acl_and_excludes_unwanted_inherited_acl
+          - name: macOS (Intel)
+            # Build and run the same tests natively for x86_64-apple-darwin.
+            os: macos-15-intel
+            artifact: macos-x86_64
+            toolchain: stable
+            features: ''
+            acl_test: *macos_acl_test
     env:
       RUSTUP_TOOLCHAIN: ${{ matrix.toolchain }}
       # Cargo's About build script fetches public contributor credits. Use
@@ -201,12 +209,24 @@ jobs:
           path: assets
           merge-multiple: true
 
-      - name: Sign the macOS release download
+      - name: Sign and verify the macOS release downloads
         env:
           MACOS_SIGNING_CERT_SHA1: ${{ vars.MACOS_SIGNING_CERT_SHA1 }}
           MACOS_SIGNING_P12: ${{ secrets.MACOS_SIGNING_P12 }}
           MACOS_SIGNING_P12_PASSWORD: ${{ secrets.MACOS_SIGNING_P12_PASSWORD }}
-        run: bash tools/macos/sign_release.sh assets/LiveSplitOne-macos-release.zip
+        run: |
+          sign_and_verify() {
+            local archive=$1 expected_arch=$2
+            bash tools/macos/sign_release.sh "$archive"
+
+            # Inspect the executable in the final ZIP that the release will serve.
+            unzip -p "$archive" 'LiveSplit One.app/Contents/MacOS/LiveSplitOne' > "$RUNNER_TEMP/LiveSplitOne"
+            echo "Verifying $expected_arch in $archive"
+            lipo "$RUNNER_TEMP/LiveSplitOne" -verify_arch "$expected_arch"
+          }
+
+          sign_and_verify assets/LiveSplitOne-macos-release.zip arm64
+          sign_and_verify assets/LiveSplitOne-macos-x86_64-release.zip x86_64
 
       - name: Update the rolling release and its tag
         env:

@@ -5,6 +5,13 @@ macOS, and Linux (X11 and Wayland). It is written in Rust and uses
 [livesplit-core] for timing, customizable layouts, and auto splitters, with
 support for global hotkeys and integrations like [Speedrun.com] and [therun.gg].
 
+## Downloads
+
+- [Windows][Windows Direct2D] ([Skia build][Windows Skia])
+- [macOS (Apple Silicon)][macOS Apple Silicon]
+- [macOS (Intel)][macOS Intel]
+- [Linux (x86_64)][Linux download]
+
 ## Building from source
 
 ### Prerequisites
@@ -38,7 +45,7 @@ python3 tools/macos/bundle.py
 ```
 
 To reuse a local Keychain identity across rebuilds, pass its certificate
-fingerprint with `--sign`. The macOS download in the `latest` release uses
+fingerprint with `--sign`. The macOS downloads in the `latest` release use
 the project's self-signed identity so macOS can recognize successive builds
 when checking Input Monitoring permission. The first switch from an ad-hoc
 build may require granting access again. These downloads are not notarized.
@@ -52,6 +59,11 @@ build may require granting access again. These downloads are not notarized.
 | LiveSplit One timer source for OBS Studio | [Download the OBS plugin][OBS releases]          | [LiveSplit/obs-livesplit-one][OBS source] |
 
 [livesplit-core]: https://github.com/LiveSplit/livesplit-core
+[Windows Direct2D]: https://github.com/LiveSplit/LiveSplitOneDesktop/releases/download/latest/LiveSplitOne-windows-direct2d-release.zip
+[Windows Skia]: https://github.com/LiveSplit/LiveSplitOneDesktop/releases/download/latest/LiveSplitOne-windows-skia-release.zip
+[macOS Apple Silicon]: https://github.com/LiveSplit/LiveSplitOneDesktop/releases/download/latest/LiveSplitOne-macos-release.zip
+[macOS Intel]: https://github.com/LiveSplit/LiveSplitOneDesktop/releases/download/latest/LiveSplitOne-macos-x86_64-release.zip
+[Linux download]: https://github.com/LiveSplit/LiveSplitOneDesktop/releases/download/latest/LiveSplitOne-linux-release.tar.gz
 [LiveSplit website]: https://livesplit.org/
 [LiveSplit source]: https://github.com/LiveSplit/LiveSplit
 [LiveSplit One Web]: https://one.livesplit.org/
