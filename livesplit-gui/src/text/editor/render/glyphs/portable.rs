@@ -3,7 +3,7 @@
 use crate::{
     graphics::{
         Canvas, Color, Paint, Rect,
-        text::{RectHeightStyle, RectWidthStyle, TextStyle},
+        text::{LineMetrics, RectHeightStyle, RectWidthStyle, TextStyle},
     },
     text::{
         boundaries::utf8_range_to_utf16,
@@ -244,20 +244,47 @@ fn draw_selection(
     });
     // Without a composition the displayed text is the field's own text.
     let range = utf8_range_to_utf16(&prepared.text.display_text, input.selection_range());
-    // Selected whitespace hanging at a soft wrap would otherwise be painted
-    // past the field, which has no horizontal clip; the caret after it is
-    // kept within the same limit. Each box is cut at its own line's limit.
-    let paragraph = &prepared.text.paragraph;
 
-    for text_box in
-        paragraph.get_rects_for_range(range, RectHeightStyle::Tight, RectWidthStyle::Tight)
+    for_each_selection_rect(&prepared.text.paragraph, range, |rect| {
+        canvas.draw_rect(editing_rect(prepared, rect), &paint);
+    });
+}
+
+/// Visit each visible fragment of a UTF-16 selection in paragraph coordinates.
+fn for_each_selection_rect(
+    paragraph: &Paragraph,
+    range: Range<usize>,
+    mut visit: impl FnMut(Rect),
+) {
+    // Max gives all runs on a line the same vertical bounds, even if the
+    // tallest run is unselected. Resolve metrics and wrap clipping once for
+    // adjacent fragments to avoid repeated native queries during paint.
+    let boxes = paragraph.get_rects_for_range(range, RectHeightStyle::Max, RectWidthStyle::Tight);
+    for fragments in
+        boxes.chunk_by(|a, b| a.rect.top == b.rect.top && a.rect.bottom == b.rect.bottom)
     {
-        let mut rect = text_box.rect;
-        let line = line_at_y(paragraph, rect.center_y());
-        rect.right = rect.right.min(line_right_limit(paragraph, line));
+        let first = fragments[0].rect;
+        let line = line_at_y(paragraph, first.center_y());
+        let (top, bottom) = line.map_or((first.top, first.bottom), |line| {
+            // The font box can differ fractionally from the allocated height.
+            // Use the rounded line edges so adjacent highlights meet.
+            let bottom = line.baseline + line.descent;
+            ((bottom - line.height) as f32, bottom as f32)
+        });
 
-        if rect.right > rect.left {
-            canvas.draw_rect(editing_rect(prepared, rect), &paint);
+        // Multiline fields have no horizontal canvas clip. Limit hanging
+        // whitespace at a soft wrap just as the caret after it is limited.
+        let right = line_right_limit(paragraph, line.map(|line| line.line_number));
+        for fragment in fragments {
+            let rect = Rect::new(
+                fragment.rect.left,
+                top,
+                fragment.rect.right.min(right),
+                bottom,
+            );
+            if rect.right > rect.left {
+                visit(rect);
+            }
         }
     }
 }
@@ -455,21 +482,114 @@ fn draw_pattern(canvas: &Canvas, rect: Rect, height: f32, line: Underline, paint
 
 /// The line of `paragraph` whose vertical extent contains `y`, or the
 /// nearest one, in logarithmic time.
-fn line_at_y(paragraph: &Paragraph, y: f32) -> Option<usize> {
-    let count = paragraph.line_number();
+fn line_at_y(paragraph: &Paragraph, y: f32) -> Option<LineMetrics> {
     let mut low = 0;
-    let mut high = count;
+    let mut high = paragraph.line_number().checked_sub(1)?;
 
     while low < high {
         let middle = low + (high - low) / 2;
         let metrics = paragraph.get_line_metrics_at(middle)?;
 
-        if ((metrics.baseline + metrics.descent) as f32) < y {
+        let bottom = metrics.baseline + metrics.descent;
+        if (bottom as f32) < y {
             low = middle + 1;
+        } else if ((bottom - metrics.height) as f32) < y {
+            return Some(metrics);
         } else {
             high = middle;
         }
     }
 
-    count.checked_sub(1).map(|last| low.min(last))
+    paragraph.get_line_metrics_at(low)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        graphics::text::{
+            FontContext, FontMgr, ParagraphStyle, RectHeightStyle, RectWidthStyle, TextAlign,
+            TextStyle,
+        },
+        text::{
+            boundaries::utf8_range_to_utf16,
+            editor::render::glyphs::portable::for_each_selection_rect, paragraph::ParagraphBuilder,
+        },
+    };
+
+    #[test]
+    fn selection_uses_visual_line_bounds() {
+        // Baselines and descents come from single-precision layout.
+        const TOLERANCE: f32 = 0.0001;
+        // The last paragraph has its own layout because its base direction changes.
+        let text = "LiveSplit 日本語 한글 🏁 timer\nאבג";
+        let fonts = FontContext::new(FontMgr::new());
+        let mut regular = TextStyle::new();
+        regular
+            .set_font_families(&["Fira Sans"])
+            .set_font_size(14.0);
+        // Make the flag taller even on systems whose fallback fonts happen
+        // to have similar metrics. The second line uses only the regular size.
+        let mut tall = regular.clone();
+        tall.set_font_size(28.0);
+        let mut style = ParagraphStyle::new();
+        style.set_text_style(&regular);
+        let mut builder =
+            ParagraphBuilder::directed(&style, fonts.collection(), text, None, TextAlign::Start);
+        let (before, after) = text.split_once('🏁').unwrap();
+        builder.add_text(before);
+        builder.push_style(&tall).add_text("🏁").pop();
+        builder.add_text(after);
+        let mut paragraph = builder.build();
+        paragraph.layout(1000.0);
+
+        // Wrap just the last word, regardless of which fallback fonts are installed.
+        let start = text.find("timer").unwrap();
+        let timer = utf8_range_to_utf16(text, start..start + "timer".len());
+        let word = paragraph.get_rects_for_range(
+            timer.clone(),
+            RectHeightStyle::Tight,
+            RectWidthStyle::Tight,
+        )[0];
+        paragraph.layout(word.rect.left.ceil());
+        let lines = paragraph.get_line_metrics();
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[1].start_index, timer.start);
+        assert!(lines[0].height > lines[1].height);
+        let second_top = lines[0].height as f32;
+        let third_top = second_top + lines[1].height as f32;
+
+        for selected in ["Split 日本語 한글 🏁 ti", "Split", "本語 한", "er\nאב"] {
+            let start = text.find(selected).unwrap();
+            let range = utf8_range_to_utf16(text, start..start + selected.len());
+            let tight: Vec<_> = paragraph
+                .get_rects_for_range(range.clone(), RectHeightStyle::Tight, RectWidthStyle::Tight)
+                .into_iter()
+                .filter(|glyphs| glyphs.rect.width() > 0.0)
+                .collect();
+            let mut rects = Vec::new();
+            for_each_selection_rect(&paragraph, range, |rect| rects.push(rect));
+            assert!(!rects.is_empty());
+            assert_eq!(rects.len(), tight.len());
+
+            for (rect, glyphs) in rects.iter().zip(tight) {
+                assert_eq!(
+                    (rect.left, rect.right),
+                    (glyphs.rect.left, glyphs.rect.right)
+                );
+                let center = glyphs.rect.center_y();
+                let bounds = if center < second_top {
+                    (0.0, second_top)
+                } else if center < third_top {
+                    (second_top, third_top)
+                } else {
+                    (third_top, paragraph.height())
+                };
+                assert!(
+                    (rect.top - bounds.0).abs() < TOLERANCE
+                        && (rect.bottom - bounds.1).abs() < TOLERANCE,
+                    "selection {selected:?}: {rect:?}, expected vertical bounds {bounds:?}",
+                );
+            }
+        }
+    }
 }

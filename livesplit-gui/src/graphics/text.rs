@@ -410,11 +410,13 @@ pub struct LineMetrics {
     pub end_excluding_whitespaces: usize,
     pub end_including_newline: usize,
     pub hard_break: bool,
-    /// Distance from the baseline to the top of the line (positive).
+    /// Distance from the baseline to the top of the line's font extent (positive).
     pub ascent: f64,
     /// Distance from the baseline to the bottom of the line (positive).
     pub descent: f64,
     pub unscaled_ascent: f64,
+    /// Allocated line height after layout rounding. The line ends at
+    /// `baseline + descent` and starts one allocated height above that edge.
     pub height: f64,
     pub width: f64,
     pub left: f64,
