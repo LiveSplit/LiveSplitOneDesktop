@@ -37,7 +37,7 @@ impl Eq for Request {}
 
 #[cfg(test)]
 mod tests {
-    use crate::{WindowId, platform::desktop::application::closing::Source};
+    use crate::{WindowId, platform::desktop::application::window_target::Source};
 
     #[test]
     fn removing_the_guard_invalidates_queued_and_retained_native_selections() {

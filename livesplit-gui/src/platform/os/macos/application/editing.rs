@@ -14,9 +14,9 @@ use crate::{
     platform::{
         backend::NativeWindow,
         desktop::application::{
-            closing,
             editing::{self, State},
             queue::Producer,
+            window_target,
         },
         os::macos::window::configure_view,
         windowing::NativeWindowOps,
@@ -40,7 +40,7 @@ struct Actions {
     source: WindowId,
     state: Rc<RefCell<State>>,
     producer: Producer,
-    close: closing::Request,
+    close: window_target::Request,
     pasteboard: Retained<NSPasteboard>,
     // Construct once per window, not during validation or on timer frames.
     text_types: Retained<NSArray<NSString>>,
@@ -162,7 +162,7 @@ impl Responder {
 pub struct WindowObserver {
     // The adapter holds only a weak lease, so even a retained callback expires
     // when this guard is removed. Drop it before releasing native responder objects.
-    _close_source: closing::Source,
+    _close_source: window_target::Source,
     view: Retained<NSView>,
     responder: Retained<Responder>,
     previous: Option<Retained<NSResponder>>,
@@ -188,7 +188,7 @@ impl WindowObserver {
         configure_view(&view)?;
         // Requests name windows by the GUI's identifier, as the runner does.
         let source = window.id();
-        let close_source = closing::Source::new(source);
+        let close_source = window_target::Source::new(source);
 
         let responder = Responder::new(
             mtm,

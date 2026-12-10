@@ -3,7 +3,7 @@
 use crate::{
     WindowId, WindowKey,
     host::menu as menu_bar,
-    platform::desktop::application::{Request, closing, editing},
+    platform::desktop::application::{Request, editing, window_target},
     runtime::application::{
         QuitDecision, QuitResponse, defer_quit,
         runner::app_lifecycle::{QuitFlow, close_target, deliver_in_order},
@@ -76,7 +76,7 @@ fn failed_popup_teardown_stops_native_workflow_delivery() {
 #[test]
 fn close_targets_its_original_window_or_popup_owner_before_dismissal() {
     let owner = WindowKey::new(1);
-    let source = closing::Source::new(WindowId::from_raw(2));
+    let source = window_target::Source::new(WindowId::from_raw(2));
     let request = source.request();
 
     assert_eq!(
@@ -92,7 +92,7 @@ fn close_targets_its_original_window_or_popup_owner_before_dismissal() {
     assert_eq!(close_target(&request, |_| None, |_| None), None);
 
     drop(source);
-    let replacement = closing::Source::new(request.window);
+    let replacement = window_target::Source::new(request.window);
 
     assert_eq!(
         close_target(
@@ -111,7 +111,7 @@ fn close_targets_its_original_window_or_popup_owner_before_dismissal() {
 
 #[test]
 fn failed_close_delivery_stops_the_rest_of_the_native_batch() {
-    let source = closing::Source::new(WindowId::from_raw(1));
+    let source = window_target::Source::new(WindowId::from_raw(1));
     let mut delivered = Vec::new();
 
     let result = deliver_in_order(

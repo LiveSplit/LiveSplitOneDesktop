@@ -8,8 +8,8 @@
 use crate::host::menu as menu_bar;
 use std::{collections::VecDeque, path::PathBuf};
 
-pub mod closing;
 pub mod editing;
+pub mod window_target;
 
 #[cfg(any(target_os = "macos", test))]
 pub(crate) mod activity;
@@ -35,7 +35,7 @@ pub enum Request {
     Activation(bool),
     Menu(menu_bar::Command),
     Edit(editing::Request),
-    Close(closing::Request),
+    Close(window_target::Request),
 }
 
 impl Request {

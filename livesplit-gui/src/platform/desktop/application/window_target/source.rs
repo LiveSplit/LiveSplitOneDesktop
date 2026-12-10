@@ -3,7 +3,7 @@
 //! This owns no window or routing policy. Callers retain the source exactly as
 //! long as its responder is installed; requests keep only weak lifetime identity.
 
-use crate::{WindowId, platform::desktop::application::closing::Request};
+use crate::{WindowId, platform::desktop::application::window_target::Request};
 use std::rc::Rc;
 
 /// A guard-local identity, released when its responder insertion is removed.

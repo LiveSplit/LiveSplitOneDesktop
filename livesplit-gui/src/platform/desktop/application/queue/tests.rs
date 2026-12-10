@@ -4,9 +4,10 @@ use crate::{
     WakeHandle,
     host::menu as menu_bar,
     platform::desktop::application::{
-        Request, closing,
+        Request,
         editing::{Publication, State},
         queue::Queue,
+        window_target,
     },
     text::editor::editing::{Action, Availability, Context, Focus},
 };
@@ -61,7 +62,7 @@ fn activation_is_ordered_with_menu_actions_and_ignored_after_shutdown() {
 fn close_requests_keep_arrival_order_and_cannot_wake_a_closed_session() {
     let (queue, wakes) = queue();
     let producer = Queue::producer(&queue);
-    let source = closing::Source::new(crate::WindowId::from_raw(1));
+    let source = window_target::Source::new(crate::WindowId::from_raw(1));
     let request = source.request();
     producer.close_window(request.clone());
     producer.reopen();

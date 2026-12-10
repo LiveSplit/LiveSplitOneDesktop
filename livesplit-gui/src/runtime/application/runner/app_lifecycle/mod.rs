@@ -9,7 +9,7 @@ use crate::{
     WindowId, WindowKey,
     platform::{
         backend::EventLoop,
-        desktop::application::{Request, closing},
+        desktop::application::{Request, window_target},
         windowing::NativeWindowOps,
     },
     runtime::application::{
@@ -93,7 +93,7 @@ fn deliver_in_order<C, E>(
 /// owner, and teardown removes that ownership observation. Expired selections
 /// must not query a replacement native window, even if its ID was recycled.
 fn close_target(
-    request: &closing::Request,
+    request: &window_target::Request,
     ordinary: impl FnOnce(WindowId) -> Option<WindowKey>,
     popup_owner: impl FnOnce(WindowId) -> Option<WindowKey>,
 ) -> Option<WindowKey> {
@@ -151,7 +151,7 @@ impl<A: Application> Runner<A> {
     fn deliver_close_request(
         &mut self,
         event_loop: &EventLoop,
-        request: closing::Request,
+        request: window_target::Request,
     ) -> GuiResult<()> {
         let Some(key) = close_target(
             &request,

@@ -7,7 +7,7 @@
 use crate::{
     WakeHandle,
     host::menu as menu_bar,
-    platform::desktop::application::{Request, Requests, closing, editing},
+    platform::desktop::application::{Request, Requests, editing, window_target},
 };
 use std::{
     cell::RefCell,
@@ -180,7 +180,7 @@ impl Producer {
     }
 
     /// Capture the responder's original window without retaining its lifetime.
-    pub fn close_window(&self, request: closing::Request) {
+    pub fn close_window(&self, request: window_target::Request) {
         self.publish(Request::Close(request));
     }
 
