@@ -1,8 +1,8 @@
-//! Non-owning close requests bound to one native responder's lifetime.
+//! Non-owning window requests bound to one native responder's lifetime.
 //!
-//! The platform guard owns admission; the runner owns window lookup and close
+//! The platform guard owns admission; the runner owns window lookup and command
 //! policy. A queued request must be checked before dismissing its popup source.
-//! Native IDs can be reused, so an ID alone cannot authorize a delayed close.
+//! Native IDs can be reused, so an ID alone cannot authorize a delayed action.
 
 use crate::WindowId;
 use std::rc::Weak;
@@ -13,7 +13,7 @@ mod source;
 #[cfg(any(target_os = "macos", test))]
 pub use source::Source;
 
-/// A close selection for its original window, never the window focused later.
+/// A selection for its original window, never the window focused later.
 #[derive(Clone, Debug)]
 pub struct Request {
     pub window: WindowId,

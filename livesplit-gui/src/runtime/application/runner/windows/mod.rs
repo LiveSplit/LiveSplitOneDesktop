@@ -10,7 +10,10 @@ pub(crate) mod removal;
 use crate::{
     WindowDefinition, WindowKey,
     host::file_chooser::ModalState,
-    interaction::{bindings, events::ImeHint},
+    interaction::{
+        bindings,
+        events::{ImeHint, ModifiersState, Navigation, NavigationAvailability},
+    },
     platform::{
         backend::{EventLoop, NativeWindow},
         controls::text_editor,
@@ -167,6 +170,7 @@ impl<A: Application> Runner<A> {
         self.app
             .on_window_opened(definition.key, state.modal_host(self.native_modal.clone()))?;
         state.observe_editing(&self.native_application)?;
+        state.set_navigation(definition.navigation);
 
         if NativeApplication::supports_menu_bar() && state.window.native().has_focus() {
             self.focused_window = Some(state.id());
@@ -468,6 +472,65 @@ impl<A: Application> Runner<A> {
         self.request_window_redraw(key);
     }
 
+    /// Ordinary keyboard and mouse events still belong to focused controls
+    /// and popups unless this window actually has that history destination.
+    fn history_input(&mut self, key: WindowKey, event: WindowEvent) -> WindowEvent {
+        if !matches!(
+            event,
+            WindowEvent::Keyboard(_) | WindowEvent::MouseInput { .. }
+        ) {
+            return event;
+        }
+        let Some(window) = self.windows.get(&key) else {
+            return event;
+        };
+        let Some(direction) = history_direction(
+            &event,
+            window.navigation,
+            window.modifiers,
+            || content_dispatch::ime_allowed(&self.app, key),
+            || self.topmost_input_popup_descendant(window.id()).is_some(),
+        ) else {
+            return event;
+        };
+
+        // Even a release consumed by a command must finish pointer bookkeeping.
+        if let WindowEvent::MouseInput {
+            state,
+            button,
+            position,
+        } = event
+            && let Some(window) = self.windows.get_mut(&key)
+        {
+            window.pointer_button(state, button, position);
+        }
+        WindowEvent::Navigate(direction)
+    }
+
+    /// Menu selections can arrive after focus or modality changes. Check the
+    /// originating window again and finish its current text composition before
+    /// replacing any part of the editor. The caller reconciles windows once.
+    pub(crate) fn navigate_window(&mut self, key: WindowKey, direction: Navigation) {
+        let Some(window) = self.windows.get(&key) else {
+            return;
+        };
+        let id = window.id();
+        if !window.navigation.allows(direction)
+            || self.native_modal.is_open()
+            || self.blocked_dialog_target(key).is_some()
+            || self.topmost_input_popup_descendant(id).is_some()
+        {
+            return;
+        }
+        self.finish_native_composition(id);
+        self.deliver_native_input();
+        if content_dispatch::dispatch_window_event(&mut self.app, key, Event::Navigate(direction)) {
+            self.sync_ime_allowed_for(key);
+            self.sync_cursor_icon_for(key);
+            self.request_window_redraw(key);
+        }
+    }
+
     pub(crate) fn handle_window_event(
         &mut self,
         event_loop: &EventLoop,
@@ -489,8 +552,10 @@ impl<A: Application> Runner<A> {
             return Ok(());
         }
 
+        let event = self.history_input(key, event);
         match event {
             WindowEvent::CloseRequested => self.request_window_close(key),
+            WindowEvent::Navigate(direction) => self.navigate_window(key, direction),
             WindowEvent::ToplevelDeactivated => {
                 // Switching applications with the keyboard can deactivate the
                 // toplevel while the compositor keeps its popup grab alive.
@@ -634,6 +699,27 @@ impl<A: Application> Runner<A> {
     }
 }
 
+/// Leave inactive shortcuts and every popup-owned input with their usual
+/// recipient. Looking up focus or popup ownership can walk a widget or
+/// window tree, so only query them for input that needs that decision.
+fn history_direction(
+    event: &WindowEvent,
+    navigation: NavigationAvailability,
+    modifiers: ModifiersState,
+    editing: impl FnOnce() -> bool,
+    popup_open: impl FnOnce() -> bool,
+) -> Option<Navigation> {
+    if !navigation.back && !navigation.forward {
+        return None;
+    }
+    let direction = match event {
+        WindowEvent::Keyboard(press) => bindings::history_key(press, modifiers, editing),
+        WindowEvent::MouseInput { state, button, .. } => bindings::history_button(*state, *button),
+        _ => None,
+    }?;
+    (navigation.allows(direction) && !popup_open()).then_some(direction)
+}
+
 /// Bring an open window's native title, theme and level, and its recorded
 /// owner and modality, in line with the application's current definition of
 /// it. While a native modal is open, a level change is only recorded.
@@ -642,6 +728,7 @@ fn update_window(
     definition: WindowDefinition,
     native_modal: &ModalState,
 ) {
+    existing.set_navigation(definition.navigation);
     existing.owner = definition.owner;
     existing.modal = definition.modal;
 
@@ -695,6 +782,7 @@ pub(crate) fn withheld_during_native_modal(event: &WindowEvent) -> bool {
             | WindowEvent::FramePressed
             | WindowEvent::PointerMoved(_)
             | WindowEvent::MouseInput { .. }
+            | WindowEvent::Navigate(_)
             | WindowEvent::OtherPointerButton { .. }
             | WindowEvent::MouseWheel { .. }
             | WindowEvent::Keyboard(_)
@@ -711,6 +799,7 @@ fn should_block_for_modal_dialog(event: &WindowEvent) -> bool {
             | WindowEvent::PointerMoved(_)
             | WindowEvent::PointerLeft
             | WindowEvent::MouseInput { .. }
+            | WindowEvent::Navigate(_)
             | WindowEvent::OtherPointerButton { .. }
             | WindowEvent::MouseWheel { .. }
             | WindowEvent::Keyboard(_)
@@ -755,9 +844,45 @@ mod tests {
     }
 
     #[test]
+    fn only_an_available_release_outside_an_input_popup_becomes_navigation() {
+        let back = NavigationAvailability {
+            back: true,
+            forward: false,
+        };
+        for (state, button, popup, expected) in [
+            (ElementState::Pressed, MouseButton::Back, false, None),
+            (ElementState::Released, MouseButton::Forward, false, None),
+            (ElementState::Released, MouseButton::Back, true, None),
+            (
+                ElementState::Released,
+                MouseButton::Back,
+                false,
+                Some(Navigation::Back),
+            ),
+        ] {
+            let event = WindowEvent::MouseInput {
+                state,
+                button,
+                position: PhysicalPosition::new(1.0, 2.0),
+            };
+            assert_eq!(
+                history_direction(
+                    &event,
+                    back,
+                    ModifiersState::empty(),
+                    || panic!("mouse navigation is independent of the caret"),
+                    || popup
+                ),
+                expected
+            );
+        }
+    }
+
+    #[test]
     fn a_native_modal_withholds_input_but_not_state_notifications() {
         for event in [
             WindowEvent::CloseRequested,
+            WindowEvent::Navigate(Navigation::Back),
             WindowEvent::ToplevelDeactivated,
             WindowEvent::PointerMoved(PhysicalPosition::new(1.0, 2.0)),
             WindowEvent::MouseInput {
@@ -771,6 +896,10 @@ mod tests {
         ] {
             assert!(withheld_during_native_modal(&event));
         }
+
+        assert!(should_block_for_modal_dialog(&WindowEvent::Navigate(
+            Navigation::Forward
+        )));
 
         // A window that missed these would still believe it was unfocused,
         // hovered or had modifiers held once the chooser closed.

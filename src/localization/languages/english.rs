@@ -127,6 +127,12 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SubsplitDisplayModeAllGroupsExpanded => "All Groups Expanded",
 
         Label::Ok => "OK",
+        Label::Back => "Back",
+        Label::Forward => "Forward",
+        Label::HistoryEmpty => "No navigation history.",
+        Label::HistoryBack => "You can go back.",
+        Label::HistoryForward => "You can go forward.",
+        Label::HistoryBoth => "You can go back or forward.",
         Label::Cancel => "Cancel",
         Label::Yes => "Yes",
         Label::No => "No",

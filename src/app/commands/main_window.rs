@@ -13,6 +13,11 @@ use crate::{
 impl LiveSplitOne {
     pub fn handle_main_window_command(&mut self, command: MainWindowCommand) {
         match command {
+            MainWindowCommand::LayoutReplaced => {
+                if let Some(editor) = self.windows.layout_editor_mut() {
+                    editor.document_replaced();
+                }
+            }
             MainWindowCommand::OpenWindow(window) => self.open_auxiliary_window(window),
             MainWindowCommand::BeginWorkflow(workflow) => self.begin_main_window_workflow(workflow),
             MainWindowCommand::OpenKnown(kind, path) => self.open_document(kind, path),

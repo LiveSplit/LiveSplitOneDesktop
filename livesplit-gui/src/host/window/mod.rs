@@ -12,7 +12,11 @@
 
 pub(crate) mod anchor;
 
-use crate::{GuiResult, graphics::text::TextAntialiasing, interaction::events::CursorIcon};
+use crate::{
+    GuiResult,
+    graphics::text::TextAntialiasing,
+    interaction::events::{CursorIcon, NavigationAvailability},
+};
 use dpi::{LogicalPosition, PhysicalPosition, PhysicalSize, Size};
 use std::{io, rc::Rc, sync::Arc};
 
@@ -146,6 +150,8 @@ impl WindowKey {
 /// only when the window is created.
 pub struct WindowDefinition {
     pub key: WindowKey,
+    /// Updated with the editor so native commands reflect this window's history.
+    pub navigation: NavigationAvailability,
     /// The title bar and task switcher text.
     pub title: String,
     /// The drawable area's initial size. None lets the platform choose.
@@ -179,6 +185,7 @@ impl WindowDefinition {
         Self {
             key,
             title: title.into(),
+            navigation: NavigationAvailability::default(),
             surface_size: None,
             min_surface_size: None,
             resizable: true,
@@ -193,6 +200,11 @@ impl WindowDefinition {
             modal: false,
             show_in_taskbar: true,
         }
+    }
+
+    pub const fn navigation(mut self, availability: NavigationAvailability) -> Self {
+        self.navigation = availability;
+        self
     }
 
     pub fn surface_size(mut self, size: impl Into<Size>) -> Self {

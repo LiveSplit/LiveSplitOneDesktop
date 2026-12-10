@@ -22,12 +22,19 @@ use livesplit_gui::{
     widgets::{Event, Update, Widget},
 };
 
+impl LayoutEditorWindow {
+    fn history_description(&self) -> &'static str {
+        self.history.description(self.language.get())
+    }
+}
+
 impl WindowContent for LayoutEditorWindow {
     fn definition(&self, theme: Option<WindowTheme>) -> WindowDefinition {
         WindowDefinition::new(
             LAYOUT_EDITOR_WINDOW_KEY,
             resolve(Label::LayoutEditorTitle, self.language.get()),
         )
+        .navigation(self.history.availability())
         .icon(main_window_icon())
         .resizable(true)
         .surface_size(LogicalSize::new(500.0, 700.0))
@@ -35,13 +42,14 @@ impl WindowContent for LayoutEditorWindow {
         .theme(theme)
     }
 
-    widget_accessibility!(root);
+    widget_accessibility!(root, description = history_description);
 }
 
 impl livesplit_gui::WindowPresentation for LayoutEditorWindow {
     widget_presentation!(root);
 
     fn theme_changed(&mut self) {
+        self.save_panel();
         self.settings_tab.set_items([
             resolve(Label::Layout, self.language.get()),
             resolve(Label::Component, self.language.get()),
@@ -65,6 +73,10 @@ impl WindowWidget for LayoutEditorWindow {
     type Command = LayoutEditorWindowCommand;
 
     fn handle_event(&mut self, event: Event<'_>) -> Update<LayoutEditorWindowCommand> {
+        if let Event::Navigate(direction) = event {
+            return self.navigate(direction).handled_key();
+        }
+
         if let Event::PopupResult(result) = &event
             && self.apply_popup_result(result)
         {

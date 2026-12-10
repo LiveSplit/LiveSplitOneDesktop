@@ -30,6 +30,7 @@ use crate::{
     },
 };
 use accesskit::{Action, ActionRequest, NodeId};
+use std::{cell::Cell, rc::Rc};
 
 // Dialog controls can paint focus rings two logical pixels past the panel.
 const PANEL_FOCUS_BLEED: f32 = 2.0;
@@ -64,12 +65,45 @@ pub type ScrollViewport<Message> = VerticalViewport<Message, false>;
 /// A dialog viewport that paints its background and leaves room for focus rings.
 pub type ScrollPanel<Message> = VerticalViewport<Message, true>;
 
+/// A vertical viewport's last displayed offset in logical pixels. Owners
+/// may request a restore before replacing content. The viewport clamps it
+/// against the new child's measured height on the next layout.
+#[derive(Clone, Default)]
+pub struct ScrollPosition(Rc<Cell<Position>>);
+
+#[derive(Clone, Copy)]
+enum Position {
+    Displayed(f32),
+    Requested(f32),
+}
+
+impl Default for Position {
+    fn default() -> Self {
+        Self::Displayed(0.0)
+    }
+}
+
+impl ScrollPosition {
+    /// Includes a pending restore if another navigation precedes layout.
+    pub fn offset(&self) -> f32 {
+        match self.0.get() {
+            Position::Displayed(offset) | Position::Requested(offset) => offset,
+        }
+    }
+
+    /// The owner schedules layout after changing the destination.
+    pub fn restore(&self, offset: f32) {
+        self.0.set(Position::Requested(offset));
+    }
+}
+
 /// Both surfaces have identical scrolling, event routing and layout. Only the
 /// backdrop and focus-ring clip depend on the decoration.
 pub struct VerticalViewport<Message, const PANEL: bool> {
     style: PanelStyle,
     child: Box<dyn Widget<Message>>,
     scroll: ScrollState,
+    position: Option<ScrollPosition>,
     modifiers: ModifiersState,
     wheel_gesture: WheelGesture<WheelTarget>,
     layout: Option<ScrollablePanelLayout>,
@@ -118,6 +152,7 @@ impl<Message, const PANEL: bool> VerticalViewport<Message, PANEL> {
             style,
             child: Box::new(child),
             scroll: ScrollState::new(),
+            position: None,
             modifiers: ModifiersState::empty(),
             wheel_gesture: WheelGesture::default(),
             layout: None,
@@ -127,6 +162,12 @@ impl<Message, const PANEL: bool> VerticalViewport<Message, PANEL> {
             pending_scroll_to_focus: false,
             sizing: ViewportSizing::Fill,
         }
+    }
+
+    /// Share the offset with the owner of this viewport on the UI thread.
+    pub fn with_position(mut self, position: ScrollPosition) -> Self {
+        self.position = Some(position);
+        self
     }
 
     fn contains_cursor_position(&self, position: Point) -> bool {
@@ -733,7 +774,18 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
         }
         self.layout = Some(layout);
 
-        if self.flush_pending_scroll_to_focus() {
+        // An explicit restoration belongs to the new content and takes
+        // precedence over a reveal queued by focus in the outgoing tree.
+        let repositioned = if let Some(position) = &self.position
+            && let Position::Requested(offset) = position.0.get()
+        {
+            self.pending_scroll_to_focus = false;
+            self.scroll.set_scroll_offset(offset)
+        } else {
+            self.flush_pending_scroll_to_focus()
+        };
+
+        if repositioned {
             self.scroll
                 .sync_layout(frame, viewport, child_height, layout.max_scroll_offset());
         }
@@ -750,6 +802,11 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
 
         self.child.layout(fonts, child_rect)?;
         self.scroll.did_layout();
+        if let Some(position) = &self.position {
+            position
+                .0
+                .set(Position::Displayed(self.scroll.scroll_offset()));
+        }
         self.layout = Some(layout);
         Ok(())
     }

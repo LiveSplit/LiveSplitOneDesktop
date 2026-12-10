@@ -29,6 +29,29 @@ pub use keyboard::{Key, KeyEvent, ModifiersState, PhysicalKey};
 pub use keyboard_types::{Code as KeyCode, Location as KeyLocation, NamedKey};
 pub use pointer::{MouseButton, MouseScrollDelta, ScrollSource, TouchPhase};
 
+/// A request to revisit a destination in the receiving window's history.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Navigation {
+    Back,
+    Forward,
+}
+
+/// Availability for the active view's native menu and other navigation controls.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NavigationAvailability {
+    pub back: bool,
+    pub forward: bool,
+}
+
+impl NavigationAvailability {
+    pub fn allows(self, direction: Navigation) -> bool {
+        match direction {
+            Navigation::Back => self.back,
+            Navigation::Forward => self.forward,
+        }
+    }
+}
+
 /// Whether a key or button went down or up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ElementState {

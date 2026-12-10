@@ -36,7 +36,7 @@ pub use crate::{
         form_table::Table,
         viewports::{
             table::{TableViewport, TableViewportColors},
-            vertical::{ScrollPanel, ScrollViewport},
+            vertical::{ScrollPanel, ScrollPosition, ScrollViewport},
         },
     },
 };

@@ -18,6 +18,8 @@ pub type FileActionResult = Result<FileAction, FileActionError>;
 pub enum FileAction {
     Unchanged,
     Changed,
+    /// A newly installed layout invalidates the open editor's row identities.
+    LayoutReplaced,
     /// The attempt advanced before the confirmed save could take its snapshot.
     AttemptChanged,
     Saved(Saved, SaveEffect),
@@ -84,6 +86,10 @@ pub fn finish_file_action(
     report: impl FnOnce(MainWindowCommand),
 ) -> bool {
     match result {
+        Ok(FileAction::LayoutReplaced) => {
+            report(MainWindowCommand::LayoutReplaced);
+            true
+        }
         Ok(completed) => completed.changed(),
         Err(error) => {
             report(error.into_command());

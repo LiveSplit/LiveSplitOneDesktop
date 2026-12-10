@@ -208,6 +208,7 @@ pub enum AuxiliaryWindow {
 /// Main-window requests that require application-owned windows or workflows.
 #[derive(Clone)]
 pub enum MainWindowCommand {
+    LayoutReplaced,
     OpenWindow(AuxiliaryWindow),
     BeginWorkflow(MainWindowWorkflow),
     /// Open a known splits or layout file, asking about unsaved changes as

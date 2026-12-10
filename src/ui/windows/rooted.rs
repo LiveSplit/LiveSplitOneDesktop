@@ -122,8 +122,9 @@ macro_rules! widget_presentation {
 /// Expand to the application `WindowContent::accessibility_tree` method of a
 /// window whose accessible content is the root widget at the field path
 /// given, laid out at the window's size before its nodes are collected.
+/// A window may supply a localized description of commands that have no widget.
 macro_rules! widget_accessibility {
-    ($($root:ident).+) => {
+    ($($root:ident).+ $(, description = $description:ident)?) => {
         fn accessibility_tree(
             &mut self,
             window_title: &str,
@@ -131,13 +132,15 @@ macro_rules! widget_accessibility {
             width: f32,
             height: f32,
         ) -> livesplit_gui::GuiResult<livesplit_gui::AccessibilityTreeState> {
-            crate::ui::windows::rooted::widget_accessibility_tree(
+            let tree = crate::ui::windows::rooted::widget_accessibility_tree(
                 &mut self.$($root).+,
                 window_title,
                 fonts,
                 width,
                 height,
-            )
+            )?;
+            $(let tree = tree.with_window_description(self.$description());)?
+            Ok(tree)
         }
     };
 }

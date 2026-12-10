@@ -214,6 +214,7 @@ impl SegmentsEdit<'_> {
                 .zip(state.segments())
                 .any(|(row, segment)| row.comparison_times.len() != segment.comparison_times.len())
         {
+            self.state.forget_unfinished();
             self.state.segment_rows = state
                 .segments()
                 .map(|segment| {

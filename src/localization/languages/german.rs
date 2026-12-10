@@ -145,6 +145,12 @@ pub fn resolve(label: Label) -> &'static str {
         Label::SubsplitDisplayModeAllGroupsExpanded => "Alle Gruppen erweitert",
 
         Label::Ok => "OK",
+        Label::Back => "Zurück",
+        Label::Forward => "Vorwärts",
+        Label::HistoryEmpty => "Kein Navigationsverlauf vorhanden.",
+        Label::HistoryBack => "Du kannst zurück navigieren.",
+        Label::HistoryForward => "Du kannst vorwärts navigieren.",
+        Label::HistoryBoth => "Du kannst zurück oder vorwärts navigieren.",
         Label::Cancel => "Abbrechen",
         Label::Yes => "Ja",
         Label::No => "Nein",

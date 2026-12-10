@@ -6,7 +6,7 @@
 //! have a separate caller-owned generation so presentation refreshes need not
 //! invalidate an otherwise valid action. Revalidate tokens before dispatch.
 
-use crate::text::editor::editing;
+use crate::{input::Navigation, text::editor::editing};
 
 /// Opaque application selection, copied by a native callback without app access.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +50,8 @@ pub enum SystemAction {
     Quit,
     /// Close the focused window through its ordinary close-request policy.
     Close,
+    /// Revisit the focused window's previous or next destination.
+    Navigate(Navigation),
     Hide,
     HideOthers,
     ShowAll,

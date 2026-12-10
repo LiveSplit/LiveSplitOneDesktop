@@ -14,7 +14,7 @@ use crate::{
     host::{file_chooser::ModalState, switch::Frame as NativeSwitchFrame, wake::WakeHandle},
     interaction::events::{
         CursorIcon, ElementState, ImeCursorArea, ImeHint, ImeSurrounding, ModifiersState,
-        MouseButton,
+        MouseButton, NavigationAvailability,
     },
     platform::{
         backend::NativeWindow,
@@ -116,6 +116,7 @@ pub(crate) struct WindowState {
     pub(crate) current_cursor_position: Option<Point>,
     pub(crate) drop_indicator: Option<DropIndicator>,
     pub(crate) label_tooltip: Hover,
+    pub(crate) navigation: NavigationAvailability,
     pub(crate) modifiers: ModifiersState,
     pointer_buttons: PointerButtons,
     pub(crate) key_interpretation: KeyInterpretation,
@@ -188,6 +189,7 @@ impl WindowState {
             current_cursor_position: None,
             drop_indicator: None,
             label_tooltip: Hover::default(),
+            navigation: NavigationAvailability::default(),
             modifiers: ModifiersState::empty(),
             pointer_buttons: PointerButtons::default(),
             key_interpretation: KeyInterpretation::default(),
@@ -242,6 +244,13 @@ impl WindowState {
     pub(crate) fn mouse_button(&mut self, state: ElementState, button: MouseButton) -> MouseButton {
         self.pointer_buttons
             .translate(state, button, self.modifiers)
+    }
+
+    pub(crate) fn set_navigation(&mut self, availability: NavigationAvailability) {
+        self.navigation = availability;
+        if let Some(observer) = &self.editing_observer {
+            observer.set_navigation(availability);
+        }
     }
 
     pub(crate) fn observe_editing(&mut self, application: &NativeApplication) -> GuiResult<()> {

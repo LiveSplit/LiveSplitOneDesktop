@@ -29,7 +29,7 @@ use crate::{
     host::window::{ResizeDirection, anchor::PopupAnchor},
     interaction::events::{
         CursorIcon, ElementState, Ime, ImeHint, ImeSurrounding, KeyEvent, ModifiersState,
-        MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
+        MouseButton, MouseScrollDelta, Navigation, ScrollSource, TouchPhase,
     },
     platform::{
         backend::{EventLoop, NativeWindow},
@@ -379,6 +379,8 @@ pub(crate) trait EventLoopOps: HasDisplayHandle {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum WindowEvent {
     CloseRequested,
+    /// The OS recognized a history action, independently of its input device.
+    Navigate(Navigation),
     Focused(bool),
     /// The whole native window family lost activation, even if one of its
     /// popups still has keyboard focus.

@@ -138,6 +138,13 @@ impl<A: Application> Runner<A> {
                     Request::Activation(active) => runner.app.on_activation_changed(active),
                     Request::Menu(command) => runner.app.on_menu_command(command),
                     Request::Edit(request) => runner.deliver_edit_request(request),
+                    Request::Navigate(target, direction) => {
+                        if target.is_live()
+                            && let Some(key) = runner.windows.key_for_native(target.window)
+                        {
+                            runner.navigate_window(key, direction);
+                        }
+                    }
                     Request::Close(request) => runner.deliver_close_request(event_loop, request)?,
                 }
 

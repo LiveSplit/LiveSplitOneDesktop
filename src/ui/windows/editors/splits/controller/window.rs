@@ -32,12 +32,19 @@ use livesplit_gui::{
     widgets::{Event, Update, Widget},
 };
 
+impl SplitsEditorWindow {
+    fn history_description(&self) -> &'static str {
+        self.shell.history.description(self.language.get())
+    }
+}
+
 impl WindowContent for SplitsEditorWindow {
     fn definition(&self, theme: Option<WindowTheme>) -> WindowDefinition {
         WindowDefinition::new(
             SPLITS_EDITOR_WINDOW_KEY,
             self.resolve(Label::SplitsEditorTitle),
         )
+        .navigation(self.shell.history.availability())
         .icon(main_window_icon())
         .resizable(true)
         .surface_size(LogicalSize::new(800.0, f64::from(SPLITS_EDITOR_MIN_HEIGHT)))
@@ -48,7 +55,7 @@ impl WindowContent for SplitsEditorWindow {
         .theme(theme)
     }
 
-    widget_accessibility!(shell.root);
+    widget_accessibility!(shell.root, description = history_description);
 }
 
 impl SplitsEditorWindow {
@@ -127,6 +134,10 @@ impl WindowWidget for SplitsEditorWindow {
     type Command = SplitsEditorWindowCommand;
 
     fn handle_event(&mut self, event: Event<'_>) -> Update<SplitsEditorWindowCommand> {
+        if let Event::Navigate(direction) = event {
+            return self.navigate(direction).handled_key();
+        }
+
         if let Event::PopupResult(result) = &event
             && let Some(update) = self.apply_popup_result(result)
         {

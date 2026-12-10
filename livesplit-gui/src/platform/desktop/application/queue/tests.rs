@@ -3,6 +3,7 @@
 use crate::{
     WakeHandle,
     host::menu as menu_bar,
+    input::Navigation,
     platform::desktop::application::{
         Request,
         editing::{Publication, State},
@@ -65,19 +66,24 @@ fn close_requests_keep_arrival_order_and_cannot_wake_a_closed_session() {
     let source = window_target::Source::new(crate::WindowId::from_raw(1));
     let request = source.request();
     producer.close_window(request.clone());
+    producer.navigate(request.clone(), Navigation::Back);
     producer.reopen();
 
     assert_eq!(
         queue.take_requests(),
-        [Request::Close(request.clone()), Request::Reopen],
+        [
+            Request::Close(request.clone()),
+            Request::Navigate(request.clone(), Navigation::Back),
+            Request::Reopen
+        ],
     );
 
-    assert_eq!(wakes.load(Ordering::Relaxed), 2);
+    assert_eq!(wakes.load(Ordering::Relaxed), 3);
 
     queue.close();
     producer.close_window(request);
     assert!(queue.take_requests().is_empty());
-    assert_eq!(wakes.load(Ordering::Relaxed), 2);
+    assert_eq!(wakes.load(Ordering::Relaxed), 3);
 }
 
 #[test]

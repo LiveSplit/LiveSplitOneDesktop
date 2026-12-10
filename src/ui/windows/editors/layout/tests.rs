@@ -24,10 +24,12 @@ use livesplit_gui::{
     widgets::{Event, Widget},
 };
 
+#[track_caller]
 pub fn window(language: &LiveLanguage, fonts: &FontContext) -> LayoutEditorWindow {
     window_with_appearance(language, fonts, Appearance::Dark)
 }
 
+#[track_caller]
 fn window_with_appearance(
     language: &LiveLanguage,
     fonts: &FontContext,

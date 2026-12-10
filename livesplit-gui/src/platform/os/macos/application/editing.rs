@@ -1,4 +1,5 @@
-//! Per-view AppKit responder insertion for editing and window close requests.
+//! Per-view AppKit responder for editing, closing and Back/Forward commands.
+//! Menu selections and discrete page swipes target the originating window.
 //!
 //! Winit keeps its view as first responder/IME client. An instance-owned responder
 //! immediately after that view handles standard actions using cached field state,
@@ -11,6 +12,8 @@
 use crate::{
     GuiResult, WindowId,
     host::menu::Shortcut,
+    input::{Navigation, NavigationAvailability},
+    interaction::bindings::macos::swipe_navigation,
     platform::{
         backend::NativeWindow,
         desktop::application::{
@@ -30,23 +33,33 @@ use objc2::{
     sel,
 };
 use objc2_app_kit::{
-    NSMenuItem, NSMenuItemValidation, NSPasteboard, NSPasteboardTypeString, NSResponder, NSView,
+    NSEvent, NSMenuItem, NSMenuItemValidation, NSPasteboard, NSPasteboardTypeString, NSResponder,
+    NSView,
 };
 use objc2_foundation::{NSArray, NSObjectProtocol, NSString};
-use std::{cell::RefCell, io, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    io,
+    rc::Rc,
+};
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 struct Actions {
     source: WindowId,
     state: Rc<RefCell<State>>,
     producer: Producer,
-    close: window_target::Request,
+    target: window_target::Request,
+    navigation: Cell<NavigationAvailability>,
     pasteboard: Retained<NSPasteboard>,
     // Construct once per window, not during validation or on timer frames.
     text_types: Retained<NSArray<NSString>>,
 }
 
 impl Actions {
+    fn allows_navigation(&self, direction: Navigation) -> bool {
+        self.target.is_live() && self.navigation.get().allows(direction)
+    }
+
     fn allows(&self, action: Action) -> bool {
         let allowed = self.state.borrow().allows(self.source, action);
         // Release the snapshot borrow before calling AppKit. Availability only
@@ -96,8 +109,10 @@ define_class!(
 
             match item.action() {
                 Some(selector) if selector == sel!(performClose:) => {
-                    receiver.ivars().close.is_live()
+                    receiver.ivars().target.is_live()
                 }
+                Some(selector) if selector == sel!(goBack:) => receiver.ivars().allows_navigation(Navigation::Back),
+                Some(selector) if selector == sel!(goForward:) => receiver.ivars().allows_navigation(Navigation::Forward),
                 selector => selector
                     .and_then(action)
                     .is_some_and(|action| receiver.ivars().allows(action)),
@@ -113,8 +128,26 @@ define_class!(
             let receiver: Retained<Self> = self.into();
             let actions = receiver.ivars();
 
-            if actions.close.is_live() {
-                actions.producer.close_window(actions.close.clone());
+            if actions.target.is_live() {
+                actions.producer.close_window(actions.target.clone());
+            }
+        }
+
+        #[unsafe(method(goBack:))]
+        fn back(&self, _sender: Option<&AnyObject>) { self.navigate(Navigation::Back); }
+
+        #[unsafe(method(goForward:))]
+        fn forward(&self, _sender: Option<&AnyObject>) { self.navigate(Navigation::Forward); }
+
+        // AppKit sends a discrete swipe when the configured gesture owns the
+        // motion. Two-finger scrolling (including momentum) stays with the
+        // scroll view, particularly the splits editor's comparison columns.
+        #[unsafe(method(swipeWithEvent:))]
+        fn swipe(&self, event: &NSEvent) {
+            if !swipe_navigation(event.deltaX(), event.deltaY()).is_some_and(|direction| self.navigate(direction)) {
+                // SAFETY: Forward the original AppKit event to NSResponder,
+                // which continues its normal responder-chain handling.
+                unsafe { let _: () = msg_send![super(self), swipeWithEvent: event]; }
             }
         }
 
@@ -142,6 +175,17 @@ define_class!(
 );
 
 impl Responder {
+    fn navigate(&self, direction: Navigation) -> bool {
+        let receiver: Retained<Self> = self.into();
+        let actions = receiver.ivars();
+        if actions.allows_navigation(direction) {
+            actions.producer.navigate(actions.target.clone(), direction);
+            true
+        } else {
+            false
+        }
+    }
+
     fn dispatch(&self, action: Action) {
         // The observer may be removed during a reentrant AppKit call. Retaining
         // this receiver keeps its Rust ivars valid through check and publication;
@@ -162,13 +206,20 @@ impl Responder {
 pub struct WindowObserver {
     // The adapter holds only a weak lease, so even a retained callback expires
     // when this guard is removed. Drop it before releasing native responder objects.
-    _close_source: window_target::Source,
+    _window_source: window_target::Source,
     view: Retained<NSView>,
     responder: Retained<Responder>,
     previous: Option<Retained<NSResponder>>,
 }
 
 impl WindowObserver {
+    /// AppKit validates its key equivalents synchronously, including while a
+    /// native text field is first responder. Read this per-window snapshot
+    /// without borrowing application content in a native callback.
+    pub(crate) fn set_navigation(&self, availability: NavigationAvailability) {
+        self.responder.ivars().navigation.set(availability);
+    }
+
     /// Retain the live AppKit view and install its UI-thread action responder.
     /// A wrong/unavailable native handle fails without altering the old chain.
     /// Keep the owning window alive and its view hierarchy unchanged until Drop.
@@ -188,7 +239,7 @@ impl WindowObserver {
         configure_view(&view)?;
         // Requests name windows by the GUI's identifier, as the runner does.
         let source = window.id();
-        let close_source = window_target::Source::new(source);
+        let window_source = window_target::Source::new(source);
 
         let responder = Responder::new(
             mtm,
@@ -196,7 +247,8 @@ impl WindowObserver {
                 source,
                 state,
                 producer,
-                close: close_source.request(),
+                target: window_source.request(),
+                navigation: Cell::default(),
                 pasteboard: NSPasteboard::generalPasteboard(),
                 // SAFETY: AppKit exports this immutable NSString constant; copying
                 // its reference into an owning NSArray preserves its native lifetime.
@@ -215,7 +267,7 @@ impl WindowObserver {
         };
 
         Ok(Self {
-            _close_source: close_source,
+            _window_source: window_source,
             view,
             responder,
             previous,

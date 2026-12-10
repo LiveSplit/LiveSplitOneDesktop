@@ -2,8 +2,44 @@
 
 use crate::interaction::{
     bindings::{DialogKeyAction, popup::Policy},
-    events::{ElementState, Key, KeyEvent, ModifiersState, NamedKey},
+    events::{ElementState, Key, KeyEvent, ModifiersState, NamedKey, Navigation},
 };
+
+/// Command-bracket is also a native menu equivalent. Chromium delays the
+/// Command-arrow aliases until content has had a chance to move the caret.
+/// See chrome/browser/global_keyboard_shortcuts_mac.mm.
+pub fn navigation_key(
+    key: Key<&str>,
+    modifiers: ModifiersState,
+    editing: impl FnOnce() -> bool,
+) -> Option<Navigation> {
+    if modifiers != ModifiersState::META {
+        return None;
+    }
+    match key {
+        Key::Character("[") => Some(Navigation::Back),
+        Key::Character("]") => Some(Navigation::Forward),
+        Key::Named(NamedKey::ArrowLeft) => (!editing()).then_some(Navigation::Back),
+        Key::Named(NamedKey::ArrowRight) => (!editing()).then_some(Navigation::Forward),
+        _ => None,
+    }
+}
+
+/// AppKit's discrete Swipe events have unit deltas and left is positive.
+/// Only a horizontal swipe chooses history; ordinary scrollWheel deltas
+/// and momentum never reach this binding.
+pub(crate) fn swipe_navigation(horizontal: f64, vertical: f64) -> Option<Navigation> {
+    if vertical != 0.0 {
+        return None;
+    }
+    if horizontal > 0.0 {
+        Some(Navigation::Back)
+    } else if horizontal < 0.0 {
+        Some(Navigation::Forward)
+    } else {
+        None
+    }
+}
 
 /// Report Command (Meta), independently of Control, Shift and Alt.
 pub fn command_modifier_active(modifiers: ModifiersState) -> bool {

@@ -23,7 +23,12 @@ use livesplit_gui::widgets::SelectableListItem;
 impl LayoutEditorWindow {
     pub fn rebuild_root(&mut self) {
         let state = self.editor_state();
-        self.sync_component_list(&state);
+        self.rebuild_from_state(&state);
+    }
+
+    pub fn rebuild_from_state(&mut self, state: &LayoutEditorState) {
+        self.selected_component = state.selected_component as usize;
+        self.sync_component_list(state);
         // The popup only gives us back an action ID, so we snapshot the custom
         // variable names that were used to build the menu. That keeps the
         // pseudo-component actions aligned with the visible entries even though
@@ -48,7 +53,7 @@ impl LayoutEditorWindow {
         let comparisons = self.current_comparisons();
 
         let settings_panel = build_settings_panel(
-            current_settings_description(&state, self.active_settings_tab),
+            current_settings_description(state, self.active_settings_tab),
             SettingsPanelMessages::new(
                 LayoutEditorAction::new(
                     LayoutEditorCommand::ApplySettingsControls,
@@ -78,6 +83,7 @@ impl LayoutEditorWindow {
 
         self.setting_bindings = settings_panel.bindings;
         self.settings_panel.set_child(settings_panel.panel);
+        self.restore_text_drafts();
     }
 
     fn sync_component_list(&self, state: &LayoutEditorState) {
@@ -100,39 +106,18 @@ impl LayoutEditorWindow {
         let _ = self.action_buttons.move_down.set(buttons.can_move_down);
     }
 
-    fn sync_selection_from_editor(&mut self) -> bool {
-        let selected_component = self.editor_state().selected_component as usize;
-        self.component_list.set_selected(Some(selected_component))
-    }
-
-    pub fn sync_editor_from_selection(&mut self) -> bool {
-        let Some(selected_component) = self.component_list.selected() else {
-            return self.sync_selection_from_editor();
-        };
-
-        if self.editor_state().selected_component as usize == selected_component {
-            return false;
+    /// False if a control changed the schema, invalidating other row indices.
+    pub fn flush_settings(&mut self, fields: &SettingsDescription) -> bool {
+        let signature = settings_panel_signature(fields);
+        for i in 0..self.setting_bindings.len() {
+            let binding = &self.setting_bindings[i];
+            if let Some(value) = binding.current_value(fields, Some(&mut self.image_cache)) {
+                self.apply_setting_value(binding.index, value);
+                if self.settings_panel_signature() != signature {
+                    return false;
+                }
+            }
         }
-
-        self.with_open_editor(|editor| editor.select(selected_component));
-        self.shared_layout.mark_editor_selection_changed();
-        self.active_settings_tab = SettingsTab::Component;
-        // This successful selection change already returns true for the whole view.
-        let _ = self
-            .settings_tab
-            .set_selected(SettingsTab::Component.index());
-        let _ = self.sync_selection_from_editor();
-        true
-    }
-
-    pub fn sync_settings_tab_from_handle(&mut self) -> bool {
-        let next_tab = SettingsTab::from_index(self.settings_tab.selected());
-
-        if next_tab == self.active_settings_tab {
-            return false;
-        }
-
-        self.active_settings_tab = next_tab;
         true
     }
 
@@ -204,7 +189,7 @@ impl LayoutEditorWindow {
     }
 }
 
-fn current_settings_description(
+pub fn current_settings_description(
     state: &LayoutEditorState,
     tab: SettingsTab,
 ) -> &SettingsDescription {

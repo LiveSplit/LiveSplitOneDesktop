@@ -16,18 +16,21 @@ use crate::{
         image_chooser as file_dialog,
         windows::{
             TextPromptSubmit,
-            editors::splits::{
-                SplitsEditorWindow,
-                auto_splitter::AutoSplitterCommand,
-                comparisons::{
-                    CleaningMenuAction, ComparisonHeaderMenuAction, ComparisonsCommand,
-                    ComparisonsEditor, ComparisonsMenuAction, comparison_name_prompt_config,
-                    goal_comparison_prompt_config, rename_comparison_prompt_config,
+            editors::{
+                navigation::Direction,
+                splits::{
+                    SplitsEditorWindow,
+                    auto_splitter::AutoSplitterCommand,
+                    comparisons::{
+                        CleaningMenuAction, ComparisonHeaderMenuAction, ComparisonsCommand,
+                        ComparisonsEditor, ComparisonsMenuAction, comparison_name_prompt_config,
+                        goal_comparison_prompt_config, rename_comparison_prompt_config,
+                    },
+                    icon_menu::IconMenuAction,
+                    segments::{EditorRowTarget, SegmentCommand},
+                    shell::action::{IconTarget, SplitsEditorCommand},
+                    variables::{VariablesCommand, custom_variable_prompt_config},
                 },
-                icon_menu::IconMenuAction,
-                segments::{EditorRowTarget, SegmentCommand},
-                shell::action::{IconTarget, SplitsEditorCommand},
-                variables::{VariablesCommand, custom_variable_prompt_config},
             },
         },
     },
@@ -383,6 +386,14 @@ impl SplitsEditorWindow {
         result
     }
 
+    fn navigate(&mut self, direction: Direction) -> Update<SplitsEditorWindowCommand> {
+        let Some(next) = self.shell.history.step(direction, self.shell.active_tab) else {
+            return Update::none();
+        };
+        self.activate_tab(next);
+        Update::redraw()
+    }
+
     fn handle_action(&mut self, action: SplitsEditorCommand) -> Update<SplitsEditorWindowCommand> {
         // An accessible button or menu can activate while the current cell
         // still has focus. Commit its draft before the command changes rows.
@@ -502,11 +513,13 @@ impl SplitsEditorWindow {
                 Update::redraw()
             }
             SegmentCommand::MoveSegmentsUp => {
+                self.segments.forget_unfinished();
                 self.editor.move_segments_up();
                 self.rebuild_root();
                 Update::redraw()
             }
             SegmentCommand::MoveSegmentsDown => {
+                self.segments.forget_unfinished();
                 self.editor.move_segments_down();
                 self.rebuild_root();
                 Update::redraw()
@@ -580,6 +593,7 @@ impl SplitsEditorWindow {
                     .move_comparison(source_index, target_index)
                     .is_ok()
                 {
+                    self.segments.forget_unfinished();
                     self.rebuild_root();
                     Update::redraw()
                 } else {

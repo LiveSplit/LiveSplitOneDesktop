@@ -2,8 +2,26 @@
 
 use crate::interaction::{
     bindings::DialogKeyAction,
-    events::{Key, ModifiersState, NamedKey},
+    events::{Key, ModifiersState, NamedKey, Navigation},
 };
+
+/// Chromium binds Alt and AltGr with the horizontal arrows on Windows and
+/// Linux. Match only the normalized AltGr modifier; Ctrl+Alt can be a
+/// distinct user binding. See chrome/browser/ui/accelerator_table.cc.
+pub fn navigation_key(
+    key: Key<&str>,
+    modifiers: ModifiersState,
+    _editing: impl FnOnce() -> bool,
+) -> Option<Navigation> {
+    if modifiers != ModifiersState::ALT && modifiers != ModifiersState::ALT_GRAPH {
+        return None;
+    }
+    match key {
+        Key::Named(NamedKey::ArrowLeft) => Some(Navigation::Back),
+        Key::Named(NamedKey::ArrowRight) => Some(Navigation::Forward),
+        _ => None,
+    }
+}
 
 /// Preserve Return-to-focused-footer and existing modifier handling in dialogs.
 /// Modifier filtering here would change established Windows/Linux behavior.

@@ -13,21 +13,24 @@ use crate::{
         editor_controls::editor_tabbed_panel,
         windows::{
             dialogs::buttons::confirmation_row,
-            editors::splits::{
-                comparisons::ComparisonsCommand,
-                segments::{SegmentActionHandles, SegmentCommand},
-                shell::{
-                    action::{
-                        SplitsEditorAction, SplitsEditorCommand, SplitsEditorSidePanelKind,
-                        SplitsEditorTab,
+            editors::{
+                navigation::History,
+                splits::{
+                    comparisons::ComparisonsCommand,
+                    segments::{SegmentActionHandles, SegmentCommand},
+                    shell::{
+                        action::{
+                            SplitsEditorAction, SplitsEditorCommand, SplitsEditorSidePanelKind,
+                            SplitsEditorTab,
+                        },
+                        style::{
+                            auto_splitter_tab_panel_style, splits_editor_action_scroll_style,
+                            splits_editor_body_style, splits_editor_side_button_style,
+                            splits_editor_tab_scroll_style,
+                        },
                     },
-                    style::{
-                        auto_splitter_tab_panel_style, splits_editor_action_scroll_style,
-                        splits_editor_body_style, splits_editor_side_button_style,
-                        splits_editor_tab_scroll_style,
-                    },
+                    variables::VariablesCommand,
                 },
-                variables::VariablesCommand,
             },
         },
     },
@@ -356,6 +359,7 @@ fn enabled_side_button(
 pub struct EditorShell {
     pub root: Column<SplitsEditorAction>,
     pub active_tab: SplitsEditorTab,
+    pub history: History<SplitsEditorTab>,
     pub active_side_panel: Option<SplitsEditorSidePanelKind>,
     pub action_panel: SlotHandle<SplitsEditorAction>,
     pub editor_panel: SlotHandle<SplitsEditorAction>,
@@ -400,6 +404,7 @@ impl EditorShell {
         Self {
             root,
             active_tab,
+            history: History::default(),
             active_side_panel: None,
             action_panel,
             editor_panel,

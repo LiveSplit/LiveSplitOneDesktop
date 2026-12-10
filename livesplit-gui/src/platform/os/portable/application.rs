@@ -7,6 +7,7 @@
 use crate::{
     GuiResult, WakeHandle,
     host::menu as menu_bar,
+    input::NavigationAvailability,
     platform::{
         backend::NativeWindow,
         desktop::application::{Requests, editing},
@@ -20,6 +21,10 @@ pub struct Session;
 
 /// No responder-chain resource is installed on ordinary window backends.
 pub struct WindowObserver;
+
+impl WindowObserver {
+    pub(crate) fn set_navigation(&self, _availability: NavigationAvailability) {}
+}
 
 impl Session {
     /// Ordinary window backends do not request native menu publications.

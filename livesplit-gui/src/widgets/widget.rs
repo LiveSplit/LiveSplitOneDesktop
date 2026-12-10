@@ -46,6 +46,8 @@ pub enum ScrollOrigin<'a> {
 
 #[derive(Clone)]
 pub enum Event<'a> {
+    /// A native history command addressed to this window.
+    Navigate(crate::input::Navigation),
     /// A native text drag is hovering over, or being dropped into, a field.
     TextDrop(crate::TextDrop<'a>),
     /// A local file offered for copying at its native drag position.

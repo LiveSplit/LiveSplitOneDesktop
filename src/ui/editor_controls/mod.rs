@@ -130,13 +130,24 @@ pub fn editor_shell<Message: ButtonData + Clone + 'static>(
     cancel_action: Message,
     appearance: Appearance,
 ) -> Column<Message> {
-    Column::with_scroll_body(
-        Flexible::new(ScrollPanel::new(appearance.dialog_scroll_style(), content))
-            .grow(1.0)
-            .shrink(1.0)
-            .min_height(0.0),
+    scroll_shell(
+        ScrollPanel::new(appearance.dialog_scroll_style(), content),
+        confirm_action,
+        cancel_action,
+        appearance,
     )
-    .push(editor_footer(confirm_action, cancel_action, appearance))
+}
+
+/// Keep an editor's footer fixed while forwarding window-level scrolling to
+/// the supplied viewport, including when a footer action has keyboard focus.
+pub fn scroll_shell<M: ButtonData + Clone + 'static>(
+    panel: ScrollPanel<M>,
+    confirm_action: M,
+    cancel_action: M,
+    appearance: Appearance,
+) -> Column<M> {
+    Column::with_scroll_body(Flexible::new(panel).grow(1.0).shrink(1.0).min_height(0.0))
+        .push(editor_footer(confirm_action, cancel_action, appearance))
 }
 
 pub fn editor_tabbed_panel<Message>(

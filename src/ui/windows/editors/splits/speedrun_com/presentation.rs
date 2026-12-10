@@ -131,6 +131,12 @@ impl SplitsEditorWindow {
             .ne(labels.iter().copied())
         {
             self.shell.timing_tabs.set_items(labels);
+            // Rules can disappear while it is on either branch. Tab indices
+            // also shift, so reconcile using tab identities.
+            let visible = SplitsEditorTab::visible(self.speedrun_com.enabled());
+            self.shell.history.reconcile(self.shell.active_tab, |tab| {
+                visible.contains(tab).then_some(*tab)
+            });
         }
     }
 

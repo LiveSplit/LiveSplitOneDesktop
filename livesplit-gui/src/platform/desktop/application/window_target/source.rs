@@ -1,4 +1,4 @@
-//! Guard-owned identity for producing requests from native close responders.
+//! Guard-owned identity for producing requests from native window responders.
 //!
 //! This owns no window or routing policy. Callers retain the source exactly as
 //! long as its responder is installed; requests keep only weak lifetime identity.

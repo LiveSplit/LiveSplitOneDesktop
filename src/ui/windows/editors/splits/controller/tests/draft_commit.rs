@@ -541,3 +541,69 @@ fn accessible_edits_focus_the_addressed_cell_and_commit_the_previous_row() {
     assert_eq!(run.segment(1).name(), edits[1].1);
     assert_eq!(run.segment(2).name(), "Subsplit B");
 }
+
+#[test]
+fn navigating_timing_tabs_keeps_edits_with_their_original_method() {
+    use livesplit_gui::{
+        input::Navigation,
+        widgets::{Event, Widget},
+    };
+
+    let mut editor = window();
+    draft(
+        &editor.segments.segment_rows[1].best_segment_time,
+        "unfinished",
+    );
+    draft(&editor.segments.segment_rows[0].split_time, "12");
+    editor
+        .shell
+        .timing_tabs
+        .set_selected(SplitsEditorTab::GameTime.index(editor.speedrun_com.enabled()));
+    editor.apply_non_action_update(Update::none());
+    draft(&editor.segments.segment_rows[0].split_time, "9");
+
+    // Changing the selected tab programmatically does not focus the strip.
+    // Traversing those same tabs must preserve that input modality.
+    assert!(!editor.shell.root.has_focus());
+    for (direction, expected) in [
+        (Navigation::Back, TimingMethod::RealTime),
+        (Navigation::Forward, TimingMethod::GameTime),
+    ] {
+        let result = editor.handle_event(Event::Navigate(direction));
+        assert!(result.needs_redraw && result.message.is_none());
+        assert_eq!(editor.editor.selected_timing_method(), expected);
+        assert!(!editor.shell.root.has_focus());
+        assert_eq!(
+            editor.segments.segment_rows[1].best_segment_time.text() == "unfinished",
+            expected == TimingMethod::RealTime
+        );
+    }
+    let Some(SplitsEditorWindowCommand::Apply { run }) = editor
+        .handle_action(SplitsEditorCommand::ConfirmClose)
+        .message
+    else {
+        panic!("Apply returns the session's edited run");
+    };
+    let time = run.segment(0).personal_best_split_time();
+    assert_eq!(time.real_time, Some(TimeSpan::from_seconds(12.0)));
+    assert_eq!(time.game_time, Some(TimeSpan::from_seconds(9.0)));
+}
+
+#[test]
+fn removing_the_active_rules_tab_restores_the_surviving_timing_draft() {
+    let mut editor = window();
+    editor.configure_speedrun_com(true);
+    let cell = editor.segments.segment_rows[0].split_time.clone();
+    draft(&cell, "unfinished");
+    editor
+        .shell
+        .timing_tabs
+        .set_selected(SplitsEditorTab::Rules.index(true));
+    editor.apply_non_action_update(Update::none());
+    assert!(editor.shell.active_tab == SplitsEditorTab::Rules);
+
+    editor.configure_speedrun_com(false);
+    assert!(editor.shell.active_tab == SplitsEditorTab::RealTime);
+    assert_eq!(cell.text(), "unfinished");
+    assert_eq!(editor.definition(None).navigation, Default::default());
+}

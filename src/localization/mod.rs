@@ -236,6 +236,12 @@ pub enum Label {
     SubsplitDisplayModeAllGroupsExpanded,
 
     Ok,
+    Back,
+    Forward,
+    HistoryEmpty,
+    HistoryBack,
+    HistoryForward,
+    HistoryBoth,
     Cancel,
     Yes,
     No,

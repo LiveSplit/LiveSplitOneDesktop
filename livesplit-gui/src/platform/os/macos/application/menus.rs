@@ -7,6 +7,7 @@
 
 use crate::{
     host::menu::{Command as MenuCommand, Definition, Group, Item, Role, Shortcut, SystemAction},
+    input::Navigation,
     platform::{
         desktop::application::{menu_tracking::Tracking, queue::Producer},
         os::macos::application::editing,
@@ -410,6 +411,12 @@ fn set_shortcut(item: &NSMenuItem, shortcut: Shortcut) {
 fn system_item(mtm: MainThreadMarker, title: &str, action: SystemAction) -> Retained<NSMenuItem> {
     let (selector, key, modifiers) = match action {
         SystemAction::Quit => (sel!(terminate:), "q", NSEventModifierFlags::Command),
+        SystemAction::Navigate(Navigation::Back) => {
+            (sel!(goBack:), "[", NSEventModifierFlags::Command)
+        }
+        SystemAction::Navigate(Navigation::Forward) => {
+            (sel!(goForward:), "]", NSEventModifierFlags::Command)
+        }
         SystemAction::Close => (sel!(performClose:), "w", NSEventModifierFlags::Command),
         SystemAction::Hide => (sel!(hide:), "h", NSEventModifierFlags::Command),
         SystemAction::HideOthers => (

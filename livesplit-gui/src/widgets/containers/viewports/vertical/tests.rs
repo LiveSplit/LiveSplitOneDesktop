@@ -387,3 +387,24 @@ fn only_the_visible_thumb_highlights_and_a_grab_keeps_it_highlighted_outside() {
     check::<false>(&fonts);
     check::<true>(&fonts);
 }
+
+#[test]
+fn restoring_a_bookmark_overrides_focus_reveal_and_clamps_to_the_new_content() {
+    let fonts = FontContext::new(FontMgr::new());
+    let (viewport, height, _) = fixture::<true>();
+    let position = ScrollPosition::default();
+    let mut viewport = viewport.with_position(position.clone());
+    height.set(TALL);
+    viewport.layout(&fonts, bounds()).unwrap();
+
+    viewport.request_scroll_to_focus();
+    position.restore(TALL);
+    viewport.layout(&fonts, bounds()).unwrap();
+    assert_eq!(position.offset(), TALL - VIEW_HEIGHT);
+    assert!(!viewport.pending_scroll_to_focus);
+
+    position.restore(position.offset());
+    height.set(SHORT);
+    viewport.layout(&fonts, bounds()).unwrap();
+    assert_eq!(position.offset(), 0.0);
+}

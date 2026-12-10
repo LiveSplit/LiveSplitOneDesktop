@@ -62,7 +62,12 @@ impl FileStep {
         match self {
             Self::Finished(Ok(FileAction::Saved(saved, _))) => Some(saved),
             Self::Finished(
-                Ok(FileAction::Unchanged | FileAction::Changed | FileAction::AttemptChanged)
+                Ok(
+                    FileAction::Unchanged
+                    | FileAction::Changed
+                    | FileAction::LayoutReplaced
+                    | FileAction::AttemptChanged,
+                )
                 | Err(_),
             )
             | Self::Choose(..) => None,
@@ -122,7 +127,7 @@ impl MainWindow {
         self.config.read(Config::persist);
     }
 
-    pub fn new_layout(&mut self) {
+    pub fn new_layout(&mut self) -> FileAction {
         let layout = {
             let mut timer = self
                 .timer
@@ -136,19 +141,21 @@ impl MainWindow {
             })
         };
 
-        self.install_layout(layout);
+        let action = self.install_layout(layout);
         self.config.read(Config::persist);
+        action
     }
 
     /// Record the size in memory. The document operation commits it together
     /// with the selected paths after all timer and layout borrows have ended.
-    fn install_layout(&mut self, mut layout: Layout) {
+    fn install_layout(&mut self, mut layout: Layout) -> FileAction {
         let window_size = self.recommended_window_size_for_layout(&mut layout);
         self.shared_layout.replace(layout, window_size);
         self.config.update(|config| {
             config.set_main_window_size(window_size);
         });
         self.size_sync.expect(window_size);
+        FileAction::LayoutReplaced
     }
 
     /// Open starts at the last selection, even if startup could not load it.
@@ -224,7 +231,7 @@ impl MainWindow {
     /// Activate the document and linked layout retained by the open confirmation.
     /// Preparation already finished before this method takes the timer lock.
     pub fn apply_document(&mut self, document: Prepared) -> FileActionResult {
-        match document {
+        let action = match document {
             Prepared::Splits(file) => {
                 // A default linked layout and the empty-run message both follow
                 // the saved language, not a live preview.
@@ -252,9 +259,7 @@ impl MainWindow {
                     )
                 })?;
                 self.load_run_auto_splitter_state();
-                if let Some(layout) = layout {
-                    self.install_layout(layout);
-                }
+                layout.map_or(FileAction::Changed, |layout| self.install_layout(layout))
             }
             Prepared::Layout(file) => {
                 let layout = {
@@ -266,12 +271,12 @@ impl MainWindow {
                         .update(|config| config.apply_layout_file(Some(&mut timer), file))
                 };
 
-                self.install_layout(layout);
+                self.install_layout(layout)
             }
-        }
+        };
 
         self.config.read(Config::persist);
-        Ok(true.into())
+        Ok(action)
     }
 
     /// Save the splits where they came from, or ask where if their format

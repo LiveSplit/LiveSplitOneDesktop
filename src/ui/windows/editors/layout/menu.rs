@@ -5,7 +5,7 @@
 
 use crate::{
     localization::{Label, resolve},
-    ui::windows::editors::layout::{LayoutEditorWindow, SettingsTab},
+    ui::windows::editors::layout::{LayoutEditorWindow, SettingsTab, navigation::ComponentEdit},
 };
 use livesplit_core::{Lang, component, layout::LayoutDirection};
 use livesplit_gui::{
@@ -195,6 +195,8 @@ pub fn build_add_component_menu_entries(
 
 impl LayoutEditorWindow {
     fn apply_add_component_action(&mut self, action: AddComponentMenuAction) {
+        self.save_panel();
+        let before = self.editor_state();
         match action {
             AddComponentMenuAction::Title => {
                 self.with_open_editor(|editor| editor.add_component(component::Title::default()))
@@ -263,13 +265,7 @@ impl LayoutEditorWindow {
             }
         }
 
-        self.shared_layout.mark_editor_modified();
-        self.active_settings_tab = SettingsTab::Component;
-        // The root rebuild below already invalidates the selected tab.
-        let _ = self
-            .settings_tab
-            .set_selected(SettingsTab::Component.index());
-        self.rebuild_root();
+        self.finish_component_edit(&before, ComponentEdit::Insert, SettingsTab::Component);
     }
 
     pub fn apply_popup_result(&mut self, result: &livesplit_gui::PopupResult) -> bool {

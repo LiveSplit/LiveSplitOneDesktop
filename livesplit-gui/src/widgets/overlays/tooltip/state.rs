@@ -268,6 +268,7 @@ impl State {
             | Event::PresentNativeText(_)
             | Event::PresentNativeSwitches(_)
             | Event::NativeSwitchActivated(_)
+            | Event::Navigate(_)
             | Event::PopupResult(_) => {}
         }
 

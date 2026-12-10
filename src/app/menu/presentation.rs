@@ -12,6 +12,7 @@ use crate::{
 };
 use livesplit_core::{Lang, TimerPhase, TimingMethod};
 use livesplit_gui::{
+    input::Navigation,
     menu_bar::{Command as Selection, Definition, Group, Item, Role, Shortcut, SystemAction},
     text_input::editing,
 };
@@ -284,6 +285,9 @@ impl Builder<'_> {
             title: self.label(Label::MenuWindow),
             role: Role::Window,
             items: vec![
+                self.system(Label::Back, SystemAction::Navigate(Navigation::Back)),
+                self.system(Label::Forward, SystemAction::Navigate(Navigation::Forward)),
+                Item::Separator,
                 self.system(Label::MenuMinimize, SystemAction::Minimize),
                 self.system(Label::MenuZoom, SystemAction::Zoom),
                 Item::Separator,

@@ -23,7 +23,7 @@ use crate::{
 };
 pub use command::{EditorRowTarget, SegmentCommand};
 use livesplit_core::{
-    Lang, RunEditor,
+    Lang, RunEditor, TimingMethod,
     run::editor::{
         RowState as RunEditorRow, SegmentState as RunEditorSegment, SelectionState,
         State as RunEditorState,
@@ -455,6 +455,9 @@ pub struct SegmentsEditor {
     pub segment_rows: Vec<SegmentRowInputHandles>,
     pub group_names: Vec<TextInputHandle<SegmentCellChrome>>,
     pub segment_icon_menu: SegmentIconMenu,
+    // Both timing tabs use the same mounted cells. Only unfinished values
+    // need separate storage per method; parsed times belong to the run draft.
+    unfinished: [Vec<(TextInputHandle<SegmentCellChrome>, String)>; 2],
 }
 
 /// A stack-only edit session borrowing the core editor and image cache. It owns
@@ -488,6 +491,45 @@ impl SegmentsEditor {
             segment_rows,
             group_names: Vec::new(),
             segment_icon_menu: SegmentIconMenu::new(),
+            unfinished: Default::default(),
+        }
+    }
+
+    /// Keep a partially typed time across a tab change. Unchanged cells
+    /// take only a string comparison. No text is cloned for valid values.
+    pub fn capture_unfinished(&mut self, method: TimingMethod, lang: Lang) {
+        let saved = &mut self.unfinished[method as usize];
+        saved.clear();
+        for cell in self
+            .segment_rows
+            .iter()
+            .flat_map(SegmentRowInputHandles::cells)
+        {
+            cell.with_field_mut(|field| {
+                let text = field.input.text();
+                if text != field.data.stored_value.borrow().as_str()
+                    && !validation::segment_cell_text_is_valid(field.data.kind, text, lang)
+                {
+                    saved.push((cell.clone(), text.to_owned()));
+                }
+            });
+        }
+    }
+
+    pub fn restore_unfinished(&mut self, method: TimingMethod) {
+        for (cell, text) in self.unfinished[method as usize].drain(..) {
+            cell.with_field_mut(|field| {
+                field.input.set_text_and_reset_history(text);
+                field.data.invalid = true;
+            });
+        }
+    }
+
+    /// The caller reassigned the rows or columns of the mounted cells.
+    /// Their previous input no longer names a value in this grid.
+    pub fn forget_unfinished(&mut self) {
+        for drafts in &mut self.unfinished {
+            drafts.clear();
         }
     }
 

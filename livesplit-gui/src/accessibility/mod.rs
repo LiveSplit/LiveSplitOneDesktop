@@ -51,6 +51,22 @@ pub struct AccessibilityTreeState {
 }
 
 impl AccessibilityTreeState {
+    /// Attach localized window-level information without creating a tab stop or
+    /// changing the currently focused descendant.
+    pub fn with_window_description(mut self, description: &str) -> Self {
+        self.window_root().set_description(description);
+        self
+    }
+
+    fn window_root(&mut self) -> &mut Node {
+        &mut self
+            .tree_update
+            .nodes
+            .first_mut()
+            .expect("AccessibilityBuilder always inserts the window root first")
+            .1
+    }
+
     pub fn into_parts(self) -> (TreeUpdate, HashMap<NodeId, Vec<usize>>) {
         (self.tree_update, self.node_paths)
     }
@@ -61,7 +77,7 @@ impl AccessibilityTreeState {
         mut self,
         scale_factor: f64,
     ) -> (TreeUpdate, HashMap<NodeId, Vec<usize>>, Option<Composition>) {
-        if let Some(bounds) = self.embedded_bounds {
+        if let Some(bounds) = self.embedded_bounds.take() {
             document_breaks::publish(&mut self.tree_update, bounds);
         }
         if scale_factor != 1.0 {
@@ -71,12 +87,8 @@ impl AccessibilityTreeState {
             // transforms and action identities instead of rewriting every node.
             // Its single boxed value belongs to an already-required native tree
             // publication; inactive accessibility adds no layout/paint allocation.
-            let (_, root) = self
-                .tree_update
-                .nodes
-                .first_mut()
-                .expect("AccessibilityBuilder always inserts the window root first");
-            root.set_transform(Affine::scale(scale_factor));
+            self.window_root()
+                .set_transform(Affine::scale(scale_factor));
         }
 
         (self.tree_update, self.node_paths, self.composition)

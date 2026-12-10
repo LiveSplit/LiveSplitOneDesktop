@@ -14,6 +14,7 @@
 
 use crate::{
     WindowId, diagnostics,
+    input::Navigation,
     platform::windowing::{
         WindowEvent,
         win32::{
@@ -35,19 +36,21 @@ use windows_sys::{
         Graphics::Gdi::{
             GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect, ValidateRect,
         },
+        System::SystemServices::{APPCOMMAND_BROWSER_BACKWARD, APPCOMMAND_BROWSER_FORWARD},
         UI::{
             Input::KeyboardAndMouse::VK_ESCAPE,
             WindowsAndMessaging::{
-                CREATESTRUCTW, DM_POINTERHITTEST, DefWindowProcW, GCLP_WNDPROC, GWLP_USERDATA,
-                GetClassLongPtrW, GetWindowLongPtrW, HTCLIENT, IsZoomed, MA_NOACTIVATE, MINMAXINFO,
-                MNC_CLOSE, NCCALCSIZE_PARAMS, SC_MOVE, SC_SIZE, SIZE_MINIMIZED, SWP_NOACTIVATE,
-                SWP_NOZORDER, SetCursor, SetWindowLongPtrW, SetWindowPos, WM_ACTIVATEAPP, WM_CHAR,
-                WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_GETMINMAXINFO, WM_IME_CHAR,
-                WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION, WM_IME_REQUEST, WM_IME_STARTCOMPOSITION,
-                WM_INPUTLANGCHANGE, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_MENUCHAR,
-                WM_MOUSEACTIVATE, WM_MOVE, WM_NCCALCSIZE, WM_NCCREATE, WM_NCDESTROY, WM_PAINT,
-                WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCHAR,
-                WM_SYSCOLORCHANGE, WM_SYSCOMMAND, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
+                CREATESTRUCTW, DM_POINTERHITTEST, DefWindowProcW, FAPPCOMMAND_MASK, GCLP_WNDPROC,
+                GWLP_USERDATA, GetClassLongPtrW, GetWindowLongPtrW, HTCLIENT, IsZoomed,
+                MA_NOACTIVATE, MINMAXINFO, MNC_CLOSE, NCCALCSIZE_PARAMS, SC_MOVE, SC_SIZE,
+                SIZE_MINIMIZED, SWP_NOACTIVATE, SWP_NOZORDER, SetCursor, SetWindowLongPtrW,
+                SetWindowPos, WM_ACTIVATEAPP, WM_APPCOMMAND, WM_CHAR, WM_CLOSE, WM_DESTROY,
+                WM_DPICHANGED, WM_ERASEBKGND, WM_GETMINMAXINFO, WM_IME_CHAR, WM_IME_COMPOSITION,
+                WM_IME_ENDCOMPOSITION, WM_IME_REQUEST, WM_IME_STARTCOMPOSITION, WM_INPUTLANGCHANGE,
+                WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_MENUCHAR, WM_MOUSEACTIVATE, WM_MOVE,
+                WM_NCCALCSIZE, WM_NCCREATE, WM_NCDESTROY, WM_PAINT, WM_SETCURSOR, WM_SETFOCUS,
+                WM_SETTINGCHANGE, WM_SIZE, WM_SYSCHAR, WM_SYSCOLORCHANGE, WM_SYSCOMMAND,
+                WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
             },
         },
     },
@@ -61,6 +64,16 @@ pub(crate) const CLASS: PCWSTR = w!("LiveSplitOne.Window");
 /// Windows reserves the low four bits for details such as the dragged edge.
 /// See <https://learn.microsoft.com/en-us/windows/win32/menurc/wm-syscommand>.
 const SYSTEM_COMMAND_MASK: u32 = 0xfff0;
+
+/// GET_APPCOMMAND_LPARAM strips the device bits (mouse, keyboard or OEM).
+/// A driver or gesture utility may send only this semantic message.
+fn history_command(lparam: LPARAM) -> Option<Navigation> {
+    match (lparam as u32 >> u16::BITS) & !FAPPCOMMAND_MASK {
+        APPCOMMAND_BROWSER_BACKWARD => Some(Navigation::Back),
+        APPCOMMAND_BROWSER_FORWARD => Some(Navigation::Forward),
+        _ => None,
+    }
+}
 
 /// The GUI's identifier for `hwnd`. Window handles are unique among live
 /// windows, as winit's Windows backend also relies on.
@@ -257,6 +270,12 @@ unsafe fn handle(
             }
 
             Some(0)
+        }
+        WM_APPCOMMAND => {
+            deliver(WindowEvent::Navigate(history_command(lparam)?));
+            // TRUE acknowledges the recognized command; DefWindowProc would
+            // otherwise forward it up the window hierarchy or to the shell.
+            Some(1)
         }
         WM_CLOSE => {
             // The runner decides whether and when the window closes, so the
@@ -639,6 +658,24 @@ mod tests {
         // The content draws at the new scale; only the size lags until the
         // next resize.
         assert_eq!(data.scale_factor.get(), 2.0);
+    }
+
+    #[test]
+    fn history_commands_ignore_device_and_modifier_bits() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            FAPPCOMMAND_KEY, FAPPCOMMAND_MOUSE, FAPPCOMMAND_OEM,
+        };
+
+        for device in [FAPPCOMMAND_KEY, FAPPCOMMAND_MOUSE, FAPPCOMMAND_OEM] {
+            for (command, expected) in [
+                (APPCOMMAND_BROWSER_BACKWARD, Some(Navigation::Back)),
+                (APPCOMMAND_BROWSER_FORWARD, Some(Navigation::Forward)),
+                (0, None),
+            ] {
+                let packed = ((device | command) << u16::BITS) | u32::from(u16::MAX);
+                assert_eq!(history_command(packed as LPARAM), expected);
+            }
+        }
     }
 
     #[test]

@@ -17,7 +17,7 @@ use crate::{
     ui::{
         commands::{AuxiliaryWindow, MainWindowCommand, MessageDialogKind},
         document_errors,
-        windows::{MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY},
+        windows::{MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY, WindowContent},
     },
     workflows::save_before_action::SplitsSave,
 };
@@ -83,6 +83,31 @@ pub fn game(app: &LiveSplitOne) -> String {
         .current_run()
         .game_name()
         .to_owned()
+}
+
+#[test]
+fn opening_a_layout_refreshes_an_open_editor_before_its_next_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("replacement.ls1l");
+    write_layout(&path);
+    let mut app = application(Lang::English);
+    app.open_auxiliary_window(AuxiliaryWindow::LayoutEditor);
+    let fonts = FontContext::new(FontMgr::new());
+    #[track_caller]
+    fn rows(app: &mut LiveSplitOne, fonts: &FontContext) -> usize {
+        let editor = app.windows.layout_editor_mut().unwrap();
+        let (tree, _) = editor
+            .accessibility_tree("fixture", fonts, 500.0, 400.0)
+            .unwrap()
+            .into_parts();
+        tree.nodes
+            .iter()
+            .filter(|(_, node)| node.role() == Role::ListBoxOption)
+            .count()
+    }
+    assert!(rows(&mut app, &fonts) > 1);
+    app.open_document(Kind::Layout, path);
+    assert_eq!(rows(&mut app, &fonts), 1);
 }
 
 #[test]

@@ -12,6 +12,7 @@ use crate::{
     ui::{
         editor_controls::EditorControls,
         settings_table::{ImageSelectButtonHandle, SettingBinding},
+        windows::editors::navigation::History,
     },
 };
 use livesplit_core::{
@@ -22,19 +23,22 @@ use livesplit_gui::{
     theme::AppearanceHandle,
     widgets::{
         ButtonData, ButtonEnabledHandle, Column, PopupMenuActionMap, PopupMenuEntry,
-        PopupMenuHandle, SegmentedControlHandle, SelectableListHandle, SelectableListItem,
-        SlotHandle, Table,
+        PopupMenuHandle, ScrollPosition, SegmentedControlHandle, SelectableListHandle,
+        SelectableListItem, SlotHandle, Table,
     },
 };
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf};
 use view::layout_editor_root;
 
 mod controller;
 mod menu;
+mod navigation;
 mod sync;
 mod view;
 mod window;
 
+#[cfg(test)]
+mod history_tests;
 #[cfg(test)]
 mod tests;
 
@@ -70,6 +74,11 @@ pub struct LayoutEditorWindow {
     settings_tab: SegmentedControlHandle,
     settings_panel: SlotHandle<LayoutEditorAction>,
     active_settings_tab: SettingsTab,
+    // These are view bookmarks. The actual component settings belong to
+    // the single live core draft for this window's entire lifetime.
+    history: History<navigation::Visit>,
+    text_drafts: HashMap<navigation::Panel, Vec<navigation::TextDraft>>,
+    selected_component: usize,
     setting_bindings: Vec<SettingBinding>,
     // Construction precedes the first paint. Retaining the supplied font context
     // lets font settings use the runtime's families during that initial rebuild.
@@ -87,6 +96,7 @@ struct ActionRailHandles {
     // to this editor without a window-level activation handoff.
     add_menu: PopupMenuHandle,
     add_source: PopupSourceId,
+    scroll: ScrollPosition,
     remove: ButtonEnabledHandle,
     duplicate: ButtonEnabledHandle,
     move_up: ButtonEnabledHandle,
@@ -98,6 +108,7 @@ impl ActionRailHandles {
         Self {
             add_menu: PopupMenuHandle::new(Vec::<PopupMenuEntry>::new()),
             add_source: PopupSourceId::new(),
+            scroll: ScrollPosition::default(),
             remove: ButtonEnabledHandle::new(false),
             duplicate: ButtonEnabledHandle::new(false),
             move_up: ButtonEnabledHandle::new(false),
@@ -165,6 +176,9 @@ impl LayoutEditorWindow {
             settings_tab,
             settings_panel,
             active_settings_tab: SettingsTab::Layout,
+            history: History::default(),
+            text_drafts: HashMap::new(),
+            selected_component: 0,
             setting_bindings: Vec::new(),
             fonts,
             language,
@@ -212,8 +226,8 @@ impl LayoutEditorWindow {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SettingsTab {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsTab {
     Layout,
     Component,
 }

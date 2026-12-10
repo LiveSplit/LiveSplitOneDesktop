@@ -7,6 +7,7 @@
 use crate::{
     WakeHandle,
     host::menu as menu_bar,
+    input::Navigation,
     platform::desktop::application::{Request, Requests, editing, window_target},
 };
 use std::{
@@ -182,6 +183,12 @@ impl Producer {
     /// Capture the responder's original window without retaining its lifetime.
     pub fn close_window(&self, request: window_target::Request) {
         self.publish(Request::Close(request));
+    }
+
+    /// Resolve the native window again on delivery. A retained menu or
+    /// swipe callback must never navigate a replacement editor.
+    pub fn navigate(&self, target: window_target::Request, direction: Navigation) {
+        self.publish(Request::Navigate(target, direction));
     }
 
     /// Reconcile after menu tracking ends, even if no command was selected.

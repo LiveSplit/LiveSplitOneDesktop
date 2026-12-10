@@ -10,6 +10,7 @@ use crate::ui::{
     settings_table::{ImageRow, LayoutBackgroundBinding, image_row},
     windows::editors::layout::{
         LayoutEditorAction, LayoutEditorCommand, LayoutEditorWindow, SettingsSyncResult,
+        navigation::ComponentEdit,
     },
 };
 use livesplit_gui::{diagnostics, widgets::Update};
@@ -20,12 +21,7 @@ impl LayoutEditorWindow {
         update: Update<LayoutEditorWindowCommand>,
         sync_settings: bool,
     ) -> Update<LayoutEditorWindowCommand> {
-        let selection_changed = self.sync_editor_from_selection();
-        let tab_changed = self.sync_settings_tab_from_handle();
-
-        if selection_changed || tab_changed {
-            self.rebuild_root();
-
+        if self.choose_settings() {
             return Update {
                 needs_redraw: true,
                 ..update
@@ -90,6 +86,18 @@ impl LayoutEditorWindow {
         settings_sync.changed()
     }
 
+    fn edit_components(
+        &mut self,
+        edit: ComponentEdit,
+        mutate: impl FnOnce(&mut livesplit_core::LayoutEditor),
+    ) -> Update<LayoutEditorWindowCommand> {
+        self.save_panel();
+        let before = self.editor_state();
+        self.with_open_editor(mutate);
+        self.finish_component_edit(&before, edit, self.active_settings_tab);
+        Update::redraw()
+    }
+
     pub fn handle_action(
         &mut self,
         action: LayoutEditorAction,
@@ -114,51 +122,37 @@ impl LayoutEditorWindow {
             }
             LayoutEditorCommand::OpenAddComponentMenu => Update::none(),
             LayoutEditorCommand::MoveComponentTo(index) => {
-                self.with_open_editor(|editor| editor.move_component(index));
-                self.shared_layout.mark_editor_modified();
-                self.rebuild_root();
-                Update::redraw()
+                self.edit_components(ComponentEdit::Move, |editor| editor.move_component(index))
             }
             LayoutEditorCommand::RemoveComponent => {
                 if !self.with_open_editor(|editor| editor.can_remove_component()) {
                     return Update::none();
                 }
-
-                self.with_open_editor(|editor| editor.remove_component());
-                self.shared_layout.mark_editor_modified();
-                self.rebuild_root();
-                Update::redraw()
+                self.edit_components(ComponentEdit::Remove, |editor| editor.remove_component())
             }
             LayoutEditorCommand::DuplicateComponent => {
-                self.with_open_editor(|editor| editor.duplicate_component());
-                self.shared_layout.mark_editor_modified();
-                self.rebuild_root();
-                Update::redraw()
+                if !self.with_open_editor(|editor| editor.can_duplicate_component()) {
+                    return Update::none();
+                }
+                self.edit_components(ComponentEdit::Insert, |editor| editor.duplicate_component())
             }
             LayoutEditorCommand::MoveComponentUp => {
                 if !self.with_open_editor(|editor| editor.can_move_component_up()) {
                     return Update::none();
                 }
-
-                self.with_open_editor(|editor| editor.move_component_up());
-                self.shared_layout.mark_editor_modified();
-                self.rebuild_root();
-                Update::redraw()
+                self.edit_components(ComponentEdit::Move, |editor| editor.move_component_up())
             }
             LayoutEditorCommand::MoveComponentDown => {
                 if !self.with_open_editor(|editor| editor.can_move_component_down()) {
                     return Update::none();
                 }
-
-                self.with_open_editor(|editor| editor.move_component_down());
-                self.shared_layout.mark_editor_modified();
-                self.rebuild_root();
-                Update::redraw()
+                self.edit_components(ComponentEdit::Move, |editor| editor.move_component_down())
             }
             LayoutEditorCommand::ApplySettingsControls => {
                 Update::redraw_if(self.apply_settings_controls())
             }
             LayoutEditorCommand::ConfirmClose => {
+                self.save_panel();
                 Update::redraw_with(LayoutEditorWindowCommand::Close { apply: true })
             }
             LayoutEditorCommand::CancelClose => {

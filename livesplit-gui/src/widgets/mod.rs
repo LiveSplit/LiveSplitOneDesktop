@@ -108,8 +108,8 @@ pub(crate) use crate::widgets::{
 };
 pub use containers::{
     Align, Card, CardStyle, Column, EditableTableBody, EditableTableRow, Flexible, HorizontalAlign,
-    Padding, Row, ScrollPanel, ScrollViewport, Spacer, Table, TableBodyInteraction, TableColumn,
-    TableStyle, TableViewport, TableViewportColors, VerticalAlign, Wrap,
+    Padding, Row, ScrollPanel, ScrollPosition, ScrollViewport, Spacer, Table, TableBodyInteraction,
+    TableColumn, TableStyle, TableViewport, TableViewportColors, VerticalAlign, Wrap,
 };
 
 // Popup menus outside this module lay out their row labels on one line too.

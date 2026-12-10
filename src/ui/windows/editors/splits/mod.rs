@@ -219,12 +219,15 @@ impl SplitsEditorWindow {
     fn rebuild_root(&mut self) {
         let state = self.editor_state();
         self.metadata.sync_metadata_inputs_from_editor(&state);
-        self.segments_edit().sync_segment_inputs_from_editor(&state);
+        self.refresh_tab_content(&state);
+    }
+
+    fn refresh_tab_content(&mut self, state: &RunEditorState) {
+        self.segments_edit().sync_segment_inputs_from_editor(state);
         self.variables
-            .sync_variable_inputs_from_editor(&state, self.appearance.get());
-        self.segments_edit()
-            .sync_selection_state_from_editor(&state);
-        self.rebuild_content(&state);
+            .sync_variable_inputs_from_editor(state, self.appearance.get());
+        self.segments_edit().sync_selection_state_from_editor(state);
+        self.rebuild_content(state);
     }
 
     // Language/theme changes only replace widget chrome. Keep that operation
@@ -243,6 +246,10 @@ impl SplitsEditorWindow {
 
         match self.shell.active_tab {
             SplitsEditorTab::RealTime | SplitsEditorTab::GameTime => {
+                // Both explicit navigation and removal of the Rules tab can
+                // reveal this grid. Restore after synchronizing its cells.
+                self.segments
+                    .restore_unfinished(self.editor.selected_timing_method());
                 self.shell.editor_panel.set_child(build_segments_table(
                     state,
                     &self.image_cache,
@@ -408,47 +415,49 @@ impl SplitsEditorWindow {
         }
     }
 
-    fn sync_active_tab_from_tabs(&mut self) -> bool {
-        let next_tab = SplitsEditorTab::from_index(
-            self.shell.timing_tabs.selected(),
-            self.speedrun_com.enabled(),
-        );
-
-        let new_method = next_tab
-            .timing_method()
-            .filter(|&method| method != self.editor.selected_timing_method());
-        if self.shell.active_tab == next_tab && new_method.is_none() {
-            return false;
+    /// Both direct tab selection and history leave through this boundary.
+    /// Submit visible cells while their indices and timing method still name
+    /// the old values. The session's Apply and Cancel remain explicit actions.
+    fn activate_tab(&mut self, next_tab: SplitsEditorTab) {
+        if let Some(method) = self.shell.active_tab.timing_method() {
+            self.segments
+                .capture_unfinished(method, self.language.get());
         }
-
-        // Tab activation through the keyboard or accessibility need not blur
-        // a cell. Its text still belongs to the outgoing timing method.
         self.commit_tab_inputs();
         self.shell.active_tab = next_tab;
-        if let Some(method) = new_method {
+        if let Some(method) = next_tab.timing_method()
+            && method != self.editor.selected_timing_method()
+        {
             self.editor.select_timing_method(method);
         }
-        true
+
+        if next_tab == SplitsEditorTab::AutoSplitter {
+            let runtime_sync = self
+                .auto_splitter_edit()
+                .sync_auto_splitter_settings_from_runtime();
+            if runtime_sync.structure_changed {
+                self.auto_splitter_edit()
+                    .refresh_auto_splitter_settings_panel();
+            }
+        }
+
+        // Metadata stays visible across tabs. Resyncing its inputs here
+        // would replace an in-progress offset or attempt-count edit.
+        let state = self.editor_state();
+        self.refresh_tab_content(&state);
     }
 
     pub fn apply_non_action_update(
         &mut self,
         update: Update<SplitsEditorWindowCommand>,
     ) -> Update<SplitsEditorWindowCommand> {
-        if self.sync_active_tab_from_tabs() {
-            if self.shell.active_tab == SplitsEditorTab::AutoSplitter {
-                let runtime_sync = self
-                    .auto_splitter_edit()
-                    .sync_auto_splitter_settings_from_runtime();
-
-                if runtime_sync.structure_changed {
-                    self.auto_splitter_edit()
-                        .refresh_auto_splitter_settings_panel();
-                }
-            }
-
-            self.rebuild_root();
-
+        let next = SplitsEditorTab::from_index(
+            self.shell.timing_tabs.selected(),
+            self.speedrun_com.enabled(),
+        );
+        if next != self.shell.active_tab {
+            self.shell.history.visit(self.shell.active_tab);
+            self.activate_tab(next);
             return Update {
                 needs_redraw: true,
                 ..update

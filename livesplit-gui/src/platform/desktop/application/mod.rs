@@ -5,7 +5,7 @@
 //! wake the originating loop; only the runner invokes application callbacks.
 //! Replies must follow window teardown, and shutdown detaches native callbacks.
 
-use crate::host::menu as menu_bar;
+use crate::{host::menu as menu_bar, input::Navigation};
 use std::{collections::VecDeque, path::PathBuf};
 
 pub mod editing;
@@ -36,6 +36,7 @@ pub enum Request {
     Menu(menu_bar::Command),
     Edit(editing::Request),
     Close(window_target::Request),
+    Navigate(window_target::Request, Navigation),
 }
 
 impl Request {
@@ -44,7 +45,9 @@ impl Request {
     /// in-progress input-method composition.
     pub(crate) fn needs_committed_text(&self) -> bool {
         match self {
-            Self::Activation(_) => false,
+            // Navigation commits only the original window, after checking
+            // its lifetime, modal children and current availability.
+            Self::Activation(_) | Self::Navigate(..) => false,
             Self::Quit
             | Self::OpenFiles(_)
             | Self::Reopen

@@ -154,10 +154,7 @@ impl MainWindow {
                 Ok(true.into())
             }
             MainWindowAction::SaveSplits(times) => return self.save_splits(times),
-            MainWindowAction::NewLayout => {
-                self.new_layout();
-                Ok(true.into())
-            }
+            MainWindowAction::NewLayout => Ok(self.new_layout()),
             MainWindowAction::SaveLayout => return self.save_layout(),
             MainWindowAction::PreviousComparison => {
                 self.switch_to_previous_comparison();

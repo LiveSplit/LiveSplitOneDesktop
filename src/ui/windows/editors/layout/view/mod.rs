@@ -7,7 +7,7 @@
 use crate::{
     localization::{Label, LanguageHandle, resolve},
     ui::{
-        editor_controls::{TRASH_ICON, editor_shell, editor_tabbed_panel},
+        editor_controls::{TRASH_ICON, editor_tabbed_panel, scroll_shell},
         windows::editors::layout::{
             ActionRailHandles, LayoutEditorAction, LayoutEditorCommand,
             menu::ADD_COMPONENT_MENU_WIDTH,
@@ -19,8 +19,8 @@ use livesplit_gui::{
     theme::{Appearance, AppearanceHandle},
     widgets::{
         ActionButton, Button, ButtonData, ButtonEnabledHandle, Column, Flexible, IconDefinition,
-        IconStyle, Landmark, Row, SegmentedControlHandle, SelectableList, SelectableListHandle,
-        Slot, SlotHandle, VerticalAlign,
+        IconStyle, Landmark, Row, ScrollPanel, SegmentedControlHandle, SelectableList,
+        SelectableListHandle, Slot, SlotHandle, VerticalAlign,
     },
 };
 
@@ -153,16 +153,21 @@ pub fn layout_editor_root(
     // Build the shell from the same appearance as its controls. The caller
     // retains the selection and restores focus when replacing this tree.
     let captured = appearance.get();
-    editor_shell(
-        action_rail_and_settings(
-            action_buttons,
-            component_list,
-            settings_tab,
-            settings_panel,
-            language.clone(),
-            &appearance,
-            popups,
-        ),
+    let scroll = action_buttons.scroll.clone();
+    scroll_shell(
+        ScrollPanel::new(
+            captured.dialog_scroll_style(),
+            action_rail_and_settings(
+                action_buttons,
+                component_list,
+                settings_tab,
+                settings_panel,
+                language.clone(),
+                &appearance,
+                popups,
+            ),
+        )
+        .with_position(scroll),
         LayoutEditorAction::new(LayoutEditorCommand::ConfirmClose, language.clone()),
         LayoutEditorAction::new(LayoutEditorCommand::CancelClose, language),
         captured,
