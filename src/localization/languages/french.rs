@@ -244,6 +244,10 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::Splits => "Splits",
         Label::Layout => "Layout",
+        Label::IgnoreMouseWhileRunning => "Ignorer la souris pendant la course",
+        Label::IgnoreMouseWhileRunningDescription => {
+            "La fenêtre du minuteur ignore les entrées de la souris pendant que le minuteur est en cours d’exécution."
+        }
         Label::Edit => "Modifier…",
         Label::New => "Nouveau",
         Label::Open => "Ouvrir…",

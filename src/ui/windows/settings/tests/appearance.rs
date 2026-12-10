@@ -114,6 +114,7 @@ fn general_panel_captures_owner_styles_and_retains_selections() {
 
     let always_on_top = ToggleHandle::new(true);
     let save_on_reset = ToggleHandle::new(false);
+    let ignore_mouse_while_running = ToggleHandle::new(false);
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let other = LiveAppearance::new(Appearance::Light);
 
@@ -125,6 +126,7 @@ fn general_panel_captures_owner_styles_and_retains_selections() {
                 theme: theme.clone(),
                 always_on_top: always_on_top.clone(),
                 save_on_reset: save_on_reset.clone(),
+                ignore_mouse_while_running: ignore_mouse_while_running.clone(),
                 speedrun_com: ToggleHandle::new(true),
                 hardware_acceleration: ToggleHandle::new(true),
             },
@@ -177,6 +179,7 @@ fn general_panel_captures_owner_styles_and_retains_selections() {
 
         assert!(always_on_top.get());
         assert!(!save_on_reset.get());
+        assert!(!ignore_mouse_while_running.get());
     }
 
     drop(owner);

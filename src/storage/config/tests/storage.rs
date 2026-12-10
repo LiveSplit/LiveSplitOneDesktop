@@ -36,6 +36,7 @@ fn version_one_fixture_survives_loading_and_saving() {
     assert_eq!(config.selected_theme(), ThemePreference::Dark);
     assert!(!config.hardware_acceleration());
     assert!(config.always_on_top());
+    assert!(!config.ignore_mouse_while_running());
     assert_eq!(
         config.hotkeys().split,
         Some("Ctrl + Numpad1".parse().unwrap())
@@ -226,6 +227,7 @@ fn malformed_config_uses_usable_defaults_and_blocks_every_write_until_restart() 
                         theme: ThemePreference::Light,
                         always_on_top: false,
                         save_on_reset: false,
+                        ignore_mouse_while_running: false,
                         hardware_acceleration: false,
                         speedrun_com: false,
                         the_run: TheRunSettings::default(),
@@ -305,6 +307,7 @@ fn settings_write_failure_keeps_session_values_and_allows_a_real_retry() {
             theme: ThemePreference::Light,
             always_on_top: true,
             save_on_reset: true,
+            ignore_mouse_while_running: true,
             hardware_acceleration: false,
             speedrun_com: false,
             the_run: TheRunSettings {
@@ -339,6 +342,7 @@ fn settings_write_failure_keeps_session_values_and_allows_a_real_retry() {
 
         assert_eq!(config.selected_theme(), ThemePreference::Light);
         assert!(config.always_on_top() && config.save_on_reset());
+        assert!(config.ignore_mouse_while_running());
         assert!(!config.hardware_acceleration());
         assert!(!config.speedrun_com_enabled());
         assert!(config.hotkeys().split.is_none());
@@ -358,6 +362,7 @@ fn settings_write_failure_keeps_session_values_and_allows_a_real_retry() {
 
         assert_eq!(persisted.selected_theme(), ThemePreference::Light);
         assert!(persisted.always_on_top() && persisted.save_on_reset());
+        assert!(persisted.ignore_mouse_while_running());
         assert!(!persisted.hardware_acceleration());
         assert!(!persisted.speedrun_com_enabled());
         assert!(persisted.hotkeys().split.is_none());

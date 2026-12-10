@@ -244,6 +244,10 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::Splits => "Splits",
         Label::Layout => "Lay-out",
+        Label::IgnoreMouseWhileRunning => "Muis negeren tijdens het lopen",
+        Label::IgnoreMouseWhileRunningDescription => {
+            "Het timer venster negeert muisinvoer terwijl de timer loopt."
+        }
         Label::Edit => "Bewerken…",
         Label::New => "Nieuw",
         Label::Open => "Openen…",

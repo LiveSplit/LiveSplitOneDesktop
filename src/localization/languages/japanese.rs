@@ -238,6 +238,10 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::Splits => "スプリット",
         Label::Layout => "レイアウト",
+        Label::IgnoreMouseWhileRunning => "実行中はマウスを無視",
+        Label::IgnoreMouseWhileRunningDescription => {
+            "タイマーの実行中は、タイマーウィンドウがマウス入力を無視します。"
+        }
         Label::Edit => "編集…",
         Label::New => "新規",
         Label::Open => "開く…",

@@ -244,6 +244,10 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::Splits => "Splits",
         Label::Layout => "Layout",
+        Label::IgnoreMouseWhileRunning => "Ignorar el ratón mientras se ejecuta",
+        Label::IgnoreMouseWhileRunningDescription => {
+            "La ventana del temporizador ignora la entrada del ratón mientras el temporizador está en marcha."
+        }
         Label::Edit => "Editar…",
         Label::New => "Nuevo",
         Label::Open => "Abrir…",

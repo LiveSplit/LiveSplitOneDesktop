@@ -246,6 +246,10 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::Splits => "Splits",
         Label::Layout => "Layout",
+        Label::IgnoreMouseWhileRunning => "Ignorar o mouse enquanto estiver em execução",
+        Label::IgnoreMouseWhileRunningDescription => {
+            "A janela do cronômetro ignora a entrada do mouse enquanto o cronômetro está em execução."
+        }
         Label::Edit => "Editar…",
         Label::New => "Novo",
         Label::Open => "Abrir…",

@@ -50,6 +50,7 @@ fn applying_unchanged_settings_returns_every_opening_value() {
         theme: ThemePreference::Light,
         always_on_top: true,
         save_on_reset: true,
+        ignore_mouse_while_running: true,
         hardware_acceleration: false,
         speedrun_com: false,
         the_run: TheRunSettings {
@@ -76,6 +77,7 @@ fn applying_unchanged_settings_returns_every_opening_value() {
     assert_eq!(applied.theme, opened.theme);
     assert_eq!(applied.always_on_top, opened.always_on_top);
     assert_eq!(applied.save_on_reset, opened.save_on_reset);
+    assert_eq!(applied.ignore_mouse_while_running, opened.ignore_mouse_while_running);
     assert_eq!(applied.hardware_acceleration, opened.hardware_acceleration);
     assert_eq!(applied.speedrun_com, opened.speedrun_com);
     // TheRunSettings implements no Debug for assert_eq to print.
@@ -138,6 +140,7 @@ fn opening() -> SettingsPreferences {
         theme: ThemePreference::Automatic,
         always_on_top: false,
         save_on_reset: false,
+        ignore_mouse_while_running: false,
         hardware_acceleration: true,
         speedrun_com: true,
         the_run: TheRunSettings::default(),
@@ -594,6 +597,45 @@ fn renderer_preference_is_applied_only_on_confirmation() {
             .message,
         Some(SettingsWindowCommand::Close)
     ));
+}
+
+#[test]
+fn mouse_preference_is_applied_only_on_confirmation() {
+    let mut window = window(opening());
+    assert!(!window.general_ignore_mouse_while_running.get());
+    window.general_ignore_mouse_while_running.set(true);
+    // A language or appearance preview rebuilds the rows but must neither
+    // apply the unconfirmed choice nor discard the toggle's draft.
+    window.rebuild_root();
+    assert!(window.general_ignore_mouse_while_running.get());
+
+    assert!(matches!(
+        window
+            .handle_action(SettingsWindowAction::ConfirmClose(
+                window.automatic_language.resolve(None)
+            ))
+            .message,
+        Some(SettingsWindowCommand::ApplySettings(SettingsPreferences {
+            ignore_mouse_while_running: true,
+            ..
+        }))
+    ));
+}
+
+#[test]
+fn mouse_control_is_named_and_reports_its_saved_value() {
+    let mut window = window(opening());
+    let fonts = FontContext::new(FontMgr::new());
+    let (tree, _) = window
+        .accessibility_tree("Settings", &fonts, 520.0, 1000.0)
+        .unwrap()
+        .into_parts();
+    let switch = tree.nodes.iter().map(|(_, node)| node).find(|node| {
+        node.role() == Role::Switch
+            && node.label() == Some(resolve(Label::IgnoreMouseWhileRunning, Lang::English))
+    });
+    let switch = switch.expect("the mouse preference is an accessible switch");
+    assert_eq!(switch.toggled(), Some(Toggled::False));
 }
 
 #[test]

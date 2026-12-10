@@ -257,6 +257,10 @@ pub fn resolve(label: Label) -> &'static str {
         }
         Label::Splits => "Splits",
         Label::Layout => "Layout",
+        Label::IgnoreMouseWhileRunning => "Maus während des Laufens ignorieren",
+        Label::IgnoreMouseWhileRunningDescription => {
+            "Das Timerfenster ignoriert Mauseingaben, während der Timer läuft."
+        }
         Label::Edit => "Bearbeiten…",
         Label::New => "Neu",
         Label::Open => "Öffnen…",

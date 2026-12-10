@@ -232,6 +232,10 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::Splits => "Сплиты",
         Label::Layout => "Макет",
+        Label::IgnoreMouseWhileRunning => "Игнорировать мышь во время прохождения",
+        Label::IgnoreMouseWhileRunningDescription => {
+            "Окно таймера игнорирует ввод мышью, пока таймер запущен."
+        }
         Label::Edit => "Редактировать…",
         Label::New => "Новый",
         Label::Open => "Открыть…",
