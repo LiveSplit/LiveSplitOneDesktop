@@ -467,7 +467,10 @@ mod tests {
         }
 
         fn popup_area(&self) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)> {
-            unreachable!("borrowing a window must not query the backend")
+            self.popup_geometry
+                .expect("only popup tests query monitor bounds");
+            // The test window has a screen position but no attached monitor.
+            None
         }
     }
 
@@ -481,8 +484,7 @@ mod tests {
 
         /// Supply both coordinate systems for popup requests without a native
         /// window. Window management still fails if the test invokes it.
-        #[cfg(test)]
-        pub(crate) fn for_popup_test() -> Self {
+        pub fn for_popup_test() -> Self {
             Self::new(Rc::new(Probe {
                 popup_geometry: Some((PhysicalPosition::new(0, 0), 1.0)),
                 ..Probe::default()

@@ -102,6 +102,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::AutoSplitterDefaultPlaceholder => {
             "Оставьте пустым, чтобы использовать значение автосплиттера по умолчанию"
         }
+        Label::ExpandSection => "Развернуть",
+        Label::CollapseSection => "Свернуть",
+        Label::EnableAll => "Включить все",
+        Label::DisableAll => "Отключить все",
         Label::ResetToDefaults => "Восстановить значения по умолчанию",
         Label::ApplySplitsFailedTitle => "Не удалось применить сплиты",
         Label::AutoSplitterFailedTitle => "Ошибка автосплиттера",

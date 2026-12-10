@@ -27,22 +27,6 @@ pub fn auto_splitter_file_setting_value(text: &str) -> AutoSplitterSettingValue 
     AutoSplitterSettingValue::String(value.into())
 }
 
-pub fn explicit_auto_splitter_bool_setting_change(
-    stored_value: Option<&AutoSplitterSettingValue>,
-    default_value: bool,
-    next_value: bool,
-) -> Option<AutoSplitterSettingValue> {
-    let current_value = stored_value
-        .and_then(AutoSplitterSettingValue::to_bool)
-        .unwrap_or(default_value);
-
-    // Comparing against the effective value keeps an untouched control
-    // implicit, while returning the exact next value records every real user
-    // edit. In particular, toggling away from a default and then back returns
-    // `Some(default_value)` instead of asking the caller to remove the entry.
-    (next_value != current_value).then_some(AutoSplitterSettingValue::Bool(next_value))
-}
-
 pub fn explicit_auto_splitter_text_setting_change(
     stored: Option<&AutoSplitterSettingValue>,
     default: &str,

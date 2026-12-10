@@ -4,13 +4,18 @@
 
 use crate::{
     PopupResult, PopupSourceId, PopupValue, RichClipboard, Window, diagnostics,
+    graphics::icons::{EXTERNAL_LINK_ICON, LINK_ICON},
     text::editing::action::Action as TextAction,
     widgets::{
-        ContextMenuTrigger, OverlayProducer, PopupMenuActionMap, PopupMenuEntry, PopupMenuHandle,
-        overlays::popup_menu::geometry::compact_menu_width,
+        ContextMenuTrigger, IconDefinition, OverlayProducer, PopupMenuActionMap, PopupMenuEntry,
+        PopupMenuHandle, overlays::popup_menu::geometry::COMPACT_MENU_WIDTH,
     },
 };
 use std::rc::Rc;
+
+// Menu entries compare artwork by address. Give the public catalog constant
+// one stable identity across standalone links and document menus.
+static OPEN_ICON: IconDefinition = EXTERNAL_LINK_ICON;
 
 /// Localized menu entries shared by standalone links and Markdown.
 #[derive(Clone, Copy)]
@@ -55,14 +60,20 @@ impl<T> Opening<T> {
         let mut entries = Vec::new();
         let mut actions = PopupMenuActionMap::new();
         if let Some(target) = target {
-            entries.push(PopupMenuEntry::action(
-                actions.insert(Item::Deliver(Choice::Open(target.activation))),
-                labels.open,
-            ));
-            entries.push(PopupMenuEntry::action(
-                actions.insert(Item::CopyAddress(target.address)),
-                labels.copy_address,
-            ));
+            entries.push(
+                PopupMenuEntry::action(
+                    actions.insert(Item::Deliver(Choice::Open(target.activation))),
+                    labels.open,
+                )
+                .with_icon(&OPEN_ICON),
+            );
+            entries.push(
+                PopupMenuEntry::action(
+                    actions.insert(Item::CopyAddress(target.address)),
+                    labels.copy_address,
+                )
+                .with_icon(&LINK_ICON),
+            );
         }
         if let Some(text) = document {
             if !entries.is_empty() {
@@ -115,13 +126,12 @@ impl<T> Menu<T> {
         target: Option<Destination<T>>,
         document: Option<DocumentActions>,
     ) -> bool {
-        let width = compact_menu_width(document.is_some());
         let (opening, menu) = Opening::prepare(self.labels, target, document);
         if menu.open_overlay_context_menu(
             window,
             opening.source.clone(),
             trigger,
-            width,
+            COMPACT_MENU_WIDTH,
             &self.popups,
         ) {
             self.opening = Some(opening);
@@ -200,8 +210,8 @@ mod tests {
         assert!(
             both.entries()
                 == [
-                    PopupMenuEntry::action(0, LABELS.open),
-                    PopupMenuEntry::action(1, LABELS.copy_address),
+                    PopupMenuEntry::action(0, LABELS.open).with_icon(&OPEN_ICON),
+                    PopupMenuEntry::action(1, LABELS.copy_address).with_icon(&LINK_ICON),
                     PopupMenuEntry::separator(),
                     PopupMenuEntry::disabled_action(2, "selection")
                         .with_icon(TextAction::Copy.icon()),

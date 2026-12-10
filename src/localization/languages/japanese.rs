@@ -106,6 +106,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::AutoSplitterDefaultPlaceholder => {
             "空欄にするとオートスプリッターの既定値を使用します"
         }
+        Label::ExpandSection => "展開",
+        Label::CollapseSection => "折りたたむ",
+        Label::EnableAll => "すべて有効にする",
+        Label::DisableAll => "すべて無効にする",
         Label::ResetToDefaults => "既定値に戻す",
         Label::ApplySplitsFailedTitle => "スプリットの適用に失敗しました",
         Label::AutoSplitterFailedTitle => "オートスプリッターでエラーが発生しました",

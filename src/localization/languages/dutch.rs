@@ -110,6 +110,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::AutoSplitterDefaultPlaceholder => {
             "Laat leeg om de standaardwaarde van de auto splitter te gebruiken"
         }
+        Label::ExpandSection => "Uitklappen",
+        Label::CollapseSection => "Inklappen",
+        Label::EnableAll => "Alles inschakelen",
+        Label::DisableAll => "Alles uitschakelen",
         Label::ResetToDefaults => "Standaardwaarden herstellen",
         Label::ApplySplitsFailedTitle => "Splits toepassen mislukt",
         Label::AutoSplitterFailedTitle => "Auto splitter mislukt",

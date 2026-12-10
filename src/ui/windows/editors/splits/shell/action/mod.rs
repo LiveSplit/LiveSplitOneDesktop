@@ -7,7 +7,7 @@
 use crate::{
     localization::{Label, LanguageHandle, resolve},
     ui::{
-        auto_splitter_form::panel::SettingsButtons,
+        auto_splitter_form::panel::{SectionCommand, SettingsButtons},
         windows::editors::splits::{
             auto_splitter::AutoSplitterCommand,
             comparisons::ComparisonsCommand,
@@ -66,6 +66,11 @@ impl SettingsButtons for SplitsEditorAction {
 
     fn choose_file(key: String, language: &LanguageHandle) -> Self {
         SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::ChooseAutoSplitterSettingFile(key))
+            .with_language(language)
+    }
+
+    fn set_section(command: SectionCommand, language: &LanguageHandle) -> Self {
+        SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::SetSection(command))
             .with_language(language)
     }
 }

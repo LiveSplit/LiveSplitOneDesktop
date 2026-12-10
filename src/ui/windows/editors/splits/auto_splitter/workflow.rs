@@ -142,6 +142,11 @@ impl AutoSplitterEdit<'_> {
         true
     }
 
+    pub fn set_section_enabled(&mut self, heading: &str, enabled: bool) -> bool {
+        let changed = self.state.module.set_section_enabled(heading, enabled);
+        self.refresh_after_settings_edit() || changed
+    }
+
     pub fn reset_active_auto_splitter_settings(&mut self) -> bool {
         if self.state.auto_splitter_settings.settings_map.is_empty() {
             return false;
@@ -152,13 +157,12 @@ impl AutoSplitterEdit<'_> {
         true
     }
 
-    fn refresh_after_settings_edit(&mut self) {
-        if self
-            .sync_auto_splitter_settings_from_runtime()
-            .structure_changed
-        {
+    fn refresh_after_settings_edit(&mut self) -> bool {
+        let sync = self.sync_auto_splitter_settings_from_runtime();
+        if sync.structure_changed {
             self.refresh_auto_splitter_settings_panel();
         }
+        sync.changed()
     }
 
     /// Read the module even when the path field is halfway through a manual

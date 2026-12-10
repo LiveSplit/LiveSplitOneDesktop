@@ -53,10 +53,15 @@ pub fn bootstrap(lang: Lang, config_recovery_path: Option<PathBuf>) -> AppBootst
 
 #[track_caller]
 pub fn application(lang: Lang) -> LiveSplitOne {
+    application_with_popups(lang, &PopupCommandQueue::new())
+}
+
+#[track_caller]
+pub fn application_with_popups(lang: Lang, popups: &PopupCommandQueue) -> LiveSplitOne {
     let mut app = LiveSplitOne::new(
         bootstrap(lang, None),
         PreparationGate::new(),
-        PopupCommandQueue::new().producer(),
+        popups.producer(),
         |_, _| Err(hotkey::Error::AlreadyRegistered),
     );
 

@@ -36,6 +36,37 @@ pub const EXTERNAL_LINK_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"),
 ]);
 
+/// Lucide: `link`.
+pub(crate) static LINK_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path("m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13"),
+    IconElement::path("m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11"),
+    IconElement::path("m9 15 6-6"),
+]);
+
+/// Lucide: `toggle-left`.
+pub static TOGGLE_LEFT_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::circle(9.0, 12.0, 3.0),
+    IconElement::round_rect(2.0, 5.0, 20.0, 14.0, 7.0),
+]);
+
+/// Lucide: `toggle-right`.
+pub static TOGGLE_RIGHT_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::circle(15.0, 12.0, 3.0),
+    IconElement::round_rect(2.0, 5.0, 20.0, 14.0, 7.0),
+]);
+
+/// Lucide: `chevrons-up-down`.
+pub static CHEVRONS_UP_DOWN_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path("m7 15 5 5 5-5"),
+    IconElement::path("m7 9 5-5 5 5"),
+]);
+
+/// Lucide: `chevrons-down-up`.
+pub static CHEVRONS_DOWN_UP_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path("m7 20 5-5 5 5"),
+    IconElement::path("m7 4 5 5 5-5"),
+]);
+
 /// Lucide: `plus`.
 pub const PLUS_ICON: IconDefinition =
     IconDefinition::new(&[IconElement::path("M12 5v14"), IconElement::path("M5 12h14")]);

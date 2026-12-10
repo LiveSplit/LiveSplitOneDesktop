@@ -213,6 +213,7 @@ static const CGFloat LSOItalicShear = 0.25;
 @property(copy) void (^activateLink)(NSUInteger);
 @property(copy) void (^documentChanged)(void);
 @property(copy) NSString *openLabel, *addressLabel, *selectionCopyLabel, *selectAllLabel;
+@property(strong) NSImage *openIcon, *addressIcon;
 @property BOOL hasSelection;
 @end
 
@@ -271,11 +272,24 @@ static const CGFloat LSOItalicShear = 0.25;
     self.lastWidth = -1;
     if (self.documentChanged) self.documentChanged();
 }
-- (void)setOpenLabel:(NSString *)open address:(NSString *)address copy:(NSString *)copy selectAll:(NSString *)selectAll {
+// Decode catalog artwork once per document. The template supplies coverage
+// and AppKit chooses its ink for light, dark and highlighted menu rows.
+static NSImage *linkMenuIcon(NSData *data) {
+    if (!data) return nil;
+    NSImage *image = [[NSImage alloc] initWithData:data];
+    image.size = NSMakeSize(16, 16); // Standard AppKit menu artwork, in points.
+    image.template = YES;
+    return image;
+}
+
+- (void)setOpenLabel:(NSString *)open address:(NSString *)address copy:(NSString *)copy selectAll:(NSString *)selectAll
+            openIcon:(NSData *)openIcon addressIcon:(NSData *)addressIcon {
     self.openLabel = open;
     self.addressLabel = address;
     self.selectionCopyLabel = copy;
     self.selectAllLabel = selectAll;
+    self.openIcon = linkMenuIcon(openIcon);
+    self.addressIcon = linkMenuIcon(addressIcon);
 }
 - (NSMenu *)textView:(NSTextView *)view menu:(NSMenu *)menu forEvent:(NSEvent *)event atIndex:(NSUInteger)index {
     if (index >= view.textStorage.length) return menu;
@@ -286,9 +300,11 @@ static const CGFloat LSOItalicShear = 0.25;
     NSMenu *links = [NSMenu new];
     NSMenuItem *open = [links addItemWithTitle:self.openLabel action:@selector(openMenuLink:) keyEquivalent:@""];
     open.target = self;
+    open.image = self.openIcon;
     open.representedObject = [view.textStorage attribute:LSOLinkIndex atIndex:index effectiveRange:NULL];
     NSMenuItem *address = [links addItemWithTitle:self.addressLabel action:@selector(putMenuAddressOnPasteboard:) keyEquivalent:@""];
     address.target = self;
+    address.image = self.addressIcon;
     address.representedObject = url;
     [links addItem:NSMenuItem.separatorItem];
     [links addItemWithTitle:self.selectionCopyLabel action:@selector(copy:) keyEquivalent:@""].target = view;

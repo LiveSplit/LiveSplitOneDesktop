@@ -3,7 +3,10 @@
 //! These values own no widgets, core editor or window. The shell wraps them for
 //! dispatch; UI controllers apply them through scoped feature/domain borrows.
 
-use crate::localization::{Label, resolve};
+use crate::{
+    localization::{Label, resolve},
+    ui::auto_splitter_form::panel::SectionCommand,
+};
 use livesplit_core::Lang;
 use std::sync::Arc;
 
@@ -17,6 +20,7 @@ pub enum AutoSplitterCommand {
     CancelAutoSplitterDownload,
     ChooseAutoSplitterSettingFile(String),
     ResetAutoSplitterSettings,
+    SetSection(SectionCommand),
 }
 
 impl AutoSplitterCommand {
@@ -30,6 +34,7 @@ impl AutoSplitterCommand {
             Self::CancelAutoSplitterDownload => resolve(Label::Cancel, lang),
             Self::ChooseAutoSplitterSettingFile(_) => resolve(Label::Open, lang),
             Self::ResetAutoSplitterSettings => resolve(Label::ResetToDefaults, lang),
+            Self::SetSection(command) => resolve(command.label(), lang),
         }
     }
 }

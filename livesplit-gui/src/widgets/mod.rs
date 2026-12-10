@@ -19,6 +19,7 @@ pub use crate::{
         composition::{
             collapsible::{CollapsibleHandle, CollapsibleSection, CollapsibleSectionStyle},
             dialog_scaffold::{DialogScaffold, dialog_footer},
+            disclosure_menu::DisclosureAction,
             landmark::Landmark,
             slot::{Slot, SlotHandle},
         },

@@ -558,6 +558,10 @@ impl SplitsEditorWindow {
                     None => Update::none(),
                 }
             }
+            AutoSplitterCommand::SetSection(command) => Update::redraw_if(
+                self.auto_splitter_edit()
+                    .set_section_enabled(&command.heading, command.enabled),
+            ),
             AutoSplitterCommand::ResetAutoSplitterSettings => Update::redraw_if(
                 self.auto_splitter_edit()
                     .reset_active_auto_splitter_settings(),

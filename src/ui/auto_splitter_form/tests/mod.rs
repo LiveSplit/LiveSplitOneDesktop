@@ -4,12 +4,16 @@
 
 mod presentation;
 
-use crate::ui::auto_splitter_form::{
-    file_dialogs::{
-        auto_splitter_filter_extensions, auto_splitter_mime_description,
-        auto_splitter_name_filter_description,
+use crate::{
+    localization::{Label, LanguageHandle, resolve},
+    timer::auto_splitter::boolean,
+    ui::auto_splitter_form::{
+        file_dialogs::{
+            auto_splitter_filter_extensions, auto_splitter_mime_description,
+            auto_splitter_name_filter_description,
+        },
+        panel::{SectionCommand, SettingsButtons},
     },
-    values::explicit_auto_splitter_bool_setting_change,
 };
 use livesplit_core::{
     Lang, StoredAutoSplitterSettings,
@@ -20,29 +24,33 @@ use livesplit_core::{
 };
 use std::assert_matches;
 
-/// Only the labels are observable in the windowless form fixtures.
+/// A windowless consumer can inspect menu destinations as well as painted labels.
 #[derive(Clone)]
-pub struct FormAction(&'static str);
+pub enum FormAction {
+    Label(&'static str),
+    Section(SectionCommand, &'static str),
+}
 
 impl livesplit_gui::widgets::ButtonData for FormAction {
     fn label(&self) -> &str {
-        self.0
+        match self {
+            Self::Label(label) | Self::Section(_, label) => label,
+        }
     }
 }
 
-impl crate::ui::auto_splitter_form::panel::SettingsButtons for FormAction {
-    fn reset(language: &crate::localization::LanguageHandle) -> Self {
-        Self(crate::localization::resolve(
-            crate::localization::Label::ResetToDefaults,
-            language.get(),
-        ))
+impl SettingsButtons for FormAction {
+    fn reset(language: &LanguageHandle) -> Self {
+        Self::Label(resolve(Label::ResetToDefaults, language.get()))
     }
 
-    fn choose_file(_: String, language: &crate::localization::LanguageHandle) -> Self {
-        Self(crate::localization::resolve(
-            crate::localization::Label::Open,
-            language.get(),
-        ))
+    fn choose_file(_: String, language: &LanguageHandle) -> Self {
+        Self::Label(resolve(Label::Open, language.get()))
+    }
+
+    fn set_section(command: SectionCommand, language: &LanguageHandle) -> Self {
+        let label = resolve(command.label(), language.get());
+        Self::Section(command, label)
     }
 }
 
@@ -87,14 +95,7 @@ fn untouched_toggle_default_stays_implicit() {
 
     // Merely displaying the default must not materialize a stored value:
     // absence is what lets a never-edited field follow future defaults.
-    assert!(
-        explicit_auto_splitter_bool_setting_change(
-            settings_map.get("start_automatically"),
-            false,
-            false,
-        )
-        .is_none()
-    );
+    assert!(boolean::change(settings_map.get("start_automatically"), false, false,).is_none());
 
     assert!(settings_map.is_empty());
 }
@@ -105,14 +106,12 @@ fn toggle_changed_away_and_back_persists_explicit_default() {
     let default_value = false;
     let mut settings_map = AutoSplitterSettingsMap::new();
 
-    let changed_away =
-        explicit_auto_splitter_bool_setting_change(settings_map.get(key), default_value, true)
-            .expect("toggling away from the default should be an explicit edit");
+    let changed_away = boolean::change(settings_map.get(key), default_value, true)
+        .expect("toggling away from the default should be an explicit edit");
     settings_map.insert(key.into(), changed_away);
 
-    let changed_back =
-        explicit_auto_splitter_bool_setting_change(settings_map.get(key), default_value, false)
-            .expect("toggling back to the default should remain an explicit edit");
+    let changed_back = boolean::change(settings_map.get(key), default_value, false)
+        .expect("toggling back to the default should remain an explicit edit");
     settings_map.insert(key.into(), changed_back);
 
     assert_matches!(

@@ -112,6 +112,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::AutoSplitterDefaultPlaceholder => {
             "Déjalo vacío para usar el valor predeterminado del auto splitter"
         }
+        Label::ExpandSection => "Expandir",
+        Label::CollapseSection => "Contraer",
+        Label::EnableAll => "Activar todo",
+        Label::DisableAll => "Desactivar todo",
         Label::ResetToDefaults => "Restablecer valores predeterminados",
         Label::ApplySplitsFailedTitle => "No se pudieron aplicar los splits",
         Label::AutoSplitterFailedTitle => "Error del auto splitter",

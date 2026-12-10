@@ -101,6 +101,39 @@ impl PopupCommandQueue {
         self.pending.take()
     }
 
+    /// Simulate selecting an enabled row from a single queued menu. Windowless
+    /// tests exercise the real opener and result routing without a native popup.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn select_menu_item_for_test(&self, label: &str) -> Option<crate::PopupResult> {
+        use crate::{PopupResult, PopupValue, widgets::PopupMenuEntry};
+
+        let mut menus = self
+            .drain()
+            .into_iter()
+            .filter_map(|command| match command {
+                PopupCommand::Open {
+                    popup:
+                        PopupOpen::Menu {
+                            source_id, request, ..
+                        },
+                } => Some((source_id, request)),
+                _ => None,
+            });
+        let (source, request) = menus.next()?;
+        if menus.next().is_some() {
+            return None;
+        }
+        request.entries.iter().find_map(|entry| match entry {
+            PopupMenuEntry::Action {
+                id,
+                label: caption,
+                enabled: true,
+                ..
+            } if caption == label => Some(PopupResult::new(source.clone(), PopupValue::Menu(*id))),
+            _ => None,
+        })
+    }
+
     /// Publish outside native callbacks. Deadlines resolve the current value
     /// from the original hover instant; changing timing needs no UI rebuild.
     pub(crate) fn set_tooltip_delay(&self, delay: Duration) {

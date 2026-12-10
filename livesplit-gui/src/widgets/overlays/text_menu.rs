@@ -7,7 +7,7 @@ use crate::{
     text::editor::TextInputContextMenuState,
     widgets::{
         ContextMenuTrigger, PopupMenuInitialSelection,
-        overlays::popup_menu::geometry::compact_menu_width,
+        overlays::popup_menu::geometry::COMPACT_MENU_WIDTH,
     },
 };
 use dpi::PhysicalPosition;
@@ -25,7 +25,7 @@ pub(crate) struct TextInputContextMenuPopupRequest {
 impl TextInputContextMenuPopupRequest {
     /// Standard editing-menu width in logical pixels, shared by standalone
     /// text fields and the color editor's channel fields.
-    pub(crate) const WIDTH: f64 = compact_menu_width(true);
+    pub(crate) const WIDTH: f64 = COMPACT_MENU_WIDTH;
 
     pub(crate) fn new(
         state: TextInputContextMenuState,

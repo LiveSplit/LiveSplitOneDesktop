@@ -16,12 +16,14 @@ use crate::{
         press::PressState,
     },
     widgets::{
-        ButtonProps, ButtonStyle, ButtonVisualState, Event, Icon, IconDefinition, IconStyle,
-        Insets, Measure, TabStart, Update, Widget, draw_button, merge_updates,
+        ButtonProps, ButtonStyle, ButtonVisualState, ContextMenuTrigger, DisclosureAction, Event,
+        Icon, IconDefinition, IconStyle, Insets, Measure, OverlayProducer, PopupMenuActionMap,
+        PopupMenuEntry, TabStart, Update, Widget, composition::disclosure_menu::DisclosureMenu,
+        draw_button, merge_updates,
     },
 };
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
-use std::{cell::RefCell, num::NonZeroUsize, rc::Rc};
+use std::{cell::RefCell, num::NonZeroUsize, rc::Rc, time::Instant};
 
 #[derive(Clone)]
 pub struct CollapsibleHandle(Rc<RefCell<bool>>);
@@ -63,6 +65,7 @@ pub struct CollapsibleSection<Message> {
     label: String,
     description: Option<String>,
     heading_level: Option<NonZeroUsize>,
+    menu: Option<DisclosureMenu<Message>>,
     handle: CollapsibleHandle,
     style: CollapsibleSectionStyle,
     header: Box<dyn Widget<Message>>,
@@ -92,6 +95,7 @@ impl<Message> CollapsibleSection<Message> {
             label: label.into(),
             description: None,
             heading_level: None,
+            menu: None,
             handle,
             style,
             header: Box::new(header),
@@ -122,6 +126,22 @@ impl<Message> CollapsibleSection<Message> {
 
     fn is_expanded(&self) -> bool {
         self.handle.get()
+    }
+
+    /// Add secondary actions to the full disclosure row. The builder receives
+    /// its current expansion state and a fresh mapping for this opening's IDs.
+    /// Primary activation and the single keyboard focus target stay with the row.
+    pub fn with_context_menu(
+        mut self,
+        popups: &OverlayProducer,
+        entries: impl Fn(
+            bool,
+            &mut PopupMenuActionMap<DisclosureAction<Message>>,
+        ) -> Vec<PopupMenuEntry>
+        + 'static,
+    ) -> Self {
+        self.menu = Some(DisclosureMenu::new(popups, entries));
+        self
     }
 
     fn clear_nested_focus_state(&mut self) -> bool {
@@ -195,22 +215,90 @@ impl<Message> CollapsibleSection<Message> {
             &CHEVRON_RIGHT_ICON
         }
     }
+
+    fn header_menu_event(&mut self, event: &Event<'_>) -> Option<Update<Message>> {
+        let menu = self.menu.as_mut()?;
+        if let Event::PopupResult(result) = event
+            && let Some(action) = menu.finish(result)
+        {
+            return Some(match action {
+                DisclosureAction::SetExpanded(expanded) => {
+                    Update::redraw_if(self.set_expanded(expanded))
+                }
+                DisclosureAction::Message(message) => Update::with_message(message),
+            });
+        }
+
+        let (window, trigger) = ContextMenuTrigger::from_event(
+            event,
+            |point| self.header_rect.contains(point),
+            || self.press.focused().then_some(self.header_rect),
+        )?;
+        let opened = menu.open(window, trigger, self.header_rect, self.handle.get());
+        let focused = self.focus_header(matches!(trigger, ContextMenuTrigger::Focus(_)));
+        let mut update = self.header.handle_event(Event::CursorLeft);
+        update.needs_redraw |= opened || focused;
+        Some(update)
+    }
+
+    fn cancel_menu_request(&mut self) {
+        if let Some(menu) = &mut self.menu {
+            menu.pending = None;
+        }
+    }
+
+    fn dispatch_to_children(&mut self, event: Event<'_>) -> Update<Message> {
+        let header = self.header.handle_event(event.clone());
+        if self.is_expanded() {
+            merge_updates([header, self.content.handle_event(event)])
+        } else {
+            header
+        }
+    }
 }
 
 impl<Message> Widget<Message> for CollapsibleSection<Message> {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
-        match event.clone() {
-            Event::Focused(focused) | Event::WindowFocused(focused) => {
-                let button_changed = if focused { false } else { self.press.reset() };
+        if let Some(update) = self.header_menu_event(&event) {
+            return update;
+        }
 
-                let header_update = self.header.handle_event(event.clone());
-                let content_update = if self.is_expanded() {
-                    self.content.handle_event(event)
+        match event.clone() {
+            Event::Frame { window, .. } => {
+                // ShowContextMenu has already focused the header. Borrow the
+                // window here and still deliver this frame to visible children
+                // for native mounts, animation and other scheduled work.
+                let opened = self.menu.as_mut().is_some_and(|menu| {
+                    menu.pending.take().is_some()
+                        && self.press.focused()
+                        && menu.open(
+                            window,
+                            ContextMenuTrigger::Focus(self.header_rect.center()),
+                            self.header_rect,
+                            self.handle.get(),
+                        )
+                });
+                let mut update = self.dispatch_to_children(event);
+                update.needs_redraw |= opened;
+                update
+            }
+            Event::Focused(focused) | Event::WindowFocused(focused) => {
+                let button_changed = if focused {
+                    false
                 } else {
-                    Update::none()
+                    self.cancel_menu_request();
+                    // A native menu can take window activation. Preserve the
+                    // keyboard return target through selection or Escape.
+                    if matches!(event, Event::WindowFocused(false))
+                        && self.menu.as_ref().is_some_and(DisclosureMenu::visible)
+                    {
+                        self.press.pointer_left()
+                    } else {
+                        self.press.reset()
+                    }
                 };
 
-                let mut update = merge_updates([header_update, content_update]);
+                let mut update = self.dispatch_to_children(event);
                 update.needs_redraw |= button_changed;
                 update
             }
@@ -218,28 +306,14 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
             Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 self.cursor_position = position;
                 let hover_changed = self.press.set_hover(self.header_rect.contains(position));
-                let header_update = self.header.handle_event(event.clone());
-                let content_update = if self.is_expanded() {
-                    self.content.handle_event(event)
-                } else {
-                    Update::none()
-                };
-
-                let mut update = merge_updates([header_update, content_update]);
+                let mut update = self.dispatch_to_children(event);
                 update.needs_redraw |= hover_changed;
                 update
             }
             Event::CursorLeft => {
                 self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
                 let changed = self.press.pointer_left();
-                let header_update = self.header.handle_event(event.clone());
-                let content_update = if self.is_expanded() {
-                    self.content.handle_event(event)
-                } else {
-                    Update::none()
-                };
-
-                let mut update = merge_updates([header_update, content_update]);
+                let mut update = self.dispatch_to_children(event);
                 update.needs_redraw |= changed;
                 update
             }
@@ -292,14 +366,16 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
             Event::Scroll { .. } if self.is_expanded() => self.content.handle_event(event),
             Event::Scroll { .. } => Update::none(),
             _ => {
-                let header_update = self.header.handle_event(event.clone());
-                let content_update = if self.is_expanded() {
-                    self.content.handle_event(event)
-                } else {
-                    Update::none()
-                };
-
-                merge_updates([header_update, content_update])
+                let context_click = matches!(event, Event::MouseInput { state, button, .. }
+                    if bindings::context_menu_mouse_requested(state, button));
+                let mut update = self.dispatch_to_children(event);
+                // A context click can focus a nested header or text field
+                // without passing through Tab or a primary pointer press.
+                if context_click && self.press.focused() && self.content.has_focus() {
+                    self.cancel_menu_request();
+                    update.needs_redraw |= self.press.blur();
+                }
+                update
             }
         }
     }
@@ -326,6 +402,11 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
         node.add_action(Action::Focus);
         node.add_action(Action::Expand);
         node.add_action(Action::Collapse);
+        if self.menu.is_some() {
+            // Enter and Expand act on the disclosed content. Expose the menu
+            // as a secondary action so this remains a disclosure button.
+            node.add_action(Action::ShowContextMenu);
+        }
 
         // The section path addresses the button, 0 its heading, and 1 the
         // content widget. Give the panel its own structural path so inserting
@@ -388,8 +469,19 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 Action::Click => Update::redraw_if(self.set_expanded(!self.is_expanded())),
                 Action::Expand => Update::redraw_if(self.set_expanded(true)),
                 Action::Collapse => Update::redraw_if(self.set_expanded(false)),
+                Action::ShowContextMenu => {
+                    let Some(menu) = &mut self.menu else {
+                        return Update::none();
+                    };
+                    menu.pending.get_or_insert_with(Instant::now);
+                    self.focus_header(true);
+                    Update::redraw()
+                }
                 Action::Focus => Update::redraw_if(self.focus_header(true)),
-                Action::Blur => Update::redraw_if(self.press.reset()),
+                Action::Blur => {
+                    self.cancel_menu_request();
+                    Update::redraw_if(self.press.reset())
+                }
                 _ => Update::none(),
             };
         };
@@ -410,6 +502,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 // row's geometric hover, but cancel any in-flight press so its
                 // eventual release cannot collapse the newly focused editor.
                 self.press.blur();
+                self.cancel_menu_request();
                 update.needs_redraw = true;
             }
 
@@ -444,6 +537,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
     }
 
     fn clear_focus(&mut self) -> bool {
+        self.cancel_menu_request();
         self.clear_nested_focus_state()
     }
 
@@ -460,6 +554,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
     }
 
     fn advance_focus_within(&mut self, backwards: bool) -> bool {
+        self.cancel_menu_request();
         if self.is_expanded()
             && (self.content.has_focus()
                 || (!self.press.focused() && self.content.tab_start().is_some()))
@@ -515,7 +610,11 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
         } else {
             FrameRequest::default()
         };
-        self.header.frame_request().merge(content)
+        let pending = self.menu.as_ref().and_then(|menu| menu.pending);
+        self.header
+            .frame_request()
+            .merge(content)
+            .merge(FrameRequest::deadline(pending))
     }
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
@@ -550,6 +649,9 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
         let padding_x = self.style.button_style.padding_x;
         let padding_y = self.style.button_style.padding_y;
         self.header_rect = Rect::from_xywh(rect.left, rect.top, rect.width(), header_height);
+        if let Some(menu) = &mut self.menu {
+            menu.layout(self.header_rect);
+        }
 
         let indicator_size = self.style.icon_style.size;
 
@@ -678,18 +780,21 @@ mod tests {
     //! to the text-input integration tests and platform backends respectively.
 
     use crate::{
-        AccessibilityBuilder, ClickSettings, FontContext, FrameRequest, Window,
+        AccessibilityBuilder, ClickSettings, FontContext, FrameRequest, PopupCommandQueue,
+        PopupResult, PopupValue, ScrollFrame, Window,
         accessibility::rect_to_accesskit,
         appearance::theme::Appearance,
         graphics::{Point, Rect, text::FontMgr},
         interaction::events::{CursorIcon, ElementState, MouseButton},
+        popup::{PopupCommand, PopupOpen},
         widgets::{
-            CollapsibleHandle, CollapsibleSection, CollapsibleSectionStyle, Event, IconStyle,
-            Insets, TextBlock, Toggle, ToggleHandle, Update, Widget,
+            CollapsibleHandle, CollapsibleSection, CollapsibleSectionStyle, DisclosureAction,
+            Event, IconStyle, Insets, PopupMenuEntry, PopupMenuInitialSelection, TextBlock, Toggle,
+            ToggleHandle, Update, Widget,
         },
     };
     use accesskit::{Action, ActionRequest, NodeId, Role, TreeId};
-    use std::num::NonZeroUsize;
+    use std::{cell::Cell, num::NonZeroUsize, rc::Rc, time::Instant};
 
     #[derive(Default)]
     struct FocusProbe {
@@ -836,6 +941,18 @@ mod tests {
         })
     }
 
+    fn right_click(section: &mut CollapsibleSection<()>, window: &Window, position: Point) {
+        for state in [ElementState::Pressed, ElementState::Released] {
+            section.handle_event(Event::MouseInput {
+                state,
+                button: MouseButton::Right,
+                position: Some(position),
+                window,
+                click_settings: ClickSettings::SINGLE,
+            });
+        }
+    }
+
     #[test]
     fn a_release_away_from_the_header_cancels_the_disclosure_click() {
         let expanded = CollapsibleHandle::new(true);
@@ -859,6 +976,173 @@ mod tests {
             target_node: NodeId(0),
             data: None,
         }
+    }
+
+    #[test]
+    fn header_context_actions_are_independent_of_primary_activation() {
+        let expanded = CollapsibleHandle::new(false);
+        let queue = PopupCommandQueue::new();
+        let window = Window::for_popup_test();
+        let mut section = probe_section(expanded.clone()).with_context_menu(
+            &queue.producer(),
+            |expanded, actions| {
+                vec![
+                    PopupMenuEntry::action(
+                        actions.insert(DisclosureAction::SetExpanded(!expanded)),
+                        "disclosure",
+                    ),
+                    PopupMenuEntry::action(
+                        actions.insert(DisclosureAction::Message(())),
+                        "command",
+                    ),
+                ]
+            },
+        );
+        let position = section.header_rect.center();
+        right_click(&mut section, &window, position);
+        let command = queue.select_menu_item_for_test("command").unwrap();
+        assert!(section.has_focus());
+        assert!(!expanded.get());
+        assert!(
+            section
+                .handle_event(Event::PopupResult(&command))
+                .message
+                .is_some()
+        );
+        assert!(!expanded.get());
+
+        section.handle_event(Event::ContextMenu { window: &window });
+        let expand = queue.select_menu_item_for_test("disclosure").unwrap();
+        assert!(
+            section
+                .handle_event(Event::PopupResult(&command))
+                .message
+                .is_none()
+        );
+        section.handle_event(Event::PopupResult(&expand));
+        assert!(expanded.get());
+        section.handle_accessibility_action(&[], &action(Action::ShowContextMenu));
+        assert!(section.frame_request().deadline.is_some());
+        assert!(expanded.get());
+        section.handle_event(Event::Focused(false));
+        assert_eq!(section.frame_request(), FrameRequest::default());
+
+        primary(&mut section, ElementState::Pressed);
+        primary(&mut section, ElementState::Released);
+        assert!(!expanded.get());
+    }
+
+    #[test]
+    fn assistive_open_delivers_the_frame_and_keeps_focus_through_menu_dismissal() {
+        struct CountFrames(Rc<Cell<u32>>);
+
+        impl Widget<()> for CountFrames {
+            fn handle_event(&mut self, event: Event<'_>) -> Update<()> {
+                if matches!(event, Event::Frame { .. }) {
+                    self.0.set(self.0.get() + 1);
+                }
+                Update::none()
+            }
+        }
+
+        let window = Window::for_popup_test();
+        for select in [false, true] {
+            let queue = PopupCommandQueue::new();
+            let mut section = probe_section(CollapsibleHandle::new(true)).with_context_menu(
+                &queue.producer(),
+                |_, actions| {
+                    vec![PopupMenuEntry::action(
+                        actions.insert(DisclosureAction::Message(())),
+                        "command",
+                    )]
+                },
+            );
+            let header = Rc::new(Cell::new(0));
+            let body = Rc::new(Cell::new(0));
+            section.header = Box::new(CountFrames(header.clone()));
+            section.content = Box::new(CountFrames(body.clone()));
+
+            section.handle_accessibility_action(&[], &action(Action::ShowContextMenu));
+            section.handle_event(Event::Frame {
+                now: Instant::now(),
+                window: &window,
+                scroll: ScrollFrame::for_widget_test(),
+            });
+            assert_eq!((header.get(), body.get()), (1, 1));
+            assert_eq!(section.frame_request(), FrameRequest::default());
+            let commands = queue.drain();
+            let [
+                PopupCommand::Open {
+                    popup:
+                        PopupOpen::Menu {
+                            source_id, request, ..
+                        },
+                },
+            ] = &commands[..]
+            else {
+                panic!("one assistive request opens one menu");
+            };
+            assert_eq!(
+                request.initial_selection,
+                PopupMenuInitialSelection::FirstSelectable
+            );
+            let [PopupMenuEntry::Action { id, .. }] = &request.entries[..] else {
+                panic!("the fixture supplies one selectable row");
+            };
+
+            // Simulate native activation passing to the menu and back. Escape
+            // dismisses it without delivering a result to the header.
+            let visible = source_id.visible(&Rc::default()).unwrap();
+            section.handle_event(Event::WindowFocused(false));
+            drop(visible);
+            if select {
+                let result = PopupResult::new(source_id.clone(), PopupValue::Menu(*id));
+                assert!(
+                    section
+                        .handle_event(Event::PopupResult(&result))
+                        .message
+                        .is_some()
+                );
+            }
+            section.handle_event(Event::WindowFocused(true));
+            assert_eq!(section.focused_rect(), Some(section.header_rect));
+            assert!(section.press.focus_visible());
+        }
+    }
+
+    #[test]
+    fn right_clicking_a_nested_heading_transfers_focus_from_the_parent() {
+        let queue = PopupCommandQueue::new();
+        let mut parent = probe_section(CollapsibleHandle::new(true));
+        let mut nested = probe_section(CollapsibleHandle::new(false)).with_context_menu(
+            &queue.producer(),
+            |_, actions| {
+                vec![PopupMenuEntry::action(
+                    actions.insert(DisclosureAction::Message(())),
+                    "nested",
+                )]
+            },
+        );
+        let fonts = FontContext::new(FontMgr::new());
+        nested.layout(&fonts, parent.content_rect).unwrap();
+        let nested_header = nested.header_rect;
+        parent.content = Box::new(nested);
+        parent.focus_first();
+
+        right_click(
+            &mut parent,
+            &Window::for_popup_test(),
+            nested_header.center(),
+        );
+        assert_eq!(parent.focused_rect(), Some(nested_header));
+        assert!(!parent.press.focused());
+        let result = queue.select_menu_item_for_test("nested").unwrap();
+        assert!(
+            parent
+                .handle_event(Event::PopupResult(&result))
+                .message
+                .is_some()
+        );
     }
 
     #[test]

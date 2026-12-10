@@ -8,7 +8,7 @@ use crate::{
     ui::{
         auto_splitter_form::{
             AUTO_SPLITTER_SETTINGS_POLL_INTERVAL, AutoSplitterSettingsEditor,
-            panel::SettingsButtons,
+            panel::{SectionCommand, SettingsButtons},
         },
         commands::AutoSplitterWindowCommand,
         editor_controls::EditorControls,
@@ -41,6 +41,7 @@ const MIN_SIZE: LogicalSize<f64> = LogicalSize::new(320.0, 220.0);
 enum Action {
     Reset(LanguageHandle),
     File(String, LanguageHandle),
+    SetSection(SectionCommand, LanguageHandle),
     Apply(LanguageHandle),
     Cancel(LanguageHandle),
 }
@@ -53,6 +54,10 @@ impl SettingsButtons for Action {
     fn choose_file(key: String, language: &LanguageHandle) -> Self {
         Self::File(key, language.clone())
     }
+
+    fn set_section(command: SectionCommand, language: &LanguageHandle) -> Self {
+        Self::SetSection(command, language.clone())
+    }
 }
 
 impl ButtonData for Action {
@@ -60,6 +65,7 @@ impl ButtonData for Action {
         let (label, language) = match self {
             Self::Reset(lang) => (Label::ResetToDefaults, lang),
             Self::File(_, lang) => (Label::Open, lang),
+            Self::SetSection(command, lang) => (command.label(), lang),
             Self::Apply(lang) => (Label::Apply, lang),
             Self::Cancel(lang) => (Label::Cancel, lang),
         };
@@ -196,9 +202,19 @@ impl AutoSplitterWindow {
         mut update: Update<Action>,
         input: bool,
     ) -> Update<AutoSplitterWindowCommand> {
-        let changed = input && self.collect_edit();
+        let mut changed = input && self.collect_edit();
         let message = match update.message.take() {
             Some(Action::Cancel(_)) => Some(AutoSplitterWindowCommand::Close),
+            Some(Action::SetSection(command, _)) => {
+                if self
+                    .draft
+                    .set_section_enabled(&command.heading, command.enabled)
+                {
+                    self.apply_enabled.set(true);
+                }
+                changed |= self.sync();
+                None
+            }
             Some(Action::Apply(_)) => Some(AutoSplitterWindowCommand::Apply),
             Some(Action::File(key, _)) => self
                 .settings

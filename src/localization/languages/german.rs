@@ -114,6 +114,10 @@ pub fn resolve(label: Label) -> &'static str {
         Label::AutoSplitterDefaultPlaceholder => {
             "Leer lassen, um den Standardwert des Auto-Splitters zu verwenden"
         }
+        Label::ExpandSection => "Ausklappen",
+        Label::CollapseSection => "Einklappen",
+        Label::EnableAll => "Alle aktivieren",
+        Label::DisableAll => "Alle deaktivieren",
         Label::ResetToDefaults => "Auf Standardwerte zurücksetzen",
         Label::ApplySplitsFailedTitle => "Splits konnten nicht übernommen werden",
         Label::AutoSplitterFailedTitle => "Auto-Splitter fehlgeschlagen",

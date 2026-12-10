@@ -169,6 +169,8 @@ fn disclosure_panel<'a>(
     assert_eq!(button.is_expanded(), Some(true));
     assert!(button.supports_action(Action::Focus));
     assert!(button.supports_action(Action::Collapse));
+    assert_eq!(button.has_popup(), None);
+    assert!(button.supports_action(Action::ShowContextMenu));
     let [panel_id] = button.controls() else {
         panic!("the open disclosure identifies its settings panel");
     };

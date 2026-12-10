@@ -11,12 +11,12 @@ pub(crate) const fn label_x(has_icons: bool) -> f32 {
     LABEL_MARGIN + if has_icons { ICON_COLUMN_WIDTH } else { 0.0 }
 }
 
-/// Compact text and link menus reserve the icon column in addition to their
-/// usual label space so adding artwork cannot shorten localized captions.
-pub(crate) const fn compact_menu_width(has_icons: bool) -> f64 {
+/// Logical width of a compact context menu. Reserve the icon column in
+/// addition to the usual label space so artwork cannot shorten captions.
+pub(crate) const COMPACT_MENU_WIDTH: f64 = {
     const LABEL_WIDTH: f32 = 160.0;
-    (label_x(has_icons) + LABEL_WIDTH + LABEL_MARGIN) as f64
-}
+    (label_x(true) + LABEL_WIDTH + LABEL_MARGIN) as f64
+};
 
 /// Logical height of the gap containing a divider between action groups.
 pub(crate) const SEPARATOR_HEIGHT: f32 = 10.0;

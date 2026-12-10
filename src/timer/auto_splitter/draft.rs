@@ -3,6 +3,7 @@
 
 use crate::timer::{
     auto_splitter::{
+        boolean,
         prepared::PreparedAutoSplitter,
         settings::{self, RunningSettings},
     },
@@ -73,13 +74,30 @@ impl ModuleDraft {
         self.edit(|_| Map::new());
     }
 
-    fn edit(&mut self, change: impl Fn(&Map) -> Map) {
+    /// Resolve the heading by key against the selected module at activation.
+    /// Each retry compares defaults and overrides with the latest live map,
+    /// so the module sees every changed switch together and keeps other writes.
+    pub fn set_section_enabled(&mut self, heading: &str, enabled: bool) -> bool {
+        let Some(widgets) = self.widgets() else {
+            return false;
+        };
+        self.edit(|live| {
+            boolean::set_section(
+                live,
+                widgets
+                    .iter()
+                    .map(|widget| (widget.key.as_ref(), &widget.kind)),
+                heading,
+                enabled,
+            )
+        })
+    }
+
+    fn edit(&mut self, change: impl Fn(&Map) -> Map) -> bool {
         match self {
             Self::Current(settings) => settings.edit(change),
-            Self::Prepared(module) => {
-                settings::update(module.runtime(), change);
-            }
-            Self::Unloaded | Self::Disabled => {}
+            Self::Prepared(module) => settings::update(module.runtime(), change).is_some(),
+            Self::Unloaded | Self::Disabled => false,
         }
     }
 

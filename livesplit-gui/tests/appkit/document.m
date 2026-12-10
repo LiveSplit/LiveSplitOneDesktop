@@ -228,9 +228,12 @@ static void checkLinkHover(NSWindow *window, BOOL legacy) {
     [doc removeFromSuperview];
 }
 
-static void checkRichDocument(NSWindow *window) {
+static void checkRichDocument(NSWindow *window, const char *openPath, const char *addressPath) {
     LSODocument *doc = (LSODocument *)LSOCreateDocument(@"rich fixture");
-    [doc setOpenLabel:@"fixture.open" address:@"fixture.address" copy:@"fixture.copy" selectAll:@"fixture.all"];
+    NSData *open = [NSData dataWithContentsOfFile:[NSString stringWithUTF8String:openPath]];
+    NSData *address = [NSData dataWithContentsOfFile:[NSString stringWithUTF8String:addressPath]];
+    [doc setOpenLabel:@"fixture.open" address:@"fixture.address" copy:@"fixture.copy" selectAll:@"fixture.all"
+             openIcon:open addressIcon:address];
     [doc beginBody:[NSFont systemFontOfSize:18] foreground:NSColor.textColor
         link:NSColor.linkColor background:NSColor.textBackgroundColor border:NSColor.separatorColor
         spacing:4 padding:8 ruleThickness:1 imageHeight:100];
@@ -248,6 +251,10 @@ static void checkRichDocument(NSWindow *window) {
     NSParagraphStyle *heading = [storage attribute:NSParagraphStyleAttributeName atIndex:0 effectiveRange:NULL];
     NSCAssert(heading.headerLevel == 2 && heading.baseWritingDirection == NSWritingDirectionRightToLeft, @"heading metadata");
     NSRange link = [storage.string rangeOfString:@"Link"];
+    NSEvent *rightClick = mouse(window, NSEventTypeRightMouseDown, NSZeroPoint, 1);
+    NSMenu *linkMenu = [doc textView:doc.text menu:[NSMenu new] forEvent:rightClick atIndex:link.location];
+    NSCAssert([linkMenu itemAtIndex:0].image.isTemplate && [linkMenu itemAtIndex:1].image.isTemplate,
+        @"AppKit must be able to tint both link actions");
     NSCAssert([[storage attribute:NSLinkAttributeName atIndex:link.location effectiveRange:NULL] isEqual:url], @"native link destination");
     NSParagraphStyle *cell = [storage attribute:NSParagraphStyleAttributeName atIndex:link.location effectiveRange:NULL];
     NSCAssert(cell.textBlocks.count == 1, @"native table cell");
@@ -472,7 +479,7 @@ int main(int argc, const char *argv[]) {
         // Use the same window and geometry for each sample; no foreground
         // activation or system-level input injection is needed.
         NSTextView *tested = doc.text;
-        NSCAssert(argc == 3, @"expected a mode and the path to the bundled font");
+        NSCAssert(argc == 5, @"expected a mode, the bundled font, and both link menu icons");
         BOOL stock = strcmp(argv[1],"stock") == 0;
         if (stock) {
             [doc.text removeFromSuperview];
@@ -506,7 +513,7 @@ int main(int argc, const char *argv[]) {
             NSCAssert([tested.string isEqualToString:@"אב def"], @"discontiguous drag must leave intervening characters");
             [tested.undoManager undo];
             NSCAssert([tested.string isEqualToString:before], @"one undo must restore the entire moved selection");
-            checkRichDocument(window);
+            checkRichDocument(window, argv[3], argv[4]);
             checkLinkHover(window,NO);
             checkLinkHover(window,YES);
             checkEmphasis(window, argv[2]);

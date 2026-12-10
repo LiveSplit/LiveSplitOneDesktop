@@ -64,6 +64,23 @@ impl<'a> Frame<'a> {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
+impl Frame<'static> {
+    /// Deliver an owner frame in a windowless test. Viewports use retained
+    /// scrolling just as they would when the native host declines a region.
+    pub fn for_widget_test() -> Self {
+        struct NoRegions;
+
+        impl RegionHost for NoRegions {
+            fn register(&self, _depth: usize) -> GuiResult<Option<Box<dyn Region>>> {
+                Ok(None)
+            }
+        }
+
+        Self::new(&NoRegions)
+    }
+}
+
 enum State {
     AwaitingWindow,
     Retained,

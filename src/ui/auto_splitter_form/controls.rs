@@ -3,7 +3,7 @@
 
 use crate::{
     localization::{Label, LanguageHandle, resolve},
-    timer::auto_splitter::draft::ModuleDraft,
+    timer::auto_splitter::{boolean, draft::ModuleDraft},
     ui::{
         auto_splitter_form::{
             AutoSplitterSettingBinding, AutoSplitterSettingsEditor, AutoSplitterSettingsSyncResult,
@@ -13,7 +13,6 @@ use crate::{
             style::{auto_splitter_path_input_style, auto_splitter_setting_section_style},
             values::{
                 auto_splitter_file_setting_display_value, auto_splitter_file_setting_value,
-                explicit_auto_splitter_bool_setting_change,
                 explicit_auto_splitter_text_setting_change,
             },
         },
@@ -165,11 +164,9 @@ impl<A: SettingsButtons> AutoSplitterSettingsEditor<A> {
                 } => {
                     let next_value = handle.get();
 
-                    if let Some(value) = explicit_auto_splitter_bool_setting_change(
-                        self.settings_map.get(key),
-                        *default_value,
-                        next_value,
-                    ) {
+                    if let Some(value) =
+                        boolean::change(self.settings_map.get(key), *default_value, next_value)
+                    {
                         pending_change = Some((key.clone(), value));
                         break;
                     }

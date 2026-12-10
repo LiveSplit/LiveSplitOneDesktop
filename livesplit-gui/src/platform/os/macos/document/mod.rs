@@ -5,7 +5,18 @@
 use crate::{
     GuiResult, WakeHandle,
     appearance::styles::{Insets, MarkdownStyle},
-    graphics::{Rect, text::TextDirection},
+    diagnostics,
+    graphics::{
+        Paint, Rect,
+        icons::{
+            EXTERNAL_LINK_ICON, LINK_ICON,
+            geometry::IconGeometry,
+            model::{IconDefinition, IconPaintStyle},
+        },
+        paint::{Cap, Join, Style},
+        surfaces,
+        text::TextDirection,
+    },
     host::document::Surface,
     platform::os::macos::{
         font::Face,
@@ -68,13 +79,50 @@ pub(crate) struct Body {
     events: Rc<Notifications>,
 }
 
+// AppKit tints template images itself. Rasterize the shared catalog at double
+// density once per document so the native menu can use it at either scale.
+fn link_menu_png(definition: &IconDefinition) -> Option<Vec<u8>> {
+    const PIXELS: i32 = 32; // A 16-point native menu image at Retina resolution.
+    const STROKE: f32 = 2.0; // Lucide stroke width in the authored view box.
+    let geometry = IconGeometry::from_definition(definition)
+        .expect("built-in link menu icons must have valid geometry");
+    let mut surface = surfaces::raster_n32_premul((PIXELS, PIXELS))?;
+    let canvas = surface.canvas();
+    let bounds = geometry.view_box();
+    canvas.scale((PIXELS as f32 / bounds.width, PIXELS as f32 / bounds.height));
+    canvas.translate((-bounds.min_x, -bounds.min_y));
+    let mut paint = Paint::default();
+    paint
+        .set_anti_alias(true)
+        .set_stroke_width(STROKE)
+        .set_stroke_cap(Cap::Round)
+        .set_stroke_join(Join::Round);
+    for element in geometry.elements() {
+        paint.set_style(match element.style {
+            IconPaintStyle::Stroke => Style::Stroke,
+            IconPaintStyle::Fill => Style::Fill,
+        });
+        canvas.draw_path(&element.path, &paint);
+    }
+
+    surface.image_snapshot().encode_png()
+}
+
 impl Body {
     pub(crate) fn set_menu_labels(&self, open: &str, address: &str, copy: &str, select_all: &str) {
-        // SAFETY: LSODocument copies each string for menus opened by this view.
+        let [open_icon, address_icon] = [&EXTERNAL_LINK_ICON, &LINK_ICON]
+            .map(|icon| link_menu_png(icon).map(|png| NSData::with_bytes(&png)));
+        if open_icon.is_none() || address_icon.is_none() {
+            diagnostics::report(format_args!("Cannot render document link menu artwork"));
+        }
+
+        // SAFETY: LSODocument copies the labels and decodes the two optional
+        // image buffers synchronously on the main thread.
         unsafe {
             let _: () = msg_send![&*self.view, setOpenLabel: &*NSString::from_str(open),
                 address: &*NSString::from_str(address), copy: &*NSString::from_str(copy),
-                selectAll: &*NSString::from_str(select_all)];
+                selectAll: &*NSString::from_str(select_all),
+                openIcon: open_icon.as_deref(), addressIcon: address_icon.as_deref()];
         }
     }
 
@@ -383,6 +431,7 @@ impl Surface for Body {
 
 #[cfg(test)]
 mod tests {
+    use crate::graphics::icons::{EXTERNAL_LINK_ICON, LINK_ICON};
     use std::{
         env, fs,
         path::Path,
@@ -425,14 +474,23 @@ mod tests {
         );
         let font = executable.with_extension("ttf");
         fs::write(&font, livesplit_core::rendering::TEXT_FONT).unwrap();
+        let icons = ["open.png", "address.png"].map(|name| executable.with_extension(name));
+        for (path, icon) in icons.iter().zip([&EXTERNAL_LINK_ICON, &LINK_ICON]) {
+            fs::write(path, super::link_menu_png(icon).unwrap()).unwrap();
+        }
+
         let results = ["stock", "desktop"].map(|mode| {
             Command::new(&executable)
                 .arg(mode)
                 .arg(&font)
+                .args(&icons)
                 .output()
                 .unwrap()
         });
         fs::remove_file(font).unwrap();
+        for path in icons {
+            fs::remove_file(path).unwrap();
+        }
         fs::remove_file(executable).unwrap();
         for result in results {
             assert!(

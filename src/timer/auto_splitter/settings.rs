@@ -83,14 +83,14 @@ impl RunningSettings {
         Some(live)
     }
 
-    pub fn edit(&mut self, change: impl Fn(&Map) -> Map) {
+    pub fn edit(&mut self, change: impl Fn(&Map) -> Map) -> bool {
         let Some((before, after)) = update(&self.runtime, |live| {
             if let Some(undo) = &mut self.undo {
                 undo.observe(live);
             }
             change(live)
         }) else {
-            return;
+            return false;
         };
 
         if let Some(undo) = &mut self.undo {
@@ -101,6 +101,8 @@ impl RunningSettings {
                 observed: after,
             });
         }
+
+        true
     }
 
     pub fn accept(&mut self) {

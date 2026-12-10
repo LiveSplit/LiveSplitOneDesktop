@@ -356,7 +356,6 @@ mod tests {
         FontContext, FrameRequest, GuiResult, PopupPanel, PopupUpdate, ScrollFrame, Window,
         appearance::theme::Appearance,
         graphics::{Canvas, Rect, text::FontMgr},
-        host::scroll::{Region, RegionHost},
         interaction::events::{KeyEvent, NamedKey},
         popup::{PopupContent, content::Input},
         text::editor::EditCommand,
@@ -447,15 +446,6 @@ mod tests {
         }
     }
 
-    /// A scroll host without native regions, as on a platform without them.
-    struct NoRegions;
-
-    impl RegionHost for NoRegions {
-        fn register(&self, _depth: usize) -> GuiResult<Option<Box<dyn Region>>> {
-            Ok(None)
-        }
-    }
-
     /// A root that needs one frame to mount a native view, and is mounted
     /// once a frame reaches it.
     #[derive(Default)]
@@ -507,7 +497,7 @@ mod tests {
         // The admitted frame reaches the root, which mounts, so the popup
         // asks for no further frames.
         let window = Window::for_widget_test();
-        panel.admitted_frame(Instant::now(), &window, ScrollFrame::new(&NoRegions));
+        panel.admitted_frame(Instant::now(), &window, ScrollFrame::for_widget_test());
         assert_eq!(panel.frame_request(), FrameRequest::default());
     }
 }

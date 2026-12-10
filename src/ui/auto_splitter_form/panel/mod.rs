@@ -28,11 +28,14 @@ use std::num::NonZeroUsize;
 
 #[cfg(test)]
 mod appearance_tests;
+mod heading;
+pub use heading::SectionCommand;
 
-/// Each owner supplies only the two button actions the module settings can emit.
+/// Each owner translates shared form actions into its own window commands.
 pub trait SettingsButtons: ButtonData + Clone + 'static {
     fn reset(language: &LanguageHandle) -> Self;
     fn choose_file(key: String, language: &LanguageHandle) -> Self;
+    fn set_section(command: SectionCommand, language: &LanguageHandle) -> Self;
 }
 
 pub fn build_auto_splitter_settings_panel_content<A: SettingsButtons>(
@@ -49,24 +52,22 @@ pub fn build_auto_splitter_settings_panel_content<A: SettingsButtons>(
     }
 
     let mut index = 0;
-    Column::new()
-        .spacing(16.0)
-        .push(build_auto_splitter_settings_group_content(
-            &auto_splitter_settings.bindings,
-            &mut index,
-            None,
-            &language,
-            appearance,
-            controls,
-            section_style,
-        ))
-        .push(
-            Align::new(
-                Button::with_style(A::reset(&language), appearance.dialog_button_style())
-                    .with_enabled_handle(auto_splitter_settings.reset_enabled.clone()),
-            )
-            .horizontal(HorizontalAlign::End),
+    let (content, _) = build_auto_splitter_settings_group_content(
+        &auto_splitter_settings.bindings,
+        &mut index,
+        None,
+        &language,
+        appearance,
+        controls,
+        section_style,
+    );
+    Column::new().spacing(16.0).push(content).push(
+        Align::new(
+            Button::with_style(A::reset(&language), appearance.dialog_button_style())
+                .with_enabled_handle(auto_splitter_settings.reset_enabled.clone()),
         )
+        .horizontal(HorizontalAlign::End),
+    )
 }
 
 fn build_auto_splitter_settings_group_content<A: SettingsButtons>(
@@ -77,8 +78,11 @@ fn build_auto_splitter_settings_group_content<A: SettingsButtons>(
     appearance: Appearance,
     controls: &EditorControls,
     section_style: &CollapsibleSectionStyle,
-) -> Column<A> {
+) -> (Column<A>, bool) {
     let mut content = Column::new().spacing(16.0);
+    // Propagate the presence of Boolean descendants during the existing tree
+    // traversal, including through collapsed headings. Each binding is visited once.
+    let mut has_booleans = false;
     let current_content_indent_level = 0;
     let nested_section_indent = if parent_heading_level.is_some() {
         auto_splitter_setting_collapsible_body_indent(section_style)
@@ -103,11 +107,11 @@ fn build_auto_splitter_settings_group_content<A: SettingsButtons>(
             }
 
             AutoSplitterSettingBinding::Title {
+                key,
                 description,
                 tooltip,
                 heading_level,
                 handle,
-                ..
             } => {
                 let heading_level = *heading_level;
                 let handle = handle.clone();
@@ -121,15 +125,19 @@ fn build_auto_splitter_settings_group_content<A: SettingsButtons>(
                 );
                 *index += 1;
 
-                let section_content = build_auto_splitter_settings_group_content(
-                    bindings,
-                    index,
-                    Some(heading_level),
-                    language,
-                    appearance,
-                    controls,
-                    section_style,
-                );
+                let (section_content, child_has_booleans) =
+                    build_auto_splitter_settings_group_content(
+                        bindings,
+                        index,
+                        Some(heading_level),
+                        language,
+                        appearance,
+                        controls,
+                        section_style,
+                    );
+                has_booleans |= child_has_booleans;
+                let key = key.clone();
+                let language = language.clone();
 
                 content = content.push(Padding::new(
                     Insets {
@@ -145,6 +153,9 @@ fn build_auto_splitter_settings_group_content<A: SettingsButtons>(
                         section_style.clone(),
                     )
                     .with_accessibility_description(tooltip.as_deref())
+                    .with_context_menu(&controls.popups, move |expanded, actions| {
+                        heading::entries(&key, child_has_booleans, expanded, &language, actions)
+                    })
                     // Module title levels start at zero. Accessible headings
                     // start at one, including on 32-bit builds.
                     .with_heading_level(NonZeroUsize::MIN.saturating_add(heading_level as usize)),
@@ -165,6 +176,7 @@ fn build_auto_splitter_settings_group_content<A: SettingsButtons>(
                     appearance,
                     &controls.popups,
                 ));
+                has_booleans = true;
                 *index += 1;
             }
 
@@ -233,7 +245,7 @@ fn build_auto_splitter_settings_group_content<A: SettingsButtons>(
         }
     }
 
-    content
+    (content, has_booleans)
 }
 
 fn build_auto_splitter_setting_label<A: SettingsButtons>(
