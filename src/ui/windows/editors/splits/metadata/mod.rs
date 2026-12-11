@@ -13,7 +13,7 @@ use crate::{
     localization::{Label, LanguageHandle, resolve, text_input_action_labels},
     ui::{
         editor_controls::{
-            EditorControls, fixed_size::FixedSize, image_target::ImageTarget,
+            EditorControls, file_target::FileTarget, fixed_size::FixedSize,
             images::decode_cached_icon,
         },
         windows::editors::splits::{
@@ -183,7 +183,7 @@ pub fn build_splits_editor_metadata_section(
         .spacing(SPLITS_EDITOR_COLUMN_GAP)
         .vertical_align(VerticalAlign::Start)
         .push(FixedSize::new(
-            ImageTarget::new(
+            FileTarget::image(
                 game_icon_card(
                     game_icon,
                     game_icon_menu,

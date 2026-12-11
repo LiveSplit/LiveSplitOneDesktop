@@ -9,7 +9,7 @@
 use crate::{
     localization::{Label, LanguageHandle, resolve},
     ui::{
-        editor_controls::{fixed_size::FixedSize, image_target::ImageTarget},
+        editor_controls::{file_target::FileTarget, fixed_size::FixedSize},
         windows::editors::splits::{
             segments::{
                 EditorRowTarget,
@@ -47,7 +47,7 @@ pub fn segments_table_icon_cell(
     appearance: Appearance,
 ) -> FixedSize<SplitsEditorAction> {
     FixedSize::new(
-        ImageTarget::new(
+        FileTarget::image(
             icon_cell(
                 index,
                 icon,

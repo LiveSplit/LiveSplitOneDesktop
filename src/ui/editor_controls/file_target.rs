@@ -9,14 +9,14 @@ use livesplit_gui::{
 use std::path::Path;
 
 /// Adds image import to the existing control without adding a focus or accessibility stop.
-pub struct ImageTarget<W, F> {
+pub struct FileTarget<W, F> {
     child: W,
     dropped: F,
     bounds: Rect,
 }
 
-impl<W, F> ImageTarget<W, F> {
-    pub fn new<M>(child: W, dropped: F) -> Self
+impl<W, F> FileTarget<W, F> {
+    pub fn image<M>(child: W, dropped: F) -> Self
     where
         F: Fn(&Path) -> M,
     {
@@ -28,7 +28,7 @@ impl<W, F> ImageTarget<W, F> {
     }
 }
 
-impl<M, W: Widget<M>, F: Fn(&Path) -> M> Widget<M> for ImageTarget<W, F> {
+impl<M, W: Widget<M>, F: Fn(&Path) -> M> Widget<M> for FileTarget<W, F> {
     fn single_child(&self) -> Option<&dyn Widget<M>> {
         Some(&self.child)
     }

@@ -11,7 +11,7 @@ use crate::{
     ui::{
         editor_controls::{
             EditorControls, compact_action_icon_style, compact_action_style,
-            image_target::ImageTarget,
+            file_target::FileTarget,
         },
         settings_table::{
             fills::{
@@ -310,13 +310,13 @@ impl Form<'_> {
         if !image.handle.image_id().is_empty() {
             page = if image.available() {
                 let preview = ImagePreview::new(image.clone(), self.appearance, self.lang);
-                page.push(Flexible::new(ImageTarget::new(preview, on_drop)).grow(1.0))
+                page.push(Flexible::new(FileTarget::image(preview, on_drop)).grow(1.0))
             } else {
                 let unavailable = TextBlock::new(
                     tr(Label::ImagePreviewUnavailable, self.lang),
                     self.appearance.body_text_style(),
                 );
-                page.push(ImageTarget::new(unavailable, on_drop))
+                page.push(FileTarget::image(unavailable, on_drop))
             };
         }
         let browse = Button::with_style(
@@ -325,7 +325,7 @@ impl Form<'_> {
         )
         .wrap_label();
         let rows = [Label::Brightness, Label::Opacity, Label::Blur];
-        page.push(ImageTarget::new(browse, on_drop))
+        page.push(FileTarget::image(browse, on_drop))
             .push(editor_popup::options(
                 self.appearance,
                 std::array::from_fn::<_, 3, _>(|i| {

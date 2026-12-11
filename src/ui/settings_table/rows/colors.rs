@@ -2,7 +2,7 @@
 //! editor and embedding windows own application and file chooser messages.
 
 use crate::ui::{
-    editor_controls::image_target::ImageTarget,
+    editor_controls::file_target::FileTarget,
     settings_table::{
         SettingControl, SettingsPanelMessages,
         fills::{
@@ -69,7 +69,7 @@ pub fn build_layout_background_row<M: Clone + 'static>(
             _ => None,
         },
     );
-    let button = ImageTarget::new(button, move |path| {
+    let button = FileTarget::image(button, move |path| {
         drop_image(dropped.clone(), Some(path.to_owned()))
     });
     (
