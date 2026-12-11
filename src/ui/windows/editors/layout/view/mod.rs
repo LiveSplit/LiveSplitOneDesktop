@@ -50,6 +50,7 @@ fn action_rail_and_settings(
         .push(
             Flexible::new(Landmark::region(
                 resolve(Label::EditorActions, language.get()),
+                resolve(Label::RegionLandmarkType, language.get()),
                 editor_action_rail(buttons, language, appearance, live_appearance, popups),
             ))
             .shrink(0.0),

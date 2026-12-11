@@ -217,6 +217,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::LayoutEditorTitle => "Layout Editor",
         Label::SplitsEditorTitle => "Splits Editor",
         Label::RunDetails => "Run details",
+        Label::RegionLandmarkType => "region",
         Label::EditorActions => "Editor actions",
         Label::EditWhileRunningError => "You cannot edit your splits while the timer is running.",
         Label::StartTimer => "Start Timer",

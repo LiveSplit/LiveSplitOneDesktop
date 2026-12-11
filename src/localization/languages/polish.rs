@@ -222,6 +222,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::LayoutEditorTitle => "Edytor układu",
         Label::SplitsEditorTitle => "Edytor splitów",
         Label::RunDetails => "Szczegóły biegu",
+        Label::RegionLandmarkType => "region",
         Label::EditorActions => "Akcje edytora",
         Label::EditWhileRunningError => "Nie możesz edytować splitów, gdy timer działa.",
         Label::StartTimer => "Uruchom timer",

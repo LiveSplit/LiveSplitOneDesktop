@@ -61,6 +61,7 @@ pub(crate) struct Provider {
 
 impl WindowAdapter for Adapter {
     const VIEWPORT_CLIPS: bool = true;
+    const LOCALIZED_LANDMARK_TYPE: bool = true;
 
     // UIA clients move between text and controls via TextChild and RangeFromChild.
     const DOCUMENT: DocumentOptions = DocumentOptions {

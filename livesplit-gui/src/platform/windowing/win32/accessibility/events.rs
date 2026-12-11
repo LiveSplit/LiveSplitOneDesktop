@@ -30,19 +30,25 @@ pub(crate) struct Changes<'a> {
 
 impl<'a> Changes<'a> {
     #[cfg(test)]
+    pub(crate) fn property_changes(
+        &self,
+        id: FullNodeId,
+        property: UIA_PROPERTY_ID,
+    ) -> impl Iterator<Item = (&VARIANT, &VARIANT)> {
+        self.events.iter().filter_map(move |event| match event {
+            Event::Property(target, key, old, new) if *target == id && *key == property => {
+                Some((old, new))
+            }
+            _ => None,
+        })
+    }
+
+    #[cfg(test)]
     #[track_caller]
     pub(crate) fn assert_offscreen_changes(&self, id: FullNodeId, expected: &[(bool, bool)]) {
         let actual: Vec<_> = self
-            .events
-            .iter()
-            .filter_map(|event| match event {
-                Event::Property(target, property, old, new)
-                    if *target == id && *property == UIA_IsOffscreenPropertyId =>
-                {
-                    Some((bool::try_from(old).unwrap(), bool::try_from(new).unwrap()))
-                }
-                _ => None,
-            })
+            .property_changes(id, UIA_IsOffscreenPropertyId)
+            .map(|(old, new)| (bool::try_from(old).unwrap(), bool::try_from(new).unwrap()))
             .collect();
         assert_eq!(actual, expected);
     }
@@ -135,6 +141,20 @@ impl<'a> Changes<'a> {
                 self.text_changed(owner.id());
             }
         }
+    }
+
+    fn properties(&mut self, old: &NodeRef, new: &NodeRef) {
+        patterns::changed_properties(old, new, |id, from, to| {
+            // A region and the heading that names it can both change in
+            // one publication. AccessKit reports them in arbitrary order.
+            // Check for duplicates only on actual region property changes.
+            if new.role() == Role::Region && self.events.iter().any(|event| {
+                matches!(event, Event::Property(target, key, ..) if *target == new.id() && *key == id)
+            }) {
+                return;
+            }
+            self.events.push(Event::Property(new.id(), id, from, to));
+        });
     }
 
     fn appeared(&mut self, node: &NodeRef) {
@@ -293,9 +313,20 @@ impl TreeChangeHandler for Changes<'_> {
         if new.supports_text_ranges() && selection_changed(old, new) {
             self.simple(new, UIA_Text_TextSelectionChangedEventId);
         }
-        patterns::changed_properties(old, new, |id, from, to| {
-            self.events.push(Event::Property(new.id(), id, from, to));
-        });
+        self.properties(old, new);
+        // AccessKit reports the changed heading alone when the region's
+        // labelled-by relation stays identical. Its resolved name and even
+        // its eligibility as a landmark can still change.
+        if new.role() == Role::Heading
+            && old.data().label() != new.data().label()
+            && let (Some(before), Some(after)) = (old.parent(), new.parent())
+            && before.id() == after.id()
+            && after.role() == Role::Region
+            && after.data().labelled_by() == [new.locate().0]
+            && common_filter(&after) == FilterResult::Include
+        {
+            self.properties(&before, &after);
+        }
         // An existing hidden node becoming visible has the same observable
         // lifetime as a newly inserted dialog, selected option or live region.
         if !was_visible {

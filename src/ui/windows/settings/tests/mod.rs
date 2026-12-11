@@ -183,11 +183,15 @@ fn assert_settings_landmarks(tree: &TreeUpdate, lang: Lang) {
                 node.role() == Role::Heading && node.label() == Some(resolve(label, lang))
             })
             .expect("each settings section has a visible localized heading");
-        let (region, _) = tree
+        let (region, section) = tree
             .nodes
             .iter()
             .find(|(_, node)| node.role() == Role::Region && node.labelled_by() == [*heading])
             .expect("the heading names the settings region");
+        assert_eq!(
+            section.role_description(),
+            cfg!(target_os = "windows").then(|| resolve(Label::RegionLandmarkType, lang)),
+        );
         *region
     });
     assert_eq!(main.children(), sections);

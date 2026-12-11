@@ -152,6 +152,23 @@ pub(crate) fn name(node: &NodeRef) -> Option<String> {
     }
 }
 
+fn landmark(node: &NodeRef) -> Option<UIA_LANDMARKTYPE_ID> {
+    // Like Chromium, expose the built-in main landmark without a name.
+    // Forms and regions become navigation stops only with an accessible
+    // name, which may come from a labelled-by heading in this snapshot.
+    match node.role() {
+        Role::Main => Some(UIA_MainLandmarkTypeId),
+        role @ (Role::Form | Role::Region) if name(node).is_some_and(|s| !s.trim().is_empty()) => {
+            Some(if role == Role::Form {
+                UIA_FormLandmarkTypeId
+            } else {
+                UIA_CustomLandmarkTypeId
+            })
+        }
+        _ => None,
+    }
+}
+
 pub(crate) fn selected(node: &NodeRef) -> Option<bool> {
     match node.role() {
         Role::MenuItemRadio | Role::RadioButton => node.toggled().map(|v| v == Toggled::True),
@@ -212,6 +229,12 @@ fn read_property(n: &NodeRef, p: UIA_PROPERTY_ID) -> Value {
             optional(n.role_description().map(str::to_owned))
         }
         uia::UIA_NamePropertyId => optional(name(n)),
+        uia::UIA_LandmarkTypePropertyId => landmark(n).map_or(Value::Empty, |id| Value::Int(id.0)),
+        uia::UIA_LocalizedLandmarkTypePropertyId
+            if n.role() == Role::Region && landmark(n).is_some() =>
+        {
+            optional(n.role_description().map(str::to_owned))
+        }
         uia::UIA_CulturePropertyId => n
             .language()
             .and_then(super::text_attributes::culture)
@@ -305,6 +328,8 @@ pub(crate) fn changed_properties(
         uia::UIA_ControlTypePropertyId,
         uia::UIA_LocalizedControlTypePropertyId,
         uia::UIA_NamePropertyId,
+        uia::UIA_LandmarkTypePropertyId,
+        uia::UIA_LocalizedLandmarkTypePropertyId,
         uia::UIA_CulturePropertyId,
         uia::UIA_AriaRolePropertyId,
         uia::UIA_AriaPropertiesPropertyId,

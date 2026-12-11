@@ -13,8 +13,11 @@ use std::borrow::Cow;
 
 enum Kind {
     Main,
-    Named(Role, Cow<'static, str>),
-    HeadedRegion,
+    Form(Cow<'static, str>),
+    Region {
+        label: Option<Cow<'static, str>>,
+        localized_type: Cow<'static, str>,
+    },
 }
 
 /// Adds a non-focusable landmark when its child publishes accessible content.
@@ -41,18 +44,36 @@ impl<W> Landmark<W> {
 
     /// Identify related editable fields with a caller-supplied name.
     pub fn form(label: impl Into<Cow<'static, str>>, child: W) -> Self {
-        Self::new(Kind::Named(Role::Form, label.into()), child)
+        Self::new(Kind::Form(label.into()), child)
     }
 
     /// Identify a named section that merits a navigation stop in a screen reader.
-    pub fn region(label: impl Into<Cow<'static, str>>, child: W) -> Self {
-        Self::new(Kind::Named(Role::Region, label.into()), child)
+    /// Supply the localized word for the region role separately from its name.
+    pub fn region(
+        label: impl Into<Cow<'static, str>>,
+        localized_type: impl Into<Cow<'static, str>>,
+        child: W,
+    ) -> Self {
+        Self::new(
+            Kind::Region {
+                label: Some(label.into()),
+                localized_type: localized_type.into(),
+            },
+            child,
+        )
     }
 
     /// Use the first accessible child, which must be the visible heading, as
-    /// the name. Keep the heading available for heading navigation as well.
-    pub fn headed_region(child: W) -> Self {
-        Self::new(Kind::HeadedRegion, child)
+    /// the name. The localized role describes the section independently of
+    /// that heading, which stays available for heading navigation.
+    pub fn headed_region(localized_type: impl Into<Cow<'static, str>>, child: W) -> Self {
+        Self::new(
+            Kind::Region {
+                label: None,
+                localized_type: localized_type.into(),
+            },
+            child,
+        )
     }
 }
 
@@ -93,16 +114,24 @@ impl<Message, W: Widget<Message>> Widget<Message> for Landmark<W> {
         };
         let mut node = match &self.kind {
             Kind::Main => Node::new(Role::Main),
-            Kind::Named(role, name) => {
-                let mut node = Node::new(*role);
+            Kind::Form(name) => {
+                let mut node = Node::new(Role::Form);
                 node.set_label(name.as_ref());
                 node
             }
-            Kind::HeadedRegion => {
-                // The visible heading is the first accessible child by contract.
-                // Its ID carries the translated name through each native adapter.
+            Kind::Region {
+                label,
+                localized_type,
+            } => {
                 let mut node = Node::new(Role::Region);
-                node.push_labelled_by(first);
+                AccessibilityBuilder::set_region_type(&mut node, localized_type);
+                if let Some(label) = label {
+                    node.set_label(label.as_ref());
+                } else {
+                    // Retain the heading relationship so a language change
+                    // reaches a client querying the same region provider.
+                    node.push_labelled_by(first);
+                }
                 node
             }
         };

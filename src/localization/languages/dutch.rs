@@ -230,6 +230,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::LayoutEditorTitle => "Lay-outeditor",
         Label::SplitsEditorTitle => "Splits-editor",
         Label::RunDetails => "Rundetails",
+        Label::RegionLandmarkType => "regio",
         Label::EditorActions => "Editoracties",
         Label::EditWhileRunningError => "Je kunt je splits niet bewerken terwijl de timer loopt.",
         Label::StartTimer => "Timer starten",

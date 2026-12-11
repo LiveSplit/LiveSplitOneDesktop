@@ -1,4 +1,4 @@
-//! Windowless UIA contracts for menus, visibility and focus.
+//! Windowless UIA contracts for menus, visibility and landmark navigation.
 //! Fixtures retain the same COM interfaces across publications. The runner's
 //! focus and popup lifecycle are tested separately from provider dispatch.
 
@@ -43,7 +43,7 @@ use windows::{
             },
         },
     },
-    core::Interface,
+    core::{BSTR, Interface},
 };
 
 struct Fixture {
@@ -240,6 +240,114 @@ fn context_menu_uses_the_nearest_eligible_uia_element_once() {
         pattern.Collapse().unwrap();
         fixture.take_action(button, Action::Collapse);
     }
+}
+
+#[test]
+fn landmark_properties_follow_resolved_names_and_localized_roles() {
+    let fixture = Fixture::new();
+    let tree = |heading: &str, region_type: &'static str| {
+        let mut b = AccessibilityBuilder::new("", Rect::from_wh(200.0, 100.0));
+        let mut label = Node::new(Role::Heading);
+        label.set_label(heading);
+        let label = b.push_node(&[2, 0], label, vec![]);
+        let mut region = Node::new(Role::Region);
+        region.push_labelled_by(label);
+        AccessibilityBuilder::set_region_type(&mut region, region_type);
+        let mut form = Node::new(Role::Form);
+        form.set_label("fixture.form");
+        let mut named = Node::new(Role::Region);
+        named.set_label("fixture.sidebar");
+        AccessibilityBuilder::set_region_type(&mut named, region_type);
+        let mut unnamed = Node::new(Role::Region);
+        AccessibilityBuilder::set_region_type(&mut unnamed, region_type);
+        let ids = [
+            b.push_node(&[0], Node::new(Role::Main), vec![]),
+            b.push_node(&[1], form, vec![]),
+            b.push_node(&[2], region, vec![label]),
+            b.push_node(&[3], named, vec![]),
+            b.push_node(&[4], Node::new(Role::Group), vec![]),
+            b.push_node(&[5], unnamed, vec![]),
+            b.push_node(&[6], Node::new(Role::Form), vec![]),
+        ];
+        (b.finish(ids.to_vec()), ids)
+    };
+    let (state, ids) = tree("fixture.heading.one", "fixture.role.one");
+    fixture.publish(state);
+    let elements = ids.map(|id| fixture.element(id));
+    for (element, role) in elements.iter().zip([
+        "main", "form", "region", "region", "group", "region", "form",
+    ]) {
+        assert_eq!(
+            i32::try_from(&property(element, UIA_ControlTypePropertyId)).unwrap(),
+            UIA_GroupControlTypeId.0
+        );
+        assert_eq!(
+            BSTR::try_from(&property(element, UIA_AriaRolePropertyId)).unwrap(),
+            role
+        );
+    }
+    for (element, expected) in elements.iter().zip([
+        UIA_MainLandmarkTypeId,
+        UIA_FormLandmarkTypeId,
+        UIA_CustomLandmarkTypeId,
+        UIA_CustomLandmarkTypeId,
+    ]) {
+        assert_eq!(
+            i32::try_from(&property(element, UIA_LandmarkTypePropertyId)).unwrap(),
+            expected.0
+        );
+    }
+    for element in &elements[4..] {
+        assert!(property(element, UIA_LandmarkTypePropertyId).is_empty());
+    }
+    for i in [0, 1, 4, 5, 6] {
+        assert!(property(&elements[i], UIA_LocalizedLandmarkTypePropertyId).is_empty());
+    }
+    for (index, label) in [(1, "fixture.form"), (3, "fixture.sidebar")] {
+        assert_eq!(
+            BSTR::try_from(&property(&elements[index], UIA_NamePropertyId)).unwrap(),
+            label
+        );
+    }
+    let region = fixture.id(ids[2]);
+    let (changes, _) = fixture.publish(tree("fixture.heading.two", "fixture.role.two").0);
+    let mut localized = changes.property_changes(region, UIA_LocalizedLandmarkTypePropertyId);
+    let (old, new) = localized.next().unwrap();
+    assert_eq!(BSTR::try_from(old).unwrap(), "fixture.role.one");
+    assert_eq!(BSTR::try_from(new).unwrap(), "fixture.role.two");
+    assert!(localized.next().is_none());
+    assert!(
+        changes
+            .property_changes(region, UIA_LandmarkTypePropertyId)
+            .next()
+            .is_none()
+    );
+    assert_eq!(
+        changes.property_changes(region, UIA_NamePropertyId).count(),
+        1
+    );
+    assert_eq!(
+        BSTR::try_from(&property(&elements[2], UIA_LocalizedLandmarkTypePropertyId)).unwrap(),
+        "fixture.role.two"
+    );
+    let (changes, _) = fixture.publish(tree("fixture.heading.three", "fixture.role.two").0);
+    assert_eq!(
+        changes.property_changes(region, UIA_NamePropertyId).count(),
+        1
+    );
+    assert_eq!(
+        BSTR::try_from(&property(&elements[2], UIA_NamePropertyId)).unwrap(),
+        "fixture.heading.three"
+    );
+
+    // Removing the accessible name retires just the landmark, while the
+    // same group remains available for ordinary navigation.
+    let (changes, _) = fixture.publish(tree("", "fixture.role.two").0);
+    let mut types = changes.property_changes(region, UIA_LandmarkTypePropertyId);
+    let (old, new) = types.next().unwrap();
+    assert_eq!(i32::try_from(old).unwrap(), UIA_CustomLandmarkTypeId.0);
+    assert!(new.is_empty() && types.next().is_none());
+    assert!(property(&elements[2], UIA_LandmarkTypePropertyId).is_empty());
 }
 
 #[test]

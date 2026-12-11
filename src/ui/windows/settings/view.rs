@@ -48,16 +48,19 @@ pub fn build_settings_sections(
     Column::new()
         .spacing(0.0)
         .push(section(
+            lang,
             section_heading(resolve(Label::GeneralHeading, lang), appearance),
             general_panel,
         ))
         .push(Spacer::new(18.0))
         .push(section(
+            lang,
             section_heading(resolve(Label::HotkeysHeading, lang), appearance),
             hotkeys_panel,
         ))
         .push(Spacer::new(18.0))
         .push(section(
+            lang,
             // The overview belongs to the section; the key row has its own
             // instructions so neither tooltip has to explain both concepts.
             Tooltip::new_with_style(
@@ -71,6 +74,7 @@ pub fn build_settings_sections(
 }
 
 fn section<Message: 'static, W>(
+    lang: Lang,
     heading: impl Widget<Message> + 'static,
     content: W,
 ) -> impl Widget<Message>
@@ -78,6 +82,7 @@ where
     W: Widget<Message> + 'static,
 {
     Landmark::headed_region(
+        resolve(Label::RegionLandmarkType, lang),
         Column::new()
             .spacing(0.0)
             .push(heading)

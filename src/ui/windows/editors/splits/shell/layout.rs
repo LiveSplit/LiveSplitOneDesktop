@@ -127,6 +127,7 @@ fn splits_editor_main_area(
                 splits_editor_action_scroll_style(appearance),
                 Align::new(Landmark::region(
                     resolve(Label::EditorActions, language.get()),
+                    resolve(Label::RegionLandmarkType, language.get()),
                     Slot::new(action_panel),
                 )),
             )

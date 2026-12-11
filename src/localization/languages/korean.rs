@@ -214,6 +214,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::LayoutEditorTitle => "레이아웃 편집기",
         Label::SplitsEditorTitle => "스플릿 편집기",
         Label::RunDetails => "런 세부 정보",
+        Label::RegionLandmarkType => "지역",
         Label::EditorActions => "편집기 작업",
         Label::EditWhileRunningError => "타이머가 실행 중일 때는 스플릿을 편집할 수 없습니다.",
         Label::StartTimer => "타이머 시작",

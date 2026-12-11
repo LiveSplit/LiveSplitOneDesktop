@@ -315,6 +315,8 @@ pub enum Label {
     SplitsEditorTitle,
     RunDetails,
     EditorActions,
+    /// Spoken type of a named accessibility region, independent of its heading.
+    RegionLandmarkType,
     EditWhileRunningError,
     StartTimer,
     Split,

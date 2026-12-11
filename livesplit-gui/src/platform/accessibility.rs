@@ -11,7 +11,7 @@ use crate::{
     graphics::Rect,
     platform::backend::{NativeWindow, accessibility::Adapter},
 };
-use accesskit::{ActionRequest, NodeId, TreeUpdate};
+use accesskit::{ActionRequest, Node, NodeId, TreeUpdate};
 use std::sync::Arc;
 
 /// Requests from one window's provider, delivered in order to the UI thread.
@@ -30,6 +30,8 @@ pub(crate) type RequestSink = Arc<dyn Fn(Request) + Send + Sync>;
 pub(crate) trait WindowAdapter: Sized {
     /// Whether the provider reports visibility independently of tree filtering.
     const VIEWPORT_CLIPS: bool = false;
+    /// Whether the provider needs a caller-localized role for custom landmarks.
+    const LOCALIZED_LANDMARK_TYPE: bool = false;
 
     /// The text representation consumed by this adapter. AccessKit reads
     /// the committed document; Windows UIA also models marks and objects.
@@ -77,6 +79,14 @@ impl AccessibilityBuilder {
                 .viewports
                 .children
                 .insert(parent, rect_to_accesskit(viewport));
+        }
+    }
+
+    /// UIA exposes the region's spoken role separately from the heading
+    /// that names it. AccessKit's other native adapters localize their roles.
+    pub(crate) fn set_region_type(node: &mut Node, localized_type: &str) {
+        if Adapter::LOCALIZED_LANDMARK_TYPE {
+            node.set_role_description(localized_type);
         }
     }
 

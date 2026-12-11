@@ -200,6 +200,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::LayoutEditorTitle => "版面配置編輯器",
         Label::SplitsEditorTitle => "分段編輯器",
         Label::RunDetails => "跑圖詳情",
+        Label::RegionLandmarkType => "區域",
         Label::EditorActions => "編輯器操作",
         Label::EditWhileRunningError => "計時器執行時無法編輯分段。",
         Label::StartTimer => "開始計時",
