@@ -63,7 +63,7 @@ pub(crate) fn publication(
             .filter(|(_, node)| node.role() == Role::TextRun)
             .all(|(run, _)| !paths.contains_key(run))
     );
-    (tree, mark, id)
+    (tree, mark.composition, id)
 }
 
 #[track_caller]
@@ -286,7 +286,7 @@ pub(crate) fn painted_publication(
     );
     builder.set_focus(id);
     let (tree, _, mark) = builder.finish(children).into_physical_parts(1.0);
-    (tree, mark, id)
+    (tree, mark.composition, id)
 }
 
 #[test]

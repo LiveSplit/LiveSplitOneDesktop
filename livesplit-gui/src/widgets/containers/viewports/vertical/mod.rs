@@ -170,6 +170,21 @@ impl<Message, const PANEL: bool> VerticalViewport<Message, PANEL> {
         self
     }
 
+    fn paint_clip(&self, panel_rect: Rect) -> Rect {
+        // The padding scrolls with the content. An AppKit bounce must not
+        // expose the child in the focus-ring bleed outside a decorated panel.
+        if PANEL && !self.scroll.is_native() {
+            Rect::from_xywh(
+                panel_rect.left - PANEL_FOCUS_BLEED,
+                panel_rect.top - PANEL_FOCUS_BLEED,
+                panel_rect.width() + PANEL_FOCUS_BLEED * 2.0,
+                panel_rect.height() + PANEL_FOCUS_BLEED * 2.0,
+            )
+        } else {
+            panel_rect
+        }
+    }
+
     fn contains_cursor_position(&self, position: Point) -> bool {
         position.x >= self.rect.left
             && position.x
@@ -596,9 +611,11 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
             .layout
             .as_ref()
             .map_or(self.rect, |layout| layout.panel_rect());
+        let first = nodes.len();
         builder.with_text_surface(PANEL.then_some(self.style.fill), clip, |b| {
             self.child.append_accessibility(b, path, nodes)
         });
+        builder.clip_subtrees(&nodes[first..], self.paint_clip(clip));
     }
 
     fn handle_accessibility_action(
@@ -819,19 +836,7 @@ impl<Message, const PANEL: bool> Widget<Message> for VerticalViewport<Message, P
             }
             let save_count = canvas.save();
 
-            // The padding scrolls with the content. An AppKit bounce must not
-            // expose the child in the focus-ring bleed outside a decorated panel.
-            let clip_rect = if PANEL && !self.scroll.is_native() {
-                Rect::from_xywh(
-                    panel_rect.left - PANEL_FOCUS_BLEED,
-                    panel_rect.top - PANEL_FOCUS_BLEED,
-                    panel_rect.width() + PANEL_FOCUS_BLEED * 2.0,
-                    panel_rect.height() + PANEL_FOCUS_BLEED * 2.0,
-                )
-            } else {
-                panel_rect
-            };
-
+            let clip_rect = self.paint_clip(panel_rect);
             canvas.clip_rect(clip_rect, false);
             let result = self.child.draw(canvas, fonts, caret_visible);
             canvas.restore_to_count(save_count);

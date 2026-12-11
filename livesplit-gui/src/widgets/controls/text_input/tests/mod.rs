@@ -1185,7 +1185,7 @@ fn tsf_character_after_owner_confirmation_preserves_the_composed_syllable() {
             builder.finish(nodes).into_physical_parts(1.0)
         };
         let (tree, _, mark) = publication();
-        let mark = mark.unwrap();
+        let mark = mark.composition.unwrap();
         assert_eq!((mark.text.as_str(), mark.range), ("가", 1..2));
         let tree = accesskit_consumer::Tree::new(tree, true);
         let focused = tree.state().focus().unwrap();
@@ -1196,7 +1196,7 @@ fn tsf_character_after_owner_confirmation_preserves_the_composed_syllable() {
         // to be selections when the application confirms them.
         doc.character(u16::from(b'x')).unwrap();
         assert_eq!(model.text(), "A가xZ");
-        assert!(publication().2.is_none());
+        assert!(publication().2.composition.is_none());
         assert_eq!(doc.read(|e| e.selection()).unwrap(), 3..3);
     }
 }

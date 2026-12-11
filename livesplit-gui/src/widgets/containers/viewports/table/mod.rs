@@ -153,6 +153,17 @@ impl<Message, P> TableViewport<Message, P> {
         }
     }
 
+    fn header_clip(&self) -> Rect {
+        // Header outlines may reach a little above and below the header, but
+        // never past the table, away from the surrounding layout.
+        Rect::new(
+            self.header_rect.left,
+            (self.header_rect.top - HORIZONTAL_SCROLL_CLIP_BLEED).max(self.rect.top),
+            self.header_rect.right,
+            (self.header_rect.bottom + HORIZONTAL_SCROLL_CLIP_BLEED).min(self.rect.bottom),
+        )
+    }
+
     /// The row backgrounds and native scroll region fill the body. Cell paint,
     /// native text fields, input and focus reveal share the unobscured portion,
     /// including while horizontally panning a column past the vertical bar.
@@ -513,14 +524,18 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         // paths so a comparison header cannot alias the first editable row.
         path.push(0);
         let fill = Some((self.colors)().fill);
+        let first = nodes.len();
         builder.with_text_surface(fill, self.header_rect, |b| {
             self.header.append_accessibility(b, path, nodes)
         });
+        builder.clip_subtrees(&nodes[first..], self.header_clip());
         path.pop();
         path.push(1);
+        let first = nodes.len();
         builder.with_text_surface(fill, self.content_rect, |b| {
             self.body.append_accessibility(b, path, nodes)
         });
+        builder.clip_subtrees(&nodes[first..], self.content_rect);
         path.pop();
     }
 
@@ -786,16 +801,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
 
         let header_save_count = canvas.save();
 
-        // Header outlines may reach a little above and below the header, but
-        // never past the table, away from the surrounding layout.
-        let header_clip_rect = Rect::new(
-            self.header_rect.left,
-            (self.header_rect.top - HORIZONTAL_SCROLL_CLIP_BLEED).max(self.rect.top),
-            self.header_rect.right,
-            (self.header_rect.bottom + HORIZONTAL_SCROLL_CLIP_BLEED).min(self.rect.bottom),
-        );
-
-        canvas.clip_rect(header_clip_rect, false);
+        canvas.clip_rect(self.header_clip(), false);
         let header_draw_result = self.header.draw(canvas, fonts, caret_visible);
         canvas.restore_to_count(header_save_count);
         header_draw_result?;

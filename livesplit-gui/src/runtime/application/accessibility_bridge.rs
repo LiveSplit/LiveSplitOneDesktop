@@ -124,9 +124,9 @@ impl AccessibilityWindowState {
     pub(crate) fn publish(&mut self, state: AccessibilityTreeState, scale: f64) {
         // Actions reference the IDs of this publication. Install their routes
         // before the provider raises events that can prompt a client to act.
-        let (tree, paths, composition) = state.into_physical_parts(scale);
+        let (tree, paths, native) = state.into_physical_parts(scale);
         self.node_paths = paths;
-        self.adapter.publish(tree, composition);
+        self.adapter.publish(tree, native);
     }
 
     pub(crate) fn set_focus(&mut self, focused: bool) {

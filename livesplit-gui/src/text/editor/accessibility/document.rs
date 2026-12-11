@@ -462,14 +462,14 @@ mod tests {
             let text: String = runs.iter().filter_map(|(_, n)| n.value()).collect();
             if marked_text {
                 assert_eq!(text, "A青🟢");
-                assert_eq!(mark.unwrap().range, 1..4);
+                assert_eq!(mark.composition.unwrap().range, 1..4);
                 assert!(
                     runs.iter()
                         .any(|(_, n)| n.bounds().is_some_and(|r| r.width() > 0.0))
                 );
             } else {
                 assert_eq!(text, "AZ");
-                assert!(mark.is_none());
+                assert!(mark.composition.is_none());
                 assert!(runs.iter().all(|(_, n)| {
                     n.character_widths()
                         .unwrap()
@@ -484,7 +484,7 @@ mod tests {
         }
         input.clear_preedit();
         let (tree, _, mark) = publish(document, &mut input, false);
-        assert!(mark.is_none());
+        assert!(mark.composition.is_none());
         assert!(
             tree.nodes
                 .iter()

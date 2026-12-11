@@ -3,7 +3,7 @@
 
 use crate::{
     GuiResult,
-    accessibility::Composition,
+    accessibility::NativeSemantics,
     platform::{
         accessibility::{Request, RequestSink, WindowAdapter},
         backend::NativeWindow,
@@ -31,7 +31,7 @@ impl WindowAdapter for Adapter {
         )))
     }
 
-    fn publish(&mut self, tree: TreeUpdate, _composition: Option<Composition>) {
+    fn publish(&mut self, tree: TreeUpdate, _native: NativeSemantics) {
         self.0.update_if_active(|| tree);
     }
 

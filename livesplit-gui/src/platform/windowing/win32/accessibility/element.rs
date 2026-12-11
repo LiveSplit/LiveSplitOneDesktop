@@ -108,6 +108,9 @@ impl IRawElementProviderSimple_Impl for Element_Impl {
 
     fn GetPropertyValue(&self, id: UIA_PROPERTY_ID) -> Result<VARIANT> {
         self.read(|node, state, context| {
+            if id == UIA_IsOffscreenPropertyId {
+                return Ok(state.visibility.offscreen(node.id()).into());
+            }
             if id == UIA_NativeWindowHandlePropertyId && node.is_root() {
                 return Ok((context.hwnd().0 as i32).into());
             }
@@ -216,14 +219,17 @@ impl IRawElementProviderFragment_Impl for Element_Impl {
 
 impl IRawElementProviderFragmentRoot_Impl for Element_Impl {
     fn ElementProviderFromPoint(&self, x: f64, y: f64) -> Result<IRawElementProviderFragment> {
-        self.read(|node, _, ctx| {
+        self.read(|_, state, ctx| {
             let origin = ctx.origin()?;
-            node.node_at_point(
-                node.transform().inverse() * Point::new(x - origin.x, y - origin.y),
-                &common_filter,
-            )
-            .map(|hit| ctx.element(hit.id()).into_interface())
-            .ok_or_else(Error::empty)
+            state
+                .visibility
+                .node_at_point(
+                    state.tree.state(),
+                    &state.viewports,
+                    Point::new(x - origin.x, y - origin.y),
+                )
+                .map(|hit| ctx.element(hit).into_interface())
+                .ok_or_else(Error::empty)
         })
     }
 

@@ -1,7 +1,16 @@
 //! Converts widget-local logical rectangles to semantic tree bounds.
 //! Native scale and screen origin are applied when the window publishes the tree.
 use crate::graphics::Rect;
-use accesskit::Rect as AccessKitRect;
+use accesskit::{NodeId, Rect as AccessKitRect};
+use std::collections::HashMap;
+
+/// Logical window clips for subtrees emitted by transparent widgets and for
+/// the children of semantic containers. A long popup contributes one clip.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Viewports {
+    pub(crate) subtrees: HashMap<NodeId, AccessKitRect>,
+    pub(crate) children: HashMap<NodeId, AccessKitRect>,
+}
 
 pub fn rect_to_accesskit(rect: Rect) -> AccessKitRect {
     AccessKitRect {

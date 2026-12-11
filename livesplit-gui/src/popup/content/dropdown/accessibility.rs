@@ -52,12 +52,11 @@ impl DropdownPopup {
                 .collect()
         };
 
+        let viewport = Rect::from_wh(width, self.popup_height() as f32);
         let mut list = Node::new(Role::ListBox);
-        list.set_bounds(rect_to_accesskit(Rect::from_wh(
-            width,
-            self.popup_height() as f32,
-        )));
+        list.set_bounds(rect_to_accesskit(viewport));
         let list = builder.push_node(&[], list, options);
+        builder.clip_children(list, viewport);
         builder.set_focus(list);
         vec![list]
     }

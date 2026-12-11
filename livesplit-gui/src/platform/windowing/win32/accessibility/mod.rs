@@ -5,6 +5,8 @@
 mod array;
 mod context;
 mod element;
+#[cfg(test)]
+mod element_tests;
 mod events;
 mod patterns;
 mod range;
@@ -12,10 +14,11 @@ mod range;
 mod tests;
 mod text;
 mod text_attributes;
+mod visibility;
 
 use crate::{
     GuiResult,
-    accessibility::{Composition, DocumentOptions},
+    accessibility::{DocumentOptions, NativeSemantics},
     diagnostics,
     platform::{
         accessibility::{Request, RequestSink, WindowAdapter},
@@ -37,8 +40,9 @@ use windows::Win32::{
             IRawElementProviderSimple, UiaLookupId, UiaReturnRawElementProvider,
         },
         WindowsAndMessaging::{
-            OBJID_CLIENT, WM_ENTERMENULOOP, WM_ENTERSIZEMOVE, WM_EXITMENULOOP, WM_EXITSIZEMOVE,
-            WM_GETOBJECT,
+            IsIconic, OBJID_CLIENT, SIZE_MAXIMIZED, SIZE_MINIMIZED, SIZE_RESTORED,
+            WM_ENTERMENULOOP, WM_ENTERSIZEMOVE, WM_EXITMENULOOP, WM_EXITSIZEMOVE, WM_GETOBJECT,
+            WM_SIZE,
         },
     },
 };
@@ -56,6 +60,8 @@ pub(crate) struct Provider {
 }
 
 impl WindowAdapter for Adapter {
+    const VIEWPORT_CLIPS: bool = true;
+
     // UIA clients move between text and controls via TextChild and RangeFromChild.
     const DOCUMENT: DocumentOptions = DocumentOptions {
         embedded_controls: true,
@@ -83,9 +89,11 @@ impl WindowAdapter for Adapter {
         Ok(provider)
     }
 
-    fn publish(&mut self, tree: TreeUpdate, composition: Option<Composition>) {
+    fn publish(&mut self, tree: TreeUpdate, native: NativeSemantics) {
         if let Some(context) = self.context.get() {
-            context.publish(tree, composition);
+            context
+                .apply(tree, native, events::Changes::listening())
+                .raise();
         }
     }
 
@@ -119,13 +127,18 @@ impl Provider {
                 tree_id: TreeId::ROOT,
                 focus: id,
             };
-            Context::new(
+            let context = Context::new(
                 self.hwnd,
                 self.requests.clone(),
                 placeholder,
                 self.has_focus(),
                 true,
-            )
+            );
+            // SAFETY: The provider is attached to this live HWND. The first
+            // UIA request may arrive after the window has been minimized.
+            let minimized = unsafe { IsIconic(self.hwnd) }.as_bool();
+            context.set_minimized(minimized, false);
+            context
         });
         if activate {
             (self.requests)(Request::Active(true));
@@ -140,6 +153,15 @@ impl Provider {
         lparam: isize,
     ) -> Option<isize> {
         match message {
+            WM_SIZE => {
+                let minimized = minimized_from_size(wparam as u32)?;
+                let provider = slot.get()?.upgrade()?;
+                let context = provider.context.get()?;
+                context
+                    .set_minimized(minimized, events::Changes::listening())
+                    .raise();
+                None
+            }
             // Match the native adapter's MSAA-to-UIA bridge as well as native
             // UIA requests. Windows also uses nonnegative object IDs when
             // retrieving providers through the accessibility infrastructure.
@@ -193,6 +215,16 @@ impl Drop for Provider {
 }
 
 const OBJID_CLIENT_VALUE: i32 = OBJID_CLIENT.0;
+
+fn minimized_from_size(reason: u32) -> Option<bool> {
+    // Popups can also receive SIZE_MAXSHOW / SIZE_MAXHIDE when a
+    // different window changes size. Only this HWND's state counts.
+    match reason {
+        SIZE_MINIMIZED => Some(true),
+        SIZE_MAXIMIZED | SIZE_RESTORED => Some(false),
+        _ => None,
+    }
+}
 
 fn report(result: windows::core::Result<()>) {
     if let Err(error) = result {

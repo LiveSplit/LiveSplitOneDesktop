@@ -2,12 +2,13 @@
 //! tree. Element generation lasts until removal, and COM handles weakly reference
 //! this window. Never notify UIA or dispatch an action with a tree lock held.
 use crate::{
-    accessibility::Composition,
+    accessibility::{Composition, NativeSemantics, geometry::Viewports},
     platform::{
         accessibility::RequestSink,
         windowing::win32::accessibility::{
             element::Element,
             events::{Changes, focused_caret},
+            visibility::Visibility,
         },
     },
 };
@@ -38,6 +39,8 @@ pub(crate) struct Snapshot {
     deferred_caret: Option<FullNodeId>,
     pub(crate) tree: Tree,
     pub(crate) composition: Option<Composition>,
+    pub(crate) viewports: Viewports,
+    pub(crate) visibility: Visibility,
 }
 
 pub(crate) struct Context {
@@ -61,6 +64,9 @@ impl Context {
         placeholder: bool,
     ) -> Arc<Self> {
         let tree = Tree::new(tree, focused);
+        let viewports = Viewports::default();
+        let mut visibility = Visibility::default();
+        visibility.refresh(tree.state(), &viewports, |_, _| {});
         Arc::new(Self {
             hwnd: hwnd.0 as isize,
             root_id: tree.state().root_id(),
@@ -71,6 +77,8 @@ impl Context {
                 placeholder,
                 deferred_caret: None,
                 composition: None,
+                viewports,
+                visibility,
             }),
             elements: Mutex::default(),
         })
@@ -133,24 +141,41 @@ impl Context {
         self.element(self.root_id).into_interface()
     }
 
-    pub(crate) fn publish(self: &Arc<Self>, tree: TreeUpdate, composition: Option<Composition>) {
-        self.update(tree, composition, Changes::listening()).raise();
-    }
-
+    #[cfg(test)]
     pub(crate) fn update(
         self: &Arc<Self>,
         tree: TreeUpdate,
         composition: Option<Composition>,
         listening: bool,
     ) -> Changes<'_> {
-        let mut state = self.state.write().expect("accessibility tree poisoned");
-        let previous = std::mem::replace(&mut state.composition, composition);
+        self.apply(
+            tree,
+            NativeSemantics {
+                composition,
+                ..Default::default()
+            },
+            listening,
+        )
+    }
+
+    pub(crate) fn apply(
+        self: &Arc<Self>,
+        tree: TreeUpdate,
+        native: NativeSemantics,
+        listening: bool,
+    ) -> Changes<'_> {
+        let state = &mut *self.state.write().expect("accessibility tree poisoned");
+        let previous = std::mem::replace(&mut state.composition, native.composition);
         let mut changes = Changes::new(self, listening);
         if std::mem::take(&mut state.placeholder) {
             // The one-node placeholder only satisfied WM_GETOBJECT synchronously.
             // Existing live regions and selected rows did not just appear. Seed
             // them silently, announcing only the previously unknown real focus.
             state.tree = Tree::new(tree, state.tree.state().is_host_focused());
+            state.viewports = native.viewports;
+            state
+                .visibility
+                .refresh(state.tree.state(), &state.viewports, |_, _| {});
             if listening && let Some(focus) = state.tree.state().focus_id() {
                 changes.focus(focus);
             }
@@ -160,6 +185,18 @@ impl Context {
             .then(|| focused_caret(state.tree.state()))
             .flatten();
         state.tree.update_and_process_changes(tree, &mut changes);
+        // A clip or transform can move without changing any descendant node.
+        // Only geometry changes require a walk. Reuse the visibility cache and
+        // report transitions on surviving elements after releasing this lock.
+        if changes.geometry_changed || state.viewports != native.viewports {
+            state.viewports = native.viewports;
+            let tree = state.tree.state();
+            state
+                .visibility
+                .refresh(tree, &state.viewports, |id, value| {
+                    changes.offscreen(tree, id, value)
+                });
+        }
         let deferred = state.deferred_caret.take();
         if listening {
             state.deferred_caret = changes.caret_bounds_changed(
@@ -181,6 +218,16 @@ impl Context {
         {
             changes.marked(field.id(), &mark.text);
         }
+        changes
+    }
+
+    pub(crate) fn set_minimized(self: &Arc<Self>, minimized: bool, listening: bool) -> Changes<'_> {
+        let mut changes = Changes::new(self, listening);
+        let state = &mut *self.state.write().expect("accessibility tree poisoned");
+        let tree = state.tree.state();
+        state
+            .visibility
+            .set_minimized(minimized, |id, value| changes.offscreen(tree, id, value));
         changes
     }
 

@@ -25,20 +25,55 @@ pub(crate) struct Changes<'a> {
     listening: bool,
     events: Vec<Event>,
     text: HashSet<FullNodeId>,
+    pub(crate) geometry_changed: bool,
 }
 
 impl<'a> Changes<'a> {
+    #[cfg(test)]
+    #[track_caller]
+    pub(crate) fn assert_offscreen_changes(&self, id: FullNodeId, expected: &[(bool, bool)]) {
+        let actual: Vec<_> = self
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                Event::Property(target, property, old, new)
+                    if *target == id && *property == UIA_IsOffscreenPropertyId =>
+                {
+                    Some((bool::try_from(old).unwrap(), bool::try_from(new).unwrap()))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(actual, expected);
+    }
+
     pub(crate) fn new(context: &'a Arc<Context>, listening: bool) -> Self {
         Self {
             context,
             listening,
             events: Vec::new(),
             text: HashSet::new(),
+            geometry_changed: false,
         }
     }
 
     pub(crate) fn marked(&mut self, field: FullNodeId, text: &str) {
         self.events.push(Event::Composition(field, text.to_owned()));
+    }
+
+    pub(crate) fn offscreen(&mut self, tree: &TreeState, id: FullNodeId, value: bool) {
+        if self.listening
+            && tree
+                .node_by_id(id)
+                .is_some_and(|node| common_filter(&node) == FilterResult::Include)
+        {
+            self.events.push(Event::Property(
+                id,
+                UIA_IsOffscreenPropertyId,
+                (!value).into(),
+                value.into(),
+            ));
+        }
     }
 
     /// The OS indicator re-queries GetSelection on a selection event. Paint
@@ -203,6 +238,7 @@ impl<'a> Changes<'a> {
 
 impl TreeChangeHandler for Changes<'_> {
     fn node_added(&mut self, node: &NodeRef) {
+        self.geometry_changed = true;
         if !self.listening {
             return;
         }
@@ -214,6 +250,10 @@ impl TreeChangeHandler for Changes<'_> {
     }
 
     fn node_updated(&mut self, old: &NodeRef, new: &NodeRef) {
+        self.geometry_changed = self.geometry_changed
+            || old.raw_bounds() != new.raw_bounds()
+            || old.data().transform() != new.data().transform()
+            || old.data().children() != new.data().children();
         if old.role() != new.role() || old.author_id() != new.author_id() {
             // A stable path can acquire a different semantic control without
             // a removal callback. Clients retaining its old patterns must
@@ -285,6 +325,7 @@ impl TreeChangeHandler for Changes<'_> {
     }
 
     fn node_removed(&mut self, node: &NodeRef) {
+        self.geometry_changed = true;
         if self.listening {
             self.text_run(node);
             if common_filter(node) == FilterResult::Include {

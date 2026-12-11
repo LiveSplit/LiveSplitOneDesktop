@@ -7,11 +7,11 @@
 
 use crate::{
     AccessibilityBuilder, GuiResult,
-    accessibility::{Composition, DocumentOptions},
+    accessibility::{DocumentOptions, NativeSemantics, rect_to_accesskit},
     graphics::Rect,
     platform::backend::{NativeWindow, accessibility::Adapter},
 };
-use accesskit::{ActionRequest, TreeUpdate};
+use accesskit::{ActionRequest, NodeId, TreeUpdate};
 use std::sync::Arc;
 
 /// Requests from one window's provider, delivered in order to the UI thread.
@@ -28,6 +28,9 @@ pub(crate) type RequestSink = Arc<dyn Fn(Request) + Send + Sync>;
 /// after activation. Focus is logical and can belong to a nonactivating popup.
 /// Each target selects one concrete implementation at compile time.
 pub(crate) trait WindowAdapter: Sized {
+    /// Whether the provider reports visibility independently of tree filtering.
+    const VIEWPORT_CLIPS: bool = false;
+
     /// The text representation consumed by this adapter. AccessKit reads
     /// the committed document; Windows UIA also models marks and objects.
     const DOCUMENT: DocumentOptions = DocumentOptions {
@@ -40,7 +43,7 @@ pub(crate) trait WindowAdapter: Sized {
     fn attach(window: &NativeWindow, requests: RequestSink) -> GuiResult<Self>;
 
     /// Replace the physical tree, discarding it if the service has deactivated.
-    fn publish(&mut self, tree: TreeUpdate, composition: Option<Composition>);
+    fn publish(&mut self, tree: TreeUpdate, native: NativeSemantics);
 
     /// Report logical keyboard ownership, including focus hosted by a popup.
     fn set_focus(&mut self, focused: bool);
@@ -50,6 +53,33 @@ pub(crate) trait WindowAdapter: Sized {
 }
 
 impl AccessibilityBuilder {
+    /// Several transparent widgets can paint through different viewports yet
+    /// emit the same subtree root. Its visible area must satisfy every clip.
+    pub(crate) fn clip_subtrees(&mut self, roots: &[NodeId], viewport: Rect) {
+        if Adapter::VIEWPORT_CLIPS {
+            let clip = rect_to_accesskit(viewport);
+            for id in roots {
+                self.native
+                    .viewports
+                    .subtrees
+                    .entry(*id)
+                    .and_modify(|previous| *previous = previous.intersect(clip))
+                    .or_insert(clip);
+            }
+        }
+    }
+
+    /// A semantic container has its own bounds, including any padding. Only
+    /// its rows scroll through the interior viewport.
+    pub(crate) fn clip_children(&mut self, parent: NodeId, viewport: Rect) {
+        if Adapter::VIEWPORT_CLIPS {
+            self.native
+                .viewports
+                .children
+                .insert(parent, rect_to_accesskit(viewport));
+        }
+    }
+
     /// Build the window's logical semantic tree for its native text protocol.
     /// Binding the adapter here keeps widget and text layout code independent
     /// of the selected window system.

@@ -129,6 +129,7 @@ impl MenuPopup {
             self.popup_height() as f32,
         )));
         let menu = builder.push_node(&[], menu, items);
+        builder.clip_children(menu, self.rows_viewport(width));
         // Without a keyboard selection, the menu itself has the focus.
         builder.set_focus(menu);
         vec![menu]

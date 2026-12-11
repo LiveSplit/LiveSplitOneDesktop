@@ -31,6 +31,15 @@ pub(crate) struct Composition {
     pub(crate) text: String,
 }
 
+/// Data accompanying one complete native tree. Viewports use logical window
+/// coordinates and can clip a subtree or just its children. Keeping them
+/// separate from AccessKit's filtering flags preserves scrollable targets.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct NativeSemantics {
+    pub(crate) composition: Option<Composition>,
+    pub(crate) viewports: geometry::Viewports,
+}
+
 /// Select the text a native accessibility protocol can describe. A UIA
 /// document represents embedded controls and its TextEdit pattern can report
 /// provisional text separately from the committed value.
@@ -45,7 +54,7 @@ pub(crate) struct DocumentOptions {
 #[derive(Clone, Debug)]
 pub struct AccessibilityTreeState {
     embedded_bounds: Option<HashMap<NodeId, AccessKitRect>>,
-    composition: Option<Composition>,
+    native: NativeSemantics,
     tree_update: TreeUpdate,
     node_paths: HashMap<NodeId, Vec<usize>>,
 }
@@ -76,7 +85,7 @@ impl AccessibilityTreeState {
     pub(crate) fn into_physical_parts(
         mut self,
         scale_factor: f64,
-    ) -> (TreeUpdate, HashMap<NodeId, Vec<usize>>, Option<Composition>) {
+    ) -> (TreeUpdate, HashMap<NodeId, Vec<usize>>, NativeSemantics) {
         if let Some(bounds) = self.embedded_bounds.take() {
             document_breaks::publish(&mut self.tree_update, bounds);
         }
@@ -91,7 +100,7 @@ impl AccessibilityTreeState {
                 .set_transform(Affine::scale(scale_factor));
         }
 
-        (self.tree_update, self.node_paths, self.composition)
+        (self.tree_update, self.node_paths, self.native)
     }
 }
 
@@ -167,6 +176,7 @@ pub(crate) trait FieldSource {
 pub(crate) struct RunLine(Option<(usize, usize, NodeId)>);
 
 pub struct AccessibilityBuilder {
+    pub(crate) native: NativeSemantics,
     pub(crate) masked_text: bool,
     pub(crate) marked_text: bool,
     embedded_bounds: Option<HashMap<NodeId, AccessKitRect>>,
@@ -188,6 +198,7 @@ impl AccessibilityBuilder {
         options: DocumentOptions,
     ) -> Self {
         Self {
+            native: NativeSemantics::default(),
             marked_text: options.marked_text,
             masked_text: options.masked_text,
             embedded_bounds: options.embedded_controls.then(HashMap::new),
@@ -625,12 +636,13 @@ impl AccessibilityBuilder {
         for id in self.field_runs {
             self.node_paths.remove(&id);
         }
+        self.native.composition = self
+            .compositions
+            .into_iter()
+            .find(|mark| Some(mark.field) == self.focus);
         AccessibilityTreeState {
             embedded_bounds: self.embedded_bounds,
-            composition: self
-                .compositions
-                .into_iter()
-                .find(|mark| Some(mark.field) == self.focus),
+            native: self.native,
             tree_update: TreeUpdate {
                 nodes: self.nodes,
                 tree: Some(TreeInfo::new(ROOT_NODE_ID)),
@@ -763,7 +775,7 @@ mod tests {
             &mut children,
         );
         let (_, _, mark) = builder.finish(children).into_physical_parts(1.0);
-        let mark = mark.unwrap();
+        let mark = mark.composition.unwrap();
         assert_eq!(mark.field, first);
         assert_eq!(mark.text, "a");
     }
