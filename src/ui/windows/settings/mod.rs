@@ -78,6 +78,7 @@ pub struct SettingsWindow {
     general_theme: DropdownHandle,
     general_always_on_top: ToggleHandle,
     general_save_on_reset: ToggleHandle,
+    general_ignore_mouse_while_running: ToggleHandle,
     general_speedrun_com: ToggleHandle,
     general_hardware_acceleration: ToggleHandle,
     the_run: the_run::Controls,
@@ -104,6 +105,7 @@ impl SettingsWindow {
             theme: selected_theme,
             always_on_top,
             save_on_reset,
+            ignore_mouse_while_running,
             hardware_acceleration,
             speedrun_com,
             the_run,
@@ -142,6 +144,7 @@ impl SettingsWindow {
             general_theme,
             general_always_on_top: ToggleHandle::new(always_on_top),
             general_save_on_reset: ToggleHandle::new(save_on_reset),
+            general_ignore_mouse_while_running: ToggleHandle::new(ignore_mouse_while_running),
             general_speedrun_com: ToggleHandle::new(speedrun_com),
             general_hardware_acceleration: ToggleHandle::new(hardware_acceleration),
             the_run: the_run::Controls::new(the_run, inputs.appearance.clone(), controls),
@@ -254,6 +257,7 @@ impl SettingsWindow {
                 theme: self.general_theme.clone(),
                 always_on_top: self.general_always_on_top.clone(),
                 save_on_reset: self.general_save_on_reset.clone(),
+                ignore_mouse_while_running: self.general_ignore_mouse_while_running.clone(),
                 speedrun_com: self.general_speedrun_com.clone(),
                 hardware_acceleration: self.general_hardware_acceleration.clone(),
             },
@@ -409,6 +413,7 @@ impl SettingsWindow {
                     theme: theme_dropdown_value(self.general_theme.selected_index()),
                     always_on_top: self.general_always_on_top.get(),
                     save_on_reset: self.general_save_on_reset.get(),
+                    ignore_mouse_while_running: self.general_ignore_mouse_while_running.get(),
                     // Persist only on OK, just like the other general
                     // settings. The runner samples this only at startup;
                     // previewing a toggle must not replace live windows.

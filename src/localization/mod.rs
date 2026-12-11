@@ -336,6 +336,8 @@ pub enum Label {
     CustomVariableTooltip,
     Splits,
     Layout,
+    IgnoreMouseWhileRunning,
+    IgnoreMouseWhileRunningDescription,
     Edit,
     New,
     Open,

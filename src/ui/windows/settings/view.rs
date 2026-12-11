@@ -107,6 +107,7 @@ pub struct GeneralPanelControls {
     pub theme: DropdownHandle,
     pub always_on_top: ToggleHandle,
     pub save_on_reset: ToggleHandle,
+    pub ignore_mouse_while_running: ToggleHandle,
     pub speedrun_com: ToggleHandle,
     pub hardware_acceleration: ToggleHandle,
 }
@@ -122,6 +123,7 @@ pub fn build_general_panel(
         theme,
         always_on_top,
         save_on_reset,
+        ignore_mouse_while_running,
         speedrun_com,
         hardware_acceleration,
     } = controls;
@@ -177,6 +179,16 @@ pub fn build_general_panel(
             ),
             Toggle::new_with_style("", save_on_reset, appearance.toggle_style())
                 .with_accessibility_label(resolve(Label::SaveOnReset, lang)),
+        )
+        .push_row(
+            general_label_cell(
+                resolve(Label::IgnoreMouseWhileRunning, lang),
+                resolve(Label::IgnoreMouseWhileRunningDescription, lang),
+                appearance,
+                popups,
+            ),
+            Toggle::new_with_style("", ignore_mouse_while_running, appearance.toggle_style())
+                .with_accessibility_label(resolve(Label::IgnoreMouseWhileRunning, lang)),
         );
 
     let panel = panel.push_row(

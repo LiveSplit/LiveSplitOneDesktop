@@ -237,6 +237,10 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::Splits => "스플릿",
         Label::Layout => "레이아웃",
+        Label::IgnoreMouseWhileRunning => "실행 중 마우스 무시",
+        Label::IgnoreMouseWhileRunningDescription => {
+            "타이머가 실행되는 동안 타이머 창이 마우스 입력을 무시합니다."
+        }
         Label::Edit => "편집…",
         Label::New => "새로 만들기",
         Label::Open => "열기…",

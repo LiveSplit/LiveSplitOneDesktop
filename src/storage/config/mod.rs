@@ -71,6 +71,7 @@ pub struct SettingsPreferences {
     pub theme: ThemePreference,
     pub always_on_top: bool,
     pub save_on_reset: bool,
+    pub ignore_mouse_while_running: bool,
     pub hardware_acceleration: bool,
     pub speedrun_com: bool,
     pub the_run: TheRunSettings,
@@ -291,6 +292,7 @@ struct Settings {
     hardware_acceleration: bool,
     always_on_top: bool,
     save_on_reset: bool,
+    ignore_mouse_while_running: bool,
 }
 
 impl Default for Settings {
@@ -301,6 +303,7 @@ impl Default for Settings {
             hardware_acceleration: true,
             always_on_top: false,
             save_on_reset: false,
+            ignore_mouse_while_running: false,
         }
     }
 }
@@ -426,6 +429,16 @@ impl Config {
         self.settings.save_on_reset
     }
 
+    /// Whether the timer window ignores mouse input while the timer is running.
+    ///
+    /// This is an application window preference rather than a layout document
+    /// property: livesplit-core owns layout serialization and has no equivalent
+    /// field, so keeping it in the global configuration preserves compatibility
+    /// with both our layout files and layouts imported from LiveSplit.
+    pub const fn ignore_mouse_while_running(&self) -> bool {
+        self.settings.ignore_mouse_while_running
+    }
+
     /// Whether the application may request speedrun.com metadata.
     pub fn speedrun_com_enabled(&self) -> bool {
         self.integrations.speedrun_com
@@ -444,6 +457,7 @@ impl Config {
             theme: self.selected_theme(),
             always_on_top: self.always_on_top(),
             save_on_reset: self.save_on_reset(),
+            ignore_mouse_while_running: self.ignore_mouse_while_running(),
             hardware_acceleration: self.hardware_acceleration(),
             speedrun_com: self.speedrun_com_enabled(),
             the_run: self.the_run_settings(),
@@ -481,6 +495,7 @@ impl Config {
         self.settings.theme = settings.theme;
         self.settings.always_on_top = settings.always_on_top;
         self.settings.save_on_reset = settings.save_on_reset;
+        self.settings.ignore_mouse_while_running = settings.ignore_mouse_while_running;
         self.settings.hardware_acceleration = settings.hardware_acceleration;
         self.integrations.speedrun_com = settings.speedrun_com;
         self.set_the_run_settings(settings.the_run);

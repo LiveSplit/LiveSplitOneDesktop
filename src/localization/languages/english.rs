@@ -240,6 +240,10 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::Splits => "Splits",
         Label::Layout => "Layout",
+        Label::IgnoreMouseWhileRunning => "Ignore Mouse While Running",
+        Label::IgnoreMouseWhileRunningDescription => {
+            "The timer window ignores mouse input while the timer is running."
+        }
         Label::Edit => "Edit…",
         Label::New => "New",
         Label::Open => "Open…",

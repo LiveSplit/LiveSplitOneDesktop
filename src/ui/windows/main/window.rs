@@ -17,6 +17,7 @@ use crate::{
         },
     },
 };
+use livesplit_core::TimerPhase;
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, FontContext, FrameRequest, GuiResult,
     WindowDefinition, WindowLevel, WindowTheme,
@@ -161,6 +162,28 @@ impl livesplit_gui::WindowPresentation for MainWindow {
     }
 }
 
+impl MainWindow {
+    /// Whether the timer window should disregard mouse actions right now.
+    ///
+    /// Paused and ended runs deliberately stop ignoring the mouse: the runner
+    /// still needs the context menu and the window can be manipulated once
+    /// timing is not actively advancing. Reading the lock only happens for
+    /// actual mouse events, never for frame or keyboard input.
+    fn ignores_mouse_input(&self) -> bool {
+        let ignore = self.config.read(Config::ignore_mouse_while_running);
+        let phase = self
+            .timer
+            .read()
+            .expect("timer lock should not be poisoned")
+            .current_phase();
+        mouse_ignored(ignore, phase)
+    }
+}
+
+fn mouse_ignored(ignore_while_running: bool, phase: TimerPhase) -> bool {
+    ignore_while_running && phase == TimerPhase::Running
+}
+
 impl WindowWidget for MainWindow {
     type Command = MainWindowCommand;
 
@@ -202,7 +225,7 @@ impl WindowWidget for MainWindow {
                 button: MouseButton::Left,
                 window,
                 ..
-            } => {
+            } if !self.ignores_mouse_input() => {
                 let resize_direction = self.pointer.and_then(|pointer| pointer.resize_direction);
                 let result = if let Some(direction) = resize_direction {
                     window.drag_resize_window(direction)
@@ -225,8 +248,12 @@ impl WindowWidget for MainWindow {
                 window,
                 position,
                 ..
-            } if context_menu_mouse_requested(state, button) => {
+            } if !self.ignores_mouse_input() && context_menu_mouse_requested(state, button) => {
                 Update::redraw_if(self.open_context_menu(window, position))
+            }
+            Event::MouseWheel { .. } if self.ignores_mouse_input() => {
+                self.split_scroll.clear();
+                Update::none()
             }
             Event::MouseWheel { delta, phase, .. } => {
                 let steps = self.split_scroll.steps(delta, phase);

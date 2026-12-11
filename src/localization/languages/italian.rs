@@ -257,6 +257,10 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::Splits => "Splits",
         Label::Layout => "Layout",
+        Label::IgnoreMouseWhileRunning => "Ignora il mouse durante la corsa",
+        Label::IgnoreMouseWhileRunningDescription => {
+            "La finestra del timer ignora l’input del mouse mentre il timer è in esecuzione."
+        }
         Label::Edit => "Modifica…",
         Label::New => "Nuovo",
         Label::Open => "Apri…",

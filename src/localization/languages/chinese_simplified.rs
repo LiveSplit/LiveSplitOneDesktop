@@ -219,6 +219,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::CustomVariableTooltip => "由你指定的自定义变量。可以通过文本组件显示。",
         Label::Splits => "分段列表",
         Label::Layout => "布局",
+        Label::IgnoreMouseWhileRunning => "计时器运行时忽略鼠标",
+        Label::IgnoreMouseWhileRunningDescription => "计时器运行时，计时器窗口会忽略鼠标输入。",
         Label::Edit => "编辑…",
         Label::New => "新建",
         Label::Open => "打开…",
