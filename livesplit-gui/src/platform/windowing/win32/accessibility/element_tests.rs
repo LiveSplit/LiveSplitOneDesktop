@@ -1,11 +1,11 @@
-//! Windowless UIA contracts for visibility and focus.
+//! Windowless UIA contracts for menus, visibility and focus.
 //! Fixtures retain the same COM interfaces across publications. The runner's
 //! focus and popup lifecycle are tested separately from provider dispatch.
 
 use crate::{
     AccessibilityBuilder, AccessibilityTreeState, FontContext, PopupCommandQueue, PopupSourceId,
     WindowId,
-    accessibility::rect_to_accesskit,
+    accessibility::{context_menu_button, rect_to_accesskit, set_popup_expansion},
     appearance::theme::{Appearance, LiveAppearance},
     graphics::{Color, Point, Rect, text::FontMgr},
     host::window::anchor::{PopupAnchor, RectAnchor},
@@ -179,6 +179,67 @@ fn offscreen(element: &IRawElementProviderSimple) -> bool {
     let value = property(element, UIA_IsOffscreenPropertyId);
     assert_eq!(value.vt(), VT_BOOL, "UIA must receive an explicit boolean");
     bool::try_from(&value).unwrap()
+}
+
+#[test]
+fn context_menu_uses_the_nearest_eligible_uia_element_once() {
+    let fixture = Fixture::new();
+    let bounds = Rect::from_wh(200.0, 100.0);
+    let mut b = AccessibilityBuilder::new("", bounds);
+    let caption = b.push_node(&[0, 0, 0, 0], Node::new(Role::Label), vec![]);
+    let mut transparent = Node::new(Role::GenericContainer);
+    transparent.add_action(Action::ShowContextMenu);
+    let transparent = b.push_node(&[0, 0, 0], transparent, vec![caption]);
+    let mut button = context_menu_button("fixture.button", bounds).unwrap();
+    set_popup_expansion(&mut button, false, true);
+    let button = b.push_node(&[0, 0], button, vec![transparent]);
+    let mut disabled = context_menu_button("fixture.disabled", bounds).unwrap();
+    disabled.set_disabled();
+    let disabled = b.push_node(&[0, 1], disabled, vec![]);
+    let mut group = Node::new(Role::Group);
+    group.add_action(Action::ShowContextMenu);
+    let group = b.push_node(&[0], group, vec![button, disabled]);
+    let other = b.push_node(&[1], Node::new(Role::Group), vec![]);
+    fixture.publish(b.finish(vec![group, other]));
+
+    let provider = fixture.element(button);
+    let direct = provider.cast::<IRawElementProviderSimple2>().unwrap();
+    let child = fixture
+        .element(caption)
+        .cast::<IRawElementProviderSimple2>()
+        .unwrap();
+    let disabled = fixture
+        .element(disabled)
+        .cast::<IRawElementProviderSimple2>()
+        .unwrap();
+    let absent = fixture
+        .element(other)
+        .cast::<IRawElementProviderSimple2>()
+        .unwrap();
+    // SAFETY: All interfaces are retained by the fixture. The second call
+    // starts on a child and must stop before reaching the outer menu owner.
+    unsafe {
+        for caller in [direct, child] {
+            caller.ShowContextMenu().unwrap();
+            fixture.take_action(button, Action::ShowContextMenu);
+        }
+        disabled.ShowContextMenu().unwrap();
+        fixture.take_action(group, Action::ShowContextMenu);
+        assert_eq!(
+            absent.ShowContextMenu().unwrap_err().code().0,
+            UIA_E_INVALIDOPERATION as i32
+        );
+        assert!(fixture.requests.try_iter().next().is_none());
+        let pattern: IExpandCollapseProvider = provider
+            .GetPatternProvider(UIA_ExpandCollapsePatternId)
+            .unwrap()
+            .cast()
+            .unwrap();
+        pattern.Expand().unwrap();
+        fixture.take_action(button, Action::Expand);
+        pattern.Collapse().unwrap();
+        fixture.take_action(button, Action::Collapse);
+    }
 }
 
 #[test]

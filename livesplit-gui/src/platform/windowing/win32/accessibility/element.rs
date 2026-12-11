@@ -25,6 +25,7 @@ use windows::{
 
 #[implement(
     IRawElementProviderSimple,
+    IRawElementProviderSimple2,
     IRawElementProviderFragment,
     IRawElementProviderFragmentRoot,
     IToggleProvider,
@@ -78,6 +79,18 @@ impl Element {
 
     pub(crate) fn action(&self, action: Action, data: Option<ActionData>) -> Result<()> {
         let (sink, request) = self.read(|node, _, context| {
+            let node = if action == Action::ShowContextMenu {
+                // A caption can borrow its menu from a containing control.
+                // Walk the same parents as UIA navigation and enqueue once.
+                std::iter::successors(Some(node), |n| {
+                    n.filtered_parent(&common_filter_with_root_exception)
+                })
+                .find(|n| !n.is_disabled() && n.supports_action(action, &common_filter))
+                .ok_or(HRESULT(UIA_E_INVALIDOPERATION as i32))?
+            } else {
+                node
+            };
+
             if node.is_disabled() {
                 return Err(HRESULT(UIA_E_ELEMENTNOTENABLED as i32).into());
             }
@@ -146,6 +159,12 @@ impl IRawElementProviderSimple_Impl for Element_Impl {
         })?;
         // SAFETY: UIA validates this native handle. No tree lock crosses the call.
         unsafe { UiaHostProviderFromHwnd(hwnd) }
+    }
+}
+
+impl IRawElementProviderSimple2_Impl for Element_Impl {
+    fn ShowContextMenu(&self) -> Result<()> {
+        self.action(Action::ShowContextMenu, None)
     }
 }
 
