@@ -22,7 +22,7 @@ use livesplit_core::{
         Value as AutoSplitterSettingValue,
     },
 };
-use std::assert_matches;
+use std::{assert_matches, path::PathBuf};
 
 /// A windowless consumer can inspect menu destinations as well as painted labels.
 #[derive(Clone)]
@@ -46,6 +46,10 @@ impl SettingsButtons for FormAction {
 
     fn choose_file(_: String, language: &LanguageHandle) -> Self {
         Self::Label(resolve(Label::Open, language.get()))
+    }
+
+    fn drop_file(key: String, _: PathBuf, language: &LanguageHandle) -> Self {
+        Self::choose_file(key, language)
     }
 
     fn set_section(command: SectionCommand, language: &LanguageHandle) -> Self {

@@ -20,7 +20,7 @@ use crate::{
     },
     ui::{
         catalog_errors::catalog_error_text,
-        editor_controls::{fixed_size::FixedSize, sync_text_input},
+        editor_controls::{file_target::FileTarget, fixed_size::FixedSize, sync_text_input},
         links as browser,
         windows::editors::splits::{
             auto_splitter::{AutoSplitterCommand, AutoSplitterEdit},
@@ -620,19 +620,24 @@ impl AutoSplitterEdit<'_> {
 
         if local {
             if !self.state.catalog.local_controls_initialized {
+                let language = self.state.language.clone();
+                let input = FileTarget::path(
+                    self.state
+                        .controls
+                        .retained_input(self.state.auto_splitter_path.clone()),
+                    move |path| {
+                        SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::DropModule(
+                            path.to_owned(),
+                        ))
+                        .with_language(&language)
+                    },
+                );
+
                 self.state.catalog.local_controls.set_child(
                     Row::new()
                         .spacing(12.0)
                         .vertical_align(VerticalAlign::Center)
-                        .push(
-                            Flexible::new(
-                                self.state
-                                    .controls
-                                    .retained_input(self.state.auto_splitter_path.clone()),
-                            )
-                            .grow(1.0)
-                            .shrink(1.0),
-                        )
+                        .push(Flexible::new(input).grow(1.0).shrink(1.0))
                         // Let the path field absorb a narrow layout. The button
                         // needs its measured width for translated labels.
                         .push(

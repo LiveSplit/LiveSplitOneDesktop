@@ -532,6 +532,14 @@ impl SplitsEditorWindow {
         action: AutoSplitterCommand,
     ) -> Update<SplitsEditorWindowCommand> {
         match action {
+            // A drop is a completed choice, not a series of typed edits.
+            // In particular, start module preparation without the typing debounce.
+            AutoSplitterCommand::DropModule(path) => {
+                self.finish_file_choice(SplitsEditorFile::AutoSplitter, path)
+            }
+            AutoSplitterCommand::DropSettingFile(key, path) => {
+                self.finish_file_choice(SplitsEditorFile::AutoSplitterSetting(key), path)
+            }
             AutoSplitterCommand::ChooseAutoSplitter => {
                 Update::with_message(SplitsEditorWindowCommand::ChooseFile(
                     self.auto_splitter_edit().auto_splitter_chooser(),

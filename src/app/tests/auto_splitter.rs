@@ -62,8 +62,9 @@ fn click_window(
     window_action(app, fonts, key, role, label, Action::Click);
 }
 
+/// Lay out the open window and return the nodes and routing paths for this layout.
 #[track_caller]
-fn window_tree(
+pub fn window_tree(
     app: &mut LiveSplitOne,
     fonts: &FontContext,
     key: WindowKey,
@@ -104,8 +105,9 @@ fn window_action(
     ));
 }
 
+/// Enter the auto-splitter tab through the same command and tab as the user.
 #[track_caller]
-fn open_editor(app: &mut LiveSplitOne, fonts: &FontContext) {
+pub fn open_editor(app: &mut LiveSplitOne, fonts: &FontContext) {
     app.handle_main_window_command(MainWindowCommand::OpenWindow(AuxiliaryWindow::SplitsEditor));
     click(
         app,
@@ -132,8 +134,10 @@ fn application_with_module(lang: Lang) -> (LiveSplitOne, tempfile::TempDir) {
     (app, files)
 }
 
+/// Install a local module that publishes settings. Keep the directory alive
+/// until the editor is closed so the module path remains valid.
 #[track_caller]
-fn install_fixture(app: &mut LiveSplitOne, wasm: &[u8]) -> tempfile::TempDir {
+pub fn install_fixture(app: &mut LiveSplitOne, wasm: &[u8]) -> tempfile::TempDir {
     app.config
         .update(|config| *config = Config::session_defaults_for_test());
     let files = tempfile::tempdir().unwrap();

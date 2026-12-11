@@ -403,7 +403,7 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
         let editing = allowed
             && match event {
                 DragEvent::Text(drop) => drop.is_insertion(),
-                DragEvent::File(drop) => drop.released,
+                DragEvent::File(drop) => drop.is_release(),
                 DragEvent::Leave => false,
             };
         if allowed {
@@ -445,7 +445,7 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
                 .caret
                 .get()
                 .map(|rect| DropIndicator::Caret(rect, self.appearance.get().text_color())),
-            DragEvent::File(drop) if !drop.released => drop
+            DragEvent::File(drop) if !drop.is_release() => drop
                 .target
                 .get()
                 .map(|rect| DropIndicator::File(rect, self.appearance.get().link_text_color())),

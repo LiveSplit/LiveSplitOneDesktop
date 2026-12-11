@@ -9,7 +9,7 @@ use std::{cell::Cell, path::Path};
 pub struct FileDrop<'a> {
     pub(crate) position: Point,
     path: &'a Path,
-    pub(crate) released: bool,
+    released: bool,
     pub(crate) target: &'a Cell<Option<Rect>>,
     viewport: Option<Rect>,
 }
@@ -40,6 +40,13 @@ impl<'a> FileDrop<'a> {
         }
         self.viewport = Some(bounds);
         self
+    }
+
+    /// Only the final hit test may inspect the filesystem. Use this inside
+    /// the acceptance predicate to reject an invalid release before claiming
+    /// the native copy, without doing I/O on every pointer movement.
+    pub fn is_release(self) -> bool {
+        self.released
     }
 
     /// Claim the first visible matching control. Construct its command only

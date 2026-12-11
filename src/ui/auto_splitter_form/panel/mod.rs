@@ -13,7 +13,7 @@ use crate::{
         auto_splitter_form::{
             AutoSplitterSettingBinding, AutoSplitterSettingTextChrome, AutoSplitterSettingsEditor,
         },
-        editor_controls::{EditorControls, fixed_size::FixedSize},
+        editor_controls::{EditorControls, file_target::FileTarget, fixed_size::FixedSize},
     },
 };
 use livesplit_gui::{
@@ -24,7 +24,7 @@ use livesplit_gui::{
         TextInputHandle, Toggle, ToggleHandle, Tooltip, VerticalAlign,
     },
 };
-use std::num::NonZeroUsize;
+use std::{num::NonZeroUsize, path::PathBuf};
 
 #[cfg(test)]
 mod appearance_tests;
@@ -34,7 +34,14 @@ pub use heading::SectionCommand;
 /// Each owner translates shared form actions into its own window commands.
 pub trait SettingsButtons: ButtonData + Clone + 'static {
     fn reset(language: &LanguageHandle) -> Self;
+
+    /// Ask the owner to open a chooser for this setting.
     fn choose_file(key: String, language: &LanguageHandle) -> Self;
+
+    /// Complete a selection for the field under the pointer, independently
+    /// of text focus and without opening the chooser.
+    fn drop_file(key: String, path: PathBuf, language: &LanguageHandle) -> Self;
+
     fn set_section(command: SectionCommand, language: &LanguageHandle) -> Self;
 }
 
@@ -422,6 +429,14 @@ fn build_auto_splitter_file_setting_row<A: SettingsButtons>(
     appearance: Appearance,
     controls: &EditorControls,
 ) -> Padding<A> {
+    // Capture the same destination as Open, not the current text selection.
+    // Keep the label and button outside the field's drop rectangle.
+    let input = FileTarget::path(controls.retained_input(handle), {
+        let key = key.to_owned();
+        let language = language.clone();
+        move |path| A::drop_file(key.clone(), path.to_owned(), &language)
+    });
+
     Padding::new(
         Insets {
             left: auto_splitter_setting_indent(indent_level),
@@ -440,11 +455,7 @@ fn build_auto_splitter_file_setting_row<A: SettingsButtons>(
                 Row::new()
                     .spacing(12.0)
                     .vertical_align(VerticalAlign::Center)
-                    .push(
-                        Flexible::new(controls.retained_input(handle))
-                            .grow(1.0)
-                            .shrink(1.0),
-                    )
+                    .push(Flexible::new(input).grow(1.0).shrink(1.0))
                     .push(FixedSize::new(
                         Button::with_style(
                             A::choose_file(key.to_owned(), language),

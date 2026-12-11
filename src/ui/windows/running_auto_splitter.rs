@@ -41,6 +41,7 @@ const MIN_SIZE: LogicalSize<f64> = LogicalSize::new(320.0, 220.0);
 enum Action {
     Reset(LanguageHandle),
     File(String, LanguageHandle),
+    DropFile(String, PathBuf, LanguageHandle),
     SetSection(SectionCommand, LanguageHandle),
     Apply(LanguageHandle),
     Cancel(LanguageHandle),
@@ -55,6 +56,10 @@ impl SettingsButtons for Action {
         Self::File(key, language.clone())
     }
 
+    fn drop_file(key: String, path: PathBuf, language: &LanguageHandle) -> Self {
+        Self::DropFile(key, path, language.clone())
+    }
+
     fn set_section(command: SectionCommand, language: &LanguageHandle) -> Self {
         Self::SetSection(command, language.clone())
     }
@@ -64,7 +69,7 @@ impl ButtonData for Action {
     fn label(&self) -> &str {
         let (label, language) = match self {
             Self::Reset(lang) => (Label::ResetToDefaults, lang),
-            Self::File(_, lang) => (Label::Open, lang),
+            Self::File(_, lang) | Self::DropFile(_, _, lang) => (Label::Open, lang),
             Self::SetSection(command, lang) => (command.label(), lang),
             Self::Apply(lang) => (Label::Apply, lang),
             Self::Cancel(lang) => (Label::Cancel, lang),
@@ -216,6 +221,10 @@ impl AutoSplitterWindow {
                 None
             }
             Some(Action::Apply(_)) => Some(AutoSplitterWindowCommand::Apply),
+            Some(Action::DropFile(key, path, _)) => {
+                changed |= self.select_file(&key, &path);
+                None
+            }
             Some(Action::File(key, _)) => self
                 .settings
                 .auto_splitter_setting_file_chooser(&key, self.language.get())

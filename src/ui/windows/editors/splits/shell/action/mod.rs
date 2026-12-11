@@ -69,6 +69,11 @@ impl SettingsButtons for SplitsEditorAction {
             .with_language(language)
     }
 
+    fn drop_file(key: String, path: PathBuf, language: &LanguageHandle) -> Self {
+        SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::DropSettingFile(key, path))
+            .with_language(language)
+    }
+
     fn set_section(command: SectionCommand, language: &LanguageHandle) -> Self {
         SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::SetSection(command))
             .with_language(language)

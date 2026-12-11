@@ -3,6 +3,7 @@
 
 mod auto_splitter;
 mod context_menu;
+mod file_drops;
 mod frame;
 mod input;
 mod startup;
