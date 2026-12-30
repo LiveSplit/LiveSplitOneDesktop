@@ -17,7 +17,7 @@ use crate::{
 };
 use livesplit_core::event;
 use livesplit_gui::{
-    Application, FontContext, GuiResult, NativeModalHost, QuitReason, QuitResponse,
+    Application, FontContext, FullscreenMode, GuiResult, NativeModalHost, QuitReason, QuitResponse,
     WindowDefinition, WindowKey, WindowPresentation, WindowTheme, menu_bar,
     theme::{CaretWidth, Contrast, Motion, TextScale},
     widgets::Update,
@@ -179,6 +179,22 @@ impl Application for LiveSplitOne {
             .iter()
             .map(|window| window.definition(theme))
             .collect();
+        // Editing lowers the timer's stacking level, but must not evict it
+        // from the game's Space. Auxiliary windows share that Space without
+        // following the timer onto every desktop. Native backends decide how.
+        let enabled = self
+            .config
+            .read(crate::storage::config::Config::always_on_top);
+        for window in &mut windows {
+            window.fullscreen_overlay = true;
+            window.fullscreen_mode = if !enabled {
+                FullscreenMode::Disabled
+            } else if window.key == MAIN_WINDOW_KEY {
+                FullscreenMode::Overlay
+            } else {
+                FullscreenMode::Auxiliary
+            };
+        }
         windows.sort_by_key(|window| window.key.raw());
         windows
     }

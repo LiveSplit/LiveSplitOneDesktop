@@ -376,6 +376,93 @@ fn assert_restored(app: &LiveSplitOne) {
     );
 }
 
+#[track_caller]
+fn set_always_on_top(app: &LiveSplitOne, enabled: bool) {
+    // Update only the in-memory fixture, without persisting Settings to the
+    // user's configuration. The real window definition reads this shared value.
+    app.config.update(|config| {
+        let mut saved = serde_json::to_value(&*config).unwrap();
+        saved["settings"]["always_on_top"] = enabled.into();
+        *config = serde_json::from_value(saved).unwrap();
+    });
+}
+
+#[track_caller]
+fn assert_main_window_level(app: &LiveSplitOne, expected: WindowLevel) {
+    assert_eq!(
+        app.windows()
+            .iter()
+            .find(|window| window.key == MAIN_WINDOW_KEY)
+            .unwrap()
+            .window_level,
+        expected,
+    );
+}
+
+#[track_caller]
+fn open_auxiliary_window(
+    app: &mut LiveSplitOne,
+    target: Option<(AuxiliaryWindow, WindowKey)>,
+) -> WindowKey {
+    if let Some((window, key)) = target {
+        app.handle_main_window_command(MainWindowCommand::OpenWindow(window));
+        assert!(app.windows.contains(key));
+        key
+    } else {
+        app.open_message_dialog(
+            MAIN_WINDOW_KEY,
+            String::new(),
+            String::new(),
+            MessageDialogKind::Info,
+        )
+        .expect("the dialog's owner is open")
+    }
+}
+
+#[test]
+fn disabled_always_on_top_stays_normal_after_editors_and_dialogs_close() {
+    for target in AUXILIARY_WINDOWS.into_iter().map(Some).chain([None]) {
+        let (mut app, hotkeys, _) = application();
+        set_always_on_top(&app, false);
+        assert_main_window_level(&app, WindowLevel::Normal);
+
+        let key = open_auxiliary_window(&mut app, target);
+        assert_hotkeys_suspended(&app, &hotkeys);
+        app.close_window(key);
+
+        assert!(!app.hotkey_blocker.is_blocked());
+        assert_main_window_level(&app, WindowLevel::Normal);
+    }
+}
+
+#[test]
+fn closing_an_auxiliary_window_restores_the_latest_always_on_top_setting() {
+    for target in AUXILIARY_WINDOWS.into_iter().map(Some).chain([None]) {
+        for enabled in [false, true] {
+            let (mut app, hotkeys, _) = application();
+            set_always_on_top(&app, !enabled);
+            let key = open_auxiliary_window(&mut app, target);
+            assert_hotkeys_suspended(&app, &hotkeys);
+
+            // A preference change while editing must neither promote the
+            // blocked timer nor restore a stale topmost value on dismissal.
+            set_always_on_top(&app, enabled);
+            assert_hotkeys_suspended(&app, &hotkeys);
+            app.close_window(key);
+
+            assert!(!app.hotkey_blocker.is_blocked());
+            assert_main_window_level(
+                &app,
+                if enabled {
+                    WindowLevel::AlwaysOnTop
+                } else {
+                    WindowLevel::Normal
+                },
+            );
+        }
+    }
+}
+
 #[test]
 fn every_auxiliary_window_suspends_only_hotkeys_and_matches_topmost() {
     for (window, key) in AUXILIARY_WINDOWS {

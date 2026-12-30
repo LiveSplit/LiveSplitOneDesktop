@@ -27,11 +27,16 @@ use std::{
 };
 use winit::{cursor::Cursor, window as native};
 
+#[cfg(target_os = "macos")]
+use crate::platform::os::macos::window::Level;
+
 #[derive(Clone)]
 pub(crate) struct NativeWindow(Rc<WindowState>);
 
 struct WindowState {
     window: Rc<dyn native::Window>,
+    #[cfg(target_os = "macos")]
+    level: Level,
     // A widget queues during pointer dispatch. The adapter consumes the request
     // as soon as that callback unwinds, while the native press is still valid.
     drag: Cell<Option<Request>>,
@@ -50,9 +55,11 @@ impl fmt::Debug for NativeWindow {
 pub(crate) struct WeakNativeWindow(Weak<WindowState>);
 
 impl NativeWindow {
-    pub(crate) fn new(window: Rc<dyn native::Window>) -> Self {
+    pub(crate) fn new(window: Rc<dyn native::Window>, _fullscreen_overlay: bool) -> Self {
         Self(Rc::new(WindowState {
             window,
+            #[cfg(target_os = "macos")]
+            level: Level::new(_fullscreen_overlay),
             drag: Cell::default(),
         }))
     }
@@ -72,6 +79,16 @@ impl NativeWindow {
 
     pub(crate) fn queue_drag(&self, request: Request) {
         self.0.drag.set(Some(request));
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn fullscreen_auxiliary(&self) -> bool {
+        self.0.level.fullscreen_auxiliary()
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn activate_on_pointer_press(&self) {
+        self.0.level.activate_on_pointer_press(self);
     }
 
     pub(crate) fn downgrade(&self) -> WeakNativeWindow {
@@ -168,7 +185,15 @@ impl NativeWindowOps for NativeWindow {
         self.0.window.set_theme(theme.map(definition::native_theme));
     }
 
+    fn set_fullscreen_mode(&self, _mode: crate::FullscreenMode) {
+        #[cfg(target_os = "macos")]
+        self.0.level.set_mode(self, _mode);
+    }
+
     fn set_window_level(&self, level: WindowLevel) {
+        #[cfg(target_os = "macos")]
+        self.0.level.apply(self, level);
+
         self.0
             .window
             .set_window_level(definition::window_level(level));

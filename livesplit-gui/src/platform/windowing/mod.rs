@@ -123,6 +123,10 @@ pub(crate) trait NativeWindowOps: HasWindowHandle + Clone {
     /// None follows the system theme.
     fn set_theme(&self, theme: Option<WindowTheme>);
 
+    /// Backends without separate fullscreen Space membership keep their
+    /// established window behavior. This does not raise or focus a window.
+    fn set_fullscreen_mode(&self, _mode: crate::FullscreenMode) {}
+
     fn set_window_level(&self, level: WindowLevel);
 
     fn set_visible(&self, visible: bool);

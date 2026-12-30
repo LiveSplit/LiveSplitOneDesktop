@@ -132,7 +132,38 @@ fn definition_attributes(definition: &WindowDefinition) -> WindowAttributes {
         attributes = attributes.with_min_surface_size(size);
     }
 
+    #[cfg(target_os = "macos")]
+    let attributes = fullscreen_overlay_attributes(attributes, definition.fullscreen_overlay);
+
     attributes
+}
+
+/// AppKit permits a nonactivating panel to join another app's native fullscreen
+/// Space where ordinary windows remain excluded. Choose that type before
+/// creation, independently of the effective level: changing the nonactivating
+/// style later leaves AppKit's
+/// activation state inconsistent. Ordinary windows and popups keep their own
+/// native policies, and existing caller-supplied macOS options are preserved.
+#[cfg(target_os = "macos")]
+fn fullscreen_overlay_attributes(
+    attributes: WindowAttributes,
+    fullscreen_overlay: bool,
+) -> WindowAttributes {
+    use std::any::Any;
+    use winit::platform::macos::WindowAttributesMacOS;
+
+    if !fullscreen_overlay {
+        return attributes;
+    }
+
+    let native = attributes
+        .platform
+        .as_deref()
+        .and_then(|platform| (platform as &dyn Any).downcast_ref::<WindowAttributesMacOS>())
+        .cloned()
+        .unwrap_or_default()
+        .with_panel(true);
+    attributes.with_platform_attributes(Box::new(native))
 }
 
 pub(crate) fn resize_direction(direction: ResizeDirection) -> native::ResizeDirection {
@@ -218,6 +249,57 @@ fn resource_icon(_ordinal: u16) -> Result<Option<Icon>, String> {
 mod tests {
     use crate::{WindowKey, platform::windowing::winit::definition::*};
     use dpi::{LogicalSize, Size};
+
+    #[cfg(target_os = "macos")]
+    use std::any::Any;
+    #[cfg(target_os = "macos")]
+    use winit::platform::macos::WindowAttributesMacOS;
+
+    #[cfg(target_os = "macos")]
+    #[track_caller]
+    fn native_attributes(attributes: &WindowAttributes) -> &WindowAttributesMacOS {
+        (attributes.platform.as_deref().unwrap() as &dyn Any)
+            .downcast_ref::<WindowAttributesMacOS>()
+            .unwrap()
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn only_explicit_fullscreen_overlays_use_panels_at_every_level() {
+        for decorations in [true, false] {
+            let ordinary =
+                WindowDefinition::new(WindowKey::new(1), "Ordinary").decorations(decorations);
+            assert!(!ordinary.fullscreen_overlay);
+            assert!(definition_attributes(&ordinary).platform.is_none());
+        }
+
+        for level in [WindowLevel::Normal, WindowLevel::AlwaysOnTop] {
+            let overlay = WindowDefinition::new(WindowKey::new(1), "Overlay")
+                .fullscreen_overlay(true)
+                .window_level(level);
+            let attributes = definition_attributes(&overlay);
+            assert_eq!(
+                native_attributes(&attributes),
+                &WindowAttributesMacOS::default().with_panel(true)
+            );
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn fullscreen_overlay_preserves_other_native_options() {
+        let requested = WindowAttributesMacOS::default().with_has_shadow(false);
+        for overlay in [false, true] {
+            let attributes = fullscreen_overlay_attributes(
+                WindowAttributes::default().with_platform_attributes(Box::new(requested.clone())),
+                overlay,
+            );
+            assert_eq!(
+                native_attributes(&attributes),
+                &requested.clone().with_panel(overlay)
+            );
+        }
+    }
 
     #[test]
     fn definitions_carry_their_chrome_into_winit() {

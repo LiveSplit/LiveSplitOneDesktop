@@ -9,6 +9,10 @@ cfg_select! {
     target_os = "linux" => {
         pub(crate) use crate::platform::desktop::portal::show;
     }
+    target_os = "macos" => {
+        pub(crate) mod modal_loop;
+        pub(crate) use crate::platform::os::macos::file_chooser::show;
+    }
     _ => {
         mod modal_loop;
         pub(crate) use modal_loop::show;

@@ -173,6 +173,12 @@ pub struct WindowDefinition {
     pub text_antialiasing: TextAntialiasing,
     pub theme: Option<WindowTheme>,
     pub window_level: WindowLevel,
+    /// Creation-time eligibility to overlay other applications' fullscreen
+    /// windows when raised to [`WindowLevel::AlwaysOnTop`]. Backends may need a
+    /// different native window type; this does not itself raise the window.
+    pub fullscreen_overlay: bool,
+    /// Space participation is independent of temporary stacking changes.
+    pub fullscreen_mode: FullscreenMode,
     pub owner: Option<WindowKey>,
     pub modal: bool,
     pub show_in_taskbar: bool,
@@ -196,6 +202,8 @@ impl WindowDefinition {
             text_antialiasing: TextAntialiasing::Subpixel,
             theme: None,
             window_level: WindowLevel::Normal,
+            fullscreen_overlay: false,
+            fullscreen_mode: FullscreenMode::Disabled,
             owner: None,
             modal: false,
             show_in_taskbar: true,
@@ -249,6 +257,15 @@ impl WindowDefinition {
 
     pub const fn window_level(mut self, window_level: WindowLevel) -> Self {
         self.window_level = window_level;
+        self
+    }
+
+    /// Allow this window to overlay fullscreen applications while always on top.
+    /// Set this independently of its current level: native window types are
+    /// selected at creation. macOS uses a nonactivating panel; other backends
+    /// preserve their ordinary window type and stacking behavior.
+    pub const fn fullscreen_overlay(mut self, fullscreen_overlay: bool) -> Self {
+        self.fullscreen_overlay = fullscreen_overlay;
         self
     }
 
@@ -334,6 +351,20 @@ impl From<ResizeDirection> for CursorIcon {
             ResizeDirection::West => CursorIcon::WResize,
         }
     }
+}
+
+/// How an overlay-capable window participates alongside fullscreen applications.
+/// This changes Space membership, not stacking or application modality.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FullscreenMode {
+    /// Ordinary desktop membership, including when Always On Top is disabled.
+    #[default]
+    Disabled,
+    /// Follow the active Space, including other applications' fullscreen Spaces.
+    Overlay,
+    /// Join the current fullscreen Space for an editor or dialog without
+    /// following the timer across every desktop Space.
+    Auxiliary,
 }
 
 /// Where a window stacks relative to other applications' windows.

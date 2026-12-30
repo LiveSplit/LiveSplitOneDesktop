@@ -5,9 +5,12 @@
 //! adding that frame here would clip timer layouts to native rounded corners.
 //! Editors remain independent windows, not native children of the timer. Native
 //! view configuration runs once after attachment, on the owning UI thread.
+//! Timer overlays use a stable nonactivating panel, joining other applications'
+//! fullscreen Spaces only while elevated. Editors, popups and modal lifetimes
+//! remain caller-owned.
 
 use crate::{
-    GuiResult,
+    FullscreenMode, GuiResult, WindowLevel, diagnostics,
     platform::{
         backend::NativeWindow,
         windowing::{MonitorBounds, NativeWindowOps},
@@ -15,15 +18,157 @@ use crate::{
 };
 use dpi::{LogicalPosition, LogicalSize, PhysicalPosition};
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSScreen, NSView, NSWindowTabbingMode};
+use objc2_app_kit::{
+    NSApplication, NSPanel, NSScreen, NSView, NSWindowCollectionBehavior, NSWindowTabbingMode,
+};
 use objc2_foundation::NSPoint;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use std::io;
+use std::{cell::Cell, io};
 
 pub(crate) use crate::platform::os::portable::window::{
     apply_platform_window_attributes, native_owner_window, presenter_uses_transparency,
     sync_modal_window_states,
 };
+
+/// The collection behavior temporarily replaced by an ordinary window's
+/// always-on-top level. This state belongs to that native window on its UI thread.
+#[derive(Default)]
+pub(crate) struct Level {
+    fullscreen_overlay: bool,
+    mode: Cell<FullscreenMode>,
+    level: Cell<WindowLevel>,
+    saved_behavior: Cell<Option<NSWindowCollectionBehavior>>,
+}
+
+impl Level {
+    pub(crate) fn new(fullscreen_overlay: bool) -> Self {
+        Self {
+            fullscreen_overlay,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn fullscreen_auxiliary(&self) -> bool {
+        self.fullscreen_overlay && self.mode.get() != FullscreenMode::Disabled
+    }
+
+    pub(crate) fn set_mode(&self, window: &NativeWindow, mode: FullscreenMode) {
+        if self.mode.replace(mode) != mode {
+            self.apply(window, self.level.get());
+        }
+    }
+
+    /// A lowered timer behaves like an ordinary window when clicked. Keep the
+    /// panel's nonactivating style fixed: changing it after creation leaves
+    /// AppKit's activation tags stale and breaks keyboard focus. Elevated
+    /// overlays deliberately leave the game active instead.
+    pub(crate) fn activate_on_pointer_press(&self, window: &NativeWindow) {
+        if self.fullscreen_overlay && self.level.get() == WindowLevel::Normal {
+            let mtm = MainThreadMarker::new()
+                .expect("native pointer callbacks run on the AppKit main thread");
+
+            if !NSApplication::sharedApplication(mtm).isActive() {
+                window.focus_window();
+            }
+        }
+    }
+
+    /// Apply Space membership together with the effective level, including
+    /// temporary lowering for an editor or a native file picker. Winit handles
+    /// stacking separately; its floating level alone cannot cross macOS Spaces.
+    pub(crate) fn apply(&self, window: &NativeWindow, level: WindowLevel) {
+        self.level.set(level);
+        if !self.fullscreen_overlay {
+            return;
+        }
+
+        let Some(native) = native_view(window).and_then(NSView::window) else {
+            diagnostics::report(format_args!(
+                "Cannot update window Space membership without an attached AppKit view"
+            ));
+            return;
+        };
+
+        let current = native.collectionBehavior();
+        let behavior = self.collection_behavior(current);
+
+        if behavior != current {
+            native.setCollectionBehavior(behavior);
+        }
+    }
+
+    fn collection_behavior(
+        &self,
+        current: NSWindowCollectionBehavior,
+    ) -> NSWindowCollectionBehavior {
+        use NSWindowCollectionBehavior as Behavior;
+
+        // These groups contain mutually exclusive alternatives. Save only the
+        // bits we replace so changes to unrelated Mission Control/cycling policy
+        // survive lowering, and repeated promotions never save our own override.
+        let controlled = Behavior::CanJoinAllSpaces
+            | Behavior::MoveToActiveSpace
+            | Behavior::FullScreenPrimary
+            | Behavior::FullScreenAuxiliary
+            | Behavior::FullScreenNone
+            | Behavior::Primary
+            | Behavior::Auxiliary
+            | Behavior::CanJoinAllApplications;
+
+        match self.mode.get() {
+            FullscreenMode::Overlay | FullscreenMode::Auxiliary => {
+                if self.saved_behavior.get().is_none() {
+                    self.saved_behavior
+                        .set(Some(normal_collection_behavior(current) & controlled));
+                }
+
+                // On macOS 13+ (our minimum), CanJoinAllApplications explicitly
+                // permits a floating window to join OTHER apps' fullscreen
+                // Spaces. FullScreenAuxiliary alone describes an auxiliary to
+                // this app's fullscreen window. This also requires a native
+                // nonactivating panel; an ordinary NSWindow is not eligible.
+                // https://github.com/LiveSplit/LiveSplitOneDesktop/issues/3
+                // https://developer.apple.com/documentation/appkit/nswindow/collectionbehavior-swift.struct/canjoinallapplications
+                (current & !controlled)
+                    | if self.mode.get() == FullscreenMode::Overlay {
+                        Behavior::CanJoinAllSpaces
+                    } else {
+                        Behavior::MoveToActiveSpace
+                    }
+                    | Behavior::FullScreenAuxiliary
+                    | Behavior::CanJoinAllApplications
+            }
+            FullscreenMode::Disabled => self.saved_behavior.take().map_or_else(
+                || normal_collection_behavior(current),
+                |saved| (current & !controlled) | saved,
+            ),
+        }
+    }
+}
+
+/// Default roles are inferred from the native class. A panel's inferred role
+/// can remain auxiliary in the current fullscreen Space even at normal level.
+/// Use explicit ordinary-window roles unless the caller already supplied one;
+/// FullScreenPrimary explicitly opts out of other apps' fullscreen Spaces.
+fn normal_collection_behavior(
+    mut behavior: NSWindowCollectionBehavior,
+) -> NSWindowCollectionBehavior {
+    use NSWindowCollectionBehavior as Behavior;
+
+    if !behavior
+        .intersects(Behavior::Primary | Behavior::Auxiliary | Behavior::CanJoinAllApplications)
+    {
+        behavior |= Behavior::Primary;
+    }
+
+    if !behavior.intersects(
+        Behavior::FullScreenPrimary | Behavior::FullScreenAuxiliary | Behavior::FullScreenNone,
+    ) {
+        behavior |= Behavior::FullScreenPrimary;
+    }
+
+    behavior
+}
 
 /// Translate the view itself through AppKit's screen coordinates. Winit reports
 /// anchored popup positions relative to their parent; adding surface_position
@@ -102,17 +247,81 @@ pub(crate) fn configure_view(view: &NSView) -> GuiResult<()> {
         .window()
         .ok_or_else(|| io::Error::other("AppKit window configuration requires an attached view"))?;
     window.setTabbingMode(NSWindowTabbingMode::Disallowed);
+
+    if let Some(panel) = window.downcast_ref::<NSPanel>() {
+        // The timer must remain visible after focus returns to a game, even
+        // while lowered for editing. Its effective level/Space policy controls
+        // elevation. Popup panels have their own lifetime and do not attach this
+        // ordinary-window observer.
+        panel.setHidesOnDeactivate(false);
+    }
+
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::platform::os::macos::window::{
-        activates_on_show, apply_platform_window_attributes, desktop_position,
+    use crate::{
+        WindowLevel,
+        platform::os::macos::window::{
+            Level, activates_on_show, apply_platform_window_attributes, desktop_position,
+        },
     };
     use dpi::PhysicalPosition;
+    use objc2_app_kit::NSWindowCollectionBehavior as Behavior;
     use std::any::Any;
     use winit::{platform::macos::WindowAttributesMacOS, window::WindowAttributes};
+
+    #[test]
+    fn space_membership_survives_lowering_and_disabled_restores_ordinary_roles() {
+        let state = Level::new(true);
+        state.mode.set(crate::FullscreenMode::Overlay);
+        let elevated = state.collection_behavior(Behavior::Default);
+        assert!(elevated.contains(Behavior::CanJoinAllSpaces | Behavior::CanJoinAllApplications));
+        state.level.set(WindowLevel::Normal);
+        assert_eq!(state.collection_behavior(elevated), elevated);
+        state.mode.set(crate::FullscreenMode::Disabled);
+        assert_eq!(
+            state.collection_behavior(elevated),
+            Behavior::Primary | Behavior::FullScreenPrimary
+        );
+    }
+
+    #[test]
+    fn auxiliaries_join_active_space_without_following_all_spaces() {
+        let state = Level::new(true);
+        state.mode.set(crate::FullscreenMode::Auxiliary);
+        let auxiliary = state.collection_behavior(Behavior::Primary | Behavior::FullScreenPrimary);
+        assert!(auxiliary.contains(
+            Behavior::MoveToActiveSpace
+                | Behavior::FullScreenAuxiliary
+                | Behavior::CanJoinAllApplications
+        ));
+        assert!(!auxiliary.intersects(
+            Behavior::CanJoinAllSpaces | Behavior::Primary | Behavior::FullScreenPrimary
+        ));
+        state.mode.set(crate::FullscreenMode::Disabled);
+        assert_eq!(
+            state.collection_behavior(auxiliary),
+            Behavior::Primary | Behavior::FullScreenPrimary
+        );
+    }
+
+    #[test]
+    fn repeated_modes_preserve_unrelated_native_policy() {
+        let state = Level::new(true);
+        state.mode.set(crate::FullscreenMode::Overlay);
+        let elevated = state.collection_behavior(Behavior::Managed);
+        assert_eq!(state.collection_behavior(elevated), elevated);
+        state.mode.set(crate::FullscreenMode::Auxiliary);
+        let auxiliary =
+            state.collection_behavior((elevated & !Behavior::Managed) | Behavior::IgnoresCycle);
+        state.mode.set(crate::FullscreenMode::Disabled);
+        assert_eq!(
+            state.collection_behavior(auxiliary),
+            Behavior::Primary | Behavior::FullScreenPrimary | Behavior::IgnoresCycle
+        );
+    }
 
     #[test]
     fn deferred_show_honors_activation_without_focusing_passive_windows() {

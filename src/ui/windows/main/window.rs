@@ -46,6 +46,10 @@ impl WindowContent for MainWindow {
             // for an alpha-capable surface at creation even if the initial layout
             // is opaque; the runner selects the supported native presentation path.
             .transparent(true)
+            // Fullscreen overlay eligibility belongs only to the timer and must
+            // exist before Always On Top is enabled or temporarily suspended.
+            // Some backends select a different native window type at creation.
+            .fullscreen_overlay(true)
             // The timer is often captured and rescaled for streams and videos,
             // where subpixel color fringes would show; keep its text grayscale.
             .text_antialiasing(TextAntialiasing::Grayscale)

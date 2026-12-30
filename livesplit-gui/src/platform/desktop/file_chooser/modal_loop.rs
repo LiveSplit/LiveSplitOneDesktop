@@ -23,12 +23,27 @@ pub(crate) fn show(
     _owner: Option<&NativeWindow>,
     executor: &BackgroundExecutor,
 ) -> BackgroundTask<FileChoice> {
-    let choice = choose(chooser);
+    let choice = choose(chooser, FileDialog::new());
     executor.spawn(async move { choice })
 }
 
-fn choose(chooser: FileChooser) -> FileChoice {
-    let mut dialog = FileDialog::new().set_title(chooser.title);
+/// macOS may attach a sheet to an overlay owner so AppKit keeps the picker
+/// on that owner's fullscreen Space. Windows retains its unowned chooser.
+#[cfg(target_os = "macos")]
+pub(crate) fn show_owned(
+    chooser: FileChooser,
+    owner: &NativeWindow,
+    executor: &BackgroundExecutor,
+) -> BackgroundTask<FileChoice> {
+    let choice = choose(
+        chooser,
+        FileDialog::new().set_parent(owner.winit().as_ref()),
+    );
+    executor.spawn(async move { choice })
+}
+
+fn choose(chooser: FileChooser, dialog: FileDialog) -> FileChoice {
+    let mut dialog = dialog.set_title(chooser.title);
 
     for filter in &chooser.filters {
         dialog = dialog.add_filter(&filter.name, &filter.extensions);

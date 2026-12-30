@@ -728,6 +728,10 @@ fn update_window(
     definition: WindowDefinition,
     native_modal: &ModalState,
 ) {
+    existing
+        .window
+        .native()
+        .set_fullscreen_mode(definition.fullscreen_mode);
     existing.set_navigation(definition.navigation);
     existing.owner = definition.owner;
     existing.modal = definition.modal;
