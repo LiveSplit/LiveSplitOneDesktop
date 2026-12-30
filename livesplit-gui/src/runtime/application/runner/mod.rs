@@ -25,7 +25,7 @@ use crate::{
             application::Session as NativeApplication, preferences::Monitor as PreferencesMonitor,
         },
         presentation::selected::RenderContext,
-        windowing::{DragEvent, EventHandler, EventLoopOps, WindowEvent},
+        windowing::{DragEvent, EventHandler, EventLoopOps, NativeWindowOps, WindowEvent},
     },
     runtime::application::{
         Application, FrameClock, FrameWakeScheduler, GuiResult, Runner, WindowState,
@@ -270,6 +270,28 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
         // input, so it is withheld here, before popups or content see it.
         if self.native_modal.is_open() && windows::withheld_during_native_modal(&event) {
             return;
+        }
+
+        // Native modal input has already been withheld. Owned dialogs must
+        // also keep a lowered panel from stealing activation on a blocked click.
+        if matches!(
+            event,
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                ..
+            }
+        ) && let Some(key) = self.windows.key_for_native(window_id)
+        {
+            windows::activate_pointer_if_admitted(
+                &event,
+                self.native_modal.is_open(),
+                self.blocked_dialog_target(key).is_some(),
+                || {
+                    if let Some(window) = self.windows.get(&key) {
+                        window.window.native().activate_on_pointer_press();
+                    }
+                },
+            );
         }
 
         // A press or a close commits an input method composition first, so its

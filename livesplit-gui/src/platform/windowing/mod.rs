@@ -127,6 +127,10 @@ pub(crate) trait NativeWindowOps: HasWindowHandle + Clone {
     /// established window behavior. This does not raise or focus a window.
     fn set_fullscreen_mode(&self, _mode: crate::FullscreenMode) {}
 
+    /// Called only for admitted presses, after native/owned modal guards.
+    /// Most backends already activate ordinary windows natively.
+    fn activate_on_pointer_press(&self) {}
+
     fn set_window_level(&self, level: WindowLevel);
 
     fn set_visible(&self, visible: bool);

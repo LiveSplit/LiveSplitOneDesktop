@@ -36,8 +36,8 @@ use livesplit_core::{
     settings::{BackgroundImage, LayoutBackground},
 };
 use livesplit_gui::{
-    Application, BackgroundExecutor, FontContext, IdleRuntime, QuitDecision, QuitReason,
-    QuitResponse, WindowKey, WindowPresentation,
+    Application, BackgroundExecutor, FontContext, FullscreenMode, IdleRuntime, QuitDecision,
+    QuitReason, QuitResponse, WindowKey, WindowLevel, WindowPresentation,
     accesskit::Role,
     defer_quit,
     file_chooser::{ChooserFailure, FailureReason, FileChoice, FileChooser, PendingFile},
@@ -1026,4 +1026,59 @@ fn an_open_command_waits_for_a_chosen_document_before_touching_the_timer() {
         timer.read().unwrap().current_phase(),
         livesplit_core::TimerPhase::Running
     );
+}
+
+#[test]
+fn pending_chooser_keeps_fullscreen_mode_while_lowering_and_restores_latest_setting() {
+    for enabled in [false, true] {
+        let mut app = application(Lang::English);
+        app.config.update(|config| {
+            let mut value = serde_json::to_value(&*config).unwrap();
+            value["settings"]["always_on_top"] = enabled.into();
+            *config = serde_json::from_value(value).unwrap();
+        });
+        let _runtime = open_chooser(&mut app, MAIN_WINDOW_KEY);
+        let definitions = app.windows();
+        let main = definitions
+            .iter()
+            .find(|window| window.key == MAIN_WINDOW_KEY)
+            .unwrap();
+        assert_eq!(main.window_level, WindowLevel::Normal);
+        assert_eq!(
+            main.fullscreen_mode,
+            if enabled {
+                FullscreenMode::Overlay
+            } else {
+                FullscreenMode::Disabled
+            }
+        );
+        app.config.update(|config| {
+            let mut value = serde_json::to_value(&*config).unwrap();
+            value["settings"]["always_on_top"] = (!enabled).into();
+            *config = serde_json::from_value(value).unwrap();
+        });
+        app.abandon_file_choice_of(MAIN_WINDOW_KEY);
+        app.sync_main_window_dialog_state();
+        let definitions = app.windows();
+        let main = definitions
+            .iter()
+            .find(|window| window.key == MAIN_WINDOW_KEY)
+            .unwrap();
+        assert_eq!(
+            main.fullscreen_mode,
+            if enabled {
+                FullscreenMode::Disabled
+            } else {
+                FullscreenMode::Overlay
+            }
+        );
+        assert_eq!(
+            main.window_level,
+            if enabled {
+                WindowLevel::Normal
+            } else {
+                WindowLevel::AlwaysOnTop
+            }
+        );
+    }
 }

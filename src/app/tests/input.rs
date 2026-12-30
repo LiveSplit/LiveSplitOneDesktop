@@ -25,7 +25,7 @@ use livesplit_core::{
     hotkey,
 };
 use livesplit_gui::{
-    Application, PopupCommandQueue, WindowKey, WindowLevel,
+    Application, FullscreenMode, PopupCommandQueue, WindowKey, WindowLevel,
     input::{ElementState, Key, KeyCode, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     widgets::Event,
 };
@@ -339,7 +339,27 @@ fn assert_ok(future: impl Future<Output = event::Result>) {
 }
 
 #[track_caller]
+fn assert_fullscreen_modes(app: &LiveSplitOne) {
+    let enabled = app.config.read(Config::always_on_top);
+    for definition in app.windows() {
+        assert!(
+            definition.fullscreen_overlay,
+            "stable native type regardless of mode"
+        );
+        let expected = if !enabled {
+            FullscreenMode::Disabled
+        } else if definition.key == MAIN_WINDOW_KEY {
+            FullscreenMode::Overlay
+        } else {
+            FullscreenMode::Auxiliary
+        };
+        assert_eq!(definition.fullscreen_mode, expected);
+    }
+}
+
+#[track_caller]
 fn assert_hotkeys_suspended(app: &LiveSplitOne, hotkeys: &MainWindowCommandSink) {
+    assert_fullscreen_modes(app);
     assert!(app.hotkey_blocker.is_blocked());
 
     assert_eq!(
@@ -364,6 +384,7 @@ fn assert_hotkeys_suspended(app: &LiveSplitOne, hotkeys: &MainWindowCommandSink)
 
 #[track_caller]
 fn assert_restored(app: &LiveSplitOne) {
+    assert_fullscreen_modes(app);
     assert!(!app.hotkey_blocker.is_blocked());
 
     assert_eq!(
@@ -389,6 +410,7 @@ fn set_always_on_top(app: &LiveSplitOne, enabled: bool) {
 
 #[track_caller]
 fn assert_main_window_level(app: &LiveSplitOne, expected: WindowLevel) {
+    assert_fullscreen_modes(app);
     assert_eq!(
         app.windows()
             .iter()

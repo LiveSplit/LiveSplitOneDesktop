@@ -8,7 +8,6 @@
 
 mod backdrop;
 pub(crate) mod document;
-pub(crate) mod file_chooser;
 mod font;
 pub(crate) mod popup;
 pub(crate) mod preferences;

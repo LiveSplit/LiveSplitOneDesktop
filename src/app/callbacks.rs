@@ -12,6 +12,7 @@ use crate::{
         LiveSplitOne,
         windows::dispatch::{RoutedContent, WindowCommand},
     },
+    storage::config::Config,
     timer::commands::PendingMainWindowCommand,
     ui::windows::{LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, MainWindowAction},
 };
@@ -181,10 +182,10 @@ impl Application for LiveSplitOne {
             .collect();
         // Editing lowers the timer's stacking level, but must not evict it
         // from the game's Space. Auxiliary windows share that Space without
-        // following the timer onto every desktop. Native backends decide how.
-        let enabled = self
-            .config
-            .read(crate::storage::config::Config::always_on_top);
+        // following the timer onto every desktop. Keep native class eligibility
+        // stable even when disabled: AppKit cannot safely toggle nonactivation
+        // after creation. Native backends decide how to implement this policy.
+        let enabled = self.config.read(Config::always_on_top);
         for window in &mut windows {
             window.fullscreen_overlay = true;
             window.fullscreen_mode = if !enabled {

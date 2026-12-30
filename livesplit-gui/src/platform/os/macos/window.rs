@@ -5,9 +5,9 @@
 //! adding that frame here would clip timer layouts to native rounded corners.
 //! Editors remain independent windows, not native children of the timer. Native
 //! view configuration runs once after attachment, on the owning UI thread.
-//! Timer overlays use a stable nonactivating panel, joining other applications'
-//! fullscreen Spaces only while elevated. Editors, popups and modal lifetimes
-//! remain caller-owned.
+//! Overlay families use stable nonactivating panels. Fullscreen Space membership
+//! is independent of temporary stacking changes while editing or choosing files.
+//! Popups and modal lifetimes remain caller-owned.
 
 use crate::{
     FullscreenMode, GuiResult, WindowLevel, diagnostics,
@@ -23,38 +23,62 @@ use objc2_app_kit::{
 };
 use objc2_foundation::NSPoint;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use std::{cell::Cell, io};
+use std::{any::Any, cell::Cell, io};
+use winit::{platform::macos::WindowAttributesMacOS, window::WindowAttributes};
 
 pub(crate) use crate::platform::os::portable::window::{
-    apply_platform_window_attributes, native_owner_window, presenter_uses_transparency,
-    sync_modal_window_states,
+    native_owner_window, presenter_uses_transparency, sync_modal_window_states,
 };
 
-/// The collection behavior temporarily replaced by an ordinary window's
-/// always-on-top level. This state belongs to that native window on its UI thread.
+/// Select the stable panel class before creation. Changing NonactivatingPanel
+/// after initialization can leave AppKit activation tags inconsistent. Existing
+/// macOS attributes are retained; the ordinary production path uses defaults.
+pub(crate) fn apply_platform_window_attributes(
+    mut attributes: WindowAttributes,
+    _owner: Option<crate::platform::os::portable::window::WindowOwner>,
+    _show_in_taskbar: bool,
+    fullscreen_overlay: bool,
+) -> WindowAttributes {
+    if fullscreen_overlay {
+        let native = attributes
+            .platform
+            .as_deref()
+            .and_then(|platform| (platform as &dyn Any).downcast_ref::<WindowAttributesMacOS>())
+            .cloned()
+            .unwrap_or_default()
+            .with_panel(true);
+        attributes = attributes.with_platform_attributes(Box::new(native));
+    }
+    attributes
+}
+
+/// Per-window Space policy and the tracked stacking level used for activation.
+/// Mode changes alone update AppKit collection behavior; temporary modal lowering
+/// only records the level. All state belongs to the native window's UI thread.
 #[derive(Default)]
-pub(crate) struct Level {
+pub(crate) struct Presentation {
     fullscreen_overlay: bool,
     mode: Cell<FullscreenMode>,
     level: Cell<WindowLevel>,
     saved_behavior: Cell<Option<NSWindowCollectionBehavior>>,
 }
 
-impl Level {
-    pub(crate) fn new(fullscreen_overlay: bool) -> Self {
+impl Presentation {
+    pub(crate) fn new(fullscreen_overlay: bool, level: WindowLevel) -> Self {
         Self {
             fullscreen_overlay,
+            level: Cell::new(level),
             ..Self::default()
         }
     }
 
-    pub(crate) fn fullscreen_auxiliary(&self) -> bool {
+    pub(crate) fn participates_in_fullscreen(&self) -> bool {
         self.fullscreen_overlay && self.mode.get() != FullscreenMode::Disabled
     }
 
     pub(crate) fn set_mode(&self, window: &NativeWindow, mode: FullscreenMode) {
         if self.mode.replace(mode) != mode {
-            self.apply(window, self.level.get());
+            self.update_spaces(window);
         }
     }
 
@@ -73,11 +97,19 @@ impl Level {
         }
     }
 
-    /// Apply Space membership together with the effective level, including
-    /// temporary lowering for an editor or a native file picker. Winit handles
-    /// stacking separately; its floating level alone cannot cross macOS Spaces.
-    pub(crate) fn apply(&self, window: &NativeWindow, level: WindowLevel) {
+    /// Track the native level without querying or rewriting Space membership.
+    pub(crate) fn set_level(&self, level: WindowLevel) {
         self.level.set(level);
+    }
+
+    /// Establish the ordinary baseline before the first show, including when
+    /// the initial mode is Disabled and there has been no mode transition.
+    pub(crate) fn initialize(&self, window: &NativeWindow, mode: FullscreenMode) {
+        self.mode.set(mode);
+        self.update_spaces(window);
+    }
+
+    fn update_spaces(&self, window: &NativeWindow) {
         if !self.fullscreen_overlay {
             return;
         }
@@ -264,7 +296,7 @@ mod tests {
     use crate::{
         WindowLevel,
         platform::os::macos::window::{
-            Level, activates_on_show, apply_platform_window_attributes, desktop_position,
+            Presentation, activates_on_show, apply_platform_window_attributes, desktop_position,
         },
     };
     use dpi::PhysicalPosition;
@@ -274,11 +306,11 @@ mod tests {
 
     #[test]
     fn space_membership_survives_lowering_and_disabled_restores_ordinary_roles() {
-        let state = Level::new(true);
+        let state = Presentation::new(true, WindowLevel::Normal);
         state.mode.set(crate::FullscreenMode::Overlay);
         let elevated = state.collection_behavior(Behavior::Default);
         assert!(elevated.contains(Behavior::CanJoinAllSpaces | Behavior::CanJoinAllApplications));
-        state.level.set(WindowLevel::Normal);
+        state.set_level(WindowLevel::Normal);
         assert_eq!(state.collection_behavior(elevated), elevated);
         state.mode.set(crate::FullscreenMode::Disabled);
         assert_eq!(
@@ -288,8 +320,34 @@ mod tests {
     }
 
     #[test]
+    fn initial_level_and_fullscreen_participation_are_independent() {
+        for mode in [
+            crate::FullscreenMode::Disabled,
+            crate::FullscreenMode::Overlay,
+            crate::FullscreenMode::Auxiliary,
+        ] {
+            let state = Presentation::new(true, WindowLevel::AlwaysOnTop);
+            assert_eq!(state.level.get(), WindowLevel::AlwaysOnTop);
+            state.mode.set(mode);
+            assert_eq!(
+                state.participates_in_fullscreen(),
+                mode != crate::FullscreenMode::Disabled
+            );
+            let behavior = state.collection_behavior(Behavior::Default);
+            let saved = state.saved_behavior.get();
+            state.set_level(WindowLevel::Normal);
+            assert_eq!(state.mode.get(), mode);
+            assert_eq!(state.saved_behavior.get(), saved);
+            assert_eq!(state.collection_behavior(behavior), behavior);
+        }
+        let ordinary = Presentation::new(false, WindowLevel::Normal);
+        ordinary.mode.set(crate::FullscreenMode::Overlay);
+        assert!(!ordinary.participates_in_fullscreen());
+    }
+
+    #[test]
     fn auxiliaries_join_active_space_without_following_all_spaces() {
-        let state = Level::new(true);
+        let state = Presentation::new(true, WindowLevel::Normal);
         state.mode.set(crate::FullscreenMode::Auxiliary);
         let auxiliary = state.collection_behavior(Behavior::Primary | Behavior::FullScreenPrimary);
         assert!(auxiliary.contains(
@@ -309,7 +367,7 @@ mod tests {
 
     #[test]
     fn repeated_modes_preserve_unrelated_native_policy() {
-        let state = Level::new(true);
+        let state = Presentation::new(true, WindowLevel::Normal);
         state.mode.set(crate::FullscreenMode::Overlay);
         let elevated = state.collection_behavior(Behavior::Managed);
         assert_eq!(state.collection_behavior(elevated), elevated);
@@ -352,13 +410,14 @@ mod tests {
             .with_decorations(false)
             .with_transparent(true)
             .with_resizable(true);
-        let actual = apply_platform_window_attributes(attributes, None, true);
+        let actual = apply_platform_window_attributes(attributes, None, true, false);
         assert!(!actual.decorations);
         assert!(actual.resizable);
         assert!(actual.transparent);
         assert!(actual.platform.is_none());
 
-        let editor = apply_platform_window_attributes(WindowAttributes::default(), None, true);
+        let editor =
+            apply_platform_window_attributes(WindowAttributes::default(), None, true, false);
         assert!(editor.decorations);
         assert!(editor.platform.is_none());
     }
@@ -373,6 +432,7 @@ mod tests {
                 .with_platform_attributes(Box::new(requested.clone())),
             None,
             true,
+            false,
         );
 
         let native = (actual.platform.as_deref().unwrap() as &dyn Any)

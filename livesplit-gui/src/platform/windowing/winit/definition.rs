@@ -43,6 +43,7 @@ pub(crate) fn window_attributes(spec: &WindowSpec<'_>) -> WindowAttributes {
         attributes,
         spec.owner.and_then(native_owner_window),
         definition.show_in_taskbar,
+        definition.fullscreen_overlay,
     );
 
     // Presentation's requirements come last so they keep the owner, taskbar
@@ -132,38 +133,7 @@ fn definition_attributes(definition: &WindowDefinition) -> WindowAttributes {
         attributes = attributes.with_min_surface_size(size);
     }
 
-    #[cfg(target_os = "macos")]
-    let attributes = fullscreen_overlay_attributes(attributes, definition.fullscreen_overlay);
-
     attributes
-}
-
-/// AppKit permits a nonactivating panel to join another app's native fullscreen
-/// Space where ordinary windows remain excluded. Choose that type before
-/// creation, independently of the effective level: changing the nonactivating
-/// style later leaves AppKit's
-/// activation state inconsistent. Ordinary windows and popups keep their own
-/// native policies, and existing caller-supplied macOS options are preserved.
-#[cfg(target_os = "macos")]
-fn fullscreen_overlay_attributes(
-    attributes: WindowAttributes,
-    fullscreen_overlay: bool,
-) -> WindowAttributes {
-    use std::any::Any;
-    use winit::platform::macos::WindowAttributesMacOS;
-
-    if !fullscreen_overlay {
-        return attributes;
-    }
-
-    let native = attributes
-        .platform
-        .as_deref()
-        .and_then(|platform| (platform as &dyn Any).downcast_ref::<WindowAttributesMacOS>())
-        .cloned()
-        .unwrap_or_default()
-        .with_panel(true);
-    attributes.with_platform_attributes(Box::new(native))
 }
 
 pub(crate) fn resize_direction(direction: ResizeDirection) -> native::ResizeDirection {
@@ -274,10 +244,15 @@ mod tests {
         }
 
         for level in [WindowLevel::Normal, WindowLevel::AlwaysOnTop] {
-            let overlay = WindowDefinition::new(WindowKey::new(1), "Overlay")
-                .fullscreen_overlay(true)
-                .window_level(level);
-            let attributes = definition_attributes(&overlay);
+            let mut overlay =
+                WindowDefinition::new(WindowKey::new(1), "Overlay").window_level(level);
+            overlay.fullscreen_overlay = true;
+            let attributes = apply_platform_window_attributes(
+                definition_attributes(&overlay),
+                None,
+                true,
+                overlay.fullscreen_overlay,
+            );
             assert_eq!(
                 native_attributes(&attributes),
                 &WindowAttributesMacOS::default().with_panel(true)
@@ -290,8 +265,10 @@ mod tests {
     fn fullscreen_overlay_preserves_other_native_options() {
         let requested = WindowAttributesMacOS::default().with_has_shadow(false);
         for overlay in [false, true] {
-            let attributes = fullscreen_overlay_attributes(
+            let attributes = apply_platform_window_attributes(
                 WindowAttributes::default().with_platform_attributes(Box::new(requested.clone())),
+                None,
+                true,
                 overlay,
             );
             assert_eq!(

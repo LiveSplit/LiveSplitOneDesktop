@@ -761,6 +761,29 @@ fn update_window(
     }
 }
 
+/// Apply backend activation only to admitted ordinary-window mouse presses.
+/// The caller first applies the application-wide native modal guard; an owned
+/// dialog (including its deepest nested child) blocks activation here as well.
+pub(crate) fn activate_pointer_if_admitted(
+    event: &WindowEvent,
+    native_modal: bool,
+    blocked: bool,
+    activate: impl FnOnce(),
+) {
+    if !native_modal
+        && !blocked
+        && matches!(
+            event,
+            WindowEvent::MouseInput {
+                state: crate::input::ElementState::Pressed,
+                ..
+            }
+        )
+    {
+        activate();
+    }
+}
+
 /// Whether the runner is done with `event` once the composition commit (see
 /// `Runner::window_event`) and the modal guard have seen it, without the
 /// window or popup handling that follows.
@@ -813,6 +836,29 @@ fn should_block_for_modal_dialog(event: &WindowEvent) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn pointer_activation_obeys_native_and_owned_modal_guards() {
+        use std::cell::Cell;
+        let press = WindowEvent::MouseInput {
+            state: ElementState::Pressed,
+            button: MouseButton::Left,
+            position: PhysicalPosition::new(10.0, 10.0),
+        };
+        let calls = Cell::new(0);
+        for (native, owned) in [(true, false), (false, true), (true, true)] {
+            super::activate_pointer_if_admitted(&press, native, owned, || {
+                calls.set(calls.get() + 1)
+            });
+        }
+        assert_eq!(calls.get(), 0);
+        super::activate_pointer_if_admitted(&WindowEvent::Focused(true), false, false, || {
+            calls.set(calls.get() + 1)
+        });
+        assert_eq!(calls.get(), 0);
+        super::activate_pointer_if_admitted(&press, false, false, || calls.set(calls.get() + 1));
+        assert_eq!(calls.get(), 1);
+    }
+
     use crate::{
         interaction::events::{ElementState, MouseButton},
         runtime::application::runner::windows::*,

@@ -28,7 +28,7 @@ use std::{
 use winit::{cursor::Cursor, window as native};
 
 #[cfg(target_os = "macos")]
-use crate::platform::os::macos::window::Level;
+use crate::platform::os::macos::window::Presentation;
 
 #[derive(Clone)]
 pub(crate) struct NativeWindow(Rc<WindowState>);
@@ -36,7 +36,7 @@ pub(crate) struct NativeWindow(Rc<WindowState>);
 struct WindowState {
     window: Rc<dyn native::Window>,
     #[cfg(target_os = "macos")]
-    level: Level,
+    presentation: Presentation,
     // A widget queues during pointer dispatch. The adapter consumes the request
     // as soon as that callback unwinds, while the native press is still valid.
     drag: Cell<Option<Request>>,
@@ -55,11 +55,15 @@ impl fmt::Debug for NativeWindow {
 pub(crate) struct WeakNativeWindow(Weak<WindowState>);
 
 impl NativeWindow {
-    pub(crate) fn new(window: Rc<dyn native::Window>, _fullscreen_overlay: bool) -> Self {
+    pub(crate) fn new(
+        window: Rc<dyn native::Window>,
+        _fullscreen_overlay: bool,
+        _level: WindowLevel,
+    ) -> Self {
         Self(Rc::new(WindowState {
             window,
             #[cfg(target_os = "macos")]
-            level: Level::new(_fullscreen_overlay),
+            presentation: Presentation::new(_fullscreen_overlay, _level),
             drag: Cell::default(),
         }))
     }
@@ -82,13 +86,13 @@ impl NativeWindow {
     }
 
     #[cfg(target_os = "macos")]
-    pub(crate) fn fullscreen_auxiliary(&self) -> bool {
-        self.0.level.fullscreen_auxiliary()
+    pub(crate) fn participates_in_fullscreen(&self) -> bool {
+        self.0.presentation.participates_in_fullscreen()
     }
 
     #[cfg(target_os = "macos")]
-    pub(crate) fn activate_on_pointer_press(&self) {
-        self.0.level.activate_on_pointer_press(self);
+    pub(crate) fn initialize_fullscreen(&self, mode: crate::FullscreenMode) {
+        self.0.presentation.initialize(self, mode);
     }
 
     pub(crate) fn downgrade(&self) -> WeakNativeWindow {
@@ -187,12 +191,17 @@ impl NativeWindowOps for NativeWindow {
 
     fn set_fullscreen_mode(&self, _mode: crate::FullscreenMode) {
         #[cfg(target_os = "macos")]
-        self.0.level.set_mode(self, _mode);
+        self.0.presentation.set_mode(self, _mode);
+    }
+
+    fn activate_on_pointer_press(&self) {
+        #[cfg(target_os = "macos")]
+        self.0.presentation.activate_on_pointer_press(self);
     }
 
     fn set_window_level(&self, level: WindowLevel) {
         #[cfg(target_os = "macos")]
-        self.0.level.apply(self, level);
+        self.0.presentation.set_level(level);
 
         self.0
             .window

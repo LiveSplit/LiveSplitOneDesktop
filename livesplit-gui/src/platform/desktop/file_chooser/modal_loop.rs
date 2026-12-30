@@ -6,10 +6,9 @@
 //! them; the answer is still handed over through a background task, so
 //! callers handle every platform the same way.
 //!
-//! The chooser has no owner window, as when the application showed it
-//! itself. Owning it would change where the platforms place it and which
-//! window they disable, and the runner's input block already keeps the
-//! application's windows from reacting while it is open.
+//! On macOS a fullscreen participant owns its picker as a sheet so AppKit
+//! keeps it in the same Space. Ordinary desktop and Windows pickers remain
+//! ownerless. NativeModalHost retains the input guard through the pending result.
 
 use crate::{
     BackgroundExecutor, BackgroundTask,
@@ -23,22 +22,14 @@ pub(crate) fn show(
     _owner: Option<&NativeWindow>,
     executor: &BackgroundExecutor,
 ) -> BackgroundTask<FileChoice> {
-    let choice = choose(chooser, FileDialog::new());
-    executor.spawn(async move { choice })
-}
-
-/// macOS may attach a sheet to an overlay owner so AppKit keeps the picker
-/// on that owner's fullscreen Space. Windows retains its unowned chooser.
-#[cfg(target_os = "macos")]
-pub(crate) fn show_owned(
-    chooser: FileChooser,
-    owner: &NativeWindow,
-    executor: &BackgroundExecutor,
-) -> BackgroundTask<FileChoice> {
-    let choice = choose(
-        chooser,
-        FileDialog::new().set_parent(owner.winit().as_ref()),
-    );
+    let dialog = FileDialog::new();
+    #[cfg(target_os = "macos")]
+    let dialog = if let Some(owner) = _owner.filter(|owner| owner.participates_in_fullscreen()) {
+        dialog.set_parent(owner.winit().as_ref())
+    } else {
+        dialog
+    };
+    let choice = choose(chooser, dialog);
     executor.spawn(async move { choice })
 }
 

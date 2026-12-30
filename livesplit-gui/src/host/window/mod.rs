@@ -173,9 +173,9 @@ pub struct WindowDefinition {
     pub text_antialiasing: TextAntialiasing,
     pub theme: Option<WindowTheme>,
     pub window_level: WindowLevel,
-    /// Creation-time eligibility to overlay other applications' fullscreen
-    /// windows when raised to [`WindowLevel::AlwaysOnTop`]. Backends may need a
-    /// different native window type; this does not itself raise the window.
+    /// Creation-time eligibility for fullscreen Space participation. Backends
+    /// may need a stable native window type even when the mode starts Disabled.
+    /// The application configures this independently of temporary stacking.
     pub fullscreen_overlay: bool,
     /// Space participation is independent of temporary stacking changes.
     pub fullscreen_mode: FullscreenMode,
@@ -257,15 +257,6 @@ impl WindowDefinition {
 
     pub const fn window_level(mut self, window_level: WindowLevel) -> Self {
         self.window_level = window_level;
-        self
-    }
-
-    /// Allow this window to overlay fullscreen applications while always on top.
-    /// Set this independently of its current level: native window types are
-    /// selected at creation. macOS uses a nonactivating panel; other backends
-    /// preserve their ordinary window type and stacking behavior.
-    pub const fn fullscreen_overlay(mut self, fullscreen_overlay: bool) -> Self {
-        self.fullscreen_overlay = fullscreen_overlay;
         self
     }
 

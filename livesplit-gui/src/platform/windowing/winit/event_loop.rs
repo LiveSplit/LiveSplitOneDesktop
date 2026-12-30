@@ -27,9 +27,6 @@ use winit::{
     },
 };
 
-#[cfg(target_os = "macos")]
-use crate::platform::windowing::NativeWindowOps;
-
 /// winit's active event loop. Only ever handled by reference.
 #[repr(transparent)]
 pub(crate) struct EventLoop(dyn ActiveEventLoop);
@@ -53,15 +50,16 @@ impl HasDisplayHandle for EventLoop {
 impl EventLoopOps for EventLoop {
     fn create_window(&self, spec: &WindowSpec<'_>) -> GuiResult<NativeWindow> {
         let window = self.0.create_window(definition::window_attributes(spec))?;
-        let window = NativeWindow::new(window.into(), spec.definition.fullscreen_overlay);
-        // Apply AppKit's effective-level policy before the ordinary window
-        // is first shown, just as on later updates and native modal lowering.
-        // Popups retain their separate creation/parenting policy below.
+        let window = NativeWindow::new(
+            window.into(),
+            spec.definition.fullscreen_overlay,
+            spec.definition.window_level,
+        );
+        // Winit already applies the initial stacking level through attributes.
+        // Establish independent AppKit Space membership before showing; popups
+        // keep their separate creation and owner policy.
         #[cfg(target_os = "macos")]
-        {
-            window.set_fullscreen_mode(spec.definition.fullscreen_mode);
-            window.set_window_level(spec.definition.window_level);
-        }
+        window.initialize_fullscreen(spec.definition.fullscreen_mode);
         Ok(window)
     }
 
@@ -72,7 +70,11 @@ impl EventLoopOps for EventLoop {
     ) -> GuiResult<Option<NativeWindow>> {
         let attributes = definition::popup_attributes(spec, parent)?;
         match self.0.create_window(attributes) {
-            Ok(window) => Ok(Some(NativeWindow::new(window.into(), false))),
+            Ok(window) => Ok(Some(NativeWindow::new(
+                window.into(),
+                false,
+                crate::WindowLevel::AlwaysOnTop,
+            ))),
             // A popup dismissed before configuration never had a native window
             // to publish. Connection and protocol errors still reach the runner.
             Err(CreateWindowError::PopupDismissed) => Ok(None),

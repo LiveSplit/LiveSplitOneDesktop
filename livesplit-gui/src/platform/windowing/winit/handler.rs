@@ -135,21 +135,6 @@ pub(crate) fn window_event<H: EventHandler>(
     window: WindowId,
     event: event::WindowEvent,
 ) {
-    // A timer overlay keeps its native panel type when lowered. Restore ordinary
-    // click activation in that state, before content opens a menu or drags it;
-    // elevated overlays retain the fullscreen application's activation.
-    #[cfg(target_os = "macos")]
-    if matches!(
-        event,
-        event::WindowEvent::PointerButton {
-            state: event::ElementState::Pressed,
-            ..
-        }
-    ) && let Some(window) = handler.native_window(window_id(window))
-    {
-        window.activate_on_pointer_press();
-    }
-
     if let Some(event) = translate(event) {
         handler.window_event(EventLoop::from_winit(event_loop), window_id(window), event);
     }
