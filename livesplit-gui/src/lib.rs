@@ -45,8 +45,8 @@ pub use text::editor::editing::Context as EditingContext;
 pub use text::editor::native::NativeTextBodies;
 pub mod widgets;
 pub use host::window::{
-    ResizeDirection, Window, WindowButtons, WindowDefinition, WindowIcon, WindowId, WindowKey,
-    WindowLevel, WindowTheme,
+    FullscreenMode, ResizeDirection, Window, WindowButtons, WindowDefinition, WindowIcon, WindowId,
+    WindowKey, WindowLevel, WindowTheme,
 };
 pub use interaction::file_drop::FileDrop;
 pub use interaction::text_drag::{

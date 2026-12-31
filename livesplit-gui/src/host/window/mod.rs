@@ -173,6 +173,10 @@ pub struct WindowDefinition {
     pub text_antialiasing: TextAntialiasing,
     pub theme: Option<WindowTheme>,
     pub window_level: WindowLevel,
+    /// Determines whether fullscreen modes can be applied directly to this window,
+    /// rather than following its parent window.
+    pub supports_fullscreen_modes: bool,
+    pub fullscreen_mode: FullscreenMode,
     pub owner: Option<WindowKey>,
     pub modal: bool,
     pub show_in_taskbar: bool,
@@ -196,6 +200,8 @@ impl WindowDefinition {
             text_antialiasing: TextAntialiasing::Subpixel,
             theme: None,
             window_level: WindowLevel::Normal,
+            supports_fullscreen_modes: false,
+            fullscreen_mode: FullscreenMode::Disabled,
             owner: None,
             modal: false,
             show_in_taskbar: true,
@@ -334,6 +340,20 @@ impl From<ResizeDirection> for CursorIcon {
             ResizeDirection::West => CursorIcon::WResize,
         }
     }
+}
+
+/// How an overlay-capable window participates alongside fullscreen applications.
+/// This determines Space membership, not stacking or application modality.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FullscreenMode {
+    /// Ordinary desktop membership, when Always On Top is disabled.
+    #[default]
+    Disabled,
+    /// Follow the active Space, including other applications' fullscreen Spaces.
+    Overlay,
+    /// Join the current fullscreen Space for an editor or dialog without
+    /// following the timer across every desktop Space.
+    Auxiliary,
 }
 
 /// Where a window stacks relative to other applications' windows.

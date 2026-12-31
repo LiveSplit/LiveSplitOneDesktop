@@ -728,6 +728,10 @@ fn update_window(
     definition: WindowDefinition,
     native_modal: &ModalState,
 ) {
+    existing
+        .window
+        .native()
+        .set_fullscreen_mode(definition.fullscreen_mode);
     existing.set_navigation(definition.navigation);
     existing.owner = definition.owner;
     existing.modal = definition.modal;
@@ -754,6 +758,29 @@ fn update_window(
         }
 
         existing.current_window_level.set(definition.window_level);
+    }
+}
+
+/// Activate a clicked window only when modal input rules allow it.
+/// Note: The caller first applies the application-wide native modal guard; an owned
+/// dialog (including its deepest nested child) blocks activation here as well.
+pub(crate) fn activate_pointer_if_admitted(
+    event: &WindowEvent,
+    native_modal: bool,
+    blocked: bool,
+    activate: impl FnOnce(),
+) {
+    if !native_modal
+        && !blocked
+        && matches!(
+            event,
+            WindowEvent::MouseInput {
+                state: crate::input::ElementState::Pressed,
+                ..
+            }
+        )
+    {
+        activate();
     }
 }
 
@@ -809,6 +836,30 @@ fn should_block_for_modal_dialog(event: &WindowEvent) -> bool {
 
 #[cfg(test)]
 mod tests {
+    // Check that blocked clicks cannot activate a window and admitted clicks can.
+    #[test]
+    fn pointer_activation_obeys_native_and_owned_modal_guards() {
+        use std::cell::Cell;
+        let press = WindowEvent::MouseInput {
+            state: ElementState::Pressed,
+            button: MouseButton::Left,
+            position: PhysicalPosition::new(10.0, 10.0),
+        };
+        let calls = Cell::new(0);
+        for (native, owned) in [(true, false), (false, true), (true, true)] {
+            super::activate_pointer_if_admitted(&press, native, owned, || {
+                calls.set(calls.get() + 1)
+            });
+        }
+        assert_eq!(calls.get(), 0);
+        super::activate_pointer_if_admitted(&WindowEvent::Focused(true), false, false, || {
+            calls.set(calls.get() + 1)
+        });
+        assert_eq!(calls.get(), 0);
+        super::activate_pointer_if_admitted(&press, false, false, || calls.set(calls.get() + 1));
+        assert_eq!(calls.get(), 1);
+    }
+
     use crate::{
         interaction::events::{ElementState, MouseButton},
         runtime::application::runner::windows::*,

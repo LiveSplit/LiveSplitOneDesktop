@@ -12,12 +12,13 @@ use crate::{
         LiveSplitOne,
         windows::dispatch::{RoutedContent, WindowCommand},
     },
+    storage::config::Config,
     timer::commands::PendingMainWindowCommand,
     ui::windows::{LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, MainWindowAction},
 };
 use livesplit_core::event;
 use livesplit_gui::{
-    Application, FontContext, GuiResult, NativeModalHost, QuitReason, QuitResponse,
+    Application, FontContext, FullscreenMode, GuiResult, NativeModalHost, QuitReason, QuitResponse,
     WindowDefinition, WindowKey, WindowPresentation, WindowTheme, menu_bar,
     theme::{CaretWidth, Contrast, Motion, TextScale},
     widgets::Update,
@@ -179,6 +180,21 @@ impl Application for LiveSplitOne {
             .iter()
             .map(|window| window.definition(theme))
             .collect();
+
+        // Enable fullscreen-capable windows and assign their fullscreen modes
+        // based on the Always On Top setting.
+        let always_on_top_enabled = self.config.read(Config::always_on_top);
+        for window in &mut windows {
+            window.supports_fullscreen_modes = true;
+            window.fullscreen_mode = if !always_on_top_enabled {
+                FullscreenMode::Disabled
+            } else if window.key == MAIN_WINDOW_KEY {
+                FullscreenMode::Overlay
+            } else {
+                FullscreenMode::Auxiliary
+            };
+        }
+
         windows.sort_by_key(|window| window.key.raw());
         windows
     }

@@ -27,11 +27,16 @@ use std::{
 };
 use winit::{cursor::Cursor, window as native};
 
+#[cfg(target_os = "macos")]
+use crate::platform::os::macos::window::OverlayBehavior;
+
 #[derive(Clone)]
 pub(crate) struct NativeWindow(Rc<WindowState>);
 
 struct WindowState {
     window: Rc<dyn native::Window>,
+    #[cfg(target_os = "macos")]
+    overlay_behavior: OverlayBehavior,
     // A widget queues during pointer dispatch. The adapter consumes the request
     // as soon as that callback unwinds, while the native press is still valid.
     drag: Cell<Option<Request>>,
@@ -50,9 +55,15 @@ impl fmt::Debug for NativeWindow {
 pub(crate) struct WeakNativeWindow(Weak<WindowState>);
 
 impl NativeWindow {
-    pub(crate) fn new(window: Rc<dyn native::Window>) -> Self {
+    pub(crate) fn new(
+        window: Rc<dyn native::Window>,
+        _supports_fullscreen_modes: bool,
+        _level: WindowLevel,
+    ) -> Self {
         Self(Rc::new(WindowState {
             window,
+            #[cfg(target_os = "macos")]
+            overlay_behavior: OverlayBehavior::new(_supports_fullscreen_modes, _level),
             drag: Cell::default(),
         }))
     }
@@ -72,6 +83,16 @@ impl NativeWindow {
 
     pub(crate) fn queue_drag(&self, request: Request) {
         self.0.drag.set(Some(request));
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn participates_in_fullscreen(&self) -> bool {
+        self.0.overlay_behavior.participates_in_fullscreen()
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn initialize_fullscreen(&self, mode: crate::FullscreenMode) {
+        self.0.overlay_behavior.initialize(self, mode);
     }
 
     pub(crate) fn downgrade(&self) -> WeakNativeWindow {
@@ -168,7 +189,20 @@ impl NativeWindowOps for NativeWindow {
         self.0.window.set_theme(theme.map(definition::native_theme));
     }
 
+    fn set_fullscreen_mode(&self, _mode: crate::FullscreenMode) {
+        #[cfg(target_os = "macos")]
+        self.0.overlay_behavior.set_mode(self, _mode);
+    }
+
+    fn activate_on_pointer_press(&self) {
+        #[cfg(target_os = "macos")]
+        self.0.overlay_behavior.activate_on_pointer_press(self);
+    }
+
     fn set_window_level(&self, level: WindowLevel) {
+        #[cfg(target_os = "macos")]
+        self.0.overlay_behavior.set_level(level);
+
         self.0
             .window
             .set_window_level(definition::window_level(level));

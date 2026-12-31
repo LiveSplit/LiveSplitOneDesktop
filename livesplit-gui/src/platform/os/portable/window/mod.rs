@@ -15,6 +15,7 @@ use crate::platform::{
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 #[cfg(not(target_os = "macos"))]
 use winit::dpi::PhysicalPosition;
+#[cfg(not(target_os = "macos"))]
 use winit::window::WindowAttributes;
 
 #[cfg(test)]
@@ -44,10 +45,12 @@ pub(crate) fn activates_on_show(_active: bool, modal: bool) -> bool {
 
 /// Honor caller-selected chrome, including truly borderless AppKit timer windows.
 /// Native resizing belongs to winit rather than an implicit title-bar override.
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn apply_platform_window_attributes(
     attributes: WindowAttributes,
     _owner: Option<WindowOwner>,
     _show_in_taskbar: bool,
+    _supports_fullscreen_modes: bool,
 ) -> WindowAttributes {
     attributes
 }

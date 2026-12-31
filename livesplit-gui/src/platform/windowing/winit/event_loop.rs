@@ -50,7 +50,15 @@ impl HasDisplayHandle for EventLoop {
 impl EventLoopOps for EventLoop {
     fn create_window(&self, spec: &WindowSpec<'_>) -> GuiResult<NativeWindow> {
         let window = self.0.create_window(definition::window_attributes(spec))?;
-        Ok(NativeWindow::new(window.into()))
+        let window = NativeWindow::new(
+            window.into(),
+            spec.definition.supports_fullscreen_modes,
+            spec.definition.window_level,
+        );
+        // Initialize macOS fullscreen behavior before the native window is shown.
+        #[cfg(target_os = "macos")]
+        window.initialize_fullscreen(spec.definition.fullscreen_mode);
+        Ok(window)
     }
 
     fn create_popup(
@@ -60,7 +68,11 @@ impl EventLoopOps for EventLoop {
     ) -> GuiResult<Option<NativeWindow>> {
         let attributes = definition::popup_attributes(spec, parent)?;
         match self.0.create_window(attributes) {
-            Ok(window) => Ok(Some(NativeWindow::new(window.into()))),
+            Ok(window) => Ok(Some(NativeWindow::new(
+                window.into(),
+                false,
+                crate::WindowLevel::AlwaysOnTop,
+            ))),
             // A popup dismissed before configuration never had a native window
             // to publish. Connection and protocol errors still reach the runner.
             Err(CreateWindowError::PopupDismissed) => Ok(None),

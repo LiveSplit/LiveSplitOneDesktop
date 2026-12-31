@@ -6,10 +6,10 @@
 //! them; the answer is still handed over through a background task, so
 //! callers handle every platform the same way.
 //!
-//! The chooser has no owner window, as when the application showed it
-//! itself. Owning it would change where the platforms place it and which
-//! window they disable, and the runner's input block already keeps the
-//! application's windows from reacting while it is open.
+//! Ordinary desktop and Windows choosers have no owner window. Owning a chooser
+//! changes its placement and which window it disables, while the runner already
+//! blocks application input during the dialog. On macOS, a window participating
+//! in fullscreen owns its chooser as a sheet to keep it in the same Space.
 
 use crate::{
     BackgroundExecutor, BackgroundTask,
@@ -23,12 +23,19 @@ pub(crate) fn show(
     _owner: Option<&NativeWindow>,
     executor: &BackgroundExecutor,
 ) -> BackgroundTask<FileChoice> {
-    let choice = choose(chooser);
+    let dialog = FileDialog::new();
+    #[cfg(target_os = "macos")]
+    let dialog = if let Some(owner) = _owner.filter(|owner| owner.participates_in_fullscreen()) {
+        dialog.set_parent(owner.winit().as_ref())
+    } else {
+        dialog
+    };
+    let choice = choose(chooser, dialog);
     executor.spawn(async move { choice })
 }
 
-fn choose(chooser: FileChooser) -> FileChoice {
-    let mut dialog = FileDialog::new().set_title(chooser.title);
+fn choose(chooser: FileChooser, dialog: FileDialog) -> FileChoice {
+    let mut dialog = dialog.set_title(chooser.title);
 
     for filter in &chooser.filters {
         dialog = dialog.add_filter(&filter.name, &filter.extensions);

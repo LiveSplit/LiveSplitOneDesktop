@@ -43,6 +43,7 @@ pub(crate) fn window_attributes(spec: &WindowSpec<'_>) -> WindowAttributes {
         attributes,
         spec.owner.and_then(native_owner_window),
         definition.show_in_taskbar,
+        definition.supports_fullscreen_modes,
     );
 
     // Presentation's requirements come last so they keep the owner, taskbar
@@ -218,6 +219,66 @@ fn resource_icon(_ordinal: u16) -> Result<Option<Icon>, String> {
 mod tests {
     use crate::{WindowKey, platform::windowing::winit::definition::*};
     use dpi::{LogicalSize, Size};
+
+    #[cfg(target_os = "macos")]
+    use std::any::Any;
+    #[cfg(target_os = "macos")]
+    use winit::platform::macos::WindowAttributesMacOS;
+
+    #[cfg(target_os = "macos")]
+    #[track_caller]
+    fn native_attributes(attributes: &WindowAttributes) -> &WindowAttributesMacOS {
+        (attributes.platform.as_deref().unwrap() as &dyn Any)
+            .downcast_ref::<WindowAttributesMacOS>()
+            .unwrap()
+    }
+
+    // Check that only fullscreen-capable windows use panels at either window level.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn only_windows_supporting_fullscreen_modes_use_panels_at_every_level() {
+        for decorations in [true, false] {
+            let ordinary =
+                WindowDefinition::new(WindowKey::new(1), "Ordinary").decorations(decorations);
+            assert!(!ordinary.supports_fullscreen_modes);
+            assert!(definition_attributes(&ordinary).platform.is_none());
+        }
+
+        for level in [WindowLevel::Normal, WindowLevel::AlwaysOnTop] {
+            let mut overlay =
+                WindowDefinition::new(WindowKey::new(1), "Overlay").window_level(level);
+            overlay.supports_fullscreen_modes = true;
+            let attributes = apply_platform_window_attributes(
+                definition_attributes(&overlay),
+                None,
+                true,
+                overlay.supports_fullscreen_modes,
+            );
+            assert_eq!(
+                native_attributes(&attributes),
+                &WindowAttributesMacOS::default().with_panel(true)
+            );
+        }
+    }
+
+    // Check that enabling fullscreen modes preserves other native window options.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn fullscreen_mode_support_preserves_other_native_options() {
+        let requested = WindowAttributesMacOS::default().with_has_shadow(false);
+        for overlay in [false, true] {
+            let attributes = apply_platform_window_attributes(
+                WindowAttributes::default().with_platform_attributes(Box::new(requested.clone())),
+                None,
+                true,
+                overlay,
+            );
+            assert_eq!(
+                native_attributes(&attributes),
+                &requested.clone().with_panel(overlay)
+            );
+        }
+    }
 
     #[test]
     fn definitions_carry_their_chrome_into_winit() {
