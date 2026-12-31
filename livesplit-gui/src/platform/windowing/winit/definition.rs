@@ -43,7 +43,7 @@ pub(crate) fn window_attributes(spec: &WindowSpec<'_>) -> WindowAttributes {
         attributes,
         spec.owner.and_then(native_owner_window),
         definition.show_in_taskbar,
-        definition.fullscreen_overlay,
+        definition.supports_fullscreen_modes,
     );
 
     // Presentation's requirements come last so they keep the owner, taskbar
@@ -233,25 +233,26 @@ mod tests {
             .unwrap()
     }
 
+    // Check that only fullscreen-capable windows use panels at either window level.
     #[cfg(target_os = "macos")]
     #[test]
-    fn only_explicit_fullscreen_overlays_use_panels_at_every_level() {
+    fn only_windows_supporting_fullscreen_modes_use_panels_at_every_level() {
         for decorations in [true, false] {
             let ordinary =
                 WindowDefinition::new(WindowKey::new(1), "Ordinary").decorations(decorations);
-            assert!(!ordinary.fullscreen_overlay);
+            assert!(!ordinary.supports_fullscreen_modes);
             assert!(definition_attributes(&ordinary).platform.is_none());
         }
 
         for level in [WindowLevel::Normal, WindowLevel::AlwaysOnTop] {
             let mut overlay =
                 WindowDefinition::new(WindowKey::new(1), "Overlay").window_level(level);
-            overlay.fullscreen_overlay = true;
+            overlay.supports_fullscreen_modes = true;
             let attributes = apply_platform_window_attributes(
                 definition_attributes(&overlay),
                 None,
                 true,
-                overlay.fullscreen_overlay,
+                overlay.supports_fullscreen_modes,
             );
             assert_eq!(
                 native_attributes(&attributes),
@@ -260,9 +261,10 @@ mod tests {
         }
     }
 
+    // Check that enabling fullscreen modes preserves other native window options.
     #[cfg(target_os = "macos")]
     #[test]
-    fn fullscreen_overlay_preserves_other_native_options() {
+    fn fullscreen_mode_support_preserves_other_native_options() {
         let requested = WindowAttributesMacOS::default().with_has_shadow(false);
         for overlay in [false, true] {
             let attributes = apply_platform_window_attributes(

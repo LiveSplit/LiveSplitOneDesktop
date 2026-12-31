@@ -50,7 +50,7 @@ pub(crate) fn apply_platform_window_attributes(
     attributes: WindowAttributes,
     _owner: Option<WindowOwner>,
     _show_in_taskbar: bool,
-    _fullscreen_overlay: bool,
+    _supports_fullscreen_modes: bool,
 ) -> WindowAttributes {
     attributes
 }

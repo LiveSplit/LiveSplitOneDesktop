@@ -173,11 +173,9 @@ pub struct WindowDefinition {
     pub text_antialiasing: TextAntialiasing,
     pub theme: Option<WindowTheme>,
     pub window_level: WindowLevel,
-    /// Creation-time eligibility for fullscreen Space participation. Backends
-    /// may need a stable native window type even when the mode starts Disabled.
-    /// The application configures this independently of temporary stacking.
-    pub fullscreen_overlay: bool,
-    /// Space participation is independent of temporary stacking changes.
+    /// Determines whether fullscreen modes can be applied directly to this window,
+    /// rather than following its parent window.
+    pub supports_fullscreen_modes: bool,
     pub fullscreen_mode: FullscreenMode,
     pub owner: Option<WindowKey>,
     pub modal: bool,
@@ -202,7 +200,7 @@ impl WindowDefinition {
             text_antialiasing: TextAntialiasing::Subpixel,
             theme: None,
             window_level: WindowLevel::Normal,
-            fullscreen_overlay: false,
+            supports_fullscreen_modes: false,
             fullscreen_mode: FullscreenMode::Disabled,
             owner: None,
             modal: false,
@@ -345,10 +343,10 @@ impl From<ResizeDirection> for CursorIcon {
 }
 
 /// How an overlay-capable window participates alongside fullscreen applications.
-/// This changes Space membership, not stacking or application modality.
+/// This determines Space membership, not stacking or application modality.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum FullscreenMode {
-    /// Ordinary desktop membership, including when Always On Top is disabled.
+    /// Ordinary desktop membership, when Always On Top is disabled.
     #[default]
     Disabled,
     /// Follow the active Space, including other applications' fullscreen Spaces.

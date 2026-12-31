@@ -52,12 +52,10 @@ impl EventLoopOps for EventLoop {
         let window = self.0.create_window(definition::window_attributes(spec))?;
         let window = NativeWindow::new(
             window.into(),
-            spec.definition.fullscreen_overlay,
+            spec.definition.supports_fullscreen_modes,
             spec.definition.window_level,
         );
-        // Winit already applies the initial stacking level through attributes.
-        // Establish independent AppKit Space membership before showing; popups
-        // keep their separate creation and owner policy.
+        // Initialize macOS fullscreen behavior before the native window is shown.
         #[cfg(target_os = "macos")]
         window.initialize_fullscreen(spec.definition.fullscreen_mode);
         Ok(window)

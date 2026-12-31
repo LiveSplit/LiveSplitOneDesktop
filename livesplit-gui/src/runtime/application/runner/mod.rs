@@ -47,6 +47,42 @@ mod windows;
 pub(crate) use popups::PopupHierarchy;
 
 impl<A: Application> Runner<A> {
+    fn activate_clicked_window(&self, window_id: WindowId, event: &WindowEvent) {
+        // Check whether this event is a mouse button press.
+        let mouse_was_pressed = matches!(
+            event,
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                ..
+            }
+        );
+
+        // Moving the pointer or releasing a button should not activate a window.
+        if !mouse_was_pressed {
+            return;
+        }
+
+        // Find the application window for this native ID; skip popups and
+        // windows that are no longer registered.
+        let Some(window_key) = self.windows.key_for_native(window_id) else {
+            return;
+        };
+
+        let native_dialog_is_open = self.native_modal.is_open();
+        let window_is_blocked = self.blocked_dialog_target(window_key).is_some();
+
+        windows::activate_pointer_if_admitted(
+            event,
+            native_dialog_is_open,
+            window_is_blocked,
+            || {
+                if let Some(window) = self.windows.get(&window_key) {
+                    window.window.native().activate_on_pointer_press();
+                }
+            },
+        );
+    }
+
     // Keep the independently owned service lifetimes explicit, instead of hiding
     // callbacks and teardown ordering inside a general runtime context.
     #[allow(clippy::too_many_arguments)]
@@ -272,27 +308,7 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
             return;
         }
 
-        // Native modal input has already been withheld. Owned dialogs must
-        // also keep a lowered panel from stealing activation on a blocked click.
-        if matches!(
-            event,
-            WindowEvent::MouseInput {
-                state: ElementState::Pressed,
-                ..
-            }
-        ) && let Some(key) = self.windows.key_for_native(window_id)
-        {
-            windows::activate_pointer_if_admitted(
-                &event,
-                self.native_modal.is_open(),
-                self.blocked_dialog_target(key).is_some(),
-                || {
-                    if let Some(window) = self.windows.get(&key) {
-                        window.window.native().activate_on_pointer_press();
-                    }
-                },
-            );
-        }
+        self.activate_clicked_window(window_id, &event);
 
         // A press or a close commits an input method composition first, so its
         // text applies before the event. Native switch clicks and text edits

@@ -338,12 +338,13 @@ fn assert_ok(future: impl Future<Output = event::Result>) {
     assert_matches!(poll_result(future), Poll::Ready(Ok(_)));
 }
 
+// Check each window has the fullscreen mode selected by Always On Top.
 #[track_caller]
 fn assert_fullscreen_modes(app: &LiveSplitOne) {
     let enabled = app.config.read(Config::always_on_top);
     for definition in app.windows() {
         assert!(
-            definition.fullscreen_overlay,
+            definition.supports_fullscreen_modes,
             "stable native type regardless of mode"
         );
         let expected = if !enabled {
@@ -397,6 +398,7 @@ fn assert_restored(app: &LiveSplitOne) {
     );
 }
 
+// Change Always On Top in the test configuration without saving preferences.
 #[track_caller]
 fn set_always_on_top(app: &LiveSplitOne, enabled: bool) {
     // Update only the in-memory fixture, without persisting Settings to the
@@ -408,6 +410,7 @@ fn set_always_on_top(app: &LiveSplitOne, enabled: bool) {
     });
 }
 
+// Check the timer has the expected window level and fullscreen modes are correct.
 #[track_caller]
 fn assert_main_window_level(app: &LiveSplitOne, expected: WindowLevel) {
     assert_fullscreen_modes(app);
@@ -421,6 +424,7 @@ fn assert_main_window_level(app: &LiveSplitOne, expected: WindowLevel) {
     );
 }
 
+// Open an editor or message dialog for the test and return its window key.
 #[track_caller]
 fn open_auxiliary_window(
     app: &mut LiveSplitOne,
@@ -441,6 +445,7 @@ fn open_auxiliary_window(
     }
 }
 
+// Check that closing editors and dialogs leaves a disabled timer at normal level.
 #[test]
 fn disabled_always_on_top_stays_normal_after_editors_and_dialogs_close() {
     for target in AUXILIARY_WINDOWS.into_iter().map(Some).chain([None]) {
@@ -457,6 +462,7 @@ fn disabled_always_on_top_stays_normal_after_editors_and_dialogs_close() {
     }
 }
 
+// Check that closing an auxiliary window restores the latest Always On Top setting.
 #[test]
 fn closing_an_auxiliary_window_restores_the_latest_always_on_top_setting() {
     for target in AUXILIARY_WINDOWS.into_iter().map(Some).chain([None]) {

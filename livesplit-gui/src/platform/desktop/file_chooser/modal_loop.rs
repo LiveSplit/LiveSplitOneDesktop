@@ -6,9 +6,10 @@
 //! them; the answer is still handed over through a background task, so
 //! callers handle every platform the same way.
 //!
-//! On macOS a fullscreen participant owns its picker as a sheet so AppKit
-//! keeps it in the same Space. Ordinary desktop and Windows pickers remain
-//! ownerless. NativeModalHost retains the input guard through the pending result.
+//! Ordinary desktop and Windows choosers have no owner window. Owning a chooser
+//! changes its placement and which window it disables, while the runner already
+//! blocks application input during the dialog. On macOS, a window participating
+//! in fullscreen owns its chooser as a sheet to keep it in the same Space.
 
 use crate::{
     BackgroundExecutor, BackgroundTask,

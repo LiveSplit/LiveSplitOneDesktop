@@ -1028,6 +1028,7 @@ fn an_open_command_waits_for_a_chosen_document_before_touching_the_timer() {
     );
 }
 
+// Check that a chooser keeps Space membership and restores the latest setting.
 #[test]
 fn pending_chooser_keeps_fullscreen_mode_while_lowering_and_restores_latest_setting() {
     for enabled in [false, true] {

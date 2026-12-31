@@ -123,11 +123,13 @@ pub(crate) trait NativeWindowOps: HasWindowHandle + Clone {
     /// None follows the system theme.
     fn set_theme(&self, theme: Option<WindowTheme>);
 
-    /// Backends without separate fullscreen Space membership keep their
+    /// Sets how the native window participates in fullscreen Spaces.
+    /// Note: Backends without separate fullscreen Space membership keep their
     /// established window behavior. This does not raise or focus a window.
     fn set_fullscreen_mode(&self, _mode: crate::FullscreenMode) {}
 
-    /// Called only for admitted presses, after native/owned modal guards.
+    /// Give clicked windows keyboard focus unless the timer should leave the game active.
+    /// Note: Called only for admitted presses, after native/owned modal guards.
     /// Most backends already activate ordinary windows natively.
     fn activate_on_pointer_press(&self) {}
 
